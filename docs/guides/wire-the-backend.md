@@ -2197,7 +2197,7 @@ audit writes one per user and minute there. The subscriber is the session's tena
 a contract of another subscriber is answered `404` like one that does not exist. An earlier tenant's
 invoices keep that tenant's id after a join, so the reads run inside `RlsBypassPort`, by the
 subscriber's id alone — the one read of a tenant's that reaches another tenant's rows
-(`SC-SEC-020`).
+(`SC-SEC-022`).
 
 **The tenant reads its account** at `GET /billing/account`, beside the invoices and behind the same
 guards: per currency, what the subscriber's invoices still owe and of that what is overdue, and
@@ -2831,7 +2831,7 @@ makes the tenant read-only in that run.
   Both are let through in every state, suspended and being deleted included, since they carry the
   mark `reads-its-state`, which your guard's `enforce` reads as the platform does. Mount
   `TenantAccessBanner` from `@saasicat/ui-vue-tenant` behind your sign-in to show it.
-- **Under row-level security** the check reads through `RlsBypassPort` (`SC-SEC-020`). Your guard
+- **Under row-level security** the check reads through `RlsBypassPort` (`SC-SEC-022`). Your guard
   asks it before your interceptor opens the tenant's frame, so a policy on `tenant_access_holds` does
   not see the request's tenant there. The platform therefore reads the tenant's reasons — and what
   they name: an invoice's number, whether an invoice is open, an ended subscription's deletion day —
@@ -3113,7 +3113,7 @@ unrecorded, and the run names the booking.
     the handler runs for one, the response takes the whole stream and finishes, and no file reaches
     anybody — so the route above answers a `HEAD` before it opens the archive, as the platform's own
     route does. It reads the end and writes the download past the tenants' row policy, by the tenant
-    the session names (`SC-SEC-020`), since a response's last event runs after your handler
+    the session names (`SC-SEC-022`), since a response's last event runs after your handler
     returned, in no frame your interceptor can be relied on to have kept open. One download of a
     tenant at a time, and how long one may take, are yours to bound on this path. The platform
     mounts no `GET /billing/export` then. The tenant's state says
@@ -4811,7 +4811,7 @@ export class StorageGbQuotaProvider implements QuotaProvider {
 
 Under row-level security the limit and the count are read in different places. The platform reads
 the tenant's plan, and with it the limit, through `RlsBypassPort`, by the tenant id it passes
-(`SC-SEC-020`). `count` is yours and runs in whatever frame the quota interceptor runs in — before
+(`SC-SEC-022`). `count` is yours and runs in whatever frame the quota interceptor runs in — before
 your own interceptor has opened the tenant's frame, unless yours runs first. Count by the `tenantId`
 you are handed, in a frame of your own for that tenant, or register your frame interceptor so that
 it runs before the platform's; the order Nest runs them in is in

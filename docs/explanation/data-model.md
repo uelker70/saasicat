@@ -361,7 +361,7 @@ heldCount < maxRedemptions)` — as a single guarded UPDATE, exactly-once under
    `EntitlementService.computeLimits` with the contract in force and the
    add-ons for `FeatureGuard`. Both read by the tenant the session names, so
    their answer is the same in a guard, a handler, a job and an operator's
-   route (`SC-SEC-020`). The record of a download the application delivered
+   route (`SC-SEC-022`). The record of a download the application delivered
    itself (`TenantExportDeliveryService`) reads the tenant's end and writes the
    row inside `RlsBypassPort` as well, by the tenant the session names: the
    application reports it once its response has gone out, after its handler

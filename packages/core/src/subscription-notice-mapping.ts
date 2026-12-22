@@ -26,6 +26,7 @@ const KINDS: Record<SubscriptionNoticeKind, true> = {
     'collection-failed': true,
     'collection-announced': true,
     'collection-reversed': true,
+    'invoice-payment-link': true,
     'deletion-reminder': true,
 };
 

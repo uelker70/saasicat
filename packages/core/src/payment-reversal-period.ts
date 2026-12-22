@@ -15,7 +15,7 @@
 // the day the record names is the day the decision applies.
 
 import type { PaymentMethodType } from './payment-gateway.types.js';
-import { addDaysToDay, dayInZone, startOfDayInZone, type CalendarDay } from './zoned-day.js';
+import { daysCountedFrom, type CalendarDay } from './zoned-day.js';
 
 /**
  * The longest period a payment is known to stay reversible: a direct debit
@@ -81,9 +81,6 @@ export function reversalPeriodOf(
     days: number,
     timeZone: string,
 ): PaymentReversalPeriod {
-    if (!Number.isInteger(days) || days < 0) {
-        throw new RangeError('A reversal period is counted in whole days, none or more.');
-    }
-    const lastDay = addDaysToDay(dayInZone(recordedAt, timeZone), days);
-    return { lastDay, reversibleUntil: startOfDayInZone(addDaysToDay(lastDay, 1), timeZone) };
+    const { lastDay, until } = daysCountedFrom(recordedAt, days, timeZone);
+    return { lastDay, reversibleUntil: until };
 }

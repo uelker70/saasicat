@@ -2602,7 +2602,7 @@ is still open and the application no longer has its tenant, the record says so i
 the link as ended: a link ends when the tenant's deletion closes it (`SC-PRIV-027`), and a tenant
 the application soft-deleted can come back. Only the platform administrator reaches the list and the
 record (`SC-ADM-001`), and both read past the tenants' row-level policy the way the administration
-does (`SC-SEC-020`).
+does (`SC-SEC-022`).
 
 _Source:_ #335 (decided 2026-10-25)
 
@@ -2688,7 +2688,7 @@ The section names whose account it is, by customer number and legal name. It is 
 no total: a sum of charges would be read as what is owed (`SC-ADM-066`). It is offered only where
 the installation keeps a journal of charges (`SC-ADM-015`), only the platform administrator reaches
 it (`SC-ADM-001`), and it reads past the tenants' row-level policy the way the administration does
-(`SC-SEC-020`).
+(`SC-SEC-022`).
 
 _Source:_ #276 · #318 · #335 (decided 2026-10-25)
 
@@ -3074,7 +3074,7 @@ their own and said before anything is asked. An invoice that stands is cancelled
 from the subscriber's record (`SC-ADM-020`, `SC-ADM-035`), and on the command line by its number
 alone, a tenant named beside it only refusing an invoice issued for another tenant. Only the
 platform administrator reaches the register (`SC-ADM-001`), and it reads past the tenants' row-level
-policy the way the administration does (`SC-SEC-020`).
+policy the way the administration does (`SC-SEC-022`).
 
 _Source:_ #335 (decided 2026-10-26) · #276
 
@@ -3301,7 +3301,7 @@ it, paid out from its row with the second factor as from the record; and per cur
 of it what is overdue, and what the credits hold. What an invoice owes and what a credit holds are
 read by the same rule the record reads them by, and never kept a second time beside the rows they
 come from. Only the platform administrator reaches them (`SC-ADM-001`), and they read past the
-tenants' row-level policy the way the administration does (`SC-SEC-020`).
+tenants' row-level policy the way the administration does (`SC-SEC-022`).
 
 _Source:_ #335 (decided 2026-10-26) · #276
 
@@ -3321,7 +3321,7 @@ what is open of it, paid out from its row with the second factor as from the rec
 currency what is owed, of it what is overdue, and what the credits hold. What an invoice owes and
 what a credit holds are read by the same rule the record reads them by, and never kept a second time
 beside the rows they come from. Only the platform administrator reaches them (`SC-ADM-001`), and
-they read past the tenants' row-level policy the way the administration does (`SC-SEC-020`).
+they read past the tenants' row-level policy the way the administration does (`SC-SEC-022`).
 
 _Source:_ #335 (decided 2026-10-26) · #276 · #339 (decided 2026-12-15)
 
@@ -3456,7 +3456,7 @@ that day and its price per period, and leads into the subscriber's record with t
 The subscriptions page says that it shows the current state per tenant and, where the register is
 offered, points to it. The register is offered where a subscriber's contracts are (`SC-AUD-016`),
 only the platform administrator reaches it (`SC-ADM-001`), and it reads past the tenants' row-level
-policy the way the administration does (`SC-SEC-020`).
+policy the way the administration does (`SC-SEC-022`).
 
 _Source:_ #335 (decided 2026-10-26) · #276
 
@@ -3558,7 +3558,7 @@ audit log records with who took it, when, the months and the moment. It is taken
 page or with `<app> invoices export`, which writes into the directory named or the current one and
 refuses to write over a file of the same name. It is a read, so it asks for no second factor, only
 the platform administrator reaches it (`SC-ADM-001`), and it reads past the tenants' row-level
-policy the way the administration does (`SC-SEC-020`).
+policy the way the administration does (`SC-SEC-022`).
 
 _Source:_ #335 (decided 2026-10-27) · #276
 
@@ -3584,7 +3584,7 @@ compared by the archive's SHA-256, which the audit log records with who took it,
 and the moment. It is taken from the invoices page or with `<app> invoices export`, which writes
 into the directory named or the current one and refuses to write over a file of the same name. It is
 a read, so it asks for no second factor, only the platform administrator reaches it (`SC-ADM-001`),
-and it reads past the tenants' row-level policy the way the administration does (`SC-SEC-020`).
+and it reads past the tenants' row-level policy the way the administration does (`SC-SEC-022`).
 
 _Source:_ #335 (decided 2026-10-27) · #339 (decided 2026-12-15) · #276
 
@@ -4516,5 +4516,64 @@ _Tested by:_
           invoices read again
         - refused because the amount moved, says so, shows what it owes now and confirms against
           that
+
+<!-- END proof -->
+
+### SC-ADM-069 — The operator mails a payment link for an invoice its deleted tenant left open
+
+🟡 _(Decided, not yet delivered.)_ 💰 From the subscriber's record, for an invoice that still owes
+something not written off (`SC-PRIC-125`) and is neither cancelled nor a cancellation invoice, while
+the subscriber has no live tenant and none of its tenants' deletions is under way, and while no
+payment of the invoice, or of one it replaced, is on its way, the operator has SaaSiCat mail a link
+through the invoice mail: to the address given with the cancellation that issued the invoice, or
+else to the invoice email the subscriber keeps (`SC-PRIV-032`). Where there is neither, or the
+invoice is in another currency than the installation's, none is mailed, and the refusal says which.
+Unlike the link of an invoice's own message (`SC-PRIC-094`), anyone holding this one can use it, and
+what it can do is bounded (`SC-SEC-021`). The link is the platform's, not the gateway's, and can be
+used to the end of the fourteenth day after it was sent, in the installation's zone; the mail is
+handed that day and the record names it, and the record shows when each link was sent, whether its
+mail went out, and each page opened for the invoice. Sending again mails a new link, and the earlier
+ones stay usable to their own end.
+
+Each use leads to the one page the gateway holds open for the invoice, or opens one for what the
+invoice still owes and is not written off at that moment, checked as the sending was, so two links
+or two uses never open a second page while one can be paid or a payment made on it is on its way.
+None is opened either while a page of an invoice it replaced can be paid: a payment there settles
+this one too, and nobody is led to that page, which asks for the amount of the other invoice. A page
+that is open already stays reachable by the link where the subscriber has a tenant again or a
+deletion began since, because nothing else collects the invoice meanwhile (`SC-PRIC-127`). A page
+nobody is known to have paid on, and that the gateway says nothing about until seven days past its
+time, counts as ended, and a payment on it reported later is recorded all the same.
+
+A payment made on a page is recorded once, as a collection's is (`SC-PRIC-029`), settles the invoice
+the same way, and keeps the reversal period of the payment method chosen on the page (`SC-CFG-039`).
+While a link of the invoice whose mail went out can be used, a page of it or of an invoice it
+replaced can be paid, or a payment made on one is on its way, the invoice is not written off
+(`SC-ADM-064`), and the refusal says which of the three it is and, of a link or a page, until when.
+Where the gateway does not say what became of a page whose time is over, the invoice is not written
+off either. Without an invoice mail, or without `config/saas.yaml#payments.invoicePaymentLink`, the
+record offers no link.
+
+_Source:_ #339 (decided 2026-11-24)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/core/tests/a-payment-link-is-mailed.test.js`
+    - a payment link can be used
+        - ${what}: through ${usableThrough}
+        - through a whole last day, as a reversal period of as many days ends
+        - to the last moment before its end, and not at it
+    - the operator has a payment link mailed
+        - what
+    - no payment link is mailed
+        - for an invoice ${what}, which owes nothing
+        - while its subscriber has a live tenant
+        - while the deletion of a tenant of its subscriber is under way
+        - while ${what} is on its way
+        - where neither a cancellation nor the record names an address
+        - for an invoice in a currency the gateway accounts do not take, naming both
+        - for the first reason in a fixed order, where more than one holds
 
 <!-- END proof -->

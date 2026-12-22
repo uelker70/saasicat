@@ -992,7 +992,8 @@ export const INVOICE_ERROR_CODES = {
     /**
      * The invoice (`number`) owes nothing that is still pursued — it is paid,
      * cancelled, a cancellation invoice, states a credit or is written off for
-     * all it owes —, so nothing is written off.
+     * all it owes —, so it is neither written off nor asked for by a payment
+     * link.
      */
     SUBSCRIPTION_INVOICE_OWES_NOTHING: 'SUBSCRIPTION_INVOICE_OWES_NOTHING',
     /**
@@ -1027,6 +1028,41 @@ export const INVOICE_ERROR_CODES = {
      * written off; `owed` is what it owes now.
      */
     SUBSCRIPTION_INVOICE_WRITE_OFF_AMOUNT_MOVED: 'SUBSCRIPTION_INVOICE_WRITE_OFF_AMOUNT_MOVED',
+    /**
+     * The subscriber of the invoice (`number`) has a live tenant: it pays in its
+     * own billing area, and no payment link is mailed.
+     */
+    SUBSCRIPTION_INVOICE_PAYMENT_LINK_TENANT_LIVE: 'SUBSCRIPTION_INVOICE_PAYMENT_LINK_TENANT_LIVE',
+    /**
+     * The deletion of a tenant of the invoice's (`number`) subscriber has begun,
+     * or is held, and is not complete; a payment link is mailed once the
+     * deletion is continued to its end.
+     */
+    SUBSCRIPTION_INVOICE_PAYMENT_LINK_DELETION_UNDER_WAY:
+        'SUBSCRIPTION_INVOICE_PAYMENT_LINK_DELETION_UNDER_WAY',
+    /**
+     * A collection of the invoice (`number`), or a payment made on a page for
+     * it, is on its way at the gateway, or one of an invoice it replaced: its
+     * money would settle the invoice, and a link would ask for it twice.
+     */
+    SUBSCRIPTION_INVOICE_PAYMENT_LINK_PAYMENT_UNDER_WAY:
+        'SUBSCRIPTION_INVOICE_PAYMENT_LINK_PAYMENT_UNDER_WAY',
+    /**
+     * There is no address to mail a payment link of the invoice (`number`) to:
+     * no cancellation gave one, and the subscriber's record keeps no invoice
+     * email.
+     */
+    SUBSCRIPTION_INVOICE_PAYMENT_LINK_NO_ADDRESS: 'SUBSCRIPTION_INVOICE_PAYMENT_LINK_NO_ADDRESS',
+    /**
+     * The invoice (`number`) is in `currency`, and the installation's gateway
+     * accounts take `accountCurrency`: the gateway would open no page for it.
+     */
+    SUBSCRIPTION_INVOICE_PAYMENT_LINK_CURRENCY: 'SUBSCRIPTION_INVOICE_PAYMENT_LINK_CURRENCY',
+    /**
+     * The payment link of the invoice (`number`) was not handed on by the
+     * application's mail. Nobody was sent it; sending again mails another.
+     */
+    PAYMENT_LINK_NOT_SENT: 'PAYMENT_LINK_NOT_SENT',
     /**
      * The invoice lacks content the tax adapter requires of it — `missing`
      * names the fields, `adapter` the adapter. It draws no number and waits

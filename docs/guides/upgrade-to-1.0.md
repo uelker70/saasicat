@@ -2706,7 +2706,7 @@ subscriber's invoice or contract `404`.
   The start refuses the old key with a sentence saying where it went; move the guards and delete
   them under `payments`.
 - **Under row-level security**, these reads run inside `RlsBypassPort`, by the subscriber's id: an
-  earlier tenant's invoices keep that tenant's id after a join (`SC-SEC-020`). Nothing to wire
+  earlier tenant's invoices keep that tenant's id after a join (`SC-SEC-022`). Nothing to wire
   where the port is bound.
 - **`TenantBillingSection` lists them**, under "Invoices for your subscription" with the issuer
   beneath, each with where it stands, its links to the invoices a cancellation ties it to, and its
@@ -3662,7 +3662,7 @@ that expired nothing and reported success.
 - **A policy you lifted yourself for these routes** — around a repository, say — can go, and should:
   a repository that reads across tenants on every call does so for a tenant's request as well.
 - **The plan behind `@RequireFeature` and `@EnforceQuota`** is read through the port too
-  (`SC-SEC-020`), by the tenant id the guard or the interceptor is given, since both can run before
+  (`SC-SEC-022`), by the tenant id the guard or the interceptor is given, since both can run before
   your interceptor opens the tenant's frame: the subscription `SubscriptionPlanResolver` reads, and
   what `EntitlementService.computeLimits` reads for `FeatureGuard`. A `tenantContextRunner` you set
   on `FeatureGuard` for that purpose is no longer needed where the port is in scope.
@@ -4328,7 +4328,7 @@ tenant passes there too; one your guard did not check is checked as a tenant use
   and the open reasons in `params.reasons`, each with its `kind` and `since`. An operator's note on
   a suspension is not in it. The shipped texts cover English and German.
 - **Under row-level security** the check reads a tenant's reasons, and what they name, through
-  your `RlsBypassPort` (`SC-SEC-020`): it runs in your guard, before your interceptor opens the
+  your `RlsBypassPort` (`SC-SEC-022`): it runs in your guard, before your interceptor opens the
   tenant's frame, where a policy on `tenant_access_holds` does not see the request's tenant. Read
   through the bypass, by the tenant your guard passes, the state is the same in a guard, a handler
   and a job. Nothing changes in your guard. A port that only calls through reads in the caller's
@@ -4832,7 +4832,7 @@ application delivers it, and report each download once it has gone out in full:
   platform's route —, and a `HEAD`, `405`, whatever size your stream counted for it. A failure to
   write the row is thrown as it is.
 - **Where it runs.** It reads the end and writes the row through `RlsBypassPort`, by the tenant the
-  session names (`SC-SEC-020`): a response's last event comes after your handler returned, in no
+  session names (`SC-SEC-022`): a response's last event comes after your handler returned, in no
   frame your interceptor can be relied on to have kept open.
 - **What stays yours**: who may download from your route, one download of a tenant at a time, and
   how long one may take. The platform holds none of these on this path.

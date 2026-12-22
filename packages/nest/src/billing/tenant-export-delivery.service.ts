@@ -17,7 +17,7 @@
 // The tenant and who took the export are read from the request the application
 // served it on, by the rules the platform's route reads them by: its own
 // administrator, never the operator acting as the tenant. The end is read and
-// the download written through the bypass, by that tenant (`SC-SEC-020`): the
+// the download written through the bypass, by that tenant (`SC-SEC-022`): the
 // application reports once its stream has gone out, after its handler returned
 // and in whatever frame the response's last event runs in.
 

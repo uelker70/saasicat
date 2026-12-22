@@ -15,7 +15,7 @@
 // the address given with the cancellation, where one was (`SC-PRIC-094`).
 
 import type { ContractConfirmationMail } from './contract-confirmation.types.js';
-import type { InvoiceCollectionNotice } from './invoice-collection-notice.types.js';
+import type { InvoiceMailNotice } from './invoice-collection-notice.types.js';
 import type { SubscriptionInvoiceRecord } from './subscription-invoice.types.js';
 
 /**
@@ -109,9 +109,9 @@ export interface InvoiceMail {
     document: InvoiceDocument;
 }
 
-/** A notice about collecting an invoice on its way to the subscriber. */
+/** A notice about collecting an invoice, or a payment link, on its way to the subscriber. */
 export interface InvoiceNoticeMail {
-    notice: InvoiceCollectionNotice;
+    notice: InvoiceMailNotice;
     /**
      * The invoice email on the subscriber's record, or, for a notice about a
      * replacement, the address given with the cancellation that issued it,
@@ -146,6 +146,12 @@ export interface InvoiceMailPort {
      * announcement names the amount, the day and the mandate reference. It
      * rejects where the message could not be handed on, and the next run tries
      * again; each notice is sent once however many instances run.
+     *
+     * A payment link (`invoice-payment-link`) is sent while the operator waits
+     * for it: its message names the link, what is open and the last day the
+     * link can be used. A rejection is the operator's to answer, by sending
+     * another; no run tries it again. The subscriber has no tenant to sign in
+     * to, so the message links to none.
      */
     tell(mail: InvoiceNoticeMail): Promise<void>;
     /**

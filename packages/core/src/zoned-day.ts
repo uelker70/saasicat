@@ -244,6 +244,28 @@ export function addDaysToDay(day: CalendarDay, days: number): CalendarDay {
     return moved;
 }
 
+/** The end of a stretch counted in whole calendar days, as a day and as the moment after it. */
+export interface CountedDays {
+    /** The last day, whole: what a page names. */
+    lastDay: CalendarDay;
+    /** The first moment of the day after `lastDay` in the zone: the stretch is over from it on. */
+    until: Date;
+}
+
+/**
+ * `days` calendar days from the day `at` falls on in `timeZone`: that day and
+ * `days` days more. Without days it is that day alone. Counted in days rather
+ * than in hours, so the day a page names is the day a decision applies,
+ * whatever hour it was counted from and whichever clock change lies between.
+ */
+export function daysCountedFrom(at: Date, days: number, timeZone: string): CountedDays {
+    if (!Number.isInteger(days) || days < 0) {
+        throw new RangeError('A stretch of days is counted in whole days, none or more.');
+    }
+    const lastDay = addDaysToDay(dayInZone(at, timeZone), days);
+    return { lastDay, until: startOfDayInZone(addDaysToDay(lastDay, 1), timeZone) };
+}
+
 /**
  * Calendar days from `from` to `to`: positive where `to` is later, negative
  * where it is earlier. Any two days give an answer, however far apart.

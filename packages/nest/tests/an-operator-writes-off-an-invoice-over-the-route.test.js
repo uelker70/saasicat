@@ -342,7 +342,7 @@ describe('the write-off route', () => {
         assert.deepEqual(logged, []);
     });
 
-    // @requirement SC-SEC-020 — What crosses the tenant policy is named; a tenant's reach only its subscriber and itself
+    // @requirement SC-SEC-022 — What crosses the tenant policy is named; a tenant's reach only its subscriber and itself
     test("writes off and records inside the bypass of the tenants' row-level policy", async () => {
         let bypassed = 0;
         const seen = [];

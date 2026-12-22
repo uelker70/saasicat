@@ -85,7 +85,7 @@ export class TenantExportDownloads implements EndedSubscriptionSource {
      * Read in the frame the caller runs in and held to `tenantId`: the
      * platform's download reads it within the tenant's own scope, the access
      * check and the record of a delivery through the bypass, where `tenantId`
-     * is all that bounds it (`SC-SEC-020`).
+     * is all that bounds it (`SC-SEC-022`).
      */
     async endsOf(tenantId: string, subscriptionIds: readonly string[]): Promise<SubscriptionEnd[]> {
         if (subscriptionIds.length === 0) return [];
@@ -112,7 +112,7 @@ export class TenantExportDownloads implements EndedSubscriptionSource {
 
     /**
      * Read past the tenants' policy, as every read of the administration is
-     * (`SC-SEC-020`): the operator's detail page asks outside any tenant's
+     * (`SC-SEC-022`): the operator's detail page asks outside any tenant's
      * scope. Held to `tenantId`, one read of the ends and one of the downloads.
      * Each end that stands is listed with the downloads taken for it alone: a
      * download of an earlier end the tenant came back from is kept under the

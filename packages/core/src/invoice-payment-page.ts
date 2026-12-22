@@ -71,6 +71,16 @@ export type InvoicePaymentPageVerdict =
     | { kind: 'state'; state: PaymentLinkReturnState };
 
 /**
+ * Whether money for the invoice is on its way: a collection, or a payment made
+ * on a page, of it or of another invoice of its chain. Either settles it.
+ */
+export function isPaymentUnderWay(
+    state: Pick<InvoicePaymentPageState, 'collectionUnderWay' | 'pages'>,
+): boolean {
+    return state.collectionUnderWay || state.pages.some((page) => page.status === 'PENDING');
+}
+
+/**
  * The first of `pages` that is live: being opened, open, or with a payment on
  * its way. An invoice has at most one, and a chain may have one per invoice.
  * One whose opening was not answered within `PAYMENT_PAGE_OPENING_LEASE_MS` is
@@ -125,9 +135,7 @@ export function pageVerdict(state: InvoicePaymentPageState, now: Date): InvoiceP
     if (invoice.owed <= 0) return leadsTo('paid');
     const amount = stillPursuedOf(invoice.owed, state.writeOffs);
     if (amount <= 0) return leadsTo('not-payable');
-    if (state.collectionUnderWay || pages.some((page) => page.status === 'PENDING')) {
-        return leadsTo('pending');
-    }
+    if (isPaymentUnderWay(state)) return leadsTo('pending');
     const own = pages.filter((page) => page.invoiceId === invoice.id);
     const live = livePageOf(own, now);
     if (live) return ownPageVerdict(live, state.foundOpen, now);

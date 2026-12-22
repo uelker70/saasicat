@@ -12,6 +12,7 @@ import {
 
 import { PLAN_CATALOG_SETTINGS_TOKEN } from '../billing/plan-catalog.module.js';
 import { paymentAccountProblems } from './payment-accounts.js';
+import { paymentLinkSettingsProblems } from './payment-link-settings.js';
 import { PAYMENT_GATEWAYS_TOKEN } from './payments.tokens.js';
 
 /** A configured account with the adapter bound for it. */
@@ -43,7 +44,10 @@ export class PaymentGatewayRegistry {
         @Inject(PLAN_CATALOG_SETTINGS_TOKEN) private readonly settings: PlanCatalogSettings,
         @Inject(PAYMENT_GATEWAYS_TOKEN) gateways: Readonly<Record<string, PaymentGateway>>,
     ) {
-        const problems = paymentAccountProblems(settings.payments, gateways);
+        const problems = [
+            ...paymentAccountProblems(settings.payments, gateways),
+            ...paymentLinkSettingsProblems(settings.payments),
+        ];
         if (problems.length > 0) {
             throw new Error(`Payments cannot start:\n- ${problems.join('\n- ')}`);
         }

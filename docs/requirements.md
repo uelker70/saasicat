@@ -120,20 +120,20 @@ properties it has while doing it.
 | 11  | Promotional codes                            | `SC-PROMO-…` | 32      |
 | 12  | Self-registration                            | `SC-REG-…`   | 23      |
 | 13  | The public catalogue, checkout and contracts | `SC-MKT-…`   | 35      |
-| 14  | Administration and access to it              | `SC-ADM-…`   | 68      |
+| 14  | Administration and access to it              | `SC-ADM-…`   | 69      |
 | 15  | Working in the interface                     | `SC-UI-…`    | 33      |
 | 16  | Configuring and running an installation      | `SC-CFG-…`   | 39      |
 | 17  | Accessibility                                | `SC-A11Y-…`  | 12      |
 | 18  | Language and wording                         | `SC-LANG-…`  | 14      |
-| 19  | Security and keeping tenants apart           | `SC-SEC-…`   | 20      |
+| 19  | Security and keeping tenants apart           | `SC-SEC-…`   | 22      |
 | 20  | What is kept, and what is never written down | `SC-PRIV-…`  | 32      |
 | 21  | Answering the question afterwards            | `SC-AUD-…`   | 25      |
 | 22  | Repeating an operation safely                | `SC-OPS-…`   | 17      |
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 835 entries: 🟢 704 stand today, 🟡 16 decided but not yet delivered, ⚪ 0 drafts,
-🔵 107 superseded, 🔴 8 withdrawn.
+Of 838 entries: 🟢 703 stand today, 🟡 19 decided but not yet delivered, ⚪ 0 drafts,
+🔵 108 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -150,6 +150,9 @@ Of 835 entries: 🟢 704 stand today, 🟡 16 decided but not yet delivered, ⚪
 [SC-PRIC-043](#sc-pric-043--a-change-to-a-subscribers-tax-origin-applies-from-its-next-invoice),
 [SC-REG-021](#sc-reg-021--a-payment-confirmation-is-verified-before-anything-is-created-from-it),
 [SC-ADM-062](#sc-adm-062--a-suspended-tenant-cannot-act-a-read-only-one-writes-only-to-pay-leave-or-return),
+[SC-ADM-069](#sc-adm-069--the-operator-mails-a-payment-link-for-an-invoice-its-deleted-tenant-left-open),
+[SC-SEC-022](#sc-sec-022--what-crosses-the-tenant-policy-is-named-a-tenants-reach-only-its-subscriber-and-itself),
+[SC-SEC-021](#sc-sec-021--a-payment-link-reveals-nothing-but-where-it-leads),
 [SC-AUD-010](#sc-aud-010--a-charge-names-where-it-came-from-and-which-agreement-line-it-belongs-to)
 
 🔵 **Superseded** — [SC-PLAN-027](#sc-plan-027--the-catalogue-every-price-and-every-booking-name-the-same-version-at-the-same-moment),
@@ -249,6 +252,7 @@ Of 835 entries: 🟢 704 stand today, 🟡 16 decided but not yet delivered, ⚪
 [SC-SEC-003](#sc-sec-003--reads-that-legitimately-cross-tenants-are-named-as-the-exceptions-they-are),
 [SC-SEC-018](#sc-sec-018--reads-that-cross-tenants-are-named-and-a-tenants-reaches-only-its-own-subscriber),
 [SC-SEC-019](#sc-sec-019--reads-past-the-tenant-policy-are-named-a-tenants-reach-only-its-subscriber-and-itself),
+[SC-SEC-020](#sc-sec-020--what-crosses-the-tenant-policy-is-named-a-tenants-reach-only-its-subscriber-and-itself),
 [SC-PRIV-013](#sc-priv-013--a-subscriber-with-no-live-tenant-and-no-claim-left-keeps-only-what-its-documents-need),
 [SC-PRIV-028](#sc-priv-028--a-subscriber-with-no-live-tenant-and-no-claim-left-keeps-only-what-its-documents-need),
 [SC-PRIV-014](#sc-priv-014--a-tenant-is-deleted-through-the-application-which-first-names-what-to-keep),
@@ -269,7 +273,7 @@ Of 835 entries: 🟢 704 stand today, 🟡 16 decided but not yet delivered, ⚪
 [SC-ADM-006](#sc-adm-006--two-actions-require-a-written-reason-before-they-run),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 835 requirements. Do not edit by hand:
+Generated from `requirements/` — 838 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -19369,7 +19373,7 @@ zero is the other: it issues no invoice (`SC-PRIC-048`). Once means on one invoi
 cancelled invoice and the replacement that follows it (`SC-PRIC-126`) are not two. Each charge
 carries its period (`SC-AUD-011`). An invoice holds only the charges of the tenant it was issued
 for; a tenant's users see the invoices of their subscriber, an earlier tenant's joined into it
-included (`SC-ADM-027`, `SC-SEC-020`).
+included (`SC-ADM-027`, `SC-SEC-022`).
 
 _Source:_ #276 · #334 · #336 (decided 2026-11-01) · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md`
 
@@ -25195,7 +25199,7 @@ is still open and the application no longer has its tenant, the record says so i
 the link as ended: a link ends when the tenant's deletion closes it (`SC-PRIV-027`), and a tenant
 the application soft-deleted can come back. Only the platform administrator reaches the list and the
 record (`SC-ADM-001`), and both read past the tenants' row-level policy the way the administration
-does (`SC-SEC-020`).
+does (`SC-SEC-022`).
 
 _Source:_ #335 (decided 2026-10-25)
 
@@ -25281,7 +25285,7 @@ The section names whose account it is, by customer number and legal name. It is 
 no total: a sum of charges would be read as what is owed (`SC-ADM-066`). It is offered only where
 the installation keeps a journal of charges (`SC-ADM-015`), only the platform administrator reaches
 it (`SC-ADM-001`), and it reads past the tenants' row-level policy the way the administration does
-(`SC-SEC-020`).
+(`SC-SEC-022`).
 
 _Source:_ #276 · #318 · #335 (decided 2026-10-25)
 
@@ -25667,7 +25671,7 @@ their own and said before anything is asked. An invoice that stands is cancelled
 from the subscriber's record (`SC-ADM-020`, `SC-ADM-035`), and on the command line by its number
 alone, a tenant named beside it only refusing an invoice issued for another tenant. Only the
 platform administrator reaches the register (`SC-ADM-001`), and it reads past the tenants' row-level
-policy the way the administration does (`SC-SEC-020`).
+policy the way the administration does (`SC-SEC-022`).
 
 _Source:_ #335 (decided 2026-10-26) · #276
 
@@ -25894,7 +25898,7 @@ it, paid out from its row with the second factor as from the record; and per cur
 of it what is overdue, and what the credits hold. What an invoice owes and what a credit holds are
 read by the same rule the record reads them by, and never kept a second time beside the rows they
 come from. Only the platform administrator reaches them (`SC-ADM-001`), and they read past the
-tenants' row-level policy the way the administration does (`SC-SEC-020`).
+tenants' row-level policy the way the administration does (`SC-SEC-022`).
 
 _Source:_ #335 (decided 2026-10-26) · #276
 
@@ -25914,7 +25918,7 @@ what is open of it, paid out from its row with the second factor as from the rec
 currency what is owed, of it what is overdue, and what the credits hold. What an invoice owes and
 what a credit holds are read by the same rule the record reads them by, and never kept a second time
 beside the rows they come from. Only the platform administrator reaches them (`SC-ADM-001`), and
-they read past the tenants' row-level policy the way the administration does (`SC-SEC-020`).
+they read past the tenants' row-level policy the way the administration does (`SC-SEC-022`).
 
 _Source:_ #335 (decided 2026-10-26) · #276 · #339 (decided 2026-12-15)
 
@@ -26049,7 +26053,7 @@ that day and its price per period, and leads into the subscriber's record with t
 The subscriptions page says that it shows the current state per tenant and, where the register is
 offered, points to it. The register is offered where a subscriber's contracts are (`SC-AUD-016`),
 only the platform administrator reaches it (`SC-ADM-001`), and it reads past the tenants' row-level
-policy the way the administration does (`SC-SEC-020`).
+policy the way the administration does (`SC-SEC-022`).
 
 _Source:_ #335 (decided 2026-10-26) · #276
 
@@ -26151,7 +26155,7 @@ audit log records with who took it, when, the months and the moment. It is taken
 page or with `<app> invoices export`, which writes into the directory named or the current one and
 refuses to write over a file of the same name. It is a read, so it asks for no second factor, only
 the platform administrator reaches it (`SC-ADM-001`), and it reads past the tenants' row-level
-policy the way the administration does (`SC-SEC-020`).
+policy the way the administration does (`SC-SEC-022`).
 
 _Source:_ #335 (decided 2026-10-27) · #276
 
@@ -26177,7 +26181,7 @@ compared by the archive's SHA-256, which the audit log records with who took it,
 and the moment. It is taken from the invoices page or with `<app> invoices export`, which writes
 into the directory named or the current one and refuses to write over a file of the same name. It is
 a read, so it asks for no second factor, only the platform administrator reaches it (`SC-ADM-001`),
-and it reads past the tenants' row-level policy the way the administration does (`SC-SEC-020`).
+and it reads past the tenants' row-level policy the way the administration does (`SC-SEC-022`).
 
 _Source:_ #335 (decided 2026-10-27) · #339 (decided 2026-12-15) · #276
 
@@ -27109,6 +27113,65 @@ _Tested by:_
           invoices read again
         - refused because the amount moved, says so, shows what it owes now and confirms against
           that
+
+<!-- END proof -->
+
+### SC-ADM-069 — The operator mails a payment link for an invoice its deleted tenant left open
+
+🟡 _(Decided, not yet delivered.)_ 💰 From the subscriber's record, for an invoice that still owes
+something not written off (`SC-PRIC-125`) and is neither cancelled nor a cancellation invoice, while
+the subscriber has no live tenant and none of its tenants' deletions is under way, and while no
+payment of the invoice, or of one it replaced, is on its way, the operator has SaaSiCat mail a link
+through the invoice mail: to the address given with the cancellation that issued the invoice, or
+else to the invoice email the subscriber keeps (`SC-PRIV-032`). Where there is neither, or the
+invoice is in another currency than the installation's, none is mailed, and the refusal says which.
+Unlike the link of an invoice's own message (`SC-PRIC-094`), anyone holding this one can use it, and
+what it can do is bounded (`SC-SEC-021`). The link is the platform's, not the gateway's, and can be
+used to the end of the fourteenth day after it was sent, in the installation's zone; the mail is
+handed that day and the record names it, and the record shows when each link was sent, whether its
+mail went out, and each page opened for the invoice. Sending again mails a new link, and the earlier
+ones stay usable to their own end.
+
+Each use leads to the one page the gateway holds open for the invoice, or opens one for what the
+invoice still owes and is not written off at that moment, checked as the sending was, so two links
+or two uses never open a second page while one can be paid or a payment made on it is on its way.
+None is opened either while a page of an invoice it replaced can be paid: a payment there settles
+this one too, and nobody is led to that page, which asks for the amount of the other invoice. A page
+that is open already stays reachable by the link where the subscriber has a tenant again or a
+deletion began since, because nothing else collects the invoice meanwhile (`SC-PRIC-127`). A page
+nobody is known to have paid on, and that the gateway says nothing about until seven days past its
+time, counts as ended, and a payment on it reported later is recorded all the same.
+
+A payment made on a page is recorded once, as a collection's is (`SC-PRIC-029`), settles the invoice
+the same way, and keeps the reversal period of the payment method chosen on the page (`SC-CFG-039`).
+While a link of the invoice whose mail went out can be used, a page of it or of an invoice it
+replaced can be paid, or a payment made on one is on its way, the invoice is not written off
+(`SC-ADM-064`), and the refusal says which of the three it is and, of a link or a page, until when.
+Where the gateway does not say what became of a page whose time is over, the invoice is not written
+off either. Without an invoice mail, or without `config/saas.yaml#payments.invoicePaymentLink`, the
+record offers no link.
+
+_Source:_ #339 (decided 2026-11-24)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/core/tests/a-payment-link-is-mailed.test.js`
+    - a payment link can be used
+        - ${what}: through ${usableThrough}
+        - through a whole last day, as a reversal period of as many days ends
+        - to the last moment before its end, and not at it
+    - the operator has a payment link mailed
+        - what
+    - no payment link is mailed
+        - for an invoice ${what}, which owes nothing
+        - while its subscriber has a live tenant
+        - while the deletion of a tenant of its subscriber is under way
+        - while ${what} is on its way
+        - where neither a cancellation nor the record names an address
+        - for an invoice in a currency the gateway accounts do not take, naming both
+        - for the first reason in a fixed order, where more than one holds
 
 <!-- END proof -->
 
@@ -32467,7 +32530,7 @@ by its reference is asking whether a named subscriber holds it, and another subs
 that it holds none rather than with the row; a confirmation carrying a reference another subscriber
 holds is refused, rather than recorded or answered as a repeat of a payment method that is not this
 subscriber's. Both are reached on the gateway's callback, which arrives without a session, so an
-installation that keeps its tenants apart with a policy lifts that policy there (`SC-SEC-020`) and
+installation that keeps its tenants apart with a policy lifts that policy there (`SC-SEC-022`) and
 what the question names is all that is left to bound it. Where a provider issues one reference for
 two payers, the second subscriber's confirmation is refused rather than mixed into the first's
 (`SC-PRIC-030`): taking it needs an account of its own.
@@ -32865,7 +32928,7 @@ _Tested by:_
 row-level-security bypass, so an operator's lists and counts are not empty under a tenant's policy.
 Every other route — a tenant's, a public one — runs in whatever frame the installation opened for the
 request. The frame follows from the guard chain rather than from a list of routes, and the check that
-the administrator is calling runs before it opens. This is the exception `SC-SEC-020` names. A chain
+the administrator is calling runs before it opens. This is the exception `SC-SEC-022` names. A chain
 an integrator sets for a module the platform mounts frames its routes where it holds `SuperAdminGuard`,
 and a route an integrator builds itself chooses its frame with `AdminBypassRlsInterceptor`.
 
@@ -33016,11 +33079,49 @@ _Source:_ `docs/explanation/data-model.md` · #336 (decided 2026-11-02) · decid
 
 ### SC-SEC-020 — What crosses the tenant policy is named; a tenant's reach only its subscriber and itself
 
-🟢 🔒 Everything is scoped to a tenant except what is named here. The operator's administration acts
-on behalf of the platform rather than of a tenant, the platform-wide counts it needs included. The
-platform's own work that serves no single tenant reads across them too: a scheduled run, and a
-gateway's callback, which arrives without a session (`SC-SEC-014`). A tenant's own read crosses only
-to the invoices and contract confirmations of its subscriber, which reach the tenants joined into it
+🔵 _(Superseded on 2026-12-22 by `SC-SEC-022`.)_ 🔒 Everything is scoped to a tenant except what is
+named here. The operator's administration acts on behalf of the platform rather than of a tenant,
+the platform-wide counts it needs included. The platform's own work that serves no single tenant
+reads across them too: a scheduled run, and a gateway's callback, which arrives without a session
+(`SC-SEC-014`). A tenant's own read crosses only to the invoices and contract confirmations of its
+subscriber, which reach the tenants joined into it (`SC-ADM-027`), as their invoices keep the tenant
+they were issued for. That read is by the subscriber the session's tenant belongs to, never one the
+request names; every document it hands out is checked against that subscriber first, and another
+subscriber's invoice or contract is answered as one that does not exist. Two checks of a tenant's
+request read past the policy as well, because they run in guards and interceptors, before the
+installation opens the request's frame, and so read the same wherever they are asked: in a guard, in
+a handler, in a job and on an operator's route. The check of what a tenant's users may do
+(`SC-ADM-062`) reads the tenant's reasons and what they name — an invoice's number, the deletion day
+of an ended subscription — and, where a read-only tenant starts a payment, whether one of its
+subscriber's invoices is open. The checks of what its plan allows read its subscription — and where
+the full entitlement answers, the contract in force and the add-ons beside it — for the features a
+route requires and the limit a quota is held to. Both read by the tenant the request is for, as the
+session names it (`SC-SEC-002`), never one the request names, and no other tenant's records enter a
+tenant's state or limits. What an application supplies to these checks itself — the count behind a
+quota, a plan resolved by a resolver of its own — is its own read, in whatever frame the platform
+calls it in. The record of a download of the tenant's export that the application delivered itself
+(`SC-PRIV-020`) reads the tenant's end and writes the download and its audit entry past the policy
+as well, because the application reports it once its response has gone out, after its handler has
+returned and in whatever frame that leaves; it reads and writes by the tenant the session names,
+never one the request names, and the download it writes is that tenant's.
+
+_Source:_ `docs/explanation/data-model.md` · #336 (decided 2026-11-02) · #512 (decided 2026-11-14)
+
+### SC-SEC-022 — What crosses the tenant policy is named; a tenant's reach only its subscriber and itself
+
+🟡 _(Decided, not yet delivered.)_ 🔒 Everything is scoped to a tenant except what is named here. The
+operator's administration acts on behalf of the platform rather than of a tenant, the platform-wide
+counts it needs included. The platform's own work that serves no single tenant reads across them
+too: a scheduled run, and a gateway's callback, which arrives without a session (`SC-SEC-014`). A
+payment link mailed for an invoice its deleted tenant left open (`SC-ADM-069`) is used without a
+session as well, and crosses the policy by its token alone: it reads the link, the invoice it was
+sent for and the others of that one's chain of corrections, with where they stand, their collections
+and their gateway pages, and whether the invoice's subscriber has a live tenant or a deletion under
+way; it writes the page it opens and what the gateway says became of a page, a payment made on it
+included, with what that payment brings about: the credit of what it pays too much, the taking back
+of what was written off of the invoice, and the reasons its subscriber's tenant is held to; and
+nothing else a request names is read or written by it. A tenant's own read crosses only to the
+invoices and contract confirmations of its subscriber, which reach the tenants joined into it
 (`SC-ADM-027`), as their invoices keep the tenant they were issued for. That read is by the
 subscriber the session's tenant belongs to, never one the request names; every document it hands out
 is checked against that subscriber first, and another subscriber's invoice or contract is answered
@@ -33042,7 +33143,7 @@ response has gone out, after its handler has returned and in whatever frame that
 and writes by the tenant the session names, never one the request names, and the download it writes
 is that tenant's.
 
-_Source:_ `docs/explanation/data-model.md` · #336 (decided 2026-11-02) · #512 (decided 2026-11-14)
+_Source:_ `docs/explanation/data-model.md` · #336 (decided 2026-11-02) · #512 · #339
 
 <!-- BEGIN proof -->
 
@@ -33129,6 +33230,33 @@ _Tested by:_
     - the plan reads, as SaaSiCatModule composes them
         - the default stack's plan resolver reads the tenant's plan before the tenant frame
         - the full entitlement reads the tenant's subscription before the tenant frame
+
+<!-- END proof -->
+
+### SC-SEC-021 — A payment link reveals nothing but where it leads
+
+🟡 _(Decided, not yet delivered.)_ 🔒 A payment link (`SC-ADM-069`) carries a token of 256 random
+bits, and the platform keeps only its SHA-256 digest: the token is in no record, notice, audit entry
+or log line SaaSiCat writes and is never handed to the gateway, so not even a copy of the database
+rebuilds a link. Using it needs no sign-in and always answers with a redirect: to the gateway's page
+while the invoice can be paid on it, and otherwise to the installation's return page with `paid`,
+`pending`, `not-payable` or `unavailable`. A token nobody was sent, one whose link ran out and one
+whose invoice was cancelled, written off or may not be paid by a link any more (`SC-ADM-069`) answer
+alike, with `not-payable`, so that answer tells nobody whether a token exists or why it does not
+pay. A link pays one invoice, and its page is opened without any customer the subscriber has at the
+gateway, so it shows the amount, the invoice number and the issuer, and no address or payment method
+kept for the subscriber. Where the application or a proxy in front of it records the paths of
+requests, the token is in that record; keeping it out is the installation's.
+
+_Source:_ #339 (decided 2026-11-24)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/core/tests/a-payment-link-is-mailed.test.js`
+    - the record of a payment link’s mail
+        - reads back without an address that got into it
 
 <!-- END proof -->
 

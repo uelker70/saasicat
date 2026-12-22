@@ -268,6 +268,19 @@ export interface PlanCatalog {
         accounts: {
             [k: string]: PaymentGatewayAccount;
         };
+        /**
+         * Lets the operator mail a payment link for an invoice its deleted tenant left open: the subscriber pays it on a page at the account `newPaymentMethods` names, without a sign-in. Omitted, no payment link is offered. The token is part of the path, so keep that path out of the request logs of the application and of any proxy before it.
+         */
+        invoicePaymentLink?: {
+            /**
+             * Where the platform's route `GET public/payment-links/:token` is reached from outside, without the token: the application's origin, its global prefix and `/public/payment-links`, e.g. `https://app.example.com/api/v1/public/payment-links`. The mailed link is this address and the token. A start refuses anything but `https:`, except on `localhost` and `127.0.0.1`.
+             */
+            url: string;
+            /**
+             * The application's page, readable without a sign-in, that whoever followed a link ends on, at one of `returnUrlOrigins`. It reads `state` from the query: `completed` or `cancelled` from the gateway's page, and `paid`, `pending`, `not-payable` or `unavailable` where the link led to none.
+             */
+            returnUrl: string;
+        };
     };
     /**
      * Master list of all feature flags of the project. Plans may only reference keys declared here.

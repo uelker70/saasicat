@@ -423,7 +423,7 @@ describe('a page whose time is over and of which nothing was reported', () => {
         });
     });
 
-    // @requirement SC-SEC-020 — What crosses the tenant policy is named; a tenant's reach only its subscriber and itself
+    // @requirement SC-SEC-022 — What crosses the tenant policy is named; a tenant's reach only its subscriber and itself
     test('is asked about past the policy that keeps tenants apart, whoever asks', async () => {
         quietLog();
         const { gateway, gateways, money, pages, page, pageNow } = await anInvoiceWithAPage();

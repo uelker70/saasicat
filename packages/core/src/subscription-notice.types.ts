@@ -38,6 +38,7 @@ export type SubscriptionNoticeKind =
     | 'collection-failed'
     | 'collection-announced'
     | 'collection-reversed'
+    | 'invoice-payment-link'
     | 'deletion-reminder';
 
 /** Which notice: there is one per subscription, kind and subject. */
@@ -66,7 +67,8 @@ export interface SubscriptionNoticeKey {
      * the key of the attempt that failed; for `collection-announced`, the key
      * of the attempt announced; for `collection-reversed`, the key of the
      * attempt whose payment was reversed, or of the page it was made on: each
-     * is told once. For `deletion-reminder`, the id of the end and the lead
+     * is told once. For `invoice-payment-link`, the id of the link: each link
+     * is mailed once. For `deletion-reminder`, the id of the end and the lead
      * time, `deletionReminderSubjectOf`'s `<end id>:<days>`: an end is reminded
      * once per lead time.
      */

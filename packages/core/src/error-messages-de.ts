@@ -412,7 +412,7 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
     SUBSCRIPTION_INVOICE_IS_WRITTEN_OFF:
         'Von der Rechnung {number} sind {amount} ausgebucht ({day}). Eine ausgebuchte Rechnung wird nicht storniert.',
     SUBSCRIPTION_INVOICE_OWES_NOTHING:
-        'Die Rechnung {number} schuldet nichts, was noch verfolgt wird – sie ist bezahlt, storniert, eine Stornorechnung, weist ein Guthaben aus oder ist ganz ausgebucht –, deshalb wurde nichts ausgebucht.',
+        'Die Rechnung {number} schuldet nichts, was noch verfolgt wird: Sie ist bezahlt, storniert, eine Stornorechnung, weist ein Guthaben aus oder ist ganz ausgebucht. Es wurde nichts veranlasst.',
     SUBSCRIPTION_INVOICE_WRITE_OFF_REASON_INVALID:
         'Das Ausbuchen der Rechnung {number} braucht einen Grund in einer Zeile mit höchstens {max} Zeichen, den ihre Akte behält.',
     SUBSCRIPTION_INVOICE_WRITE_OFF_TENANT_LIVE:
@@ -423,6 +423,18 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
         'Ein Einzug der Rechnung {number} oder einer Rechnung, die sie ersetzt hat, ist unterwegs. Buchen Sie sie aus, sobald das Gateway geantwortet hat.',
     SUBSCRIPTION_INVOICE_WRITE_OFF_AMOUNT_MOVED:
         'Die Rechnung {number} schuldet jetzt {owed}, nicht den angezeigten Betrag. Prüfen Sie sie erneut, bevor Sie sie ausbuchen.',
+    SUBSCRIPTION_INVOICE_PAYMENT_LINK_TENANT_LIVE:
+        'Der Vertragspartner der Rechnung {number} hat einen aktiven Mandanten, der sie in seinem Abrechnungsbereich bezahlen kann. Einen Zahlungslink senden Sie erst, wenn es keinen mehr gibt.',
+    SUBSCRIPTION_INVOICE_PAYMENT_LINK_DELETION_UNDER_WAY:
+        'Die Löschung eines Mandanten des Vertragspartners der Rechnung {number} hat begonnen und ist nicht abgeschlossen. Führen Sie die Löschung zu Ende, dann senden Sie den Zahlungslink.',
+    SUBSCRIPTION_INVOICE_PAYMENT_LINK_PAYMENT_UNDER_WAY:
+        'Eine Zahlung für die Rechnung {number} oder für eine Rechnung, die sie ersetzt hat, ist unterwegs. Senden Sie einen Zahlungslink nur, wenn das Gateway meldet, dass sie gescheitert ist.',
+    SUBSCRIPTION_INVOICE_PAYMENT_LINK_NO_ADDRESS:
+        'Es gibt keine E-Mail-Adresse, an die ein Zahlungslink der Rechnung {number} gehen kann: Die Akte des Vertragspartners nennt keine Rechnungs-E-Mail. Schreiben Sie dem Vertragspartner stattdessen an die Anschrift auf der Rechnung.',
+    SUBSCRIPTION_INVOICE_PAYMENT_LINK_CURRENCY:
+        'Die Rechnung {number} lautet auf {currency}, und das Konto des Zahlungsanbieters nimmt {accountCurrency}. Sie lässt sich nicht über einen Zahlungslink bezahlen.',
+    PAYMENT_LINK_NOT_SENT:
+        'Der Zahlungslink der Rechnung {number} konnte nicht gesendet werden. Senden Sie ihn noch einmal; dabei geht ein neuer Link hinaus.',
     SUBSCRIPTION_INVOICE_CONTENT_INCOMPLETE:
         'Der Rechnung fehlt, was der Steueradapter {adapter} verlangt: {missing}. Sie wird ausgestellt, sobald es ergänzt ist.',
     SUBSCRIPTION_INVOICE_PARTIES_UNCONFIRMED:

@@ -9,7 +9,7 @@
 // since nothing is cached between two.
 //
 // Every read and write here goes through `RlsBypassPort` where one is bound
-// (`SC-SEC-020`). The check runs in guards, and the application opens its
+// (`SC-SEC-022`). The check runs in guards, and the application opens its
 // tenant frame in an interceptor, after every guard: a policy on the
 // platform's tables does not see the request's tenant before that frame is
 // opened. Read through the bypass, the state is the same in a guard, in a

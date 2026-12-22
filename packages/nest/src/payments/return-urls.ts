@@ -33,7 +33,8 @@ export function refuseForeignReturnUrls(
     }
 }
 
-function originOf(url: string): string | null {
+/** The origin of `url`, or `null` for text that is no URL. */
+export function originOf(url: string): string | null {
     try {
         return new URL(url).origin;
     } catch {

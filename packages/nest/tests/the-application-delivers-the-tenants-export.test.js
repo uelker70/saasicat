@@ -595,7 +595,7 @@ function holdsBehindThePolicy() {
     };
 }
 
-// @requirement SC-SEC-020 — What crosses the tenant policy is named; a tenant's reach only its subscriber and itself
+// @requirement SC-SEC-022 — What crosses the tenant policy is named; a tenant's reach only its subscriber and itself
 describe('the record is read and written past the tenant policy, wherever the application reports it', () => {
     test('a delivery reported in any frame is recorded for the session’s tenant, and audited', async () => {
         const recorded = {};
