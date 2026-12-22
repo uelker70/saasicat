@@ -1083,7 +1083,8 @@ context)`. A callback that does not verify is refused with `PAYMENT_CALLBACK_REJ
 - **`GET ${globalPrefix}/public/payment-links/<token>`** — where a mailed payment link leads, with
   `payments.invoicePaymentLink` named. It is public as the webhook is, for a former customer has no
   sign-in, and answers every link with a redirect
-  ([A link a former customer pays by](#a-link-a-former-customer-pays-by)).
+  ([A link a former customer pays by](#a-link-a-former-customer-pays-by)). The address without a
+  token is served as well, and answers as a link that does not pay.
 - **One transaction per callback.** The event is claimed in `PaymentEventLog`, unique per account,
   and what it changes is written on the same transaction. A failure rolls both back, and the
   gateway's retry is handled; a delivery that arrives again after a commit is a duplicate and
@@ -2745,9 +2746,11 @@ gateway an invoice is paid on, and the payment links that lead to them:
   up again in the same run where the page ended unpaid — a direct debit announced for a day in
   between is then collected later than announced. A gateway that does not answer keeps the invoice
   waiting, is named in the log, and is asked again. A page nobody could find out about for seven days
-  past its time counts as ended, with a warning in the log; a payment on it reported later is
-  recorded all the same. A payment on its way stays so until the gateway says what became of it. The
-  start refuses an account that holds such a page and is no longer in `config/saas.yaml`.
+  past its time counts as ended, with a warning in the log. Money that arrives by it later is
+  recorded all the same; a direct debit only then reported as on its way does not hold the invoice
+  back again, and becomes a credit where the invoice was collected meanwhile. A payment on its way
+  stays so until the gateway says what became of it. The start refuses an account that holds such a
+  page and is no longer in `config/saas.yaml`.
 - **What matched nothing** stands on the administration's reconciliation page and on the tenant's
   page beside its invoices with what each still owes; the operator closes each case with a note,
   behind the second factor (`reconciliation.read`, `reconciliation.close`, `payments.read`,

@@ -76,7 +76,7 @@ docker run --rm -d --name notesapp-pg -p 5432:5432 -e POSTGRES_PASSWORD=test pos
 cd examples/notesapp
 cp .env.example .env
 export DATABASE_URL=postgresql://postgres:test@localhost:5432/postgres
-pnpm run db:prepare  # the schema, and the triggers and constraints `db push` cannot create
+pnpm run db:prepare  # the schema, and the triggers and constraints `db push` cannot create; needs `sh`
 pnpm run db:seed     # demo tenants, SuperAdmin admin@notesapp.example / demo, its otpauth URI
 pnpm start           # http://localhost:3000/api/v1
 
