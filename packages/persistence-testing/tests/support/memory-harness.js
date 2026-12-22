@@ -111,10 +111,12 @@ import {
     ASKABLE_PAYMENT_PAGE_STATUSES,
     LIVE_PAYMENT_PAGE_STATUSES,
     PAYMENT_PAGE_STATUSES_BEFORE,
+    invoicePaymentLinkColumns,
     invoicePaymentPageColumns,
     nextPaymentPageSeq,
     paymentPageResolutionColumns,
     sharedPageRefError,
+    toInvoicePaymentLinkRecord,
     toInvoicePaymentPageRecord,
     toSubscriberShrinkRecord,
     contactHeldBy,
@@ -218,6 +220,7 @@ export function createMemoryHarness() {
         settlements: [],
         writeOffs: [],
         paymentPages: [],
+        paymentLinks: [],
         credits: [],
         creditEntries: [],
         refunds: [],
@@ -4455,6 +4458,7 @@ export function createMemoryHarness() {
     const pageOfId = (id) => state.paymentPages.find((row) => row.id === id);
     /** `row` read back as the table keeps it: the reader refuses what its checks refuse. */
     const readPage = (row) => toInvoicePaymentPageRecord(structuredClone(row));
+    const readLink = (row) => toInvoicePaymentLinkRecord(structuredClone(row));
     /** Writes `columns` on page `id` where it stands in one of `statuses`, and says whether it did. */
     const changePage = (id, statuses, columns) => {
         const row = pageOfId(id);
@@ -4464,6 +4468,31 @@ export function createMemoryHarness() {
         return true;
     };
     const invoicePaymentLinkRepository = {
+        async recordLink(link) {
+            const row = { id: nextId('payment-link'), ...invoicePaymentLinkColumns(link) };
+            invoiceOf(link.invoiceId);
+            if (state.paymentLinks.some(({ tokenHash }) => tokenHash === row.tokenHash)) {
+                throw new Error('subscription_invoice_payment_links: a digest of another link');
+            }
+            state.paymentLinks.push(row);
+            return readLink(row);
+        },
+        async findLinkByTokenHash(tokenHash) {
+            const row = state.paymentLinks.find((link) => link.tokenHash === tokenHash);
+            return row ? readLink(row) : null;
+        },
+        async listLinks(invoiceIds) {
+            const inOrder = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+            return state.paymentLinks
+                .filter((row) => invoiceIds.includes(row.invoiceId))
+                .sort(
+                    (a, b) =>
+                        inOrder(a.invoiceId, b.invoiceId) ||
+                        a.sentAt - b.sentAt ||
+                        inOrder(a.id, b.id),
+                )
+                .map(readLink);
+        },
         async openPage(page) {
             invoiceOf(page.invoiceId);
             const seq = nextPaymentPageSeq(

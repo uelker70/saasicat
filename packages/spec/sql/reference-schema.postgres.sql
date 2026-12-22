@@ -1154,6 +1154,18 @@ CREATE TABLE "subscription_invoice_payment_pages" (
 );
 
 -- CreateTable
+CREATE TABLE "subscription_invoice_payment_links" (
+    "id" TEXT NOT NULL,
+    "invoiceId" TEXT NOT NULL,
+    "tokenHash" TEXT NOT NULL,
+    "sentAt" TIMESTAMP(3) NOT NULL,
+    "usableUntil" TIMESTAMP(3) NOT NULL,
+    "sentBy" TEXT NOT NULL,
+
+    CONSTRAINT "subscription_invoice_payment_links_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "terms_versions" (
     "version" TEXT NOT NULL,
     "checksum" TEXT NOT NULL,
@@ -1769,6 +1781,12 @@ CREATE UNIQUE INDEX "subscription_invoice_payment_pages_invoiceId_seq_key" ON "s
 CREATE UNIQUE INDEX "subscription_invoice_payment_pages_gatewayAccount_pageRef_key" ON "subscription_invoice_payment_pages"("gatewayAccount", "pageRef");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "subscription_invoice_payment_links_tokenHash_key" ON "subscription_invoice_payment_links"("tokenHash");
+
+-- CreateIndex
+CREATE INDEX "subscription_invoice_payment_links_invoiceId_sentAt_idx" ON "subscription_invoice_payment_links"("invoiceId", "sentAt");
+
+-- CreateIndex
 CREATE INDEX "contract_confirmations_archivedAt_idx" ON "contract_confirmations"("archivedAt");
 
 -- CreateIndex
@@ -2013,6 +2031,9 @@ ALTER TABLE "subscription_invoice_write_offs" ADD CONSTRAINT "subscription_invoi
 
 -- AddForeignKey
 ALTER TABLE "subscription_invoice_payment_pages" ADD CONSTRAINT "subscription_invoice_payment_pages_invoiceId_fkey" FOREIGN KEY ("invoiceId") REFERENCES "subscription_invoices"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "subscription_invoice_payment_links" ADD CONSTRAINT "subscription_invoice_payment_links_invoiceId_fkey" FOREIGN KEY ("invoiceId") REFERENCES "subscription_invoices"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "contract_confirmations" ADD CONSTRAINT "contract_confirmations_contractId_fkey" FOREIGN KEY ("contractId") REFERENCES "subscription_contracts"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
@@ -2530,6 +2551,20 @@ ALTER TABLE subscription_invoice_payment_pages
 CREATE UNIQUE INDEX IF NOT EXISTS subscription_invoice_payment_pages_one_live_per_invoice
     ON subscription_invoice_payment_pages ("invoiceId")
     WHERE "status" IN ('OPENING', 'OPEN', 'PENDING');
+
+-- A payment link is kept by the SHA-256 digest of its token, never by the token
+-- or the address it is mailed in: whoever read one of those could use it.
+ALTER TABLE subscription_invoice_payment_links
+    DROP CONSTRAINT IF EXISTS subscription_invoice_payment_links_keeps_a_digest;
+ALTER TABLE subscription_invoice_payment_links
+    ADD CONSTRAINT subscription_invoice_payment_links_keeps_a_digest
+    CHECK ("tokenHash" ~ '^[0-9a-f]{64}$');
+
+ALTER TABLE subscription_invoice_payment_links
+    DROP CONSTRAINT IF EXISTS subscription_invoice_payment_links_ends_after_it_was_sent;
+ALTER TABLE subscription_invoice_payment_links
+    ADD CONSTRAINT subscription_invoice_payment_links_ends_after_it_was_sent
+    CHECK ("usableUntil" > "sentAt");
 
 -- A payment names what brought it: the collection attempt, or the page it was
 -- made on, and never both or neither. Same two plain statements as above.

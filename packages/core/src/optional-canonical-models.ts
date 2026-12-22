@@ -58,6 +58,7 @@ export const OPTIONAL_CANONICAL_MODELS = {
         'entitlement.subscriberPaymentRepository',
         'entitlement.invoiceCollectionRepository',
     ],
+    SubscriptionInvoicePaymentLink: ['entitlement.invoicePaymentLinkRepository'],
     SubscriptionInvoiceSettlement: [
         'entitlement.subscriberPaymentRepository',
         'entitlement.invoiceCollectionRepository',

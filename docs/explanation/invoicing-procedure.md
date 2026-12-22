@@ -216,9 +216,9 @@ The payment gateway an invoice is collected through, and where what it brings is
 `InvoiceCollectionRepository`, `SubscriptionNoticeRepository` and `SubscriberPaymentRepository`.
 Whether an invoice can also be paid on a page of the gateway, which a link the operator mails leads
 to: the link's address and the page whoever followed it ends on, `payments.invoicePaymentLink`, and
-where the pages are recorded, `InvoicePaymentLinkRepository`. While such a page can be paid, or a
-payment made on it is on its way, the invoice is not collected otherwise; the payment is recorded as
-a collected one is, naming the page instead of a collection.
+where the links and the pages are recorded, `InvoicePaymentLinkRepository`. While such a page can be
+paid, or a payment made on it is on its way, the invoice is not collected otherwise; the payment is
+recorded as a collected one is, naming the page instead of a collection.
 How many days a payment by each method can still be returned or charged back, which SaaSiCat cannot
 observe and which keeps a subscriber's contact data after its tenant is deleted:
 `payments.reversalDays`.

@@ -104,6 +104,7 @@ const PLATFORM_TABLES = [
     'subscription_invoice_settlements',
     'subscriber_payments',
     'subscription_invoice_payment_pages',
+    'subscription_invoice_payment_links',
     'subscription_invoice_collections',
     'subscription_invoice_archive',
     'terms_versions',

@@ -1108,6 +1108,19 @@ export const subscriptionInvoicePaymentPages = pgTable('subscription_invoice_pay
     resolvedAt: ts('resolvedAt'),
 });
 
+/**
+ * A payment link mailed for an invoice, one row per sending: the digest of its
+ * token, never the token.
+ */
+export const subscriptionInvoicePaymentLinks = pgTable('subscription_invoice_payment_links', {
+    id: text('id').primaryKey(),
+    invoiceId: text('invoiceId').notNull(),
+    tokenHash: text('tokenHash').notNull(),
+    sentAt: ts('sentAt').notNull(),
+    usableUntil: ts('usableUntil').notNull(),
+    sentBy: text('sentBy').notNull(),
+});
+
 /** A `bytea` column, read and written as bytes. */
 const bytes = customType<{ data: Uint8Array; driverData: Buffer }>({
     dataType: () => 'bytea',

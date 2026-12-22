@@ -2,7 +2,7 @@
 // SaaSiCat platform Prisma fragment: SubscriberPayment, SubscriptionInvoiceSettlement,
 // SubscriberCredit, SubscriberCreditEntry, SubscriberRefund, SubscriberReversal,
 // SubscriberReconciliationCase, SubscriptionInvoiceWriteOff,
-// SubscriptionInvoicePaymentPage
+// SubscriptionInvoicePaymentPage, SubscriptionInvoicePaymentLink
 // =============================================================================
 //
 // REFERENCE SNIPPET — see 01-subscription.prisma for conventions.
@@ -63,6 +63,13 @@
 // status names. Where row-level security guards these tables, a page takes its
 // tenant from its invoice, as a settlement does.
 //
+// The link itself is written before it is mailed, each time it is sent, beside
+// the earlier ones of its invoice, and never changed. Whoever holds its token
+// can pay the invoice, so only the token's SHA-256 digest is kept: a check in
+// sql/constraints.postgres.sql refuses anything else, such as the token or the
+// address (`SC-SEC-021`). A link takes its tenant from its invoice, as a page
+// does.
+//
 // Nothing here is updated but a page, a refund's status, what a reversal
 // withdrew and was given back, and a case's closing: every other change is a
 // new row.
@@ -73,7 +80,7 @@
 // own and one per cancellation: two partial unique indexes in
 // sql/constraints.postgres.sql, which the Prisma DSL cannot express.
 //
-// Optional, as one: adopt all nine where invoices are collected through a
+// Optional, as one: adopt all ten where invoices are collected through a
 // gateway — `tenantBilling.chargeJournal.invoices.payments` — beside the
 // collection attempts, which every payment but one made on a page points at.
 //
@@ -359,4 +366,22 @@ model SubscriptionInvoicePaymentPage {
     @@unique([invoiceId, seq])
     @@unique([gatewayAccount, pageRef])
     @@map("subscription_invoice_payment_pages")
+}
+
+/// One payment link mailed for an invoice, one row per sending. Its subscriber is
+/// the invoice's; no row names one.
+model SubscriptionInvoicePaymentLink {
+    id          String   @id @default(uuid())
+    invoiceId   String
+    /// SHA-256 of the token in the link, 64 characters of lower-case hex; never the token.
+    tokenHash   String   @unique
+    sentAt      DateTime
+    /// The first moment it can no longer be used; decided when it is sent.
+    usableUntil DateTime
+    sentBy      String
+
+    invoice SubscriptionInvoice @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+
+    @@index([invoiceId, sentAt])
+    @@map("subscription_invoice_payment_links")
 }

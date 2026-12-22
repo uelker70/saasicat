@@ -236,9 +236,10 @@ export interface SaaSiCatPersistenceEntitlement {
      */
     subscriberPaymentRepository?: PersistenceProvider<SubscriberPaymentRepository>;
     /**
-     * The gateway pages an invoice is paid on by whoever follows a payment link
-     * of it. Optional so an adapter written before it keeps collecting; without
-     * it, no page is opened.
+     * The payment links mailed for an invoice, and the gateway pages it is paid
+     * on by whoever follows one (`chargeJournal.invoices.paymentLinks`).
+     * Optional so an adapter written before it keeps collecting; without it, no
+     * link is mailed and no page is opened.
      */
     invoicePaymentLinkRepository?: PersistenceProvider<InvoicePaymentLinkRepository>;
     subscriptionBundleRepository?: PersistenceProvider<SubscriptionBundleRepository>;

@@ -33257,6 +33257,14 @@ _Tested by:_
 - `packages/core/tests/a-payment-link-is-mailed.test.js`
     - the record of a payment link’s mail
         - reads back without an address that got into it
+- `packages/core/tests/a-payment-link-row-becomes-a-record.test.js`
+    - a payment link as it is written
+        - takes ${what} for no digest, and does not repeat it
+- `packages/spec/tests/integration/a-migration-survives-a-second-run.integration.test.js`
+    - a payment link is mailed for an invoice
+        - a database without the checks that holds a token is refused, with a sentence that does not
+          repeat it
+        - a link that keeps ${what} is refused ${ground}
 
 <!-- END proof -->
 
@@ -36358,6 +36366,15 @@ _Tested by:_
         - every shape a page takes goes in ${ground}, one of them live
         - ${what} is refused ${ground}
         - an installation whose invoices are not collected is left without the table, with a notice
+    - a payment link is mailed for an invoice
+        - a database ${ground} ends up with the schema the fragments declare, twice
+        - a link recorded between two runs stays as it was written
+        - a database without the checks that holds a token is refused, with a sentence that does not
+          repeat it
+        - a link that keeps ${what} is refused ${ground}
+        - a link ${what} is refused ${ground}
+        - an invoice a link was sent for is not deleted ${ground}
+        - an installation that issues no invoices is left without the table, with a notice
 
 <!-- END proof -->
 
@@ -36659,6 +36676,15 @@ _Tested by:_
         - every shape a page takes goes in ${ground}, one of them live
         - ${what} is refused ${ground}
         - an installation whose invoices are not collected is left without the table, with a notice
+    - a payment link is mailed for an invoice
+        - a database ${ground} ends up with the schema the fragments declare, twice
+        - a link recorded between two runs stays as it was written
+        - a database without the checks that holds a token is refused, with a sentence that does not
+          repeat it
+        - a link that keeps ${what} is refused ${ground}
+        - a link ${what} is refused ${ground}
+        - an invoice a link was sent for is not deleted ${ground}
+        - an installation that issues no invoices is left without the table, with a notice
 - `tests/build-stamp.test.js`
     - the build stamp
         - is stable across runs and changes with a source edit

@@ -2668,8 +2668,10 @@ names on `Subscriber`, `SubscriptionInvoice` and `SubscriptionInvoiceCollection`
 the payments the moves a cancellation makes —, and `SaaSiCatModule` takes
 `persistence.entitlement.subscriberPaymentRepository` for `chargeJournal.invoices.payments` unless
 you name another. The start refuses collections without it. The same fragment keeps the pages at the
-gateway an invoice is paid on, and `sql/1.0-an-invoice-is-paid-on-a-page.postgres.sql`, run after the
-two, adds them to a database that has the payments; `SaaSiCatModule` takes
+gateway an invoice is paid on, and the payment links that lead to them:
+`sql/1.0-an-invoice-is-paid-on-a-page.postgres.sql`, run after the two, and
+`sql/1.0-a-payment-link-is-mailed.postgres.sql` add them to a database that has the payments;
+`SaaSiCatModule` takes
 `persistence.entitlement.invoicePaymentLinkRepository` for `chargeJournal.invoices.paymentLinks`.
 
 - **A payment settles what its invoice owes**, and what it brought beyond that is a credit on the

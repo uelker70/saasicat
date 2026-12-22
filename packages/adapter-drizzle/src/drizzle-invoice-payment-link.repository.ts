@@ -2,10 +2,12 @@ import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { and, asc, eq, gt, inArray, isNull, lte, ne, or } from 'drizzle-orm';
 import type {
+    InvoicePaymentLinkRecord,
     InvoicePaymentLinkRepository,
     InvoicePaymentPageRecord,
     InvoicePaymentPageResolution,
     InvoicePaymentPageStatus,
+    NewInvoicePaymentLink,
     NewInvoicePaymentPage,
     OpenedInvoicePaymentPage,
     TransactionContext,
@@ -14,21 +16,28 @@ import {
     ASKABLE_PAYMENT_PAGE_STATUSES,
     LIVE_PAYMENT_PAGE_STATUSES,
     PAYMENT_PAGE_STATUSES_BEFORE,
+    invoicePaymentLinkColumns,
     invoicePaymentPageColumns,
     nextPaymentPageSeq,
     paymentPageResolutionColumns,
     sharedPageRefError,
+    toInvoicePaymentLinkRecord,
     toInvoicePaymentPageRecord,
 } from '@saasicat/core';
 import { DRIZZLE_DB_TOKEN, resolveDb, type DrizzleClient } from './client.js';
-import { subscriptionInvoicePaymentPages as pages, subscriptionInvoices } from './schema.js';
+import {
+    subscriptionInvoicePaymentLinks as links,
+    subscriptionInvoicePaymentPages as pages,
+    subscriptionInvoices,
+} from './schema.js';
 
 /** Page `id`, where it stands in one of `statuses`. */
 const standingIn = (id: string, statuses: readonly InvoicePaymentPageStatus[]) =>
     and(eq(pages.id, id), inArray(pages.status, [...statuses]));
 
 /**
- * `InvoicePaymentLinkRepository` against `subscription_invoice_payment_pages`.
+ * `InvoicePaymentLinkRepository` against `subscription_invoice_payment_links`
+ * and `subscription_invoice_payment_pages`.
  *
  * Every write of a page but its first is one conditional `UPDATE` of its own
  * row, naming the statuses it may leave, so of two writers one wins and the
@@ -37,6 +46,39 @@ const standingIn = (id: string, statuses: readonly InvoicePaymentPageStatus[]) =
 @Injectable()
 export class DrizzleInvoicePaymentLinkRepository implements InvoicePaymentLinkRepository {
     constructor(@Inject(DRIZZLE_DB_TOKEN) private readonly db: DrizzleClient) {}
+
+    async recordLink(
+        link: NewInvoicePaymentLink,
+        tx: TransactionContext,
+    ): Promise<InvoicePaymentLinkRecord> {
+        const row = { id: randomUUID(), ...invoicePaymentLinkColumns(link) };
+        await resolveDb(this.db, tx).insert(links).values(row);
+        return toInvoicePaymentLinkRecord(row);
+    }
+
+    async findLinkByTokenHash(
+        tokenHash: string,
+        tx?: TransactionContext,
+    ): Promise<InvoicePaymentLinkRecord | null> {
+        const [row] = await resolveDb(this.db, tx)
+            .select()
+            .from(links)
+            .where(eq(links.tokenHash, tokenHash));
+        return row ? toInvoicePaymentLinkRecord(row) : null;
+    }
+
+    async listLinks(
+        invoiceIds: readonly string[],
+        tx?: TransactionContext,
+    ): Promise<InvoicePaymentLinkRecord[]> {
+        if (invoiceIds.length === 0) return [];
+        const rows = await resolveDb(this.db, tx)
+            .select()
+            .from(links)
+            .where(inArray(links.invoiceId, [...invoiceIds]))
+            .orderBy(asc(links.invoiceId), asc(links.sentAt), asc(links.id));
+        return rows.map(toInvoicePaymentLinkRecord);
+    }
 
     async openPage(
         page: NewInvoicePaymentPage,

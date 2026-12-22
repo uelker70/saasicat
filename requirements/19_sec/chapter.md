@@ -820,5 +820,13 @@ _Tested by:_
 - `packages/core/tests/a-payment-link-is-mailed.test.js`
     - the record of a payment link’s mail
         - reads back without an address that got into it
+- `packages/core/tests/a-payment-link-row-becomes-a-record.test.js`
+    - a payment link as it is written
+        - takes ${what} for no digest, and does not repeat it
+- `packages/spec/tests/integration/a-migration-survives-a-second-run.integration.test.js`
+    - a payment link is mailed for an invoice
+        - a database without the checks that holds a token is refused, with a sentence that does not
+          repeat it
+        - a link that keeps ${what} is refused ${ground}
 
 <!-- END proof -->

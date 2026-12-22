@@ -103,6 +103,7 @@ interface CanonicalPersistencePrisma extends PrismaLike {
     subscriberLedgerEntry: unknown;
     subscriptionInvoice: unknown;
     subscriptionInvoicePaymentPage: unknown;
+    subscriptionInvoicePaymentLink: unknown;
     subscriptionNotice: unknown;
     contractConfirmation: unknown;
     contractConfirmationArchive: unknown;
@@ -342,7 +343,7 @@ export function prismaPersistence<M extends OptionalCanonicalModel = never>(
                 'entitlement.subscriberPaymentRepository',
                 provide((prisma) => new PrismaSubscriberPaymentRepository(canonical(prisma))),
             ),
-            // The gateway pages an invoice is paid on by whoever follows its link.
+            // The payment links mailed for an invoice, and the gateway pages they lead to.
             invoicePaymentLinkRepository: unless(
                 'entitlement.invoicePaymentLinkRepository',
                 provide((prisma) => new PrismaInvoicePaymentLinkRepository(canonical(prisma))),

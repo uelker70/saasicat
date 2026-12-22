@@ -7873,11 +7873,11 @@ brings](wire-the-backend.md#what-a-collection-brings-and-what-the-subscriber-is-
 
 | before                                                                                           | after                                                                                                                                                                                                                            |
 | ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `prisma-fragments/24-subscriber-payments.prisma`                                                 | `+ SubscriptionInvoicePaymentPage`, with its relation on `SubscriptionInvoice` (`20-subscription-invoice.prisma`); `SubscriberPayment.collectionId` may be empty, `+ paymentPageId`                                              |
+| `prisma-fragments/24-subscriber-payments.prisma`                                                 | `+ SubscriptionInvoicePaymentPage`, `+ SubscriptionInvoicePaymentLink`, with their relations on `SubscriptionInvoice` (`20-subscription-invoice.prisma`); `SubscriberPayment.collectionId` may be empty, `+ paymentPageId`       |
 | `PaymentGateway` (`@saasicat/core`)                                                              | `+ openInvoicePaymentPage(input)`, `+ findInvoicePaymentPage(input)`, both required                                                                                                                                              |
 | `CollectionOutcome` (`@saasicat/core`), of `collect`, `findCollection` and `collection-reported` | `succeeded` and `pending` `+ paymentMethodType: PaymentMethodType \| null`, required                                                                                                                                             |
 | `NewSubscriberPayment`, `SubscriberPaymentRecord` (`@saasicat/core`)                             | a `type`, where they were an `interface`: `collectionId` or `paymentPageId`, exactly one of them; the record reads the other as `null`                                                                                           |
-| `persistence.entitlement`                                                                        | `+ invoicePaymentLinkRepository`, optional; the shipped adapters bind it where the schema has the model                                                                                                                          |
+| `persistence.entitlement`                                                                        | `+ invoicePaymentLinkRepository`, optional; the shipped adapters bind it where the schema has both models                                                                                                                        |
 | `tenantBilling.chargeJournal.invoices`                                                           | `+ paymentLinks`, optional; `SaaSiCatModule` takes the bundle's                                                                                                                                                                  |
 | `INVOICE_PAYMENT_LINK_REPOSITORY_TOKEN`, `InvoicePaymentPageInquiry` (`@saasicat/nest/billing`)  | new                                                                                                                                                                                                                              |
 | `TenantPaymentStarted` (`@saasicat/core`), `POST billing/account/pay`                            | `+ payableOnPage`, required: the invoices left to a page they can still be paid on                                                                                                                                               |
@@ -7889,20 +7889,23 @@ brings](wire-the-backend.md#what-a-collection-brings-and-what-the-subscriber-is-
 | `PersistenceContractHarness` (`@saasicat/persistence-testing`)                                   | `+ invoicePaymentLinkRepository`, or the gap `invoicePaymentLinks` declared                                                                                                                                                      |
 
 1. **Adopt the changed fragments** `prisma-fragments/20-subscription-invoice.prisma` and
-   `24-subscriber-payments.prisma`, and run the migration before `db push` where you use one, after
-   `1.0-a-payment-is-recorded`:
+   `24-subscriber-payments.prisma`, and run both migrations before `db push` where you use one,
+   after `1.0-a-payment-is-recorded`:
 
     ```bash
     psql "$DATABASE_URL" -f node_modules/@saasicat/spec/sql/1.0-an-invoice-is-paid-on-a-page.postgres.sql
+    psql "$DATABASE_URL" -f node_modules/@saasicat/spec/sql/1.0-a-payment-link-is-mailed.postgres.sql
     ```
 
-    It adds the table, empty, and the column, empty for every payment recorded so far, which keeps the
-    attempt it names. It is safe to run twice, and skips with a notice where invoices are not
-    collected. Run it **before** this release goes onto any server, whether or not you mean to have
-    an invoice paid this way: the release reads the column with every payment. What your schema lacks
-    is named by `saasicat schema check`. Where your invoice tables carry row-level policies, give the
-    new table the policy `subscription_invoice_settlements` has: a row names neither a tenant nor a
-    subscriber and is reached through its invoice, `invoiceId`.
+    The first adds the table of the pages, empty, and the column, empty for every payment recorded so
+    far, which keeps the attempt it names; the second adds the table of the links, empty. Both are
+    safe to run twice, and skip with a notice where there is nothing to pay: the first where invoices
+    are not collected, the second where none are issued. Run them **before** this release goes onto
+    any server, whether or not you mean to have an invoice paid this way: the release reads the
+    column with every payment. What your schema lacks is named by `saasicat schema check`. Where your
+    invoice tables carry row-level policies, give both new tables the policy
+    `subscription_invoice_settlements` has: a row names neither a tenant nor a subscriber and is
+    reached through its invoice, `invoiceId`.
 
 2. **Where you implement `PaymentGateway` yourself**, add the two methods and name
    `paymentMethodType` in every `succeeded` and `pending` outcome, as

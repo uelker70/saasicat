@@ -488,6 +488,20 @@ CREATE UNIQUE INDEX IF NOT EXISTS subscription_invoice_payment_pages_one_live_pe
     ON subscription_invoice_payment_pages ("invoiceId")
     WHERE "status" IN ('OPENING', 'OPEN', 'PENDING');
 
+-- A payment link is kept by the SHA-256 digest of its token, never by the token
+-- or the address it is mailed in: whoever read one of those could use it.
+ALTER TABLE subscription_invoice_payment_links
+    DROP CONSTRAINT IF EXISTS subscription_invoice_payment_links_keeps_a_digest;
+ALTER TABLE subscription_invoice_payment_links
+    ADD CONSTRAINT subscription_invoice_payment_links_keeps_a_digest
+    CHECK ("tokenHash" ~ '^[0-9a-f]{64}$');
+
+ALTER TABLE subscription_invoice_payment_links
+    DROP CONSTRAINT IF EXISTS subscription_invoice_payment_links_ends_after_it_was_sent;
+ALTER TABLE subscription_invoice_payment_links
+    ADD CONSTRAINT subscription_invoice_payment_links_ends_after_it_was_sent
+    CHECK ("usableUntil" > "sentAt");
+
 -- A payment names what brought it: the collection attempt, or the page it was
 -- made on, and never both or neither. Same two plain statements as above.
 ALTER TABLE subscriber_payments

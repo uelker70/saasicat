@@ -242,7 +242,7 @@ export function drizzlePersistence(options: DrizzlePersistenceOptions): SaaSiCat
                 'entitlement.subscriberPaymentRepository',
                 provide((client) => new DrizzleSubscriberPaymentRepository(client)),
             ),
-            // The gateway pages an invoice is paid on by whoever follows its link.
+            // The payment links mailed for an invoice, and the gateway pages they lead to.
             invoicePaymentLinkRepository: unless(
                 'entitlement.invoicePaymentLinkRepository',
                 provide((client) => new DrizzleInvoicePaymentLinkRepository(client)),

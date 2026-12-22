@@ -64,6 +64,10 @@ import type {
     SubmittedInvoiceCollection,
 } from '../invoice-collection.types.js';
 import type {
+    InvoicePaymentLinkRecord,
+    NewInvoicePaymentLink,
+} from '../invoice-payment-link.types.js';
+import type {
     InvoicePaymentPageRecord,
     InvoicePaymentPageResolution,
     NewInvoicePaymentPage,
@@ -1533,19 +1537,56 @@ export interface InvoiceCollectionRepository {
 }
 
 /**
- * The pages at the payment gateway an invoice is paid on by whoever follows a
- * payment link of it (`SC-ADM-069`). At most one of an invoice is live —
- * `OPENING`, `OPEN` or `PENDING` —, which the database holds as well. A page
- * names its invoice and no subscriber: a join that moves the invoice needs to
- * move nothing here.
+ * The payment links mailed for an invoice, and the pages at the payment gateway
+ * it is paid on by whoever follows one (`SC-ADM-069`). An invoice has as many
+ * links as were sent, each with an end of its own, and at most one page that is
+ * live — `OPENING`, `OPEN` or `PENDING` —, which the database holds as well.
+ * Both name their invoice and no subscriber: a join that moves the invoice
+ * needs to move nothing here.
  *
- * Only `openPage` belongs to the turn of the invoice's chain. Every later write
- * is one conditional `UPDATE` of the page's own row, naming the statuses it may
- * leave (`PAYMENT_PAGE_STATUSES_BEFORE`), and takes no other lock: a payment is
+ * A link is written once and never changed. `recordLink` and `openPage` belong
+ * to the turn of the invoice's chain. Every later write of a page is one
+ * conditional `UPDATE` of its own row, naming the statuses it may leave
+ * (`PAYMENT_PAGE_STATUSES_BEFORE`), and takes no other lock: a payment is
  * recorded holding the chain and writes the page after it, so a write that held
  * the page and then asked for the chain would deadlock with it.
  */
 export interface InvoicePaymentLinkRepository {
+    /**
+     * Writes a link before it is mailed, beside the earlier ones of its
+     * invoice, in the turn of the invoice's chain, which the caller holds on
+     * `tx`, and returns it: its id is what the notice of its mail and the audit
+     * entry name. Throws for an invoice that does not exist, for a digest
+     * another link has, and — before the database is asked, and without
+     * repeating the value — for a `tokenHash` that is no SHA-256 digest in
+     * lower-case hex (`invoicePaymentLinkColumns`): neither the token nor the
+     * address it is mailed in can be stored (`SC-SEC-021`).
+     */
+    recordLink(
+        link: NewInvoicePaymentLink,
+        tx: TransactionContext,
+    ): Promise<InvoicePaymentLinkRecord>;
+
+    /**
+     * The link whose token has the digest `tokenHash`, or `null`; one whose time
+     * is over is returned as any other. Whoever follows a link belongs to no
+     * tenant, so it is asked through `RlsBypassPort`.
+     */
+    findLinkByTokenHash(
+        tokenHash: string,
+        tx?: TransactionContext,
+    ): Promise<InvoicePaymentLinkRecord | null>;
+
+    /**
+     * Every link of each of `invoiceIds`, one whose time is over among them, by
+     * invoice id, and of one invoice the first sent first; of two sent at the
+     * same moment, by id.
+     */
+    listLinks(
+        invoiceIds: readonly string[],
+        tx?: TransactionContext,
+    ): Promise<InvoicePaymentLinkRecord[]>;
+
     /**
      * Writes the invoice's next page as `OPENING`, before the gateway is asked
      * for it, numbered after its last under `invoicePaymentPageKeyOf`, in the

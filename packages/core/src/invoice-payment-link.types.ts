@@ -22,7 +22,11 @@ export const PAYMENT_LINK_USABLE_DAYS = 14;
 /** A link as it is written, before it is mailed. */
 export interface NewInvoicePaymentLink {
     invoiceId: string;
-    /** SHA-256 of its token, lower-case hex: how a use of the link finds it, and all that is kept of it. */
+    /**
+     * SHA-256 of its token, lower-case hex: how a use of the link finds it, and
+     * all that is kept of it. A store refuses anything of another form, so a
+     * token is written in one no digest has — base64url, not hex.
+     */
     tokenHash: string;
     sentAt: Date;
     /**

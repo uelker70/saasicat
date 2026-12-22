@@ -68,9 +68,11 @@ import type {
     IssuedInvoiceAmounts,
     OwingInvoicePage,
     InvoicePaymentPageRecord,
+    InvoicePaymentLinkRecord,
     InvoicePaymentPageResolution,
     InvoicePaymentPageStatus,
     InvoiceWriteOffRecord,
+    NewInvoicePaymentLink,
     NewInvoicePaymentPage,
     NewInvoiceWriteOff,
     OpenedInvoicePaymentPage,
@@ -13428,6 +13430,135 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             });
             return { ...account, links, run, pageOf, open, opening, resolve, paymentOn };
         }
+
+        const LINK_SENT_AT = new Date('2026-12-15T09:00:00.000Z');
+        const LINK_USABLE_UNTIL = new Date('2026-12-29T23:00:00.000Z');
+        /** `minutes` after the first link is sent. */
+        const linkAfter = (minutes: number) => new Date(LINK_SENT_AT.getTime() + minutes * 60_000);
+        /** A digest as a token has one, told apart from another by one hex digit. */
+        const digestOf = (digit: string) => digit.repeat(64);
+
+        /** A link of the first invoice, and what writes one: on a transaction holding its chain. */
+        async function linkable(t: TestContext, tenantId: string, count = 1) {
+            const account = await pageable(t, tenantId, count);
+            if (!account) return null;
+            const { links, invoices, run, ids } = account;
+            const linkOf = (over: Partial<NewInvoicePaymentLink> = {}): NewInvoicePaymentLink => ({
+                invoiceId: ids[0]!,
+                tokenHash: digestOf('a'),
+                sentAt: LINK_SENT_AT,
+                usableUntil: LINK_USABLE_UNTIL,
+                sentBy: 'operator-1',
+                ...over,
+            });
+            const send = (over: Partial<NewInvoicePaymentLink> = {}) =>
+                run(async (tx) => {
+                    await invoices.holdChain(ids[0]!, tx);
+                    return links.recordLink(linkOf(over), tx);
+                });
+            return { ...account, linkOf, send };
+        }
+
+        test('a payment link is written as it was sent, and found by the digest of its token alone', async (t) => {
+            const account = await linkable(t, 'tenant-link-sent');
+            if (!account) return;
+            const { links, send, linkOf } = account;
+
+            const link = await send();
+
+            assert.deepEqual(link, { id: link.id, ...linkOf() });
+            assert.deepEqual(await links.findLinkByTokenHash(digestOf('a')), link);
+            assert.equal(await links.findLinkByTokenHash(digestOf('b')), null);
+            assert.equal(await links.findLinkByTokenHash(link.id), null);
+        });
+
+        const LINK_TOKEN = 'q83vEjRWeJCrze8SNFZ4kKvN7xI0VniQq83vEjRWeJA';
+        for (const [what, tokenHash] of [
+            ['the token', LINK_TOKEN],
+            [
+                'the address it is mailed in',
+                `https://app.example/public/payment-links/${LINK_TOKEN}`,
+            ],
+        ] as const) {
+            // @requirement SC-SEC-021
+            test(`${what} is not stored in place of its digest, and not repeated by the refusal`, async (t) => {
+                const account = await linkable(t, 'tenant-link-token');
+                if (!account) return;
+                const { links, send, ids } = account;
+
+                await assert.rejects(send({ tokenHash }), (error: Error) => {
+                    assert.ok(!String(error.stack).includes(LINK_TOKEN), 'the refusal repeats it');
+                    return true;
+                });
+
+                assert.deepEqual(await links.listLinks([ids[0]!]), []);
+            });
+        }
+
+        test('a link that ends when it is sent, one of an invoice there is none of, and a second one of the same digest are refused', async (t) => {
+            const account = await linkable(t, 'tenant-link-refused');
+            if (!account) return;
+            const { links, send, ids } = account;
+            const link = await send();
+
+            await assert.rejects(send({ tokenHash: digestOf('b'), usableUntil: LINK_SENT_AT }));
+            await assert.rejects(send({ tokenHash: digestOf('b'), invoiceId: NO_SUCH_VERSION }));
+            await assert.rejects(send({ sentAt: linkAfter(1) }));
+
+            assert.deepEqual(await links.listLinks([ids[0]!, NO_SUCH_VERSION]), [link]);
+        });
+
+        test('what is written of a link on a transaction that rolls back is not there, and the transaction itself reads it', async (t) => {
+            const account = await linkable(t, 'tenant-link-rolled-back');
+            if (!account) return;
+            const { links, run, linkOf, ids } = account;
+
+            await assert.rejects(
+                run(async (tx) => {
+                    const link = await links.recordLink(linkOf(), tx);
+                    assert.deepEqual(await links.findLinkByTokenHash(link.tokenHash, tx), link);
+                    assert.deepEqual(await links.listLinks([ids[0]!], tx), [link]);
+                    throw new Error('rolled back');
+                }),
+                /rolled back/,
+            );
+
+            assert.equal(await links.findLinkByTokenHash(digestOf('a')), null);
+            assert.deepEqual(await links.listLinks([ids[0]!]), []);
+        });
+
+        test("the links of the invoices asked for are listed, one that ran out among them, each invoice's the first sent first", async (t) => {
+            const account = await linkable(t, 'tenant-link-list', 3);
+            if (!account) return;
+            const { links, send, ids } = account;
+            const [first, second, left] = [ids[0]!, ids[1]!, ids[2]!];
+            // Sent in one order and written in the other, and so many that the
+            // ids, which are random, do not put them in it by chance.
+            const oneByOne: InvoicePaymentLinkRecord[] = [];
+            for (const hour of [6, 5, 4, 3, 2, 1]) {
+                const sentAt = linkAfter(hour * 60);
+                oneByOne.unshift(await send({ tokenHash: digestOf(String(hour)), sentAt }));
+            }
+            const ranOut = await send({ tokenHash: digestOf('0'), usableUntil: linkAfter(1) });
+            const together: InvoicePaymentLinkRecord[] = [];
+            for (const digit of ['7', '8', '9', 'a']) {
+                const sentAt = linkAfter(7 * 60);
+                together.push(await send({ tokenHash: digestOf(digit), sentAt }));
+            }
+            together.sort((a, b) => (a.id < b.id ? -1 : 1));
+            const other = await send({ tokenHash: digestOf('b'), invoiceId: second });
+            await send({ tokenHash: digestOf('c'), invoiceId: left });
+
+            const byInvoice = [
+                { invoiceId: first, listed: [ranOut, ...oneByOne, ...together] },
+                { invoiceId: second, listed: [other] },
+            ].sort((a, b) => (a.invoiceId < b.invoiceId ? -1 : 1));
+            assert.deepEqual(
+                await links.listLinks([second, first]),
+                byInvoice.flatMap(({ listed }) => listed),
+            );
+            assert.deepEqual(await links.listLinks([]), []);
+        });
 
         /** Brings a page being opened into each status, the way the platform does. */
         const INTO: Record<

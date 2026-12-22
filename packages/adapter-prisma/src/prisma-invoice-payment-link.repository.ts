@@ -1,10 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import type {
+    CanonicalInvoicePaymentLinkRow,
     CanonicalInvoicePaymentPageRow,
+    InvoicePaymentLinkRecord,
     InvoicePaymentLinkRepository,
     InvoicePaymentPageRecord,
     InvoicePaymentPageResolution,
+    NewInvoicePaymentLink,
     NewInvoicePaymentPage,
     OpenedInvoicePaymentPage,
     TransactionContext,
@@ -13,10 +16,12 @@ import {
     ASKABLE_PAYMENT_PAGE_STATUSES,
     LIVE_PAYMENT_PAGE_STATUSES,
     PAYMENT_PAGE_STATUSES_BEFORE,
+    invoicePaymentLinkColumns,
     invoicePaymentPageColumns,
     nextPaymentPageSeq,
     paymentPageResolutionColumns,
     sharedPageRefError,
+    toInvoicePaymentLinkRecord,
     toInvoicePaymentPageRecord,
 } from '@saasicat/core';
 import { PRISMA_CLIENT_TOKEN, type PrismaModelDelegateLike } from './prisma-client-token.js';
@@ -25,16 +30,19 @@ import { PRISMA_CLIENT_TOKEN, type PrismaModelDelegateLike } from './prisma-clie
 interface PaymentLinkPrisma {
     subscriptionInvoice: PrismaModelDelegateLike<{ id: string }>;
     subscriptionInvoicePaymentPage: PrismaModelDelegateLike<CanonicalInvoicePaymentPageRow>;
+    subscriptionInvoicePaymentLink: PrismaModelDelegateLike<CanonicalInvoicePaymentLinkRow>;
 }
 
 /** The root client, as far as this repository asks for it. */
 interface PaymentLinkRepositoryClient {
     subscriptionInvoice: unknown;
     subscriptionInvoicePaymentPage: unknown;
+    subscriptionInvoicePaymentLink: unknown;
 }
 
 /**
- * `InvoicePaymentLinkRepository` against `subscription_invoice_payment_pages`.
+ * `InvoicePaymentLinkRepository` against `subscription_invoice_payment_links`
+ * and `subscription_invoice_payment_pages`.
  *
  * Every write of a page but its first is one conditional `UPDATE` of its own
  * row, naming the statuses it may leave, so of two writers one wins and the
@@ -48,10 +56,42 @@ export class PrismaInvoicePaymentLinkRepository implements InvoicePaymentLinkRep
 
     private db(tx?: TransactionContext): PaymentLinkPrisma {
         // SAFETY: the root client and every transaction client it hands out
-        // carry both delegates wherever fragment 24 is adopted; the
+        // carry these delegates wherever fragment 24 is adopted; the
         // generated-client test compiles this adapter against a client
         // generated from the fragments.
         return (tx ?? this.prisma) as PaymentLinkPrisma;
+    }
+
+    async recordLink(
+        link: NewInvoicePaymentLink,
+        tx: TransactionContext,
+    ): Promise<InvoicePaymentLinkRecord> {
+        const row = await this.db(tx).subscriptionInvoicePaymentLink.create({
+            data: { id: randomUUID(), ...invoicePaymentLinkColumns(link) },
+        });
+        return toInvoicePaymentLinkRecord(row);
+    }
+
+    async findLinkByTokenHash(
+        tokenHash: string,
+        tx?: TransactionContext,
+    ): Promise<InvoicePaymentLinkRecord | null> {
+        const row = await this.db(tx).subscriptionInvoicePaymentLink.findUnique({
+            where: { tokenHash },
+        });
+        return row ? toInvoicePaymentLinkRecord(row) : null;
+    }
+
+    async listLinks(
+        invoiceIds: readonly string[],
+        tx?: TransactionContext,
+    ): Promise<InvoicePaymentLinkRecord[]> {
+        if (invoiceIds.length === 0) return [];
+        const rows = await this.db(tx).subscriptionInvoicePaymentLink.findMany({
+            where: { invoiceId: { in: [...invoiceIds] } },
+            orderBy: [{ invoiceId: 'asc' }, { sentAt: 'asc' }, { id: 'asc' }],
+        });
+        return rows.map(toInvoicePaymentLinkRecord);
     }
 
     async openPage(
