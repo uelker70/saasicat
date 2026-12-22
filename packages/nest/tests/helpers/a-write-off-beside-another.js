@@ -246,7 +246,7 @@ export function stoppedAtTheSecondTurn(ports) {
 }
 
 /** The ports' ledger, with the subscribers whose account's turn was taken, in order. */
-function accountsHeld(ledger) {
+export function accountsHeld(ledger) {
     const held = [];
     return {
         held,

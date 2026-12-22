@@ -18,7 +18,11 @@
 // order it implies is stated in `compose/index.ts`.
 
 import type { CanActivate, DynamicModule, Type } from '@nestjs/common';
-import type { SaaSiCatPersistenceAdapter, SubscriptionUsagePort } from '@saasicat/core';
+import type {
+    PlanCatalog,
+    SaaSiCatPersistenceAdapter,
+    SubscriptionUsagePort,
+} from '@saasicat/core';
 
 import { SuperAdminGuard } from '../../admin/super-admin.guard.js';
 import type { ProviderSpec } from '../../core/di.js';
@@ -76,6 +80,8 @@ export function operatorGuards(options: SaaSiCatModuleOptions): Array<Type<CanAc
 
 export interface CompositionContext {
     readonly options: SaaSiCatModuleOptions;
+    /** The catalogue the platform runs on, whether the application gave it or its file. */
+    readonly catalog: PlanCatalog;
     /** After the bundle slices and the explicit entries have been merged. */
     readonly adapters: SaaSiCatAdapters;
     readonly persistence: SaaSiCatPersistenceAdapter | undefined;

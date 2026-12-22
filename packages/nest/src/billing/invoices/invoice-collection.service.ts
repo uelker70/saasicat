@@ -142,6 +142,7 @@ import {
 import { PLAN_CATALOG_SETTINGS_TOKEN } from '../plan-catalog.module.js';
 import { SUBSCRIPTION_NOTICE_REPOSITORY_TOKEN } from '../tenant-billing.tokens.js';
 import { AuditedOnce } from './audited-once.js';
+import { aboutInvoice } from './about-invoice.js';
 import { addressGivenFor } from './invoice-delivery-address.js';
 import { INVOICE_MAIL_PORT_TOKEN } from './invoice-document.tokens.js';
 import { INVOICE_COLLECTION_REPOSITORY_TOKEN } from './invoice-collection.tokens.js';
@@ -1810,19 +1811,6 @@ function requestOf(attempt: InvoiceCollectionRecord): CollectInvoiceInput {
         customerRef: attempt.customerRef,
         paymentMethodRef: attempt.paymentMethodRef,
         type: attempt.paymentMethodType,
-    };
-}
-
-/** What every collection notice says of its invoice. */
-function aboutInvoice(invoice: SubscriptionInvoiceRecord) {
-    return {
-        tenantId: invoice.tenantId,
-        subscriptionId: invoice.subscriptionId,
-        subscriberId: invoice.subscriberId,
-        invoiceId: invoice.id,
-        invoiceNumber: invoice.number,
-        amount: invoice.totalGross,
-        currency: invoice.currency,
     };
 }
 

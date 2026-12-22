@@ -22,7 +22,7 @@ import { aConfirmationRenderer, aMailbox, aRenderer, anArchive } from './invoice
 import { aDeletion } from './installation-mark.js';
 import { anExport } from './tenant-data-export.js';
 import { ISSUER, invoicingAdapter } from './invoice-run.js';
-import { MAIN_ACCOUNT, ScriptedGateway, paymentsCatalog } from './payments.js';
+import { APP_ORIGIN, MAIN_ACCOUNT, ScriptedGateway, paymentsCatalog } from './payments.js';
 import { TERMS } from './terms.js';
 
 /** Nest's own metadata keys. */
@@ -91,6 +91,7 @@ export function everythingOnOptions(guards = [SignedInGuard]) {
             subscriberLedgerRepository: REPO,
             contractConfirmationRepository: REPO,
             contractConfirmationArchive: REPO,
+            invoicePaymentLinkRepository: REPO,
         },
         adminResources: { resources: REPO },
         payments: { paymentEventLog: REPO, subscriberPaymentMethodRepository: REPO },
@@ -122,7 +123,13 @@ export function everythingOnOptions(guards = [SignedInGuard]) {
             issuer: ISSUER,
             invoicing: { numberPrefix: 'AHP', paymentTermDays: 14 },
             terms: TERMS,
-            payments: paymentsCatalog().payments,
+            payments: {
+                ...paymentsCatalog().payments,
+                invoicePaymentLink: {
+                    url: `${APP_ORIGIN}/public/payment-links`,
+                    returnUrl: `${APP_ORIGIN}/payment`,
+                },
+            },
             tenantBilling: {
                 cancellationNoticeDays: { monthly: 0, yearly: 0 },
                 selfServiceBlockedPlans: { asTarget: [], asSource: [] },

@@ -2077,6 +2077,8 @@ const tenantInvoice = (number: string, overrides: Partial<AdminSubscriberInvoice
     currency: 'EUR',
     owed: 0,
     writeOffs: [],
+    paymentLinks: [],
+    paymentPages: [],
     correction: null,
     cancelledBy: null,
     documentArchived: true,

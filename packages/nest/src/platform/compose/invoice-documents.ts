@@ -2,6 +2,7 @@ import type { DynamicModule } from '@nestjs/common';
 
 import { InvoiceCancellationModule } from '../../billing/invoices/invoice-cancellation.module.js';
 import { InvoiceDocumentModule } from '../../billing/invoices/invoice-document.module.js';
+import { InvoicePaymentLinkModule } from '../../billing/invoices/invoice-payment-link.module.js';
 import { InvoiceWriteOffModule } from '../../billing/invoices/invoice-write-off.module.js';
 import type { SaaSiCatModuleOptions } from '../module-options.js';
 
@@ -44,9 +45,31 @@ export function servesInvoiceWriteOffs(options: SaaSiCatModuleOptions): boolean 
 }
 
 /**
+ * Whether the operator is offered to mail a payment link: where an invoice can be
+ * written off, and besides, the application mails invoices, somewhere the links
+ * are kept, and `config/saas.yaml` says where one leads. The route and the
+ * capability that announces it both ask this; anything of it missing, neither is
+ * there (`SC-ADM-069`).
+ */
+export function servesInvoicePaymentLinks({
+    options,
+    catalog,
+    persistence,
+}: Pick<CompositionContext, 'options' | 'catalog' | 'persistence'>): boolean {
+    const invoices = optionsOf(options.tenantBilling).chargeJournal?.invoices;
+    return Boolean(
+        servesInvoiceWriteOffs(options) &&
+        invoices?.mail &&
+        (invoices.paymentLinks ?? persistence?.entitlement?.invoicePaymentLinkRepository) &&
+        catalog.payments?.invoicePaymentLink,
+    );
+}
+
+/**
  * The operator's download of an invoice's archived document, the
- * cancellation of an issued invoice with its preview, and the write-off of
- * what an invoice still owes where payments are recorded.
+ * cancellation of an issued invoice with its preview, the write-off of what an
+ * invoice still owes where payments are recorded, and the mailing of a link to
+ * pay it by where the file says where one leads.
  *
  * Runs after `composeAdminResources` and `composeTenantBilling`, and imports
  * the modules they built rather than building its own: the invoices, the
@@ -76,6 +99,14 @@ export function composeInvoiceDocuments(ctx: CompositionContext): DynamicModule[
         ...(servesInvoiceWriteOffs(ctx.options)
             ? [
                   InvoiceWriteOffModule.forRoot({
+                      guards,
+                      imports: [adminResourcesModule, tenantBillingModule, ...applicationImports],
+                  }),
+              ]
+            : []),
+        ...(servesInvoicePaymentLinks(ctx)
+            ? [
+                  InvoicePaymentLinkModule.forRoot({
                       guards,
                       imports: [adminResourcesModule, tenantBillingModule, ...applicationImports],
                   }),

@@ -378,6 +378,12 @@ _Tested by:_
 - `packages/nest/tests/an-operator-finds-a-subscriber.test.js`
     - where the list and the record are served
         - beside the subscriber view, its page announced under the same capability
+- `packages/nest/tests/an-operator-mails-a-payment-link-over-the-route.test.js`
+    - where the mailing of a payment link is served
+        - with the block, the mail and the links of ${linksOf}, announced with its audit action
+        - nowhere without ${without}, nor announced there
+        - nowhere without the mail
+        - nowhere the administration shows no tenants
 - `packages/nest/tests/an-operator-reads-and-pays-out-a-credit.test.js`
     - the manifest
         - announces the credits and the payout where they are served, and neither where they are not
@@ -4560,6 +4566,20 @@ _Source:_ #339 (decided 2026-11-24)
 
 _Tested by:_
 
+- `packages/adapter-drizzle/tests/integration/a-payment-link-beside-another.integration.test.js`
+    - a payment link takes turns with what else writes the account or the chain, against PostgreSQL
+        - a join first: the sending waits, and is refused for the tenant the join gave
+        - the sending first: the join waits, and the link stays mailed
+        - a join moving the invoice: the sending takes the turn of the account it moved to
+        - a payment first: the sending waits, and is refused for what the payment settled
+        - a second link waits for the first, and is mailed beside it
+- `packages/adapter-prisma/tests/integration/a-payment-link-beside-another.integration.test.js`
+    - a payment link takes turns with what else writes the account or the chain, against PostgreSQL
+        - a join first: the sending waits, and is refused for the tenant the join gave
+        - the sending first: the join waits, and the link stays mailed
+        - a join moving the invoice: the sending takes the turn of the account it moved to
+        - a payment first: the sending waits, and is refused for what the payment settled
+        - a second link waits for the first, and is mailed beside it
 - `packages/core/tests/a-payment-link-is-mailed.test.js`
     - a payment link can be used
         - ${what}: through ${usableThrough}
@@ -4575,5 +4595,65 @@ _Tested by:_
         - where neither a cancellation nor the record names an address
         - for an invoice in a currency the gateway accounts do not take, naming both
         - for the first reason in a fixed order, where more than one holds
+- `packages/nest/tests/an-operator-mails-a-payment-link-over-the-route.test.js`
+    - the route a payment link is mailed by
+        - ${behind}, answers the link with its last day, and records it under the operator
+        - ${behind}, reads nothing a request sends along: the address is the platform’s to know
+        - ${behind}, refuses an invoice it does not hold as none, and one it may not mail for with
+          the reason
+        - answers a mail that did not go out with 502, and records the link it wrote as not
+          delivered
+        - refuses ${who}, mailing nothing
+    - where the mailing of a payment link is served
+        - with the block, the mail and the links of ${linksOf}, announced with its audit action
+        - nowhere without ${without}, nor announced there
+        - nowhere without the mail
+        - nowhere the administration shows no tenants
+- `packages/nest/tests/an-operator-mails-a-payment-link.test.js`
+    - the operator mails a link for an invoice its deleted tenant left open
+        - to the invoice email the subscriber keeps, with what is open and the last day it can be
+          used
+        - with a token of 256 random bits below the configured address, kept as its digest alone
+        - at the configured address as a URL writes it
+        - partly paid, for what is still open
+        - written off in part, for what is not: what a reversal opened again
+        - while a collection of it is only planned, which stays planned
+        - while a page of it can be paid on
+        - again, as another link with an end of its own, the earlier one left as it was
+        - by two operators at once, as two links in two messages
+        - for a replacement, to the address given with the cancellation, though the subscriber keeps
+          another
+        - for a replacement whose cancellation gave none, to the invoice email the subscriber keeps
+        - decided and written in the turn of the account and of the chain, on one transaction, and
+          mailed after it
+        - inside the bypass of the tenants’ row-level policy, the message included
+    - a payment link refused
+        - for no such invoice, with 404
+        - for an invoice paid
+        - for an invoice written off
+        - for an invoice cancelled, and for its cancellation invoice
+        - for an invoice whose total is ${total}
+        - while its subscriber has a live tenant
+        - where a join moved it, before its turn, to a subscriber with a live tenant
+        - while the deletion of its subscriber’s tenant is ${state}
+        - while a collection of it is ${status}
+        - while a payment made on a page of it is on its way
+        - for a replacement while a payment made on a page of the invoice it replaced is on its way
+        - for a replacement while a collection of the invoice it replaced is on its way
+        - where there is no address to mail it to
+        - for an invoice in another currency than the installation’s
+        - where the file names no address for one, saying what is missing
+    - a payment link whose mail did not go out
+        - is written and answered as not delivered
+        - is mailed by no run, today or once its claim went stale
+        - in time is answered then, and recorded as delivered once the mail answers after all
+        - where the record of it cannot be written, is neither mailed nor said to be
+- `packages/nest/tests/the-record-reads-the-payment-links.test.js`
+    - the subscriber’s record of an invoice a payment link was mailed for
+        - lists each link, whether its mail went out, and nothing it could be used by
+        - goes on saying a mail went out once whom it went to is forgotten
+        - lists each page opened for it, the earlier one that ended with it, and no address of one
+        - names neither where none was mailed or opened, and where the installation keeps none
+        - names each invoice its own, in as many queries for two invoices as for one
 
 <!-- END proof -->

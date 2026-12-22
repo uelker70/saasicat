@@ -164,6 +164,7 @@ import { TenantInvoicesController } from './invoices/tenant-invoices.controller.
 import { InvoiceExportService } from './invoices/invoice-export.service.js';
 import { InvoiceRegisterService } from './invoices/invoice-register.service.js';
 import { InvoiceCollectionService } from './invoices/invoice-collection.service.js';
+import { InvoicePaymentLinkService } from './invoices/invoice-payment-link.service.js';
 import { InvoicePaymentPageInquiry } from './invoices/invoice-payment-page-inquiry.js';
 import { InvoicePaymentService } from './invoices/invoice-payment.service.js';
 import { WriteOffTakingBackService } from './invoices/write-off-taking-back.service.js';
@@ -279,6 +280,22 @@ function wiredConfirmations(
         repository: confirmations.repository,
         archive: confirmations.archive,
     };
+}
+
+/**
+ * Whether a payment link can be mailed: what an invoice still owes is recorded,
+ * the links are kept, and the application mails invoices and records its
+ * notices.
+ */
+function sendsPaymentLinks({ chargeJournal, notices }: TenantBillingModuleOptions): boolean {
+    const invoices = chargeJournal?.invoices;
+    return Boolean(
+        invoices?.collections &&
+        invoices.payments &&
+        invoices.paymentLinks &&
+        invoices.mail &&
+        notices?.record,
+    );
 }
 
 /**
@@ -1098,6 +1115,7 @@ export class TenantBillingModule {
                           InvoicePaymentPageInquiry,
                       ]
                     : []),
+                ...(sendsPaymentLinks(options) ? [InvoicePaymentLinkService] : []),
                 ...(invoices.includeCron === false ? [] : [SubscriptionInvoiceCron]),
             );
         }
@@ -1392,6 +1410,7 @@ export class TenantBillingModule {
                           WriteOffTakingBackService,
                       ]
                     : []),
+                ...(sendsPaymentLinks(options) ? [InvoicePaymentLinkService] : []),
                 ...(versionNotices ? [VersionNoticeService] : []),
                 ...(hasBookings ? [BundleVersionOfferService, BundleVersionSwitchService] : []),
                 ...(versionNotices && hasBookings

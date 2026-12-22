@@ -290,6 +290,17 @@ export {
     type InvoiceWriteOffModuleOptions,
 } from './invoices/invoice-write-off.module.js';
 export {
+    INVOICE_PAYMENT_LINK_SENT_AUDIT_ACTION,
+    InvoicePaymentLinkService,
+    PAYMENT_LINK_MAIL_TIMEOUT_MS,
+    invoicePaymentLinkAudit,
+    type SentPaymentLink,
+} from './invoices/invoice-payment-link.service.js';
+export {
+    InvoicePaymentLinkModule,
+    type InvoicePaymentLinkModuleOptions,
+} from './invoices/invoice-payment-link.module.js';
+export {
     INVOICES_EXPORTED_AUDIT_ACTION,
     InvoiceExportService,
     invoiceExportAudit,

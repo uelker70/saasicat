@@ -1,12 +1,18 @@
-// Until when a payment link can be used, and whether the operator may have one
-// mailed now. Where a use of it leads is `pageVerdict`'s.
+// Until when a payment link can be used, whether the operator may have one
+// mailed now, and how the operator's record lists links and pages. Where a use
+// of a link leads is `pageVerdict`'s.
 
 import { INVOICE_ERROR_CODES, type PlatformErrorCode } from './error-codes.js';
 import { isPaymentUnderWay } from './invoice-payment-page.js';
 import type { InvoicePaymentPageRecord } from './invoice-payment-page.types.js';
-import { PAYMENT_LINK_USABLE_DAYS } from './invoice-payment-link.types.js';
+import {
+    PAYMENT_LINK_USABLE_DAYS,
+    type AdminInvoicePaymentLink,
+    type AdminInvoicePaymentPage,
+    type InvoicePaymentLinkRecord,
+} from './invoice-payment-link.types.js';
 import { stillPursuedOf, type WriteOffAmount } from './invoice-write-off.js';
-import { daysCountedFrom, type CalendarDay } from './zoned-day.js';
+import { daysCountedFrom, lastDayInZone, type CalendarDay } from './zoned-day.js';
 
 /** The end of the time a link can be used, as a day and as the moment after it. */
 export interface PaymentLinkPeriod {
@@ -101,4 +107,35 @@ export function paymentLinkSendRefusal(state: PaymentLinkSendState): PaymentLink
         });
     }
     return null;
+}
+
+/**
+ * A link as the operator reads it, `delivered` where its mail was handed on;
+ * its last day is read in `timeZone`. Nothing of its token goes with it.
+ */
+export function adminInvoicePaymentLinkOf(
+    { id, sentAt, usableUntil }: InvoicePaymentLinkRecord,
+    delivered: boolean,
+    timeZone: string,
+): AdminInvoicePaymentLink {
+    return {
+        id,
+        sentAt: sentAt.toISOString(),
+        usableThrough: lastDayInZone({ from: sentAt, until: usableUntil }, timeZone),
+        delivered,
+    };
+}
+
+/** A page as the operator reads it: without its address, which anybody who has it can pay on. */
+export function adminInvoicePaymentPageOf(page: InvoicePaymentPageRecord): AdminInvoicePaymentPage {
+    return {
+        id: page.id,
+        status: page.status,
+        amount: page.amount,
+        currency: page.currency,
+        paymentMethodType: page.paymentMethodType,
+        openedAt: page.openedAt.toISOString(),
+        payableUntil: page.payableUntil?.toISOString() ?? null,
+        resolvedAt: page.resolvedAt?.toISOString() ?? null,
+    };
 }

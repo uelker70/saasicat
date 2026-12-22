@@ -747,6 +747,9 @@ _Tested by:_
     - the operator's figures, behind a tenant policy
         - the plan list counts the tenants on each plan
         - the dashboard reads subscriptions, promo codes and the audit trail
+- `packages/nest/tests/an-operator-mails-a-payment-link.test.js`
+    - the operator mails a link for an invoice its deleted tenant left open
+        - inside the bypass of the tenants’ row-level policy, the message included
 - `packages/nest/tests/an-operator-writes-off-an-invoice-over-the-route.test.js`
     - the write-off route
         - writes off and records inside the bypass of the tenants' row-level policy
@@ -823,6 +826,17 @@ _Tested by:_
 - `packages/core/tests/a-payment-link-row-becomes-a-record.test.js`
     - a payment link as it is written
         - takes ${what} for no digest, and does not repeat it
+- `packages/nest/tests/a-payment-link-is-kept-to-the-message-that-carries-it.test.js`
+    - the token of a payment link
+        - is in nothing the platform keeps, logs or answers where the mail went out
+        - is found by its digest, which is all that is kept of it
+        - is nowhere where the mail refuses the message with the link ${how}
+        - is nowhere where the mail refuses the message after the operator was answered
+        - leaves the reason the mail gave readable, the recipient out of it
+        - is not said to be tried again: no run sends it
+- `packages/nest/tests/an-operator-mails-a-payment-link.test.js`
+    - the operator mails a link for an invoice its deleted tenant left open
+        - with a token of 256 random bits below the configured address, kept as its digest alone
 - `packages/spec/tests/integration/a-migration-survives-a-second-run.integration.test.js`
     - a payment link is mailed for an invoice
         - a database without the checks that holds a token is refused, with a sentence that does not

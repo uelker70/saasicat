@@ -42,10 +42,15 @@ export function writeOffsOver(
 /**
  * `t1`'s February invoice, its subscriber paying by `method` and live for no
  * tenant since its deletion closed on 10 March; `before` runs while the
- * tenant is still live.
+ * tenant is still live, and `kept` is what else the installation keeps, as
+ * `anInvoiceToCollect` takes it.
  */
-export async function anInvoiceOfAFormerCustomer(method = 'card', before = async () => {}) {
-    const installation = await anInvoiceToCollect(method);
+export async function anInvoiceOfAFormerCustomer(
+    method = 'card',
+    before = async () => {},
+    kept = {},
+) {
+    const installation = await anInvoiceToCollect(method, kept);
     await before(installation);
     await installation.subscriberRepository.unlinkTenant(
         't1',

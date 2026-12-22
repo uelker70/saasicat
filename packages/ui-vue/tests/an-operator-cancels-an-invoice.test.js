@@ -44,6 +44,8 @@ const invoiceOf = (overrides = {}) => ({
     currency: 'EUR',
     owed: 0,
     writeOffs: [],
+    paymentLinks: [],
+    paymentPages: [],
     correction: null,
     cancelledBy: null,
     documentArchived: true,
