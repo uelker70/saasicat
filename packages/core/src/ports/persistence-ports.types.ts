@@ -29,6 +29,7 @@ import type {
     SubscriberLedgerRepository,
     SubscriptionInvoiceRepository,
     InvoiceCollectionRepository,
+    InvoicePaymentLinkRepository,
     SubscriberPaymentRepository,
     SubscriberJoinRepository,
     SubscriberRepository,
@@ -234,6 +235,13 @@ export interface SaaSiCatPersistenceEntitlement {
      * out (`chargeJournal.invoices.payments`).
      */
     subscriberPaymentRepository?: PersistenceProvider<SubscriberPaymentRepository>;
+    /**
+     * The payment links mailed for an invoice, and the gateway pages it is paid
+     * on by whoever follows one (`chargeJournal.invoices.paymentLinks`).
+     * Optional so an adapter written before it keeps collecting; without it, no
+     * link is mailed and no page is opened.
+     */
+    invoicePaymentLinkRepository?: PersistenceProvider<InvoicePaymentLinkRepository>;
     subscriptionBundleRepository?: PersistenceProvider<SubscriptionBundleRepository>;
     bundleRepository?: PersistenceProvider<BundleRepository>;
 }

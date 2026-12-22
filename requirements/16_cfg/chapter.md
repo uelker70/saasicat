@@ -438,6 +438,7 @@ _Tested by:_
         - are those the installation names for its payment method
         - are the longest it names where its payment method has none, never fewer
         - are the longest of several it names, for a catalogue handed over in code that names more
+        - are the longest it names for a payment by a method SaaSiCat does not know
         - are the longest known where the installation names none at all
 - `packages/nest/tests/a-payment-keeps-the-end-of-its-reversal-period.test.js`
     - a start

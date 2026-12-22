@@ -41,6 +41,7 @@ import { DrizzleTermsArchive } from './drizzle-terms-archive.js';
 import { DrizzleContractConfirmationRepository } from './drizzle-contract-confirmation.repository.js';
 import { DrizzleContractConfirmationArchive } from './drizzle-contract-confirmation-archive.js';
 import { DrizzleInvoiceCollectionRepository } from './drizzle-invoice-collection.repository.js';
+import { DrizzleInvoicePaymentLinkRepository } from './drizzle-invoice-payment-link.repository.js';
 import { DrizzleSubscriberPaymentRepository } from './drizzle-subscriber-payment.repository.js';
 import { DrizzleSubscriberPaymentMethodRepository } from './drizzle-subscriber-payment-method.repository.js';
 import { DrizzleSubscriberRepository } from './drizzle-subscriber.repository.js';
@@ -240,6 +241,11 @@ export function drizzlePersistence(options: DrizzlePersistenceOptions): SaaSiCat
             subscriberPaymentRepository: unless(
                 'entitlement.subscriberPaymentRepository',
                 provide((client) => new DrizzleSubscriberPaymentRepository(client)),
+            ),
+            // The payment links mailed for an invoice, and the gateway pages they lead to.
+            invoicePaymentLinkRepository: unless(
+                'entitlement.invoicePaymentLinkRepository',
+                provide((client) => new DrizzleInvoicePaymentLinkRepository(client)),
             ),
             // The catalogue behind those bookings: entitlement resolves a
             // booking's features by reading the pinned version.

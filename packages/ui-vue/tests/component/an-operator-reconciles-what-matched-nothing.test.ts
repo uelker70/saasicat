@@ -186,6 +186,8 @@ async function mountTheRecord(manifest: { capabilities: Record<string, boolean> 
                             currency: 'EUR',
                             owed: 58.31,
                             writeOffs: [],
+                            paymentLinks: [],
+                            paymentPages: [],
                         },
                     ],
                     openCases: [caseOf('k-1', { kind: 'REVERSAL_UNMATCHED', reference: 'du_1' })],

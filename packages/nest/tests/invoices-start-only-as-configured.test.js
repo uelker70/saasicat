@@ -226,7 +226,7 @@ describe('the payment methods invoices are collected with', () => {
         assert.match(message, /nowhere to record the notices sent to a tenant/);
     });
 
-    // @requirement SC-PRIC-099 — An invoice is collected as it says, and an entered payment method collects it
+    // @requirement SC-PRIC-127 — An invoice is collected as it says, and no other way while a page can still pay it
     test('refuse the start where the file names payment accounts and nothing collects the invoices', async () => {
         const message = await refusal(installation({ payments: 'uncollected' }));
 

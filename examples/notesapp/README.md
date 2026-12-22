@@ -54,14 +54,14 @@ Every one of these ports is a default you can move: copy `.env.example` to
 `DB_HOST_PORT`. Only the host side changes — the containers keep their internal
 ports, so the admin still reaches the API and no other file needs editing.
 
-The backend container applies `prisma db push` and seeds the demo data on every
-start; both are idempotent. The seed writes a subscription only where its tenant
-has none, and activates it through the platform — its add-ons, its first
-contract, its first charges — as an application does; a subscription that
-exists keeps its plan, its add-ons and its contracts. Set `SEED_ON_START=false`
-to keep the rest of the data you changed through the UI as well. nginx serves
-the admin and proxies `/api` to the backend, so both share an origin and the
-backend needs no CORS configuration.
+The backend container brings the database up to the schema and seeds the demo
+data on every start; both are idempotent. The seed writes a subscription only
+where its tenant has none, and activates it through the platform — its add-ons,
+its first contract, its first charges — as an application does; a subscription
+that exists keeps its plan, its add-ons and its contracts. Set
+`SEED_ON_START=false` to keep the rest of the data you changed through the UI as
+well. nginx serves the admin and proxies `/api` to the backend, so both share an
+origin and the backend needs no CORS configuration.
 
 ## Run it locally
 
@@ -76,7 +76,7 @@ docker run --rm -d --name notesapp-pg -p 5432:5432 -e POSTGRES_PASSWORD=test pos
 cd examples/notesapp
 cp .env.example .env
 export DATABASE_URL=postgresql://postgres:test@localhost:5432/postgres
-pnpm run db:push     # apply prisma/schema.prisma
+pnpm run db:prepare  # the schema, and the triggers and constraints `db push` cannot create; needs `sh`
 pnpm run db:seed     # demo tenants, SuperAdmin admin@notesapp.example / demo, its otpauth URI
 pnpm start           # http://localhost:3000/api/v1
 
@@ -160,7 +160,8 @@ the platform keeps. What a real application replaces:
 - **The payment gateway.** `DevPaymentGateway` confirms every payment method
   on the spot and moves no money. A real application binds its provider's
   gateway, such as `@saasicat/payment-stripe`, and names its account in
-  `config/saas.yaml#payments`.
+  `config/saas.yaml#payments`. The route that pays on the development gateway's
+  page, [`src/payments`](src/payments), goes with it.
 - **The issuer and the terms.** `issuer` in `config/saas.yaml` and
   [`config/terms-2026-11.pdf`](config/terms-2026-11.pdf) are an example
   company's; the platform archives the terms file at every start.
@@ -218,6 +219,69 @@ pnpm run cli doctor --as admin@notesapp.example
 
 `NOTESAPP_SKIP_MFA=1` skips the one-time code unless `NOTESAPP_ENV=production`,
 for a scripted demo; an installation that holds real data does not set it.
+
+## Be paid by a former customer
+
+A tenant that was deleted with an invoice unpaid has no billing page left to pay
+it on. The operator sends its subscriber a link instead: whoever follows it pays
+the invoice on a page of the payment gateway
+([the guide](../../docs/guides/wire-the-backend.md#a-link-a-former-customer-pays-by)).
+What the notes app adds to the platform for it:
+
+| Concern                               | Where                                                                                                                                                                    |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Where the link leads                  | `payments.invoicePaymentLink` in [`config/saas.yaml`](config/saas.yaml)                                                                                                  |
+| The message                           | `sendPaymentLink` in [`src/saas/notes-invoice-mail-log.ts`](src/saas/notes-invoice-mail-log.ts)                                                                          |
+| The return page, its texts            | [`web/src/pages/PaymentReturnPage.vue`](web/src/pages/PaymentReturnPage.vue), [`web/src/payment-return.ts`](web/src/payment-return.ts)                                   |
+| Keeping the link out of nginx's logs  | the `location` of `public/payment-links` in [`web/nginx.conf`](web/nginx.conf)                                                                                           |
+| **Demo only:** the gateway's own page | [`src/payments/demo-payment-page.controller.ts`](src/payments/demo-payment-page.controller.ts) — the development gateway shows none, so the return page offers to pay it |
+
+To see it, take the compose stack through the life of a tenant: `tenant-a` moved
+to Pro and its invoice was issued as under [Invoices](#invoices), and the
+installation carries its mark ([above](#mark-the-installation)).
+
+```bash
+stack() { docker compose -f examples/notesapp/docker-compose.yml "$@"; }
+
+# 1. The subscription ends, and its contract with it. A cancellation takes effect
+#    at the end of the paid year, which a demo does not wait for: this moves both
+#    ends to now, to the same moment, since a tenant is not deleted while a
+#    contract runs past the end of its subscription.
+stack exec db psql -U notesapp -d notesapp -c "
+    UPDATE subscriptions
+       SET status = 'CANCELED', \"canceledAt\" = now(), \"canceledEffectiveAt\" = now()
+     WHERE \"tenantId\" = 'tenant-a';
+    UPDATE subscription_contracts
+       SET status = 'terminated', \"effectiveUntil\" = now()
+     WHERE \"tenantId\" = 'tenant-a' AND status IN ('active', 'scheduled');"
+
+# 2. The next quarter hour records the end. Then delete the tenant before its
+#    day: the first call shows what it would do and prints the one that does it.
+#    The quarter hour after that carries the deletion out.
+stack exec backend node dist/cli/main.js tenants delete-now tenant-a --as admin@notesapp.example
+
+# 3. In the SuperAdmin UI, open the subscriber, find the invoice under Payments
+#    and choose "Send payment link". The log names the link and its last day;
+#    the message lies in the demo's outbox.
+stack exec backend sh -c 'cat var/outbox/*.txt'
+```
+
+Open the link from the message; it names the web UI's default port, so move the
+port in `config/saas.yaml#payments` too where you moved `WEB_HOST_PORT`. The
+development gateway has no payment page, so it sends you to the notes app's
+return page, which offers to pay in its place; a real provider shows its own
+page there. Afterwards the subscriber's record
+shows the invoice as paid, and the same link answers that it is.
+
+Pay before the backend restarts. The development gateway keeps its pages in
+memory, while the platform keeps where the link leads: after a restart the page
+cannot be paid any more, and the link, and any other sent for the invoice, leads
+to it until 24 hours after it was opened, and to a new page after that.
+
+`NOTESAPP_OUTBOX` names the folder the message is written to. It stands in for
+the recipient's mailbox, and whoever reads the file can use the link: a real
+application hands the message to its mail server and keeps the link nowhere, in
+its log least of all.
 
 ## Why `src/saas` is still there
 

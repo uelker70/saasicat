@@ -71,6 +71,7 @@ import { servesSubscriberAccounts } from './compose/subscriber-account.js';
 import {
     servesContractConfirmations,
     servesInvoiceDocuments,
+    servesInvoicePaymentLinks,
     servesInvoiceWriteOffs,
 } from './compose/invoice-documents.js';
 import { servesSubscriberCredits } from './compose/subscriber-credits.js';
@@ -207,6 +208,7 @@ export class SaaSiCatModule {
         // port that the bundles read, and `compose/index.ts` says so.
         const composition: CompositionContext = {
             options,
+            catalog: running,
             adapters,
             persistence,
             appInfo,
@@ -235,6 +237,7 @@ export class SaaSiCatModule {
             const tenantDeletions = servesTenantDeletions(options);
             const invoiceDocuments = servesInvoiceDocuments(options);
             const invoiceWriteOffs = servesInvoiceWriteOffs(options);
+            const invoicePaymentLinks = servesInvoicePaymentLinks(composition);
             const contractConfirmations = servesContractConfirmations(options);
             const subscriberCredits = servesSubscriberCredits(options);
             const subscriberStanding = servesSubscriberAdmin(composition);
@@ -259,6 +262,7 @@ export class SaaSiCatModule {
                             subscriberAccounts,
                             invoiceDocuments,
                             invoiceWriteOffs,
+                            invoicePaymentLinks,
                             contractConfirmations,
                             subscriberCredits,
                             subscriberStanding,

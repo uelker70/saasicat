@@ -273,7 +273,7 @@ guards, so it does see the authenticated request.
 
 **Under row-level security** the feature guards and the quota interceptor read
 the tenant's plan through your `RlsBypassPort`, by the tenant id they are given
-(`SC-SEC-020`): `StaticFeatureGuard` and the interceptor through
+(`SC-SEC-022`): `StaticFeatureGuard` and the interceptor through
 `SubscriptionPlanResolver`, `FeatureGuard` through `EntitlementService`. They
 run before your interceptor opens the tenant's frame and read the same plan
 there as inside it; there is nothing to wire. Two reads behind them are yours

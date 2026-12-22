@@ -30,6 +30,7 @@ import {
     controllersIn,
     everythingOnOptions,
     withoutInvoicing,
+    withoutPaymentLinks,
     handlersOf,
 } from './helpers/operator-routes.js';
 import { MemorySubscriberPayments, reversibleUntilOf } from './helpers/subscriber-payments.js';
@@ -443,7 +444,7 @@ describe('the routes', () => {
                 .filter((route) => route.includes('reconciliation') || route.endsWith('/payments'))
                 .sort();
         const collecting = everythingOnOptions([SignedInGuard]);
-        const unrecorded = everythingOnOptions([SignedInGuard]);
+        const unrecorded = withoutPaymentLinks(everythingOnOptions([SignedInGuard]));
         unrecorded.tenantBilling.chargeJournal.invoices.payments = undefined;
 
         assert.deepEqual(routes(collecting), [

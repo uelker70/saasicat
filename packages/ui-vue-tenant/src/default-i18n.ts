@@ -515,7 +515,7 @@ export interface TenantPlanSectionI18n extends TaxNoteI18n, IssueSentenceI18n {
     /** Where nothing is open and nothing is owed to the subscriber. */
     accountNothingOpen: string;
     accountLoadFailed: string;
-    /** Pays every invoice still open now, with the payment method in use (`SC-PRIC-100`). */
+    /** Pays every invoice still open now, with the payment method in use (`SC-PRIC-128`). */
     accountPayNow: string;
     /**
      * Beside it, before the user pays: when the account opens again, by card
@@ -539,6 +539,8 @@ export interface TenantPlanSectionI18n extends TaxNoteI18n, IssueSentenceI18n {
     accountPayWaiting: string;
     /** Afterwards: a payment of it is on its way already. */
     accountPayOnItsWay: string;
+    /** An open invoice can still be paid on a page opened from its payment link, so nothing is collected beside it. */
+    accountPayPageOpen: string;
     /** Afterwards: an invoice is not with the subscriber yet, and is collected once it is. */
     accountPayNotSentYet: string;
     invoicesColumnNumber: string;
@@ -1166,6 +1168,8 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
     accountPayWaiting:
         'Mit Ihrem Zahlungsmittel kann noch nicht abgebucht werden. Bitte prüfen oder ersetzen Sie es.',
     accountPayOnItsWay: 'Eine Zahlung ist bereits unterwegs.',
+    accountPayPageOpen:
+        'Für eine offene Rechnung ist noch eine Zahlungsseite geöffnet. Der Zahlungslink aus der E-Mail führt dorthin, und Sie können die Rechnung auf dieser Seite bezahlen. Damit nichts doppelt bezahlt wird, geht das hier erst wieder, wenn die Seite geschlossen ist. Versuchen Sie es dann bitte morgen noch einmal.',
     accountPayNotSentYet:
         'Ihre neueste Rechnung ist noch auf dem Weg zu Ihnen. Sobald sie angekommen ist, wird sie eingezogen, wie sie es angibt.',
     invoicesColumnNumber: 'Nummer',
@@ -1678,6 +1682,8 @@ export const DEFAULT_I18N_EN: TenantPlanSectionI18n = {
     accountPayNoMethod: 'Please enter a payment method first.',
     accountPayWaiting: 'Your payment method cannot be charged yet. Please check or replace it.',
     accountPayOnItsWay: 'A payment is on its way already.',
+    accountPayPageOpen:
+        'A payment page for an open invoice is still open. The payment link in the email leads to it, and you can pay the invoice on that page. So that nothing is paid twice, you can pay it here again only once the page is closed. In that case, please try again tomorrow.',
     accountPayNotSentYet:
         'Your latest invoice is still on its way to you. Once it has arrived, it is collected as it says.',
     invoicesColumnNumber: 'Number',

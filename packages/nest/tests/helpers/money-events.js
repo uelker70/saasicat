@@ -42,4 +42,5 @@ export const succeeded = (invoice, paymentRef, amount = invoice.totalGross) => (
     paymentRef,
     amountCents: toCents(amount),
     currency: 'EUR',
+    paymentMethodType: 'card',
 });

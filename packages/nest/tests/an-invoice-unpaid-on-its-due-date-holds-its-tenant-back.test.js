@@ -177,7 +177,7 @@ describe('an invoice left unpaid', () => {
         const { overdue, access, payments, invoices } = await unpaidInvoices(['t1', 't2']);
         await payments.recordPayment({
             invoiceId: invoices[1].id,
-            collectionId: null,
+            paymentPageId: 'page-1',
             gatewayAccount: 'main',
             provider: 'stripe',
             gatewayRef: 'pi_paid_t2',
@@ -342,7 +342,7 @@ describe('settling an overdue invoice', () => {
         const { overdue, access, payments, invoices } = await heldBack();
         await payments.recordPayment({
             invoiceId: invoices[0].id,
-            collectionId: null,
+            paymentPageId: 'page-1',
             gatewayAccount: 'main',
             provider: 'stripe',
             gatewayRef: 'pi_elsewhere',
@@ -815,7 +815,7 @@ describe('a payment that lands while the run compares', () => {
         const settle = async () => {
             await payments.recordPayment({
                 invoiceId: invoices[0].id,
-                collectionId: null,
+                paymentPageId: 'page-1',
                 gatewayAccount: 'main',
                 provider: 'stripe',
                 gatewayRef: 'pi_meanwhile',
@@ -901,7 +901,7 @@ describe('a tenant whose deletion has begun', () => {
         await deletionBegins(holds, 't1', later(DUE_DAY, 5));
         await payments.recordPayment({
             invoiceId: invoices[0].id,
-            collectionId: null,
+            paymentPageId: 'page-1',
             gatewayAccount: 'main',
             provider: 'stripe',
             gatewayRef: 'pi_elsewhere',

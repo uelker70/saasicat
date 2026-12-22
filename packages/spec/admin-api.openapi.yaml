@@ -1205,6 +1205,15 @@ paths:
                         (`SUBSCRIPTION_INVOICE_WRITE_OFF_TENANT_LIVE`); a
                         collection of it or of an invoice it replaced is on its
                         way (`SUBSCRIPTION_INVOICE_WRITE_OFF_COLLECTION_UNDER_WAY`);
+                        a payment made on a gateway page for it or for an invoice
+                        it replaced is on its way
+                        (`SUBSCRIPTION_INVOICE_WRITE_OFF_PAGE_PAYMENT_UNDER_WAY`);
+                        a payment link mailed for it can still be used, `through`
+                        naming the last day any can
+                        (`SUBSCRIPTION_INVOICE_WRITE_OFF_LINK_USABLE`); a gateway
+                        page for it or for an invoice it replaced can still be paid
+                        on, `through` naming the day and `until` the moment to try
+                        again from (`SUBSCRIPTION_INVOICE_WRITE_OFF_PAGE_OPEN`);
                         or it owes another amount than `shownOwed`, which the
                         refusal names as `owed`
                         (`SUBSCRIPTION_INVOICE_WRITE_OFF_AMOUNT_MOVED`). Asked in
@@ -1216,6 +1225,69 @@ paths:
                         `max`). Judged by the platform whether or not the
                         application installs a `ValidationPipe`; nothing is
                         written.
+                '502':
+                    description: >-
+                        Only a gateway page whose time is over stands in the way,
+                        and the gateway does not say whether it was paid on
+                        (`PAYMENT_GATEWAY_FAILED`). Nothing is written off; try
+                        again in a few minutes.
+
+    /invoices/{invoiceId}/payment-link:
+        parameters:
+            - name: invoiceId
+              in: path
+              required: true
+              description: The invoice's id
+              schema: { type: string }
+        post:
+            tags: [subscriptions]
+            summary: Mail a link to pay an invoice of a former customer by
+            description: >-
+                Served beside the write-off where the application mails invoices,
+                the links are kept, and
+                `config/saas.yaml#payments.invoicePaymentLink` names the address a
+                link leads to; the manifest announces it as
+                `invoices.payment-link`. Writes, in one transaction and in the
+                turn of the subscriber's account and then of the invoice's chain,
+                a link that can be used to the end of the fourteenth day after
+                today in the installation's zone, and then has the application
+                mail it: to the address given with the cancellation that issued
+                the invoice, or else to the invoice email the subscriber keeps.
+                Takes no body. Sending again mails another link, and the earlier
+                ones stay usable to their own end. Neither the link nor whom it
+                was mailed to is in the answer, or in the audit log, which
+                records the operator, the link's id, its last day and whether its
+                mail was handed on (`SUBSCRIPTION_INVOICE_PAYMENT_LINK_SENT`).
+            responses:
+                '201':
+                    description: The link that was mailed
+                    content:
+                        application/json:
+                            schema: { $ref: '#/components/schemas/AdminInvoicePaymentLink' }
+                '404':
+                    description: No invoice under this id (`SUBSCRIPTION_INVOICE_NOT_FOUND`)
+                '409':
+                    description: >-
+                        The invoice owes nothing that is still pursued
+                        (`SUBSCRIPTION_INVOICE_OWES_NOTHING`); the deletion of a
+                        tenant of its subscriber has begun and is not complete
+                        (`SUBSCRIPTION_INVOICE_PAYMENT_LINK_DELETION_UNDER_WAY`);
+                        its subscriber has a live tenant
+                        (`SUBSCRIPTION_INVOICE_PAYMENT_LINK_TENANT_LIVE`); a
+                        payment of it or of an invoice it replaced is on its way
+                        (`SUBSCRIPTION_INVOICE_PAYMENT_LINK_PAYMENT_UNDER_WAY`);
+                        there is no address to mail it to
+                        (`SUBSCRIPTION_INVOICE_PAYMENT_LINK_NO_ADDRESS`); or it is
+                        in another currency than the installation's
+                        (`SUBSCRIPTION_INVOICE_PAYMENT_LINK_CURRENCY`, naming
+                        `currency` and `accountCurrency`). Asked in that order;
+                        nothing is written or mailed.
+                '502':
+                    description: >-
+                        The application's mail did not hand the link on, or not in
+                        time (`PAYMENT_LINK_NOT_SENT`). Nothing sends it again by
+                        itself; the record lists it as not delivered, unless its
+                        mail goes out late after all.
 
     /tenants/{slug}/subscriber:
         parameters:
@@ -5574,6 +5646,8 @@ components:
                     currency,
                     owed,
                     writeOffs,
+                    paymentLinks,
+                    paymentPages,
                     correction,
                     cancelledBy,
                     documentArchived,
@@ -5600,6 +5674,18 @@ components:
                         part of that back, the earliest first; empty where
                         nothing was ever written off.
                     items: { $ref: '#/components/schemas/AdminInvoiceWriteOff' }
+                paymentLinks:
+                    type: array
+                    description: >-
+                        Each payment link mailed for it, the earliest first; empty
+                        where none was.
+                    items: { $ref: '#/components/schemas/AdminInvoicePaymentLink' }
+                paymentPages:
+                    type: array
+                    description: >-
+                        Each page the gateway was asked to open for it, the
+                        earliest first; empty where none was.
+                    items: { $ref: '#/components/schemas/AdminInvoicePaymentPage' }
                 correction:
                     type: object
                     nullable: true
@@ -5690,6 +5776,75 @@ components:
                         Why a write-off was taken back: a join gave the
                         subscriber a live tenant again, or money came for the
                         invoice beyond what it still owed; `null` on a write-off.
+
+        AdminInvoicePaymentLink:
+            type: object
+            required: [id, sentAt, usableThrough, delivered]
+            properties:
+                id: { type: string }
+                sentAt: { type: string, format: date-time }
+                usableThrough:
+                    type: string
+                    format: date
+                    description: >-
+                        The last day it can be used, in the installation's zone:
+                        the day its mail names.
+                delivered:
+                    type: boolean
+                    description: Whether the application handed its mail on.
+
+        AdminInvoicePaymentPage:
+            type: object
+            description: >-
+                A page the gateway was asked to open for an invoice. A use of a
+                link opens it, which a program checking the mail's links makes as
+                well as the person it was sent to.
+            required:
+                [
+                    id,
+                    status,
+                    amount,
+                    currency,
+                    paymentMethodType,
+                    openedAt,
+                    payableUntil,
+                    resolvedAt,
+                ]
+            properties:
+                id: { type: string }
+                status:
+                    type: string
+                    enum: [OPENING, OPEN, PENDING, PAID, ENDED, FAILED]
+                    description: >-
+                        `OPEN` can be paid on until `payableUntil`; `PENDING` holds
+                        a payment on its way, `PAID` one that arrived; `ENDED` ran
+                        out or holds a payment that failed; `OPENING` waits for
+                        the gateway, and `FAILED` was never opened.
+                amount:
+                    type: number
+                    description: What it asks for, in `currency`.
+                currency: { type: string }
+                paymentMethodType:
+                    type: string
+                    nullable: true
+                    description: >-
+                        What a payment on it was made with; `null` without one, and
+                        for a kind SaaSiCat does not know.
+                openedAt: { type: string, format: date-time }
+                payableUntil:
+                    type: string
+                    format: date-time
+                    nullable: true
+                    description: >-
+                        The first moment nobody can pay on it any more; `null`
+                        where the gateway named none.
+                resolvedAt:
+                    type: string
+                    format: date-time
+                    nullable: true
+                    description: >-
+                        When it was paid, ended or was given up; `null` while it
+                        is live.
 
         AdminSubscriberPayments:
             type: object

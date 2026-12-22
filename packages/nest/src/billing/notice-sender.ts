@@ -139,11 +139,20 @@ export interface NoticeSenderOptions {
      * names counts from its reaching somebody (`SC-SUB-038`).
      */
     readonly retriesNobody?: boolean;
+    /**
+     * Whether a run sends a notice that failed again, as it does unless this
+     * is `false`. Only what the log says of a failure depends on it: a notice
+     * nothing sends again must not be left to a run that never comes.
+     */
+    readonly sentAgainByARun?: boolean;
 }
 
 export class NoticeSender<N extends KeyedNotice = SubscriptionNotice> {
     private readonly logger = new Logger(NoticeSender.name);
     private readonly retriesNobody: boolean;
+    private readonly sentAgainByARun: boolean;
+    /** What becomes of a notice that failed, as the log says it. */
+    private readonly followUp: string;
     /** When each notice told nobody was last said in the log, so it is said once a day. */
     private readonly nobodyWarnedAt = new Map<string, number>();
 
@@ -153,6 +162,10 @@ export class NoticeSender<N extends KeyedNotice = SubscriptionNotice> {
         options: NoticeSenderOptions = {},
     ) {
         this.retriesNobody = options.retriesNobody ?? false;
+        this.sentAgainByARun = options.sentAgainByARun ?? true;
+        this.followUp = this.sentAgainByARun
+            ? 'the next run tries again'
+            : 'nothing sends it again by itself';
     }
 
     /**
@@ -191,7 +204,7 @@ export class NoticeSender<N extends KeyedNotice = SubscriptionNotice> {
             // Nothing was taken on, so nothing is held: the next run finds the
             // notice as it was, and this one goes on to the next subscriber.
             this.logger.error(
-                `The notice ${what} could not be taken on; the next run tries again.`,
+                `The notice ${what} could not be taken on; ${this.followUp}.`,
                 error instanceof Error ? error.stack : String(error),
             );
             return 'failed';
@@ -204,8 +217,8 @@ export class NoticeSender<N extends KeyedNotice = SubscriptionNotice> {
                 toSend = await stillToSend(claimed);
             } catch (error) {
                 this.logger.error(
-                    `Whether the notice ${what} is still to be sent could not be read; the next ` +
-                        'run tries again.',
+                    `Whether the notice ${what} is still to be sent could not be read; ` +
+                        `${this.followUp}.`,
                     error instanceof Error ? error.stack : String(error),
                 );
                 await this.letGo(claimed.id, claimedAt);
@@ -230,7 +243,7 @@ export class NoticeSender<N extends KeyedNotice = SubscriptionNotice> {
                 this.settleLate(sending, claimed.id, claimedAt, deliveryTimeoutMs);
             } else {
                 this.logger.error(
-                    `The notice ${what} was not sent; the next run tries again.`,
+                    `The notice ${what} was not sent; ${this.followUp}.`,
                     error instanceof Error ? error.stack : String(error),
                 );
                 await this.letGo(claimed.id, claimedAt);
@@ -293,7 +306,7 @@ export class NoticeSender<N extends KeyedNotice = SubscriptionNotice> {
             },
             async (error: unknown) => {
                 this.logger.error(
-                    `The notice ${id} was not sent; the next run tries again.`,
+                    `The notice ${id} was not sent; ${this.followUp}.`,
                     error instanceof Error ? error.stack : String(error),
                 );
                 await this.letGo(id, claimedAt);
@@ -311,7 +324,8 @@ export class NoticeSender<N extends KeyedNotice = SubscriptionNotice> {
             await this.notices.release(id, claimedAt);
         } catch (error) {
             this.logger.error(
-                `The notice ${id} could not be let go; it is tried again once its claim goes stale.`,
+                `The notice ${id} could not be let go; ` +
+                    `${this.sentAgainByARun ? 'it is tried again once its claim goes stale' : this.followUp}.`,
                 error instanceof Error ? error.stack : String(error),
             );
         }
@@ -337,8 +351,10 @@ export class NoticeSender<N extends KeyedNotice = SubscriptionNotice> {
             }
         } catch (error) {
             this.logger.error(
-                `The notice ${id} was sent, but recording it failed; once its claim goes stale ` +
-                    'the subscriber may hear of it again.',
+                `The notice ${id} was sent, but recording it failed; ` +
+                    (this.sentAgainByARun
+                        ? 'once its claim goes stale the subscriber may hear of it again.'
+                        : 'its record says it was not.'),
                 error instanceof Error ? error.stack : String(error),
             );
         }

@@ -22,6 +22,7 @@ import type {
     SubscriberCreditOrigin,
     SubscriberCreditRecord,
     SubscriberPaymentRecord,
+    SubscriberPaymentSource,
     SubscriberRefundRecord,
     SubscriberRefundStatus,
     SubscriberReversalRecord,
@@ -103,7 +104,8 @@ export interface CanonicalSubscriberPaymentRow {
     subscriberId: string;
     tenantId: string;
     invoiceId: string;
-    collectionId: string;
+    collectionId: string | null;
+    paymentPageId: string | null;
     gatewayAccount: string;
     provider: string;
     gatewayRef: string;
@@ -121,7 +123,7 @@ export function toSubscriberPaymentRecord(
         subscriberId: row.subscriberId,
         tenantId: row.tenantId,
         invoiceId: row.invoiceId,
-        collectionId: row.collectionId,
+        ...broughtBy(row, `${PAYMENTS} row '${row.id}'`),
         gatewayAccount: row.gatewayAccount,
         provider: row.provider,
         gatewayRef: row.gatewayRef,
@@ -132,7 +134,29 @@ export function toSubscriberPaymentRecord(
     };
 }
 
-/** The columns a payment is written with, for the subscriber its invoice names. */
+/**
+ * What brought a payment: its attempt or its page. One that names both or
+ * neither is money nobody can say the origin of, and is neither written nor
+ * read; `named` says which one it is.
+ */
+function broughtBy(
+    source: { collectionId: string | null; paymentPageId: string | null },
+    named: string,
+): SubscriberPaymentSource {
+    const { collectionId, paymentPageId } = source;
+    if (collectionId !== null && paymentPageId === null) return { collectionId, paymentPageId };
+    if (collectionId === null && paymentPageId !== null) return { collectionId, paymentPageId };
+    const [both, and] = collectionId === null ? ['neither', 'nor'] : ['both', 'and'];
+    throw new Error(
+        `${named} names ${both} the attempt that collected it ${and} the page it was made on; ` +
+            'a payment has one of them.',
+    );
+}
+
+/**
+ * The columns a payment is written with, for the subscriber its invoice names;
+ * throws for one that names both an attempt and a page, or neither.
+ */
 export function subscriberPaymentColumns(
     payment: NewSubscriberPayment,
     invoice: { subscriberId: string; tenantId: string },
@@ -141,7 +165,13 @@ export function subscriberPaymentColumns(
         subscriberId: invoice.subscriberId,
         tenantId: invoice.tenantId,
         invoiceId: payment.invoiceId,
-        collectionId: payment.collectionId,
+        ...broughtBy(
+            {
+                collectionId: payment.collectionId ?? null,
+                paymentPageId: payment.paymentPageId ?? null,
+            },
+            `Payment ${payment.gatewayRef} at '${payment.gatewayAccount}'`,
+        ),
         gatewayAccount: payment.gatewayAccount,
         provider: payment.provider,
         gatewayRef: payment.gatewayRef,

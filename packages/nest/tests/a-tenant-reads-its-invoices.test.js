@@ -175,7 +175,7 @@ test('every route of the invoices and confirmations is behind authentication and
 });
 
 // @requirement SC-PRIC-097 — Every charge is invoiced once, and a tenant sees every invoice of its subscriber
-// @requirement SC-SEC-020 — What crosses the tenant policy is named; a tenant's reach only its subscriber and itself
+// @requirement SC-SEC-022 — What crosses the tenant policy is named; a tenant's reach only its subscriber and itself
 describe("a tenant's invoices", () => {
     test('are its subscriber’s, the newest first, each as the list shows it', async () => {
         const { service } = billingArea({
@@ -381,7 +381,7 @@ describe('an invoice a reason names', () => {
     });
 });
 
-// @requirement SC-PRIC-100 — A subscriber pays what is open now
+// @requirement SC-PRIC-128 — A subscriber pays what is open now, except what a page can still pay
 describe('the day a direct debit paid now is collected on, beside the account', () => {
     // Half past midnight in Berlin on 10 November: the installation's day, not UTC's.
     const AFTER_MIDNIGHT_IN_BERLIN = new Date('2026-11-09T23:30:00.000Z');
@@ -411,7 +411,7 @@ describe('the day a direct debit paid now is collected on, beside the account', 
     });
 });
 
-// @requirement SC-SEC-020 — What crosses the tenant policy is named; a tenant's reach only its subscriber and itself
+// @requirement SC-SEC-022 — What crosses the tenant policy is named; a tenant's reach only its subscriber and itself
 // @requirement SC-AUD-014 — An invoice downloaded later is the document that was issued, not a new rendering
 describe("an invoice's document", () => {
     test('of the subscriber’s own invoice is the archived file', async () => {
@@ -457,7 +457,7 @@ describe("an invoice's document", () => {
     }
 });
 
-// @requirement SC-SEC-020 — What crosses the tenant policy is named; a tenant's reach only its subscriber and itself
+// @requirement SC-SEC-022 — What crosses the tenant policy is named; a tenant's reach only its subscriber and itself
 describe("a tenant's contract confirmations", () => {
     /** A contract whose confirmation was made live once archived, and not made before unless `testOperation` says how. */
     const contractOf = (
@@ -570,7 +570,7 @@ describe("a tenant's contract confirmations", () => {
     });
 });
 
-// @requirement SC-SEC-020 — What crosses the tenant policy is named; a tenant's reach only its subscriber and itself
+// @requirement SC-SEC-022 — What crosses the tenant policy is named; a tenant's reach only its subscriber and itself
 describe('the routes', () => {
     test('serve the tenant of the session, and refuse a request that carries none', async () => {
         const { service } = billingArea({

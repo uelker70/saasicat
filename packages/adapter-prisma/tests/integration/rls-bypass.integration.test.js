@@ -16,11 +16,12 @@
 
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
 import { reversalPeriodOf } from '@saasicat/core';
 import {
     InstallationMarkService,
+    InvoicePaymentLinkUseService,
     OverdueInvoiceService,
     SubscriberClaimsReadingService,
     SubscriberShrinkService,
@@ -33,8 +34,8 @@ const PROBE_ROLE = 'saasicat_rls_probe';
 const PROBE_PASSWORD = 'rls-probe';
 /**
  * The tables under the tenant policy: the redemptions the bundle's own cases
- * read and write, and every table with a tenant that the overdue run or the
- * reduction of a subscriber reads or writes.
+ * read and write, and every table with a tenant that the overdue run, the
+ * reduction of a subscriber or the use of a payment link reads or writes.
  */
 const TENANT_TABLES = [
     'promo_code_redemptions',
@@ -368,6 +369,53 @@ const STANDARD_RATE = {
     adapter: { name: '@saasicat/tax-de', version: '1.0.0' },
 };
 
+/** A February invoice of `tenantId`, unpaid, billed to `subscriberId`: its id. */
+async function seedInvoice(owner, { tenantId, subscriberId, subscriptionId, sequence }) {
+    const contract = await owner.subscriptionContract.create({
+        data: {
+            tenantId,
+            subscriberId,
+            subscriberSnapshot: {},
+            cancellationNoticeDays: 0,
+            agreedAt: LONG_AGO,
+            effectiveFrom: LONG_AGO,
+            priceSnapshot: {},
+        },
+    });
+    const id = randomUUID();
+    await owner.subscriptionInvoice.create({
+        data: {
+            id,
+            number: `RE-2026-${sequence}`,
+            numberPrefix: 'RE-',
+            numberYear: 2026,
+            numberSequence: sequence,
+            tenantId,
+            subscriberId,
+            subscriptionId,
+            contractId: contract.id,
+            chainId: id,
+            issuedAt: ISSUED,
+            issueDate: ISSUED,
+            dueDate: DUE_DAY,
+            servicePeriodFrom: PERIOD_FROM,
+            servicePeriodUntil: PERIOD_UNTIL,
+            currency: 'EUR',
+            issuerParty: partyNamed('Example Software GmbH'),
+            subscriberParty: {
+                ...partyNamed(`Subscriber of ${tenantId}`),
+                customerNumber: `K-${sequence}`,
+            },
+            taxTreatment: STANDARD_RATE,
+            taxes: [{ rate: 19, net: 10, tax: 1.9 }],
+            totalNet: '10.00',
+            totalTax: '1.90',
+            totalGross: GROSS,
+        },
+    });
+    return id;
+}
+
 /**
  * For each tenant, a subscriber live for it and its February invoice, unpaid:
  * by tenant, the invoice's id.
@@ -380,47 +428,11 @@ async function seedUnpaidInvoices(owner) {
         });
         await owner.subscriberTenant.create({ data: { subscriberId: subscriber.id, tenantId } });
         const subscription = await owner.subscription.findUniqueOrThrow({ where: { tenantId } });
-        const contract = await owner.subscriptionContract.create({
-            data: {
-                tenantId,
-                subscriberId: subscriber.id,
-                subscriberSnapshot: {},
-                cancellationNoticeDays: 0,
-                agreedAt: LONG_AGO,
-                effectiveFrom: LONG_AGO,
-                priceSnapshot: {},
-            },
-        });
-        const id = randomUUID();
-        await owner.subscriptionInvoice.create({
-            data: {
-                id,
-                number: `RE-2026-${index + 1}`,
-                numberPrefix: 'RE-',
-                numberYear: 2026,
-                numberSequence: index + 1,
-                tenantId,
-                subscriberId: subscriber.id,
-                subscriptionId: subscription.id,
-                contractId: contract.id,
-                chainId: id,
-                issuedAt: ISSUED,
-                issueDate: ISSUED,
-                dueDate: DUE_DAY,
-                servicePeriodFrom: PERIOD_FROM,
-                servicePeriodUntil: PERIOD_UNTIL,
-                currency: 'EUR',
-                issuerParty: partyNamed('Example Software GmbH'),
-                subscriberParty: {
-                    ...partyNamed(`Subscriber of ${tenantId}`),
-                    customerNumber: `K-${index + 1}`,
-                },
-                taxTreatment: STANDARD_RATE,
-                taxes: [{ rate: 19, net: 10, tax: 1.9 }],
-                totalNet: '10.00',
-                totalTax: '1.90',
-                totalGross: GROSS,
-            },
+        const id = await seedInvoice(owner, {
+            tenantId,
+            subscriberId: subscriber.id,
+            subscriptionId: subscription.id,
+            sequence: index + 1,
         });
         invoices.set(tenantId, id);
     }
@@ -679,5 +691,116 @@ describe('under a forced tenant policy the run reduces every tenant’s former c
                 ['tenant-b-gone', [], 1],
             ],
         );
+    });
+});
+
+const DAY_MS = 24 * 60 * 60_000;
+const RETURN_URL = 'https://app.example/payment';
+const PAGE_URL = 'https://gateway.example/pay/cs_1';
+
+// @requirement SC-SEC-022 — What crosses the tenant policy is named; a tenant's reach only its subscriber and itself
+describe('under a forced tenant policy a payment link is used by whoever has it', () => {
+    const owner = new PrismaClient({ datasourceUrl: ownerUrl.toString() });
+    const probe = new PrismaClient({ datasourceUrl: probeUrl.toString() });
+    const bundle = prismaPersistence({ client: probe, rlsIntegration: true });
+    const { core, entitlement } = bundle;
+    const links = entitlement.invoicePaymentLinkRepository;
+
+    /** The use of a link over the bundle, inside `rlsBypass`. */
+    function uses(rlsBypass) {
+        const service = new InvoicePaymentLinkUseService(
+            entitlement.subscriptionInvoiceRepository,
+            entitlement.subscriberLedgerRepository,
+            { requireById: (id) => entitlement.subscriberRepository.findById(id) },
+            entitlement.subscriberPaymentRepository,
+            entitlement.invoiceCollectionRepository,
+            links,
+            { ask: () => assert.fail('no page has run out') },
+            {
+                currency: 'EUR',
+                payments: { invoicePaymentLink: { url: RETURN_URL, returnUrl: RETURN_URL } },
+            },
+            {
+                forNewPaymentMethods: () => ({
+                    name: 'main',
+                    provider: 'test',
+                    methods: ['card'],
+                    gateway: {
+                        openInvoicePaymentPage: async () => ({
+                            pageRef: 'cs_1',
+                            url: PAGE_URL,
+                            payableUntil: new Date(Date.now() + DAY_MS),
+                        }),
+                    },
+                }),
+            },
+            core.transactionRunner,
+            null,
+            rlsBypass,
+        );
+        service.logger = { log() {}, warn() {}, error() {} };
+        return service;
+    }
+
+    /** An unpaid invoice of a customer of `tenantId`, `former` or not, and the token of a link mailed for it. */
+    async function aLinkFor(tenantId, sequence, { former }) {
+        const subscriber = await owner.subscriber.create({
+            data: { legalName: `Customer of ${tenantId}` },
+        });
+        await owner.subscriberTenant.create({
+            data: {
+                subscriberId: subscriber.id,
+                tenantId,
+                linkedAt: LONG_AGO,
+                unlinkedAt: former ? LONG_AGO : null,
+            },
+        });
+        const invoiceId = await seedInvoice(owner, {
+            tenantId,
+            subscriberId: subscriber.id,
+            subscriptionId: `sub-${tenantId}`,
+            sequence,
+        });
+        const token = randomBytes(32).toString('base64url');
+        await core.rlsBypass.runWithBypass(() =>
+            core.transactionRunner.run((tx) =>
+                links.recordLink(
+                    {
+                        invoiceId,
+                        tokenHash: createHash('sha256').update(token).digest('hex'),
+                        sentAt: new Date(),
+                        usableUntil: new Date(Date.now() + DAY_MS),
+                        sentBy: 'cli:ops',
+                    },
+                    tx,
+                ),
+            ),
+        );
+        return { token, invoiceId };
+    }
+
+    after(async () => {
+        await owner.$disconnect();
+        await probe.$disconnect();
+    });
+
+    test('leads to the page of a former customer’s invoice, and to none without the bypass', async () => {
+        const { token, invoiceId } = await aLinkFor('tenant-left', 101, { former: true });
+
+        assert.equal(await uses(null).follow(token), `${RETURN_URL}?state=unavailable`);
+        assert.deepEqual(await links.listPages([invoiceId]), []);
+
+        assert.equal(await uses(core.rlsBypass).follow(token), PAGE_URL);
+        assert.deepEqual(
+            (await links.listPages([invoiceId])).map((page) => [page.status, page.amount]),
+            [['OPEN', Number(GROSS)]],
+        );
+    });
+
+    test('sees the live tenant the policy would hide, and leads to no page', async () => {
+        const { token, invoiceId } = await aLinkFor('tenant-stays', 102, { former: false });
+
+        assert.equal(await uses(core.rlsBypass).follow(token), `${RETURN_URL}?state=not-payable`);
+        assert.deepEqual(await links.listPages([invoiceId]), []);
     });
 });

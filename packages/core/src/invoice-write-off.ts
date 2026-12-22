@@ -24,6 +24,7 @@ import {
     type NewInvoiceWriteOff,
 } from './invoice-write-off.types.js';
 import { toCents } from './money.js';
+import type { OpenPagePeriod } from './invoice-payment-page.js';
 import type { CalendarDay } from './zoned-day.js';
 
 /** What of an entry counts towards what stands written off. */
@@ -106,6 +107,25 @@ export function adminInvoiceWriteOffOf({
     return { id, kind, amount, day, reason, occasion };
 }
 
+/**
+ * How an invoice nothing collects any more can still be paid without the
+ * operator (`SC-ADM-069`).
+ */
+export interface InvoiceStillPayable {
+    /**
+     * Whether a payment made on a page of the invoice, or of another of its
+     * chain, is on its way: either would settle it.
+     */
+    pagePaymentUnderWay: boolean;
+    /**
+     * The last day a payment link of the invoice whose mail was handed on can be
+     * used, in the installation's zone; `null` where none can.
+     */
+    linkUsableThrough: CalendarDay | null;
+    /** Until when a page of the invoice, or of another of its chain, is open; `null` where none is. */
+    pageOpen: OpenPagePeriod | null;
+}
+
 /** What the write-off of an invoice is decided on, read in the turn of its chain. */
 export interface InvoiceWriteOffState {
     invoice: {
@@ -130,25 +150,31 @@ export interface InvoiceWriteOffState {
      * on its way at the gateway: the money of either would settle it.
      */
     collectionUnderWay: boolean;
+    /** How it can still be paid by a link; `null` where the installation keeps no payment links. */
+    stillPayable: InvoiceStillPayable | null;
 }
 
 /**
  * A write-off refused, with its code and the values a screen names it by;
  * `moneyParams` names those that are amounts in `params.currency`
- * (`writeMoneyParams`).
+ * (`writeMoneyParams`), `dayParams` those that are days (`writeDayParams`).
  */
 export interface InvoiceWriteOffRefusal {
     code: PlatformErrorCode;
     params: Record<string, string | number>;
     moneyParams?: readonly string[];
+    dayParams?: readonly string[];
 }
 
 /**
  * Why what the invoice owes cannot be written off now, or `null` where it can.
- * Asked in a fixed order — the invoice, its subscriber, a collection, the
- * amount shown — and the first that holds is the answer: an invoice that owes
- * nothing is refused as such whatever else holds, and the amount is compared
- * last, so the operator is shown a new amount only where it can be written off.
+ * Asked in a fixed order — the invoice, its subscriber, a collection, a payment
+ * made on a page, a payment link, an open page, the amount shown — and the first
+ * that holds is the answer: an invoice that owes nothing is refused as such
+ * whatever else holds; money on its way comes before what may only bring some; a
+ * link, which can be used for days and opens a page anew, before a page that is
+ * open for one; and the amount is compared last, so the operator is shown a new
+ * amount only where it can be written off.
  * `shownOwed` is what the record showed, as the request carries it: anything
  * but that amount to the cent is refused with what the invoice owes now.
  */
@@ -178,11 +204,45 @@ export function invoiceWriteOffRefusal(
             params: { number },
         };
     }
+    const payable = state.stillPayable && stillPayableRefusal(number, state.stillPayable);
+    if (payable) return payable;
     if (!isTheAmount(shownOwed, pursued)) {
         return {
             code: INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_WRITE_OFF_AMOUNT_MOVED,
             params: { number, owed: pursued, currency },
             moneyParams: ['owed'],
+        };
+    }
+    return null;
+}
+
+/** Which way of paying invoice `number` by a link is still open, or `null` where none is. */
+function stillPayableRefusal(
+    number: string,
+    { pagePaymentUnderWay, linkUsableThrough, pageOpen }: InvoiceStillPayable,
+): InvoiceWriteOffRefusal | null {
+    if (pagePaymentUnderWay) {
+        return {
+            code: INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_WRITE_OFF_PAGE_PAYMENT_UNDER_WAY,
+            params: { number },
+        };
+    }
+    if (linkUsableThrough !== null) {
+        return {
+            code: INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_WRITE_OFF_LINK_USABLE,
+            params: { number, through: linkUsableThrough },
+            dayParams: ['through'],
+        };
+    }
+    if (pageOpen !== null) {
+        return {
+            code: INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_WRITE_OFF_PAGE_OPEN,
+            params: {
+                number,
+                through: pageOpen.through,
+                until: pageOpen.until.toISOString(),
+            },
+            dayParams: ['through'],
         };
     }
     return null;

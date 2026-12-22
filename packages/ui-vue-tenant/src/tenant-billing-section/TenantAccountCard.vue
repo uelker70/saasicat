@@ -47,7 +47,7 @@ import { payNowHint, paymentStartedMessage } from './payment-started.js';
 // overdue, and beside it the credit to be refunded, and where something is open
 // a way to pay it now, with when the account opens again by card and by direct
 // debit — the day a direct debit announced now is collected — said before it is
-// pressed (`SC-PRIC-100`). The history is the invoice
+// pressed (`SC-PRIC-128`). The history is the invoice
 // list beneath it. Behind the billing permission like the rest of the section,
 // so it does not render for anyone else — nor before the first answer, which is
 // what says whether it is for this user; a reload keeps the lines it shows.

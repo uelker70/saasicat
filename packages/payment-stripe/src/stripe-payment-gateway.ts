@@ -5,17 +5,26 @@ import type {
     CollectionFailureReason,
     CollectionOutcome,
     FindCollectionInput,
+    FindInvoicePaymentPageInput,
     ForgetGatewayCustomerInput,
     GatewayRefund,
+    InvoicePaymentPageOutcome,
     MaskedPaymentMethod,
+    OpenedInvoicePaymentPage,
+    OpenInvoicePaymentPageInput,
     PaymentGateway,
     PaymentGatewayCallback,
     PaymentGatewayEvent,
     PaymentMethodSetupSession,
     PaymentMethodSetupSubject,
+    PaymentMethodType,
     StartPaymentMethodSetupInput,
 } from '@saasicat/core';
-import { PAYMENT_METHOD_TYPES, PaymentCallbackRejectedError } from '@saasicat/core';
+import {
+    isInvoicePaymentPageKey,
+    PAYMENT_METHOD_TYPES,
+    PaymentCallbackRejectedError,
+} from '@saasicat/core';
 
 /** The provider name `config/saas.yaml#payments.accounts` gives an account bound to this gateway. */
 export const STRIPE_PAYMENT_PROVIDER = 'stripe';
@@ -32,8 +41,10 @@ const SUBJECT_KIND = 'saasicat_subject_kind';
 const SUBJECT_ID = 'saasicat_subject_id';
 
 /**
- * Where a collection's attempt key and invoice ride on the payment intent:
- * the key is what `findCollection` finds the intent by again.
+ * Where a collection's attempt key, or the key of a page an invoice is paid on,
+ * and the invoice ride on the payment intent: the key is what `findCollection`
+ * finds the intent by again, and what every report about its money is matched
+ * by — a refund and a dispute name the intent, not the page.
  */
 const ATTEMPT_KEY = 'saasicat_attempt';
 const INVOICE_ID = 'saasicat_invoice';
@@ -160,6 +171,9 @@ const FAILURE_REASONS: ReadonlyMap<string, CollectionFailureReason> = new Map([
     ].map((code): [string, CollectionFailureReason] => [code, 'mandate-invalid']),
 ]);
 
+/** Stripe's word for a checkout session that ran out, given as the code of a page that did. */
+const PAGE_RAN_OUT = 'expired';
+
 const SIGNATURE_HEADER = 'stripe-signature';
 
 /**
@@ -233,6 +247,9 @@ export interface StripePaymentGatewayOptions {
  * that tell one apart from another (ADR 0012). Nothing is charged; collecting
  * is a later step.
  *
+ * An invoice nothing collects is paid in Stripe Checkout in `payment` mode, by
+ * whoever is sent there, with what they enter there: no customer is involved.
+ *
  * One instance serves one account. Two accounts are two instances with their
  * own keys, and an event is read with the secret of the account it arrived at.
  */
@@ -285,16 +302,9 @@ export class StripePaymentGateway implements PaymentGateway {
             // rather than the session still says whom it was set up for.
             setup_intent_data: { metadata },
         });
-        if (!session.url) {
-            throw new Error(
-                `Stripe opened checkout session ${session.id} without a URL to send the person to, ` +
-                    'which a hosted session always has. Check the account for an embedded ' +
-                    'checkout configuration.',
-            );
-        }
         return {
             sessionRef: session.id,
-            redirectUrl: session.url,
+            redirectUrl: hostedUrlOf(session),
             customerRef,
             confirmableUntil: new Date((session.expires_at + WEBHOOK_RETRY_SECONDS) * 1000),
         };
@@ -346,6 +356,8 @@ export class StripePaymentGateway implements PaymentGateway {
      * read again rather than taken from the event, so an event delivered late
      * never takes an attempt back to a state it has left. An intent SaaSiCat
      * did not create carries no attempt key, and is not SaaSiCat's to act on.
+     * One of a page is an outcome once the money arrived or is on its way, or
+     * nobody can pay on the page any more.
      */
     private async collectionReportOf(
         intentId: string,
@@ -359,13 +371,55 @@ export class StripePaymentGateway implements PaymentGateway {
         if (!attemptKey) {
             return { kind: 'unhandled', eventId: event.id, occurredAt, type: event.type };
         }
-        return {
-            kind: 'collection-reported',
-            eventId: event.id,
-            occurredAt,
-            attemptKey,
-            outcome: outcomeOf(intent),
-        };
+        const outcome = isInvoicePaymentPageKey(attemptKey)
+            ? await this.outcomeOnPage(intent)
+            : outcomeOf(intent);
+        if (outcome === null) {
+            return {
+                kind: 'unhandled',
+                eventId: event.id,
+                occurredAt,
+                type: `${event.type} (payment intent ${intent.id} is '${intent.status}', and its page not over)`,
+            };
+        }
+        return { kind: 'collection-reported', eventId: event.id, occurredAt, attemptKey, outcome };
+    }
+
+    /**
+     * What became of the payment on a page, or `null` while the page is not
+     * known to be over: the person is there, so a card that was refused can be
+     * followed by another, and a confirmation their bank asks for can still be
+     * given. Which of the two it is, only the session says; money that arrived
+     * or is on its way is reported whatever the session says. The session is
+     * read with its intent, so a payment made since the intent was first read
+     * is not mistaken for the refusal before it.
+     *
+     * An intent Stripe lists no session for ends no page either: the platform
+     * asks about each page itself, by the session it opened.
+     */
+    private async outcomeOnPage(intent: Stripe.PaymentIntent): Promise<CollectionOutcome | null> {
+        if (isPaidOrOnItsWay(intent)) return outcomeOf(intent);
+        const sessions = await this.stripe.checkout.sessions.list({
+            payment_intent: intent.id,
+            limit: 1,
+            expand: ['data.payment_intent.latest_charge'],
+        });
+        const session = sessions.data[0];
+        if (!session) return null;
+        const outcome = pageOutcomeOf(session);
+        switch (outcome.status) {
+            case 'open':
+                return null;
+            case 'ended':
+                return {
+                    status: 'failed',
+                    paymentRef: null,
+                    reason: 'other',
+                    gatewayCode: PAGE_RAN_OUT,
+                };
+            default:
+                return outcome;
+        }
     }
 
     /**
@@ -510,6 +564,74 @@ export class StripePaymentGateway implements PaymentGateway {
             if (intent.metadata?.[ATTEMPT_KEY] === input.attemptKey) return outcomeOf(intent);
         }
         return null;
+    }
+
+    /**
+     * Opens a checkout session in `payment` mode, under the page's key as its
+     * idempotency key. It names no customer: Stripe would fill in that
+     * customer's e-mail address and card for anybody the link was forwarded to.
+     *
+     * What it asks for is named by the invoice's number alone, which reads the
+     * same in every language. The price is offered in the invoice's currency
+     * only, whatever the account's setting for localised prices, since the
+     * invoice is owed in it. The session keeps Stripe's own end, a day after it
+     * opened: one computed here would be refused whenever this machine's clock
+     * runs ahead of Stripe's.
+     */
+    async openInvoicePaymentPage(
+        input: OpenInvoicePaymentPageInput,
+    ): Promise<OpenedInvoicePaymentPage> {
+        if (input.currency.toLowerCase() !== this.currency) {
+            throw new Error(
+                `Invoice ${input.invoiceNumber} is in ${input.currency}, and this account takes ` +
+                    `${this.currency.toUpperCase()}: no page is opened for it.`,
+            );
+        }
+        const metadata = { [ATTEMPT_KEY]: input.attemptKey, [INVOICE_ID]: input.invoiceId };
+        const session = await this.stripe.checkout.sessions.create(
+            {
+                mode: 'payment',
+                payment_method_types: [...input.methods],
+                line_items: [
+                    {
+                        quantity: 1,
+                        price_data: {
+                            currency: this.currency,
+                            unit_amount: input.amountCents,
+                            product_data: { name: input.invoiceNumber },
+                        },
+                    },
+                ],
+                adaptive_pricing: { enabled: false },
+                success_url: input.successUrl,
+                cancel_url: input.cancelUrl,
+                // On the session for `findInvoicePaymentPage`, which may be asked
+                // before there is an intent; on the intent for every report.
+                metadata,
+                payment_intent_data: { description: input.invoiceNumber, metadata },
+            },
+            { idempotencyKey: input.attemptKey },
+        );
+        return {
+            pageRef: session.id,
+            url: hostedUrlOf(session),
+            payableUntil: new Date(session.expires_at * 1000),
+        };
+    }
+
+    async findInvoicePaymentPage(
+        input: FindInvoicePaymentPageInput,
+    ): Promise<InvoicePaymentPageOutcome> {
+        const session = await this.stripe.checkout.sessions.retrieve(input.pageRef, {
+            expand: ['payment_intent.latest_charge'],
+        });
+        if (session.metadata?.[ATTEMPT_KEY] !== input.attemptKey) {
+            throw new Error(
+                `Checkout session ${input.pageRef} carries another key than ${input.attemptKey}, ` +
+                    'which it was recorded for.',
+            );
+        }
+        return pageOutcomeOf(session);
     }
 
     /**
@@ -682,10 +804,54 @@ export class StripePaymentGateway implements PaymentGateway {
     }
 }
 
+/** Stripe's page, where the person is sent to enter what they pay with. */
+function hostedUrlOf(session: Stripe.Checkout.Session): string {
+    if (!session.url) {
+        throw new Error(
+            `Stripe opened checkout session ${session.id} without a URL to send the person to, ` +
+                'which a hosted session always has. Check the account for an embedded ' +
+                'checkout configuration.',
+        );
+    }
+    if (new URL(session.url).protocol !== 'https:') {
+        throw new Error(
+            `Stripe opened checkout session ${session.id} at an address that is not https, where ` +
+                'nobody is sent to enter what they pay with.',
+        );
+    }
+    return session.url;
+}
+
 /**
- * What became of a collection, as its payment intent stands: a direct debit is
- * `processing` until the bank settles it, and an intent that asks for a
- * payment method again carries the reason the last one failed.
+ * What became of the page a session is, read with its payment intent, which
+ * exists once somebody tried to pay. Only a session Stripe calls `expired` or
+ * `complete` is over: on any other the next attempt can still succeed, whatever
+ * became of the last one.
+ */
+function pageOutcomeOf(session: Stripe.Checkout.Session): InvoicePaymentPageOutcome {
+    const intent = expanded<Stripe.PaymentIntent>(session.payment_intent);
+    if (intent && isPaidOrOnItsWay(intent)) return outcomeOf(intent);
+    if (session.status === 'expired') return { status: 'ended' };
+    if (session.status !== 'complete') return { status: 'open' };
+    if (!intent) {
+        throw new Error(
+            `Checkout session ${session.id} is complete, and Stripe did not answer with the ` +
+                'payment made on it. A restricted key needs payment intents and charges to read it.',
+        );
+    }
+    return outcomeOf(intent);
+}
+
+/** Whether the money arrived, or is on its way to: an outcome no session takes back. */
+function isPaidOrOnItsWay(intent: Stripe.PaymentIntent): boolean {
+    return intent.status === 'succeeded' || intent.status === 'processing';
+}
+
+/**
+ * What became of a collection, or of a payment on a page that is over, as its
+ * payment intent stands: a direct debit is `processing` until the bank settles
+ * it, and an intent that asks for a payment method again carries the reason the
+ * last one failed.
  */
 function outcomeOf(intent: Stripe.PaymentIntent): CollectionOutcome {
     switch (intent.status) {
@@ -695,9 +861,14 @@ function outcomeOf(intent: Stripe.PaymentIntent): CollectionOutcome {
                 paymentRef: intent.id,
                 amountCents: intent.amount_received,
                 currency: intent.currency.toUpperCase(),
+                paymentMethodType: paidWith(intent),
             };
         case 'processing':
-            return { status: 'pending', paymentRef: intent.id };
+            return {
+                status: 'pending',
+                paymentRef: intent.id,
+                paymentMethodType: paidWith(intent),
+            };
         case 'requires_payment_method': {
             const code = failureCodeOf(intent);
             return {
@@ -707,7 +878,7 @@ function outcomeOf(intent: Stripe.PaymentIntent): CollectionOutcome {
                 gatewayCode: code,
             };
         }
-        // Off session nobody can complete what the bank asks for.
+        // Nobody is there any more to complete what the bank asks for.
         case 'requires_action':
             return {
                 status: 'failed',
@@ -724,10 +895,20 @@ function outcomeOf(intent: Stripe.PaymentIntent): CollectionOutcome {
             };
         default:
             throw new Error(
-                `Payment intent ${intent.id} is '${intent.status}', which an intent confirmed off ` +
-                    'session with automatic capture does not stand in.',
+                `Payment intent ${intent.id} is '${intent.status}', which neither an intent ` +
+                    'confirmed off session nor one of a completed page stands in, both captured ' +
+                    'automatically.',
             );
     }
+}
+
+/**
+ * What the intent is paid with, as its latest charge says; `null` for a kind
+ * SaaSiCat does not keep.
+ */
+function paidWith(intent: Stripe.PaymentIntent): PaymentMethodType | null {
+    const type = expanded<Stripe.Charge>(intent.latest_charge)?.payment_method_details?.type;
+    return PAYMENT_METHOD_TYPES.find((known) => known === type) ?? null;
 }
 
 /**

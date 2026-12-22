@@ -30,6 +30,8 @@ export const subscribersMessages = defineMessages(
             heading: '{customerNumber} · {legalName}',
             backToList: 'Vertragspartner-Liste',
             loadFailed: 'Die Vertragspartnerakte konnte nicht geladen werden.',
+            readAgainFailed:
+                'Die Akte konnte nicht vollständig neu gelesen werden. Sie sehen den zuletzt gelesenen Stand.',
             open: 'Vertragspartnerakte öffnen',
             masterData: 'Stammdaten',
             tenants: {
@@ -262,6 +264,36 @@ export const subscribersMessages = defineMessages(
             entryTakenBack: '{amount} wieder eingebucht am {day}, {occasion}',
             writeOffEntries: 'Einträge zu Rechnung {number}',
             occasion: { JOINED: 'Rückkehr', PAID: 'Zahlung' },
+            paymentLink: 'Zahlungslink senden',
+            paymentLinkInvoice: 'Zahlungslink senden für Rechnung {number}',
+            paymentLinkSent:
+                'Zahlungslink für Rechnung {number} gesendet. Er gilt bis einschließlich {day}.',
+            paymentLinksOf: 'Zahlungslinks zu Rechnung {number}',
+            paymentPagesOf: 'Zahlungsseiten zu Rechnung {number}',
+            paymentWaysAll: 'Alle {count} anzeigen',
+            paymentWaysAllOf:
+                'Alle {count} anzeigen: Zahlungslinks und Zahlungsseiten zu Rechnung {number}',
+            paymentWaysTitle: 'Zahlungslinks und Zahlungsseiten zu Rechnung {number}',
+            paymentWaysSubtitle:
+                'Die neuesten zuerst. Eine Seite wird geöffnet, sobald jemand einem Link folgt; auch ein Mailprogramm, das Links prüft, öffnet eine.',
+            paymentWays: {
+                link: 'Zahlungslink vom {sent}, gültig bis einschließlich {through}',
+                page: 'Zahlungsseite vom {opened} über {amount}',
+                state: {
+                    mailed: 'E-Mail versendet',
+                    'not-mailed': 'E-Mail nicht versendet',
+                    opening: 'Wird gerade geöffnet',
+                    open: 'Offen bis einschließlich {until}',
+                    unanswered: 'Zeit abgelaufen, Antwort des Zahlungsanbieters steht aus',
+                    'under-way': 'Zahlung unterwegs',
+                    paid: 'Bezahlt am {on}',
+                    'payment-failed': 'Zahlung am {on} gescheitert',
+                    ended: 'Beendet, keine Zahlung eingegangen',
+                    'not-opened': 'Konnte nicht geöffnet werden',
+                },
+                stateWithMethod: '{state} ({method})',
+                method: { card: 'Karte', sepa_debit: 'Lastschrift' },
+            },
             writeOff: 'Ausbuchen',
             writeOffInvoice: 'Rechnung {number} ausbuchen',
             mfaWriteOff: 'Rechnung {number} ausbuchen. TOTP-Code eingeben.',
@@ -340,6 +372,31 @@ export const subscribersMessages = defineMessages(
                 previewChanged:
                     'Seit der Vorschau hat sich etwas geändert, etwa ist eine Zahlung eingegangen. Die Vorschau zeigt jetzt, was die Stornierung schreibt – bitte erneut prüfen.',
             },
+            paymentLinkDialog: {
+                title: 'Zahlungslink für Rechnung {number} senden',
+                intro: 'Der frühere Kunde erhält eine E-Mail mit einem Link, über den er die Rechnung beim Zahlungsanbieter bezahlen kann.',
+                amount: 'Zu zahlen',
+                amountText:
+                    '{amount}. Die Zahlungsseite verlangt, was die Rechnung beim Öffnen noch schuldet.',
+                to: 'Geht an',
+                toRecord: '{email}, die Rechnungs-E-Mail im Kundendatensatz',
+                toGiven: 'die Adresse, die bei der Stornierung angegeben wurde',
+                toGivenOrRecord:
+                    'die Adresse, die bei der Stornierung angegeben wurde; ohne eine solche an {email}, die Rechnungs-E-Mail im Kundendatensatz',
+                toNobody: 'Im Kundendatensatz steht keine Rechnungs-E-Mail.',
+                valid: 'Gültig',
+                validText:
+                    'Bis zum Ende des {days}. Tages nach dem Versand. Frühere Links gelten bis zu ihrem eigenen letzten Tag weiter.',
+                who: 'Wer zahlen kann',
+                whoText: 'Jeder, der den Link hat, ohne Anmeldung.',
+                writeOff: 'Ausbuchen',
+                writeOffText:
+                    'Solange ein versendeter Link gilt, können Sie die Rechnung nicht ausbuchen.',
+                submit: 'Link senden',
+                again: 'Neuen Link senden',
+                notSent:
+                    'Nichts wird von selbst noch einmal versucht. Die Akte führt diesen Link als nicht versendet.',
+            },
             writeOffDialog: {
                 subtitle:
                     'Die Rechnung bleibt, wie sie ausgestellt wurde; rechtlich besteht die Forderung weiter. Ausgebucht wird, was sie noch schuldet, als eigener Eintrag mit Tag, Betrag und Grund.',
@@ -356,6 +413,7 @@ export const subscribersMessages = defineMessages(
                 reasonHint:
                     'Eine Zeile. Er bleibt als Beleg bei der Rechnung, auch wenn die Daten des Kunden gelöscht werden; schreiben Sie keine Personendaten über das Nötige hinaus.',
                 submit: 'Ausbuchen',
+                notNow: 'Nach dem zuletzt gelesenen Stand lässt sich diese Rechnung jetzt nicht ausbuchen.',
             },
         },
         contracts: {
@@ -657,6 +715,8 @@ export const subscribersMessages = defineMessages(
             heading: '{customerNumber} · {legalName}',
             backToList: 'Subscriber list',
             loadFailed: 'The subscriber record could not be loaded.',
+            readAgainFailed:
+                'The record could not be read again in full. You see what was read last.',
             open: 'Open the subscriber record',
             masterData: 'Master data',
             tenants: {
@@ -880,6 +940,35 @@ export const subscribersMessages = defineMessages(
             entryTakenBack: '{amount} taken back on {day}, {occasion}',
             writeOffEntries: 'Entries of invoice {number}',
             occasion: { JOINED: 'by a return', PAID: 'by a payment' },
+            paymentLink: 'Send payment link',
+            paymentLinkInvoice: 'Send payment link for invoice {number}',
+            paymentLinkSent: 'Payment link for invoice {number} sent. It is valid through {day}.',
+            paymentLinksOf: 'Payment links of invoice {number}',
+            paymentPagesOf: 'Payment pages of invoice {number}',
+            paymentWaysAll: 'Show all {count}',
+            paymentWaysAllOf:
+                'Show all {count}: payment links and payment pages of invoice {number}',
+            paymentWaysTitle: 'Payment links and payment pages of invoice {number}',
+            paymentWaysSubtitle:
+                'The latest first. A page is opened as soon as somebody follows a link; a mail program that checks links opens one too.',
+            paymentWays: {
+                link: 'Payment link of {sent}, valid through {through}',
+                page: 'Payment page of {opened} for {amount}',
+                state: {
+                    mailed: 'Email sent',
+                    'not-mailed': 'Email not sent',
+                    opening: 'Being opened',
+                    open: 'Open through {until}',
+                    unanswered: 'Time is over, the payment provider has not answered yet',
+                    'under-way': 'Payment on its way',
+                    paid: 'Paid on {on}',
+                    'payment-failed': 'Payment failed on {on}',
+                    ended: 'Ended, no payment received',
+                    'not-opened': 'Could not be opened',
+                },
+                stateWithMethod: '{state} ({method})',
+                method: { card: 'card', sepa_debit: 'direct debit' },
+            },
             writeOff: 'Write off',
             writeOffInvoice: 'Write off invoice {number}',
             mfaWriteOff: 'Write off invoice {number}. Enter the TOTP code.',
@@ -958,6 +1047,31 @@ export const subscribersMessages = defineMessages(
                 previewChanged:
                     'Something changed since the preview — a payment came in, for instance. The preview now shows what the cancellation writes; check it again.',
             },
+            paymentLinkDialog: {
+                title: 'Send payment link for invoice {number}',
+                intro: 'The former customer receives an email with a link to pay the invoice at the payment provider.',
+                amount: 'To pay',
+                amountText:
+                    '{amount}. The payment page asks for what the invoice still owes when it is opened.',
+                to: 'Goes to',
+                toRecord: "{email}, the invoice email on the customer's record",
+                toGiven: 'the address given with the cancellation',
+                toGivenOrRecord:
+                    "the address given with the cancellation; without one, to {email}, the invoice email on the customer's record",
+                toNobody: "The customer's record holds no invoice email.",
+                valid: 'Valid',
+                validText:
+                    'To the end of day {days} after it is sent. Earlier links stay valid to their own last day.',
+                who: 'Who can pay',
+                whoText: 'Anyone who has the link, without signing in.',
+                writeOff: 'Writing off',
+                writeOffText:
+                    'While a link that was sent is valid, you cannot write the invoice off.',
+                submit: 'Send link',
+                again: 'Send a new link',
+                notSent:
+                    'Nothing is tried again by itself. The record lists this link as not sent.',
+            },
             writeOffDialog: {
                 subtitle:
                     'The invoice stays as it was issued; the claim stands in law. What it still owes is written off, as an entry of its own with its day, amount and reason.',
@@ -974,6 +1088,7 @@ export const subscribersMessages = defineMessages(
                 reasonHint:
                     "One line. It stays with the invoice as a record, also once the customer's data is deleted; write no personal data beyond what is needed.",
                 submit: 'Write off',
+                notNow: 'This invoice cannot be written off now, as the record was last read.',
             },
         },
         contracts: {

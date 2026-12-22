@@ -4,11 +4,14 @@ import type {
     CollectionOutcome,
     ConfirmedPaymentMethod,
     FindCollectionInput,
+    FindInvoicePaymentPageInput,
+    InvoicePaymentPageOutcome,
+    OpenedInvoicePaymentPage,
+    OpenInvoicePaymentPageInput,
     PaymentGateway,
     PaymentGatewayCallback,
     PaymentGatewayEvent,
     PaymentMethodSetupSession,
-    PaymentMethodSetupSubject,
     PaymentMethodType,
     StartPaymentMethodSetupInput,
 } from '@saasicat/core';
@@ -19,12 +22,29 @@ const SIGNATURE_HEADER = 'x-saasicat-dev-signature';
 /** The provider name `config/saas.yaml` gives an account bound to this gateway. */
 export const DEV_PAYMENT_PROVIDER = 'dev';
 
-interface DevConfirmation {
-    eventId: string;
-    occurredAt: string;
-    sessionRef: string;
-    subject: PaymentMethodSetupSubject;
-    paymentMethod: ConfirmedPaymentMethod;
+/** How long a page can be paid on, as at a provider that gives it a day. */
+const PAGE_OPEN_FOR_MS = 24 * 60 * 60 * 1000;
+
+/** The query parameter a page's reference is read from, in the address bar. */
+const PAGE_PARAMETER = 'dev_page';
+
+/** What this gateway reports: each event is the body of its own callback. */
+type DevEvent = Extract<
+    PaymentGatewayEvent,
+    { kind: 'payment-method-confirmed' | 'collection-reported' }
+>;
+
+/** A callback signed by this gateway, as `fetch` takes it for a request. */
+interface DevCallback extends PaymentGatewayCallback {
+    body: string;
+    headers: Record<string, string>;
+}
+
+interface DevPage {
+    input: OpenInvoicePaymentPageInput;
+    opened: OpenedInvoicePaymentPage;
+    /** The payment made on it with `payPage`, and the callback that reports it. */
+    paid: { outcome: CollectionOutcome; callback: DevCallback } | null;
 }
 
 /**
@@ -39,6 +59,10 @@ interface DevConfirmation {
  * and is kept in memory under its key, so a repeat of the request answers what
  * the first one did and asking about it finds it — until the process restarts.
  *
+ * A page to pay an invoice on is the application's own return page, told that
+ * nobody paid: there is no form behind it, so it is paid with `payPage`. Pages
+ * are kept in memory as well.
+ *
  * It keeps nothing about a customer but the reference it handed out, so one is
  * forgotten as soon as it is asked to be.
  *
@@ -50,6 +74,8 @@ export class DevPaymentGateway implements PaymentGateway {
     private readonly key = randomBytes(32);
     /** Every collection made, by its attempt key. */
     private readonly collections = new Map<string, CollectionOutcome>();
+    /** Every page opened, by its reference. */
+    private readonly pages = new Map<string, DevPage>();
 
     constructor() {
         if (process.env.NODE_ENV === 'production') {
@@ -65,9 +91,10 @@ export class DevPaymentGateway implements PaymentGateway {
     ): Promise<PaymentMethodSetupSession> {
         const sessionRef = `dev_cs_${randomUUID()}`;
         const customerRef = input.holder.customerRef ?? `dev_cus_${randomUUID()}`;
-        const confirmation: DevConfirmation = {
+        const immediateCallback = this.report({
+            kind: 'payment-method-confirmed',
             eventId: `dev_evt_${randomUUID()}`,
-            occurredAt: new Date().toISOString(),
+            occurredAt: new Date(),
             sessionRef,
             subject: input.subject,
             paymentMethod: {
@@ -75,15 +102,14 @@ export class DevPaymentGateway implements PaymentGateway {
                 customerRef,
                 paymentMethodRef: `dev_pm_${randomUUID()}`,
             },
-        };
-        const body = JSON.stringify(confirmation);
+        });
         return {
             sessionRef,
             redirectUrl: input.successUrl,
             customerRef,
             // Confirmed on the spot: there is no form left to complete later.
             confirmableUntil: null,
-            immediateCallback: { body, headers: { [SIGNATURE_HEADER]: this.sign(body) } },
+            immediateCallback,
         };
     }
 
@@ -96,15 +122,10 @@ export class DevPaymentGateway implements PaymentGateway {
         if (typeof signature !== 'string' || !this.verify(body, signature)) {
             throw new PaymentCallbackRejectedError('the development signature does not verify');
         }
-        const confirmation = JSON.parse(body) as DevConfirmation;
-        return {
-            kind: 'payment-method-confirmed',
-            eventId: confirmation.eventId,
-            occurredAt: new Date(confirmation.occurredAt),
-            sessionRef: confirmation.sessionRef,
-            subject: confirmation.subject,
-            paymentMethod: confirmation.paymentMethod,
-        };
+        // SAFETY: the signature verified, so `report` wrote the body from a `DevEvent`; its one
+        // date is a string here, and made one again below.
+        const event = JSON.parse(body) as DevEvent;
+        return { ...event, occurredAt: new Date(event.occurredAt) };
     }
 
     async collect(input: CollectInvoiceInput): Promise<CollectionOutcome> {
@@ -115,6 +136,7 @@ export class DevPaymentGateway implements PaymentGateway {
             paymentRef: `dev_pi_${randomUUID()}`,
             amountCents: input.amountCents,
             currency: input.currency,
+            paymentMethodType: input.type,
         };
         this.collections.set(input.attemptKey, outcome);
         return outcome;
@@ -124,8 +146,118 @@ export class DevPaymentGateway implements PaymentGateway {
         return this.collections.get(input.attemptKey) ?? null;
     }
 
+    /**
+     * Opens a page that is paid with `payPage`. Its address is `cancelUrl` with
+     * the page's reference as `dev_page`: whoever is sent there is told that
+     * nothing was paid, which is so, and the reference is read off the address
+     * bar.
+     */
+    async openInvoicePaymentPage(
+        input: OpenInvoicePaymentPageInput,
+    ): Promise<OpenedInvoicePaymentPage> {
+        for (const page of this.pages.values()) {
+            if (page.input.attemptKey === input.attemptKey) return page.opened;
+        }
+        const pageRef = `dev_page_${randomUUID()}`;
+        const url = new URL(input.cancelUrl);
+        url.searchParams.set(PAGE_PARAMETER, pageRef);
+        const opened: OpenedInvoicePaymentPage = {
+            pageRef,
+            url: url.href,
+            payableUntil: new Date(Date.now() + PAGE_OPEN_FOR_MS),
+        };
+        this.pages.set(pageRef, { input, opened, paid: null });
+        return opened;
+    }
+
+    /**
+     * A page this process does not hold — it was opened before a restart — is
+     * `ended`: nobody can pay on it any more. The platform asks only once the
+     * page's time is over, so until then the link goes on leading to it, and
+     * only a use after that opens another.
+     */
+    async findInvoicePaymentPage(
+        input: FindInvoicePaymentPageInput,
+    ): Promise<InvoicePaymentPageOutcome> {
+        const page = this.pages.get(input.pageRef);
+        if (!page) return { status: 'ended' };
+        if (page.input.attemptKey !== input.attemptKey) {
+            throw new Error(`Page ${input.pageRef} carries another key than ${input.attemptKey}.`);
+        }
+        if (page.paid) return page.paid.outcome;
+        return { status: isOver(page) ? 'ended' : 'open' };
+    }
+
+    /**
+     * Pays an open page, as the person would on a provider's: with `type`, or
+     * with the first payment method the page offers. The whole amount arrives at
+     * once, by direct debit as well.
+     *
+     * Follow a payment link, read `dev_page` from the address you land on, and
+     * send what this answers to the webhook route of the gateway's account —
+     * `dev` here, behind the application's global prefix where it sets one:
+     *
+     * ```ts
+     * await fetch('http://localhost:3000/webhooks/payment/dev', {
+     *     method: 'POST',
+     *     ...gateway.payPage('dev_page_…'),
+     * });
+     * ```
+     *
+     * Call it on the instance the application is wired with: another one holds
+     * neither the page nor the key the callback is signed with. Until the
+     * callback is sent the application knows of the payment only by asking, as
+     * where a provider's report is lost. A page is paid once: paying it again
+     * answers the first payment's callback, whatever `type` says.
+     */
+    payPage(pageRef: string, type?: PaymentMethodType): DevCallback {
+        const page = this.pages.get(pageRef);
+        if (!page) {
+            throw new Error(
+                `This DevPaymentGateway holds no page '${pageRef}'. It keeps its pages in memory: ` +
+                    'one opened before a restart, or by another instance, is not here.',
+            );
+        }
+        if (page.paid) return page.paid.callback;
+        const { input, opened } = page;
+        if (isOver(page)) {
+            throw new Error(`Page ${pageRef} ran out at ${opened.payableUntil.toISOString()}.`);
+        }
+        if (type && !input.methods.includes(type)) {
+            throw new Error(
+                `Page ${pageRef} offers ${input.methods.join(', ')}, and not ${type}: it offers ` +
+                    'what `methods` of its account in `config/saas.yaml` names.',
+            );
+        }
+        const outcome: CollectionOutcome = {
+            status: 'succeeded',
+            paymentRef: `dev_pi_${randomUUID()}`,
+            amountCents: input.amountCents,
+            currency: input.currency,
+            paymentMethodType: type ?? input.methods[0] ?? 'card',
+        };
+        const callback = this.report({
+            kind: 'collection-reported',
+            eventId: `dev_evt_${randomUUID()}`,
+            occurredAt: new Date(),
+            attemptKey: input.attemptKey,
+            outcome,
+        });
+        page.paid = { outcome, callback };
+        return callback;
+    }
+
     async forgetCustomer(): Promise<void> {
         // Nothing is kept under a customer's reference, so nothing is left of it.
+    }
+
+    /** The callback that reports `event`, with the content type whose body a framework keeps raw. */
+    private report(event: DevEvent): DevCallback {
+        const body = JSON.stringify(event);
+        return {
+            body,
+            headers: { 'content-type': 'application/json', [SIGNATURE_HEADER]: this.sign(body) },
+        };
     }
 
     private sign(body: string): string {
@@ -137,6 +269,11 @@ export class DevPaymentGateway implements PaymentGateway {
         const given = Buffer.from(signature, 'hex');
         return given.length === expected.length && timingSafeEqual(given, expected);
     }
+}
+
+/** Whether nobody can pay on the page any more. */
+function isOver(page: DevPage): boolean {
+    return Date.now() >= page.opened.payableUntil.getTime();
 }
 
 /** Test data a real gateway would never hand out: Stripe's documented test card and test IBAN. */

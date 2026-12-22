@@ -67,8 +67,15 @@ import type {
     InvoiceRegisterRange,
     IssuedInvoiceAmounts,
     OwingInvoicePage,
+    InvoicePaymentPageRecord,
+    InvoicePaymentLinkRecord,
+    InvoicePaymentPageResolution,
+    InvoicePaymentPageStatus,
     InvoiceWriteOffRecord,
+    NewInvoicePaymentLink,
+    NewInvoicePaymentPage,
     NewInvoiceWriteOff,
+    OpenedInvoicePaymentPage,
     NewSubscriberPayment,
     NewSubscriberPayout,
     PlannedInvoiceCollection,
@@ -634,6 +641,14 @@ const CONTRACT_GAPS: Record<
             Boolean(
                 harness.adapter.subscriberPaymentRepository &&
                 CONTRACT_GAPS.invoiceCollections.present(harness),
+            ),
+    },
+    invoicePaymentLinks: {
+        reason: 'adapter provides no InvoicePaymentLinkRepository, or nothing a payment needs before it',
+        present: (harness) =>
+            Boolean(
+                harness.adapter.invoicePaymentLinkRepository &&
+                CONTRACT_GAPS.subscriberPayments.present(harness),
             ),
     },
     subscriberJoins: {
@@ -9946,7 +9961,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             return { ...account, collections, ids };
         }
 
-        // @requirement SC-PRIC-099
+        // @requirement SC-PRIC-127
         // @requirement SC-PRIC-028
         test('an invoice is due once it was mailed: by card at once, by direct debit from the day it announced, until it has an attempt', async (t) => {
             const account = await collectable(t, 'tenant-collect-due', [
@@ -9975,7 +9990,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.deepEqual(await due('2026-02-15'), [byDebit!]);
         });
 
-        // @requirement SC-PRIC-099
+        // @requirement SC-PRIC-127
         test('an invoice issued without a payment method is due once its subscriber has one in use, mailed, until it has an attempt', async (t) => {
             const account = await collectable(t, 'tenant-collect-entered', [
                 { payment: null },
@@ -10070,7 +10085,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.equal(await collections.startAttempt(attemptOf(invoiceId!)), null);
             await collections.recordOutcome(
                 first!.id,
-                { status: 'pending', paymentRef: 'pi_1' },
+                { status: 'pending', paymentRef: 'pi_1', paymentMethodType: 'card' },
                 STARTED_AT,
             );
             assert.equal(await collections.startAttempt(attemptOf(invoiceId!)), null);
@@ -10098,7 +10113,13 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             const second = await collections.submitPlanned(planned!.id, STARTED_AT);
             await collections.recordOutcome(
                 second!.id,
-                { status: 'succeeded', paymentRef: 'pi_2', amountCents: 2368, currency: 'EUR' },
+                {
+                    status: 'succeeded',
+                    paymentRef: 'pi_2',
+                    amountCents: 2368,
+                    currency: 'EUR',
+                    paymentMethodType: 'card',
+                },
                 STARTED_AT,
             );
             assert.equal(await collections.plan(planOf(invoiceId!, { after: 2 })), null);
@@ -10205,7 +10226,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.equal(
                 await collections.recordOutcome(
                     attempt!.id,
-                    { status: 'pending', paymentRef: 'pi_1' },
+                    { status: 'pending', paymentRef: 'pi_1', paymentMethodType: 'card' },
                     STARTED_AT,
                 ),
                 true,
@@ -10226,7 +10247,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.equal(
                 await collections.recordOutcome(
                     attempt!.id,
-                    { status: 'pending', paymentRef: 'pi_1' },
+                    { status: 'pending', paymentRef: 'pi_1', paymentMethodType: 'card' },
                     new Date('2026-02-08T05:00:00.000Z'),
                 ),
                 false,
@@ -10257,12 +10278,18 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             );
             await collections.recordOutcome(
                 pending!.id,
-                { status: 'pending', paymentRef: 'pi_1' },
+                { status: 'pending', paymentRef: 'pi_1', paymentMethodType: 'card' },
                 STARTED_AT,
             );
             await collections.recordOutcome(
                 settled!.id,
-                { status: 'succeeded', paymentRef: 'pi_3', amountCents: 2368, currency: 'EUR' },
+                {
+                    status: 'succeeded',
+                    paymentRef: 'pi_3',
+                    amountCents: 2368,
+                    currency: 'EUR',
+                    paymentMethodType: 'card',
+                },
                 STARTED_AT,
             );
 
@@ -10292,7 +10319,13 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             const settled = await collections.startAttempt(byDebit(first!));
             await collections.recordOutcome(
                 settled!.id,
-                { status: 'succeeded', paymentRef: 'pi_1', amountCents: 2368, currency: 'EUR' },
+                {
+                    status: 'succeeded',
+                    paymentRef: 'pi_1',
+                    amountCents: 2368,
+                    currency: 'EUR',
+                    paymentMethodType: 'sepa_debit',
+                },
                 STARTED_AT,
             );
             const failed = await collections.startAttempt(byDebit(fifth!));
@@ -10300,7 +10333,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             const pending = await collections.startAttempt(attemptOf(second!));
             await collections.recordOutcome(
                 pending!.id,
-                { status: 'pending', paymentRef: 'pi_2' },
+                { status: 'pending', paymentRef: 'pi_2', paymentMethodType: 'card' },
                 STARTED_AT,
             );
             await collections.startAttempt(attemptOf(third!));
@@ -10324,12 +10357,18 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             );
             await collections.recordOutcome(
                 pending!.id,
-                { status: 'pending', paymentRef: 'pi_2' },
+                { status: 'pending', paymentRef: 'pi_2', paymentMethodType: 'card' },
                 STARTED_AT,
             );
             await collections.recordOutcome(
                 settled!.id,
-                { status: 'succeeded', paymentRef: 'pi_3', amountCents: 2368, currency: 'EUR' },
+                {
+                    status: 'succeeded',
+                    paymentRef: 'pi_3',
+                    amountCents: 2368,
+                    currency: 'EUR',
+                    paymentMethodType: 'card',
+                },
                 STARTED_AT,
             );
             const later = new Date(STARTED_AT.getTime() + 1);
@@ -10385,7 +10424,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
         });
 
         // @requirement SC-PRIC-101
-        // @requirement SC-PRIC-099
+        // @requirement SC-PRIC-127
         test('an attempt is planned for its day with nothing sent, keeps the invoice from another, and is taken up as sent by one run', async (t) => {
             const account = await collectable(t, 'tenant-collect-plan');
             if (!account) return;
@@ -10544,7 +10583,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.equal(await collections.announce(sent!.id, '2026-03-01', announcedAt), false);
         });
 
-        // @requirement SC-PRIC-099
+        // @requirement SC-PRIC-127
         test('a planned attempt is withdrawn once, is never sent, and the invoice can be planned again', async (t) => {
             const account = await collectable(t, 'tenant-collect-withdraw');
             if (!account) return;
@@ -10591,7 +10630,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.equal(first.length, 1);
         });
 
-        // @requirement SC-PRIC-099
+        // @requirement SC-PRIC-127
         test('the invoices another payment method can collect are those whose last attempt failed and was followed up, or was withdrawn, and no others', async (t) => {
             const account = await collectable(t, 'tenant-collect-again', [{}, {}, {}, {}, {}, {}]);
             if (!account) return;
@@ -11294,7 +11333,9 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 attempt: InvoiceCollectionRecord,
                 gatewayRef: string,
                 amount: number,
-                overrides: Partial<NewSubscriberPayment> = {},
+                overrides: Partial<
+                    Omit<NewSubscriberPayment, 'collectionId' | 'paymentPageId'>
+                > = {},
             ): NewSubscriberPayment => ({
                 invoiceId: attempt.invoiceId,
                 collectionId: attempt.id,
@@ -12169,6 +12210,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 paymentRef: 'pi_1',
                 amountCents: 2368,
                 currency: 'EUR',
+                paymentMethodType: 'card' as const,
             };
             assert.equal(await collections.recordOutcome(first!.id, success, PAID_AT), true);
             assert.equal(await collections.recordOutcome(first!.id, success, PAID_AT), false);
@@ -12194,6 +12236,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 paymentRef: 'pi_1',
                 amountCents: 2368,
                 currency: 'EUR',
+                paymentMethodType: 'card' as const,
             };
             assert.equal(await collections.recordOutcome(first!.id, success, PAID_AT), false);
 
@@ -12252,6 +12295,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     paymentRef,
                     amountCents: Math.round(brought * 100),
                     currency: 'EUR',
+                    paymentMethodType: 'card',
                 },
                 PAID_AT,
             );
@@ -12815,7 +12859,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             ]);
         });
 
-        // @requirement SC-PRIC-102
+        // @requirement SC-PRIC-129
         test('a reversed attempt frees its invoice for another payment method once it is followed up', async (t) => {
             const account = await paidOnce(t, 'tenant-reversal-again');
             if (!account) return;
@@ -12846,7 +12890,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.equal(planned?.attempt, 2);
         });
 
-        // @requirement SC-PRIC-102
+        // @requirement SC-PRIC-129
         test('an attempt that failed before its payment arrived is marked reversed and followed up again, one on its way is not', async (t) => {
             const account = await payable(t, 'tenant-reversal-not-succeeded');
             if (!account) return;
@@ -12868,7 +12912,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.equal(await collections.markReversed(first!.id, REVERSED_AT), false, 'twice');
         });
 
-        // @requirement SC-PRIC-102
+        // @requirement SC-PRIC-129
         test('an invoice is collected again with no payment method one of its payments was reversed on, once every reversal was followed up', async (t) => {
             const account = await payable(t, 'tenant-reversal-late');
             if (!account) return;
@@ -12901,6 +12945,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 paymentRef: 'pi_late',
                 amountCents: Math.round(grosses[0]! * 100),
                 currency: 'EUR',
+                paymentMethodType: 'card' as const,
             };
             assert.equal(await collections.recordOutcome(second.id, success, PAID_AT), false);
             await payments.recordPayment(paymentOf(second, 'pi_late', grosses[0]!));
@@ -13315,6 +13360,743 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
         }
 
         // -------------------------------------------------------------
+        // Payment pages — where whoever follows an invoice's link pays it
+        // -------------------------------------------------------------
+
+        const OPENED_AT = new Date('2026-12-18T13:02:00.000Z');
+        /** `minutes` after the first page is opened. */
+        const pageAfter = (minutes: number) => new Date(OPENED_AT.getTime() + minutes * 60_000);
+        const PAID_BY_CARD = { paymentRef: 'pi_page', paymentMethodType: 'card' } as const;
+        const NO_PAYMENT = { paymentRef: null, paymentMethodType: null } as const;
+        const NO_ADDRESS = { pageRef: null, url: null, payableUntil: null } as const;
+        const addressOf = (pageRef: string): OpenedInvoicePaymentPage => ({
+            pageRef,
+            url: `https://pay.example/${pageRef}`,
+            payableUntil: pageAfter(24 * 60),
+        });
+
+        /**
+         * A subscriber's invoices to pay on a page, and what opens one of the
+         * first: on a transaction of its own unless given one, the invoice's
+         * chain held as a caller holds it.
+         */
+        async function pageable(t: TestContext, tenantId: string, count = 1) {
+            const links = harness.adapter.invoicePaymentLinkRepository;
+            if (!links || !CONTRACT_GAPS.invoicePaymentLinks.present(harness)) {
+                missing(t, 'invoicePaymentLinks');
+                return null;
+            }
+            const account = await payable(t, tenantId, count);
+            if (!account) return null;
+            const { invoices, ids, grosses } = account;
+            const run = <T>(work: (tx: TransactionContext) => Promise<T>) =>
+                harness.adapter.transactionRunner.run(work);
+            const pageOf = (over: Partial<NewInvoicePaymentPage> = {}): NewInvoicePaymentPage => ({
+                invoiceId: ids[0]!,
+                gatewayAccount: 'stripe-main',
+                provider: 'stripe',
+                amount: grosses[0]!,
+                currency: 'EUR',
+                at: OPENED_AT,
+                ...over,
+            });
+            const open = (over: Partial<NewInvoicePaymentPage> = {}) =>
+                run(async (tx) => {
+                    await invoices.holdChain(over.invoiceId ?? ids[0]!, tx);
+                    return links.openPage(pageOf(over), tx);
+                });
+            /** A page of the first invoice that is being opened. */
+            const opening = async (over: Partial<NewInvoicePaymentPage> = {}) => {
+                const page = await open(over);
+                assert.ok(page, 'no page was opened');
+                return page;
+            };
+            const resolve = (id: string, resolution: InvoicePaymentPageResolution, at: Date) =>
+                run((tx) => links.resolvePage(id, resolution, at, tx));
+            /** The payment the gateway confirmed on page `paymentPageId` of the first invoice. */
+            const paymentOn = (
+                paymentPageId: string,
+                gatewayRef: string,
+            ): NewSubscriberPayment => ({
+                invoiceId: ids[0]!,
+                paymentPageId,
+                gatewayAccount: 'stripe-main',
+                provider: 'stripe',
+                gatewayRef,
+                amount: grosses[0]!,
+                currency: 'EUR',
+                at: PAID_AT,
+                reversibleUntil: REVERSIBLE_UNTIL,
+            });
+            return { ...account, links, run, pageOf, open, opening, resolve, paymentOn };
+        }
+
+        const LINK_SENT_AT = new Date('2026-12-15T09:00:00.000Z');
+        const LINK_USABLE_UNTIL = new Date('2026-12-29T23:00:00.000Z');
+        /** `minutes` after the first link is sent. */
+        const linkAfter = (minutes: number) => new Date(LINK_SENT_AT.getTime() + minutes * 60_000);
+        /** A digest as a token has one, told apart from another by one hex digit. */
+        const digestOf = (digit: string) => digit.repeat(64);
+
+        /** A link of the first invoice, and what writes one: on a transaction holding its chain. */
+        async function linkable(t: TestContext, tenantId: string, count = 1) {
+            const account = await pageable(t, tenantId, count);
+            if (!account) return null;
+            const { links, invoices, run, ids } = account;
+            const linkOf = (over: Partial<NewInvoicePaymentLink> = {}): NewInvoicePaymentLink => ({
+                invoiceId: ids[0]!,
+                tokenHash: digestOf('a'),
+                sentAt: LINK_SENT_AT,
+                usableUntil: LINK_USABLE_UNTIL,
+                sentBy: 'operator-1',
+                ...over,
+            });
+            const send = (over: Partial<NewInvoicePaymentLink> = {}) =>
+                run(async (tx) => {
+                    await invoices.holdChain(ids[0]!, tx);
+                    return links.recordLink(linkOf(over), tx);
+                });
+            return { ...account, linkOf, send };
+        }
+
+        test('a payment link is written as it was sent, and found by the digest of its token alone', async (t) => {
+            const account = await linkable(t, 'tenant-link-sent');
+            if (!account) return;
+            const { links, send, linkOf } = account;
+
+            const link = await send();
+
+            assert.deepEqual(link, { id: link.id, ...linkOf() });
+            assert.deepEqual(await links.findLinkByTokenHash(digestOf('a')), link);
+            assert.equal(await links.findLinkByTokenHash(digestOf('b')), null);
+            assert.equal(await links.findLinkByTokenHash(link.id), null);
+        });
+
+        const LINK_TOKEN = 'q83vEjRWeJCrze8SNFZ4kKvN7xI0VniQq83vEjRWeJA';
+        for (const [what, tokenHash] of [
+            ['the token', LINK_TOKEN],
+            [
+                'the address it is mailed in',
+                `https://app.example/public/payment-links/${LINK_TOKEN}`,
+            ],
+        ] as const) {
+            // @requirement SC-SEC-021
+            test(`${what} is not stored in place of its digest, and not repeated by the refusal`, async (t) => {
+                const account = await linkable(t, 'tenant-link-token');
+                if (!account) return;
+                const { links, send, ids } = account;
+
+                await assert.rejects(send({ tokenHash }), (error: Error) => {
+                    assert.ok(!String(error.stack).includes(LINK_TOKEN), 'the refusal repeats it');
+                    return true;
+                });
+
+                assert.deepEqual(await links.listLinks([ids[0]!]), []);
+            });
+        }
+
+        test('a link that ends when it is sent, one of an invoice there is none of, and a second one of the same digest are refused', async (t) => {
+            const account = await linkable(t, 'tenant-link-refused');
+            if (!account) return;
+            const { links, send, ids } = account;
+            const link = await send();
+
+            await assert.rejects(send({ tokenHash: digestOf('b'), usableUntil: LINK_SENT_AT }));
+            await assert.rejects(send({ tokenHash: digestOf('b'), invoiceId: NO_SUCH_VERSION }));
+            await assert.rejects(send({ sentAt: linkAfter(1) }));
+
+            assert.deepEqual(await links.listLinks([ids[0]!, NO_SUCH_VERSION]), [link]);
+        });
+
+        test('what is written of a link on a transaction that rolls back is not there, and the transaction itself reads it', async (t) => {
+            const account = await linkable(t, 'tenant-link-rolled-back');
+            if (!account) return;
+            const { links, run, linkOf, ids } = account;
+
+            await assert.rejects(
+                run(async (tx) => {
+                    const link = await links.recordLink(linkOf(), tx);
+                    assert.deepEqual(await links.findLinkByTokenHash(link.tokenHash, tx), link);
+                    assert.deepEqual(await links.listLinks([ids[0]!], tx), [link]);
+                    throw new Error('rolled back');
+                }),
+                /rolled back/,
+            );
+
+            assert.equal(await links.findLinkByTokenHash(digestOf('a')), null);
+            assert.deepEqual(await links.listLinks([ids[0]!]), []);
+        });
+
+        test("the links of the invoices asked for are listed, one that ran out among them, each invoice's the first sent first", async (t) => {
+            const account = await linkable(t, 'tenant-link-list', 3);
+            if (!account) return;
+            const { links, send, ids } = account;
+            const [first, second, left] = [ids[0]!, ids[1]!, ids[2]!];
+            // Sent in one order and written in the other, and so many that the
+            // ids, which are random, do not put them in it by chance.
+            const oneByOne: InvoicePaymentLinkRecord[] = [];
+            for (const hour of [6, 5, 4, 3, 2, 1]) {
+                const sentAt = linkAfter(hour * 60);
+                oneByOne.unshift(await send({ tokenHash: digestOf(String(hour)), sentAt }));
+            }
+            const ranOut = await send({ tokenHash: digestOf('0'), usableUntil: linkAfter(1) });
+            const together: InvoicePaymentLinkRecord[] = [];
+            for (const digit of ['7', '8', '9', 'a']) {
+                const sentAt = linkAfter(7 * 60);
+                together.push(await send({ tokenHash: digestOf(digit), sentAt }));
+            }
+            together.sort((a, b) => (a.id < b.id ? -1 : 1));
+            const other = await send({ tokenHash: digestOf('b'), invoiceId: second });
+            await send({ tokenHash: digestOf('c'), invoiceId: left });
+
+            const byInvoice = [
+                { invoiceId: first, listed: [ranOut, ...oneByOne, ...together] },
+                { invoiceId: second, listed: [other] },
+            ].sort((a, b) => (a.invoiceId < b.invoiceId ? -1 : 1));
+            assert.deepEqual(
+                await links.listLinks([second, first]),
+                byInvoice.flatMap(({ listed }) => listed),
+            );
+            assert.deepEqual(await links.listLinks([]), []);
+        });
+
+        /** Brings a page being opened into each status, the way the platform does. */
+        const INTO: Record<
+            InvoicePaymentPageStatus,
+            (account: Pageable, id: string, pageRef: string) => Promise<unknown>
+        > = {
+            OPENING: () => Promise.resolve(),
+            OPEN: ({ links }, id, pageRef) => links.recordOpened(id, addressOf(pageRef)),
+            PENDING: ({ resolve }, id) =>
+                resolve(id, { status: 'PENDING', ...PAID_BY_CARD }, pageAfter(1)),
+            PAID: ({ resolve }, id) =>
+                resolve(id, { status: 'PAID', ...PAID_BY_CARD }, pageAfter(1)),
+            ENDED: ({ resolve }, id) =>
+                resolve(id, { status: 'ENDED', paymentRef: null }, pageAfter(1)),
+            FAILED: ({ links }, id) => links.recordFailed(id, pageAfter(1)),
+        };
+        type Pageable = NonNullable<Awaited<ReturnType<typeof pageable>>>;
+
+        test('a page is written as being opened, in its place among those of its invoice, and found by its key', async (t) => {
+            const account = await pageable(t, 'tenant-page-opening');
+            if (!account) return;
+            const { links, opening, grosses, ids } = account;
+
+            const page = await opening();
+
+            assert.deepEqual(page, {
+                id: page.id,
+                invoiceId: ids[0],
+                seq: 1,
+                attemptKey: `saasicat:page:${ids[0]}:1`,
+                gatewayAccount: 'stripe-main',
+                provider: 'stripe',
+                amount: grosses[0],
+                currency: 'EUR',
+                status: 'OPENING',
+                openedAt: OPENED_AT,
+                askedAt: null,
+                resolvedAt: null,
+                ...NO_ADDRESS,
+                ...NO_PAYMENT,
+            });
+            assert.deepEqual(await links.findPageByKey(page.attemptKey), page);
+            assert.equal(await links.findPageByKey(`saasicat:page:${ids[0]}:2`), null);
+        });
+
+        for (const status of ['OPENING', 'OPEN', 'PENDING'] as const) {
+            test(`no second page of an invoice is opened beside one that is ${status}, and the transaction goes on`, async (t) => {
+                const account = await pageable(t, 'tenant-page-beside-a-live-one', 2);
+                if (!account) return;
+                const { links, run, pageOf, open, opening, ids } = account;
+                const first = await opening();
+                await INTO[status](account, first.id, 'cs_1');
+
+                const next = await run(async (tx) => {
+                    assert.equal(await links.openPage(pageOf({ at: pageAfter(2) }), tx), null);
+                    const ended = { status: 'ENDED', paymentRef: null } as const;
+                    assert.equal(await links.resolvePage(first.id, ended, pageAfter(3), tx), true);
+                    return links.openPage(pageOf({ at: pageAfter(3) }), tx);
+                });
+
+                assert.equal(next?.seq, 2);
+                assert.deepEqual(
+                    (await links.listPages([ids[0]!])).map((page) => page.status),
+                    ['ENDED', 'OPENING'],
+                );
+                assert.ok(await open({ invoiceId: ids[1]! }), 'another invoice was held back');
+            });
+        }
+
+        for (const status of ['PAID', 'ENDED', 'FAILED'] as const) {
+            test(`a page of an invoice is opened after one that is ${status}`, async (t) => {
+                const account = await pageable(t, 'tenant-page-after-a-settled-one');
+                if (!account) return;
+                const { links, opening, ids } = account;
+                const first = await opening();
+                await INTO[status](account, first.id, 'cs_1');
+
+                const second = await opening({ at: pageAfter(2) });
+
+                assert.equal(second.attemptKey, `saasicat:page:${ids[0]}:2`);
+                assert.deepEqual(
+                    (await links.listPages([ids[0]!])).map((page) => [page.seq, page.status]),
+                    [
+                        [1, status],
+                        [2, 'OPENING'],
+                    ],
+                );
+            });
+        }
+
+        test('of several pages opened for one invoice at once, without its turn, one is, and the others are told', async (t) => {
+            const account = await pageable(t, 'tenant-page-race');
+            if (!account) return;
+            const { links, run, pageOf, ids } = account;
+
+            const opened = await Promise.all(
+                Array.from({ length: 4 }, () =>
+                    run(async (tx) => {
+                        const page = await links.openPage(pageOf(), tx);
+                        await sleep(LOCK_HOLD_MS);
+                        // The transaction of one that was refused is usable.
+                        assert.equal((await links.listPages([ids[0]!], tx)).length, 1);
+                        return page;
+                    }),
+                ),
+            );
+
+            assert.equal(opened.filter(Boolean).length, 1, 'not exactly one page was opened');
+            assert.equal((await links.listPages([ids[0]!])).length, 1);
+        });
+
+        test('a page of an invoice there is none of, or of no amount, is refused', async (t) => {
+            const account = await pageable(t, 'tenant-page-refused');
+            if (!account) return;
+            const { links, run, pageOf, ids } = account;
+            for (const [over, refusal] of [
+                [{ invoiceId: NO_SUCH_VERSION }, NO_SUCH_VERSION],
+                [{ amount: 0 }, 'amount above nothing'],
+                [{ amount: -5 }, 'amount above nothing'],
+            ] as const) {
+                await assert.rejects(
+                    run((tx) => links.openPage(pageOf(over), tx)),
+                    (error: Error) => error.message.includes(refusal),
+                );
+            }
+            assert.deepEqual(await links.listPages([ids[0]!, NO_SUCH_VERSION]), []);
+        });
+
+        test('where the gateway opened a page is recorded once, and not on one that is no longer being opened', async (t) => {
+            const account = await pageable(t, 'tenant-page-opened');
+            if (!account) return;
+            const { links, opening } = account;
+            const page = await opening();
+
+            assert.equal(await links.recordOpened(page.id, addressOf('cs_1')), true);
+            assert.equal(await links.recordOpened(page.id, addressOf('cs_2')), false);
+
+            const open = await links.findPageByKey(page.attemptKey);
+            assert.deepEqual(open, { ...page, status: 'OPEN', ...addressOf('cs_1') });
+            assert.equal(await links.recordFailed(page.id, pageAfter(1)), false);
+            assert.deepEqual(await links.findPageByKey(page.attemptKey), open);
+            assert.equal(await links.recordOpened(NO_SUCH_VERSION, addressOf('cs_3')), false);
+        });
+
+        for (const status of ['PENDING', 'PAID', 'ENDED', 'FAILED'] as const) {
+            test(`an answer that comes once a page is ${status} leaves it as it is`, async (t) => {
+                const account = await pageable(t, 'tenant-page-opened-late');
+                if (!account) return;
+                const { links, opening } = account;
+                const page = await opening();
+                await INTO[status](account, page.id, 'cs_1');
+                const before = await links.findPageByKey(page.attemptKey);
+                assert.equal(before?.status, status);
+
+                assert.equal(await links.recordOpened(page.id, addressOf('cs_1')), false);
+                assert.equal(await links.recordFailed(page.id, pageAfter(9)), false);
+
+                assert.deepEqual(await links.findPageByKey(page.attemptKey), before);
+            });
+        }
+
+        test("a reference another page of the account has is refused, naming both, and the transaction goes on; another account's is not", async (t) => {
+            const account = await pageable(t, 'tenant-page-one-reference', 3);
+            if (!account) return;
+            const { links, run, opening, ids } = account;
+            const first = await opening();
+            await links.recordOpened(first.id, addressOf('cs_1'));
+            const second = await opening({ invoiceId: ids[1]! });
+            const elsewhere = await opening({ invoiceId: ids[2]!, gatewayAccount: 'stripe-eu' });
+
+            await run(async (tx) => {
+                await assert.rejects(
+                    Promise.resolve(links.recordOpened(second.id, addressOf('cs_1'), tx)),
+                    (error: Error) => {
+                        assert.ok(error.message.includes(first.id), error.message);
+                        assert.ok(error.message.includes(second.id), error.message);
+                        return true;
+                    },
+                );
+                assert.equal(await links.recordFailed(second.id, pageAfter(1), tx), true);
+            });
+
+            assert.equal((await links.findPageByKey(second.attemptKey))?.status, 'FAILED');
+            assert.equal(await links.recordOpened(elsewhere.id, addressOf('cs_1')), true);
+        });
+
+        test('a page the gateway did not open is given up at a moment, once', async (t) => {
+            const account = await pageable(t, 'tenant-page-failed');
+            if (!account) return;
+            const { links, opening } = account;
+            const page = await opening();
+
+            assert.equal(await links.recordFailed(page.id, pageAfter(1)), true);
+            assert.equal(await links.recordFailed(page.id, pageAfter(2)), false);
+
+            assert.deepEqual(await links.findPageByKey(page.attemptKey), {
+                ...page,
+                status: 'FAILED',
+                resolvedAt: pageAfter(1),
+            });
+        });
+
+        test('of two that read when a page was last asked about, one asks', async (t) => {
+            const account = await pageable(t, 'tenant-page-asked');
+            if (!account) return;
+            const { links, opening } = account;
+            const page = await opening();
+            assert.equal(
+                await links.recordAsked(page.id, null, pageAfter(1)),
+                false,
+                'asked about a page the gateway has not opened',
+            );
+            await links.recordOpened(page.id, addressOf('cs_1'));
+
+            const first = await Promise.all(
+                Array.from({ length: 3 }, () => links.recordAsked(page.id, null, pageAfter(1))),
+            );
+            assert.deepEqual(first.filter(Boolean).length, 1, 'not exactly one asked');
+            assert.deepEqual((await links.findPageByKey(page.attemptKey))?.askedAt, pageAfter(1));
+
+            assert.equal(await links.recordAsked(page.id, pageAfter(0.5), pageAfter(3)), false);
+            assert.equal(await links.recordAsked(page.id, pageAfter(1), pageAfter(3)), true);
+            await INTO.PENDING(account, page.id, 'cs_1');
+            assert.equal(await links.recordAsked(page.id, pageAfter(3), pageAfter(5)), true);
+            await INTO.PAID(account, page.id, 'cs_1');
+            assert.equal(await links.recordAsked(page.id, pageAfter(5), pageAfter(7)), false);
+        });
+
+        test('a page its gateway never says anything of is given up while it is open, and never otherwise', async (t) => {
+            const account = await pageable(t, 'tenant-page-given-up');
+            if (!account) return;
+            const { links, opening } = account;
+            const page = await opening();
+            assert.equal(await links.recordGivenUp(page.id, pageAfter(1)), false, 'OPENING');
+            await links.recordOpened(page.id, addressOf('cs_1'));
+            const open = await links.findPageByKey(page.attemptKey);
+
+            assert.equal(await links.recordGivenUp(page.id, pageAfter(2)), true);
+            assert.equal(await links.recordGivenUp(page.id, pageAfter(3)), false, 'ENDED');
+
+            assert.deepEqual(await links.findPageByKey(page.attemptKey), {
+                ...open,
+                status: 'ENDED',
+                resolvedAt: pageAfter(2),
+            });
+        });
+
+        for (const status of ['PENDING', 'PAID', 'FAILED'] as const) {
+            test(`a page that is ${status} is not given up`, async (t) => {
+                const account = await pageable(t, 'tenant-page-not-given-up');
+                if (!account) return;
+                const page = await account.opening();
+                await INTO[status](account, page.id, 'cs_1');
+                const before = await account.links.findPageByKey(page.attemptKey);
+
+                assert.equal(await account.links.recordGivenUp(page.id, pageAfter(5)), false);
+
+                assert.deepEqual(await account.links.findPageByKey(page.attemptKey), before);
+            });
+        }
+
+        const RESOLUTIONS: [string, InvoicePaymentPageResolution, InvoicePaymentPageStatus[]][] = [
+            [
+                'a payment on its way',
+                { status: 'PENDING', paymentRef: 'pi_said', paymentMethodType: 'sepa_debit' },
+                ['OPENING', 'OPEN'],
+            ],
+            [
+                'a payment that arrived',
+                { status: 'PAID', paymentRef: 'pi_said', paymentMethodType: null },
+                ['OPENING', 'OPEN', 'PENDING', 'ENDED', 'FAILED'],
+            ],
+            ['its end', { status: 'ENDED', paymentRef: null }, ['OPENING', 'OPEN', 'PENDING']],
+            [
+                'a payment that failed',
+                { status: 'ENDED', paymentRef: 'pi_said' },
+                ['OPENING', 'OPEN', 'PENDING'],
+            ],
+        ];
+        for (const [what, resolution, changes] of RESOLUTIONS) {
+            for (const from of ['OPENING', 'OPEN', 'PENDING', 'PAID', 'ENDED', 'FAILED'] as const) {
+                const changed = changes.includes(from);
+                test(`${what}, said of a page that is ${from}, ${changed ? `leaves it ${resolution.status}` : 'changes nothing'}`, async (t) => {
+                    const account = await pageable(t, 'tenant-page-resolved');
+                    if (!account) return;
+                    const { links, opening, resolve } = account;
+                    const page = await opening();
+                    await INTO[from](account, page.id, 'cs_1');
+                    const before = await links.findPageByKey(page.attemptKey);
+                    assert.ok(before);
+                    assert.equal(before.status, from);
+
+                    assert.equal(await resolve(page.id, resolution, pageAfter(5)), changed);
+
+                    const after = await links.findPageByKey(page.attemptKey);
+                    if (!changed) {
+                        assert.deepEqual(after, before);
+                        return;
+                    }
+                    const { paymentRef, paymentMethodType } = before;
+                    assert.deepEqual(after, {
+                        ...before,
+                        // What ended without naming a payment keeps the one on its way.
+                        paymentRef: resolution.paymentRef ?? paymentRef,
+                        paymentMethodType:
+                            resolution.status === 'ENDED'
+                                ? paymentMethodType
+                                : resolution.paymentMethodType,
+                        status: resolution.status,
+                        resolvedAt: resolution.status === 'PENDING' ? null : pageAfter(5),
+                    });
+                });
+            }
+        }
+
+        test('what is written of a page on a transaction that rolls back is not there', async (t) => {
+            const account = await pageable(t, 'tenant-page-rolled-back', 2);
+            if (!account) return;
+            const { links, pageOf, opening, ids } = account;
+            const page = await opening();
+
+            await rolledBack((tx) => links.openPage(pageOf({ invoiceId: ids[1]! }), tx));
+            await rolledBack((tx) => links.recordOpened(page.id, addressOf('cs_1'), tx));
+            await rolledBack((tx) => links.recordFailed(page.id, pageAfter(1), tx));
+            await rolledBack((tx) =>
+                links.resolvePage(page.id, { status: 'PAID', ...PAID_BY_CARD }, pageAfter(1), tx),
+            );
+
+            assert.deepEqual(await links.listPages(ids), [page]);
+        });
+
+        test("the pages of the invoices asked for are listed, each invoice's the first first", async (t) => {
+            const account = await pageable(t, 'tenant-page-listed', 3);
+            if (!account) return;
+            const { links, opening, ids } = account;
+            const opened: InvoicePaymentPageRecord[] = [];
+            for (const invoiceId of [ids[1]!, ids[0]!, ids[2]!]) {
+                for (const seq of [1, 2]) {
+                    const page = await opening({ invoiceId });
+                    assert.equal(page.seq, seq);
+                    await links.recordFailed(page.id, pageAfter(1));
+                    opened.push({
+                        ...page,
+                        ...NO_ADDRESS,
+                        ...NO_PAYMENT,
+                        status: 'FAILED',
+                        resolvedAt: pageAfter(1),
+                    });
+                }
+            }
+            const wanted = ids.slice(0, 2);
+            const expected = opened
+                .filter((page) => wanted.includes(page.invoiceId))
+                .sort((a, b) => (a.attemptKey < b.attemptKey ? -1 : 1));
+
+            assert.deepEqual(await links.listPages([]), []);
+            assert.deepEqual(await links.listPages([...wanted, NO_SUCH_VERSION]), expected);
+        });
+
+        test('the pages to find out about are those whose opening was given up, whose time is over, and with a payment on its way', async (t) => {
+            const account = await pageable(t, 'tenant-page-unsettled', 5);
+            if (!account) return;
+            const { links, opening, ids } = account;
+            const keys: Record<string, string> = {};
+            for (const [index, status] of (
+                ['OPENING', 'OPEN', 'PENDING', 'PAID', 'FAILED'] as const
+            ).entries()) {
+                const page = await opening({ invoiceId: ids[index]! });
+                await INTO[status](account, page.id, `cs_${index}`);
+                keys[status] = page.attemptKey;
+            }
+            const { payableUntil } = addressOf('');
+            /** The moments that leave each page alone, and `over` in place of one of them. */
+            const listed = async (
+                over: Partial<Parameters<typeof links.listUnsettled>[0]>,
+                page: { limit: number; after?: string } = { limit: 10 },
+            ) => {
+                const due = {
+                    now: new Date(payableUntil.getTime() - 1),
+                    openedBefore: new Date(OPENED_AT.getTime() - 1),
+                    askedBefore: pageAfter(-60),
+                    ...over,
+                };
+                return links.listUnsettled(due, page);
+            };
+            const keysOf = (...statuses: string[]) => statuses.map((each) => keys[each]!).sort();
+
+            // One never asked about is asked about; the others are not due yet.
+            assert.deepEqual(await listed({}), keysOf('PENDING'));
+            assert.deepEqual(
+                await listed({ openedBefore: OPENED_AT }),
+                keysOf('OPENING', 'PENDING'),
+            );
+            assert.deepEqual(await listed({ now: payableUntil }), keysOf('OPEN', 'PENDING'));
+
+            const all = { now: payableUntil, openedBefore: OPENED_AT };
+            const [first, ...rest] = keysOf('OPENING', 'OPEN', 'PENDING');
+            assert.deepEqual(await listed(all, { limit: 1 }), [first]);
+            assert.deepEqual(await listed(all, { limit: 10, after: first }), rest);
+
+            const askedAt = pageAfter(24 * 60);
+            for (const page of await links.listPages([ids[1]!, ids[2]!])) {
+                assert.equal(await links.recordAsked(page.id, null, askedAt), true);
+            }
+            const justBefore = new Date(askedAt.getTime() - 1);
+            assert.deepEqual(await listed({ ...all, askedBefore: justBefore }), keysOf('OPENING'));
+            assert.deepEqual(
+                await listed({ ...all, askedBefore: askedAt }),
+                keysOf('OPENING', 'OPEN', 'PENDING'),
+            );
+        });
+
+        // @requirement SC-PRIC-030
+        test('the accounts live pages are held at are in use, each once, and no longer once the pages are settled', async (t) => {
+            const account = await pageable(t, 'tenant-page-accounts', 4);
+            if (!account) return;
+            const { links, opening, ids } = account;
+            assert.deepEqual(await links.accountsInUse(), []);
+            const at = (index: number, gatewayAccount: string) =>
+                opening({ invoiceId: ids[index]!, gatewayAccount });
+            const pages = [
+                await at(0, 'stripe-main'),
+                await at(1, 'stripe-eu'),
+                await at(2, 'stripe-main'),
+                await at(3, 'stripe-old'),
+            ];
+            await INTO.OPEN(account, pages[0]!.id, 'cs_0');
+            await INTO.PENDING(account, pages[1]!.id, 'cs_1');
+            await INTO.ENDED(account, pages[3]!.id, 'cs_3');
+
+            assert.deepEqual(await links.accountsInUse(), ['stripe-eu', 'stripe-main']);
+
+            for (const page of pages) await INTO.PAID(account, page.id, '');
+            assert.deepEqual(await links.accountsInUse(), []);
+        });
+
+        // @requirement SC-PRIC-029
+        test('a payment made on a page names the page and no attempt, settles its invoice, and is recorded once', async (t) => {
+            const account = await pageable(t, 'tenant-page-paid');
+            if (!account) return;
+            const { links, payments, run, opening, paymentOn, ids } = account;
+            const page = await opening();
+            await links.recordOpened(page.id, addressOf('cs_1'));
+            const pay = () =>
+                run(async (tx) => {
+                    const recorded = await payments.recordPayment(paymentOn(page.id, 'pi_1'), tx);
+                    const settled = await links.resolvePage(
+                        page.id,
+                        { status: 'PAID', paymentRef: 'pi_1', paymentMethodType: 'card' },
+                        PAID_AT,
+                        tx,
+                    );
+                    return { recorded, settled };
+                });
+
+            const { recorded, settled } = await pay();
+
+            assert.ok(recorded, 'the payment was not recorded');
+            assert.equal(settled, true);
+            assert.equal(recorded.payment.paymentPageId, page.id);
+            assert.equal(recorded.payment.collectionId, null);
+            assert.equal(await payments.owedBy(ids[0]!), 0);
+            assert.deepEqual(await payments.findPaymentById(recorded.payment.id), recorded.payment);
+            assert.deepEqual(await payments.listPaymentsByInvoice(ids[0]!), [recorded.payment]);
+            assert.deepEqual(await pay(), { recorded: null, settled: false });
+        });
+
+        // @requirement SC-PRIC-029
+        test('a payment that names both an attempt and a page, or neither, or a page there is none of, is refused', async (t) => {
+            const account = await pageable(t, 'tenant-page-one-source');
+            if (!account) return;
+            const { payments, opening, paymentOn, attempts, ids } = account;
+            const page = await opening();
+            const { id: collectionId } = attempts[0]!;
+            for (const [source, refusal] of [
+                [{ collectionId, paymentPageId: page.id }, /names both/],
+                [{ collectionId: null, paymentPageId: null }, /names neither/],
+                [{ collectionId: null, paymentPageId: NO_SUCH_VERSION }, /./],
+            ] as const) {
+                // SAFETY: deliberately not a payment the type allows; the store
+                // is asked to refuse it.
+                const payment = {
+                    ...paymentOn(page.id, 'pi_1'),
+                    ...source,
+                } as NewSubscriberPayment;
+                await assert.rejects((async () => payments.recordPayment(payment))(), refusal);
+            }
+            assert.deepEqual(await payments.listPaymentsByInvoice(ids[0]!), []);
+        });
+
+        for (const [when, answerFirst] of [
+            ['before the payment names the page', true],
+            ['once the payment names the page', false],
+        ] as const) {
+            test(`the gateway's answer recorded ${when}, while the payment holds the invoice's turn, stops neither, and the page is paid`, async (t) => {
+                const { adapter } = harness;
+                if (
+                    !adapter.capabilities.transactions ||
+                    !adapter.capabilities.pessimisticLocking
+                ) {
+                    t.skip('adapter declares no pessimistic-locking capability');
+                    return;
+                }
+                const account = await pageable(t, 'tenant-page-answer-meets-payment');
+                if (!account) return;
+                const { links, invoices, payments, run, opening, paymentOn, ids } = account;
+                const page = await opening();
+                let answering: Promise<boolean> = Promise.resolve(false);
+                const answer = async () => {
+                    answering = Promise.resolve(links.recordOpened(page.id, addressOf('cs_1')));
+                    await Promise.race([answering, sleep(LOCK_HOLD_MS)]);
+                };
+
+                const paid = await run(async (tx) => {
+                    await invoices.holdChain(ids[0]!, tx);
+                    if (answerFirst) await answer();
+                    const recorded = await payments.recordPayment(paymentOn(page.id, 'pi_1'), tx);
+                    if (!answerFirst) await answer();
+                    const resolution = { status: 'PAID', ...PAID_BY_CARD } as const;
+                    return (
+                        recorded !== null &&
+                        (await links.resolvePage(page.id, resolution, PAID_AT, tx))
+                    );
+                });
+
+                assert.equal(paid, true);
+                assert.equal(await answering, answerFirst);
+                assert.deepEqual(await links.findPageByKey(page.attemptKey), {
+                    ...page,
+                    ...(answerFirst ? addressOf('cs_1') : NO_ADDRESS),
+                    status: 'PAID',
+                    ...PAID_BY_CARD,
+                    resolvedAt: PAID_AT,
+                });
+            });
+        }
+
+        // -------------------------------------------------------------
         // Cancellations — an invoice corrected by a cancellation invoice
         // and its replacement, in the turn of its chain
         // -------------------------------------------------------------
@@ -13639,7 +14421,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.deepEqual(chain?.cancellations, []);
         });
 
-        // @requirement SC-PRIC-099
+        // @requirement SC-PRIC-127
         test('a replacement the moved payment settles is not due, though issued without a payment method and one is in use', async (t) => {
             const account = await payable(t, 'tenant-due-replacements', 2);
             if (!account) return;
@@ -13654,6 +14436,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     paymentRef: 'pi_paid',
                     amountCents: Math.round(grosses[0]! * 100),
                     currency: 'EUR',
+                    paymentMethodType: 'card',
                 },
                 PAID_AT,
             );
@@ -14276,7 +15059,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
         });
 
         // @requirement SC-PRIC-036
-        // @requirement SC-PRIC-102
+        // @requirement SC-PRIC-129
         test('nothing of a chain is collected again with a payment method one of its payments was reversed on', async (t) => {
             const account = await paidOnce(t, 'tenant-cancel-reversed-method');
             if (!account) return;

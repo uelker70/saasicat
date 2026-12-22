@@ -17,7 +17,7 @@
         "test:integration": "node --test --test-concurrency=1 'tests/integration/*.test.mjs'",
         "start": "node dist/main.js",
         "cli": "node dist/cli/main.js",
-        "db:push": "prisma db push",
+        "db:prepare": "sh prepare-database.sh",
         "db:seed": "node dist/seed.js"
     },
     "dependencies": {

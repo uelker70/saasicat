@@ -4,6 +4,7 @@ import type {
     ContractConfirmationArchivePort,
     ContractConfirmationRepository,
     InstallationMarkPort,
+    InvoicePaymentLinkRepository,
     SubscriptionBundleRepository,
     SubscriptionContractRepository,
     SubscriberPaymentRepository,
@@ -99,7 +100,7 @@ export function composeTenantBilling(ctx: CompositionContext): DynamicModule[] {
         subscriptionWritePort:
             subscriptionWritePort ??
             (tenantSlice?.subscriptionWritePort as ProviderSpec<TenantSubscriptionWritePort>),
-        // The payments and the confirmations are kept in the bundle's tables
+        // The payments, the payment pages and the confirmations are kept in the bundle's tables
         // unless the application names its own.
         chargeJournal: withInvoiceDefaults(tenantOptions.chargeJournal, {
             // SAFETY: the bundle's member is the provider of the payments
@@ -107,6 +108,9 @@ export function composeTenantBilling(ctx: CompositionContext): DynamicModule[] {
             // spec it is.
             payments: ctx.persistence?.entitlement?.subscriberPaymentRepository as
                 ProviderSpec<SubscriberPaymentRepository> | undefined,
+            // SAFETY: as above, of the repository of the payment pages.
+            paymentLinks: ctx.persistence?.entitlement?.invoicePaymentLinkRepository as
+                ProviderSpec<InvoicePaymentLinkRepository> | undefined,
             // SAFETY: the bundle's members are the providers of the record and
             // the archive of the confirmations, which `PersistenceProvider`
             // types as the provider specs they are.
@@ -222,8 +226,8 @@ function contractRepositoryOf(
 }
 
 /**
- * The charge journal as the application configured it, with `payments` taken
- * from the bundle where invoices are collected, and the confirmations' record
+ * The charge journal as the application configured it, with `payments`
+ * and `paymentLinks` taken from the bundle where invoices are collected, and the confirmations' record
  * and archive where invoices confirm their contracts, wherever the application
  * names none.
  */
@@ -231,6 +235,7 @@ function withInvoiceDefaults(
     chargeJournal: TenantBillingModuleOptions['chargeJournal'],
     bundled: {
         payments: ProviderSpec<SubscriberPaymentRepository> | undefined;
+        paymentLinks: ProviderSpec<InvoicePaymentLinkRepository> | undefined;
         confirmationRepository: ProviderSpec<ContractConfirmationRepository> | undefined;
         confirmationArchive: ProviderSpec<ContractConfirmationArchivePort> | undefined;
     },
@@ -240,6 +245,9 @@ function withInvoiceDefaults(
     const defaulted = { ...invoices };
     if (invoices.collections && !defaulted.payments && bundled.payments) {
         defaulted.payments = bundled.payments;
+    }
+    if (invoices.collections && !defaulted.paymentLinks && bundled.paymentLinks) {
+        defaulted.paymentLinks = bundled.paymentLinks;
     }
     if (invoices.confirmations) {
         defaulted.confirmations = {

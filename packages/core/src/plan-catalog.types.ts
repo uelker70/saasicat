@@ -256,6 +256,16 @@ export interface PlanCatalogPayments {
     reversalDays: Partial<Record<PaymentMethodType, number>>;
     /** Every account taking new payment methods or holding a reference in use. */
     accounts: Record<string, PlanCatalogPaymentAccount>;
+    /** Where payment links lead. Omitted, the operator is offered none to send. */
+    invoicePaymentLink?: PlanCatalogInvoicePaymentLink;
+}
+
+/** `config/saas.yaml#payments.invoicePaymentLink`: the addresses a payment link is built of (`SC-ADM-069`). */
+export interface PlanCatalogInvoicePaymentLink {
+    /** Where `GET public/payment-links/:token` is reached from outside, without the token. */
+    url: string;
+    /** The application's own page a use of a link ends on, which reads `state` from the query. */
+    returnUrl: string;
 }
 
 /** `config/saas.yaml#tax`: the adapter an installation names, and what the operator declares to it. */

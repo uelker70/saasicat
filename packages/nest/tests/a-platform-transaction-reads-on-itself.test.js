@@ -116,7 +116,12 @@ const ON_PURPOSE = [
     {
         why: ONCE_COMMITTED,
         calls: [
+            [
+                'InvoiceCollectionService.followPagePaymentTakenBack',
+                'InvoiceCollectionService.auditWithdrawn',
+            ],
             ['InvoicePaymentService.collectionReported', 'InvoicePaymentService.reportOutcome'],
+            ['InvoicePaymentService.collectionReported', 'InvoicePaymentService.reportPageOutcome'],
             ['InvoicePaymentService.refundReported', 'InvoicePaymentService.reportRefund'],
             ['InvoicePaymentService.reversalReported', 'InvoicePaymentService.reportReversal'],
             ['RegistrationPaymentService.activate', 'RegistrationPaymentService.record'],

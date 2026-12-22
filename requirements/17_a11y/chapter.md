@@ -149,6 +149,9 @@ _Source:_ #133 · `docs/explanation/design-guide.md`
 
 _Tested by:_
 
+- `packages/ui-vue/tests/component/an-operator-sends-a-payment-link.test.ts`
+    - a payment link sent from the subscriber’s record
+        - is announced with its last day, listed, and focus is back at its button
 - `packages/ui-vue/tests/component/disclosures-open-what-they-say.test.ts`
     - a promotion row opens its editor
         - the row is a button that says whether it is open
@@ -195,6 +198,9 @@ _Source:_ internal engineering guidelines
 
 _Tested by:_
 
+- `packages/ui-vue/tests/component/an-operator-sends-a-payment-link.test.ts`
+    - what the record lists beside an invoice
+        - says of a page ${what}: ${said}
 - `packages/ui-vue/tests/component/error-state-outranks-the-accent.test.ts`
     - the accent label yields to the error state
         - the stylesheet the theme has to outrank really parsed
@@ -253,6 +259,9 @@ _Tested by:_
         - a page imports only from the layers below it
         - no primitive hard-codes a user-visible string
         - no file grows past the budget for its layer
+- `packages/ui-vue/tests/component/an-operator-sends-a-payment-link.test.ts`
+    - a payment link sent from the subscriber’s record
+        - is asked for in a dialog named by its heading
 
 <!-- END proof -->
 

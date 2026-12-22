@@ -30,6 +30,7 @@ import {
     everythingOnOptions,
     handlersOf,
     withoutInvoicing,
+    withoutPaymentLinks,
 } from './helpers/operator-routes.js';
 import { MemorySubscriberPayments, reversibleUntilOf } from './helpers/subscriber-payments.js';
 
@@ -508,7 +509,7 @@ describe('where the open items are served', () => {
             .sort();
 
     test('beside the credits and the cases to reconcile, and nowhere what collections bring is not recorded', () => {
-        const unrecorded = everythingOnOptions([SignedInGuard]);
+        const unrecorded = withoutPaymentLinks(everythingOnOptions([SignedInGuard]));
         unrecorded.tenantBilling.chargeJournal.invoices.payments = undefined;
 
         assert.deepEqual(routes(everythingOnOptions([SignedInGuard])), ROUTES);

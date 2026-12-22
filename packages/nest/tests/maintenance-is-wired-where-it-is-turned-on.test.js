@@ -137,7 +137,7 @@ describe('the screen the administration offers', () => {
     });
 });
 
-// @requirement SC-OPS-013 — While the lock holds, no tenant request reaches the application
+// @requirement SC-OPS-018 — While the lock holds, neither a tenant's request nor a payment link reaches the application
 describe('the platform’s own scheduled jobs', () => {
     /** Repositories that count what the job asks of them. */
     function promoRepositories() {
@@ -188,7 +188,7 @@ describe('the platform’s own scheduled jobs', () => {
         }
     });
 
-    // @requirement SC-SEC-020 — What crosses the tenant policy is named; a tenant's reach only its subscriber and itself
+    // @requirement SC-SEC-022 — What crosses the tenant policy is named; a tenant's reach only its subscriber and itself
     test('the promotional code sweep runs under the RLS bypass, every step of it', async () => {
         const repositories = promoRepositories();
         let lifted = false;

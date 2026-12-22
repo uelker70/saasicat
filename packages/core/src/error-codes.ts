@@ -992,7 +992,8 @@ export const INVOICE_ERROR_CODES = {
     /**
      * The invoice (`number`) owes nothing that is still pursued — it is paid,
      * cancelled, a cancellation invoice, states a credit or is written off for
-     * all it owes —, so nothing is written off.
+     * all it owes —, so it is neither written off nor asked for by a payment
+     * link.
      */
     SUBSCRIPTION_INVOICE_OWES_NOTHING: 'SUBSCRIPTION_INVOICE_OWES_NOTHING',
     /**
@@ -1022,11 +1023,66 @@ export const INVOICE_ERROR_CODES = {
     SUBSCRIPTION_INVOICE_WRITE_OFF_COLLECTION_UNDER_WAY:
         'SUBSCRIPTION_INVOICE_WRITE_OFF_COLLECTION_UNDER_WAY',
     /**
+     * A payment made on a gateway page for the invoice (`number`), or for one it
+     * replaced, is on its way, and its money would settle the invoice; it is
+     * written off only where the gateway answers that the payment failed.
+     */
+    SUBSCRIPTION_INVOICE_WRITE_OFF_PAGE_PAYMENT_UNDER_WAY:
+        'SUBSCRIPTION_INVOICE_WRITE_OFF_PAGE_PAYMENT_UNDER_WAY',
+    /**
+     * A payment link mailed for the invoice (`number`) can still be used,
+     * `through` being the last day any of its links can (`SC-ADM-069`).
+     */
+    SUBSCRIPTION_INVOICE_WRITE_OFF_LINK_USABLE: 'SUBSCRIPTION_INVOICE_WRITE_OFF_LINK_USABLE',
+    /**
+     * A gateway page for the invoice (`number`), or for one it replaced, can
+     * still be paid on: `through` the day named, `until` the moment on it, ISO
+     * 8601, from which it is worth trying again. Where the page's time has
+     * passed and the gateway takes a payment on it all the same, that is when the
+     * gateway may be asked again.
+     */
+    SUBSCRIPTION_INVOICE_WRITE_OFF_PAGE_OPEN: 'SUBSCRIPTION_INVOICE_WRITE_OFF_PAGE_OPEN',
+    /**
      * What the invoice (`number`) owes moved since the operator was shown it —
      * a payment, a reversal or a cancellation came in between —, so nothing is
      * written off; `owed` is what it owes now.
      */
     SUBSCRIPTION_INVOICE_WRITE_OFF_AMOUNT_MOVED: 'SUBSCRIPTION_INVOICE_WRITE_OFF_AMOUNT_MOVED',
+    /**
+     * The subscriber of the invoice (`number`) has a live tenant: it pays in its
+     * own billing area, and no payment link is mailed.
+     */
+    SUBSCRIPTION_INVOICE_PAYMENT_LINK_TENANT_LIVE: 'SUBSCRIPTION_INVOICE_PAYMENT_LINK_TENANT_LIVE',
+    /**
+     * The deletion of a tenant of the invoice's (`number`) subscriber has begun,
+     * or is held, and is not complete; a payment link is mailed once the
+     * deletion is continued to its end.
+     */
+    SUBSCRIPTION_INVOICE_PAYMENT_LINK_DELETION_UNDER_WAY:
+        'SUBSCRIPTION_INVOICE_PAYMENT_LINK_DELETION_UNDER_WAY',
+    /**
+     * A collection of the invoice (`number`), or a payment made on a page for
+     * it, is on its way at the gateway, or one of an invoice it replaced: its
+     * money would settle the invoice, and a link would ask for it twice.
+     */
+    SUBSCRIPTION_INVOICE_PAYMENT_LINK_PAYMENT_UNDER_WAY:
+        'SUBSCRIPTION_INVOICE_PAYMENT_LINK_PAYMENT_UNDER_WAY',
+    /**
+     * There is no address to mail a payment link of the invoice (`number`) to:
+     * no cancellation gave one, and the subscriber's record keeps no invoice
+     * email.
+     */
+    SUBSCRIPTION_INVOICE_PAYMENT_LINK_NO_ADDRESS: 'SUBSCRIPTION_INVOICE_PAYMENT_LINK_NO_ADDRESS',
+    /**
+     * The invoice (`number`) is in `currency`, and the installation's gateway
+     * accounts take `accountCurrency`: the gateway would open no page for it.
+     */
+    SUBSCRIPTION_INVOICE_PAYMENT_LINK_CURRENCY: 'SUBSCRIPTION_INVOICE_PAYMENT_LINK_CURRENCY',
+    /**
+     * The payment link of the invoice (`number`) was not handed on by the
+     * application's mail. Nobody was sent it; sending again mails another.
+     */
+    PAYMENT_LINK_NOT_SENT: 'PAYMENT_LINK_NOT_SENT',
     /**
      * The invoice lacks content the tax adapter requires of it — `missing`
      * names the fields, `adapter` the adapter. It draws no number and waits
@@ -1048,7 +1104,7 @@ export const INVOICE_ERROR_CODES = {
     SUBSCRIPTION_INVOICE_MANDATE_MISSING: 'SUBSCRIPTION_INVOICE_MANDATE_MISSING',
     /**
      * The subscriber (`subscriberId`) has no payment method in use, so the
-     * invoice is not collected until one is (`SC-PRIC-099`).
+     * invoice is not collected until one is (`SC-PRIC-127`).
      */
     SUBSCRIPTION_INVOICE_NO_PAYMENT_METHOD: 'SUBSCRIPTION_INVOICE_NO_PAYMENT_METHOD',
     /**

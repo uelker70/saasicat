@@ -26,6 +26,7 @@ import {
 import {
     InvoiceCancellationService,
     InvoiceCollectionService,
+    InvoicePaymentPageInquiry,
     InvoicePaymentService,
     OverdueInvoiceService,
     WriteOffTakingBackService,
@@ -35,6 +36,7 @@ import { FakeTransactionRunner } from '../../dist/testing/index.js';
 import { auditLogFailing } from './audit-log.js';
 import { heldToTheStoresRules } from './charge-journal.js';
 import { aMailbox } from './invoice-documents.js';
+import { MemoryInvoicePaymentPages } from './invoice-payment-pages.js';
 import { INVOICING_SETTINGS, anInvoicingInstallation, berlin } from './invoice-run.js';
 import {
     MAIN_ACCOUNT,
@@ -89,13 +91,20 @@ export function quietLog() {
 /**
  * An installation with one subscriber paying by `method`, its February invoice
  * issued and handed to the mail at `mailedAt`; with `holds`, an unpaid invoice
- * holds its tenant back there; `marks` is where the installation's mark is kept.
+ * holds its tenant back there; `marks` is where the installation's mark is kept;
+ * with `keepsPages`, the pages an invoice is paid on are kept too.
  */
 export async function anInvoiceToCollect(
     method = 'card',
-    { mailedAt = ISSUED, mail, holds, marks } = {},
+    { mailedAt = ISSUED, mail, holds, marks, keepsPages, paymentMethodChanges } = {},
 ) {
-    const installation = aCollectingInstallation({ mail, holds, marks });
+    const installation = aCollectingInstallation({
+        mail,
+        holds,
+        marks,
+        keepsPages,
+        paymentMethodChanges,
+    });
     const paying = await installation.aPayingSubscriber('t1', method);
     const invoice = await installation.anInvoiceMailed(paying.subscriber.id, ISSUED, mailedAt);
     return { ...installation, ...paying, invoice };
@@ -412,7 +421,9 @@ export function collectionStore(
  * method is told to, as `SubscriberPaymentMethodService` tells it. `marks` is
  * where the installation's mark is kept, unmarked unless a test names one.
  * `appliedSettings` is the record of the starts, where a test declares a
- * correction of the issuer.
+ * correction of the issuer. With `keepsPages` it keeps the pages an invoice is
+ * paid on, in `pages`; without it, as an installation whose persistence brings
+ * no such repository.
  */
 export function aCollectingInstallation({
     settings = COLLECTING_SETTINGS,
@@ -422,6 +433,7 @@ export function aCollectingInstallation({
     holds = null,
     paymentMethodChanges = null,
     marks,
+    keepsPages = false,
 } = {}) {
     const paymentMethods = new MemoryPaymentMethods();
     const installation = anInvoicingInstallation({
@@ -446,7 +458,8 @@ export function aCollectingInstallation({
     const gateways = new PaymentGatewayRegistry(settings, { [MAIN_ACCOUNT]: gateway });
     const audits = [];
     const eventLog = new MemoryPaymentEventLog();
-    const transactions = new RollbackRunner([payments, eventLog]);
+    const pages = keepsPages ? new MemoryInvoicePaymentPages(installation.store.invoices) : null;
+    const transactions = new RollbackRunner([payments, eventLog, ...(pages ? [pages] : [])]);
     const callbacks = new PaymentCallbackService(gateways, eventLog, transactions);
     const overdue = new OverdueInvoiceService(
         payments,
@@ -467,8 +480,12 @@ export function aCollectingInstallation({
         null,
         auditLogFailing(audits, failingAuditWrites),
         overdue,
+        pages,
+        installation.store,
     );
     money.onModuleInit();
+    const inquiry =
+        pages && new InvoicePaymentPageInquiry(pages, money, gateways, transactions, null);
     const collection = new InvoiceCollectionService(
         collections,
         installation.store,
@@ -484,7 +501,10 @@ export function aCollectingInstallation({
         transactions,
         paymentMethodChanges,
         overdue,
+        inquiry,
     );
+    // What a reversal opens reaches the collection as the start wires it.
+    collection.onModuleInit();
     // Corrects an issued invoice: the journal as the ledger reads it, and the
     // platform's transaction, which the invoices in memory need none of.
     let counterEntries = 0;
@@ -543,6 +563,8 @@ export function aCollectingInstallation({
         takingBack,
         overdue,
         collections,
+        pages,
+        inquiry,
         notices,
         gateway,
         gateways,

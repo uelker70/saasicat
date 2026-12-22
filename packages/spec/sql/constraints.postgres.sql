@@ -435,3 +435,77 @@ ALTER TABLE subscription_invoice_write_offs
                     AND "joinId" IS NOT NULL AND "settlementId" IS NULL)
                 OR ("occasion" IS NOT DISTINCT FROM 'PAID'
                     AND "settlementId" IS NOT NULL AND "joinId" IS NULL))));
+
+-- A page an invoice is paid on is of an amount above nothing and in one of the
+-- statuses the platform writes. Where it is — its reference at the gateway, its
+-- address and until when it can be paid on — is known whole or not at all: not
+-- while it is being opened or where that failed, and always where it is open. A
+-- payment on its way or arrived is named, one that has a means of payment too,
+-- and a page being opened, open or never opened has none. It is settled at a
+-- moment exactly where it was paid, ended or was not opened. Same two plain
+-- statements as above, for each check.
+ALTER TABLE subscription_invoice_payment_pages
+    DROP CONSTRAINT IF EXISTS subscription_invoice_payment_pages_amount_is_above_nothing;
+ALTER TABLE subscription_invoice_payment_pages
+    ADD CONSTRAINT subscription_invoice_payment_pages_amount_is_above_nothing
+    CHECK ("amount" > 0);
+
+ALTER TABLE subscription_invoice_payment_pages
+    DROP CONSTRAINT IF EXISTS subscription_invoice_payment_pages_known_status;
+ALTER TABLE subscription_invoice_payment_pages
+    ADD CONSTRAINT subscription_invoice_payment_pages_known_status
+    CHECK ("status" IN ('OPENING', 'OPEN', 'PENDING', 'PAID', 'ENDED', 'FAILED'));
+
+ALTER TABLE subscription_invoice_payment_pages
+    DROP CONSTRAINT IF EXISTS subscription_invoice_payment_pages_address_is_whole;
+ALTER TABLE subscription_invoice_payment_pages
+    ADD CONSTRAINT subscription_invoice_payment_pages_address_is_whole
+    CHECK (("pageRef" IS NULL) = ("url" IS NULL)
+        AND ("pageRef" IS NULL) = ("payableUntil" IS NULL)
+        AND ("status" NOT IN ('OPENING', 'FAILED') OR "pageRef" IS NULL)
+        AND ("status" <> 'OPEN' OR "pageRef" IS NOT NULL));
+
+ALTER TABLE subscription_invoice_payment_pages
+    DROP CONSTRAINT IF EXISTS subscription_invoice_payment_pages_payment_fits_its_status;
+ALTER TABLE subscription_invoice_payment_pages
+    ADD CONSTRAINT subscription_invoice_payment_pages_payment_fits_its_status
+    CHECK (("status" NOT IN ('PENDING', 'PAID') OR "paymentRef" IS NOT NULL)
+        AND ("status" NOT IN ('OPENING', 'OPEN', 'FAILED') OR "paymentRef" IS NULL)
+        AND ("paymentMethodType" IS NULL OR "paymentRef" IS NOT NULL));
+
+ALTER TABLE subscription_invoice_payment_pages
+    DROP CONSTRAINT IF EXISTS subscription_invoice_payment_pages_settled_has_its_moment;
+ALTER TABLE subscription_invoice_payment_pages
+    ADD CONSTRAINT subscription_invoice_payment_pages_settled_has_its_moment
+    CHECK (("resolvedAt" IS NOT NULL) = ("status" IN ('PAID', 'ENDED', 'FAILED')));
+
+-- An invoice has at most ONE page something is still awaited of — being opened,
+-- open, or with a payment on its way. Of two links followed at the same moment
+-- one opens a page and the other's insert meets it, so nobody is sent to two
+-- pages of one invoice. A page that was paid, ended or was not opened leaves the
+-- index and makes room for the next.
+CREATE UNIQUE INDEX IF NOT EXISTS subscription_invoice_payment_pages_one_live_per_invoice
+    ON subscription_invoice_payment_pages ("invoiceId")
+    WHERE "status" IN ('OPENING', 'OPEN', 'PENDING');
+
+-- A payment link is kept by the SHA-256 digest of its token, never by the token
+-- or the address it is mailed in: whoever read one of those could use it.
+ALTER TABLE subscription_invoice_payment_links
+    DROP CONSTRAINT IF EXISTS subscription_invoice_payment_links_keeps_a_digest;
+ALTER TABLE subscription_invoice_payment_links
+    ADD CONSTRAINT subscription_invoice_payment_links_keeps_a_digest
+    CHECK ("tokenHash" ~ '^[0-9a-f]{64}$');
+
+ALTER TABLE subscription_invoice_payment_links
+    DROP CONSTRAINT IF EXISTS subscription_invoice_payment_links_ends_after_it_was_sent;
+ALTER TABLE subscription_invoice_payment_links
+    ADD CONSTRAINT subscription_invoice_payment_links_ends_after_it_was_sent
+    CHECK ("usableUntil" > "sentAt");
+
+-- A payment names what brought it: the collection attempt, or the page it was
+-- made on, and never both or neither. Same two plain statements as above.
+ALTER TABLE subscriber_payments
+    DROP CONSTRAINT IF EXISTS subscriber_payments_names_an_attempt_or_a_page;
+ALTER TABLE subscriber_payments
+    ADD CONSTRAINT subscriber_payments_names_an_attempt_or_a_page
+    CHECK (num_nonnulls("collectionId", "paymentPageId") = 1);

@@ -8,18 +8,24 @@
 import { ConflictException, Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import {
     INVOICE_ERROR_CODES,
+    adminInvoicePaymentLinkOf,
+    adminInvoicePaymentPageOf,
     adminInvoiceWriteOffOf,
     dayInZone,
     installationZoneOf,
     stillPursuedOf,
+    type AdminInvoicePaymentLink,
+    type AdminInvoicePaymentPage,
     type AdminReconciliationCase,
     type AdminReconciliationCases,
     type AdminSubscriberPayments,
+    type InvoicePaymentLinkRepository,
     type PlanCatalogSettings,
     type ReconciliationCaseState,
     type SubscriberPaymentRepository,
     type SubscriberReconciliationCaseRecord,
     type SubscriberRepository,
+    type SubscriptionInvoiceRecord,
     type SubscriptionInvoiceRepository,
     writeOffsByInvoice,
 } from '@saasicat/core';
@@ -28,7 +34,12 @@ import { codedError } from '../../errors/coded-error.js';
 import { subscriberNotFound } from '../../subscriber/subscriber.service.js';
 import { SUBSCRIBER_REPOSITORY_TOKEN } from '../../subscriber/subscriber.tokens.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN } from '../plan-catalog.module.js';
-import { SUBSCRIBER_PAYMENT_REPOSITORY_TOKEN } from './invoice-collection.tokens.js';
+import { SUBSCRIPTION_NOTICE_REPOSITORY_TOKEN } from '../tenant-billing.tokens.js';
+import { deliveredPaymentLinks, type PaymentLinkMailRecord } from './delivered-payment-links.js';
+import {
+    INVOICE_PAYMENT_LINK_REPOSITORY_TOKEN,
+    SUBSCRIBER_PAYMENT_REPOSITORY_TOKEN,
+} from './invoice-collection.tokens.js';
 import { subscriberInvoiceStandingsOf } from './subscriber-invoice-standings.js';
 import { SUBSCRIPTION_INVOICE_REPOSITORY_TOKEN } from './subscription-invoice.tokens.js';
 
@@ -56,6 +67,17 @@ export class SubscriberReconciliationService {
         @Optional()
         @Inject(PLAN_CATALOG_SETTINGS_TOKEN)
         private readonly settings: Pick<PlanCatalogSettings, 'timeZone'> | null = null,
+        // Without the store of the links none was ever mailed here, and no
+        // page opened.
+        @Optional()
+        @Inject(INVOICE_PAYMENT_LINK_REPOSITORY_TOKEN)
+        private readonly links: Pick<
+            InvoicePaymentLinkRepository,
+            'listLinks' | 'listPages'
+        > | null = null,
+        @Optional()
+        @Inject(SUBSCRIPTION_NOTICE_REPOSITORY_TOKEN)
+        private readonly notices: PaymentLinkMailRecord | null = null,
     ) {}
 
     /** One page of the cases in `state`, the oldest first, after the case `after` names. */
@@ -111,9 +133,11 @@ export class SubscriberReconciliationService {
 
     /**
      * The subscriber's invoices, the latest first, each with what it still
-     * owes and every entry that wrote off part of it, what it corrects, the cancellation invoice that cancelled it and
-     * the replacement that took its place, and where its payment stands; and
-     * its cases still open, the oldest first — whichever tenant each was for.
+     * owes and every entry that wrote off part of it, the payment links mailed
+     * for it and the pages opened for it, what it corrects, the cancellation
+     * invoice that cancelled it and the replacement that took its place, and
+     * where its payment stands; and its cases still open, the oldest first —
+     * whichever tenant each was for.
      * Refused where there is no such subscriber.
      */
     async paymentsOf(subscriberId: string): Promise<AdminSubscriberPayments> {
@@ -133,6 +157,7 @@ export class SubscriberReconciliationService {
             ),
         );
         const entries = writeOffsByInvoice(writeOffs);
+        const { links, pages } = await this.paymentLinksOf(invoices);
         const open = await this.payments.listCases(
             { state: 'open', subscriberId: subscriber.id },
             { limit: RECONCILIATION_PAGE_SIZE },
@@ -150,6 +175,8 @@ export class SubscriberReconciliationService {
                     entries.get(invoice.id) ?? [],
                 ),
                 writeOffs: (entries.get(invoice.id) ?? []).map(adminInvoiceWriteOffOf),
+                paymentLinks: links.get(invoice.id) ?? [],
+                paymentPages: pages.get(invoice.id) ?? [],
                 correction: invoice.correction
                     ? { kind: invoice.correction.kind, of: invoice.correction.of }
                     : null,
@@ -158,6 +185,29 @@ export class SubscriberReconciliationService {
                 documentArchived: archived.has(invoice.id),
             })),
             openCases: await this.viewsOf(open),
+        };
+    }
+
+    /**
+     * The links mailed for each of `invoices` and the pages opened for it, by
+     * the invoice's id, however many there are read in one query each.
+     */
+    private async paymentLinksOf(invoices: readonly SubscriptionInvoiceRecord[]): Promise<{
+        links: ReadonlyMap<string, AdminInvoicePaymentLink[]>;
+        pages: ReadonlyMap<string, AdminInvoicePaymentPage[]>;
+    }> {
+        const ids = invoices.map((invoice) => invoice.id);
+        const links = (await this.links?.listLinks(ids)) ?? [];
+        const pages = (await this.links?.listPages(ids)) ?? [];
+        const delivered = this.notices
+            ? await deliveredPaymentLinks(this.notices, invoices, links)
+            : new Set<string>();
+        const timeZone = installationZoneOf(this.settings);
+        return {
+            links: byInvoice(links, (link) =>
+                adminInvoicePaymentLinkOf(link, delivered.has(link.id), timeZone),
+            ),
+            pages: byInvoice(pages, adminInvoicePaymentPageOf),
         };
     }
 
@@ -202,6 +252,20 @@ export class SubscriberReconciliationService {
         }
         return views;
     }
+}
+
+/** What `viewOf` makes of each of `records`, by the invoice it is of and in their order. */
+function byInvoice<R extends { invoiceId: string }, V>(
+    records: readonly R[],
+    viewOf: (record: R) => V,
+): Map<string, V[]> {
+    const views = new Map<string, V[]>();
+    for (const record of records) {
+        const known = views.get(record.invoiceId);
+        if (known) known.push(viewOf(record));
+        else views.set(record.invoiceId, [viewOf(record)]);
+    }
+    return views;
 }
 
 /** `read`, asked once per id however often it is called with it. */

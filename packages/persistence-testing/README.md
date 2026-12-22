@@ -124,6 +124,7 @@ persistenceAdapterContract({
         'invoiceArchive',
         'invoiceCollections',
         'subscriberPayments',
+        'invoicePaymentLinks',
         'subscriberJoins',
         'checkoutOffers',
         'appliedSettings',

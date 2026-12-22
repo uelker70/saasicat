@@ -61,7 +61,8 @@ function migrations() {
 /** Columns and indexes, as one comparable string. */
 async function fingerprint(client) {
     const columns = await client.query(
-        `SELECT table_name, column_name, data_type, column_default
+        `SELECT table_name, column_name, data_type, column_default, is_nullable,
+                character_maximum_length, numeric_precision, numeric_scale, datetime_precision
            FROM information_schema.columns
           WHERE table_schema = current_schema()
           ORDER BY table_name, column_name`,
@@ -177,6 +178,20 @@ const DELETION_MOVED_MIGRATION = '1.0-the-deletion-record-says-what-moved-its-da
  * deploy would.
  */
 const WRITE_OFF_MIGRATION = '1.0-an-invoice-is-written-off.postgres.sql';
+
+/**
+ * The migration that creates the pages an invoice is paid on and lets a payment
+ * name one. A test that rebuilds the payments with their own migration and then
+ * compares the whole schema runs it after them, as a deploy would.
+ */
+const PAGE_MIGRATION = '1.0-an-invoice-is-paid-on-a-page.postgres.sql';
+
+/**
+ * The migration that creates the payment links mailed for an invoice. A test
+ * that takes them out with the payments and then compares the whole schema runs
+ * it after them, as a deploy would.
+ */
+const LINK_MIGRATION = '1.0-a-payment-link-is-mailed.postgres.sql';
 
 /**
  * What a contract row records as agreed, where the table records it: the
@@ -1257,6 +1272,7 @@ describe('every contract names the subscriber it is concluded with', () => {
                 '"subscriber_refunds", "subscriber_credits", "subscriber_reversals", ' +
                 '"subscription_invoice_write_offs", ' +
                 '"subscription_invoice_settlements", "subscriber_payments", ' +
+                '"subscription_invoice_payment_pages", "subscription_invoice_payment_links", ' +
                 '"subscription_invoice_collections", "subscription_invoice_archive", ' +
                 '"subscription_invoice_documents", "subscription_invoice_cancellations", ' +
                 '"subscription_invoice_lines", "subscription_invoices", ' +
@@ -2838,7 +2854,8 @@ describe('an invoice is collected through its payment gateway', () => {
         await client.query(
             'DROP TABLE "subscription_invoice_write_offs", "subscriber_reconciliation_cases", ' +
                 '"subscriber_credit_entries", "subscriber_refunds", "subscriber_credits", ' +
-                '"subscriber_reversals", "subscription_invoice_settlements", "subscriber_payments"',
+                '"subscriber_reversals", "subscription_invoice_settlements", "subscriber_payments", ' +
+                '"subscription_invoice_payment_pages", "subscription_invoice_payment_links"',
         );
         await client.query('DROP TABLE "subscription_invoice_collections"');
     }
@@ -2875,6 +2892,8 @@ describe('an invoice is collected through its payment gateway', () => {
         await apply(REVERSAL_END_MIGRATION);
         await apply(CANCELLATION_MIGRATION);
         await apply(WRITE_OFF_MIGRATION);
+        await apply(PAGE_MIGRATION);
+        await apply(LINK_MIGRATION);
 
         assert.equal(await fingerprint(client), reference);
         const { rows } = await client.query(
@@ -2922,6 +2941,8 @@ describe('an invoice is collected through its payment gateway', () => {
         await apply(REVERSAL_END_MIGRATION);
         await apply(CANCELLATION_MIGRATION);
         await apply(WRITE_OFF_MIGRATION);
+        await apply(PAGE_MIGRATION);
+        await apply(LINK_MIGRATION);
 
         assert.equal(await fingerprint(client), reference);
         const { rows: required } = await client.query(
@@ -3013,12 +3034,17 @@ describe('a payment is recorded, and a credit paid out', () => {
 
     /**
      * The reference schema with this migration's tables taken back out, and
-     * the write-offs, which came later and point at the settlements.
+     * with them what came later: the write-offs, which point at the
+     * settlements, the pages, which a payment points at, and the links that
+     * lead to them.
      */
     async function beforeTheMigration() {
         await freshGround();
         await client.query('DROP TABLE "subscription_invoice_write_offs"');
         for (const table of TABLES) await client.query(`DROP TABLE "${table}"`);
+        await client.query(
+            'DROP TABLE "subscription_invoice_payment_pages", "subscription_invoice_payment_links"',
+        );
     }
 
     /**
@@ -3075,8 +3101,10 @@ describe('a payment is recorded, and a credit paid out', () => {
         await apply(REVERSAL_END_MIGRATION);
         await apply(CANCELLATION_MIGRATION);
         await apply(WRITE_OFF_MIGRATION);
+        await apply(PAGE_MIGRATION);
+        await apply(LINK_MIGRATION);
         assert.equal(await fingerprint(client), reference);
-        // Run again after the two that follow it, it leaves what they put in place.
+        // Run again after those that follow it, it leaves what they put in place.
         await apply(MIGRATION);
         assert.equal(await fingerprint(client), reference);
 
@@ -3084,8 +3112,9 @@ describe('a payment is recorded, and a credit paid out', () => {
             "SELECT count(*)::int AS keys FROM pg_constraint WHERE contype = 'f' " +
                 `AND conrelid::regclass::text IN (${TABLES.map((table) => `'${table}'`).join(', ')})`,
         );
-        // Two of them name a cancellation, on a settlement and on a credit.
-        assert.deepEqual(rows, [{ keys: 23 }], 'the foreign keys of the seven tables');
+        // Two of them name a cancellation, on a settlement and on a credit, and
+        // one the page a payment was made on.
+        assert.deepEqual(rows, [{ keys: 24 }], 'the foreign keys of the seven tables');
     });
 
     // @requirement SC-PRIC-084 — A returned debit or a chargeback is recorded, and what the payment settled opens again
@@ -5482,5 +5511,586 @@ describe('what of an invoice is written off is recorded as entries', () => {
 
         const { rows } = await client.query(`SELECT to_regclass('${TABLE}') AS entries`);
         assert.deepEqual(rows, [{ entries: null }]);
+    });
+});
+
+describe('an invoice is paid on a page, which its payment names', () => {
+    // The migration creates the table of the pages, and lets a payment name the
+    // page it was made on where it named a collection attempt. The second-run
+    // suite runs it on the reference schema, where everything is in place, and
+    // its fingerprint sees columns and indexes but not the keys and checks;
+    // these start from a database without the table, or with it as `db push`
+    // leaves it, and hold the keys and checks of both tables.
+
+    const MIGRATION = PAGE_MIGRATION;
+    const TABLE = 'subscription_invoice_payment_pages';
+    const PAYMENTS = 'subscriber_payments';
+    const ONE_LIVE = 'subscription_invoice_payment_pages_one_live_per_invoice';
+    const ONE_SOURCE = 'subscriber_payments_names_an_attempt_or_a_page';
+
+    /** The keys and checks of the pages and the payments, each with what it holds. */
+    async function constraintsOfTheTables() {
+        const { rows } = await client.query(
+            'SELECT conname, pg_get_constraintdef(oid) AS definition FROM pg_constraint ' +
+                `WHERE conrelid IN (to_regclass('${TABLE}'), to_regclass('${PAYMENTS}')) ` +
+                'ORDER BY conname',
+        );
+        return rows;
+    }
+
+    /** The reference schema with the pages, and what names them, taken back out. */
+    async function beforeTheMigration() {
+        await freshGround();
+        // The check of what brought a payment goes with the column it reads.
+        await client.query(`ALTER TABLE "${PAYMENTS}" DROP COLUMN "paymentPageId"`);
+        await client.query(`ALTER TABLE "${PAYMENTS}" ALTER COLUMN "collectionId" SET NOT NULL`);
+        await client.query(`DROP TABLE "${TABLE}"`);
+    }
+
+    /** Both tables without the constraints of `kinds`, as `pg_constraint` letters them. */
+    async function withoutConstraints(kinds) {
+        const { rows } = await client.query(
+            'SELECT conrelid::regclass::text AS on_table, conname FROM pg_constraint ' +
+                'WHERE contype::text = ANY($1) ' +
+                `AND (conrelid = to_regclass('${TABLE}') OR conname IN ` +
+                `('${ONE_SOURCE}', 'subscriber_payments_paymentPageId_fkey'))`,
+            [kinds],
+        );
+        for (const { on_table: onTable, conname } of rows) {
+            await client.query(`ALTER TABLE ${onTable} DROP CONSTRAINT "${conname}"`);
+        }
+    }
+
+    /** The tables as `db push` leaves them, before the constraints run: no check, no partial index. */
+    async function asDbPushLeftIt() {
+        await freshGround();
+        await withoutConstraints(['c']);
+        await client.query(`DROP INDEX "${ONE_LIVE}"`);
+    }
+
+    /** The table as a run that created it and stopped would leave it, the payments as before. */
+    async function asTheTableAloneLeftIt() {
+        await freshGround();
+        await withoutConstraints(['c', 'f']);
+        for (const index of [
+            ONE_LIVE,
+            `${TABLE}_attemptKey_key`,
+            `${TABLE}_invoiceId_seq_key`,
+            `${TABLE}_gatewayAccount_pageRef_key`,
+        ]) {
+            await client.query(`DROP INDEX "${index}"`);
+        }
+        await client.query(`ALTER TABLE "${PAYMENTS}" DROP COLUMN "paymentPageId"`);
+        await client.query(`ALTER TABLE "${PAYMENTS}" ALTER COLUMN "collectionId" SET NOT NULL`);
+    }
+
+    const GROUNDS_TO_FILL = [
+        ['from before', beforeTheMigration],
+        ['as `db push` leaves it, without its checks and its partial index', asDbPushLeftIt],
+        ['as a run that stopped after creating the table leaves it', asTheTableAloneLeftIt],
+    ];
+
+    /** `invoice-1` with the attempt that collected it, `attempt-1`. */
+    async function anInvoiceWithAnAttempt() {
+        await anIssuedInvoice();
+        await client.query(
+            'INSERT INTO "subscription_invoice_collections" ("id", "invoiceId", "attempt", ' +
+                '"attemptKey", "gatewayAccount", "paymentMethodId", "paymentMethodType", ' +
+                '"customerRef", "paymentMethodRef", "invoiceNumber", "amount", "currency", ' +
+                '"status", "submittedAt", "heldAt") ' +
+                "VALUES ('attempt-1', 'invoice-1', 1, 'saasicat:collect:invoice-1:1', " +
+                "'stripe-main', 'pm-1', 'card', 'cus_1', 'pm_1', 'AHP-2026-000001', 20.00, 'EUR', " +
+                "'SUCCEEDED', NOW(), NOW())",
+        );
+    }
+
+    /** An insert of a payment of `invoice-1` under `id`, naming what `source` does. */
+    const aPayment = (id, source) => {
+        const columns = Object.keys(source).map((column) => `, "${column}"`);
+        const values = Object.values(source).map((value) => `, '${value}'`);
+        return (
+            `INSERT INTO "${PAYMENTS}" ("id", "subscriberId", "tenantId", "invoiceId", ` +
+            '"gatewayAccount", "provider", "gatewayRef", "amount", "currency", "reversibleUntil"' +
+            `${columns.join('')}) VALUES ('${id}', 's-1', 't-1', 'invoice-1', 'stripe-main', ` +
+            `'stripe', 'ref-${id}', 20.00, 'EUR', NOW()${values.join('')})`
+        );
+    };
+
+    const ADDRESS = {
+        pageRef: "'cs_1'",
+        url: "'https://pay.example/cs_1'",
+        payableUntil: "'2026-12-20'",
+    };
+    const PAYMENT = { paymentRef: "'pi_1'", paymentMethodType: "'card'" };
+    const SETTLED = { resolvedAt: "'2026-12-19'" };
+
+    /** An insert of page `seq` of `invoice-1`, the columns but those `over` names as being opened. */
+    const aPage = (seq, over = {}) => {
+        const columns = {
+            id: `'page-${seq}'`,
+            invoiceId: "'invoice-1'",
+            seq,
+            attemptKey: `'saasicat:page:invoice-1:${seq}'`,
+            gatewayAccount: "'stripe-main'",
+            provider: "'stripe'",
+            amount: '58.31',
+            currency: "'EUR'",
+            status: "'OPENING'",
+            openedAt: "'2026-12-19'",
+            ...over,
+        };
+        return `INSERT INTO "${TABLE}" (${Object.keys(columns)
+            .map((column) => `"${column}"`)
+            .join(', ')}) VALUES (${Object.values(columns).join(', ')})`;
+    };
+    const OPEN = { status: "'OPEN'", ...ADDRESS };
+    const PENDING = { status: "'PENDING'", ...ADDRESS, ...PAYMENT };
+    const PAID = { status: "'PAID'", ...ADDRESS, ...PAYMENT, ...SETTLED };
+    const ENDED = { status: "'ENDED'", ...ADDRESS, ...SETTLED };
+    const FAILED = { status: "'FAILED'", ...SETTLED };
+
+    for (const [ground, prepare] of GROUNDS_TO_FILL) {
+        test(`a database ${ground} ends up with the schema the fragments declare, twice`, async () => {
+            await freshGround();
+            const reference = await fingerprint(client);
+            const referenceConstraints = await constraintsOfTheTables();
+            await prepare();
+            assert.notDeepEqual(
+                await constraintsOfTheTables(),
+                referenceConstraints,
+                'nothing was taken out to begin with',
+            );
+
+            await apply(MIGRATION);
+            assert.equal(await fingerprint(client), reference);
+            assert.deepEqual(await constraintsOfTheTables(), referenceConstraints);
+            await apply(MIGRATION);
+            assert.equal(await fingerprint(client), reference);
+            assert.deepEqual(await constraintsOfTheTables(), referenceConstraints);
+        });
+    }
+
+    test('a payment recorded before keeps the attempt it names, and one made on a page goes in beside it', async () => {
+        await beforeTheMigration();
+        await anInvoiceWithAnAttempt();
+        await client.query(aPayment('before', { collectionId: 'attempt-1' }));
+
+        await apply(MIGRATION);
+        await apply(MIGRATION);
+        await client.query(aPage(1, PAID));
+        await client.query(aPayment('on-a-page', { paymentPageId: 'page-1' }));
+
+        const { rows } = await client.query(
+            `SELECT "id", "collectionId", "paymentPageId" FROM "${PAYMENTS}" ORDER BY "id"`,
+        );
+        assert.deepEqual(rows, [
+            { id: 'before', collectionId: 'attempt-1', paymentPageId: null },
+            { id: 'on-a-page', collectionId: null, paymentPageId: 'page-1' },
+        ]);
+    });
+
+    for (const [what, write, sentence] of [
+        [
+            'a page the platform does not write',
+            aPage(1, { status: "'OPEN'" }),
+            /subscription_invoice_payment_pages holds a page the platform does not write/,
+        ],
+        [
+            'two pages of one invoice that are live',
+            `${aPage(1, OPEN)}; ${aPage(2)}`,
+            /holds more than one page of an invoice that is OPENING, OPEN or PENDING/,
+        ],
+        [
+            'a payment that names neither an attempt nor a page',
+            aPayment('p-1', {}),
+            /subscriber_payments holds a payment that names both .* or neither/,
+        ],
+    ]) {
+        test(`a database without the checks that holds ${what} is refused, with a sentence`, async () => {
+            await asDbPushLeftIt();
+            await anInvoiceWithAnAttempt();
+            await client.query(write);
+
+            await assert.rejects(apply(MIGRATION), (error) => {
+                assert.match(error.message, sentence);
+                assert.match(error.message, /run this file again/);
+                return true;
+            });
+        });
+    }
+
+    const grounds = [
+        ['on the reference schema', freshGround],
+        [
+            'on a database that gained the table from the migration alone, run twice',
+            async () => {
+                await beforeTheMigration();
+                await apply(MIGRATION);
+                await apply(MIGRATION);
+            },
+        ],
+    ];
+
+    for (const [ground, prepare] of grounds) {
+        test(`every shape a page takes goes in ${ground}, one of them live`, async () => {
+            await prepare();
+            await anInvoiceWithAnAttempt();
+            const ref = (seq) => ({ pageRef: `'cs_${seq}'` });
+            const noAddress = { pageRef: 'NULL', url: 'NULL', payableUntil: 'NULL' };
+
+            await client.query(aPage(1, FAILED));
+            await client.query(aPage(2, { ...ENDED, ...ref(2) }));
+            await client.query(aPage(3, { ...ENDED, ...PAYMENT, ...ref(3) }));
+            await client.query(aPage(4, { ...PAID, ...ref(4) }));
+            await client.query(aPage(5, { ...PAID, ...noAddress, paymentMethodType: 'NULL' }));
+            for (const live of [{}, OPEN, PENDING, { ...PENDING, ...noAddress }]) {
+                await client.query(aPage(6, live));
+                await client.query(`DELETE FROM "${TABLE}" WHERE "seq" = 6`);
+            }
+        });
+
+        for (const [what, write, refusedBy] of [
+            [
+                'a page of no amount',
+                aPage(9, { amount: '0.00' }),
+                `${TABLE}_amount_is_above_nothing`,
+            ],
+            [
+                'a page of a status the platform does not write',
+                aPage(9, { status: "'LOST'" }),
+                `${TABLE}_known_status`,
+            ],
+            [
+                'an address without its end',
+                aPage(9, { ...OPEN, payableUntil: 'NULL' }),
+                `${TABLE}_address_is_whole`,
+            ],
+            [
+                'an address without its url',
+                aPage(9, { ...OPEN, url: 'NULL' }),
+                `${TABLE}_address_is_whole`,
+            ],
+            [
+                'an open page without one',
+                aPage(9, { status: "'OPEN'" }),
+                `${TABLE}_address_is_whole`,
+            ],
+            ['a page being opened with one', aPage(9, ADDRESS), `${TABLE}_address_is_whole`],
+            [
+                'a page the gateway did not open with one',
+                aPage(9, { ...FAILED, ...ADDRESS }),
+                `${TABLE}_address_is_whole`,
+            ],
+            [
+                'a payment on its way that is not named',
+                aPage(9, { ...PENDING, paymentRef: 'NULL', paymentMethodType: 'NULL' }),
+                `${TABLE}_payment_fits_its_status`,
+            ],
+            [
+                'a paid page without its payment',
+                aPage(9, { ...PAID, paymentRef: 'NULL', paymentMethodType: 'NULL' }),
+                `${TABLE}_payment_fits_its_status`,
+            ],
+            [
+                'an open page with a payment',
+                aPage(9, { ...OPEN, ...PAYMENT }),
+                `${TABLE}_payment_fits_its_status`,
+            ],
+            [
+                'a means of payment without its payment',
+                aPage(9, { ...ENDED, paymentMethodType: "'card'" }),
+                `${TABLE}_payment_fits_its_status`,
+            ],
+            [
+                'a paid page without the moment it was paid',
+                aPage(9, { ...PAID, resolvedAt: 'NULL' }),
+                `${TABLE}_settled_has_its_moment`,
+            ],
+            [
+                'an open page with a moment it was settled',
+                aPage(9, { ...OPEN, ...SETTLED }),
+                `${TABLE}_settled_has_its_moment`,
+            ],
+            ['a page being opened beside an open one', `${aPage(8, OPEN)}; ${aPage(9)}`, ONE_LIVE],
+            [
+                'a page being opened beside one with a payment on its way',
+                `${aPage(8, PENDING)}; ${aPage(9)}`,
+                ONE_LIVE,
+            ],
+            ['a page being opened beside another', `${aPage(8)}; ${aPage(9)}`, ONE_LIVE],
+            [
+                'a second page in one place of the invoice',
+                `${aPage(8, FAILED)}; ${aPage(8, { ...FAILED, id: "'page-9'", attemptKey: "'k'" })}`,
+                `${TABLE}_invoiceId_seq_key`,
+            ],
+            [
+                'a second page under one key',
+                `${aPage(8, FAILED)}; ` +
+                    aPage(9, { ...FAILED, attemptKey: "'saasicat:page:invoice-1:8'" }),
+                `${TABLE}_attemptKey_key`,
+            ],
+            [
+                'a second page under one reference of an account',
+                `${aPage(8, ENDED)}; ${aPage(9, ENDED)}`,
+                `${TABLE}_gatewayAccount_pageRef_key`,
+            ],
+            [
+                'a page of an invoice there is none of',
+                aPage(9, { invoiceId: "'invoice-9'" }),
+                `${TABLE}_invoiceId_fkey`,
+            ],
+            [
+                'deleting the invoice a page is opened for',
+                `${aPage(8)}; DELETE FROM "subscription_invoice_collections"; ` +
+                    `DELETE FROM "subscription_invoices" WHERE "id" = 'invoice-1'`,
+                `${TABLE}_invoiceId_fkey`,
+            ],
+            [
+                'deleting a page a payment was made on',
+                `${aPage(8, PAID)}; ${aPayment('p-1', { paymentPageId: 'page-8' })}; ` +
+                    `DELETE FROM "${TABLE}" WHERE "id" = 'page-8'`,
+                'subscriber_payments_paymentPageId_fkey',
+            ],
+            [
+                'a payment on a page there is none of',
+                aPayment('p-1', { paymentPageId: 'page-9' }),
+                'subscriber_payments_paymentPageId_fkey',
+            ],
+            [
+                'a payment that names both an attempt and a page',
+                `${aPage(8, PAID)}; ` +
+                    aPayment('p-1', { collectionId: 'attempt-1', paymentPageId: 'page-8' }),
+                ONE_SOURCE,
+            ],
+            ['a payment that names neither', aPayment('p-1', {}), ONE_SOURCE],
+        ]) {
+            test(`${what} is refused ${ground}`, async () => {
+                await prepare();
+                await anInvoiceWithAnAttempt();
+
+                const error = await refusalOf(write);
+
+                assert.equal(error.constraint, refusedBy, error.message);
+            });
+        }
+    }
+
+    test('an installation whose invoices are not collected is left without the table, with a notice', async () => {
+        await freshGround();
+        await client.query(`DROP TABLE "${TABLE}", "${PAYMENTS}" CASCADE`);
+        const notices = [];
+        const heard = ({ message }) => notices.push(message);
+        client.on('notice', heard);
+
+        try {
+            await apply(MIGRATION);
+            await apply(MIGRATION);
+        } finally {
+            client.off('notice', heard);
+        }
+
+        const { rows } = await client.query(`SELECT to_regclass('${TABLE}') AS pages`);
+        assert.deepEqual(rows, [{ pages: null }]);
+        assert.equal(notices.length, 2);
+        assert.match(notices[0], /subscriber_payments is not present/);
+    });
+});
+
+describe('a payment link is mailed for an invoice', () => {
+    // The migration creates the table of the links. The second-run suite runs it
+    // on the reference schema, where the table is in place, and its fingerprint
+    // sees columns and indexes but not the key and the checks; these start from
+    // a database without the table, or with it as `db push` leaves it.
+
+    const MIGRATION = LINK_MIGRATION;
+    const TABLE = 'subscription_invoice_payment_links';
+    const KEEPS_A_DIGEST = `${TABLE}_keeps_a_digest`;
+    const ENDS_AFTER = `${TABLE}_ends_after_it_was_sent`;
+    const TOKEN = 'q83vEjRWeJCrze8SNFZ4kKvN7xI0VniQq83vEjRWeJA';
+
+    /** The key and checks of the table, each with what it holds. */
+    async function constraintsOfTheTable() {
+        const { rows } = await client.query(
+            'SELECT conname, pg_get_constraintdef(oid) AS definition FROM pg_constraint ' +
+                `WHERE conrelid = to_regclass('${TABLE}') ORDER BY conname`,
+        );
+        return rows;
+    }
+
+    async function beforeTheMigration() {
+        await freshGround();
+        await client.query(`DROP TABLE "${TABLE}"`);
+    }
+
+    /** The table without `names`, constraints of its own. */
+    async function withoutConstraints(names) {
+        await freshGround();
+        for (const name of names) {
+            await client.query(`ALTER TABLE "${TABLE}" DROP CONSTRAINT "${name}"`);
+        }
+    }
+
+    /** The table as `db push` leaves it, before the constraints run. */
+    const asDbPushLeftIt = () => withoutConstraints([KEEPS_A_DIGEST, ENDS_AFTER]);
+
+    /** The table as a run that created it and stopped would leave it. */
+    async function asTheTableAloneLeftIt() {
+        await withoutConstraints([KEEPS_A_DIGEST, ENDS_AFTER, `${TABLE}_invoiceId_fkey`]);
+        await client.query(`DROP INDEX "${TABLE}_tokenHash_key", "${TABLE}_invoiceId_sentAt_idx"`);
+    }
+
+    /** An insert of a link of `invoice-1`, the columns but those `over` names as the platform writes them. */
+    const aLink = (id, over = {}) => {
+        const columns = {
+            id,
+            invoiceId: 'invoice-1',
+            tokenHash: 'a'.repeat(64),
+            sentAt: '2026-12-15 09:00:00.000',
+            usableUntil: '2026-12-29 23:00:00.000',
+            sentBy: 'operator-1',
+            ...over,
+        };
+        const names = Object.keys(columns).map((column) => `"${column}"`);
+        const values = Object.values(columns).map((value) => `'${value}'`);
+        return `INSERT INTO "${TABLE}" (${names.join(', ')}) VALUES (${values.join(', ')})`;
+    };
+
+    for (const [ground, prepare] of [
+        ['from before', beforeTheMigration],
+        ['as `db push` leaves it, without its checks', asDbPushLeftIt],
+        ['as a run that stopped after creating the table leaves it', asTheTableAloneLeftIt],
+    ]) {
+        test(`a database ${ground} ends up with the schema the fragments declare, twice`, async () => {
+            await freshGround();
+            const reference = await fingerprint(client);
+            const referenceConstraints = await constraintsOfTheTable();
+            assert.equal(referenceConstraints.length, 4, 'two keys and two checks');
+            await prepare();
+            assert.notDeepEqual(
+                await constraintsOfTheTable(),
+                referenceConstraints,
+                'nothing was taken out to begin with',
+            );
+
+            for (let run = 1; run <= 2; run += 1) {
+                await apply(MIGRATION);
+                assert.equal(await fingerprint(client), reference, `run ${run}`);
+                assert.deepEqual(await constraintsOfTheTable(), referenceConstraints, `run ${run}`);
+            }
+        });
+    }
+
+    test('a link recorded between two runs stays as it was written', async () => {
+        await beforeTheMigration();
+        await anIssuedInvoice();
+        await apply(MIGRATION);
+        await client.query(aLink('link-1'));
+        const links = async () => (await client.query(`SELECT * FROM "${TABLE}"`)).rows;
+        const written = await links();
+
+        await apply(MIGRATION);
+
+        assert.equal(written.length, 1);
+        assert.deepEqual(await links(), written);
+    });
+
+    // @requirement SC-SEC-021 — A payment link reveals nothing but where it leads
+    test('a database without the checks that holds a token is refused, with a sentence that does not repeat it', async () => {
+        await asDbPushLeftIt();
+        await anIssuedInvoice();
+        await client.query(aLink('link-1', { tokenHash: TOKEN }));
+
+        await assert.rejects(apply(MIGRATION), (error) => {
+            assert.match(error.message, /holds a link the platform does not write/);
+            assert.match(error.message, /run this file again/);
+            assert.ok(!`${error.message} ${error.detail}`.includes(TOKEN));
+            return true;
+        });
+    });
+
+    for (const [ground, prepare] of [
+        ['on the reference schema', freshGround],
+        [
+            'on a database that gained the table from the migration alone, run twice',
+            async () => {
+                await beforeTheMigration();
+                await apply(MIGRATION);
+                await apply(MIGRATION);
+            },
+        ],
+    ]) {
+        for (const [what, over] of [
+            ['the token', { tokenHash: TOKEN }],
+            [
+                'the address it is mailed in',
+                { tokenHash: `https://app.example/public/payment-links/${TOKEN}` },
+            ],
+            ['a digest in upper case', { tokenHash: 'A'.repeat(64) }],
+            ['a digest one character short', { tokenHash: 'a'.repeat(63) }],
+            ['a digest one character long', { tokenHash: 'a'.repeat(65) }],
+            ['a digest and a line break', { tokenHash: `${'a'.repeat(64)}\n` }],
+        ]) {
+            // @requirement SC-SEC-021 — A payment link reveals nothing but where it leads
+            test(`a link that keeps ${what} is refused ${ground}`, async () => {
+                await prepare();
+                await anIssuedInvoice();
+
+                const error = await refusalOf(aLink('link-1', over));
+
+                assert.equal(error.constraint, KEEPS_A_DIGEST, error.message);
+            });
+        }
+
+        for (const [what, over, refusedBy] of [
+            ['that ends when it is sent', { usableUntil: '2026-12-15 09:00:00.000' }, ENDS_AFTER],
+            [
+                'of an invoice there is none of',
+                { invoiceId: 'invoice-9' },
+                `${TABLE}_invoiceId_fkey`,
+            ],
+            ['with the digest of another', { tokenHash: 'a'.repeat(64) }, `${TABLE}_tokenHash_key`],
+        ]) {
+            test(`a link ${what} is refused ${ground}`, async () => {
+                await prepare();
+                await anIssuedInvoice();
+                await client.query(aLink('link-1'));
+
+                const error = await refusalOf(
+                    aLink('link-2', { tokenHash: 'b'.repeat(64), ...over }),
+                );
+
+                assert.equal(error.constraint, refusedBy, error.message);
+            });
+        }
+
+        test(`an invoice a link was sent for is not deleted ${ground}`, async () => {
+            await prepare();
+            await anIssuedInvoice();
+            await client.query(aLink('link-1', { usableUntil: '2026-12-15 09:00:00.001' }));
+
+            const error = await refusalOf(`DELETE FROM "subscription_invoices"`);
+
+            assert.equal(error.constraint, `${TABLE}_invoiceId_fkey`, error.message);
+        });
+    }
+
+    test('an installation that issues no invoices is left without the table, with a notice', async () => {
+        await freshGround();
+        await client.query(`DROP TABLE "${TABLE}", "subscription_invoices" CASCADE`);
+        const notices = [];
+        const heard = ({ message }) => notices.push(message);
+        client.on('notice', heard);
+
+        try {
+            await apply(MIGRATION);
+            await apply(MIGRATION);
+        } finally {
+            client.off('notice', heard);
+        }
+
+        const { rows } = await client.query(`SELECT to_regclass('${TABLE}') AS links`);
+        assert.deepEqual(rows, [{ links: null }]);
+        assert.equal(notices.length, 2);
+        assert.match(notices[0], /subscription_invoices is not present/);
     });
 });

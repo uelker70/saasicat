@@ -2,8 +2,9 @@
 // and taken back, and writes off what an invoice still owes once no tenant of
 // the subscriber lives: the amount it is confirmed against, what holds
 // afterwards, the credit still held open and the reason, behind the second
-// factor. A refusal that names a new amount shows it, and the next confirmation
-// is made against it.
+// factor. The record is read again after every answer; a refusal shows what the
+// invoice owes since, and the next confirmation is made against that, or none is
+// offered where nothing is left to write off.
 //
 // Mounted through a router, the way an app mounts the page, against a stubbed
 // registry: the test says what the server answers and reads what the operator
@@ -13,6 +14,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 import {
     INVOICE_ERROR_CODES,
     INVOICE_WRITE_OFF_REASON_MAX_LENGTH,
+    PAYMENT_ERROR_CODES,
     type AdminSubscriberInvoice,
 } from '@saasicat/core';
 
@@ -32,6 +34,8 @@ const invoice = (number: string, overrides: Partial<AdminSubscriberInvoice> = {}
     currency: 'EUR',
     owed: 0,
     writeOffs: [],
+    paymentLinks: [],
+    paymentPages: [],
     correction: null,
     cancelledBy: null,
     replacedBy: null,
@@ -104,44 +108,64 @@ afterEach(() => {
 });
 
 type Call = [string, ...unknown[]];
+type Payments = { invoices: ReturnType<typeof invoice>[]; openCases: never[] };
 
 async function mountPage({
     capabilities = WRITING_OFF,
     record = FORMER_CUSTOMER,
     payments = PAYMENTS,
+    readsAgain = payments,
+    failsToRead = () => false,
     writeOffWith,
 }: {
     capabilities?: Record<string, boolean>;
     record?: typeof RECORD | typeof FORMER_CUSTOMER;
-    payments?: { invoices: ReturnType<typeof invoice>[]; openCases: never[] };
+    payments?: Payments;
+    /** What the payments read from the second time on. */
+    readsAgain?: Payments;
+    /** Whether reading `what` fails, at its `time`th time. */
+    failsToRead?: (what: 'record' | 'payments' | 'credits', time: number) => boolean;
     writeOffWith?: () => unknown;
 } = {}) {
     const calls: Call[] = [];
     const notices: Array<[string, string]> = [];
+    const times = { record: 0, payments: 0, credits: 0 };
+    const reading = (what: keyof typeof times) => {
+        times[what] += 1;
+        if (failsToRead(what, times[what])) throw new AdminError({ status: 503 });
+    };
     const page = await mountRecord({
         capabilities,
         attach: true,
         notices,
         subscribers: {
-            record: async () => record,
-            payments: async (...args: unknown[]) => {
-                calls.push(['payments', ...args]);
-                return payments;
+            record: async () => {
+                reading('record');
+                return record;
             },
-            credits: async () => ({
-                credits: [
-                    {
-                        id: 'credit-1',
-                        amount: 11,
-                        currency: 'EUR',
-                        origin: { kind: 'invoice', invoiceNumber: null },
-                        createdAt: '2026-11-20T09:00:00.000Z',
-                        open: 11,
-                        entries: [],
-                    },
-                ],
-                timeZone: 'Europe/Berlin',
-            }),
+            payments: async (...args: unknown[]) => {
+                const isFirst = calls.every(([what]) => what !== 'payments');
+                calls.push(['payments', ...args]);
+                reading('payments');
+                return isFirst ? payments : readsAgain;
+            },
+            credits: async () => {
+                reading('credits');
+                return {
+                    credits: [
+                        {
+                            id: 'credit-1',
+                            amount: 11,
+                            currency: 'EUR',
+                            origin: { kind: 'invoice', invoiceNumber: null },
+                            createdAt: '2026-11-20T09:00:00.000Z',
+                            open: 11,
+                            entries: [],
+                        },
+                    ],
+                    timeZone: 'Europe/Berlin',
+                };
+            },
             writeOffInvoice: async (...args: unknown[]) => {
                 calls.push(['write-off', ...args]);
                 return writeOffWith ? writeOffWith() : WRITTEN;
@@ -322,6 +346,7 @@ describe('an invoice written off from the subscriber’s record', () => {
     test('refused because the amount moved, says so, shows what it owes now and confirms against that', async () => {
         let refusals = 1;
         const { wrapper, calls } = await mountPage({
+            readsAgain: { ...PAYMENTS, invoices: [invoice('R-2026-00412', { owed: 19 })] },
             writeOffWith: () => {
                 if (refusals-- > 0) {
                     throw new AdminError({
@@ -356,4 +381,232 @@ describe('an invoice written off from the subscriber’s record', () => {
         ]);
         expect(document.querySelector('.sa-dialog')).toBeNull();
     });
+
+    for (const [what, status, code, said] of [
+        [
+            'because a payment was found',
+            409,
+            INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_OWES_NOTHING,
+            'Invoice R-2026-00412 owes nothing that is still pursued',
+        ],
+        [
+            'because the gateway did not answer, a payment recorded before',
+            502,
+            PAYMENT_ERROR_CODES.PAYMENT_GATEWAY_FAILED,
+            'The payment provider did not answer as expected.',
+        ],
+    ] satisfies [string, number, string, string][]) {
+        // @requirement SC-UI-017 — A confirmation shows the answer to the question actually being asked
+        // @requirement SC-ADM-069 — The operator mails a payment link for an invoice its deleted tenant left open
+        test(`refused ${what}: the record shows the payment, and the dialog offers nothing to confirm`, async () => {
+            const { wrapper, calls } = await mountPage({
+                readsAgain: {
+                    invoices: [
+                        invoice('R-2026-00412', { payment: { kind: 'paid', on: '2026-12-22' } }),
+                    ],
+                    openCases: [],
+                },
+                writeOffWith: () => {
+                    throw new AdminError({
+                        status,
+                        code,
+                        body: { code, params: { number: 'R-2026-00412' } },
+                    });
+                },
+            });
+            await writeOffAt(wrapper, 'R-2026-00412').trigger('click');
+            await settle();
+            await typeInto('Reason', REASON);
+
+            confirmButton().click();
+            await enterTheCode(CODE);
+
+            const shown = dialog().node?.textContent ?? '';
+            expect(shown).toContain(said);
+            expect(shown).toContain('To write off€0');
+            expect(shown).toContain('This invoice cannot be written off now');
+            expect(confirmButton().disabled).toBe(true);
+            expect(invoiceRows(wrapper)).toEqual([
+                ['R-2026-00412', '€0', 'Paid on 2026-12-22', false],
+            ]);
+            expect(calls.filter(([asked]) => asked === 'payments')).toHaveLength(2);
+            expect(calls.filter(([asked]) => asked === 'write-off')).toHaveLength(1);
+
+            dialog().node?.querySelector<HTMLButtonElement>('.sa-dialog__actions button')?.click();
+            await new Promise((resolve) => setTimeout(resolve, 700));
+
+            expect(document.querySelector('.sa-dialog')).toBeNull();
+            expect(document.activeElement).toBe(wrapper.get('#sa-subscriber-invoices').element);
+        });
+    }
+
+    const NOT_READ_AGAIN =
+        'The record could not be read again in full. You see what was read last.';
+
+    // @requirement SC-UI-007 — Loading, empty and error are handled deliberately on every screen
+    // @requirement SC-UI-017 — A confirmation shows the answer to the question actually being asked
+    test('without an answer, and the record out of reach too: the dialog keeps its sentence, its reason and the last amount, and follows once it is read', async () => {
+        let isOffline = true;
+        const { wrapper, calls } = await mountPage({
+            readsAgain: { ...PAYMENTS, invoices: [invoice('R-2026-00412', { owed: 19 })] },
+            failsToRead: (_what, time) => time > 1 && isOffline,
+            writeOffWith: () => {
+                if (isOffline) throw new AdminError({ status: 503 });
+                return WRITTEN;
+            },
+        });
+        await writeOffAt(wrapper, 'R-2026-00412').trigger('click');
+        await settle();
+        await typeInto('Reason', REASON);
+
+        confirmButton().click();
+        await enterTheCode(CODE);
+
+        const text = () => dialog().node?.textContent ?? '';
+        expect(text()).toContain(NOT_READ_AGAIN);
+        expect(text()).toContain('To write off€39');
+        expect(text()).toContain('Open credit€11.');
+        expect(dialog().node?.querySelector('.sa-dialog__footer .sa-banner')).toBeTruthy();
+        expect(fieldOf('Reason').value).toBe(REASON);
+        expect(wrapper.find('h1').text()).toContain('Northwind GmbH');
+        expect(wrapper.text()).toContain(NOT_READ_AGAIN);
+
+        const retry = () =>
+            [...(dialog().node?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find(
+                (button) => button.textContent?.trim() === 'Retry',
+            );
+        retry()?.click();
+        await settle();
+        expect(text(), 'failed again').toContain(NOT_READ_AGAIN);
+        expect(fieldOf('Reason').value).toBe(REASON);
+
+        isOffline = false;
+        retry()?.click();
+        await settle();
+
+        expect(text()).not.toContain(NOT_READ_AGAIN);
+        expect(text()).toContain('To write off€19');
+        expect(wrapper.text()).not.toContain(NOT_READ_AGAIN);
+        expect(fieldOf('Reason').value).toBe(REASON);
+        confirmButton().click();
+        await enterTheCode(CODE);
+        expect(calls.filter(([what]) => what === 'write-off').at(-1)?.[2]).toEqual({
+            reason: REASON,
+            shownOwed: 19,
+        });
+    });
+
+    for (const unread of ['record', 'payments', 'credits'] as const) {
+        // @requirement SC-UI-017 — A confirmation shows the answer to the question actually being asked
+        test(`refused, and only the ${unread} not read again: the dialog says so, and still names the open credit`, async () => {
+            const { wrapper } = await mountPage({
+                failsToRead: (what, time) => what === unread && time > 1,
+                writeOffWith: () => {
+                    throw new AdminError({
+                        status: 502,
+                        code: PAYMENT_ERROR_CODES.PAYMENT_GATEWAY_FAILED,
+                        body: {},
+                    });
+                },
+            });
+            await writeOffAt(wrapper, 'R-2026-00412').trigger('click');
+            await settle();
+            await typeInto('Reason', REASON);
+
+            confirmButton().click();
+            await enterTheCode(CODE);
+
+            const shown = dialog().node?.textContent ?? '';
+            expect(shown).toContain('The payment provider did not answer as expected.');
+            expect(shown).toContain(NOT_READ_AGAIN);
+            expect(shown).toContain('To write off€39');
+            expect(shown).toContain('Open credit€11.');
+            expect(fieldOf('Reason').value).toBe(REASON);
+        });
+    }
+
+    test('is no longer asked for once another subscriber is on screen, and nothing of the one before is shown', async () => {
+        const { wrapper, router } = await mountPage({
+            failsToRead: (what, time) => what === 'record' && time > 1,
+        });
+        await writeOffAt(wrapper, 'R-2026-00412').trigger('click');
+        await settle();
+
+        await router.push('/admin/subscribers/s-2');
+        await settle();
+
+        expect(wrapper.text()).not.toContain('Northwind');
+        expect(wrapper.text()).toContain('The subscriber record could not be loaded.');
+        [...wrapper.findAll('button')].find((button) => button.text() === 'Retry')?.element.click();
+        await settle();
+        expect(wrapper.text()).not.toContain('Northwind');
+    });
+
+    test('is closed with the subscriber it was opened on, and does not open again on the next', async () => {
+        const { wrapper, router } = await mountPage();
+        await writeOffAt(wrapper, 'R-2026-00412').trigger('click');
+        await settle();
+
+        await router.push('/admin/subscribers/s-2');
+        await settle();
+        await new Promise((resolve) => setTimeout(resolve, 700));
+
+        expect(document.querySelector('.sa-dialog')).toBeNull();
+    });
+
+    for (const [code, status, params, said] of [
+        [
+            INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_WRITE_OFF_LINK_USABLE,
+            409,
+            { through: '2027-01-01' },
+            'can be used to the end of 01/01/2027. Write the invoice off after that day.',
+        ],
+        [
+            INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_WRITE_OFF_PAGE_OPEN,
+            409,
+            { through: '2027-01-01', until: '2027-01-01T13:02:00.000Z' },
+            'can still be paid on through 01/01/2027. Write the invoice off once the page has ended.',
+        ],
+        [
+            INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_WRITE_OFF_PAGE_PAYMENT_UNDER_WAY,
+            409,
+            {},
+            'is on its way. Write it off only if the gateway answers that the payment failed.',
+        ],
+        [
+            PAYMENT_ERROR_CODES.PAYMENT_GATEWAY_FAILED,
+            502,
+            {},
+            'The payment provider did not answer as expected. Please try again in a few minutes.',
+        ],
+    ] satisfies [string, number, Record<string, string>, string][]) {
+        // @requirement SC-ADM-069 — The operator mails a payment link for an invoice its deleted tenant left open
+        test(`refused with ${code} says why and until when, and keeps the dialog and its reason`, async () => {
+            const { wrapper, calls } = await mountPage({
+                writeOffWith: () => {
+                    throw new AdminError({
+                        status,
+                        code,
+                        body: {
+                            code,
+                            params: { number: 'R-2026-00412', ...params },
+                            dayParams: ['through'],
+                        },
+                    });
+                },
+            });
+            await writeOffAt(wrapper, 'R-2026-00412').trigger('click');
+            await settle();
+            await typeInto('Reason', REASON);
+
+            confirmButton().click();
+            await enterTheCode(CODE);
+
+            expect(dialog().node?.textContent).toContain(said);
+            expect(fieldOf('Reason').value).toBe(REASON);
+            expect(dialog().node?.textContent).toContain('To write off€39');
+            expect(confirmButton().disabled).toBe(false);
+            expect(calls.filter(([what]) => what === 'payments')).toHaveLength(2);
+        });
+    }
 });

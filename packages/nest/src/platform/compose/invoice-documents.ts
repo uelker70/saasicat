@@ -2,6 +2,7 @@ import type { DynamicModule } from '@nestjs/common';
 
 import { InvoiceCancellationModule } from '../../billing/invoices/invoice-cancellation.module.js';
 import { InvoiceDocumentModule } from '../../billing/invoices/invoice-document.module.js';
+import { InvoicePaymentLinkModule } from '../../billing/invoices/invoice-payment-link.module.js';
 import { InvoiceWriteOffModule } from '../../billing/invoices/invoice-write-off.module.js';
 import type { SaaSiCatModuleOptions } from '../module-options.js';
 
@@ -44,9 +45,51 @@ export function servesInvoiceWriteOffs(options: SaaSiCatModuleOptions): boolean 
 }
 
 /**
+ * What an application has to wire for the operator to mail a payment link, by
+ * the option each is given in, and whether it is there: everything the write-off
+ * beside it needs (`servesInvoiceWriteOffs`), the application's invoice mail, and
+ * somewhere the links are kept.
+ */
+export function partsOfPaymentLinks(options: SaaSiCatModuleOptions): Record<string, boolean> {
+    const invoices = optionsOf(options.tenantBilling).chargeJournal?.invoices;
+    const stores = options.persistence?.entitlement;
+    const wiring = 'tenantBilling.chargeJournal.invoices';
+    return {
+        adminResources: Boolean(options.adminResources),
+        [wiring]: Boolean(invoices),
+        [`${wiring}.collections`]: Boolean(invoices?.collections),
+        [`${wiring}.payments or persistence.entitlement.subscriberPaymentRepository`]: Boolean(
+            invoices?.payments ?? stores?.subscriberPaymentRepository,
+        ),
+        [`${wiring}.mail`]: Boolean(invoices?.mail),
+        [`${wiring}.paymentLinks or persistence.entitlement.invoicePaymentLinkRepository`]: Boolean(
+            invoices?.paymentLinks ?? stores?.invoicePaymentLinkRepository,
+        ),
+    };
+}
+
+/**
+ * Whether payment links are served: where `config/saas.yaml` says where one
+ * leads. Everything else they need is there then, or the start was refused
+ * (`payments.requires-what-a-payment-link-needs`). The operator's route, the
+ * public one a link leads to and the capability that announces them all ask
+ * this (`SC-ADM-069`).
+ */
+export function servesInvoicePaymentLinks({
+    options,
+    catalog,
+}: Pick<CompositionContext, 'options' | 'catalog'>): boolean {
+    return (
+        Boolean(catalog.payments?.invoicePaymentLink) &&
+        Object.values(partsOfPaymentLinks(options)).every(Boolean)
+    );
+}
+
+/**
  * The operator's download of an invoice's archived document, the
- * cancellation of an issued invoice with its preview, and the write-off of
- * what an invoice still owes where payments are recorded.
+ * cancellation of an issued invoice with its preview, the write-off of what an
+ * invoice still owes where payments are recorded, and the mailing of a link to
+ * pay it by where the file says where one leads.
  *
  * Runs after `composeAdminResources` and `composeTenantBilling`, and imports
  * the modules they built rather than building its own: the invoices, the
@@ -76,6 +119,14 @@ export function composeInvoiceDocuments(ctx: CompositionContext): DynamicModule[
         ...(servesInvoiceWriteOffs(ctx.options)
             ? [
                   InvoiceWriteOffModule.forRoot({
+                      guards,
+                      imports: [adminResourcesModule, tenantBillingModule, ...applicationImports],
+                  }),
+              ]
+            : []),
+        ...(servesInvoicePaymentLinks(ctx)
+            ? [
+                  InvoicePaymentLinkModule.forRoot({
                       guards,
                       imports: [adminResourcesModule, tenantBillingModule, ...applicationImports],
                   }),

@@ -109,6 +109,8 @@ model SubscriptionInvoice {
     settlements SubscriptionInvoiceSettlement[]
     credit      SubscriberCredit?
     writeOffs   SubscriptionInvoiceWriteOff[]
+    paymentPages SubscriptionInvoicePaymentPage[]
+    paymentLinks SubscriptionInvoicePaymentLink[]
 
     chainStart    SubscriptionInvoice              @relation("SubscriptionInvoiceChain", fields: [chainId], references: [id], onDelete: Restrict)
     chainInvoices SubscriptionInvoice[]            @relation("SubscriptionInvoiceChain")

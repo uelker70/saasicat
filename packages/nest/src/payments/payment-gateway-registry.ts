@@ -12,6 +12,7 @@ import {
 
 import { PLAN_CATALOG_SETTINGS_TOKEN } from '../billing/plan-catalog.module.js';
 import { paymentAccountProblems } from './payment-accounts.js';
+import { paymentLinkSettingsProblems } from './payment-link-settings.js';
 import { PAYMENT_GATEWAYS_TOKEN } from './payments.tokens.js';
 
 /** A configured account with the adapter bound for it. */
@@ -43,7 +44,10 @@ export class PaymentGatewayRegistry {
         @Inject(PLAN_CATALOG_SETTINGS_TOKEN) private readonly settings: PlanCatalogSettings,
         @Inject(PAYMENT_GATEWAYS_TOKEN) gateways: Readonly<Record<string, PaymentGateway>>,
     ) {
-        const problems = paymentAccountProblems(settings.payments, gateways);
+        const problems = [
+            ...paymentAccountProblems(settings.payments, gateways),
+            ...paymentLinkSettingsProblems(settings.payments),
+        ];
         if (problems.length > 0) {
             throw new Error(`Payments cannot start:\n- ${problems.join('\n- ')}`);
         }
@@ -69,14 +73,14 @@ export class PaymentGatewayRegistry {
     }
 
     /**
-     * The end of the reversal period of a payment by `type` recorded at
-     * `recordedAt`: midnight after the last of the method's days, counted in
-     * the installation's zone, and where the number of days came from. A
-     * payment keeps that moment, so it is decided once, here, when it is
-     * recorded.
+     * The end of the reversal period of a payment by `type` — `null` for a
+     * method SaaSiCat does not know — recorded at `recordedAt`: midnight after
+     * the last of the method's days, counted in the installation's zone, and
+     * where the number of days came from. A payment keeps that moment, so it is
+     * decided once, here, when it is recorded.
      */
     reversalPeriodEndOf(
-        type: PaymentMethodType,
+        type: PaymentMethodType | null,
         recordedAt: Date,
     ): { reversibleUntil: Date; period: PaymentReversalDays } {
         const period = reversalDaysOf(type, this.reversalDays());

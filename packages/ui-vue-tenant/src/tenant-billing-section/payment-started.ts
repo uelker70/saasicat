@@ -1,4 +1,4 @@
-// What a tenant reads before and after paying now (`SC-PRIC-100`). Before, when
+// What a tenant reads before and after paying now (`SC-PRIC-128`). Before, when
 // the account opens again; after, one sentence for what was set going, the one
 // that asks something of them first — no payment method, a refusal, a payment
 // method not ready — before the ones that only report.
@@ -34,6 +34,7 @@ export function paymentStartedMessage(
         | 'accountPayWaiting'
         | 'accountPayAnnounced'
         | 'accountPayPending'
+        | 'accountPayPageOpen'
         | 'accountPaidNow'
         | 'accountPayOnItsWay'
         | 'accountPayNotSentYet'
@@ -45,8 +46,10 @@ export function paymentStartedMessage(
     if (started.waiting > 0) return i18n.accountPayWaiting;
     if (started.announced > 0) return i18n.accountPayAnnounced;
     if (started.pending > 0) return i18n.accountPayPending;
-    // Before a payment that went through: the balance beside it still shows
-    // the invoice not sent yet, and this is the sentence that explains it.
+    // These two before a payment that went through: the balance beside it
+    // still shows the invoice nothing was started for, and this is the
+    // sentence that explains it.
+    if (started.payableOnPage > 0) return i18n.accountPayPageOpen;
     if (started.notSentYet > 0) return i18n.accountPayNotSentYet;
     if (started.collected > 0) return i18n.accountPaidNow;
     if (started.onTheirWay > 0) return i18n.accountPayOnItsWay;

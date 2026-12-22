@@ -997,7 +997,8 @@ CREATE TABLE "subscriber_payments" (
     "subscriberId" TEXT NOT NULL,
     "tenantId" TEXT NOT NULL,
     "invoiceId" TEXT NOT NULL,
-    "collectionId" TEXT NOT NULL,
+    "collectionId" TEXT,
+    "paymentPageId" TEXT,
     "gatewayAccount" TEXT NOT NULL,
     "provider" TEXT NOT NULL,
     "gatewayRef" TEXT NOT NULL,
@@ -1127,6 +1128,41 @@ CREATE TABLE "subscription_invoice_write_offs" (
     "recordedAt" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "subscription_invoice_write_offs_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "subscription_invoice_payment_pages" (
+    "id" TEXT NOT NULL,
+    "invoiceId" TEXT NOT NULL,
+    "seq" INTEGER NOT NULL,
+    "attemptKey" TEXT NOT NULL,
+    "gatewayAccount" TEXT NOT NULL,
+    "provider" TEXT NOT NULL,
+    "amount" DECIMAL(12,2) NOT NULL,
+    "currency" TEXT NOT NULL,
+    "status" TEXT NOT NULL,
+    "pageRef" TEXT,
+    "url" TEXT,
+    "payableUntil" TIMESTAMP(3),
+    "paymentRef" TEXT,
+    "paymentMethodType" TEXT,
+    "openedAt" TIMESTAMP(3) NOT NULL,
+    "askedAt" TIMESTAMP(3),
+    "resolvedAt" TIMESTAMP(3),
+
+    CONSTRAINT "subscription_invoice_payment_pages_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "subscription_invoice_payment_links" (
+    "id" TEXT NOT NULL,
+    "invoiceId" TEXT NOT NULL,
+    "tokenHash" TEXT NOT NULL,
+    "sentAt" TIMESTAMP(3) NOT NULL,
+    "usableUntil" TIMESTAMP(3) NOT NULL,
+    "sentBy" TEXT NOT NULL,
+
+    CONSTRAINT "subscription_invoice_payment_links_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -1736,6 +1772,21 @@ CREATE UNIQUE INDEX "subscription_invoice_write_offs_settlementId_key" ON "subsc
 CREATE UNIQUE INDEX "subscription_invoice_write_offs_invoiceId_joinId_key" ON "subscription_invoice_write_offs"("invoiceId", "joinId");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "subscription_invoice_payment_pages_attemptKey_key" ON "subscription_invoice_payment_pages"("attemptKey");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "subscription_invoice_payment_pages_invoiceId_seq_key" ON "subscription_invoice_payment_pages"("invoiceId", "seq");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "subscription_invoice_payment_pages_gatewayAccount_pageRef_key" ON "subscription_invoice_payment_pages"("gatewayAccount", "pageRef");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "subscription_invoice_payment_links_tokenHash_key" ON "subscription_invoice_payment_links"("tokenHash");
+
+-- CreateIndex
+CREATE INDEX "subscription_invoice_payment_links_invoiceId_sentAt_idx" ON "subscription_invoice_payment_links"("invoiceId", "sentAt");
+
+-- CreateIndex
 CREATE INDEX "contract_confirmations_archivedAt_idx" ON "contract_confirmations"("archivedAt");
 
 -- CreateIndex
@@ -1910,6 +1961,9 @@ ALTER TABLE "subscriber_payments" ADD CONSTRAINT "subscriber_payments_invoiceId_
 ALTER TABLE "subscriber_payments" ADD CONSTRAINT "subscriber_payments_collectionId_fkey" FOREIGN KEY ("collectionId") REFERENCES "subscription_invoice_collections"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "subscriber_payments" ADD CONSTRAINT "subscriber_payments_paymentPageId_fkey" FOREIGN KEY ("paymentPageId") REFERENCES "subscription_invoice_payment_pages"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "subscription_invoice_settlements" ADD CONSTRAINT "subscription_invoice_settlements_invoiceId_fkey" FOREIGN KEY ("invoiceId") REFERENCES "subscription_invoices"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
@@ -1974,6 +2028,12 @@ ALTER TABLE "subscription_invoice_write_offs" ADD CONSTRAINT "subscription_invoi
 
 -- AddForeignKey
 ALTER TABLE "subscription_invoice_write_offs" ADD CONSTRAINT "subscription_invoice_write_offs_settlementId_fkey" FOREIGN KEY ("settlementId") REFERENCES "subscription_invoice_settlements"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "subscription_invoice_payment_pages" ADD CONSTRAINT "subscription_invoice_payment_pages_invoiceId_fkey" FOREIGN KEY ("invoiceId") REFERENCES "subscription_invoices"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "subscription_invoice_payment_links" ADD CONSTRAINT "subscription_invoice_payment_links_invoiceId_fkey" FOREIGN KEY ("invoiceId") REFERENCES "subscription_invoices"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "contract_confirmations" ADD CONSTRAINT "contract_confirmations_contractId_fkey" FOREIGN KEY ("contractId") REFERENCES "subscription_contracts"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
@@ -2439,3 +2499,77 @@ ALTER TABLE subscription_invoice_write_offs
                     AND "joinId" IS NOT NULL AND "settlementId" IS NULL)
                 OR ("occasion" IS NOT DISTINCT FROM 'PAID'
                     AND "settlementId" IS NOT NULL AND "joinId" IS NULL))));
+
+-- A page an invoice is paid on is of an amount above nothing and in one of the
+-- statuses the platform writes. Where it is — its reference at the gateway, its
+-- address and until when it can be paid on — is known whole or not at all: not
+-- while it is being opened or where that failed, and always where it is open. A
+-- payment on its way or arrived is named, one that has a means of payment too,
+-- and a page being opened, open or never opened has none. It is settled at a
+-- moment exactly where it was paid, ended or was not opened. Same two plain
+-- statements as above, for each check.
+ALTER TABLE subscription_invoice_payment_pages
+    DROP CONSTRAINT IF EXISTS subscription_invoice_payment_pages_amount_is_above_nothing;
+ALTER TABLE subscription_invoice_payment_pages
+    ADD CONSTRAINT subscription_invoice_payment_pages_amount_is_above_nothing
+    CHECK ("amount" > 0);
+
+ALTER TABLE subscription_invoice_payment_pages
+    DROP CONSTRAINT IF EXISTS subscription_invoice_payment_pages_known_status;
+ALTER TABLE subscription_invoice_payment_pages
+    ADD CONSTRAINT subscription_invoice_payment_pages_known_status
+    CHECK ("status" IN ('OPENING', 'OPEN', 'PENDING', 'PAID', 'ENDED', 'FAILED'));
+
+ALTER TABLE subscription_invoice_payment_pages
+    DROP CONSTRAINT IF EXISTS subscription_invoice_payment_pages_address_is_whole;
+ALTER TABLE subscription_invoice_payment_pages
+    ADD CONSTRAINT subscription_invoice_payment_pages_address_is_whole
+    CHECK (("pageRef" IS NULL) = ("url" IS NULL)
+        AND ("pageRef" IS NULL) = ("payableUntil" IS NULL)
+        AND ("status" NOT IN ('OPENING', 'FAILED') OR "pageRef" IS NULL)
+        AND ("status" <> 'OPEN' OR "pageRef" IS NOT NULL));
+
+ALTER TABLE subscription_invoice_payment_pages
+    DROP CONSTRAINT IF EXISTS subscription_invoice_payment_pages_payment_fits_its_status;
+ALTER TABLE subscription_invoice_payment_pages
+    ADD CONSTRAINT subscription_invoice_payment_pages_payment_fits_its_status
+    CHECK (("status" NOT IN ('PENDING', 'PAID') OR "paymentRef" IS NOT NULL)
+        AND ("status" NOT IN ('OPENING', 'OPEN', 'FAILED') OR "paymentRef" IS NULL)
+        AND ("paymentMethodType" IS NULL OR "paymentRef" IS NOT NULL));
+
+ALTER TABLE subscription_invoice_payment_pages
+    DROP CONSTRAINT IF EXISTS subscription_invoice_payment_pages_settled_has_its_moment;
+ALTER TABLE subscription_invoice_payment_pages
+    ADD CONSTRAINT subscription_invoice_payment_pages_settled_has_its_moment
+    CHECK (("resolvedAt" IS NOT NULL) = ("status" IN ('PAID', 'ENDED', 'FAILED')));
+
+-- An invoice has at most ONE page something is still awaited of — being opened,
+-- open, or with a payment on its way. Of two links followed at the same moment
+-- one opens a page and the other's insert meets it, so nobody is sent to two
+-- pages of one invoice. A page that was paid, ended or was not opened leaves the
+-- index and makes room for the next.
+CREATE UNIQUE INDEX IF NOT EXISTS subscription_invoice_payment_pages_one_live_per_invoice
+    ON subscription_invoice_payment_pages ("invoiceId")
+    WHERE "status" IN ('OPENING', 'OPEN', 'PENDING');
+
+-- A payment link is kept by the SHA-256 digest of its token, never by the token
+-- or the address it is mailed in: whoever read one of those could use it.
+ALTER TABLE subscription_invoice_payment_links
+    DROP CONSTRAINT IF EXISTS subscription_invoice_payment_links_keeps_a_digest;
+ALTER TABLE subscription_invoice_payment_links
+    ADD CONSTRAINT subscription_invoice_payment_links_keeps_a_digest
+    CHECK ("tokenHash" ~ '^[0-9a-f]{64}$');
+
+ALTER TABLE subscription_invoice_payment_links
+    DROP CONSTRAINT IF EXISTS subscription_invoice_payment_links_ends_after_it_was_sent;
+ALTER TABLE subscription_invoice_payment_links
+    ADD CONSTRAINT subscription_invoice_payment_links_ends_after_it_was_sent
+    CHECK ("usableUntil" > "sentAt");
+
+-- A payment names what brought it: the collection attempt, or the page it was
+-- made on, and never both or neither. Same two plain statements as above.
+ALTER TABLE subscriber_payments
+    DROP CONSTRAINT IF EXISTS subscriber_payments_names_an_attempt_or_a_page;
+ALTER TABLE subscriber_payments
+    ADD CONSTRAINT subscriber_payments_names_an_attempt_or_a_page
+    CHECK (num_nonnulls("collectionId", "paymentPageId") = 1);

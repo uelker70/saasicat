@@ -89,7 +89,7 @@ describe("the tenant's account", () => {
     });
 });
 
-// @requirement SC-PRIC-100 — A subscriber pays what is open now
+// @requirement SC-PRIC-128 — A subscriber pays what is open now, except what a page can still pay
 describe('the day a direct debit paid now is collected on', () => {
     test('is carried as the server says it', async () => {
         const { account } = accountAnswering(200, {
@@ -111,7 +111,7 @@ describe('the day a direct debit paid now is collected on', () => {
     });
 });
 
-// @requirement SC-PRIC-100 — A subscriber pays what is open now
+// @requirement SC-PRIC-128 — A subscriber pays what is open now, except what a page can still pay
 describe('paying what is open now', () => {
     /** A client answering each `METHOD url` in turn, and the requests it was asked. */
     function routing(routes) {

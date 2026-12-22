@@ -32,6 +32,7 @@ import {
 import { type AdminAuditService, platformJobActor } from '../../admin/admin-audit.service.js';
 import { TimeoutError, withTimeout } from '../../core/with-timeout.js';
 import { AuditedOnce } from '../invoices/audited-once.js';
+import { withoutAddress } from '../invoices/mail-failure.js';
 
 /** How many subjects one page of a run reads. */
 const PAGE_SIZE = 100;
@@ -652,29 +653,4 @@ export class ArchivedFileRun<S, R extends FileState = FileState> {
 
 function errorMessageOf(error: unknown): string {
     return error instanceof Error ? error.message : String(error);
-}
-
-/**
- * `message` with every occurrence of `address` in it, whatever its case,
- * replaced. Each window of the message is compared on its own rather than the
- * whole message lower-cased at once: a letter such as `İ` lower-cases into two
- * code units, and the positions found in the lower-cased copy would no longer
- * be the message's.
- */
-function withoutAddress(message: string, address: string): string {
-    const sought = address.toLowerCase();
-    if (sought === '') return message;
-    let kept = '';
-    let from = 0;
-    let at = 0;
-    while (at + address.length <= message.length) {
-        if (message.slice(at, at + address.length).toLowerCase() !== sought) {
-            at += 1;
-            continue;
-        }
-        kept += `${message.slice(from, at)}[invoice email]`;
-        at += address.length;
-        from = at;
-    }
-    return kept + message.slice(from);
 }

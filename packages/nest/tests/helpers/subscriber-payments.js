@@ -33,8 +33,10 @@ import {
     reversalPeriodOf,
     reversibleCreditsOf,
     stillPursuedOf,
+    subscriberPaymentColumns,
     toCents,
     toInvoiceWriteOffRecord,
+    toSubscriberPaymentRecord,
     withdrawalParts,
 } from '@saasicat/core';
 
@@ -267,14 +269,11 @@ export class MemorySubscriberPayments {
         );
         if (taken) return null;
         refuseAPaymentWithoutItsReversalEnd(payment);
-        const { at, ...rest } = payment;
-        const recorded = {
+        const { at } = payment;
+        const recorded = toSubscriberPaymentRecord({
             id: this.#id('payment'),
-            subscriberId: invoice.subscriberId,
-            tenantId: invoice.tenantId,
-            ...rest,
-            recordedAt: at,
-        };
+            ...subscriberPaymentColumns(payment, invoice),
+        });
         // It settles the invoice that stands in the chain: a replacement, where
         // the invoice it was collected for was cancelled, or none.
         const standing = this.#standing(invoice.id);

@@ -548,7 +548,7 @@ describe('what is read of a deletion the operator began', () => {
     });
 });
 
-// @requirement SC-OPS-013 — While the lock holds, no tenant request reaches the application
+// @requirement SC-OPS-018 — While the lock holds, neither a tenant's request nor a payment link reaches the application
 describe('while the application is locked for maintenance', () => {
     test('the operator begins the deletion, and it is carried out once the lock is gone', async (t) => {
         const tenant = await anInstallation({ subscribers: aSubscriberForEveryTenant() });

@@ -440,6 +440,13 @@ _Tested by:_
     - the claims of a former customer whose invoice is written off
         - hold the subscriber no longer for what is written off
         - hold it for what a reversal opened again after the write-off
+- `packages/nest/tests/what-becomes-of-a-page-is-recorded.test.js`
+    - the reversal period of a payment made on a page
+        - is that of what was paid with (${type}), not of the payment method in use
+        - begins when a direct debit arrives, not when it was made
+        - is the longest there is where SaaSiCat does not know what was paid with, and the log says
+          so
+        - of a collection stays that of the payment method it was collected with
 - `packages/payment-stripe/tests/a-customer-is-forgotten-at-stripe.test.js`
     - a customer is forgotten at Stripe
         - each payment method is detached, then the customer is deleted

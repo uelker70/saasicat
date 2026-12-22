@@ -90,7 +90,7 @@ import {
 } from './schema.js';
 
 /**
- * `SubscriberPaymentRepository` against the eight tables of fragment 24.
+ * `SubscriberPaymentRepository` against the tables of fragment 24.
  *
  * A payment is written in the turn of its invoice's chain — the row of the
  * chain's first invoice, locked for the transaction — and a refund or a payout holds the credits it reads, so

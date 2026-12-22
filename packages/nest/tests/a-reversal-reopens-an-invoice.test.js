@@ -183,7 +183,7 @@ describe('a reversal the gateway reports', () => {
     });
 });
 
-// @requirement SC-PRIC-102 — A reversal is told, with read-only, and its payment method collects nothing again
+// @requirement SC-PRIC-129 — A reversal is told once, and what it was paid with collects nothing again
 describe('after a reversal opened an invoice again', () => {
     clockFrom(FIRST_RUN);
 
@@ -384,7 +384,7 @@ async function aFortnightOfRuns(installation, from) {
 
 const toldOf = (mail, kind) => mail.told.filter((each) => each.notice.kind === kind);
 
-// @requirement SC-PRIC-102 — A reversal is told, with read-only, and its payment method collects nothing again
+// @requirement SC-PRIC-129 — A reversal is told once, and what it was paid with collects nothing again
 describe('a payment that arrived late beside another attempt, reversed', () => {
     clockFrom(FIRST_RUN);
 

@@ -664,7 +664,7 @@ describe('a case to reconcile', () => {
     }
 });
 
-// @requirement SC-PRIC-102 — A reversal is told, with read-only, and its payment method collects nothing again
+// @requirement SC-PRIC-129 — A reversal is told once, and what it was paid with collects nothing again
 describe('a recorded collection-reversed notice', () => {
     const content = {
         kind: 'collection-reversed',
@@ -686,6 +686,17 @@ describe('a recorded collection-reversed notice', () => {
         for (const action of ['collected-with-payment-method-in-use', 'pay-now']) {
             const replaced = { ...content, next: { action }, readOnlyFrom: null };
             assert.deepEqual(toCollectionReversedNotice(replaced, 'n-1'), replaced);
+        }
+    });
+
+    test('reads what a page was paid with as `null` where SaaSiCat does not know it, and stops where none is named', () => {
+        const unknown = { ...content, paymentMethodType: null };
+        assert.deepEqual(toCollectionReversedNotice(unknown, 'n-1'), unknown);
+
+        const { paymentMethodType, ...unnamed } = content;
+        assert.equal(paymentMethodType, 'sepa_debit');
+        for (const refused of [unnamed, { ...content, paymentMethodType: 'cash' }]) {
+            assert.throws(() => toCollectionReversedNotice(refused, 'n-1'), /paymentMethodType/);
         }
     });
 

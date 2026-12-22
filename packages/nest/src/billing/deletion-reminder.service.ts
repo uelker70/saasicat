@@ -45,7 +45,7 @@
 // the application cannot send does, and the next run tries again.
 //
 // Platform-wide: the ends and the reminders are read across tenants, through
-// `RlsBypassPort` (`SC-SEC-020`).
+// `RlsBypassPort` (`SC-SEC-022`).
 
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {

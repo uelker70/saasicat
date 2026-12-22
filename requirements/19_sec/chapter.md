@@ -93,7 +93,7 @@ by its reference is asking whether a named subscriber holds it, and another subs
 that it holds none rather than with the row; a confirmation carrying a reference another subscriber
 holds is refused, rather than recorded or answered as a repeat of a payment method that is not this
 subscriber's. Both are reached on the gateway's callback, which arrives without a session, so an
-installation that keeps its tenants apart with a policy lifts that policy there (`SC-SEC-020`) and
+installation that keeps its tenants apart with a policy lifts that policy there (`SC-SEC-022`) and
 what the question names is all that is left to bound it. Where a provider issues one reference for
 two payers, the second subscriber's confirmation is refused rather than mixed into the first's
 (`SC-PRIC-030`): taking it needs an account of its own.
@@ -491,7 +491,7 @@ _Tested by:_
 row-level-security bypass, so an operator's lists and counts are not empty under a tenant's policy.
 Every other route — a tenant's, a public one — runs in whatever frame the installation opened for the
 request. The frame follows from the guard chain rather than from a list of routes, and the check that
-the administrator is calling runs before it opens. This is the exception `SC-SEC-020` names. A chain
+the administrator is calling runs before it opens. This is the exception `SC-SEC-022` names. A chain
 an integrator sets for a module the platform mounts frames its routes where it holds `SuperAdminGuard`,
 and a route an integrator builds itself chooses its frame with `AdminBypassRlsInterceptor`.
 
@@ -642,11 +642,49 @@ _Source:_ `docs/explanation/data-model.md` · #336 (decided 2026-11-02) · decid
 
 ### SC-SEC-020 — What crosses the tenant policy is named; a tenant's reach only its subscriber and itself
 
-🟢 🔒 Everything is scoped to a tenant except what is named here. The operator's administration acts
-on behalf of the platform rather than of a tenant, the platform-wide counts it needs included. The
-platform's own work that serves no single tenant reads across them too: a scheduled run, and a
-gateway's callback, which arrives without a session (`SC-SEC-014`). A tenant's own read crosses only
-to the invoices and contract confirmations of its subscriber, which reach the tenants joined into it
+🔵 _(Superseded on 2026-12-22 by `SC-SEC-022`.)_ 🔒 Everything is scoped to a tenant except what is
+named here. The operator's administration acts on behalf of the platform rather than of a tenant,
+the platform-wide counts it needs included. The platform's own work that serves no single tenant
+reads across them too: a scheduled run, and a gateway's callback, which arrives without a session
+(`SC-SEC-014`). A tenant's own read crosses only to the invoices and contract confirmations of its
+subscriber, which reach the tenants joined into it (`SC-ADM-027`), as their invoices keep the tenant
+they were issued for. That read is by the subscriber the session's tenant belongs to, never one the
+request names; every document it hands out is checked against that subscriber first, and another
+subscriber's invoice or contract is answered as one that does not exist. Two checks of a tenant's
+request read past the policy as well, because they run in guards and interceptors, before the
+installation opens the request's frame, and so read the same wherever they are asked: in a guard, in
+a handler, in a job and on an operator's route. The check of what a tenant's users may do
+(`SC-ADM-062`) reads the tenant's reasons and what they name — an invoice's number, the deletion day
+of an ended subscription — and, where a read-only tenant starts a payment, whether one of its
+subscriber's invoices is open. The checks of what its plan allows read its subscription — and where
+the full entitlement answers, the contract in force and the add-ons beside it — for the features a
+route requires and the limit a quota is held to. Both read by the tenant the request is for, as the
+session names it (`SC-SEC-002`), never one the request names, and no other tenant's records enter a
+tenant's state or limits. What an application supplies to these checks itself — the count behind a
+quota, a plan resolved by a resolver of its own — is its own read, in whatever frame the platform
+calls it in. The record of a download of the tenant's export that the application delivered itself
+(`SC-PRIV-020`) reads the tenant's end and writes the download and its audit entry past the policy
+as well, because the application reports it once its response has gone out, after its handler has
+returned and in whatever frame that leaves; it reads and writes by the tenant the session names,
+never one the request names, and the download it writes is that tenant's.
+
+_Source:_ `docs/explanation/data-model.md` · #336 (decided 2026-11-02) · #512 (decided 2026-11-14)
+
+### SC-SEC-022 — What crosses the tenant policy is named; a tenant's reach only its subscriber and itself
+
+🟢 🔒 Everything is scoped to a tenant except what is named here. The
+operator's administration acts on behalf of the platform rather than of a tenant, the platform-wide
+counts it needs included. The platform's own work that serves no single tenant reads across them
+too: a scheduled run, and a gateway's callback, which arrives without a session (`SC-SEC-014`). A
+payment link mailed for an invoice its deleted tenant left open (`SC-ADM-069`) is used without a
+session as well, and crosses the policy by its token alone: it reads the link, the invoice it was
+sent for and the others of that one's chain of corrections, with where they stand, their collections
+and their gateway pages, and whether the invoice's subscriber has a live tenant or a deletion under
+way; it writes the page it opens and what the gateway says became of a page, a payment made on it
+included, with what that payment brings about: the credit of what it pays too much, the taking back
+of what was written off of the invoice, and the reasons its subscriber's tenant is held to; and
+nothing else a request names is read or written by it. A tenant's own read crosses only to the
+invoices and contract confirmations of its subscriber, which reach the tenants joined into it
 (`SC-ADM-027`), as their invoices keep the tenant they were issued for. That read is by the
 subscriber the session's tenant belongs to, never one the request names; every document it hands out
 is checked against that subscriber first, and another subscriber's invoice or contract is answered
@@ -668,12 +706,20 @@ response has gone out, after its handler has returned and in whatever frame that
 and writes by the tenant the session names, never one the request names, and the download it writes
 is that tenant's.
 
-_Source:_ `docs/explanation/data-model.md` · #336 (decided 2026-11-02) · #512 (decided 2026-11-14)
+_Source:_ `docs/explanation/data-model.md` · #336 (decided 2026-11-02) · #512 · #339
 
 <!-- BEGIN proof -->
 
 _Tested by:_
 
+- `packages/adapter-prisma/tests/integration/rls-bypass.integration.test.js`
+    - under a forced tenant policy a payment link is used by whoever has it
+        - leads to the page of a former customer’s invoice, and to none without the bypass
+        - sees the live tenant the policy would hide, and leads to no page
+- `packages/nest/tests/a-payment-link-is-followed.test.js`
+    - a payment link followed under a tenant policy
+        - is found and leads to its page, whoever is signed in
+        - reads as one nobody was sent without the bypass
 - `packages/nest/tests/a-tenant-reads-its-invoices.test.js`
     - a tenant's invoices
         - are its subscriber’s, the newest first, each as the list shows it
@@ -697,6 +743,12 @@ _Tested by:_
         - serve the tenant of the session, and refuse a request that carries none
         - hand a document out as an attachment under its archived name
         - take an invoice to page after only as an id of bounded length
+- `packages/nest/tests/an-invoice-payable-on-a-page-is-not-collected-beside-it.test.js`
+    - a page whose time is over and of which nothing was reported
+        - is asked about past the policy that keeps tenants apart, whoever asks
+- `packages/nest/tests/an-invoice-still-payable-is-not-written-off.test.js`
+    - what an installation keeps says how an invoice can still be paid
+        - past the policy that keeps tenants apart
 - `packages/nest/tests/an-operator-counts-past-the-tenant-policy.test.js`
     - a plan version subscribers are on, behind a tenant policy
         - stays locked against editing
@@ -706,6 +758,9 @@ _Tested by:_
     - the operator's figures, behind a tenant policy
         - the plan list counts the tenants on each plan
         - the dashboard reads subscriptions, promo codes and the audit trail
+- `packages/nest/tests/an-operator-mails-a-payment-link.test.js`
+    - the operator mails a link for an invoice its deleted tenant left open
+        - inside the bypass of the tenants’ row-level policy, the message included
 - `packages/nest/tests/an-operator-writes-off-an-invoice-over-the-route.test.js`
     - the write-off route
         - writes off and records inside the bypass of the tenants' row-level policy
@@ -752,5 +807,84 @@ _Tested by:_
     - the plan reads, as SaaSiCatModule composes them
         - the default stack's plan resolver reads the tenant's plan before the tenant frame
         - the full entitlement reads the tenant's subscription before the tenant frame
+
+<!-- END proof -->
+
+### SC-SEC-021 — A payment link reveals nothing but where it leads
+
+🟢 🔒 A payment link (`SC-ADM-069`) carries a token of 256 random
+bits, and the platform keeps only its SHA-256 digest: the token is in no record, notice, audit entry
+or log line SaaSiCat writes and is never handed to the gateway, so not even a copy of the database
+rebuilds a link. Using it needs no sign-in and always answers with a redirect: to the gateway's page
+while the invoice can be paid on it, and otherwise to the installation's return page with `paid`,
+`pending`, `not-payable` or `unavailable`. A token nobody was sent, one whose link ran out and one
+whose invoice was cancelled, written off or may not be paid by a link any more (`SC-ADM-069`) answer
+alike, with `not-payable`, so that answer tells nobody whether a token exists or why it does not
+pay. A link pays one invoice, and its page is opened without any customer the subscriber has at the
+gateway, so it shows the amount, the invoice number and the issuer, and no address or payment method
+kept for the subscriber. Where the application or a proxy in front of it records the paths of
+requests, the token is in that record; keeping it out is the installation's.
+
+_Source:_ #339 (decided 2026-11-24)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/core/tests/a-payment-link-is-mailed.test.js`
+    - the record of a payment link’s mail
+        - reads back without an address that got into it
+- `packages/core/tests/a-payment-link-row-becomes-a-record.test.js`
+    - a payment link as it is written
+        - takes ${what} for no digest, and does not repeat it
+- `packages/nest/tests/a-payment-link-is-followed.test.js`
+    - a payment link followed is answered in time
+        - where the gateway does not answer, and its page is given up
+        - where a page another process has opened is answered by nobody
+        - where the database does not answer, and the next use asks it again
+        - where what it is decided on never settles
+    - what is no token anybody was sent
+        - ${what}: does not pay, and nothing is read
+        - ${what}: does not pay, one row looked for and no turn taken
+    - the token of a payment link followed
+        - reaches neither the gateway nor what is kept, and what goes wrong is logged without it
+- `packages/nest/tests/a-payment-link-is-kept-to-the-message-that-carries-it.test.js`
+    - the token of a payment link
+        - is in nothing the platform keeps, logs or answers where the mail went out
+        - is found by its digest, which is all that is kept of it
+        - is nowhere where the mail refuses the message with the link ${how}
+        - is nowhere where the mail refuses the message after the operator was answered
+        - leaves the reason the mail gave readable, the recipient out of it
+        - stands in a text kept whole to its bound, and cut off beyond it
+        - leaves no part of itself where the text is cut off within it
+        - leaves no part of the recipient where the text is cut off within the address
+        - leaves no part of the recipient where a token left out before it draws the cut nearer
+        - is out of a text of megabytes, of which no more is read than is kept
+        - is not said to be tried again: no run sends it
+- `packages/nest/tests/an-operator-mails-a-payment-link.test.js`
+    - the operator mails a link for an invoice its deleted tenant left open
+        - with a token of 256 random bits below the configured address, kept as its digest alone
+- `packages/nest/tests/the-route-a-payment-link-leads-to.test.js`
+    - the route a payment link leads to, on ${platform.name}
+        - answers ${method} with a redirect to the gateway’s page, kept by no cache and naming no
+          referrer
+        - answers every link that does not pay alike, to the last header
+        - answers what goes wrong with the return page as well
+        - takes nothing of the request but the token
+        - leads there where the application wraps every answer
+    - the route a payment link leads to, in the whole platform on ${platform.name}
+        - answers somebody nobody signed in
+- `packages/spec/tests/integration/a-migration-survives-a-second-run.integration.test.js`
+    - a payment link is mailed for an invoice
+        - a database without the checks that holds a token is refused, with a sentence that does not
+          repeat it
+        - a link that keeps ${what} is refused ${ground}
+- `examples/notesapp/tests/integration/a-former-customer-pays-through-a-mailed-link.integration.test.mjs`
+    - a former customer of the notes app pays through a mailed link, on PostgreSQL
+        - is sent the link, pays on the page it leads to, and reads afterwards that it is paid
+- `examples/notesapp/tests/the-notes-app-issues-invoices.test.mjs`
+    - the notes app's payment link
+        - is logged by its number and its last day, and never by its address
+        - is written as its message where an outbox is named, and the log does not say more
 
 <!-- END proof -->

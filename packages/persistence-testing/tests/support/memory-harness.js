@@ -108,6 +108,16 @@ import {
     toSubscriberCreditEntryRecord,
     toSubscriberCreditRecord,
     toSubscriberPaymentRecord,
+    ASKABLE_PAYMENT_PAGE_STATUSES,
+    LIVE_PAYMENT_PAGE_STATUSES,
+    PAYMENT_PAGE_STATUSES_BEFORE,
+    invoicePaymentLinkColumns,
+    invoicePaymentPageColumns,
+    nextPaymentPageSeq,
+    paymentPageResolutionColumns,
+    sharedPageRefError,
+    toInvoicePaymentLinkRecord,
+    toInvoicePaymentPageRecord,
     toSubscriberShrinkRecord,
     contactHeldBy,
     forgottenCustomersOf,
@@ -209,6 +219,8 @@ export function createMemoryHarness() {
         payments: [],
         settlements: [],
         writeOffs: [],
+        paymentPages: [],
+        paymentLinks: [],
         credits: [],
         creditEntries: [],
         refunds: [],
@@ -4443,6 +4455,130 @@ export function createMemoryHarness() {
         [...new Set(state.credits.map((row) => row.subscriberId))]
             .flatMap((subscriberId) => standingsOf(subscriberId, null))
             .filter(({ open }) => open > 0);
+    const pageOfId = (id) => state.paymentPages.find((row) => row.id === id);
+    /** `row` read back as the table keeps it: the reader refuses what its checks refuse. */
+    const readPage = (row) => toInvoicePaymentPageRecord(structuredClone(row));
+    const readLink = (row) => toInvoicePaymentLinkRecord(structuredClone(row));
+    /** Writes `columns` on page `id` where it stands in one of `statuses`, and says whether it did. */
+    const changePage = (id, statuses, columns) => {
+        const row = pageOfId(id);
+        if (!row || !statuses.includes(row.status)) return false;
+        readPage({ ...row, ...columns });
+        Object.assign(row, columns);
+        return true;
+    };
+    const invoicePaymentLinkRepository = {
+        async recordLink(link) {
+            const row = { id: nextId('payment-link'), ...invoicePaymentLinkColumns(link) };
+            invoiceOf(link.invoiceId);
+            if (state.paymentLinks.some(({ tokenHash }) => tokenHash === row.tokenHash)) {
+                throw new Error('subscription_invoice_payment_links: a digest of another link');
+            }
+            state.paymentLinks.push(row);
+            return readLink(row);
+        },
+        async findLinkByTokenHash(tokenHash) {
+            const row = state.paymentLinks.find((link) => link.tokenHash === tokenHash);
+            return row ? readLink(row) : null;
+        },
+        async listLinks(invoiceIds) {
+            const inOrder = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+            return state.paymentLinks
+                .filter((row) => invoiceIds.includes(row.invoiceId))
+                .sort(
+                    (a, b) =>
+                        inOrder(a.invoiceId, b.invoiceId) ||
+                        a.sentAt - b.sentAt ||
+                        inOrder(a.id, b.id),
+                )
+                .map(readLink);
+        },
+        async openPage(page) {
+            invoiceOf(page.invoiceId);
+            const seq = nextPaymentPageSeq(
+                state.paymentPages.filter((row) => row.invoiceId === page.invoiceId),
+            );
+            if (seq === null) return null;
+            const row = { id: nextId('payment-page'), ...invoicePaymentPageColumns(page, seq) };
+            state.paymentPages.push(row);
+            return readPage(row);
+        },
+        async recordOpened(id, { pageRef, url, payableUntil }) {
+            const page = pageOfId(id);
+            if (!page) return false;
+            const { gatewayAccount } = page;
+            const other = state.paymentPages.find(
+                (row) =>
+                    row.id !== id &&
+                    row.gatewayAccount === gatewayAccount &&
+                    row.pageRef === pageRef,
+            );
+            if (other) throw sharedPageRefError({ id, pageRef, gatewayAccount }, other.id);
+            return changePage(id, PAYMENT_PAGE_STATUSES_BEFORE.OPEN, {
+                status: 'OPEN',
+                pageRef,
+                url,
+                payableUntil,
+            });
+        },
+        async recordFailed(id, at) {
+            return changePage(id, PAYMENT_PAGE_STATUSES_BEFORE.FAILED, {
+                status: 'FAILED',
+                resolvedAt: at,
+            });
+        },
+        async recordAsked(id, lastAskedAt, at) {
+            const page = pageOfId(id);
+            if (!page || page.askedAt?.getTime() !== lastAskedAt?.getTime()) return false;
+            return changePage(id, ASKABLE_PAYMENT_PAGE_STATUSES, { askedAt: at });
+        },
+        async recordGivenUp(id, at) {
+            return changePage(id, ['OPEN'], { status: 'ENDED', resolvedAt: at });
+        },
+        async resolvePage(id, resolution, at) {
+            return changePage(
+                id,
+                PAYMENT_PAGE_STATUSES_BEFORE[resolution.status],
+                paymentPageResolutionColumns(resolution, at),
+            );
+        },
+        async findPageByKey(attemptKey) {
+            const row = state.paymentPages.find((page) => page.attemptKey === attemptKey);
+            return row ? readPage(row) : null;
+        },
+        async listUnsettled({ now, openedBefore, askedBefore }, { limit, after = '' }) {
+            const notAskedSince = (row) => row.askedAt === null || row.askedAt <= askedBefore;
+            return state.paymentPages
+                .filter(
+                    (row) =>
+                        (row.status === 'OPENING' && row.openedAt <= openedBefore) ||
+                        (row.status === 'OPEN' && row.payableUntil <= now && notAskedSince(row)) ||
+                        (row.status === 'PENDING' && notAskedSince(row)),
+                )
+                .map((row) => row.attemptKey)
+                .filter((key) => key > after)
+                .sort()
+                .slice(0, limit);
+        },
+        async listPages(invoiceIds) {
+            return state.paymentPages
+                .filter((row) => invoiceIds.includes(row.invoiceId))
+                .sort((a, b) =>
+                    a.invoiceId === b.invoiceId
+                        ? a.seq - b.seq
+                        : a.invoiceId < b.invoiceId
+                          ? -1
+                          : 1,
+                )
+                .map(readPage);
+        },
+        async accountsInUse() {
+            const live = state.paymentPages.filter((row) =>
+                LIVE_PAYMENT_PAGE_STATUSES.includes(row.status),
+            );
+            return [...new Set(live.map((row) => row.gatewayAccount))].sort();
+        },
+    };
     const subscriberPaymentRepository = {
         async recordPayment(payment) {
             const invoice = invoiceOf(payment.invoiceId);
@@ -4457,6 +4593,12 @@ export function createMemoryHarness() {
                 )
             ) {
                 return null;
+            }
+            if (
+                payment.paymentPageId &&
+                !state.paymentPages.some((page) => page.id === payment.paymentPageId)
+            ) {
+                throw new Error(`subscriber_payments: no page ${payment.paymentPageId}`);
             }
             if (!(payment.reversibleUntil instanceof Date)) {
                 throw new Error('subscriber_payments."reversibleUntil" is required');
@@ -4849,6 +4991,7 @@ export function createMemoryHarness() {
             contractConfirmationArchive,
             invoiceCollectionRepository,
             subscriberPaymentRepository,
+            invoicePaymentLinkRepository,
             promoCodeRepository,
             promoCodeRedemptionRepository,
             promoCodeHoldRepository,

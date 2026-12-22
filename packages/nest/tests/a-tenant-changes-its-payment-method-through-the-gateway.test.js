@@ -337,7 +337,7 @@ describe('changing it opens the gateway form, and the confirmation replaces the 
         );
     });
 
-    // @requirement SC-PRIC-099 — An invoice is collected as it says, and an entered payment method collects it
+    // @requirement SC-PRIC-127 — An invoice is collected as it says, and no other way while a page can still pay it
     test('a confirmed payment method is told to what follows it once it is recorded, and once only', async () => {
         const ctx = await withSubscriber();
         await inUse(ctx, MAIN_ACCOUNT, 'cus_known');
@@ -363,7 +363,7 @@ describe('changing it opens the gateway form, and the confirmation replaces the 
         assert.deepEqual(told, [[ctx.subscriber.id, 'pm_new']]);
     });
 
-    // @requirement SC-PRIC-099 — An invoice is collected as it says, and an entered payment method collects it
+    // @requirement SC-PRIC-127 — An invoice is collected as it says, and no other way while a page can still pay it
     test('the gateway is answered without waiting for what follows the confirmation', async () => {
         const ctx = await withSubscriber();
         await inUse(ctx, MAIN_ACCOUNT, 'cus_known');
@@ -397,7 +397,7 @@ describe('changing it opens the gateway form, and the confirmation replaces the 
         assert.equal(told, 1);
     });
 
-    // @requirement SC-PRIC-099 — An invoice is collected as it says, and an entered payment method collects it
+    // @requirement SC-PRIC-127 — An invoice is collected as it says, and no other way while a page can still pay it
     test('what follows a confirmation and fails is logged, and the payment method stays recorded', async (t) => {
         const ctx = await withSubscriber();
         await inUse(ctx, MAIN_ACCOUNT, 'cus_known');

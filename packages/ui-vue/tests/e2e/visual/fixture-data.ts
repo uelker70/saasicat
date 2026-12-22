@@ -9,6 +9,7 @@
 
 import type {
     AdminContractChange,
+    AdminInvoicePaymentPage,
     AdminManifest,
     AdminSubscriberContract,
     AdminSubscriberContractDossier,
@@ -1696,12 +1697,17 @@ const SUBSCRIBER_SHRINK_FORGOTTEN: AdminSubscriberShrink = {
 
 /**
  * Every route the record of a former customer asks: its commercial record as
- * the first subscriber's, no deletion left to show, and what it still keeps.
+ * the first subscriber's with the payments given, no deletion left to show, and
+ * what it still keeps.
  */
-const formerCustomerRoutes = (id: string, shrink: AdminSubscriberShrink): [string, unknown][] => [
+const formerCustomerRoutes = (
+    id: string,
+    shrink: AdminSubscriberShrink,
+    payments: Pick<typeof TENANT_PAYMENTS, 'invoices'>,
+): [string, unknown][] => [
     [`/api/admin/subscribers/${id}`, FORMER_CUSTOMER_RECORD],
     [`/api/admin/subscribers/${id}/charges`, TENANT_ACCOUNT],
-    [`/api/admin/subscribers/${id}/payments`, TENANT_PAYMENTS],
+    [`/api/admin/subscribers/${id}/payments`, payments],
     [`/api/admin/subscribers/${id}/contracts`, SUBSCRIBER_CONTRACTS],
     [`/api/admin/subscribers/${id}/deletions`, { deletions: [] }],
     [`/api/admin/subscribers/${id}/shrink`, shrink],
@@ -2077,6 +2083,8 @@ const tenantInvoice = (number: string, overrides: Partial<AdminSubscriberInvoice
     currency: 'EUR',
     owed: 0,
     writeOffs: [],
+    paymentLinks: [],
+    paymentPages: [],
     correction: null,
     cancelledBy: null,
     documentArchived: true,
@@ -2114,6 +2122,76 @@ const TENANT_PAYMENTS = {
         }),
     ],
     openCases: [],
+};
+
+const paymentLink = (id: string, sentAt: string, usableThrough: string, delivered = true) => ({
+    id,
+    sentAt,
+    usableThrough,
+    delivered,
+});
+
+const paymentPage = (
+    id: string,
+    openedAt: string,
+    overrides: Partial<AdminInvoicePaymentPage> = {},
+): AdminInvoicePaymentPage => ({
+    id,
+    status: 'ENDED',
+    amount: 117.81,
+    currency: 'EUR',
+    paymentMethodType: null,
+    openedAt,
+    payableUntil: null,
+    resolvedAt: null,
+    ...overrides,
+});
+
+// The same invoices once the customer left, two of them asked for by payment
+// links: one paid that way, and one still open with more links than its row
+// lists, one whose mail did not go out, and pages the gateway did not open, that
+// ended and that can still be paid on.
+const FORMER_CUSTOMER_PAYMENTS = {
+    ...TENANT_PAYMENTS,
+    invoices: TENANT_PAYMENTS.invoices.map((invoice) => {
+        if (invoice.id === 'inv-141') {
+            return {
+                ...invoice,
+                paymentLinks: [paymentLink('pl-1', '2026-01-02T09:00:00.000Z', '2026-01-16')],
+                paymentPages: [
+                    paymentPage('pp-1', '2026-01-03T09:00:00.000Z', {
+                        status: 'PAID',
+                        paymentMethodType: 'card',
+                        resolvedAt: '2026-01-03T09:05:00.000Z',
+                    }),
+                ],
+            };
+        }
+        if (invoice.id !== 'inv-124') return invoice;
+        return {
+            ...invoice,
+            paymentLinks: [
+                paymentLink('pl-2', '2026-01-02T09:00:00.000Z', '2026-01-16'),
+                paymentLink('pl-3', '2026-01-06T09:00:00.000Z', '2026-01-20'),
+                paymentLink('pl-4', '2026-01-12T09:00:00.000Z', '2026-01-26', false),
+                paymentLink('pl-5', '2026-01-12T09:10:00.000Z', '2026-01-26'),
+            ],
+            paymentPages: [
+                paymentPage('pp-2', '2026-01-02T10:00:00.000Z', {
+                    status: 'FAILED',
+                    resolvedAt: '2026-01-02T10:00:20.000Z',
+                }),
+                paymentPage('pp-3', '2026-01-06T10:00:00.000Z', {
+                    payableUntil: '2026-01-07T10:00:00.000Z',
+                    resolvedAt: '2026-01-07T10:01:00.000Z',
+                }),
+                paymentPage('pp-4', '2026-01-15T10:00:00.000Z', {
+                    status: 'OPEN',
+                    payableUntil: '2026-01-16T10:00:00.000Z',
+                }),
+            ],
+        };
+    }),
 };
 
 // The invoice the cancellation opens on, read with its lines: a plan and an
@@ -2901,8 +2979,8 @@ const ROUTES: ReadonlyArray<readonly [string, unknown]> = [
     ['/api/admin/subscribers/s-0004/contracts', SUBSCRIBER_CONTRACTS],
     ['/api/admin/subscribers/s-0004/deletions', SUBSCRIBER_DELETION_COURSE],
     ['/api/admin/subscribers/s-0004/shrink', SUBSCRIBER_SHRINK_LIVE],
-    ...formerCustomerRoutes('s-0002', SUBSCRIBER_SHRINK_HELD),
-    ...formerCustomerRoutes('s-0003', SUBSCRIBER_SHRINK_FORGOTTEN),
+    ...formerCustomerRoutes('s-0002', SUBSCRIBER_SHRINK_HELD, FORMER_CUSTOMER_PAYMENTS),
+    ...formerCustomerRoutes('s-0003', SUBSCRIBER_SHRINK_FORGOTTEN, TENANT_PAYMENTS),
     ['/api/admin/invoices/inv-124', INVOICE_TO_CANCEL],
     ['/api/admin/invoices', INVOICE_REGISTER],
     ['/api/admin/invoice-totals', INVOICE_REGISTER_TOTALS],

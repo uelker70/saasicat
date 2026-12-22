@@ -15,7 +15,7 @@
 // the day the record names is the day the decision applies.
 
 import type { PaymentMethodType } from './payment-gateway.types.js';
-import { addDaysToDay, dayInZone, startOfDayInZone, type CalendarDay } from './zoned-day.js';
+import { daysCountedFrom, type CalendarDay } from './zoned-day.js';
 
 /**
  * The longest period a payment is known to stay reversible: a direct debit
@@ -40,15 +40,16 @@ export interface PaymentReversalDays {
  * (`config/saas.yaml#payments.reversalDays`) names them. The start refuses an
  * installation whose payment methods in use or on offer lack their period, so
  * a payment of a method without one is an exception — an attempt that failed
- * and whose payment arrived after all —, and it is never given no period or a
+ * and whose payment arrived after all, or a page paid on by a method SaaSiCat
+ * does not know (`null`) —, and it is never given no period or a
  * shorter one than any the installation names: the subscriber's data would go
  * while the payment can still be taken back.
  */
 export function reversalDaysOf(
-    type: PaymentMethodType,
+    type: PaymentMethodType | null,
     reversalDays: Partial<Record<PaymentMethodType, number>> | undefined,
 ): PaymentReversalDays {
-    const own = reversalDays?.[type];
+    const own = type === null ? undefined : reversalDays?.[type];
     if (own !== undefined) return { days: own, source: 'configured' };
     const named = Object.values(reversalDays ?? {}).filter(
         (days): days is number => days !== undefined,
@@ -80,9 +81,6 @@ export function reversalPeriodOf(
     days: number,
     timeZone: string,
 ): PaymentReversalPeriod {
-    if (!Number.isInteger(days) || days < 0) {
-        throw new RangeError('A reversal period is counted in whole days, none or more.');
-    }
-    const lastDay = addDaysToDay(dayInZone(recordedAt, timeZone), days);
-    return { lastDay, reversibleUntil: startOfDayInZone(addDaysToDay(lastDay, 1), timeZone) };
+    const { lastDay, until } = daysCountedFrom(recordedAt, days, timeZone);
+    return { lastDay, reversibleUntil: until };
 }

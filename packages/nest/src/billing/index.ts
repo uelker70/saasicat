@@ -261,6 +261,7 @@ export {
 } from './invoices/invoice-collection.service.js';
 export {
     INVOICE_COLLECTION_REPOSITORY_TOKEN,
+    INVOICE_PAYMENT_LINK_REPOSITORY_TOKEN,
     SUBSCRIBER_PAYMENT_REPOSITORY_TOKEN,
 } from './invoices/invoice-collection.tokens.js';
 export {
@@ -277,6 +278,7 @@ export {
     InvoiceSubscriberCorrectionsDto,
     type InvoiceCancellationModuleOptions,
 } from './invoices/invoice-cancellation.module.js';
+export { InvoiceWaysToPay, type WaysToPay } from './invoices/invoice-ways-to-pay.js';
 export {
     INVOICE_WRITTEN_OFF_AUDIT_ACTION,
     InvoiceWriteOffService,
@@ -289,6 +291,22 @@ export {
     type InvoiceWriteOffModuleOptions,
 } from './invoices/invoice-write-off.module.js';
 export {
+    INVOICE_PAYMENT_LINK_SENT_AUDIT_ACTION,
+    InvoicePaymentLinkService,
+    PAYMENT_LINK_MAIL_TIMEOUT_MS,
+    invoicePaymentLinkAudit,
+    type SentPaymentLink,
+} from './invoices/invoice-payment-link.service.js';
+export {
+    InvoicePaymentLinkUseService,
+    PAYMENT_LINK_ANSWER_TIMEOUT_MS,
+} from './invoices/invoice-payment-link-use.service.js';
+export { InvoicePaymentLinkController } from './invoices/invoice-payment-link.controller.js';
+export {
+    InvoicePaymentLinkModule,
+    type InvoicePaymentLinkModuleOptions,
+} from './invoices/invoice-payment-link.module.js';
+export {
     INVOICES_EXPORTED_AUDIT_ACTION,
     InvoiceExportService,
     invoiceExportAudit,
@@ -296,8 +314,13 @@ export {
     type InvoiceExportRequest,
 } from './invoices/invoice-export.service.js';
 export {
+    InvoicePaymentPageInquiry,
+    type PaymentPageInquiry,
+} from './invoices/invoice-payment-page-inquiry.js';
+export {
     InvoicePaymentService,
     type RecordedCollectionOutcome,
+    type SettledPageOutcome,
 } from './invoices/invoice-payment.service.js';
 export { WriteOffTakingBackService } from './invoices/write-off-taking-back.service.js';
 export {

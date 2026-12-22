@@ -372,6 +372,11 @@ export const PLATFORM_CORE_MANIFEST_CONTRIBUTION: ManifestContribution = {
                 severity: 'medium',
             },
             {
+                key: 'SUBSCRIPTION_INVOICE_PAYMENT_LINK_SENT',
+                label: 'A link to pay an invoice by mailed to its subscriber, whose tenant is deleted, with the last day it can be used and whether its mail was handed on',
+                severity: 'medium',
+            },
+            {
                 key: 'SUBSCRIPTION_INVOICES_EXPORTED',
                 label: 'Invoices of a span of months exported as of a moment, with the SHA-256 of the archive handed over',
                 severity: 'medium',

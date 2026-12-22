@@ -115,7 +115,7 @@ export function directDebitLeadDaysOf(
 /**
  * The day a direct debit announced at `now` is collected on: the lead time
  * `settings` names after the installation's today (`SC-PRIC-028`) — what paying
- * by direct debit, now or with one entered now, waits for (`SC-PRIC-100`).
+ * by direct debit, now or with one entered now, waits for (`SC-PRIC-128`).
  */
 export function directDebitCollectedOnAt(
     now: Date,

@@ -55,7 +55,9 @@ Write nothing off until every instance runs this release, and do not go back to
 an older one once anything is written off: it would collect the invoice again.
 
 New, and nothing to do for it: the route
-`POST admin/invoices/:invoiceId/write-off`, announced as `invoices.write-off`;
+`POST admin/invoices/:invoiceId/write-off`, announced as `invoices.write-off`,
+which answers `502 PAYMENT_GATEWAY_FAILED` where the gateway does not say what
+became of a page the invoice could be paid on;
 `keepWrittenOff` on `POST admin/subscribers/:id/join`; the audit actions
 `SUBSCRIPTION_INVOICE_WRITTEN_OFF` and
 `SUBSCRIPTION_INVOICE_WRITE_OFF_TAKEN_BACK`; and the codes that refuse a

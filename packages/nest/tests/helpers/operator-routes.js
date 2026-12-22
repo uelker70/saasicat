@@ -22,7 +22,7 @@ import { aConfirmationRenderer, aMailbox, aRenderer, anArchive } from './invoice
 import { aDeletion } from './installation-mark.js';
 import { anExport } from './tenant-data-export.js';
 import { ISSUER, invoicingAdapter } from './invoice-run.js';
-import { MAIN_ACCOUNT, ScriptedGateway, paymentsCatalog } from './payments.js';
+import { APP_ORIGIN, MAIN_ACCOUNT, ScriptedGateway, paymentsCatalog } from './payments.js';
 import { TERMS } from './terms.js';
 
 /** Nest's own metadata keys. */
@@ -91,6 +91,7 @@ export function everythingOnOptions(guards = [SignedInGuard]) {
             subscriberLedgerRepository: REPO,
             contractConfirmationRepository: REPO,
             contractConfirmationArchive: REPO,
+            invoicePaymentLinkRepository: REPO,
         },
         adminResources: { resources: REPO },
         payments: { paymentEventLog: REPO, subscriberPaymentMethodRepository: REPO },
@@ -122,7 +123,13 @@ export function everythingOnOptions(guards = [SignedInGuard]) {
             issuer: ISSUER,
             invoicing: { numberPrefix: 'AHP', paymentTermDays: 14 },
             terms: TERMS,
-            payments: paymentsCatalog().payments,
+            payments: {
+                ...paymentsCatalog().payments,
+                invoicePaymentLink: {
+                    url: `${APP_ORIGIN}/public/payment-links`,
+                    returnUrl: `${APP_ORIGIN}/payment`,
+                },
+            },
             tenantBilling: {
                 cancellationNoticeDays: { monthly: 0, yearly: 0 },
                 selfServiceBlockedPlans: { asTarget: [], asSource: [] },
@@ -183,12 +190,18 @@ export function everythingOnOptions(guards = [SignedInGuard]) {
     };
 }
 
+/** `options` whose file says of no payment link where it leads, so none is served. */
+export function withoutPaymentLinks(options) {
+    const { invoicePaymentLink: _link, ...payments } = options.planCatalog.payments;
+    return { ...options, planCatalog: { ...options.planCatalog, payments } };
+}
+
 /**
- * `options` without invoices: neither the block in the file nor the wiring, so
+ * `options` without invoices: neither the blocks in the file nor the wiring, so
  * nothing that serves only beside invoices is composed.
  */
 export function withoutInvoicing(options) {
-    const { invoicing: _invoicing, ...planCatalog } = options.planCatalog;
+    const { invoicing: _invoicing, ...planCatalog } = withoutPaymentLinks(options).planCatalog;
     const { invoices: _invoices, ...chargeJournal } = options.tenantBilling.chargeJournal;
     return {
         ...options,

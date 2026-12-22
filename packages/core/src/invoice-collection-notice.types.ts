@@ -1,7 +1,8 @@
 // What a subscriber is told about collecting an invoice: that a collection
 // failed and what follows, the day a direct debit is collected when it is
 // announced again, and that a payment was reversed and its invoice is open
-// again (`SC-PRIC-028`, `SC-PRIC-101`, `SC-PRIC-102`).
+// again (`SC-PRIC-028`, `SC-PRIC-101`, `SC-PRIC-129`); and the link the operator
+// has it mailed once no tenant is left to pay it in (`SC-ADM-069`).
 //
 // Unlike a notice about a subscription's plan, which goes to the tenant's
 // administrators, these go to the subscriber's invoice email — where the
@@ -19,7 +20,7 @@ export type CollectionFailureNext =
     | { readonly action: 'announced-again' }
     /**
      * Nothing is tried again; the payment method in use can pay it, and the
-     * subscriber starts that in the billing area (`SC-PRIC-100`) — or enters
+     * subscriber starts that in the billing area (`SC-PRIC-128`) — or enters
      * another one.
      */
     | { readonly action: 'pay-now' }
@@ -76,7 +77,7 @@ export type CollectionReversedNext =
     /**
      * Nothing is collected of its own; the payment method now in use, which
      * replaced the reversed one, can pay it, and the subscriber starts that in
-     * the billing area (`SC-PRIC-100`).
+     * the billing area (`SC-PRIC-128`).
      */
     | { readonly action: 'pay-now' }
     /** Nothing is collected until the subscriber replaces the payment method. */
@@ -84,13 +85,17 @@ export type CollectionReversedNext =
 
 /**
  * A payment was reversed — a direct debit the bank returned, a chargeback —
- * and its invoice is open again. Told once per reversed attempt; nothing is
- * collected again with the payment method the payment was made with.
+ * and its invoice is open again. Told once per reversed attempt, and once per
+ * page an invoice was paid on; nothing is collected again with the payment
+ * method the payment was made with.
  */
 export interface CollectionReversedNotice extends CollectionNoticeInvoice {
     readonly kind: 'collection-reversed';
-    /** How the reversed payment was made. */
-    readonly paymentMethodType: PaymentMethodType;
+    /**
+     * How the reversed payment was made; `null` for one made on a page at the
+     * gateway in a way SaaSiCat does not know.
+     */
+    readonly paymentMethodType: PaymentMethodType | null;
     /** What the invoice owes again, of `currency`. */
     readonly owed: number;
     readonly next: CollectionReversedNext;
@@ -101,3 +106,39 @@ export interface CollectionReversedNotice extends CollectionNoticeInvoice {
 /** A notice about collecting an invoice. */
 export type InvoiceCollectionNotice =
     CollectionFailedNotice | CollectionAnnouncedNotice | CollectionReversedNotice;
+
+/** What a payment link's mail says, but for the address itself. */
+interface PaymentLinkMail extends CollectionNoticeInvoice {
+    readonly kind: 'invoice-payment-link';
+    readonly linkId: string;
+    /**
+     * What of the invoice was open when the link was sent, of `currency`: less
+     * than `amount` where part of it was paid or written off. The page a use of
+     * the link leads to asks for what is open then.
+     */
+    readonly owed: number;
+    /** The last day the link can be used, in the installation's zone. */
+    readonly usableThrough: CalendarDay;
+}
+
+/**
+ * A payment link's mail as it is recorded: without the address, which anyone
+ * who reads it could use (`SC-SEC-021`). A mail that was not handed on is
+ * therefore not sent again from its record; the operator sends another link.
+ */
+export interface InvoicePaymentLinkNoticeContent extends PaymentLinkMail {
+    readonly url?: never;
+}
+
+/**
+ * The operator sent a link an invoice can be paid by although its tenant is
+ * deleted (`SC-ADM-069`). Whoever holds `url` can use it, so it goes into this
+ * message and nowhere else: not into a log, and not into a record of your own.
+ */
+export interface InvoicePaymentLinkNotice extends PaymentLinkMail {
+    /** The link, whole, as the subscriber is to follow it. */
+    readonly url: string;
+}
+
+/** What `InvoiceMailPort.tell` sends: a notice about collecting an invoice, or a payment link. */
+export type InvoiceMailNotice = InvoiceCollectionNotice | InvoicePaymentLinkNotice;

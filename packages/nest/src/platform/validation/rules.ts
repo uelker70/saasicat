@@ -52,6 +52,7 @@ import {
     type TenantErasersProblem,
 } from '../../billing/deletion/tenant-deletion-option.js';
 import { resolveBundleRepository } from '../compose/bundle-repository-source.js';
+import { partsOfPaymentLinks } from '../compose/invoice-documents.js';
 import { servesTenantAccess } from '../compose/tenant-access.js';
 
 /** Everything a rule may look at: the options as given, the adapters as resolved. */
@@ -597,6 +598,16 @@ const RULE_SPECS: readonly RuleSpec[] = [
         message:
             'payments is enabled, and config/saas.yaml has no `payments` block naming the gateway ' +
             'accounts the bound gateways belong to.',
+    },
+    {
+        id: 'payments.requires-what-a-payment-link-needs',
+        when: (c) => Boolean(catalogOf(c)?.payments?.invoicePaymentLink),
+        assert: (c) => absent(partsOfPaymentLinks(c.options)).length === 0,
+        message: (c) =>
+            'config/saas.yaml#payments.invoicePaymentLink says where a payment link leads, and ' +
+            'what sends and serves the links is not wired: ' +
+            `${list(absent(partsOfPaymentLinks(c.options)))}. Wire it, or take the block out of the ` +
+            'file: the operator would be offered no link, and nothing would say why.',
     },
     {
         id: 'tax.adapter-bound-as-the-file-names',

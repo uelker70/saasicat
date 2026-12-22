@@ -378,6 +378,11 @@ _Tested by:_
 - `packages/nest/tests/an-operator-finds-a-subscriber.test.js`
     - where the list and the record are served
         - beside the subscriber view, its page announced under the same capability
+- `packages/nest/tests/an-operator-mails-a-payment-link-over-the-route.test.js`
+    - where the mailing of a payment link is served, and the route the link leads to
+        - with the block, the mail and the links of ${linksOf}, announced with its audit action
+        - nowhere without the block, nor announced there
+        - with the block and without ${without}, the start is refused and names it
 - `packages/nest/tests/an-operator-reads-and-pays-out-a-credit.test.js`
     - the manifest
         - announces the credits and the payout where they are served, and neither where they are not
@@ -423,6 +428,11 @@ _Tested by:_
         - ${what}: ${offer ?? 'not offered'}
         - it follows where the deletion stands
         - where it is not offered it does not open either
+- `packages/ui-vue/tests/an-operator-sends-a-payment-link.test.js`
+    - where the sending is offered
+        - ${what}: ${offered ? 'at an invoice that owes' : 'nowhere'}
+        - not while the subscriber has a live tenant
+        - not at an invoice that owes nothing still pursued
 - `packages/ui-vue/tests/an-operator-writes-off-an-invoice.test.js`
     - where writing off is offered
         - ${what}: ${offered ? 'at an invoice that owes' : 'nowhere'}
@@ -483,6 +493,9 @@ _Tested by:_
         - beside bookings the replacement cannot run for, says both apart
     - a deleted add-on
         - reads "Deleted", in its row and in the status filter
+- `packages/ui-vue/tests/component/an-operator-sends-a-payment-link.test.ts`
+    - where the record offers to send a payment link
+        - at none where the platform does not serve it
 - `packages/ui-vue/tests/component/an-operator-writes-off-an-invoice.test.ts`
     - the invoices in the record of a former customer
         - offer no write-off where the platform does not serve it
@@ -1509,7 +1522,7 @@ _Source:_ #276 · #339 (decided 2026-11-17) · `docs/explanation/adr/0012-the-su
 
 ### SC-ADM-062 — A suspended tenant cannot act; a read-only one writes only to pay, leave or return
 
-🟡 _(Decided, not yet delivered.)_ 🔒 SaaSiCat decides the state, and records it with every reason
+🟢 🔒 SaaSiCat decides the state, and records it with every reason
 that holds, such as an ended subscription (`SC-CANC-027`), an invoice unpaid on its due date
 (`SC-PRIC-104`), a suspension or a deletion under way; the strictest of them applies, a deletion
 under way before a suspension and a suspension before read-only, and ending one reason lifts only
@@ -1521,7 +1534,7 @@ held to the state, except once the tenant is being deleted (`SC-PRIV-018`), so s
 stay possible on a suspended tenant; that access requires the second factor and is recorded.
 Read-only stops at three kinds of write. One is starting a payment: while one of the subscriber's
 invoices is open, a user of the tenant holding the billing permission (`SC-UI-023`) can still pay it
-now (`SC-PRIC-100`) and replace the payment method (`SC-PRIC-030`), because the claim outlives the
+now (`SC-PRIC-128`) and replace the payment method (`SC-PRIC-030`), because the claim outlives the
 subscription (`SC-PRIV-032`) and nobody else can pay it. The second is leaving: the tenant's
 administrator can still declare the cancellation of its subscription (`SC-CANC-001`), cancel an
 add-on (`SC-BUN-073`), and end either at once while a feature it holds is withdrawn (`SC-CANC-024`,
@@ -1717,6 +1730,9 @@ _Tested by:_
           nothing
         - a row without a state falls back to isActive
         - other actions are not the state’s to decide
+- `examples/notesapp/tests/integration/a-former-customer-pays-through-a-mailed-link.integration.test.mjs`
+    - a former customer of the notes app pays through a mailed link, on PostgreSQL
+        - is sent the link, pays on the page it leads to, and reads afterwards that it is paid
 
 <!-- END proof -->
 
@@ -1974,7 +1990,7 @@ state a session of theirs is in, a suspension and a deletion under way included:
 words a refused request uses for it, and beneath it every reason, the oldest first, each with the
 day it began in the installation's days. A sign-in the state refuses says why itself. An invoice
 unpaid on its due date is named by its number only to a user holding the billing permission
-(`SC-UI-023`), who can pay it there while the tenant is read-only (`SC-PRIC-100`) and is told before
+(`SC-UI-023`), who can pay it there while the tenant is read-only (`SC-PRIC-128`) and is told before
 paying when the account opens again; every other user is told who can pay it. The operator's note on
 a suspension stays with the operator (`SC-ADM-053`). Of the routes the access check guards, those
 that answer the state are the only ones a suspension lets the tenant's users through, and they
@@ -2602,7 +2618,7 @@ is still open and the application no longer has its tenant, the record says so i
 the link as ended: a link ends when the tenant's deletion closes it (`SC-PRIV-027`), and a tenant
 the application soft-deleted can come back. Only the platform administrator reaches the list and the
 record (`SC-ADM-001`), and both read past the tenants' row-level policy the way the administration
-does (`SC-SEC-020`).
+does (`SC-SEC-022`).
 
 _Source:_ #335 (decided 2026-10-25)
 
@@ -2688,7 +2704,7 @@ The section names whose account it is, by customer number and legal name. It is 
 no total: a sum of charges would be read as what is owed (`SC-ADM-066`). It is offered only where
 the installation keeps a journal of charges (`SC-ADM-015`), only the platform administrator reaches
 it (`SC-ADM-001`), and it reads past the tenants' row-level policy the way the administration does
-(`SC-SEC-020`).
+(`SC-SEC-022`).
 
 _Source:_ #276 · #318 · #335 (decided 2026-10-25)
 
@@ -3074,7 +3090,7 @@ their own and said before anything is asked. An invoice that stands is cancelled
 from the subscriber's record (`SC-ADM-020`, `SC-ADM-035`), and on the command line by its number
 alone, a tenant named beside it only refusing an invoice issued for another tenant. Only the
 platform administrator reaches the register (`SC-ADM-001`), and it reads past the tenants' row-level
-policy the way the administration does (`SC-SEC-020`).
+policy the way the administration does (`SC-SEC-022`).
 
 _Source:_ #335 (decided 2026-10-26) · #276
 
@@ -3301,7 +3317,7 @@ it, paid out from its row with the second factor as from the record; and per cur
 of it what is overdue, and what the credits hold. What an invoice owes and what a credit holds are
 read by the same rule the record reads them by, and never kept a second time beside the rows they
 come from. Only the platform administrator reaches them (`SC-ADM-001`), and they read past the
-tenants' row-level policy the way the administration does (`SC-SEC-020`).
+tenants' row-level policy the way the administration does (`SC-SEC-022`).
 
 _Source:_ #335 (decided 2026-10-26) · #276
 
@@ -3321,7 +3337,7 @@ what is open of it, paid out from its row with the second factor as from the rec
 currency what is owed, of it what is overdue, and what the credits hold. What an invoice owes and
 what a credit holds are read by the same rule the record reads them by, and never kept a second time
 beside the rows they come from. Only the platform administrator reaches them (`SC-ADM-001`), and
-they read past the tenants' row-level policy the way the administration does (`SC-SEC-020`).
+they read past the tenants' row-level policy the way the administration does (`SC-SEC-022`).
 
 _Source:_ #335 (decided 2026-10-26) · #276 · #339 (decided 2026-12-15)
 
@@ -3456,7 +3472,7 @@ that day and its price per period, and leads into the subscriber's record with t
 The subscriptions page says that it shows the current state per tenant and, where the register is
 offered, points to it. The register is offered where a subscriber's contracts are (`SC-AUD-016`),
 only the platform administrator reaches it (`SC-ADM-001`), and it reads past the tenants' row-level
-policy the way the administration does (`SC-SEC-020`).
+policy the way the administration does (`SC-SEC-022`).
 
 _Source:_ #335 (decided 2026-10-26) · #276
 
@@ -3558,7 +3574,7 @@ audit log records with who took it, when, the months and the moment. It is taken
 page or with `<app> invoices export`, which writes into the directory named or the current one and
 refuses to write over a file of the same name. It is a read, so it asks for no second factor, only
 the platform administrator reaches it (`SC-ADM-001`), and it reads past the tenants' row-level
-policy the way the administration does (`SC-SEC-020`).
+policy the way the administration does (`SC-SEC-022`).
 
 _Source:_ #335 (decided 2026-10-27) · #276
 
@@ -3584,7 +3600,7 @@ compared by the archive's SHA-256, which the audit log records with who took it,
 and the moment. It is taken from the invoices page or with `<app> invoices export`, which writes
 into the directory named or the current one and refuses to write over a file of the same name. It is
 a read, so it asks for no second factor, only the platform administrator reaches it (`SC-ADM-001`),
-and it reads past the tenants' row-level policy the way the administration does (`SC-SEC-020`).
+and it reads past the tenants' row-level policy the way the administration does (`SC-SEC-022`).
 
 _Source:_ #335 (decided 2026-10-27) · #339 (decided 2026-12-15) · #276
 
@@ -4498,8 +4514,17 @@ _Tested by:_
         - asks nothing while no dialog is open
         - is confirmed behind the second factor against the amount shown, announced, and read again
         - stepped back from at the second factor writes nothing off, and the dialog stays
-        - refused because the amount moved shows what the invoice owes now, and nothing else
+        - refused because the amount moved shows what the invoice owes now, where the record cannot
+          be read again
         - confirmed again after such a refusal, is confirmed against the new amount
+        - refused ${what}, has the record read again once and is confirmed against what it reads
+        - refused for an invoice that ${what}, can be confirmed no more, and asks nothing
+        - refused with an amount the record could not be read after, follows the record once it is
+          read
+        - refused with an amount newer than what the record still holds, shows the newer one
+        - sends the amount that stood in the dialog when it was confirmed, though the record is read
+          meanwhile
+        - reads the record again where the operator asks for it, and asks nothing else
         - refused otherwise rejects with the refusal, and keeps the amount shown
         - for the invoice it was confirmed on, though another is opened during the second factor,
           which stays open
@@ -4516,5 +4541,347 @@ _Tested by:_
           invoices read again
         - refused because the amount moved, says so, shows what it owes now and confirms against
           that
+        - refused ${what}: the record shows the payment, and the dialog offers nothing to confirm
+        - without an answer, and the record out of reach too: the dialog keeps its sentence, its
+          reason and the last amount, and follows once it is read
+        - refused, and only the ${unread} not read again: the dialog says so, and still names the
+          open credit
+        - is no longer asked for once another subscriber is on screen, and nothing of the one before
+          is shown
+        - is closed with the subscriber it was opened on, and does not open again on the next
+        - refused with ${code} says why and until when, and keeps the dialog and its reason
+
+<!-- END proof -->
+
+### SC-ADM-069 — The operator mails a payment link for an invoice its deleted tenant left open
+
+🟢 💰 From the subscriber's record, for an invoice that still owes
+something not written off (`SC-PRIC-125`) and is neither cancelled nor a cancellation invoice, while
+the subscriber has no live tenant and none of its tenants' deletions is under way, and while no
+payment of the invoice, or of one it replaced, is on its way, the operator has SaaSiCat mail a link
+through the invoice mail: to the address given with the cancellation that issued the invoice, or
+else to the invoice email the subscriber keeps (`SC-PRIV-032`). Where there is neither, or the
+invoice is in another currency than the installation's, none is mailed, and the refusal says which.
+Unlike the link of an invoice's own message (`SC-PRIC-094`), anyone holding this one can use it, and
+what it can do is bounded (`SC-SEC-021`). The link is the platform's, not the gateway's, and can be
+used to the end of the fourteenth day after it was sent, in the installation's zone; the mail is
+handed that day and the record names it, and the record shows when each link was sent, whether its
+mail went out, and each page opened for the invoice. Sending again mails a new link, and the earlier
+ones stay usable to their own end.
+
+Each use leads to the one page the gateway holds open for the invoice, or opens one for what the
+invoice still owes and is not written off at that moment, checked as the sending was, so two links
+or two uses never open a second page while one can be paid or a payment made on it is on its way.
+None is opened either while a page of an invoice it replaced can be paid: a payment there settles
+this one too, and nobody is led to that page, which asks for the amount of the other invoice. A page
+that is open already stays reachable by the link where the subscriber has a tenant again or a
+deletion began since, because nothing else collects the invoice meanwhile (`SC-PRIC-127`). A page
+nobody is known to have paid on, and that the gateway says nothing about until seven days past its
+time, counts as ended, and a payment on it reported later is recorded all the same.
+
+A payment made on a page is recorded once, as a collection's is (`SC-PRIC-029`), settles the invoice
+the same way, and keeps the reversal period of the payment method chosen on the page (`SC-CFG-039`).
+While a link of the invoice whose mail went out can be used, a page of it or of an invoice it
+replaced can be paid, or a payment made on one is on its way, the invoice is not written off
+(`SC-ADM-064`), and the refusal says which of the three it is and, of a link or a page, until when.
+Where the gateway does not say what became of a page whose time is over, the invoice is not written
+off either. Without an invoice mail, or without `config/saas.yaml#payments.invoicePaymentLink`, the
+record offers no link.
+
+_Source:_ #339 (decided 2026-11-24)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/adapter-drizzle/tests/integration/a-page-payment-beside-another.integration.test.js`
+    - a payment made on a page takes turns with what else writes the chain, against PostgreSQL
+        - a payment nobody reported: a write-off has it recorded first, and is refused for it
+- `packages/adapter-drizzle/tests/integration/a-payment-link-beside-another.integration.test.js`
+    - a payment link takes turns with what else writes the account or the chain, against PostgreSQL
+        - a join first: the sending waits, and is refused for the tenant the join gave
+        - the sending first: the join waits, and the link stays mailed
+        - a join moving the invoice: the sending takes the turn of the account it moved to
+        - a payment first: the sending waits, and is refused for what the payment settled
+        - a second link waits for the first, and is mailed beside it
+        - a second use of a link waits for the first, and both lead to its page
+        - five uses of a link at once open one page
+        - a payment first: the use waits, and says that the invoice is paid
+        - a join first: the use waits, and leads to no page
+        - the use first: the sending of another link waits, and is mailed
+        - the sending of another link first: the use waits, and leads to its page
+        - the sending first: a write-off waits, and is written while the link is still being mailed
+        - a write-off first: the sending waits, and is refused for an invoice written off
+        - a link mailed: a write-off is refused, naming its last day
+        - the use first: a write-off waits, and is refused for the page that is opened
+        - a write-off first: the use waits, and leads to no page
+- `packages/adapter-prisma/tests/integration/a-page-payment-beside-another.integration.test.js`
+    - a payment made on a page takes turns with what else writes the chain, against PostgreSQL
+        - a payment nobody reported: a write-off has it recorded first, and is refused for it
+- `packages/adapter-prisma/tests/integration/a-payment-link-beside-another.integration.test.js`
+    - a payment link takes turns with what else writes the account or the chain, against PostgreSQL
+        - a join first: the sending waits, and is refused for the tenant the join gave
+        - the sending first: the join waits, and the link stays mailed
+        - a join moving the invoice: the sending takes the turn of the account it moved to
+        - a payment first: the sending waits, and is refused for what the payment settled
+        - a second link waits for the first, and is mailed beside it
+        - a second use of a link waits for the first, and both lead to its page
+        - five uses of a link at once open one page
+        - a payment first: the use waits, and says that the invoice is paid
+        - a join first: the use waits, and leads to no page
+        - the use first: the sending of another link waits, and is mailed
+        - the sending of another link first: the use waits, and leads to its page
+        - the sending first: a write-off waits, and is written while the link is still being mailed
+        - a write-off first: the sending waits, and is refused for an invoice written off
+        - a link mailed: a write-off is refused, naming its last day
+        - the use first: a write-off waits, and is refused for the page that is opened
+        - a write-off first: the use waits, and leads to no page
+- `packages/core/tests/a-payment-link-is-mailed.test.js`
+    - a payment link can be used
+        - ${what}: through ${usableThrough}
+        - through a whole last day, as a reversal period of as many days ends
+        - to the last moment before its end, and not at it
+    - the operator has a payment link mailed
+        - what
+    - no payment link is mailed
+        - for an invoice ${what}, which owes nothing
+        - while its subscriber has a live tenant
+        - while the deletion of a tenant of its subscriber is under way
+        - while ${what} is on its way
+        - where neither a cancellation nor the record names an address
+        - for an invoice in a currency the gateway accounts do not take, naming both
+        - for the first reason in a fixed order, where more than one holds
+- `packages/core/tests/an-invoice-still-payable-is-not-written-off.test.js`
+    - the last day a payment link of an invoice can be used
+        - is that of its one link
+        - is that of the link usable longest, in whatever order they are read
+        - is not that of the last one sent where an earlier one is usable longer
+        - is named to the last moment before its end, and is none at it
+        - is none where no link was mailed
+    - until when a page of an invoice is open
+        - is the end of its time, and the day of the last moment before it
+        - ${what}, is through ${through}
+        - of several in the chain, is that of the one open longest
+        - its time over and the gateway asked about it, is when it may be asked again
+        - its time over, is not over before the gateway said what became of it
+        - being opened, is when its opening counts as given up, and none from then on
+        - is none for one that is ${status}
+    - a payment made on a page is on its way
+        - while a page of the invoice, or of another of its chain, is pending
+        - on none that is open, being opened or settled
+    - an invoice that can still be paid by a link is not written off
+        - while a link can be used, naming the last day
+        - while a page is open, naming the day and the moment
+        - while a payment made on a page is on its way
+        - ${what}, it is
+        - for more than one reason, it names the first: ${what}
+- `packages/nest/tests/a-payment-link-is-followed.test.js`
+    - a payment link followed
+        - has the gateway open a page for what is owed, and leads there
+        - partly paid, for what is still owed
+        - written off in part, for what a reversal opened again
+        - a hundred times while its page can be paid on, asks the gateway for nothing more
+        - beside another of the same invoice, leads to the one page
+        - leads to a page of its own invoice, whatever another subscriber owes
+        - decides in the turn of the account and then of the chain, and has the gateway open the
+          page outside it
+    - a payment link followed by two at the same moment
+        - ${who}, opens one page, and leads both there
+        - in one process, holds one turn of the invoice for a hundred of them
+        - is told to try again where the page the other opens is refused
+    - a payment link followed once the time of its page is over
+        - leads to another page once the gateway said that nobody paid
+        - says that the invoice is paid where the gateway knows of a payment nobody reported
+        - leads to the same page where the gateway still takes a payment on it
+        - says to try again where the gateway does not say, and asks it once a minute
+        - leads to another page where the gateway has not said for seven days
+    - a page that did not open
+        - since it ${how}, leads to the return page, and is asked for again a minute later
+        - since the process that asked for it is gone, is given up for another
+    - a page the gateway opened after something else became of it leads nobody there
+        - its opening given up and another page open: to that one
+        - and a payment made on it all the same is recorded, once, and settles the invoice
+        - a payment on it reported first: to the return page, the invoice paid
+        - ${what}: to the return page
+    - a payment link that leads to no page
+        - says that a payment made on a page is on its way
+        - says that a payment is on its way while a collection is ${status}
+        - says that the invoice is paid, once a payment on its page arrived
+        - ${what}, says that it does not pay
+        - for the invoice that cancels another, says that it does not pay
+        - for an invoice cancelled beside its open page, says that it does not pay
+        - while a deletion of its subscriber’s tenant is under way, says that it does not pay
+        - for an invoice in another currency than the installation’s, says that it does not pay
+        - is still used a millisecond before its end
+        - is told apart from a return page’s own query and fragment
+    - a payment link followed whose own page is open already
+        - ${who}, still leads there, and to none once it is over
+    - a payment link for an invoice that replaced another
+        - says that a payment on the other’s page is on its way
+        - leads to neither while the other’s page is ${status}
+        - leads to a page of its own once the gateway said that the other’s is over
+        - leads to neither where the gateway still takes a payment on the other’s
+        - leads to its own page while one of the other is open beside it
+- `packages/nest/tests/an-invoice-still-payable-is-not-written-off.test.js`
+    - an invoice whose payment link can still be used is not written off
+        - and the refusal names the last day, as a day a page writes its own way
+        - to the last moment of that day, and is from the next one on
+        - to the last day of the link usable longest, where several were mailed
+        - whatever is mailed for the invoice of another subscriber
+        - while the link of an invoice it replaced, which leads nowhere, does not count, its mail on
+          record or not
+    - a payment link nobody was mailed keeps no invoice from being written off
+        - its mail having failed
+        - its mail still on its way, and does once it went out
+        - beside an earlier one that was, whose last day is named
+    - an invoice somebody has a payment page of is not written off
+        - while it can be paid on, naming the day and the moment, and asking nobody
+        - while a payment made on it is on its way
+        - while it is being opened, and is once its opening is given up
+        - though it is a page of the invoice it replaced
+        - and is where the page is ${status}
+    - the gateway is asked about a page whose time is over before the invoice is written off
+        - which is written off once it said that nobody paid
+        - which owes nothing where it knows of a payment nobody reported
+        - which is written off over no more than what is left after such a payment
+        - which stays while it still takes a payment there, until it can be asked again
+        - which stays with a refusal of its own where it does not say
+        - which is written off where it has not said for seven days
+        - and not where something else keeps it from being written off
+        - outside every transaction, and what it said is read in the turn that writes
+    - what an installation keeps says how an invoice can still be paid
+        - nothing where it keeps no payment links: it is written off as ever
+        - every link as mailed where it keeps no record of its mails
+        - on the transaction of the invoice’s turn, whether a link was mailed included
+        - past the policy that keeps tenants apart
+        - to the write-off the platform composes, wherever a repository of links is wired
+- `packages/nest/tests/an-operator-mails-a-payment-link-over-the-route.test.js`
+    - the route a payment link is mailed by
+        - ${behind}, answers the link with its last day, and records it under the operator
+        - ${behind}, reads nothing a request sends along: the address is the platform’s to know
+        - ${behind}, refuses an invoice it does not hold as none, and one it may not mail for with
+          the reason
+        - answers a mail that did not go out with 502, and records the link it wrote as not
+          delivered
+        - refuses ${who}, mailing nothing
+    - where the mailing of a payment link is served, and the route the link leads to
+        - with the block, the mail and the links of ${linksOf}, announced with its audit action
+        - nowhere without the block, nor announced there
+        - with the block and without ${without}, the start is refused and names it
+- `packages/nest/tests/an-operator-mails-a-payment-link.test.js`
+    - the operator mails a link for an invoice its deleted tenant left open
+        - to the invoice email the subscriber keeps, with what is open and the last day it can be
+          used
+        - with a token of 256 random bits below the configured address, kept as its digest alone
+        - at the configured address as a URL writes it
+        - partly paid, for what is still open
+        - written off in part, for what is not: what a reversal opened again
+        - while a collection of it is only planned, which stays planned
+        - while a page of it can be paid on
+        - again, as another link with an end of its own, the earlier one left as it was
+        - by two operators at once, as two links in two messages
+        - for a replacement, to the address given with the cancellation, though the subscriber keeps
+          another
+        - for a replacement whose cancellation gave none, to the invoice email the subscriber keeps
+        - decided and written in the turn of the account and of the chain, on one transaction, and
+          mailed after it
+        - inside the bypass of the tenants’ row-level policy, the message included
+    - a payment link refused
+        - for no such invoice, with 404
+        - for an invoice paid
+        - for an invoice written off
+        - for an invoice cancelled, and for its cancellation invoice
+        - for an invoice whose total is ${total}
+        - while its subscriber has a live tenant
+        - where a join moved it, before its turn, to a subscriber with a live tenant
+        - while the deletion of its subscriber’s tenant is ${state}
+        - while a collection of it is ${status}
+        - while a payment made on a page of it is on its way
+        - for a replacement while a payment made on a page of the invoice it replaced is on its way
+        - for a replacement while a collection of the invoice it replaced is on its way
+        - where there is no address to mail it to
+        - for an invoice in another currency than the installation’s
+        - where the file names no address for one, saying what is missing
+    - a payment link whose mail did not go out
+        - is written and answered as not delivered
+        - is mailed by no run, today or once its claim went stale
+        - in time is answered then, and recorded as delivered once the mail answers after all
+        - where the record of it cannot be written, is neither mailed nor said to be
+- `packages/nest/tests/the-record-reads-the-payment-links.test.js`
+    - the subscriber’s record of an invoice a payment link was mailed for
+        - lists each link, whether its mail went out, and nothing it could be used by
+        - goes on saying a mail went out once whom it went to is forgotten
+        - lists each page opened for it, the earlier one that ended with it, and no address of one
+        - names neither where none was mailed or opened, and where the installation keeps none
+        - names each invoice its own, in as many queries for two invoices as for one
+- `packages/ui-vue/tests/an-operator-sends-a-payment-link.test.js`
+    - the invoices a payment link is offered at
+        - ${what}: ${offered ? 'offered' : 'not offered'}
+    - whom the mail is said to go to
+        - ${what}: ${said}
+    - what became of a page
+        - one ${what}: ${state}
+        - what waits for the operator is marked as such: a link not mailed, a page not opened
+    - the links and pages listed beside an invoice
+        - are none where none was sent and none opened
+        - say of each link when it was sent, its last day and whether its mail went out, the latest
+          first
+        - say of each page its day, its amount and what became of it, with the payment method where
+          one is known
+        - of ${sent} links and pages each, a row lists the latest ${listed}
+    - the subscribers descriptor
+        - sends a link with nothing but the invoice, which it escapes
+    - where the sending is offered
+        - not while the subscriber has a live tenant
+        - not at an invoice that owes nothing still pursued
+    - sending a payment link
+        - is announced with its last day, closes the dialog and has the record read again
+        - sends nothing while no dialog is open
+        - confirmed twice before the server answered, sends one link
+        - opened and confirmed again after an answer, sends another
+        - whose mail did not go out keeps the dialog open, says so, and has the record read again
+        - confirmed again after that, no longer says so while it is sent, and closes
+        - ${what} is no link left unsent: the dialog stays, and the record is read again
+        - answered after another invoice was opened, leaves that one open and unsaid
+        - the dialog shows the invoice as the record reads it now, and as it was opened where it
+          reads none
+        - says why the record could not be read again, and reads it where the operator asks for it
+        - closed and opened again, no longer says that a link was not sent
+        - opened for another invoice without being closed, does not say that its link was not sent
+        - a link not sent is told by its code alone
+- `packages/ui-vue/tests/an-operator-writes-off-an-invoice.test.js`
+    - writing off an invoice
+        - refused ${what}, has the record read again once and is confirmed against what it reads
+- `packages/ui-vue/tests/component/an-operator-sends-a-payment-link.test.ts`
+    - where the record offers to send a payment link
+        - at an invoice that owes, and at no other
+        - at none while a tenant of the subscriber lives, or its deletion is not complete
+        - at none where the platform does not serve it
+    - what the record lists beside an invoice
+        - is nothing where no link was sent and no page opened
+        - is each link with its day, its last day and whether its mail went out, the latest first
+        - says of a page ${what}: ${said}
+        - names the last day a page can be paid on, not the day it ends at midnight
+        - is only the latest of many, and all of them in a dialog that gives focus back
+    - a payment link sent from the subscriber’s record
+        - is not sent before the operator read what it asks for, whom it goes to and who can pay
+        - of a replacement goes to the address its cancellation gave, and the dialog says so
+        - is announced with its last day, listed, and focus is back at its button
+        - clicked twice is sent once
+        - whose mail did not go out: the dialog says that nothing tries again, and sends a new one
+        - refused with ${code} says why in the dialog, and the record is read again
+        - refused for a tenant that lives again is offered no more, and focus goes to the section
+        - whose mail did not go out, and the record out of reach: the dialog stays with what was
+          read last, and follows once it is read
+        - shows what the invoice owes once the record is read again behind the dialog
+        - is asked for in a dialog named by its heading
+- `packages/ui-vue/tests/component/an-operator-writes-off-an-invoice.test.ts`
+    - an invoice written off from the subscriber’s record
+        - refused ${what}: the record shows the payment, and the dialog offers nothing to confirm
+        - refused with ${code} says why and until when, and keeps the dialog and its reason
+- `examples/notesapp/tests/integration/a-former-customer-pays-through-a-mailed-link.integration.test.mjs`
+    - a former customer of the notes app pays through a mailed link, on PostgreSQL
+        - is sent the link, pays on the page it leads to, and reads afterwards that it is paid
+        - cannot pay on a page the gateway does not hold
 
 <!-- END proof -->

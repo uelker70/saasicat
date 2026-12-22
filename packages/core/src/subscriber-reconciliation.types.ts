@@ -6,6 +6,10 @@
 // itself only where the money it was about came back: the refund failed, or
 // the gateway gave the reversal back (`SC-PRIC-086`).
 
+import type {
+    AdminInvoicePaymentLink,
+    AdminInvoicePaymentPage,
+} from './invoice-payment-link.types.js';
 import type { InvoicePaymentStanding, InvoiceReference } from './invoice-standing.js';
 import type { AdminInvoiceWriteOff } from './invoice-write-off.types.js';
 import type { SubscriptionInvoiceCorrection } from './subscription-invoice.types.js';
@@ -137,6 +141,13 @@ export interface AdminSubscriberInvoice {
      * back, the earliest first; empty where nothing was ever written off.
      */
     writeOffs: AdminInvoiceWriteOff[];
+    /**
+     * Each payment link mailed for it, the earliest first (`SC-ADM-069`);
+     * empty where none was.
+     */
+    paymentLinks: AdminInvoicePaymentLink[];
+    /** Each page the gateway was asked to open for it, the earliest first; empty where none was. */
+    paymentPages: AdminInvoicePaymentPage[];
     /**
      * What it corrects, on a cancellation invoice or a replacement; `null` on
      * an invoice issued for the charge journal's charges (`SC-PRIC-095`).

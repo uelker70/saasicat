@@ -290,3 +290,126 @@ describe('useAsyncData — subject', () => {
         assert.equal(state.data.value, 'Graz AG');
     });
 });
+
+describe('useAsyncData — refresh', () => {
+    /** A load answered by hand, one gate per call: `answers[n].resolve` or `.reject`. */
+    function byHand(options) {
+        const answers = [];
+        const state = useAsyncData(
+            () => new Promise((resolve, reject) => answers.push({ resolve, reject })),
+            { initial: null, immediate: false, ...options },
+        );
+        return { state, answers };
+    }
+
+    /** `state` with `value` loaded. */
+    async function loaded(options, value = 'first') {
+        const { state, answers } = byHand(options);
+        const loading = state.reload();
+        answers[0].resolve(value);
+        await loading;
+        return { state, answers };
+    }
+
+    test('that fails keeps what was loaded, and says why', async () => {
+        const { state, answers } = await loaded();
+
+        const refreshing = state.refresh();
+        assert.equal(state.pending.value, true);
+        answers[1].reject(new Error('gone'));
+        await refreshing;
+
+        assert.equal(state.data.value, 'first');
+        assert.ok(state.error.value instanceof AdminError);
+        assert.equal(state.pending.value, false);
+    });
+
+    test('that fails twice still keeps it, and one that succeeds replaces it and clears the error', async () => {
+        const { state, answers } = await loaded();
+        for (const at of [1, 2]) {
+            const refreshing = state.refresh();
+            answers[at].reject(new Error('gone'));
+            await refreshing;
+        }
+        assert.equal(state.data.value, 'first');
+
+        const refreshing = state.refresh();
+        answers[3].resolve('second');
+        await refreshing;
+
+        assert.deepEqual([state.data.value, state.error.value], ['second', null]);
+    });
+
+    test('that fails before anything was loaded leaves the initial value', async () => {
+        const { state, answers } = byHand();
+
+        const refreshing = state.refresh();
+        answers[0].reject(new Error('gone'));
+        await refreshing;
+
+        assert.equal(state.data.value, null);
+        assert.ok(state.error.value);
+    });
+
+    test('leaves a reload that fails as it is: back to the initial value', async () => {
+        const { state, answers } = await loaded();
+        const refreshing = state.refresh();
+        answers[1].reject(new Error('gone'));
+        await refreshing;
+
+        const reloading = state.reload();
+        answers[2].reject(new Error('gone'));
+        await reloading;
+
+        assert.equal(state.data.value, null);
+    });
+
+    test('superseded by a newer one, neither writes what it read nor raises its failure', async () => {
+        for (const settleOlder of [
+            (older) => older.resolve('stale'),
+            (older) => older.reject(new Error('stale')),
+        ]) {
+            const { state, answers } = await loaded();
+            const older = state.refresh();
+            const newer = state.refresh();
+            answers[2].resolve('fresh');
+            await newer;
+            settleOlder(answers[1]);
+            await older;
+
+            assert.deepEqual([state.data.value, state.error.value], ['fresh', null]);
+        }
+    });
+
+    test('never keeps what was loaded for another subject', async () => {
+        const slug = ref('wien');
+        const { state, answers } = await loaded({ subject: slug }, 'Wien GmbH');
+        const before = state.refresh();
+
+        slug.value = 'graz';
+        await nextTick();
+        answers[1].reject(new Error('gone'));
+        await before;
+        assert.deepEqual([state.data.value, state.error.value], [null, null]);
+
+        const refreshing = state.refresh();
+        answers[3].reject(new Error('gone'));
+        await refreshing;
+
+        assert.equal(state.data.value, null);
+        assert.ok(state.error.value);
+    });
+
+    test('does not keep what was loaded before a watched source changed', async () => {
+        const filter = ref('open');
+        const { state, answers } = await loaded({ watch: [filter] }, ['a']);
+
+        filter.value = 'all';
+        await nextTick();
+        const refreshing = state.refresh();
+        answers[2].reject(new Error('gone'));
+        await refreshing;
+
+        assert.equal(state.data.value, null);
+    });
+});

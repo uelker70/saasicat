@@ -5,7 +5,8 @@
 The Stripe side of a SaaSiCat gateway account: one class behind the
 `PaymentGateway` port, so a sign-up or a tenant takes a payment method in
 Stripe's own form, SaaSiCat keeps nothing but Stripe's reference to it with
-the masked details, and an invoice SaaSiCat issued is collected with it.
+the masked details, and an invoice SaaSiCat issued is collected with it — or
+paid on a page of Stripe's by whoever is sent there, where nothing collects it.
 
 - **Stripe Checkout in `setup` mode** for the payment methods the account
   offers — `card` and `sepa_debit`. Nothing is charged: the session sets up a
@@ -53,6 +54,18 @@ the masked details, and an invoice SaaSiCat issued is collected with it.
   platform to ask: the intent is read again from Stripe, so an event delivered
   late or twice reports where it stands now, never a state it has left. An
   intent that carries no attempt key is not SaaSiCat's, and needs nothing.
+- **A page an invoice is paid on is Stripe Checkout in `payment` mode**, for the
+  amount and under the invoice's number. It names no customer, so whoever the
+  link was forwarded to sees neither the subscriber's address nor a card kept for
+  it. It offers the account's payment methods in the invoice's currency only,
+  whatever the account's setting for Adaptive Pricing, and Stripe closes it a day
+  after it opened. An invoice in another currency than the account's opens none.
+  The same `payment_intent.*` events report what is paid on it. A card refused,
+  or a confirmation the payer's bank still waits for, is no failure while the
+  page is open, since the person can try again: such an event is answered as
+  needing nothing, and names the intent in the log. Whether the page is open is
+  read from its checkout session, and only for a page's payment that neither
+  arrived nor is on its way.
 - **`refund.created`, `.updated` and `.failed`** report a refund the operator
   made in the Dashboard, read again from Stripe with its payment intent: pending
   — or waiting for the customer's bank details — and succeeded pay the money
@@ -182,10 +195,12 @@ one. What this adapter touches, so you can grant that and no more: customers
 (write), payment methods (write), checkout sessions (write), setup intents
 (read), payment intents (write), refunds (read), disputes (read) — and the setup
 intent is read with `payment_method` and `mandate` expanded, a payment intent
-with `latest_charge` and a dispute with its charge, which Stripe lists as their
-own permissions (charges, read). A key that may not read refunds or disputes answers every
-refund or dispute event with an error, and Stripe delivers it again until it
-gives up; nothing is paid out or taken back meanwhile, and nothing recorded.
+with `latest_charge`, the checkout session of a page with its payment intent and
+that intent's `latest_charge`, and a dispute with its charge, which Stripe lists
+as their own permissions (charges, read). A key that may not read refunds or
+disputes answers every refund or dispute event with an error, and Stripe
+delivers it again until it gives up; nothing is paid out or taken back
+meanwhile, and nothing recorded.
 
 A key that may not create or list payment intents fails every collection, each
 counted as unanswered and asked about again after the lease — which the key is
@@ -341,11 +356,11 @@ two event types this adapter reads — is scriptable end to end.
 ## What this is not
 
 Not a billing integration. It sets up a payment method, reports what Stripe
-confirmed, and collects an invoice SaaSiCat issued when the platform asks; it
-draws no invoice and knows no prices. It also takes only payment methods that
-are set up in one go — a mandate a bank rejects days later is not reported
-here, and shows as the failure of the first debit collected under it. Stripe
-Billing, Stripe's own invoices, subscriptions, Smart Retries, tax and customer
+confirmed, and collects an invoice SaaSiCat issued, or opens a page to pay it
+on, when the platform asks; it draws no invoice and knows no prices. It also
+takes only payment methods that are set up in one go — a mandate a bank rejects
+days later is not reported here, and shows as the failure of the first debit
+collected under it. Stripe Billing, Stripe's own invoices, subscriptions, Smart Retries, tax and customer
 portal stay unused — SaaSiCat keeps the commercial record itself, and the
 gateway holds the means of payment. It is also not a place for keys: the secret key and the
 webhook secret come from the environment, because `config/saas.yaml` refuses to

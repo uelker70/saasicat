@@ -7,9 +7,13 @@
 //
 // What is confirmed is what was shown (`SC-UI-017`): the write-off carries the
 // amount the dialog showed, and where a payment, a reversal or a cancellation
-// moved it since, the server refuses it with what the invoice owes now. That
-// amount takes the place of the one shown, so the operator confirms again
-// against what is true rather than what was.
+// moved it since, the server refuses it with what the invoice owes now.
+//
+// Whatever the server answers, the record is read again: before it refuses, it
+// may have asked the gateway about a page, and recorded a payment or the page's
+// end. What the invoice owes then takes the place of the amount shown, so the
+// operator confirms again against what is true rather than what was, and
+// confirms nothing where there is nothing left to write off.
 //
 // Offered only where the manifest announces it, which the platform does where
 // it records what each invoice still owes; and only at an invoice that still
@@ -17,16 +21,18 @@
 // else that refuses a write-off — a collection on its way, a deletion under
 // way — is the server's to say, and it does with a sentence of its own.
 
-import { computed, ref, type ComputedRef, type Ref } from 'vue';
+import { computed, ref, watch, type ComputedRef, type Ref } from 'vue';
 import {
     INVOICE_WRITE_OFF_CAPABILITY,
     SUBSCRIBER_PAYMENTS_CAPABILITY,
+    toCents,
     type AdminManifest,
     type AdminSubscriberCredits,
     type AdminSubscriberInvoice,
     type AdminWrittenOffInvoice,
 } from '@saasicat/core';
 
+import type { AdminError } from '../client/admin-error.js';
 import { formatCurrency } from '../client/i18n/currency.js';
 import { formatMessage } from '../client/i18n/format.js';
 import {
@@ -64,8 +70,12 @@ export interface InvoiceWriteOffPorts {
     liveTenant: () => boolean;
     /** The subscriber's credits as the record read them; `null` where they are not served or read. */
     credits: () => AdminSubscriberCredits | null;
-    /** Reads again what a write-off changes: the invoices and what the subscriber still keeps. */
-    onWrittenOff: () => unknown;
+    /** The invoice as the record reads it now; `undefined` where it reads none of that id. */
+    invoice: (id: string) => WriteOffableInvoice | undefined;
+    /** Reads the record again: once after an answer of any kind, and where the operator asks for it. */
+    readAgain: () => unknown;
+    /** Why what the dialog shows could not be read again; `null` while it is as last read. */
+    readError: () => AdminError | null;
 }
 
 export interface InvoiceWriteOffFlow {
@@ -77,9 +87,19 @@ export interface InvoiceWriteOffFlow {
     readonly target: Ref<WriteOffableInvoice | null>;
     /**
      * What the write-off is confirmed against: what the invoice owed as the
-     * record showed it, or, after a refusal, what the server says it owes now.
+     * record showed it, or, after a refusal, what it owes since. It follows the
+     * record whenever that is read again; what a refusal names holds until then.
      */
     readonly shownOwed: Ref<number | null>;
+    /**
+     * Whether what is shown can be confirmed: not once a refusal left nothing
+     * to write off, or the subscriber has a live tenant again.
+     */
+    readonly confirmable: ComputedRef<boolean>;
+    /** Why what the dialog shows could not be read again; `null` where nothing failed. */
+    readonly readError: ComputedRef<AdminError | null>;
+    /** Reads the record again, which the dialog offers beside `readError`. */
+    readAgain: () => Promise<void>;
     /** What the subscriber's credits hold open in the invoice's currency; nothing while closed. */
     readonly openCredit: ComputedRef<number>;
     /** `amount` written in the invoice's currency, as the dialog writes it. */
@@ -87,10 +107,11 @@ export interface InvoiceWriteOffFlow {
     open: (invoice: WriteOffableInvoice) => void;
     close: () => void;
     /**
-     * Writes off as shown, behind the second factor. Rejects on a refusal —
-     * with what the invoice owes now in place where the amount moved —,
-     * resolves `null` where nothing was asked, for a draft that gives no
-     * reason, or the second factor was not given.
+     * Writes off as shown, behind the second factor. Rejects on a refusal,
+     * with what the invoice owes since in place and the dialog left open.
+     * Resolves `null` where nothing was asked — for a draft that gives no
+     * reason, or where nothing can be confirmed — or the second factor was not
+     * given.
      */
     writeOff: (draft: InvoiceWriteOffDraft) => Promise<AdminWrittenOffInvoice | null>;
 }
@@ -113,11 +134,23 @@ export function useInvoiceWriteOff(
     const openCredit = computed(() =>
         target.value ? openCreditOf(ports.credits(), target.value.currency) : 0,
     );
+    // The record is read again behind an open dialog, and what the dialog shows is
+    // what is sent. A reading that failed is no new one, and changes nothing.
+    watch(
+        () => target.value && ports.invoice(target.value.id),
+        (read) => {
+            if (read) shownOwed.value = read.owed;
+        },
+        { flush: 'sync' },
+    );
+    const confirmable = computed(
+        () => shownOwed.value !== null && toCents(shownOwed.value) > 0 && !ports.liveTenant(),
+    );
     const money = (amount: number) => formatCurrency(amount, locale.value, target.value?.currency);
 
     function open(invoice: WriteOffableInvoice): void {
-        target.value = invoice;
         shownOwed.value = invoice.owed;
+        target.value = invoice;
     }
 
     function close(): void {
@@ -128,7 +161,9 @@ export function useInvoiceWriteOff(
     async function writeOff(draft: InvoiceWriteOffDraft): Promise<AdminWrittenOffInvoice | null> {
         const written = target.value;
         const shown = shownOwed.value;
-        if (!written || shown === null || !isWriteOffAskable(draft)) return null;
+        if (!written || shown === null || !confirmable.value || !isWriteOffAskable(draft)) {
+            return null;
+        }
         const request = writeOffRequestOf(draft, shown);
         let outcome;
         try {
@@ -141,6 +176,7 @@ export function useInvoiceWriteOff(
             const owedNow = movedOwedOf(err);
             // Only while the dialog is still on the invoice it was refused for.
             if (owedNow !== null && target.value === written) shownOwed.value = owedNow;
+            await ports.readAgain();
             throw err;
         }
         if (!outcome.done) return null;
@@ -155,7 +191,7 @@ export function useInvoiceWriteOff(
             ),
         );
         if (target.value === written) close();
-        await ports.onWrittenOff();
+        await ports.readAgain();
         return outcome.value;
     }
 
@@ -164,6 +200,11 @@ export function useInvoiceWriteOff(
         canWriteOff: (invoice) => available.value && isWriteOffable(invoice) && !ports.liveTenant(),
         target,
         shownOwed,
+        confirmable,
+        readError: computed(ports.readError),
+        readAgain: async () => {
+            await ports.readAgain();
+        },
         openCredit,
         money,
         open,

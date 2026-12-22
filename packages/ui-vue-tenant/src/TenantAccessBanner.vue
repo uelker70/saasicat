@@ -96,7 +96,7 @@ import './ui/tenant-ui.css';
 // installation. Under an invoice unpaid on its due date, a user who holds the
 // billing permission reads the invoice by its number and can pay it from here,
 // told before pressing when the account opens again by card and by direct
-// debit (`SC-PRIC-100`); anybody else is told who can pay it.
+// debit (`SC-PRIC-128`); anybody else is told who can pay it.
 //
 // The state is read on mount and again every minute, so a hold begun or lifted
 // while the page is open shows without a reload.

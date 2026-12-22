@@ -55,6 +55,7 @@ export * from './resolve-plans.js';
 export * from './version-sale.js';
 export * from './version-retirement.js';
 export * from './invoice-cancellation.js';
+export * from './invoice-payment-link.js';
 export * from './invoice-standing.js';
 export * from './invoice-write-off.js';
 export * from './tenant-deletion-lines.js';

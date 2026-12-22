@@ -1,5 +1,6 @@
 import type { Component } from 'vue';
 import {
+    INVOICE_PAYMENT_LINK_CAPABILITY,
     SUBSCRIBER_JOIN_CAPABILITY,
     TENANT_DELETE_NOW_CAPABILITY,
     TENANT_DELETION_CAPABILITY,
@@ -455,12 +456,16 @@ export const VISUAL_CASES: readonly VisualCase[] = [
         capabilities: { [TENANT_DELETION_CAPABILITY]: true },
     }),
     // What a former customer still keeps, and why: kept by an invoice that
-    // owes and a payment that can still come back, with no reduction recorded.
+    // owes and a payment that can still come back, with no reduction recorded;
+    // and the payment links it was sent, each with what became of it.
     visualCase({
         id: 'subscriber-record-keeps',
         load: () => import('../../../src/pages/SubscriberRecordPage.vue'),
         props: () => ({ subscriberId: 's-0002' }),
-        capabilities: { [TENANT_DELETION_CAPABILITY]: true },
+        capabilities: {
+            [TENANT_DELETION_CAPABILITY]: true,
+            [INVOICE_PAYMENT_LINK_CAPABILITY]: true,
+        },
     }),
     // A former customer reduced: what it lost, in numbers, and both kinds of
     // record — the reduction that closed and an earlier one abandoned.

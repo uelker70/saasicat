@@ -19,8 +19,8 @@
         >
             <AdminErrorBanner
                 :error="record.error.value"
-                :title="msg.record.loadFailed"
-                :retry="record.reload"
+                :title="record.data.value ? msg.record.readAgainFailed : msg.record.loadFailed"
+                :retry="record.refresh"
             />
             <template v-if="record.data.value">
                 <AdminBanner v-if="joinedInto" tone="info" :title="joinedInto.text" class="q-mb-md">
@@ -105,6 +105,7 @@
                     :retry="payments.reload"
                     :format-date="formatDate"
                     :cancellation="cancellation"
+                    :payment-link="paymentLink"
                     :write-off="writeOff"
                     :record="record.data.value.subscriber"
                     :documents="downloads.invoices.value"
@@ -168,6 +169,7 @@ import { contractAnchorOf, useContractDossier } from '../vue/use-contract-dossie
 import { useCopyText } from '../vue/use-copy-text.js';
 import { useStandardPageRoute } from '../vue/standard-page-routes.js';
 import { useInvoiceCancellation } from '../vue/use-invoice-cancellation.js';
+import { useInvoicePaymentLink } from '../vue/use-invoice-payment-link.js';
 import { useInvoiceWriteOff } from '../vue/use-invoice-write-off.js';
 import { useMfaPrompt } from '../vue/use-mfa-prompt.js';
 import { useSubscriberAccount } from '../vue/use-subscriber-account.js';
@@ -189,8 +191,8 @@ import { useSaMessages, useSuperAdminI18n } from '../vue/use-super-admin-i18n.js
 // to, its charges, credits and invoices, and its contracts with their
 // confirmations. Reached by the subscriber's id, so it stays where it is once
 // the tenant is gone: a credit is paid out and an invoice cancelled from here
-// whether the tenant lives or not, and what an invoice still owes is written
-// off once no tenant of the subscriber lives.
+// whether the tenant lives or not, and what an invoice still owes is asked for
+// by a payment link or written off once no tenant of the subscriber lives.
 
 const props = defineProps<{
     /** Override the resource for this page only; see AP3 §3.2. */
@@ -280,14 +282,42 @@ const cancellation = useInvoiceCancellation(servedBy, subscribers, {
     mfa,
     onCancelled: () => Promise.all([payments.reload(), credits.reload()]),
 });
-// What is written off keeps no claim on the subscriber's data, so what it
-// still keeps is read again with the invoices.
+// What a write-off or a payment link is answered with, a refusal too, can come
+// with news of the invoice: a payment the platform recorded on asking the
+// gateway, and with it a credit; a tenant or a deletion that stands in the way;
+// and a claim that no longer keeps the subscriber's data.
+//
+// What the open dialog speaks from — the tenants and the invoice email, the
+// amount, the open credit — keeps what was last read where reading it again
+// fails, and the dialog says so: without it the dialog would be gone with its
+// refusal and what was typed, or leave out a credit that is still open. The
+// deletions and what is still kept are no part of a dialog, and their cards say
+// themselves that they could not be read.
+const invoicePorts = {
+    liveTenant: () => hasLiveTenant.value,
+    invoice: (id: string) => payments.data.value?.invoices.find((invoice) => invoice.id === id),
+    readAgain: () =>
+        Promise.all([
+            record.refresh(),
+            payments.refresh(),
+            credits.refresh(),
+            deletions.reload(),
+            shrink.reload(),
+        ]),
+    readError: () => record.error.value ?? payments.error.value ?? credits.error.value,
+};
 const writeOff = useInvoiceWriteOff(servedBy, subscribers, {
+    ...invoicePorts,
     notify,
     mfa,
-    liveTenant: () => hasLiveTenant.value,
     credits: () => credits.data.value,
-    onWrittenOff: () => Promise.all([payments.reload(), shrink.reload()]),
+});
+const paymentLink = useInvoicePaymentLink(servedBy, subscribers, { ...invoicePorts, notify });
+// A dialog open on one subscriber's invoice does not outlast the subscriber.
+watch(subscriberId, () => {
+    cancellation.close();
+    writeOff.close();
+    paymentLink.close();
 });
 
 const { intlLocale } = useSuperAdminI18n();

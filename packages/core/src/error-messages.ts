@@ -406,7 +406,7 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
     SUBSCRIPTION_INVOICE_IS_WRITTEN_OFF:
         'Of invoice {number}, {amount} is written off ({day}). An invoice written off is not cancelled.',
     SUBSCRIPTION_INVOICE_OWES_NOTHING:
-        'Invoice {number} owes nothing that is still pursued — it is paid, cancelled, a cancellation invoice, states a credit or is written off for all it owes —, so nothing was written off.',
+        'Invoice {number} owes nothing that is still pursued: it is paid, cancelled, a cancellation invoice, states a credit or is written off for all it owes. Nothing was done.',
     SUBSCRIPTION_INVOICE_WRITE_OFF_REASON_INVALID:
         'Writing off invoice {number} needs a reason of one line and at most {max} characters, which its record keeps.',
     SUBSCRIPTION_INVOICE_WRITE_OFF_TENANT_LIVE:
@@ -415,8 +415,26 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
         'The deletion of a tenant of the subscriber of invoice {number} has begun and is not complete. Continue the deletion to its end, then write the invoice off.',
     SUBSCRIPTION_INVOICE_WRITE_OFF_COLLECTION_UNDER_WAY:
         'A collection of invoice {number}, or of an invoice it replaced, is on its way. Write it off once the gateway has answered.',
+    SUBSCRIPTION_INVOICE_WRITE_OFF_PAGE_PAYMENT_UNDER_WAY:
+        'A payment made by a payment link for invoice {number}, or for an invoice it replaced, is on its way. Write it off only if the gateway answers that the payment failed.',
+    SUBSCRIPTION_INVOICE_WRITE_OFF_LINK_USABLE:
+        'A payment link of invoice {number} can be used to the end of {through}. Write the invoice off after that day.',
+    SUBSCRIPTION_INVOICE_WRITE_OFF_PAGE_OPEN:
+        'The payment page of invoice {number}, or of an invoice it replaced, can still be paid on through {through}. Write the invoice off once the page has ended.',
     SUBSCRIPTION_INVOICE_WRITE_OFF_AMOUNT_MOVED:
         'Invoice {number} owes {owed} now, not what was shown. Look at it again before writing it off.',
+    SUBSCRIPTION_INVOICE_PAYMENT_LINK_TENANT_LIVE:
+        'The subscriber of invoice {number} has a live tenant, whose billing area offers to pay it. A payment link is mailed only once there is none.',
+    SUBSCRIPTION_INVOICE_PAYMENT_LINK_DELETION_UNDER_WAY:
+        'The deletion of a tenant of the subscriber of invoice {number} has begun and is not complete. Continue the deletion to its end, then send the payment link.',
+    SUBSCRIPTION_INVOICE_PAYMENT_LINK_PAYMENT_UNDER_WAY:
+        'A payment for invoice {number}, or for an invoice it replaced, is on its way. Send a payment link only if the gateway answers that it failed.',
+    SUBSCRIPTION_INVOICE_PAYMENT_LINK_NO_ADDRESS:
+        "There is no email address to send a payment link of invoice {number} to: the subscriber's record holds no invoice email. Write to the subscriber at the address on the invoice instead.",
+    SUBSCRIPTION_INVOICE_PAYMENT_LINK_CURRENCY:
+        'Invoice {number} is in {currency}, and the payment gateway account takes {accountCurrency}. It cannot be paid by a payment link.',
+    PAYMENT_LINK_NOT_SENT:
+        'The payment link of invoice {number} could not be sent. Send it again; that sends a new link.',
     SUBSCRIPTION_INVOICE_CONTENT_INCOMPLETE:
         'The invoice lacks what the tax adapter {adapter} requires of it: {missing}. It is issued once that is supplied.',
     SUBSCRIPTION_INVOICE_PARTIES_UNCONFIRMED:

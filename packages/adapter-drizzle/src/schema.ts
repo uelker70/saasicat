@@ -940,13 +940,17 @@ export const subscriptionInvoiceCollections = pgTable('subscription_invoice_coll
     followedUpAt: ts('followedUpAt'),
 });
 
-/** A payment the gateway confirmed for an invoice's collection attempt. */
+/**
+ * A payment the gateway confirmed: for an invoice's collection attempt, or on a
+ * page the invoice was paid on. It names exactly one of the two.
+ */
 export const subscriberPayments = pgTable('subscriber_payments', {
     id: text('id').primaryKey(),
     subscriberId: text('subscriberId').notNull(),
     tenantId: text('tenantId').notNull(),
     invoiceId: text('invoiceId').notNull(),
-    collectionId: text('collectionId').notNull(),
+    collectionId: text('collectionId'),
+    paymentPageId: text('paymentPageId'),
     gatewayAccount: text('gatewayAccount').notNull(),
     provider: text('provider').notNull(),
     gatewayRef: text('gatewayRef').notNull(),
@@ -1077,6 +1081,44 @@ export const subscriptionInvoiceWriteOffs = pgTable('subscription_invoice_write_
     settlementId: text('settlementId'),
     recordedBy: text('recordedBy').notNull(),
     recordedAt: ts('recordedAt').notNull(),
+});
+
+/**
+ * A page at the payment gateway an invoice is paid on, one row per opening. An
+ * invoice has one at most that is `OPENING`, `OPEN` or `PENDING`, which
+ * `subscription_invoice_payment_pages_one_live_per_invoice` holds.
+ */
+export const subscriptionInvoicePaymentPages = pgTable('subscription_invoice_payment_pages', {
+    id: text('id').primaryKey(),
+    invoiceId: text('invoiceId').notNull(),
+    seq: integer('seq').notNull(),
+    attemptKey: text('attemptKey').notNull(),
+    gatewayAccount: text('gatewayAccount').notNull(),
+    provider: text('provider').notNull(),
+    amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
+    currency: text('currency').notNull(),
+    status: text('status').notNull(),
+    pageRef: text('pageRef'),
+    url: text('url'),
+    payableUntil: ts('payableUntil'),
+    paymentRef: text('paymentRef'),
+    paymentMethodType: text('paymentMethodType'),
+    openedAt: ts('openedAt').notNull(),
+    askedAt: ts('askedAt'),
+    resolvedAt: ts('resolvedAt'),
+});
+
+/**
+ * A payment link mailed for an invoice, one row per sending: the digest of its
+ * token, never the token.
+ */
+export const subscriptionInvoicePaymentLinks = pgTable('subscription_invoice_payment_links', {
+    id: text('id').primaryKey(),
+    invoiceId: text('invoiceId').notNull(),
+    tokenHash: text('tokenHash').notNull(),
+    sentAt: ts('sentAt').notNull(),
+    usableUntil: ts('usableUntil').notNull(),
+    sentBy: text('sentBy').notNull(),
 });
 
 /** A `bytea` column, read and written as bytes. */

@@ -13,6 +13,7 @@ import type {
     InstallationMark,
     InstallationMarkPort,
     InvoiceCollectionRepository,
+    InvoicePaymentLinkRepository,
     SubscriberPaymentRepository,
     MaintenanceWindowPort,
     TenantAccessHoldPort,
@@ -171,6 +172,17 @@ export interface ContractAdapterInstances {
      * everything the collection scenarios need.
      */
     subscriberPaymentRepository?: SubscriberPaymentRepository;
+    /**
+     * Enables the payment link and payment page scenarios: a link is kept by
+     * the digest of its token, and nothing is stored in place of the digest; an
+     * invoice has one page at most that is being opened, open or has a payment
+     * on its way; the gateway's answer and what became of a page are recorded
+     * once and only from the statuses that may lead there; a payment made on a
+     * page names it; and the answer and the payment meeting at the same moment
+     * stop neither. A payment settles an invoice, so they also need everything
+     * the payment scenarios need.
+     */
+    invoicePaymentLinkRepository?: InvoicePaymentLinkRepository;
     /**
      * Enables the checkout offer scenarios: an offer is consumed once, and a
      * consume on a transaction that rolls back leaves it open. Neither shipped
@@ -503,6 +515,7 @@ export type ContractGap =
     | 'contractConfirmationArchive'
     | 'invoiceCollections'
     | 'subscriberPayments'
+    | 'invoicePaymentLinks'
     | 'subscriberJoins'
     | 'checkoutOffers'
     | 'appliedSettings'

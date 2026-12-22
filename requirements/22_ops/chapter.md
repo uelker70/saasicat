@@ -403,6 +403,23 @@ _Tested by:_
         - ${what} is refused ${ground}
         - an installation whose invoices are not collected is left without the table, and runs
           through
+    - an invoice is paid on a page, which its payment names
+        - a database ${ground} ends up with the schema the fragments declare, twice
+        - a payment recorded before keeps the attempt it names, and one made on a page goes in
+          beside it
+        - a database without the checks that holds ${what} is refused, with a sentence
+        - every shape a page takes goes in ${ground}, one of them live
+        - ${what} is refused ${ground}
+        - an installation whose invoices are not collected is left without the table, with a notice
+    - a payment link is mailed for an invoice
+        - a database ${ground} ends up with the schema the fragments declare, twice
+        - a link recorded between two runs stays as it was written
+        - a database without the checks that holds a token is refused, with a sentence that does not
+          repeat it
+        - a link that keeps ${what} is refused ${ground}
+        - a link ${what} is refused ${ground}
+        - an invoice a link was sent for is not deleted ${ground}
+        - an installation that issues no invoices is left without the table, with a notice
 
 <!-- END proof -->
 
@@ -696,6 +713,23 @@ _Tested by:_
         - ${what} is refused ${ground}
         - an installation whose invoices are not collected is left without the table, and runs
           through
+    - an invoice is paid on a page, which its payment names
+        - a database ${ground} ends up with the schema the fragments declare, twice
+        - a payment recorded before keeps the attempt it names, and one made on a page goes in
+          beside it
+        - a database without the checks that holds ${what} is refused, with a sentence
+        - every shape a page takes goes in ${ground}, one of them live
+        - ${what} is refused ${ground}
+        - an installation whose invoices are not collected is left without the table, with a notice
+    - a payment link is mailed for an invoice
+        - a database ${ground} ends up with the schema the fragments declare, twice
+        - a link recorded between two runs stays as it was written
+        - a database without the checks that holds a token is refused, with a sentence that does not
+          repeat it
+        - a link that keeps ${what} is refused ${ground}
+        - a link ${what} is refused ${ground}
+        - an invoice a link was sent for is not deleted ${ground}
+        - an installation that issues no invoices is left without the table, with a notice
 - `tests/build-stamp.test.js`
     - the build stamp
         - is stable across runs and changes with a source edit
@@ -918,19 +952,40 @@ _Tested by:_
 
 ### SC-OPS-013 — While the lock holds, no tenant request reaches the application
 
-🟢 Every request is refused with `503`, the code `MAINTENANCE`, a `Retry-After` and the announced
-end, before SaaSiCat's own checks read anything. Four things pass: the administration, the
-maintenance status the tenant's pages read, a route the application marks as available during
-maintenance — its health and readiness probes, say — and a platform administrator whose sign-in the
-application has already established, so the operator can try the new version before letting tenants
-back in. A payment provider's callback is refused like any other request and retried by the
-provider, so that no write races the migration. SaaSiCat's own scheduled jobs skip their run while
-the lock holds, and the application's ask `isLocked()` before theirs. Where it stops: the command
-line does not go through HTTP and is not held; a guard the application registered globally before
-SaaSiCat's runs first, so an authentication that reads its session from the database still does;
-and a version starting inside the window runs its own start-up as usual.
+🔵 _(Superseded on 2026-12-22 by `SC-OPS-018`.)_ Every request is refused with `503`, the code
+`MAINTENANCE`, a `Retry-After` and the announced end, before SaaSiCat's own checks read anything.
+Four things pass: the administration, the maintenance status the tenant's pages read, a route the
+application marks as available during maintenance — its health and readiness probes, say — and a
+platform administrator whose sign-in the application has already established, so the operator can
+try the new version before letting tenants back in. A payment provider's callback is refused like
+any other request and retried by the provider, so that no write races the migration. SaaSiCat's own
+scheduled jobs skip their run while the lock holds, and the application's ask `isLocked()` before
+theirs. Where it stops: the command line does not go through HTTP and is not held; a guard the
+application registered globally before SaaSiCat's runs first, so an authentication that reads its
+session from the database still does; and a version starting inside the window runs its own start-up
+as usual.
 
 _Source:_ #329
+
+### SC-OPS-018 — While the lock holds, neither a tenant's request nor a payment link reaches the application
+
+🟢 Every request is refused with `503`, the code `MAINTENANCE`, a `Retry-After` and the announced
+end, before SaaSiCat's own checks read anything. Five things pass: the administration; the
+maintenance status the tenant's pages read; the address a payment link leads to (`SC-ADM-069`),
+which reads nothing but the lock and sends whoever follows the link to the installation's return
+page, told to try again later; a route the application marks as available during maintenance — its
+health and readiness probes, say; and a platform administrator whose sign-in the application has
+already established, so the operator can try the new version before letting tenants back in. A
+payment provider's callback is refused like any other request and retried by the provider, so that
+no write races the migration. SaaSiCat's own scheduled jobs skip their run while the lock holds, and
+the application's ask `isLocked()` before theirs. Where it stops: the command line does not go
+through HTTP and is not held; a guard the application registered globally before SaaSiCat's runs
+first, so an authentication that reads its session from the database still does; a link already
+being followed when the lock begins may have read its invoice, but is decided no further, and what
+the gateway answers from then on is not written until the lock is over and somebody asks again; and
+a version starting inside the window runs its own start-up as usual.
+
+_Source:_ #329, #339
 
 <!-- BEGIN proof -->
 
@@ -950,6 +1005,17 @@ _Tested by:_
           tenants in
         - while the lock holds › past its announced end it says so, and asks the client back in a
           minute
+- `packages/nest/tests/a-payment-link-is-followed.test.js`
+    - a payment link followed while the application is locked for maintenance
+        - says to try again, and reads nothing but the lock
+        - decides no further once the lock begins
+        - reads nothing any more where the lock begins while it waits for another process to open
+          its page
+        - leads to its page while a window is only announced
+        - writes nothing where the lock began before the gateway ${what}, and opens another page
+          after it
+        - writes nothing where the lock began before the gateway said ${what}, and does after it
+        - while the operator, who works then, still has the gateway asked and writes off
 - `packages/nest/tests/an-operator-deletes-a-tenant-through-the-administration.test.js`
     - while the application is locked for maintenance
         - the operator begins the deletion, and it is carried out once the lock is gone
@@ -964,7 +1030,11 @@ _Tested by:_
     - the routes a maintenance lock lets through
         - the graph mounts the administration, the tenant routes and the status route
         - every controller of the administration passes
-        - no other controller does, except the status a tenant’s page reads
+        - no other controller does, except the status a tenant’s page reads and where a payment link
+          leads
+- `packages/nest/tests/the-route-a-payment-link-leads-to.test.js`
+    - the route a payment link leads to, in the whole platform on ${platform.name}
+        - sends them to the return page while the application is locked for maintenance
 
 <!-- END proof -->
 

@@ -27,6 +27,7 @@ import type {
     InvoiceCollectionRepository,
     SubscriberPaymentRepository,
     InvoiceMailPort,
+    InvoicePaymentLinkRepository,
     InvoiceRenderer,
     ContractConfirmationArchivePort,
     ContractConfirmationRenderer,
@@ -163,9 +164,13 @@ import { TenantInvoicesController } from './invoices/tenant-invoices.controller.
 import { InvoiceExportService } from './invoices/invoice-export.service.js';
 import { InvoiceRegisterService } from './invoices/invoice-register.service.js';
 import { InvoiceCollectionService } from './invoices/invoice-collection.service.js';
+import { InvoicePaymentLinkService } from './invoices/invoice-payment-link.service.js';
+import { InvoicePaymentLinkUseService } from './invoices/invoice-payment-link-use.service.js';
+import { InvoicePaymentPageInquiry } from './invoices/invoice-payment-page-inquiry.js';
 import { InvoicePaymentService } from './invoices/invoice-payment.service.js';
 import { WriteOffTakingBackService } from './invoices/write-off-taking-back.service.js';
 import { SubscriberCreditService } from './invoices/subscriber-credit.service.js';
+import { InvoiceWaysToPay } from './invoices/invoice-ways-to-pay.js';
 import { InvoiceWriteOffService } from './invoices/invoice-write-off.service.js';
 import { SubscriberReconciliationService } from './invoices/subscriber-reconciliation.service.js';
 import { OpenItemsService } from './invoices/open-items.service.js';
@@ -178,6 +183,7 @@ import {
 } from './confirmations/contract-confirmation.tokens.js';
 import {
     INVOICE_COLLECTION_REPOSITORY_TOKEN,
+    INVOICE_PAYMENT_LINK_REPOSITORY_TOKEN,
     SUBSCRIBER_PAYMENT_REPOSITORY_TOKEN,
 } from './invoices/invoice-collection.tokens.js';
 import {
@@ -276,6 +282,22 @@ function wiredConfirmations(
         repository: confirmations.repository,
         archive: confirmations.archive,
     };
+}
+
+/**
+ * Whether a payment link can be mailed: what an invoice still owes is recorded,
+ * the links are kept, and the application mails invoices and records its
+ * notices.
+ */
+function sendsPaymentLinks({ chargeJournal, notices }: TenantBillingModuleOptions): boolean {
+    const invoices = chargeJournal?.invoices;
+    return Boolean(
+        invoices?.collections &&
+        invoices.payments &&
+        invoices.paymentLinks &&
+        invoices.mail &&
+        notices?.record,
+    );
 }
 
 /**
@@ -795,7 +817,7 @@ export interface TenantBillingModuleOptions {
              * gateway are kept — `persistence.entitlement.invoiceCollectionRepository`.
              * Required where `config/saas.yaml` names `payments`: the invoices
              * then announce how they are collected, and the quarter-hourly run
-             * collects them (`SC-PRIC-099`). Needs `PaymentsModule`, and
+             * collects them (`SC-PRIC-127`). Needs `PaymentsModule`, and
              * `notices.record`, where what the subscriber is told about
              * collecting an invoice — a failure, and a direct debit announced
              * again — is recorded with the other notices, so each is sent once
@@ -811,6 +833,16 @@ export interface TenantBillingModuleOptions {
              * unless this names another.
              */
             payments?: ProviderSpec<SubscriberPaymentRepository>;
+            /**
+             * Where the pages at the payment gateway an invoice is paid on are
+             * kept. With it a payment made on such a page is recorded like a
+             * collected one, and the run leaves an invoice alone while it can
+             * be paid there. Read with `collections` and `payments`;
+             * `SaaSiCatModule` takes
+             * `persistence.entitlement.invoicePaymentLinkRepository` unless
+             * this names another, and without either none is kept.
+             */
+            paymentLinks?: ProviderSpec<InvoicePaymentLinkRepository>;
             /**
              * `false` leaves out the quarter-hourly run — for a CLI boot, or an
              * application that calls `SubscriptionInvoiceService.issueDue`, then
@@ -1078,6 +1110,16 @@ export class TenantBillingModule {
                           InvoiceWriteOffService,
                           WriteOffTakingBackService,
                       ]
+                    : []),
+                ...(invoices.collections && invoices.payments && invoices.paymentLinks
+                    ? [
+                          asProvider(INVOICE_PAYMENT_LINK_REPOSITORY_TOKEN, invoices.paymentLinks),
+                          InvoicePaymentPageInquiry,
+                          InvoiceWaysToPay,
+                      ]
+                    : []),
+                ...(sendsPaymentLinks(options)
+                    ? [InvoicePaymentLinkService, InvoicePaymentLinkUseService]
                     : []),
                 ...(invoices.includeCron === false ? [] : [SubscriptionInvoiceCron]),
             );
@@ -1372,6 +1414,9 @@ export class TenantBillingModule {
                           InvoiceWriteOffService,
                           WriteOffTakingBackService,
                       ]
+                    : []),
+                ...(sendsPaymentLinks(options)
+                    ? [InvoicePaymentLinkService, InvoicePaymentLinkUseService]
                     : []),
                 ...(versionNotices ? [VersionNoticeService] : []),
                 ...(hasBookings ? [BundleVersionOfferService, BundleVersionSwitchService] : []),

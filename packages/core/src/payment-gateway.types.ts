@@ -13,6 +13,10 @@
 // invoice and attempt, so a request whose answer was lost is repeated as the
 // same request, and the gateway can be asked what became of it before anything
 // is sent under a new key (`SC-PRIC-034`).
+//
+// An invoice nothing collects any more — its subscriber has no live tenant —
+// can be paid on a page the gateway opens for it, by whoever is sent there. The
+// page's key stays the same for that page, as an attempt's does.
 
 import type { PartyAddress } from './legal-identity.js';
 
@@ -139,11 +143,12 @@ export type PaymentGatewayEvent =
       }
     | {
           /**
-           * What became of a collection, reported by the gateway on its own:
-           * the same outcome `findCollection` answers, for the attempt its key
-           * names. Each report reads the payment as it stands when the adapter
-           * translates it, so reports arriving out of order never take an
-           * attempt back to an earlier state.
+           * What became of a collection, or of a payment made on a page,
+           * reported by the gateway on its own: the same outcome
+           * `findCollection` or `findInvoicePaymentPage` answers, for the
+           * attempt or the page its key names. Each report reads the payment
+           * as it stands when the adapter translates it, so reports arriving
+           * out of order never take either back to an earlier state.
            */
           kind: 'collection-reported';
           eventId: string;
@@ -154,27 +159,28 @@ export type PaymentGatewayEvent =
     | {
           /**
            * A refund the operator made in the gateway, of a payment an attempt
-           * of SaaSiCat's collected, as it stands when the adapter translates
-           * the report: created, settled, failed or canceled.
+           * of SaaSiCat's collected or its page brought, as it stands when the
+           * adapter translates the report: created, settled, failed or
+           * canceled.
            */
           kind: 'refund-reported';
           eventId: string;
           occurredAt: Date;
-          /** The attempt that collected the payment it pays back. */
+          /** The key of the attempt, or of the page, that brought the payment it pays back. */
           attemptKey: string;
           refund: GatewayRefund;
       }
     | {
           /**
            * Money the gateway took back from the operator for a payment an
-           * attempt of SaaSiCat's collected — a direct debit the bank returned,
-           * a chargeback — and what it gave back of it, both as they stand
-           * when the adapter translates the report.
+           * attempt of SaaSiCat's collected or its page brought — a direct
+           * debit the bank returned, a chargeback — and what it gave back of
+           * it, both as they stand when the adapter translates the report.
            */
           kind: 'reversal-reported';
           eventId: string;
           occurredAt: Date;
-          /** The attempt that collected the payment it takes back. */
+          /** The key of the attempt, or of the page, that brought the payment it takes back. */
           attemptKey: string;
           reversal: GatewayReversal;
       }
@@ -220,7 +226,7 @@ export interface CollectInvoiceInput {
      */
     attemptKey: string;
     invoiceId: string;
-    /** The invoice's number, which the subscriber's statement names. */
+    /** The invoice's number, which the gateway's record of the payment names. */
     invoiceNumber: string;
     /** The invoice's gross amount in cents, of `currency`. */
     amountCents: number;
@@ -233,9 +239,9 @@ export interface CollectInvoiceInput {
 }
 
 /**
- * What became of a collection: collected, still on its way — a direct debit
- * is submitted to the bank and settles days later —, or failed.
- * `paymentRef` is the gateway's reference to what it created for the attempt.
+ * What became of a collection, or of a payment made on a page: collected,
+ * still on its way — a direct debit is submitted to the bank and settles days
+ * later —, or failed. `paymentRef` is the gateway's reference to the payment.
  */
 export type CollectionOutcome =
     | {
@@ -245,11 +251,26 @@ export type CollectionOutcome =
           amountCents: number;
           /** As `config/saas.yaml#currency` writes it, e.g. `EUR`. */
           currency: string;
+          /**
+           * What was paid with; `null` for a kind SaaSiCat does not know. The
+           * reversal period of a payment made on a page is this one's, and the
+           * longest there is where it is `null`: the money arrived, and is
+           * recorded whatever brought it.
+           */
+          paymentMethodType: PaymentMethodType | null;
       }
-    | { status: 'pending'; paymentRef: string }
+    | {
+          status: 'pending';
+          paymentRef: string;
+          /** What is being paid with; `null` for a kind SaaSiCat does not know. */
+          paymentMethodType: PaymentMethodType | null;
+      }
     | {
           status: 'failed';
-          /** `null` where the gateway refused before it created anything. */
+          /**
+           * `null` where the gateway refused before it created anything, and
+           * where a page ran out without a payment.
+           */
           paymentRef: string | null;
           reason: CollectionFailureReason;
           /** The gateway's own code for the reason, for the operator. */
@@ -299,6 +320,64 @@ export interface FindCollectionInput {
     /** When the attempt was first submitted: nothing created before it is its. */
     submittedAt: Date;
 }
+
+/**
+ * A page to open for one invoice, which whoever follows its payment link pays
+ * on. It names no holder and no customer: anybody the link was forwarded to
+ * sees the page, and a customer would show them the subscriber's address and
+ * the payment methods kept for it.
+ */
+export interface OpenInvoicePaymentPageInput {
+    /**
+     * `invoicePaymentPageKeyOf`: the same across every repeat of the request,
+     * and kept by the gateway with the payment made on the page, whose reports
+     * name it. Never a second page for one key.
+     */
+    readonly attemptKey: string;
+    readonly invoiceId: string;
+    /** The invoice's number, which the page and the gateway's record of the payment name. */
+    readonly invoiceNumber: string;
+    /** What the page asks for in cents, of `currency`. */
+    readonly amountCents: number;
+    /** As `config/saas.yaml#currency` writes it, e.g. `EUR`. */
+    readonly currency: string;
+    /** What the page offers, from the account's `methods`. */
+    readonly methods: readonly PaymentMethodType[];
+    /** Where the gateway sends the person who paid. */
+    readonly successUrl: string;
+    /** Where the gateway sends the person who leaves the page. */
+    readonly cancelUrl: string;
+}
+
+/** A page the gateway opened. */
+export interface OpenedInvoicePaymentPage {
+    /** The gateway's reference to the page, unique within its account. */
+    readonly pageRef: string;
+    /**
+     * The page, where the person is sent. An adapter that takes a means of
+     * payment there answers an `https:` address, and throws where its provider
+     * answers another: only it knows whether anything is entered on the page.
+     * The development gateway takes none, and sends the person back to the
+     * application, which may run on `http://localhost`.
+     */
+    readonly url: string;
+    /** The first moment nobody can pay on it any more. */
+    readonly payableUntil: Date;
+}
+
+/** Which page the gateway is asked about. */
+export interface FindInvoicePaymentPageInput {
+    readonly pageRef: string;
+    readonly attemptKey: string;
+}
+
+/**
+ * What became of a page: `open` while somebody can still pay on it, whatever
+ * was tried on it before; `ended` where it ran out without a payment; else what
+ * became of the payment made on it.
+ */
+export type InvoicePaymentPageOutcome =
+    CollectionOutcome | { status: 'open' } | { status: 'ended' };
 
 /** A customer at the gateway to forget. */
 export interface ForgetGatewayCustomerInput {
@@ -356,6 +435,28 @@ export interface PaymentGateway {
      * gateway's own report could still record a payment it took after all.
      */
     findCollection(input: FindCollectionInput): Promise<CollectionOutcome | null>;
+    /**
+     * Opens a page on which whoever is sent there pays one invoice, themselves
+     * present, under `attemptKey`: a repeat of the request with the same key
+     * answers the same page. Nothing is paid until the gateway says so through
+     * `readCallback`, or `findInvoicePaymentPage` finds it.
+     *
+     * A payment on the page is reported as a `collection-reported` with the
+     * page's key, `succeeded` with what it was paid with. `failed` for a page's
+     * key says that nobody can pay on the page any more: a card refused while
+     * the page stays open, or a confirmation its bank still waits for, is no
+     * outcome, and is reported as `unhandled`.
+     *
+     * Throws where the gateway refuses, or its answer is unknown.
+     */
+    openInvoicePaymentPage(input: OpenInvoicePaymentPageInput): Promise<OpenedInvoicePaymentPage>;
+    /**
+     * What became of the page `pageRef`, read from the gateway itself: how a
+     * payment is found whose report never arrived. Throws where the gateway
+     * cannot be asked, and where the page carries another key than
+     * `attemptKey`.
+     */
+    findInvoicePaymentPage(input: FindInvoicePaymentPageInput): Promise<InvoicePaymentPageOutcome>;
     /**
      * Deletes a customer at the gateway, for a subscriber reduced to what its
      * documents need: each of its payment methods is detached first, then the

@@ -9,6 +9,10 @@
 // does (it resets `items` to `[]` and `total` to 0), and it is the safer of the
 // two options: stale rows under an error message read as current data, and
 // nothing on the page says which reload they came from.
+//
+// `refresh` is for a page that would lose more than rows: one with a dialog open
+// over what was loaded. It keeps that, and the page has to show `error` beside
+// it, so what stands is not taken for current.
 
 import { ref, watch, type Ref, type WatchSource } from 'vue';
 
@@ -23,6 +27,12 @@ export interface AsyncData<T> {
     error: Ref<AdminError | null>;
     /** Loads again — after a mutation, or from a retry button. */
     reload: () => Promise<void>;
+    /**
+     * Loads again, and where that fails keeps what was loaded, with the failure
+     * in `error`. What was loaded for another subject, or before a watched
+     * source changed, is not kept.
+     */
+    refresh: () => Promise<void>;
 }
 
 export interface UseAsyncDataOptions<T> {
@@ -58,8 +68,10 @@ export function useAsyncData<T>(
     // running, and — worst — its `catch` resets `data` to `initial` and raises
     // an error for a filter the operator has already left.
     let generation = 0;
+    // Whether `data` was loaded for the sources as they stand.
+    let holdsLoaded = false;
 
-    async function reload(): Promise<void> {
+    async function load(keepsLoaded: boolean): Promise<void> {
         const mine = ++generation;
         pending.value = true;
         error.value = null;
@@ -67,10 +79,13 @@ export function useAsyncData<T>(
             const result = await fn();
             if (mine !== generation) return;
             data.value = result;
+            holdsLoaded = true;
         } catch (err: unknown) {
             if (mine !== generation) return;
             error.value = toAdminError(err);
+            if (keepsLoaded && holdsLoaded) return;
             data.value = options.initial;
+            holdsLoaded = false;
         } finally {
             // Only the newest load owns the flag; a superseded one leaving it
             // false would announce a page that is still loading as settled.
@@ -78,12 +93,19 @@ export function useAsyncData<T>(
         }
     }
 
+    const reload = () => load(false);
+    const refresh = () => load(true);
+
     if (options.watch?.length) {
-        watch(options.watch, () => void reload());
+        watch(options.watch, () => {
+            holdsLoaded = false;
+            void reload();
+        });
     }
     if (options.subject !== undefined) {
         watch(options.subject, () => {
             data.value = options.initial;
+            holdsLoaded = false;
             void reload();
         });
     }
@@ -94,5 +116,5 @@ export function useAsyncData<T>(
         void Promise.resolve().then(() => reload());
     }
 
-    return { data, pending, error, reload };
+    return { data, pending, error, reload, refresh };
 }

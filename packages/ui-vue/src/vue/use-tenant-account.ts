@@ -1,7 +1,7 @@
 // useTenantAccount — what the tenant's subscriber owes and is owed, in its
 // billing area: `GET /billing/account`, per currency what is open and of that
 // overdue, and beside it the credit to be paid out (`SC-PRIC-049`); and paying
-// what is open now, `POST /billing/account/pay` (`SC-PRIC-100`).
+// what is open now, `POST /billing/account/pay` (`SC-PRIC-128`).
 //
 // Behind the billing permission like the invoices, so a refusal that says this
 // part is not for the user (`isHiddenFromThisUser`) turns `available` false,
@@ -53,7 +53,7 @@ export interface UseTenantAccountResult {
     payError: Ref<Error | null>;
     /**
      * Pays every invoice still open now, with the payment method in use, then
-     * reads the account again (`SC-PRIC-100`).
+     * reads the account again (`SC-PRIC-128`).
      */
     payNow(): Promise<void>;
 }
