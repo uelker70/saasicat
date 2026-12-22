@@ -26361,9 +26361,9 @@ method in use, and holds the tenant back until it is paid (`SC-PRIC-104`). The o
 of them written off, each with a written reason judged as a cancellation's is (`SC-ADM-059`), in the
 record and on the command line alike; the others are taken back with the join (`SC-PRIC-125`). What
 was kept is part of the join's record and of the audit record, and the invoice itself gets no entry,
-since nothing about it changed. An invoice kept at an earlier join is shown with the reason given
-then, and the operator decides about it again. A join is refused, and nothing is written, where it
-keeps an invoice without a reason or one that has nothing written off.
+since nothing about it changed. An invoice kept at an earlier join, and not taken back in full since,
+is shown with the reason given then, and the operator decides about it again. A join is refused, and
+nothing is written, where it keeps an invoice without a reason or one that has nothing written off.
 
 _Source:_ #339 (decided 2026-12-15)
 
@@ -26402,6 +26402,22 @@ _Tested by:_
     - what an earlier join kept written off
         - carries the reason and the moment of the join that kept it
         - kept twice: the reason of the later join, whatever order they are read in
+        - and what became of the write-off since › nothing: the reason given then is shown
+        - and what became of the write-off since › part of it taken back by money: still shown, for
+          the rest
+        - and what became of the write-off since › another part written off: still shown
+        - and what became of the write-off since › taken back in full, by money or by a join, and
+          written off again: not shown, whatever order a store reads the entries in
+        - and what became of the write-off since › taken back in full and written off again before
+          the join that kept it: shown
+        - and what became of the write-off since › kept again once it was written off again: the
+          later reason, and none where that one is over too
+        - and what became of the write-off since › written off at the moment of the join is what the
+          join kept; a moment later is not
+        - and what became of the write-off since › entries of one moment count in the order a store
+          lists them, by their ids
+        - and what became of the write-off since › cents add up without a remainder: taken back in
+          three parts is taken back in full
         - none for an invoice a join did not keep, though it kept others
         - a join that kept nothing is read as keeping nothing
         - each invoice kept with its reason, read back as written

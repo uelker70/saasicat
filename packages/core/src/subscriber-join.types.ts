@@ -98,7 +98,10 @@ export interface SubscriberJoinWrittenOff {
      * opened again after the write-off —, which stays owed either way.
      */
     stillOwed: number;
-    /** Where an earlier join kept it written off: the reason given then, and when. */
+    /**
+     * Where an earlier join kept it written off and it was not taken back in
+     * full since: the reason given then, and when.
+     */
     keptBefore: { reason: string; joinedAt: Date } | null;
 }
 
@@ -258,9 +261,9 @@ export interface AdminSubscriberJoinWrittenOff extends Omit<
     'keptBefore'
 > {
     /**
-     * Where an earlier join kept it written off: the reason given then, and
-     * when (ISO 8601). A dialog offers to keep it so again, preselected; the
-     * operator decides about it anew.
+     * Where an earlier join kept it written off and it was not taken back in
+     * full since: the reason given then, and when (ISO 8601). A dialog offers
+     * to keep it so again, preselected; the operator decides about it anew.
      */
     keptBefore: { reason: string; joinedAt: string } | null;
 }

@@ -1,6 +1,6 @@
 // A `subscriber_joins` row as both adapters read it, and what they read it into.
 
-import { stillPursuedOf, whatStandsWrittenOff } from './invoice-write-off.js';
+import { stillPursuedOf, whatStandsWrittenOff, writtenOffOf } from './invoice-write-off.js';
 import type { InvoiceWriteOffRecord, NewInvoiceWriteOff } from './invoice-write-off.types.js';
 import {
     SUBSCRIBER_OWNED_TABLES,
@@ -100,7 +100,10 @@ export interface SubscriberJoinKeeping {
 export interface SubscriberJoinWriteOffReading {
     invoices: readonly { id: string; subscriberId: string; number: string; currency: string }[];
     owed: readonly { invoiceId: string; owed: number }[];
-    entries: readonly Pick<InvoiceWriteOffRecord, 'invoiceId' | 'kind' | 'amount' | 'day'>[];
+    entries: readonly Pick<
+        InvoiceWriteOffRecord,
+        'id' | 'invoiceId' | 'kind' | 'amount' | 'day' | 'recordedAt'
+    >[];
     keepings: readonly SubscriberJoinKeeping[];
 }
 
@@ -108,8 +111,11 @@ export interface SubscriberJoinWriteOffReading {
  * Each invoice of `subscriberId` in `reading` of which something stands
  * written off, by its number and then its id, so every store names them in one
  * order: what stands, the day of its latest write-off, what is pursued beside
- * it, and — where joins kept it written off — the reason the latest of them
- * gave. An invoice whose entries leave nothing written off is not named.
+ * it, and — where a join kept it written off and something of it has stood
+ * written off ever since — the reason the latest such join gave. A keeping
+ * whose write-off was taken back in full says nothing of one written later:
+ * that one is the operator's to decide about anew. An invoice whose entries
+ * leave nothing written off is not named.
  */
 export function subscriberJoinWrittenOffOf(
     reading: SubscriberJoinWriteOffReading,
@@ -133,8 +139,9 @@ export function subscriberJoinWrittenOffOf(
                     `What invoice '${invoice.id}' owes was not read beside its write-offs.`,
                 );
             }
+            const since = writtenOffSince(entries);
             const latest = kept
-                .filter((each) => each.invoiceId === invoice.id)
+                .filter((each) => each.invoiceId === invoice.id && since <= each.joinedAt)
                 .reduce<(typeof kept)[number] | null>(
                     (last, each) => (last && last.joinedAt >= each.joinedAt ? last : each),
                     null,
@@ -152,6 +159,24 @@ export function subscriberJoinWrittenOffOf(
             ];
         })
         .sort((a, b) => byCodePoints(a.number, b.number) || byCodePoints(a.invoiceId, b.invoiceId));
+}
+
+/**
+ * Since when something has stood written off of an invoice without a break,
+ * from its `entries`, of which something stands written off: the moment of the
+ * write-off that followed the last time nothing did. Read in the order a store
+ * lists them — by the moment they were recorded, then by id —, whatever order
+ * they come in.
+ */
+function writtenOffSince(entries: SubscriberJoinWriteOffReading['entries']): Date {
+    const inOrder = [...entries].sort(
+        (a, b) => a.recordedAt.getTime() - b.recordedAt.getTime() || byCodePoints(a.id, b.id),
+    );
+    return inOrder.reduce(
+        (since, entry, index) =>
+            writtenOffOf(inOrder.slice(0, index)) <= 0 ? entry.recordedAt : since,
+        new Date(0),
+    );
 }
 
 /**

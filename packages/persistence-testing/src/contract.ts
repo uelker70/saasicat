@@ -23731,7 +23731,33 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 keptBefore: null,
                 ...over,
             });
-            return { ...customer, old, standing };
+            return { ...customer, old, standing, entryOf };
+        }
+
+        /**
+         * What becomes of `debtor` over the years: a join of a subscriber into
+         * its earlier one, keeping `keep` written off, and its tenant gone again
+         * and its next sign-up.
+         */
+        function returnsOf(debtor: NonNullable<Awaited<ReturnType<typeof aReturningDebtor>>>) {
+            const { joins, subscribers, earlier, writeOf } = debtor;
+            const closeTenantLink = harness.seed.closeTenantLink!.bind(harness.seed);
+            return {
+                joined: (from: string, keep: SubscriberJoinKeep[], at: Date) =>
+                    harness.adapter.transactionRunner.run(async (tx) => {
+                        const state = await joins.hold(from, earlier.id, tx);
+                        assert.ok(state);
+                        return joins.join(writeOf(state, keep, at), tx);
+                    }),
+                returnsAgain: async (tenantId: string, gone: Date) => {
+                    await closeTenantLink(earlier.id, gone);
+                    const next = await subscribers.createForTenant(
+                        subscriberFor(tenantId, 'Muster GmbH'),
+                    );
+                    assert.ok(next, 'a subscriber was not created');
+                    return next;
+                },
+            };
         }
 
         /** The state a join of `from` into `into` holds, read on a transaction of its own. */
@@ -23826,25 +23852,8 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
         test('a join keeps written off what the operator keeps, records why, and a later join of the customer reads the latest reason', async (t) => {
             const debtor = await aReturningDebtor(t, 'tenant-join-keeps');
             if (!debtor) return;
-            const { joins, subscribers, earlier, returning, old, standing, writeOf } = debtor;
-            const closeTenantLink = harness.seed.closeTenantLink!.bind(harness.seed);
-            const run = harness.adapter.transactionRunner;
-            /** A join of `from` into the earlier subscriber at `at`, keeping `keep`. */
-            const joined = (from: string, keep: SubscriberJoinKeep[], at: Date) =>
-                run.run(async (tx) => {
-                    const state = await joins.hold(from, earlier.id, tx);
-                    assert.ok(state);
-                    return joins.join(writeOf(state, keep, at), tx);
-                });
-            /** The customer's tenant gone again, and its next sign-up. */
-            const returnsAgain = async (tenantId: string, gone: Date) => {
-                await closeTenantLink(earlier.id, gone);
-                const next = await subscribers.createForTenant(
-                    subscriberFor(tenantId, 'Muster GmbH'),
-                );
-                assert.ok(next, 'a subscriber was not created');
-                return next;
-            };
+            const { joins, earlier, returning, old, standing } = debtor;
+            const { joined, returnsAgain } = returnsOf(debtor);
             const firstAt = new Date('2027-03-02T10:00:00.000Z');
             const secondAt = new Date('2027-09-01T10:00:00.000Z');
 
@@ -23884,6 +23893,44 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 ),
                 [{ reason: 'Still waived, by agreement', joinedAt: secondAt }],
             );
+        });
+
+        // @requirement SC-ADM-065
+        test('a join reads no earlier reason for an invoice taken back in full since and written off again', async (t) => {
+            const debtor = await aReturningDebtor(t, 'tenant-join-kept-no-more');
+            if (!debtor) return;
+            const { joins, earlier, returning, old, standing, entryOf } = debtor;
+            const { joined, returnsAgain } = returnsOf(debtor);
+            const [invoiceId, gross] = [old.ids[0]!, old.grosses[0]!];
+            await joined(
+                returning.id,
+                [{ invoiceId, reason: DISCHARGE }],
+                new Date('2027-03-02T10:00:00.000Z'),
+            );
+            const second = await returnsAgain(
+                'tenant-join-kept-no-more-again',
+                new Date('2027-08-01T10:00:00.000Z'),
+            );
+            // The second return takes it back, and the customer leaves for good.
+            await joined(second.id, [], new Date('2027-09-01T10:00:00.000Z'));
+            const third = await returnsAgain(
+                'tenant-join-kept-no-more-third',
+                new Date('2028-01-31T10:00:00.000Z'),
+            );
+            const again = entryOf(invoiceId, gross, {
+                day: '2028-02-10',
+                recordedAt: new Date('2028-02-10T10:00:00.000Z'),
+            });
+            assert.ok(
+                await harness.adapter.transactionRunner.run((tx) =>
+                    old.payments.recordWriteOffEntry(again, tx),
+                ),
+                'the entry was not written',
+            );
+
+            const state = await heldState(joins, third.id, earlier.id);
+
+            assert.deepEqual(state.writtenOff, [standing(0, gross, { on: '2028-02-10' })]);
         });
 
         // @requirement SC-PRIC-125

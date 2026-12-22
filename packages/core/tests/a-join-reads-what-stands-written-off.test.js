@@ -24,18 +24,19 @@ const invoiceOf = (id, number, subscriberId = 'old') => ({
     number,
     currency: 'EUR',
 });
-const writeOff = (invoiceId, amount, day = '2026-12-10') => ({
+/** An entry of `invoiceId`, recorded at `at` where the test asks when, and else at noon of its day. */
+const entryOf = (kind, invoiceId, amount, day, at = `${day}T12:00:00.000Z`) => ({
+    id: `${kind}-${invoiceId}-${at}`,
     invoiceId,
-    kind: 'WRITE_OFF',
+    kind,
     amount,
     day,
+    recordedAt: new Date(at),
 });
-const takenBack = (invoiceId, amount, day = '2026-12-20') => ({
-    invoiceId,
-    kind: 'TAKEN_BACK',
-    amount,
-    day,
-});
+const writeOff = (invoiceId, amount, day = '2026-12-10', at) =>
+    entryOf('WRITE_OFF', invoiceId, amount, day, at);
+const takenBack = (invoiceId, amount, day = '2026-12-20', at) =>
+    entryOf('TAKEN_BACK', invoiceId, amount, day, at);
 const keeping = (id, joinedAt, kept) => ({ id, joinedAt, keptWriteOffs: kept });
 
 /** A reading of the three invoices of `old`, the entries and keepings as given. */
@@ -204,6 +205,124 @@ describe('what an earlier join kept written off', () => {
                 },
             );
         }
+    });
+
+    describe('and what became of the write-off since', () => {
+        const KEPT = keeping('join-1', FIRST_JOIN, [{ invoiceId: 'inv-1', reason: DISCHARGE }]);
+        const SHOWN = { reason: DISCHARGE, joinedAt: FIRST_JOIN };
+        const AT_THE_JOIN = FIRST_JOIN.toISOString();
+        const A_MOMENT_LATER = new Date(FIRST_JOIN.getTime() + 1).toISOString();
+
+        /** What of `inv-1` stands written off after `entries`, and the keeping shown with it. */
+        const afterwards = (entries, owed = 59, keepings = [KEPT]) => {
+            const [read] = subscriberJoinWrittenOffOf(
+                readingOf({ entries, keepings, owed: [{ invoiceId: 'inv-1', owed }] }),
+                'old',
+            );
+            return [read.amount, read.keptBefore];
+        };
+
+        test('nothing: the reason given then is shown', () => {
+            assert.deepEqual(afterwards([writeOff('inv-1', 59)]), [59, SHOWN]);
+        });
+
+        test('part of it taken back by money: still shown, for the rest', () => {
+            assert.deepEqual(afterwards([writeOff('inv-1', 59), takenBack('inv-1', 58.99)], 0.01), [
+                0.01,
+                SHOWN,
+            ]);
+        });
+
+        test('another part written off: still shown', () => {
+            assert.deepEqual(
+                afterwards([writeOff('inv-1', 39), writeOff('inv-1', 20, '2027-01-05')]),
+                [59, SHOWN],
+            );
+        });
+
+        test('taken back in full, by money or by a join, and written off again: not shown, whatever order a store reads the entries in', () => {
+            const entries = [
+                writeOff('inv-1', 59),
+                takenBack('inv-1', 59),
+                writeOff('inv-1', 59, '2027-02-01'),
+            ];
+
+            assert.deepEqual(afterwards(entries), [59, null]);
+            assert.deepEqual(afterwards(entries.toReversed()), [59, null]);
+        });
+
+        test('taken back in full and written off again before the join that kept it: shown', () => {
+            const entries = [
+                writeOff('inv-1', 59, '2026-12-01'),
+                takenBack('inv-1', 59, '2026-12-05'),
+                writeOff('inv-1', 59, '2026-12-10'),
+            ];
+
+            assert.deepEqual(afterwards(entries), [59, SHOWN]);
+        });
+
+        test('kept again once it was written off again: the later reason, and none where that one is over too', () => {
+            const later = keeping('join-2', SECOND_JOIN, [
+                { invoiceId: 'inv-1', reason: 'Still waived' },
+            ]);
+            const entries = [
+                writeOff('inv-1', 59),
+                takenBack('inv-1', 59),
+                writeOff('inv-1', 59, '2027-02-01'),
+            ];
+
+            assert.deepEqual(afterwards(entries, 59, [later, KEPT]), [
+                59,
+                { reason: 'Still waived', joinedAt: SECOND_JOIN },
+            ]);
+            assert.deepEqual(
+                afterwards(
+                    [
+                        ...entries,
+                        takenBack('inv-1', 59, '2027-05-01'),
+                        writeOff('inv-1', 59, '2027-06-01'),
+                    ],
+                    59,
+                    [later, KEPT],
+                ),
+                [59, null],
+            );
+        });
+
+        test('written off at the moment of the join is what the join kept; a moment later is not', () => {
+            assert.deepEqual(afterwards([writeOff('inv-1', 59, '2026-12-15', AT_THE_JOIN)]), [
+                59,
+                SHOWN,
+            ]);
+            assert.deepEqual(afterwards([writeOff('inv-1', 59, '2026-12-15', A_MOMENT_LATER)]), [
+                59,
+                null,
+            ]);
+        });
+
+        test('entries of one moment count in the order a store lists them, by their ids', () => {
+            const at = '2027-02-01T12:00:00.000Z';
+            const first = { ...takenBack('inv-1', 59, '2027-02-01', at), id: 'a' };
+            const then = { ...writeOff('inv-1', 59, '2027-02-01', at), id: 'b' };
+            for (const together of [
+                [first, then],
+                [then, first],
+            ]) {
+                assert.deepEqual(afterwards([writeOff('inv-1', 59), ...together]), [59, null]);
+            }
+        });
+
+        test('cents add up without a remainder: taken back in three parts is taken back in full', () => {
+            const entries = [
+                writeOff('inv-1', 0.3),
+                takenBack('inv-1', 0.1, '2026-12-20'),
+                takenBack('inv-1', 0.1, '2026-12-21'),
+                takenBack('inv-1', 0.1, '2026-12-22'),
+                writeOff('inv-1', 0.3, '2027-02-01'),
+            ];
+
+            assert.deepEqual(afterwards(entries, 0.3), [0.3, null]);
+        });
     });
 
     test('none for an invoice a join did not keep, though it kept others', () => {

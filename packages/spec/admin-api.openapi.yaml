@@ -6492,9 +6492,10 @@ components:
                     type: object
                     nullable: true
                     description: >-
-                        Where an earlier join kept it written off, the reason
-                        given then and when; a dialog offers keeping it so again,
-                        preselected, and the operator decides anew.
+                        Where an earlier join kept it written off and it was not
+                        taken back in full since, the reason given then and when;
+                        a dialog offers keeping it so again, preselected, and the
+                        operator decides anew.
                     required: [reason, joinedAt]
                     properties:
                         reason: { type: string }
