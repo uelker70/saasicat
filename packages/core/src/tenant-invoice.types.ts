@@ -17,7 +17,9 @@ export const TENANT_INVOICE_PAGE_SIZE = 50;
  * nothing else is pursued because it is written off is one for which there is
  * `nothing-to-pay` — no amount, no day, no reason. The claim stands in law; the
  * Systemhaus explains no waiver, so a page an integrator builds from this
- * answer cannot name one either (`SC-PRIC-125`).
+ * answer cannot name one either (`SC-PRIC-125`). An invoice written off in part
+ * names in `owed` what its tenant is still asked to pay. That this is less than
+ * the unpaid rest can be read from the total beside it, and is not explained.
  */
 export type TenantInvoicePaymentStanding =
     Exclude<InvoicePaymentStanding, { kind: 'written-off' }> | { kind: 'nothing-to-pay' };
