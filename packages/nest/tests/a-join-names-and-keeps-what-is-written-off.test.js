@@ -3,7 +3,7 @@
 // and what the audit log records of both.
 //
 // Fabrikam is the earlier subscriber, its tenant gone, with three invoices of
-// 59.00 the matrix of a write-off names: R-2026-00412 written off in full,
+// 59.00, one for each way a write-off can stand: R-2026-00412 written off in full,
 // R-2026-00413 paid 20.00 and its rest of 39.00 written off, R-2026-00414 written
 // off for 39.00 and opened again by a reversal of 20.00. Wien is the subscriber
 // sign-up created, and carries R-2026-00399, kept written off at an earlier

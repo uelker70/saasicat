@@ -23662,11 +23662,12 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
 
         /**
          * A returning customer whose earlier subscriber has four invoices of its
-         * own with entries, as the write-off's matrix has them: the first written
-         * off in full in two entries, the second a later day; the second paid
-         * 20.00 and its rest written off; the third written off in part, its rest
-         * still owed; the fourth written off and taken back in full since. Null
-         * where the adapter lacks a member a join or this fixture needs.
+         * own with entries, one for each way a write-off can stand: the first
+         * written off in full in two entries, the second of a later day; the
+         * second paid 5.00 and its rest written off; the third written off for
+         * 5.00, its rest still owed; the fourth written off and taken back in full
+         * since. Null where the adapter lacks a member a join or this fixture
+         * needs.
          */
         async function aReturningDebtor(t: TestContext, key: string) {
             const customer = await aReturningCustomer(t, key);

@@ -7794,9 +7794,10 @@ every entry (`SC-ADM-068`). How it works:
    earlier one's with something written off; the credits and the contracts of the subscriber joined;
    and both subscribers again, `FOR UPDATE`. Let it read what stands written off only then, and
    answer that of the earlier subscriber in `writtenOff` and what the subscriber joined brings in
-   `writtenOffMoving`; let `join` write a `TAKEN_BACK` entry
-   for each invoice in `plan.takenBack` and keep `plan.keptWrittenOff` in `keptWriteOffs`, in the same
-   transaction. A class that extends a shipped adapter has all of it.
+   `writtenOffMoving`, both as `subscriberJoinWrittenOffOf` from `@saasicat/core` reads them out of
+   the entries and the joins before; let `join` write a `TAKEN_BACK` entry for each invoice in
+   `plan.takenBack` and keep `plan.keptWrittenOff` in `keptWriteOffs`, in the same transaction. A
+   class that extends a shipped adapter has all of it.
 3. **Where code of yours switches over `payment.kind`** of an invoice's standing, add the new kind;
    a `switch` the compiler checks for exhaustiveness names it. In the operator's record it is
    `written-off`: nothing of the invoice is pursued, and `amount` stood written off on `on`. In the

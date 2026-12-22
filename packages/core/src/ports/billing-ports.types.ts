@@ -902,13 +902,27 @@ export interface SubscriberRepository {
  */
 export interface SubscriberJoinRepository {
     /**
-     * Locks both subscribers' rows, the lower id first, and reads what a join
-     * is decided from: each with every link, the join that names it as joined,
-     * the check of its VAT id that counts and how many payment methods it has
-     * in use, and how many rows of each table the schema holds name the
-     * subscriber to join. `null` when either is not there. Inside the caller's
+     * Takes the locks a join holds and then reads what it is decided from:
+     * each subscriber with every link, the join that names it as joined, the
+     * check of its VAT id that counts and how many payment methods it has in
+     * use; how many rows of each table the schema holds name the subscriber to
+     * join; and what stands written off of either one's invoices
+     * (`subscriberJoinWrittenOffOf` from `@saasicat/core`) — `writtenOff` of
+     * the subscriber joined into, `writtenOffMoving` of the one to join, both
+     * `[]` where the schema keeps no write-offs. `null` when either subscriber
+     * is not there.
+     *
+     * The locks, by id within each step, since a payment, a refund or a change
+     * of contract beside a join deadlocks with any other order: both
+     * subscribers `FOR NO KEY UPDATE`; the turns of the chains (`holdChain`) of
+     * every invoice of the subscriber to join, and of each invoice of the other
+     * one with a write-off entry; the credits and then the contracts of the
+     * subscriber to join, `FOR NO KEY UPDATE`; and both subscribers again,
+     * `FOR UPDATE`. What is read is read after the last of them, so a payment
+     * or a write-off that finished before is counted. Inside the caller's
      * transaction only: the locks are held until it ends, and every write that
-     * names either subscriber waits for them (`1.0-a-subscriber-is-joined.postgres.sql`).
+     * names either subscriber waits for them
+     * (`1.0-a-subscriber-is-joined.postgres.sql`).
      */
     hold(
         fromSubscriberId: string,
@@ -926,8 +940,11 @@ export interface SubscriberJoinRepository {
      * the check of the VAT id that counts is the one `plan.vatIdCheck` says —
      * `adopted` takes the joined subscriber's check and the date it held its
      * number from, `ended` counts none and holds the number from `joinedAt`;
-     * the joined subscriber's own check no longer counts for it; and the join
-     * is recorded.
+     * the joined subscriber's own check no longer counts for it; the join is
+     * recorded, `plan.keptWrittenOff` with it as `keptWriteOffs`; and each
+     * invoice of `plan.takenBack` gets a `TAKEN_BACK` entry that names the
+     * join, on the day `joinedOn` (`subscriberJoinTakingBack` from
+     * `@saasicat/core`). An invoice kept written off gets no entry.
      */
     join(write: SubscriberJoinWrite, tx: TransactionContext): Promise<SubscriberJoinRecord>;
     /** Every join that names one of these subscribers, either way, in one read and in no order. */
