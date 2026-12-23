@@ -4,6 +4,8 @@ import type {
     ApplyOnboardingSelectionInput,
     CancelSubscriptionInput,
     CancelSubscriptionResult,
+    ConvertTrialInput,
+    ConvertTrialResult,
     ApplyOnboardingSelectionResult,
     EndNowInput,
     EndTrialInput,
@@ -278,23 +280,11 @@ export class DrizzleTenantSubscriptionWrite implements TenantSubscriptionWritePo
         input: StartAgainInput,
         tx?: TransactionContext,
     ): Promise<StartAgainResult> {
-        if (input.planVersionId === null) {
-            throw new Error(
-                `A return for tenant ${tenantId} names no plan version, and this write binds one: ` +
-                    'the version the new contract was composed for.',
-            );
-        }
-        const version = await this.plans.findVersionById(input.planVersionId, tx);
-        if (version?.planId !== input.planId) {
-            throw new Error(
-                `A return for tenant ${tenantId} names plan version ${input.planVersionId}, ` +
-                    `which is not one of ${input.planId}.`,
-            );
-        }
+        const version = await this.versionNamed(`A return for tenant ${tenantId}`, input, tx);
         if (input.quotedVersionOnly && !takesBookingsAt(version, input.periodStart)) {
             return { claimed: false, endedSpecialTerms: [] };
         }
-        const planVersionId = input.planVersionId;
+        const planVersionId = version.id;
         return resolveDb(this.db, tx).transaction(async (transaction) => {
             const [carried] = await transaction
                 .select({
@@ -363,6 +353,44 @@ export class DrizzleTenantSubscriptionWrite implements TenantSubscriptionWritePo
             canceledEffectiveAt: current.canceledEffectiveAt ?? null,
             status: current.status,
         };
+    }
+
+    /**
+     * The same conditional claim as `endTrial`, on the version the trial is
+     * bound to as well, since the contract written beside it names one. In the
+     * caller's transaction where one is given; a single statement, so it needs
+     * none of its own.
+     */
+    async convertTrial(
+        tenantId: string,
+        input: ConvertTrialInput,
+        tx?: TransactionContext,
+    ): Promise<ConvertTrialResult> {
+        const what = `The conversion of the trial of tenant ${tenantId}`;
+        const version = await this.versionNamed(what, input, tx);
+        const claimed = await resolveDb(this.db, tx)
+            .update(subscriptions)
+            .set({
+                plan: input.planId,
+                billingCycle: input.cycle,
+                status: 'ACTIVE',
+                planVersionId: version.id,
+                ...columnsOfPeriodOpened(input.periodStart, input.periodEnd, input.timeZone),
+                ...NO_SCHEDULED_CHANGE,
+                updatedAt: new Date(),
+            })
+            .where(
+                and(
+                    eq(subscriptions.tenantId, tenantId),
+                    eq(subscriptions.status, 'TRIAL'),
+                    eq(subscriptions.trialEndsAt, input.trialEndsAt),
+                    isNull(subscriptions.canceledAt),
+                    isNull(subscriptions.canceledEffectiveAt),
+                    columnIs(subscriptions.planVersionId, input.expectedPlanVersionId),
+                ),
+            )
+            .returning({ id: subscriptions.id });
+        return { converted: claimed.length === 1 };
     }
 
     /**
@@ -462,6 +490,32 @@ export class DrizzleTenantSubscriptionWrite implements TenantSubscriptionWritePo
         const rows = await (options.lock ? query.for('no key update') : query).limit(1);
         if (!rows[0]) throw subscriptionGone(tenantId);
         return rows[0];
+    }
+
+    /**
+     * The version a write that starts a subscription (`what`) binds: the one
+     * its contract was composed for, never the one in effect instead. Refuses
+     * a write that names none, or one of another plan.
+     */
+    private async versionNamed(
+        what: string,
+        input: { readonly planId: string; readonly planVersionId: string | null },
+        tx?: TransactionContext,
+    ): Promise<PlanVersionRow> {
+        if (input.planVersionId === null) {
+            throw new Error(
+                `${what} names no plan version, and this write binds one: ` +
+                    'the version the new contract was composed for.',
+            );
+        }
+        const version = await this.plans.findVersionById(input.planVersionId, tx);
+        if (version?.planId !== input.planId) {
+            throw new Error(
+                `${what} names plan version ${input.planVersionId}, ` +
+                    `which is not one of ${input.planId}.`,
+            );
+        }
+        return version;
     }
 
     private async activeVersionId(

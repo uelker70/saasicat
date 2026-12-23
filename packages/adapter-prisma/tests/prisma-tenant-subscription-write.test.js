@@ -575,3 +575,54 @@ describe("a write never reaches another tenant's row", () => {
         assert.equal(prisma.state.subscription.plan, 'PRO');
     });
 });
+
+describe('converting a trial where the write binds no version', () => {
+    const TRIAL_ENDED = new Date('2026-11-16T00:00:00.000Z');
+    const input = {
+        trialEndsAt: TRIAL_ENDED,
+        expectedPlanVersionId: null,
+        planId: 'STARTER',
+        cycle: 'MONTHLY',
+        planVersionId: null,
+        periodStart: TRIAL_ENDED,
+        periodEnd: new Date('2026-12-16T00:00:00.000Z'),
+        timeZone: 'UTC',
+    };
+    const onATrial = () => {
+        const prisma = fakePrisma({
+            subscription: subscriptionRow({
+                status: 'TRIAL',
+                trialEndsAt: TRIAL_ENDED,
+                planVersionId: 'kept-some-other-way',
+            }),
+        });
+        const adapter = new PrismaTenantSubscriptionWriteAdapter(prisma, {
+            tenantSubscription: { synchronizePlanVersion: false },
+        });
+        return { prisma, adapter };
+    };
+
+    test('converts it, and neither claims nor writes the column it does not keep', async () => {
+        const { prisma, adapter } = onATrial();
+
+        assert.deepEqual(await adapter.convertTrial('tenant-1', input), { converted: true });
+
+        const [{ where, data }] = prisma.calls.subscriptionUpdateMany;
+        assert.equal('planVersionId' in where, false);
+        assert.equal('planVersionId' in data, false);
+        assert.equal(prisma.state.subscription.status, 'ACTIVE');
+    });
+
+    test('refuses a version it is asked to bind, or to hold the row to, writing nothing', async () => {
+        for (const named of ['planVersionId', 'expectedPlanVersionId']) {
+            const { prisma, adapter } = onATrial();
+
+            await assert.rejects(
+                adapter.convertTrial('tenant-1', { ...input, [named]: 'version-starter-by-key' }),
+                /version-starter-by-key.*synchronizePlanVersion/,
+            );
+
+            assert.equal(prisma.calls.subscriptionUpdateMany.length, 0);
+        }
+    });
+});

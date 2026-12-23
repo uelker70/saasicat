@@ -623,6 +623,46 @@ export interface EndTrialInput {
     readonly trialEndsAt: Date;
 }
 
+/** What converting a trial that ran out into a paid subscription takes. */
+export interface ConvertTrialInput {
+    /** The end of the trial the caller read: the write takes the row only while the trial ends then. */
+    readonly trialEndsAt: Date;
+    /**
+     * The version the caller read the subscription bound to: the write takes
+     * the row only while that binding holds, since the contract was decided
+     * from it. Null where the write binds no version (`bindsPlanVersion`
+     * false), which has none to claim.
+     */
+    readonly expectedPlanVersionId: string | null;
+    /**
+     * The plan and the rhythm the subscription is paid in: the ones it is on,
+     * or those of the change scheduled for the end of the trial.
+     */
+    readonly planId: string;
+    readonly cycle: string;
+    /**
+     * The version of `planId` the contract names, bound exactly, whether or
+     * not it is still on sale: the subscriber is on it or agreed to it. Null
+     * where the write binds no version.
+     */
+    readonly planVersionId: string | null;
+    /** The first paid period, which the subscription is billed from. */
+    readonly periodStart: Date;
+    readonly periodEnd: Date;
+    /**
+     * The zone of the installation the conversion is made in
+     * (`installationZoneOf`), recorded with the day the window is billed on
+     * (`columnsOfPeriodOpened`).
+     */
+    readonly timeZone: string;
+}
+
+/** What `convertTrial` answers with. */
+export interface ConvertTrialResult {
+    /** False where the row is not, or no longer, the trial the caller read, and nothing was written. */
+    readonly converted: boolean;
+}
+
 /**
  * Append-only repository for V3 SubscriptionContracts. Contracts are the
  * contractually binding source for billing and entitlement; catalog FKs are only
@@ -2614,6 +2654,40 @@ export interface TenantSubscriptionWritePort {
      * `TrialEndService.endRanOut` refuses to end a trial (`SC-CANC-027`).
      */
     endTrial?(tenantId: string, input: EndTrialInput): Promise<EndSubscriptionNowResult>;
+
+    /**
+     * Converts the trial of `tenantId` that ran out at `input.trialEndsAt` into
+     * a paid subscription, provided it is still the trial read: status `TRIAL`,
+     * its end still `input.trialEndsAt`, neither cancellation date set, and
+     * bound to `input.expectedPlanVersionId`. The status becomes `ACTIVE`, the
+     * plan, the rhythm, the version, the first period and the day and zone it
+     * is billed in are written, and any change scheduled is emptied. The
+     * trial's end stays as what it was, and so do the special terms: unlike a
+     * return, a conversion continues the subscription. Answers
+     * `converted: false`, writing nothing, where any of that changed meanwhile
+     * — it converted, ended, was cancelled, extended or bound to another
+     * version — or the tenant has no subscription. One conditional statement,
+     * like `endTrial`.
+     *
+     * Where `tx` is given, everything goes on it: the caller holds the
+     * subscription's row locked there and writes the contract and the first
+     * charge beside it, so the three stand or fall together. A refusal
+     * (`converted: false`) leaves the transaction usable. A store that writes
+     * beside `tx` waits for its caller's own lock, and keeps the conversion
+     * where the caller rolls back.
+     *
+     * Throws, writing nothing, where the binding cannot be what the contract
+     * names: a version named to a write that binds none, a write that binds
+     * one named none, or a version of another plan.
+     *
+     * Optional, so a port written before it keeps working; without it, the
+     * platform converts no trial.
+     */
+    convertTrial?(
+        tenantId: string,
+        input: ConvertTrialInput,
+        tx?: TransactionContext,
+    ): Promise<ConvertTrialResult>;
 
     /**
      * Starts the subscription of `tenantId` again, whose cancellation landed at

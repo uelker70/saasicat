@@ -17,6 +17,7 @@ import type {
     NewSubscriberCharge,
     AppliedSettingsValues,
     ConfirmedPaymentMethod,
+    ConvertTrialInput,
     CreateCheckoutOfferData,
     InstallationMark,
     NewMaintenanceWindow,
@@ -136,6 +137,7 @@ import {
 } from '@saasicat/core';
 import type {
     ContractGap,
+    ContractSeed,
     PersistenceAdapterContractOptions,
     PersistenceContractHarness,
 } from './harness.types.js';
@@ -823,6 +825,12 @@ const CONTRACT_GAPS: Record<
     trialsEnded: {
         reason: 'adapter provides no TenantSubscriptionWritePort that ends a trial that ran out',
         present: ({ adapter }) => typeof adapter.tenantSubscriptionWrite?.endTrial === 'function',
+    },
+    trialsConverted: {
+        reason: 'adapter provides no TenantSubscriptionWritePort and SubscriptionUsagePort to convert a trial that ran out and read it back',
+        present: ({ adapter }) =>
+            typeof adapter.tenantSubscriptionWrite?.convertTrial === 'function' &&
+            Boolean(adapter.subscriptionUsage),
     },
 };
 
@@ -21223,6 +21231,217 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             });
         });
 
+        describe('a trial that ran out, converted', () => {
+            /** Half past midnight on 31 January in Berlin, still the 30th in UTC. */
+            const TRIAL_ENDED = new Date('2027-01-30T23:30:00.000Z');
+            /** Half past midnight on 28 February there: the first period's end. */
+            const MONTH_ON = new Date('2027-02-27T23:30:00.000Z');
+
+            /**
+             * The trial of `tenantId` on `OF_THE_TRIAL_<tenantId>`, ended at
+             * `TRIAL_ENDED` and with a change to `SCHEDULED_<tenantId>`
+             * scheduled, both with `overrides`; and what converts it onto the
+             * version it is on. Undefined where the harness cannot run it.
+             */
+            async function trialOf(
+                t: TestContext,
+                tenantId: string,
+                overrides: Partial<Parameters<ContractSeed['createSubscription']>[0]> = {},
+            ) {
+                const writer = harness.adapter.tenantSubscriptionWrite;
+                const convert = writer?.convertTrial?.bind(writer);
+                const usage = harness.adapter.subscriptionUsage;
+                if (!writer || !convert || !usage) {
+                    missing(t, 'trialsConverted');
+                    return undefined;
+                }
+                const versionOf = async (planKey: string) =>
+                    (
+                        await harness.seed.createPlanVersion({
+                            planKey,
+                            version: 1,
+                            quotas: {},
+                            features: [],
+                            published: true,
+                        })
+                    ).planVersionId;
+                const bound = await versionOf(`OF_THE_TRIAL_${tenantId}`);
+                const scheduled = await versionOf(`SCHEDULED_${tenantId}`);
+                await harness.seed.createSubscription({
+                    tenantId,
+                    plan: `OF_THE_TRIAL_${tenantId}`,
+                    planVersionId: bound,
+                    pendingChangeVersionId: scheduled,
+                    status: 'TRIAL',
+                    billingCycle: 'MONTHLY',
+                    trialEndsAt: TRIAL_ENDED,
+                    ...overrides,
+                });
+                const read = () => usage.findForTenant(tenantId);
+                const input: ConvertTrialInput = {
+                    trialEndsAt: TRIAL_ENDED,
+                    expectedPlanVersionId: bound,
+                    planId: `OF_THE_TRIAL_${tenantId}`,
+                    cycle: 'MONTHLY',
+                    planVersionId: bound,
+                    periodStart: TRIAL_ENDED,
+                    periodEnd: MONTH_ON,
+                    timeZone: 'Europe/Berlin',
+                };
+                return { tenantId, writer, convert, read, input, scheduled, before: await read() };
+            }
+
+            // @requirement SC-SUB-051
+            test('runs on paid from the period opened, in the zone it is opened in, and changes nothing else', async (t) => {
+                const trial = await trialOf(t, 'tenant-converted-trial', {
+                    isPilot: true,
+                    customLimits: { quotas: { users: 50 } },
+                });
+                if (!trial) return;
+
+                const answered = await trial.convert(trial.tenantId, trial.input);
+
+                assert.deepEqual(answered, { converted: true });
+                assert.deepEqual(await trial.read(), {
+                    ...trial.before,
+                    status: 'ACTIVE',
+                    currentPeriodStart: TRIAL_ENDED,
+                    currentPeriodEnd: MONTH_ON,
+                    billingAnchorDay: 31,
+                    billingTimeZone: 'Europe/Berlin',
+                    pendingChangeVersionId: null,
+                });
+                const record = await harness.adapter.subscriptionRepository.findByTenantId(
+                    trial.tenantId,
+                );
+                assert.deepEqual(
+                    record?.customLimits,
+                    { quotas: { users: 50 } },
+                    'the operator’s own limits stay',
+                );
+            });
+
+            test('is bound to the plan, the version and the rhythm it is converted onto', async (t) => {
+                const trial = await trialOf(t, 'tenant-converted-onto-its-change');
+                if (!trial) return;
+
+                const answered = await trial.convert(trial.tenantId, {
+                    ...trial.input,
+                    planId: `SCHEDULED_${trial.tenantId}`,
+                    cycle: 'YEARLY',
+                    planVersionId: trial.scheduled,
+                    periodEnd: new Date('2028-01-30T23:30:00.000Z'),
+                });
+
+                assert.deepEqual(answered, { converted: true });
+                const read = await trial.read();
+                assert.deepEqual(
+                    [read?.plan, read?.billingCycle, read?.planVersion.id, read?.status],
+                    [`SCHEDULED_${trial.tenantId}`, 'YEARLY', trial.scheduled, 'ACTIVE'],
+                );
+            });
+
+            const MOVED: ReadonlyArray<{
+                what: string;
+                key: string;
+                stored: Parameters<typeof trialOf>[2];
+            }> = [
+                { what: 'converted', key: 'paid', stored: { status: 'ACTIVE' } },
+                {
+                    what: 'was given another end',
+                    key: 'extended',
+                    stored: { trialEndsAt: new Date(TRIAL_ENDED.getTime() + 1) },
+                },
+                {
+                    what: 'had a cancellation declared',
+                    key: 'declared',
+                    stored: { canceledAt: new Date('2027-01-20T08:00:00.000Z') },
+                },
+                {
+                    what: 'had a day set to end on',
+                    key: 'landing',
+                    stored: { canceledEffectiveAt: TRIAL_ENDED },
+                },
+            ];
+            for (const { what, key, stored } of MOVED) {
+                test(`is left as it stands where it ${what} since it was read`, async (t) => {
+                    const trial = await trialOf(t, `tenant-trial-${key}`, stored);
+                    if (!trial) return;
+
+                    const answered = await trial.convert(trial.tenantId, trial.input);
+
+                    assert.deepEqual(answered, { converted: false });
+                    assert.deepEqual(await trial.read(), trial.before);
+                });
+            }
+
+            test('is left as it stands where it is bound to another version than the one read', async (t) => {
+                const trial = await trialOf(t, 'tenant-trial-rebound');
+                if (!trial) return;
+
+                const answered = await trial.convert(trial.tenantId, {
+                    ...trial.input,
+                    expectedPlanVersionId: trial.scheduled,
+                });
+
+                assert.deepEqual(answered, { converted: false });
+                assert.deepEqual(await trial.read(), trial.before);
+            });
+
+            test('claims nothing for a tenant without a subscription, nor of another tenant’s', async (t) => {
+                const trial = await trialOf(t, 'tenant-trial-untouched');
+                if (!trial) return;
+
+                const answered = await trial.convert('tenant-without-a-trial', trial.input);
+
+                assert.deepEqual(answered, { converted: false });
+                assert.deepEqual(await trial.read(), trial.before);
+            });
+
+            test('is refused, writing nothing, without the version it binds, or with one of another plan', async (t) => {
+                const trial = await trialOf(t, 'tenant-trial-unbound');
+                if (!trial) return;
+
+                for (const planVersionId of [null, trial.scheduled]) {
+                    await assert.rejects(
+                        trial.convert(trial.tenantId, { ...trial.input, planVersionId }),
+                        /plan version/,
+                    );
+                }
+
+                assert.deepEqual(await trial.read(), trial.before);
+            });
+
+            test('is converted once, however many convert it at once', async (t) => {
+                const trial = await trialOf(t, 'tenant-trial-raced');
+                if (!trial) return;
+
+                const answers = await Promise.all(
+                    [1, 2, 3].map(() => trial.convert(trial.tenantId, trial.input)),
+                );
+
+                assert.equal(answers.filter((answer) => answer.converted).length, 1);
+            });
+
+            test('is converted or ended, never both, where both are written at once', async (t) => {
+                const trial = await trialOf(t, 'tenant-trial-converted-or-ended');
+                if (!trial) return;
+                const endTrial = trial.writer.endTrial?.bind(trial.writer);
+                if (!endTrial) {
+                    missing(t, 'trialsEnded');
+                    return;
+                }
+
+                const [{ converted }, { ended }] = await Promise.all([
+                    trial.convert(trial.tenantId, trial.input),
+                    endTrial(trial.tenantId, { at: MONTH_ON, trialEndsAt: TRIAL_ENDED }),
+                ]);
+
+                assert.notEqual(converted, ended);
+                assert.equal((await trial.read())?.status, converted ? 'ACTIVE' : 'CANCELED');
+            });
+        });
+
         describe('the bookings of one add-on version', () => {
             test('are listed in every tenant, whatever their state, and none of another version', async (t) => {
                 const repository = harness.adapter.subscriptionBundleRepository;
@@ -22338,6 +22557,8 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             const CHANGE_DUE_AT = new Date('2026-04-01T00:00:00.000Z');
             /** A cancellation the subscription does not have: a write expecting it is refused. */
             const CANCELLED_ELSEWHERE = new Date('2026-02-20T00:00:00.000Z');
+            /** The end of the trial a scenario that converts one starts from. */
+            const TRIAL_ENDED = PERIOD_START;
             const BOOKING_ENDED_AT = new Date('2026-03-01T00:00:00.000Z');
             const DECLARED_AT = new Date('2026-03-10T09:00:00.000Z');
 
@@ -22349,7 +22570,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             async function changeable(
                 t: TestContext,
                 tenantId: string,
-                needs: { locking?: boolean; onboarding?: boolean },
+                needs: { locking?: boolean; onboarding?: boolean; trial?: boolean },
             ) {
                 const { seed, adapter } = harness;
                 if (
@@ -22366,6 +22587,10 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 }
                 if (needs.onboarding && !writer.applyOnboardingSelection) {
                     missing(t, 'atomicOnboarding');
+                    return undefined;
+                }
+                if (needs.trial && !writer.convertTrial) {
+                    missing(t, 'trialsConverted');
                     return undefined;
                 }
                 const redemptions = adapter.promoCodeRedemptionRepository;
@@ -22396,6 +22621,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     tenantId,
                     plan: 'STARTER',
                     planVersionId: starter.planVersionId,
+                    ...(needs.trial && { status: 'TRIAL', trialEndsAt: TRIAL_ENDED }),
                 });
                 const promo = needs.onboarding
                     ? await seed.createPromoCode({
@@ -22628,6 +22854,8 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             const CHANGES: ReadonlyArray<{
                 what: string;
                 onboarding?: boolean;
+                /** Whether it is written on a trial that ran out. */
+                trial?: boolean;
                 /** Whether it is refused for a cancellation other than the one it is handed. */
                 refused: boolean;
                 write: (
@@ -22709,6 +22937,33 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     redeems: true,
                 },
                 {
+                    what: 'a converted trial',
+                    trial: true,
+                    refused: true,
+                    write: async (given, tx, expectedCanceledAt) => {
+                        const answered = await given.writer.convertTrial?.(
+                            given.tenantId,
+                            {
+                                planId: 'TARGET',
+                                cycle: 'MONTHLY',
+                                periodStart: PERIOD_START,
+                                periodEnd: PERIOD_END,
+                                timeZone: UTC_INSTALLATION,
+                                planVersionId: given.target,
+                                expectedPlanVersionId: given.starter,
+                                // It takes a trial nobody cancelled, and none
+                                // that ends at another moment than it names.
+                                trialEndsAt: expectedCanceledAt ?? TRIAL_ENDED,
+                            },
+                            tx,
+                        );
+                        assert.ok(answered, 'premise: the store converts trials');
+                        return { claimed: answered.converted };
+                    },
+                    standing: planStanding,
+                    written: planWritten,
+                },
+                {
                     what: 'a cancellation',
                     refused: false,
                     write: async (given, tx) => {
@@ -22750,7 +23005,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             ];
 
             for (const change of CHANGES) {
-                const needs = { onboarding: change.onboarding };
+                const needs = { onboarding: change.onboarding, trial: change.trial };
 
                 test(`${change.what} written on a transaction that rolls back leaves the subscription as it was`, async (t) => {
                     const given = await changeable(t, 'tenant-change-rolled-back', needs);
@@ -22900,7 +23155,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                         retried: await change.write(given, tx, null),
                     }));
 
-                    assert.equal(refused.claimed, false, 'premise: refused for the cancellation');
+                    assert.equal(refused.claimed, false, 'premise: refused for what it expects');
                     assert.equal(retried.claimed, true, 'the write after the refusal claims');
                     assert.deepEqual(change.standing(await given.read()), change.written(given));
                     assert.equal(

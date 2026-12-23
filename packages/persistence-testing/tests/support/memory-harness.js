@@ -501,6 +501,23 @@ export function createMemoryHarness() {
         },
     };
 
+    /** The version a write that starts a subscription binds, refusing one that names none or another plan's. */
+    function versionNamed(what, input) {
+        if (input.planVersionId === null) {
+            throw new Error(`${what} names no plan version, and this write binds one.`);
+        }
+        const version = state.planVersions.find(
+            (candidate) => candidate.id === input.planVersionId,
+        );
+        if (version?.planId !== input.planId) {
+            throw new Error(
+                `${what} names plan version ${input.planVersionId}, ` +
+                    `which is not one of ${input.planId}.`,
+            );
+        }
+        return version;
+    }
+
     const tenantSubscriptionWrite = {
         async changePlanImmediate(tenantId, input, tx) {
             const row = subscriptionSeenOn(tenantId, tx);
@@ -682,21 +699,38 @@ export function createMemoryHarness() {
                 status: row.status,
             };
         },
+        // The same claim, on the version the trial is bound to as well.
+        async convertTrial(tenantId, input, tx) {
+            versionNamed(`The conversion of the trial of tenant ${tenantId}`, input);
+            const row = subscriptionSeenOn(tenantId, tx);
+            const converted =
+                row?.status === 'TRIAL' &&
+                row.trialEndsAt?.getTime() === input.trialEndsAt.getTime() &&
+                (row.canceledAt ?? null) === null &&
+                (row.canceledEffectiveAt ?? null) === null &&
+                row.planVersionId === input.expectedPlanVersionId;
+            if (converted) {
+                writeSubscription(
+                    row,
+                    {
+                        plan: input.planId,
+                        billingCycle: input.cycle,
+                        status: 'ACTIVE',
+                        planVersionId: input.planVersionId,
+                        ...columnsOfPeriodOpened(
+                            input.periodStart,
+                            input.periodEnd,
+                            input.timeZone,
+                        ),
+                        ...NO_SCHEDULED_CHANGE,
+                    },
+                    tx,
+                );
+            }
+            return { converted };
+        },
         async startAgain(tenantId, input) {
-            if (input.planVersionId === null) {
-                throw new Error(
-                    `A return for tenant ${tenantId} names no plan version, and this write binds one.`,
-                );
-            }
-            const version = state.planVersions.find(
-                (candidate) => candidate.id === input.planVersionId,
-            );
-            if (version?.planId !== input.planId) {
-                throw new Error(
-                    `A return for tenant ${tenantId} names plan version ${input.planVersionId}, ` +
-                        `which is not one of ${input.planId}.`,
-                );
-            }
+            const version = versionNamed(`A return for tenant ${tenantId}`, input);
             if (input.quotedVersionOnly && !takesBookingsAt(version, input.periodStart)) {
                 return { claimed: false, endedSpecialTerms: [] };
             }
@@ -2193,6 +2227,7 @@ export function createMemoryHarness() {
                 plan: input.plan,
                 status: input.status ?? 'ACTIVE',
                 planVersionId: input.planVersionId,
+                ...NO_SCHEDULED_CHANGE,
                 pendingChangeVersionId: input.pendingChangeVersionId ?? null,
                 billingCycle: input.billingCycle ?? 'YEARLY',
                 startedAt: input.startedAt ?? null,

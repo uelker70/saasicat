@@ -542,7 +542,8 @@ export type ContractGap =
     | 'bookingsEndPutBack'
     | 'subscriptionsEndedNow'
     | 'subscriptionsStartedAgain'
-    | 'trialsEnded';
+    | 'trialsEnded'
+    | 'trialsConverted';
 
 export interface PersistenceAdapterContractOptions {
     /** Display name in the test output, e.g. `'adapter-prisma @ postgres16'`. */
