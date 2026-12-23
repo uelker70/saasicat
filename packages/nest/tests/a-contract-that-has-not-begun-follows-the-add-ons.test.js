@@ -256,6 +256,18 @@ describe('a bigger add-on that holds one the offer names', () => {
 
         assert.deepEqual(linesOf(await tenant.standing()), [PLAN_LINE, CALENDAR_LINE, DMS_LINE]);
     });
+
+    test('and one that adds to a quota stays beside it, though its features are held', async (t) => {
+        const tenant = await aTenantWithAContractAhead(t, {
+            offer: { bundleVersionIds: [ADD_ONS.dmsPlus.id] },
+        });
+
+        await tenant.book(ADD_ONS.premium);
+
+        const contract = await tenant.standing();
+        assert.deepEqual(linesOf(contract), [PLAN_LINE, ['bundle', 'DMS_PLUS', 20], PREMIUM_LINE]);
+        assert.equal(contract.entitlementSnapshot.quotas.storageGb, 10);
+    });
 });
 
 // @requirement SC-BUN-094 — An add-on booked before a contract begins is in that contract from its first day

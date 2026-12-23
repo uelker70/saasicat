@@ -4076,8 +4076,8 @@ moment. The subscriber agreed to nothing by that, so the contract keeps the date
 agreed to. Where it stops: a contract that names an add-on without its version, as an application's
 own contract source may, is left as it is, since the add-on may be the very booking; a booking it
 does not name is not charged. An add-on the contract's plan holds whole is not taken in, and is
-charged nothing. A booking on the replacement of a retired version ahead of the date it was told is
-left to the contract of that date.
+charged nothing, unless it adds to a quota. A booking on the replacement of a retired version ahead
+of the date it was told is left to the contract of that date.
 
 _Source:_ #339
 
@@ -4101,6 +4101,9 @@ _Tested by:_
       is charged
     - a switch taken before a retirement’s date waits for its own contract, and the date takes it in
     - a contract that names its add-ons without their versions is left as it is, call after call
+    - an add-on taken in that is cancelled for later leaves the one the offer names, which it holds
+    - an add-on is taken in beside a cancelled one that holds it: it runs on past that end
+    - an add-on that adds to a quota is taken in, though the plan holds its features
     - an add-on the offer names again after an earlier booking of it ended stays agreed
     - a contract that has begun is left alone
         - while the trial lasts
@@ -4110,6 +4113,10 @@ _Tested by:_
     - a cancellation the contract could not follow
         - is taken out before the contract begins
         - is taken out once it has begun, and nothing was charged for it
+    - a cancellation for a day after the start, which the contract could not follow
+        - is followed before the contract begins, once
+        - is followed once it has begun
+        - is followed after the add-on ended, and the contract grants it no longer
 - `packages/nest/tests/a-contract-is-confirmed.test.js`
     - a contract replaced before it began
         - once its confirmation was archived is not mailed any more, and is said to be due none
@@ -4134,6 +4141,7 @@ _Tested by:_
         - takes its place where the tenant had it booked, and is the one charged
         - takes its place where nobody has booked it yet
         - and one it does not hold stays beside it, booked or not
+        - and one that adds to a quota stays beside it, though its features are held
     - a booking and its contract are one
         - the booking is not made where the contract cannot be written
         - the add-on it would have ended runs on
