@@ -462,7 +462,7 @@ describe('an add-on is charged its short first period, then whole ones', () => {
     });
 });
 
-// @requirement SC-PRIC-057 — A discount is charged for the periods it was concluded for, and no others
+// @requirement SC-PRIC-130 — A discount runs as concluded, and takes no more than what it is on costs
 describe('a discount is charged for the periods it was concluded for', () => {
     async function concludedWith(discount, months = 5) {
         const account = anAccount();

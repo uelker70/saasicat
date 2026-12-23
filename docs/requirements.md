@@ -115,7 +115,7 @@ properties it has while doing it.
 | 6   | Changing a plan                              | `SC-CHG-…`   | 35      |
 | 7   | Cancelling                                   | `SC-CANC-…`  | 41      |
 | 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 13      |
-| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 129     |
+| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 130     |
 | 10  | What a tenant may do at runtime              | `SC-ENTL-…`  | 27      |
 | 11  | Promotional codes                            | `SC-PROMO-…` | 32      |
 | 12  | Self-registration                            | `SC-REG-…`   | 23      |
@@ -132,8 +132,8 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 842 entries: 🟢 708 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
-🔵 111 superseded, 🔴 8 withdrawn.
+Of 843 entries: 🟢 708 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
+🔵 112 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -197,6 +197,7 @@ Of 842 entries: 🟢 708 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-PRIC-008](#sc-pric-008--gross-net-and-tax-are-one-calculation-stated-once),
 [SC-PRIC-009](#sc-pric-009--an-installation-sells-in-one-currency-and-applies-one-tax-rate-both-named-once),
 [SC-PRIC-016](#sc-pric-016--a-tax-rate-has-a-validity-window),
+[SC-PRIC-057](#sc-pric-057--a-discount-is-charged-for-the-periods-it-was-concluded-for-and-no-others),
 [SC-PRIC-114](#sc-pric-114--what-came-before-is-charged-before-a-change-opens-a-billing-window),
 [SC-PRIC-059](#sc-pric-059--an-immediate-upgrade-is-charged-as-it-was-quoted),
 [SC-PRIC-022](#sc-pric-022--every-charge-of-a-subscription-is-invoiced-once-on-that-subscriptions-invoice),
@@ -272,7 +273,7 @@ Of 842 entries: 🟢 708 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-ADM-006](#sc-adm-006--two-actions-require-a-written-reason-before-they-run),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 842 requirements. Do not edit by hand:
+Generated from `requirements/` — 843 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -14113,17 +14114,68 @@ _Tested by:_
 
 ### SC-PRIC-057 — A discount is charged for the periods it was concluded for, and no others
 
-🟢 💰 At the amount resolved when the contract was concluded (`SC-PROMO-015`), whatever contract
-is in force later: a promo code for its duration — once, a number of months or a number of billing
-periods — an intro price or free months for their months, and a percentage or an amount off,
-which states no duration, for the first period only.
+🔵 _(Superseded on 2026-12-23 by `SC-PRIC-130`.)_ 💰 At the amount resolved when the contract was
+concluded (`SC-PROMO-015`), whatever contract is in force later: a promo code for its duration —
+once, a number of months or a number of billing periods — an intro price or free months for their
+months, and a percentage or an amount off, which states no duration, for the first period only.
 
 _Source:_ #318
+
+### SC-PRIC-130 — A discount runs as concluded, and takes no more than what it is on costs
+
+🟢 💰 At the amount resolved when the contract was concluded (`SC-PROMO-015`), whatever contract is
+in force later: a promo code for its duration — once, a number of months or a number of billing
+periods — an intro price or free months for their months, and a percentage or an amount off, which
+states no duration, for the first period only.
+
+A discount lowers a price and pays nothing out. On the plan it takes no more than the plan charged
+for the period costs, whichever plan that is by then and however many discounts are on it: a code
+for 20 takes 19 off a plan at 19, what is left over is lost, and beside a plan that costs enough
+again it takes its 20. A promotion on an add-on takes no more than the add-on is charged for the
+period: its share where the add-on is charged for some of the days, and nothing once it has ended.
+An add-on booked again keeps what is left of its promotion, from the next period that begins with it
+running, and so does one its operator moves to a replacement. One the contract names and nobody has
+booked as a period begins keeps the promotion of that period whole. Where the plan changes between
+monthly and yearly, what is left comes off the plan (`SC-PRIC-060`), worked out for each period left.
+
+_Source:_ #339
 
 <!-- BEGIN proof -->
 
 _Tested by:_
 
+- `packages/nest/tests/a-discount-takes-no-more-than-it-is-on.test.js`
+    - a discount beside a plan that costs less than the one it was agreed with
+        - 20 off a plan at ${net} takes ${-off}
+        - takes all of itself again once the plan costs enough
+        - is lost for what is left over, and lowers no add-on beside the plan
+        - a promotion and a code together take the price, not the sum of both
+        - a code agreed later takes what the first one leaves
+    - a promotion on an add-on
+        - runs for its months beside an add-on that runs on
+        - ends with the add-on: the months after cost the plan
+        - takes the days of a month the add-on ends in: until ${until}, ${share}
+        - is whole in a month the add-on is charged whole for, though it ends inside
+        - takes nothing in a month the add-on is booked again in, run ${daysLate} days in
+        - takes no more than an add-on that got cheaper costs
+        - on an add-on booked again and then moved by its operator › runs on while the contract of
+          the move is not written
+        - on an add-on booked again and then moved by its operator › takes ${-off} off a replacement
+          at ${price}
+        - takes the days charged where the add-on is booked again after a gap in the month
+        - is whole in a month the add-on ends with
+        - runs on where the add-on is booked again
+        - runs with the contract that names the add-on, where no booking of it is known
+        - is whole in a month the add-on is first booked in, run ${daysLate} days in
+        - takes nothing off the plan where the add-on was ${what} before its contract began
+        - on the plan, runs on when an add-on ends
+    - what is left of a discount as the plan turns yearly
+        - beside ${what}: ${off}
+    - what is left of a promotion on an add-on whose price changes later
+        - ${what}: ${off}
+    - what is left of a yearly promotion on an add-on as the plan turns monthly
+        - in the trial: the plan’s price off the first month
+        - after a year of two, beside ${what}
 - `packages/nest/tests/a-subscriber-account-records-its-charges.test.js`
     - a discount is charged for the periods it was concluded for
         - a code for three months, in months one to three
@@ -14706,7 +14758,7 @@ _Tested by:_
 
 ### SC-PRIC-060 — A discount keeps to its rhythm, and what is left of it moves to the new period
 
-🟢 💰 A discount is charged on whole periods of the rhythm it was agreed in (`SC-PRIC-057`). The
+🟢 💰 A discount is charged on whole periods of the rhythm it was agreed in (`SC-PRIC-130`). The
 difference a same-rhythm upgrade adds carries none. When the rhythm changes, the discount's
 remainder is taken off the new period: what it would still have taken off the periods of its
 rhythm that start at or after the change, but no more than the new period costs. At 20 % for three

@@ -24,8 +24,8 @@ import { wholeCycleStart } from '../bundle-period.js';
 import { bookingOverBy } from '../bundle-retirement-reach.js';
 import { coveredAddOnLineOf, type CoveredAddOnEnd } from '../covered-add-on-lines.js';
 import { computeNewPeriodCharge, computeProration, type ProrationDto } from '../proration.js';
-import { toCents } from '@saasicat/core';
-import { endOfPlanPeriod, planPeriods, type LinePeriod } from './account-periods.js';
+import { prorate, toCents } from '@saasicat/core';
+import { endOfPlanPeriod, periodDays, planPeriods, type LinePeriod } from './account-periods.js';
 import {
     PERIOD_ORIGINS,
     addOnHoldOf,
@@ -194,11 +194,12 @@ export function deriveDueChargesWithSetOff(input: ChargeDerivationInput): {
 } {
     const planCharges = derivePlanCharges(input);
     const periods = [...writtenPlanPeriods(input), ...planCharges.map(({ period }) => period)];
+    const bundleCharges = deriveBundleCharges(input, accountStart(input));
     const due = [
         ...planCharges.map(({ charge }) => charge),
         ...deriveUpgradeDifferences(input, periods),
-        ...deriveDiscountCharges(input, planCharges, periods),
-        ...deriveBundleCharges(input, accountStart(input)),
+        ...deriveDiscountCharges(input, planCharges, periods, bundleCharges),
+        ...bundleCharges,
     ];
     const setOff = planCharges.map((one) => one.setOff).find((one) => one && one.remainderNet > 0);
     return { charges: [...due, ...deriveWithdrawalCharges(input, due)], setOff: setOff ?? null };
@@ -812,32 +813,32 @@ function isSwitchedTo(
  * an `intro` or `freeMonths` promotion for its months, and a `percent` or
  * `amount` promotion, which states no duration, for the first period only.
  *
- * Off a period a rest was set off against, the plan's share of a discount
- * takes no more than that rest left of the price: an invoice asks nothing
- * rather than less than nothing (`SC-PRIC-116`).
+ * A discount takes no more off a period than what it is on costs in it. The
+ * plan's share stops at the price of the plan charged there, whichever plan
+ * that is by then, and at what a rest set off left of it (`SC-PRIC-116`): an
+ * invoice asks nothing rather than less than nothing. A promotion on an add-on
+ * takes no more than the add-on is charged (`promotionOnAddOn`).
  */
 function deriveDiscountCharges(
     input: ChargeDerivationInput,
     due: readonly DuePlanCharge[],
     periods: readonly PlanPeriod[],
+    bundleCharges: readonly NewSubscriberCharge[],
 ): NewSubscriberCharge[] {
     const { subscription } = input;
     const charges: NewSubscriberCharge[] = [];
-    // What a rest set off leaves of a plan charge, in cents, less the discounts
-    // taken off it so far.
-    const leftOf = new Map(
-        due.flatMap((one) => (one.setOff ? [[one.charge, toCents(one.charge.amountNet)]] : [])),
-    );
-    for (const { contract, line, endsAt } of discountsWhereAgreed(input.contracts)) {
+    // What a plan charge asks, in cents, less the discounts taken off it so far.
+    const leftOf = new Map(due.map(({ charge }) => [charge, toCents(charge.amountNet)]));
+    for (const { contract, line: agreed, endsAt } of discountsWhereAgreed(input.contracts)) {
         // A price held by a retirement's switch is held on the version
         // switched to: a period priced on any other has no part of it.
-        const heldOn = discountSnapshotsOf(line)?.priceHold?.planVersionId ?? null;
+        const heldOn = discountSnapshotsOf(agreed)?.priceHold?.planVersionId ?? null;
         const isHeldOn = (charge: Pick<NewSubscriberCharge, 'contractLineItemId'>) =>
             heldOn === null ||
             lineById(input.contracts, charge.contractLineItemId)?.sourceVersionId === heldOn;
         // A discount keeps to the rhythm it was agreed in: its amount was
         // resolved for a period of that length.
-        const rhythm = line.billingCycle;
+        const rhythm = agreed.billingCycle;
         const cycle: BillingCycle = rhythm === 'yearly' ? 'YEARLY' : 'MONTHLY';
         // Counted from the first plan period the agreement applies to,
         // whichever contract prices it: an offer concluded during a trial is
@@ -871,46 +872,34 @@ function deriveDiscountCharges(
             // where it falls on this one's days.
             if (endsAt && planCharge.periodStart >= endsAt) continue;
             if (!isHeldOn(planCharge)) continue;
-            const inItsRhythm = period.rhythm === rhythm;
-            const agreedCents = toCents(
-                endedAt && planCharge.periodStart > endedAt
-                    ? 0
-                    : inItsRhythm
-                      ? discountInPeriod(line, first, planCharge.periodStart, cycle, calendar)
-                      : sameInstant(planCharge.periodStart, endedAt)
-                        ? // What is left of the discount is taken off the new
-                          // period, and no more than it costs.
-                          Math.min(
-                              discountLeftAt(line, first, planCharge.periodStart, cycle, calendar),
-                              planCharge.amountNet,
-                          )
-                        : 0,
-            );
-            let cents = agreedCents;
-            const left = leftOf.get(planCharge);
-            if (left !== undefined) {
-                const onAddOns = inItsRhythm
-                    ? toCents(
-                          discountInPeriod(
-                              partOnAddOns(line, contract),
-                              first,
-                              planCharge.periodStart,
-                              cycle,
-                              calendar,
-                          ),
-                      )
-                    : 0;
-                const onThePlan = Math.min(agreedCents - onAddOns, left);
-                leftOf.set(planCharge, left - onThePlan);
-                cents = onThePlan + onAddOns;
+            if (endedAt && planCharge.periodStart > endedAt) continue;
+            const { periodStart: start, periodEnd: end } = planCharge;
+            const lineIn = (one: ChargePeriod) =>
+                promotionsAsCharged(agreed, contract, one, input, bundleCharges);
+            let takenOff = 0;
+            let onAddOns = 0;
+            if (period.rhythm === rhythm) {
+                const line = lineIn({ start, end });
+                const inPeriod = (part: ContractLineItemRecord) =>
+                    toCents(discountInPeriod(part, first, start, cycle, calendar));
+                takenOff = inPeriod(line);
+                onAddOns = inPeriod(partOnAddOns(line, contract, input.contracts));
+            } else if (sameInstant(start, endedAt)) {
+                // What is left of a discount as the rhythm changes comes off
+                // the plan's new period whole, an add-on's part of it too.
+                takenOff = toCents(discountLeftAt(agreed, lineIn, first, start, cycle, calendar));
             }
+            const left = leftOf.get(planCharge) ?? 0;
+            const onThePlan = Math.min(takenOff - onAddOns, left);
+            leftOf.set(planCharge, left - onThePlan);
+            const cents = onThePlan + onAddOns;
             if (cents <= 0) continue;
             charges.push(
-                chargeOf(input, contract, line, {
+                chargeOf(input, contract, agreed, {
                     origin: planCharge.origin,
                     source: 'discount',
-                    sourceRef: line.sourceKey,
-                    period: { start: planCharge.periodStart, end: planCharge.periodEnd },
+                    sourceRef: agreed.sourceKey,
+                    period: { start, end },
                     amountNet: -cents / CENTS,
                     bookedAt: planCharge.bookedAt,
                 }),
@@ -921,30 +910,186 @@ function deriveDiscountCharges(
 }
 
 /**
- * The part of the discount `line` that comes off the add-ons of `contract`,
+ * The discount `line` as it stands in `period`, one of its own rhythm: a
+ * promotion on an add-on is part of the add-on's price, so it takes what
+ * `promotionOnAddOn` says of it there.
+ */
+function promotionsAsCharged(
+    line: ContractLineItemRecord,
+    contract: ContractCharged,
+    period: ChargePeriod,
+    input: ChargeDerivationInput,
+    bundleCharges: readonly NewSubscriberCharge[],
+): ContractLineItemRecord {
+    const { metadata } = line;
+    if (!isRecord(metadata) || !Array.isArray(metadata.promotionSnapshots)) return line;
+    const charges = [...input.written, ...bundleCharges].filter(
+        ({ source }) => source === 'bundle',
+    );
+    return {
+        ...line,
+        metadata: {
+            ...metadata,
+            promotionSnapshots: metadata.promotionSnapshots.map((snapshot) => {
+                const key = addOnOfPromotion(snapshot, contract, input.contracts);
+                if (key === null || !isRecord(snapshot)) return snapshot;
+                const lines = [...input.contracts]
+                    .sort(byEffectiveFrom)
+                    .flatMap((one) => one.lineItems)
+                    .filter((item) => item.kind === 'bundle' && item.sourceKey === key);
+                const bookings = bookingsPricedBy(lines, charges, input.bookings);
+                const isNamed = contractInForce(input.contracts, period.start)?.lineItems.some(
+                    (item) => item.kind === 'bundle' && item.sourceKey === key,
+                );
+                // Neither booked nor in the contract: it went, and its booking with it.
+                if (bookings.length === 0 && !isNamed) return { ...snapshot, resolvedAmountNet: 0 };
+                const resolvedAmountNet = promotionOnAddOn(
+                    numberOr0(snapshot.resolvedAmountNet),
+                    period,
+                    bookings,
+                    charges.flatMap((charge) => {
+                        const priced = lineById(input.contracts, charge.contractLineItemId);
+                        const isOfItsRhythm = priced?.billingCycle === line.billingCycle;
+                        return isOfItsRhythm ? [{ charge, priceNet: priced.priceNet }] : [];
+                    }),
+                    addOnPriceAt(period.start, key, line.billingCycle, input.contracts),
+                );
+                return { ...snapshot, resolvedAmountNet };
+            }),
+        },
+    };
+}
+
+/**
+ * What the add-on `key` costs a period of `cycle` at `at`: the price of the
+ * newest contract begun by then that names one in that rhythm, though it may
+ * have ended since. One still to begin, or withdrawn before it began, says
+ * nothing of `at`, and neither does a price of the other rhythm.
+ */
+function addOnPriceAt(
+    at: Date,
+    key: string,
+    cycle: ContractLineItemRecord['billingCycle'],
+    contracts: readonly ContractCharged[],
+): number | undefined {
+    return contracts
+        .filter(
+            ({ status, effectiveFrom, effectiveUntil }) =>
+                status !== 'scheduled' &&
+                effectiveFrom <= at &&
+                (effectiveUntil === null || effectiveFrom < effectiveUntil),
+        )
+        .sort(byEffectiveFrom)
+        .flatMap(({ lineItems }) => lineItems)
+        .filter(
+            (line) =>
+                line.kind === 'bundle' && line.sourceKey === key && line.billingCycle === cycle,
+        )
+        .at(-1)?.priceNet;
+}
+
+/**
+ * The bookings of the add-on `lines` are of. One moved to a replacement is the
+ * same booking, though its row names a version no line of the add-on does:
+ * what it was charged says what it was booked as.
+ */
+function bookingsPricedBy(
+    lines: readonly ContractLineItemRecord[],
+    charges: readonly NewSubscriberCharge[],
+    bookings: readonly SubscriptionBundleRecord[],
+): SubscriptionBundleRecord[] {
+    return bookings.filter(
+        ({ id, bundleVersionId }) =>
+            lines.some((line) => line.sourceVersionId === bundleVersionId) ||
+            charges.some(
+                (charge) =>
+                    charge.sourceRef === id &&
+                    lines.some((line) => line.id === charge.contractLineItemId),
+            ),
+    );
+}
+
+/**
+ * What a promotion of `amountNet` a period takes in `period` off the add-on
+ * booked as `bookings`: as much of itself as the add-on is charged of its
+ * price there, and never more than the charge. The charge says it and not the
+ * day the add-on ends, because one cancelled into a period can be charged for
+ * all of it.
+ *
+ * Without a charge — the period is still to come, or no booking is known and
+ * the contract alone names the add-on — it takes the days up to the end the
+ * bookings have, off `priceNet`. Only one that runs as the period begins
+ * counts, since the period's discount is taken then: one made later in it
+ * changes nothing, and where it is the first, the contract alone named the
+ * add-on. An account that runs late says the same as one that ran on the day.
+ */
+function promotionOnAddOn(
+    amountNet: number,
+    { start, end }: ChargePeriod,
+    bookings: readonly SubscriptionBundleRecord[],
+    charges: readonly { charge: NewSubscriberCharge; priceNet: number }[],
+    priceNet: number = amountNet,
+): number {
+    const charged = charges.find(
+        ({ charge }) =>
+            PERIOD_ORIGINS.includes(charge.origin) &&
+            sameInstant(charge.periodStart, start) &&
+            bookings.some((booking) => booking.id === charge.sourceRef),
+    );
+    if (charged) {
+        const { charge } = charged;
+        if (charge.amountNet <= 0) return 0;
+        return Math.min(prorate(amountNet, charge.amountNet, charged.priceNet), charge.amountNet);
+    }
+    const perPeriod = Math.min(amountNet, priceNet);
+    const ends = bookings
+        .filter((booking) => booking.startedAt <= start)
+        .map((booking) => earlierOf(cancellationLandsAt(booking), end) ?? end);
+    if (ends.length === 0) return perPeriod;
+    const until = ends.reduce((last, one) => laterOf(last, one));
+    if (until <= start) return 0;
+    return prorate(perPeriod, periodDays({ start, end: until }), periodDays({ start, end }));
+}
+
+/**
+ * The add-on a promotion agreed in `contract` was resolved for, by its key;
+ * null for one on the plan. One that went before that contract began is named
+ * only by the contract it took the place of.
+ */
+function addOnOfPromotion(
+    snapshot: unknown,
+    contract: ContractCharged,
+    contracts: readonly ContractCharged[],
+): string | null {
+    const appliesTo = isRecord(snapshot) ? snapshot.appliesTo : null;
+    if (!Array.isArray(appliesTo)) return null;
+    const named = [contract, ...contracts]
+        .flatMap(({ lineItems }) => lineItems)
+        .find(({ kind, sourceKey }) => kind !== 'discount' && appliesTo.includes(sourceKey));
+    return named?.kind === 'bundle' ? named.sourceKey : null;
+}
+
+/**
+ * The part of the discount `line`, agreed in `contract`, that comes off add-ons,
  * as a line of its own: the promotions on them. A code is measured against
  * the plan's price alone (`SC-PROMO-029`), and a price held is the plan's.
  */
 function partOnAddOns(
     line: ContractLineItemRecord,
     contract: ContractCharged,
+    contracts: readonly ContractCharged[],
 ): ContractLineItemRecord {
     const { metadata } = line;
     const promotions =
         isRecord(metadata) && Array.isArray(metadata.promotionSnapshots)
             ? metadata.promotionSnapshots
             : [];
-    const isAddOn = (key: unknown) =>
-        contract.lineItems.some((item) => item.kind === 'bundle' && item.sourceKey === key);
     return {
         ...line,
         metadata: {
             generated: true,
             promotionSnapshots: promotions.filter(
-                (snapshot) =>
-                    isRecord(snapshot) &&
-                    Array.isArray(snapshot.appliesTo) &&
-                    snapshot.appliesTo.some(isAddOn),
+                (snapshot) => addOnOfPromotion(snapshot, contract, contracts) !== null,
             ),
         },
     };
@@ -964,11 +1109,13 @@ function discountInPeriod(
 
 /**
  * What a discount would still have taken off the periods of its rhythm that
- * start at or after `at`, had the rhythm not changed. The period running at
- * `at` had its share with its own charge.
+ * start at or after `at`, had the rhythm not changed: `agreed` in each of them
+ * as `lineIn` reads it there. The period running at `at` had its share with
+ * its own charge.
  */
 function discountLeftAt(
-    line: ContractLineItemRecord,
+    agreed: ContractLineItemRecord,
+    lineIn: (period: ChargePeriod) => ContractLineItemRecord,
     first: Date,
     at: Date,
     cycle: BillingCycle,
@@ -977,12 +1124,15 @@ function discountLeftAt(
     let cents = 0;
     let periodStart = first;
     for (let index = 0; index < MAX_CYCLES; index++) {
-        const amount = discountFor(line, index, first, periodStart, calendar);
         // Every part of a discount only ever stops applying, so the first
-        // period it takes nothing off is the end of it.
-        if (amount === 0) break;
-        if (periodStart >= at) cents += toCents(amount);
-        periodStart = advanceOneCycle(periodStart, cycle, calendar);
+        // period it would take nothing off is the end of it.
+        if (discountFor(agreed, index, first, periodStart, calendar) === 0) break;
+        const end = advanceOneCycle(periodStart, cycle, calendar);
+        if (periodStart >= at) {
+            const line = lineIn({ start: periodStart, end });
+            cents += toCents(discountFor(line, index, first, periodStart, calendar));
+        }
+        periodStart = end;
     }
     return cents / CENTS;
 }
