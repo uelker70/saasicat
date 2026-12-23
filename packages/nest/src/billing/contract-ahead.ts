@@ -66,6 +66,7 @@ export interface Continuation {
 /** What a contract says once it follows the bookings. */
 export interface ContractContinued {
     readonly lineItems: readonly PricedContractLineItem[];
+    /** The versions agreed to from the start that are still on a line; the lines say what came since. */
     readonly bundleVersionIds: readonly string[];
     readonly entitlementSnapshot: EffectiveLimitsSnapshot;
 }
@@ -112,7 +113,7 @@ export function refusalBesideTheContract(
  * either. A line the offer named without a booking goes where the add-ons that
  * came hold every feature of it, as the booking of such an add-on would end. As
  * there, one that adds to a quota is never held, and one cancelled for later
- * holds nothing.
+ * holds nothing, unless the contract agreed to it beyond that booking.
  */
 export function contractContinued(
     contract: SubscriptionContractRecord,
@@ -124,7 +125,9 @@ export function contractContinued(
         .filter((line) => staysNamed(line, contract, bookings, running))
         .map(withoutMoney);
     const plan = planOfTheContract(contract);
-    const cancelled = cancelledAmong(running);
+    const cancelled = cancelledAmong(running).filter(
+        (id) => !isAgreedBeyondItsBookings(id, contract, bookings),
+    );
     const booked: PricedContractLineItem[] = [];
     for (const { booking, version, movedBy } of running) {
         const named = [...agreed, ...booked];
@@ -149,7 +152,7 @@ export function contractContinued(
     if (saysSoAlready) return null;
     return {
         lineItems,
-        bundleVersionIds: bundleVersionIdsOf(contract, kept, lineItems),
+        bundleVersionIds: bundleVersionIdsOf(contract, kept),
         entitlementSnapshot: grantMovedTo(contract, lineItems, leftOut),
     };
 }
@@ -259,20 +262,51 @@ function isGranted(contract: SubscriptionContractRecord, line: NamesAnAddOn): bo
 }
 
 /**
+ * Whether the offer `contract` was concluded from names the add-on of `line`
+ * itself. One that ran beside the offer is on a line alone: the versions
+ * recorded are the offer's, and a contract that is continued adds none to them.
+ */
+function isNamedByTheOffer(contract: SubscriptionContractRecord, line: NamesAnAddOn): boolean {
+    return (
+        contract.originalOfferId !== null &&
+        contract.originalBundleVersionIds.some((id) => names(line, id))
+    );
+}
+
+/**
  * Whether `contract` agreed to the add-on of `line` beyond the bookings `onIt`
- * of its version: nobody has booked it yet, or an offer named it anew after
- * each of them was cancelled. That each was cancelled before the contract was
- * agreed does not say so by itself, since the contract that follows a
- * cancellation is agreed after it too; that one leaves the add-on out.
+ * of its version. It did where the offer names the add-on and each of them was
+ * cancelled before. Where no offer says so, the line may be for the very
+ * booking, and it did only where each of them was over before: that the
+ * contract was agreed after a cancellation says nothing, since the one that
+ * follows a cancellation is too. An add-on left out was not agreed beyond any.
  */
 function isAgreedBeyond(
     onIt: readonly BookingBesideTheContract['booking'][],
     contract: SubscriptionContractRecord,
     line: NamesAnAddOn,
 ): boolean {
-    return (
-        isGranted(contract, line) &&
-        onIt.every((booking) => endedBefore(booking, contract.agreedAt))
+    if (!isGranted(contract, line)) return false;
+    const { agreedAt } = contract;
+    return isNamedByTheOffer(contract, line)
+        ? onIt.every((booking) => endedBefore(booking, agreedAt))
+        : onIt.every(
+              ({ canceledEffectiveAt }) =>
+                  canceledEffectiveAt !== null && canceledEffectiveAt < agreedAt,
+          );
+}
+
+/** Whether a line of `contract` names the version and is agreed to beyond every booking of it. */
+function isAgreedBeyondItsBookings(
+    bundleVersionId: string,
+    contract: SubscriptionContractRecord,
+    bookings: readonly BookingBesideTheContract[],
+): boolean {
+    const onIt = bookings
+        .filter(({ version }) => version.id === bundleVersionId)
+        .map(({ booking }) => booking);
+    return contract.lineItems.some(
+        (line) => names(line, bundleVersionId) && isAgreedBeyond(onIt, contract, line),
     );
 }
 
@@ -322,24 +356,14 @@ function cancelledAmong(running: readonly BookingBesideTheContract[]): string[] 
     );
 }
 
-/** The versions the contract recorded, less those whose line went, with those whose line came. */
+/** The versions the contract recorded, less those whose line went. */
 function bundleVersionIdsOf(
     contract: SubscriptionContractRecord,
     kept: readonly NamesAnAddOn[],
-    lineItems: readonly NamesAnAddOn[],
 ): string[] {
-    const versionsOf = (lines: readonly NamesAnAddOn[]) =>
-        lines.flatMap((line) =>
-            line.kind === 'bundle' && line.sourceVersionId ? [line.sourceVersionId] : [],
-        );
-    const stays = new Set(versionsOf(kept));
-    const gone = new Set(versionsOf(contract.lineItems).filter((id) => !stays.has(id)));
-    return [
-        ...new Set([
-            ...contract.originalBundleVersionIds.filter((id) => !gone.has(id)),
-            ...versionsOf(lineItems),
-        ]),
-    ];
+    const isGone = (id: string) =>
+        contract.lineItems.some((line) => names(line, id)) && !kept.some((line) => names(line, id));
+    return contract.originalBundleVersionIds.filter((id) => !isGone(id));
 }
 
 function sameMembers(one: readonly string[], other: readonly string[]): boolean {

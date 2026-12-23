@@ -4068,7 +4068,8 @@ a first period that is over when the contract begins, since none is made.
 An add-on cancelled before the offer is concluded is no part of what the customer agrees to beyond
 its end. One that ends by the day the contract begins is not in the contract, nor in its price. One
 that ends later is named and charged until then, and the contract does not grant it itself: its
-booking does until that day, and nothing does after, whatever the contract is written again for.
+booking does until that day, and nothing does after, whatever the contract is written again for. One
+the offer names itself is agreed to by it, whatever became of a booking cancelled before.
 
 A contract replaced before it began was in force on no day: nothing is charged under it, and it is
 due no confirmation, nor the mail of one already archived. The contract that replaced it is
@@ -4122,7 +4123,6 @@ _Tested by:_
     - an add-on taken in that is cancelled for later leaves the one the offer names, which it holds
     - an add-on is taken in beside a cancelled one that holds it: it runs on past that end
     - an add-on that adds to a quota is taken in, though the plan holds its features
-    - an add-on the offer names again after an earlier booking of it ended stays agreed
     - a contract that has begun is left alone
         - while the trial lasts
         - once the cancellation of the subscription has landed
@@ -4135,6 +4135,14 @@ _Tested by:_
         - is followed before the contract begins, once
         - is followed once it has begun
         - is followed after the add-on ended, and the contract grants it no longer
+    - a contract that names an add-on whose earlier booking was cancelled
+        - keeps it as agreed where the offer names it again after the booking ended
+        - keeps it as agreed where the offer names it while the booking still runs, before and after
+          that ends
+        - stands as concluded where the application books it anew, which is charged past the end of
+          the other
+        - learns of the end where only a line names it, ${since}, and the booking ends ${what}
+        - ${what}, where no offer says so
 - `packages/nest/tests/a-contract-is-confirmed.test.js`
     - a contract replaced before it began
         - once its confirmation was archived is not mailed any more, and is said to be due none

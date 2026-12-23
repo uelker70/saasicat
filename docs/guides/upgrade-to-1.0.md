@@ -8146,6 +8146,8 @@ Composed through `SaaSiCatModule.forRoot` with the shipped adapters, there is no
    `addOnsBesideFor(...).addOnsRunningOn`, with the `effectiveFrom` you conclude with. A conclusion
    whose tenant cancels an add-on for that day in between is refused with `CHECKOUT_OFFER_CHANGED`.
 
+- **Contracts you concluded before**: one concluded beside an add-on cancelled already is written
+  again on the next `recordDueCharges`, line for line, and no longer grants the add-on past its end.
 - **What does not change**: a booking beside a contract in force is written into its successor from
   that moment, and a trial with no contract concluded writes none.
 - **The persistence contract** (`@saasicat/persistence-testing`) checks 1 and 2 in "a contract

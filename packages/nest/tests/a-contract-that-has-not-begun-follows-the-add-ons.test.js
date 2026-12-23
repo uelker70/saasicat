@@ -246,7 +246,8 @@ describe('a bigger add-on that holds one the offer names', () => {
 
         const contract = await tenant.standing();
         assert.deepEqual(linesOf(contract), [PLAN_LINE, PREMIUM_LINE]);
-        assert.deepEqual(contract.originalBundleVersionIds, ['bv-premium']);
+        // What the offer named, less what went: the lines say what came.
+        assert.deepEqual(contract.originalBundleVersionIds, []);
     });
 
     test('and one it does not hold stays beside it, booked or not', async (t) => {

@@ -28,7 +28,9 @@ contract begins, and keeps what was agreed.
 An offer concluded beside an add-on that is cancelled already no longer grants
 it for good. One that ends by the contract's first day is not in the contract
 nor in its price; one that ends later is named and charged until then, and its
-booking alone grants it.
+booking alone grants it. Contracts concluded that way before are put right the
+next time the account is brought up to date. An add-on the offer names itself
+stays agreed, whatever became of an earlier booking of it.
 
 An add-on that ends another one before a later contract begins has that one's
 unused rest credited at once, and its preview quotes no charge for a first

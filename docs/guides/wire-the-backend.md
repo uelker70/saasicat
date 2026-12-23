@@ -1799,6 +1799,12 @@ that cannot run beside the offer's plan refuses the conclusion with the code a b
 `BUNDLE_INCOMPATIBLE_WITH_PLAN`, `BUNDLE_NOT_PRICED_FOR_THIS_PLAN` or `BUNDLE_CYCLE_EXCEEDS_PLAN`,
 422 — before anything is written.
 
+**The add-ons the offer names are yours to book.** The contract names and grants them from the
+conclusion on, whatever became of an earlier booking of theirs; the account charges a booking, so
+one nobody books is granted and never charged. Where a booking of such an add-on still runs and is
+cancelled for a later day, take that cancellation back instead of booking the add-on a second time:
+two bookings of one add-on are both charged while both run.
+
 `CheckoutOfferService.conclude` answers a `CheckoutOfferConclusion`: the offer and the contract as
 before, `addOnsIncluded` — the bookings it includes, each with what includes it — and `addOnsEnded`,
 what ending them did, in `ended` and `notEnded`. On a transaction of its own it ends them itself. **On

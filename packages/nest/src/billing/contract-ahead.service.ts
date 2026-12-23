@@ -54,6 +54,7 @@ import {
     type BookingBesideTheContract,
     type ContractContinued,
 } from './contract-ahead.js';
+import { names } from './contract-grant.js';
 import type { AddOnSwitchContractTerms } from './contract-freeze.tokens.js';
 import { coveredAddOnEndsOf, coveredAddOnLines } from './covered-add-on-lines.js';
 import { PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
@@ -88,12 +89,12 @@ interface BookingWithItsVersion extends BookingBesideTheContract {
  * a booking it names now.
  */
 function continuedUnasked(
-    { bundleVersionIds }: ContractContinued,
+    { lineItems }: ContractContinued,
     bookings: readonly BookingWithItsVersion[],
 ): Pick<SuccessorOptions, 'keepParties' | 'agreement'> {
     const named = bookings
         .map(({ booking }) => booking)
-        .filter((booking) => bundleVersionIds.includes(booking.bundleVersionId));
+        .filter((booking) => lineItems.some((line) => names(line, booking.bundleVersionId)));
     return { keepParties: true, agreement: latestAgreementOf(named) ?? 'kept' };
 }
 

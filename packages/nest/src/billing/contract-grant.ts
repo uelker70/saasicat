@@ -2,9 +2,7 @@
 // declared. Such an add-on keeps its line, since it is billed until its end,
 // and is left out of the contract's entitlements and named there
 // (`leftOutBundleVersionIds`): its booking grants it until that day, and
-// nothing does after. Every contract the platform composes says so, which is
-// also what tells such a line from one for an add-on agreed to beyond an
-// earlier booking that ended.
+// nothing does after.
 
 import type {
     ContractLineItemRecord,

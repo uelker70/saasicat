@@ -489,20 +489,124 @@ test('an add-on that adds to a quota is taken in, though the plan holds its feat
 });
 
 // @requirement SC-BUN-094 — An add-on booked before a contract begins is in that contract from its first day
-test('an add-on the offer names again after an earlier booking of it ended stays agreed', async (t) => {
-    const tenant = await aTenantWithAContractAhead(t, {
-        offer: { bundleVersionIds: [ADD_ONS.calendar.id] },
-    });
-    const day = utc('2026-11-05');
-    tenant.account.book({
-        bundleVersionId: ADD_ONS.calendar.id,
-        startedAt: utc('2026-11-02'),
-        canceledAt: day,
-        canceledEffectiveAt: day,
+describe('a contract that names an add-on whose earlier booking was cancelled', () => {
+    /** Concluded with `offer` beside Calendar, booked on the 2nd and cancelled on the 5th for `ends`. */
+    const besideCalendarCancelledFor = (t, ends, offer = {}) =>
+        aTenantWithAContractAhead(t, {
+            offer,
+            beforeTheOffer: ({ account }) =>
+                account.book({
+                    bundleVersionId: ADD_ONS.calendar.id,
+                    startedAt: utc('2026-11-02'),
+                    canceledAt: utc('2026-11-05'),
+                    canceledEffectiveAt: ends,
+                }),
+        });
+    const NAMES_CALENDAR = { bundleVersionIds: [ADD_ONS.calendar.id] };
+
+    test('keeps it as agreed where the offer names it again after the booking ended', async (t) => {
+        const tenant = await besideCalendarCancelledFor(t, utc('2026-11-05'), NAMES_CALENDAR);
+
+        await tenant.book(ADD_ONS.dms);
+        await tenant.account.charge(ON_ITS_DATE);
+
+        assert.deepEqual(linesOf(await tenant.standing()), [PLAN_LINE, CALENDAR_LINE, DMS_LINE]);
     });
 
-    await tenant.book(ADD_ONS.dms);
-    await tenant.account.charge(ON_ITS_DATE);
+    test('keeps it as agreed where the offer names it while the booking still runs, before and after that ends', async (t) => {
+        const tenant = await besideCalendarCancelledFor(t, DECEMBER, NAMES_CALENDAR);
 
-    assert.deepEqual(linesOf(await tenant.standing()), [PLAN_LINE, CALENDAR_LINE, DMS_LINE]);
+        const dms = await tenant.book(ADD_ONS.dms);
+
+        const ahead = await tenant.standing();
+        assert.deepEqual(linesOf(ahead), [PLAN_LINE, CALENDAR_LINE, DMS_LINE]);
+        assert.deepEqual(ahead.entitlementSnapshot.features, ['DASHBOARD', 'CALENDAR', 'DMS']);
+        assert.equal(ahead.entitlementSnapshot.leftOutBundleVersionIds, undefined);
+
+        // DMS ends with that booking of Calendar, and has the contract written again after it.
+        tenant.account.bookings[1].minimumTermEndsAt = DECEMBER;
+        await whileContractsFail(tenant, () => tenant.cancel(dms));
+        await whileContractsFail(tenant, () => tenant.startsPaying());
+        await tenant.pays(DECEMBER, JANUARY);
+
+        const after = await contractInForce(tenant);
+        assert.deepEqual(after.effectiveFrom, DECEMBER);
+        assert.deepEqual(linesOf(after), [PLAN_LINE, CALENDAR_LINE]);
+        assert.deepEqual(after.entitlementSnapshot.features, ['DASHBOARD', 'CALENDAR']);
+    });
+
+    test('stands as concluded where the application books it anew, which is charged past the end of the other', async (t) => {
+        const tenant = await besideCalendarCancelledFor(t, DECEMBER, NAMES_CALENDAR);
+        tenant.account.book({ bundleVersionId: ADD_ONS.calendar.id, startedAt: BOOKED });
+
+        await tenant.startsPaying();
+        await tenant.pays(DECEMBER, JANUARY);
+
+        assert.equal((await tenant.all()).length, 1);
+        const inDecember = chargedTo(tenant).filter(([, from]) => from === '2026-12-16');
+        assert.deepEqual(inDecember, [
+            ['plan', '2026-12-16', 49],
+            ['bundle', '2026-12-16', 10],
+        ]);
+    });
+
+    // As an earlier release concluded it, and as one is that a cancellation declared a moment
+    // before was written after.
+    for (const [what, ends, lines, leftOut] of [
+        ['before it begins', utc('2026-11-15'), [PLAN_LINE], undefined],
+        ['after it began', DECEMBER, [PLAN_LINE, CALENDAR_LINE], ['bv-calendar']],
+    ]) {
+        for (const [since, change, added] of [
+            ['as concluded', async () => {}, []],
+            ['written again since', (tenant) => tenant.book(ADD_ONS.dms), [DMS_LINE]],
+        ]) {
+            test(`learns of the end where only a line names it, ${since}, and the booking ends ${what}`, async (t) => {
+                const tenant = await aTenantWithAContractAhead(t, {
+                    beforeTheOffer: ({ account }) =>
+                        account.book({ bundleVersionId: ADD_ONS.calendar.id, startedAt: BOOKED }),
+                });
+                await change(tenant);
+                const { lineItems, agreedAt, entitlementSnapshot } = await tenant.standing();
+                assert.deepEqual(linesOf({ lineItems }), [PLAN_LINE, CALENDAR_LINE, ...added]);
+                assert.equal(entitlementSnapshot?.leftOutBundleVersionIds, undefined);
+                Object.assign(tenant.account.bookings[0], {
+                    canceledAt: new Date(agreedAt.getTime() - 1),
+                    canceledEffectiveAt: ends,
+                });
+
+                await tenant.account.charge(ON_ITS_DATE);
+
+                const contract = await tenant.standing();
+                assert.deepEqual(linesOf(contract), [...lines, ...added]);
+                assert.ok(!contract.entitlementSnapshot.features.includes('CALENDAR'));
+                assert.deepEqual(contract.entitlementSnapshot.leftOutBundleVersionIds, leftOut);
+            });
+        }
+    }
+
+    for (const [what, after, lines] of [
+        [
+            'keeps it where the booking was over before it was agreed',
+            -1,
+            [PLAN_LINE, CALENDAR_LINE],
+        ],
+        ['loses it with the booking that ended as it was agreed', 0, [PLAN_LINE]],
+    ]) {
+        test(`${what}, where no offer says so`, async (t) => {
+            const tenant = await aTenantWithAContractAhead(t, { offer: NAMES_CALENDAR });
+            const { id, agreedAt } = await tenant.standing();
+            const contracts = tenant.account.contracts.byId;
+            contracts.set(id, { ...contracts.get(id), originalOfferId: null });
+            tenant.account.book({
+                bundleVersionId: ADD_ONS.calendar.id,
+                startedAt: utc('2026-11-02'),
+                canceledAt: utc('2026-11-05'),
+                canceledEffectiveAt: new Date(agreedAt.getTime() + after),
+            });
+
+            await tenant.account.charge(ON_ITS_DATE);
+
+            assert.deepEqual(linesOf(await tenant.standing()), lines);
+        });
+    }
 });
