@@ -40,6 +40,30 @@ export function lockWatch(pool) {
         );
         return rows[0].n;
     };
+    /**
+     * A transaction of another session on `client`, open until it is `end`ed
+     * with `COMMIT` or `ROLLBACK`: what it wrote and locked stands in the way
+     * of whoever asks for it until then.
+     */
+    const transaction = async () => {
+        const client = await pool.connect();
+        try {
+            await client.query('BEGIN');
+        } catch (error) {
+            client.release();
+            throw error;
+        }
+        return {
+            client,
+            async end(how) {
+                try {
+                    await client.query(how);
+                } finally {
+                    client.release();
+                }
+            },
+        };
+    };
     return {
         /**
          * Applies the guard of a join, which the reference DDL cannot carry:
@@ -57,9 +81,10 @@ export function lockWatch(pool) {
          * `followed` follows them) came to an end meanwhile.
          */
         async untilWaiting(count, what, running = []) {
-            const deadline = Date.now() + UNTIL_IT_WAITS_MS;
+            // Not `Date`: a test may hold the application's clock still.
+            const deadline = performance.now() + UNTIL_IT_WAITS_MS;
             let seen = await waiting();
-            while (seen < count && Date.now() < deadline) {
+            while (seen < count && performance.now() < deadline) {
                 const ended = running.find((call) => call.settled);
                 if (ended) {
                     const { error } = await ended.outcome;
@@ -78,24 +103,16 @@ export function lockWatch(pool) {
         },
         /** The gate on `table`, closed until `open` is called. */
         async gate(table) {
-            const client = await pool.connect();
+            const { client, end } = await transaction();
             try {
-                await client.query('BEGIN');
                 await client.query(`LOCK TABLE ${client.escapeIdentifier(table)} IN SHARE MODE`);
             } catch (error) {
-                client.release();
+                await end('ROLLBACK');
                 throw error;
             }
-            return {
-                async open() {
-                    try {
-                        await client.query('ROLLBACK');
-                    } finally {
-                        client.release();
-                    }
-                },
-            };
+            return { open: () => end('ROLLBACK') };
         },
+        transaction,
         /** The subscriber each row of `table`, one that names a subscriber, names, by the row's id. */
         async subscribersIn(table) {
             assert.ok(OWNED.has(table), `${table} names no subscriber`);

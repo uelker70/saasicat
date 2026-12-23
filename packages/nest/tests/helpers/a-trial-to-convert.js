@@ -61,7 +61,7 @@ export const PLANS = {
 };
 const planOf = (key) => Object.values(PLANS).find((plan) => plan.key === key);
 const planOnVersion = (id) => Object.values(PLANS).find((plan) => plan.id === id);
-const catalogPlan = ({ key, name, features, monthlyNet, yearlyNet }) => ({
+export const catalogPlan = ({ key, name, features, monthlyNet, yearlyNet }) => ({
     id: key,
     name,
     tagline: '',
