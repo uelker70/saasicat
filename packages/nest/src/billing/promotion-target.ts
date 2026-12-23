@@ -21,3 +21,12 @@ export function addOnOfPromotion(
     );
     return named?.kind === 'bundle' ? named.sourceKey : null;
 }
+
+/**
+ * The key of the discount line for the promotion `promotionId` on the add-on
+ * `bundleKey`. It names both: one promotion may be on several add-ons, and the
+ * account reads each key of an agreement once (`discountsWhereAgreed`).
+ */
+export function addOnDiscountKeyOf(promotionId: string, bundleKey: string): string {
+    return `${promotionId}:${bundleKey}`;
+}

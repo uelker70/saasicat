@@ -21,8 +21,8 @@ import {
 // their lines are written (`subscription-contract-freeze-service.test.js`),
 // the reduction's in `a-reduction-is-written-into-the-contract.test.js`.
 
-/** The title of the discount line of an offer priced with `promoCode` and `promotions`. */
-async function titleOf({
+/** The titles of the discount lines of an offer priced with `promoCode` and `promotions`. */
+async function titlesOf({
     discount,
     promotions = [],
     billingCycle = 'monthly',
@@ -39,7 +39,16 @@ async function titleOf({
         bundleVersionIds,
         promoCode: code ? code.code : null,
     });
-    return offer.lineItems.find((item) => item.kind === 'discount')?.titleSnapshot;
+    return offer.lineItems
+        .filter(({ kind }) => kind === 'discount')
+        .map(({ titleSnapshot }) => titleSnapshot);
+}
+
+/** The title of that offer's one discount line, or nothing where it has none. */
+async function titleOf(given) {
+    const [title, ...others] = await titlesOf(given);
+    assert.deepEqual(others, []);
+    return title;
 }
 
 // @requirement SC-LANG-014 — A contract line the platform writes itself reads in German and in English
@@ -130,29 +139,29 @@ describe('the discount line of a promotion', () => {
             i18n: { de: { badge } },
         });
 
-    test('names each promotion where the plan and an add-on have one of their own', async () => {
-        assert.equal(
-            await titleOf({
+    test('says which add-on it is on, beside the plan’s own under its badge alone', async () => {
+        assert.deepEqual(
+            await titlesOf({
                 promotions: [
                     promotion({ i18n: { de: { badge: 'Frühjahr' } } }),
                     onTheAddOn('Messe'),
                 ],
                 bundleVersionIds: [BUNDLE_VERSION.id],
             }),
-            'Frühjahr, Messe',
+            ['Frühjahr', 'Finance Plus: Messe'],
         );
     });
 
-    test('names a promotion once where both are called the same', async () => {
-        assert.equal(
-            await titleOf({
+    test('tells the two apart where both are called the same', async () => {
+        assert.deepEqual(
+            await titlesOf({
                 promotions: [
                     promotion({ i18n: { de: { badge: 'Frühjahr' } } }),
                     onTheAddOn('Frühjahr'),
                 ],
                 bundleVersionIds: [BUNDLE_VERSION.id],
             }),
-            'Frühjahr',
+            ['Frühjahr', 'Finance Plus: Frühjahr'],
         );
     });
 

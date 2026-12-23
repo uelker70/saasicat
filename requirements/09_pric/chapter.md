@@ -397,6 +397,8 @@ _Tested by:_
 - `packages/nest/tests/a-discount-that-ran-out-leaves-the-contract.test.js`
     - a contract written while a discount runs out
         - ${what}: ${costs}
+        - agreed in ${form} and again in two, ${what}: ${costs}
+        - agreed again in two lines, the rest a year took off an add-on stays taken
         - without a charge journal it counts from the contract, as it was agreed
         - keeps on its line what was agreed, and the account books nothing twice
     - a contract that follows the bookings
@@ -616,6 +618,8 @@ _Tested by:_
         - a ${field} a cent off its lines, either way, is refused, and nothing is stored
         - lines each converted on their own, under a total converted once, are refused
         - a replacement whose lines do not add up leaves the contract in force
+- `packages/nest/tests/each-discount-line-names-what-it-is-on.test.js`
+    - the lines come to the offer’s totals to the cent, and none takes more than its item costs
 - `packages/nest/tests/subscription-contract-freeze-service.test.js`
     - a yearly contract holding a monthly add-on
         - each rhythm pays its tax on its own net, so the gross is what the charges come to
@@ -955,6 +959,7 @@ _Tested by:_
         - stays so where another add-on is booked after it
         - is free again once booked again
         - is free again beside a plan that is free as well
+        - keeps the one line a contract has for it and the plan, whatever is booked
         - leaves nothing for a price held and a reduction on it to take
         - leaves the code on the plan as it is
 - `packages/nest/tests/a-discount-goes-with-what-it-is-on.test.js`
@@ -1031,6 +1036,9 @@ _Tested by:_
         - two discounts agreed at different times each run from their own contract
         - a discount a later contract carries forward counts from where it first appeared
         - a contract written again later, which carries no discount line, does not end it
+- `packages/nest/tests/one-discount-line-or-several-charge-the-same.test.js`
+    - a discount on an add-on nobody books takes nothing, not even off a year of the plan
+    - agreed again after its agreement ended, a discount on an add-on runs anew
 
 <!-- END proof -->
 
@@ -2207,6 +2215,9 @@ _Tested by:_
         - owed for a cent less than all of it, is written
         - is refused where what is left asks for less than nothing, and nothing is written
         - names what the replacement would ask for as an amount of the invoice’s currency
+- `packages/nest/tests/each-discount-line-names-what-it-is-on.test.js`
+    - the lines on what the customer gets
+        - cancelling half of the add-on takes half of its discount back, and none of the plan’s
 - `packages/tax-de/tests/an-invoice-document-is-the-file-german-law-asks-for.test.js`
     - a replacement
         - that took over what was paid for the invoice it replaces › stating it as paid, and the

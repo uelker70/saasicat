@@ -48,24 +48,27 @@ export function addOnPriceHoldTitle(addOn: string, lastDay: string): string {
 }
 
 /**
- * The line for what promotions and a promo code take off together: each
- * promotion by its badge, once, then the code with what it grants. A promotion
- * without a badge is named as one all the same: the line takes off what it
- * grants too, so a code named alone would stand for both. A code that takes off
- * an amount names none, since the line's own amount says it, and in net, which
- * the code's value may not be.
+ * The line for what promotions and a promo code take off one thing: each
+ * promotion by its badge, once, then the code with what it grants. On an
+ * add-on, its name stands before them, as it does before a reduction; a title
+ * that names no add-on is the plan's. A promotion without a badge is named as
+ * one all the same: the line takes off what it grants too, so a code named
+ * alone would stand for both. A code that takes off an amount names none, since
+ * the line's own amount says it, and in net, which the code's value may not be.
  */
 export function discountTitle(
     promotions: readonly Pick<CheckoutOfferPromotionSnapshot, 'label'>[],
     promoCode: CheckoutOfferPromoCodeSnapshot | null,
     billingCycle: 'monthly' | 'yearly',
+    addOn: string | null = null,
 ): string {
     const badges = new Set(promotions.map(({ label }) => label));
     const parts = [...badges].map(promotionText);
     if (promoCode) parts.push(promoCodeText(promoCode, billingCycle));
-    if (parts.length === 0) return bilingual({ de: 'Rabatt', en: 'Discount' });
-    const de = parts.map((part) => part.de).join(', ');
-    const en = parts.map((part) => part.en).join(', ');
+    if (parts.length === 0) parts.push({ de: 'Rabatt', en: 'Discount' });
+    const named = addOn === null ? '' : `${addOn}: `;
+    const de = named + parts.map((part) => part.de).join(', ');
+    const en = named + parts.map((part) => part.en).join(', ');
     return de === en ? de : bilingual({ de, en });
 }
 

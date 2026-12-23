@@ -22,6 +22,7 @@ import {
 import { utc } from './helpers/charge-journal.js';
 import { START10, promotion } from './helpers/checkout-catalogue.js';
 import { ADD_ONS, LATER_VERSIONS, refusedWith } from './helpers/covered-add-ons.js';
+import { asOneLine } from './helpers/offered-discounts.js';
 import { TAX_SETTINGS, TEST_TAX_ADAPTER, taxesDeciding } from './helpers/tax-adapter.js';
 
 const PLAN_LINE = ['plan', 'STANDARD', 49];
@@ -233,7 +234,7 @@ describe('an add-on the offer gives for free, cancelled before the contract begi
         offer: { bundleVersionIds: [ADD_ONS.calendar.id], ...rest },
         promotions: [freeCalendar],
     });
-    const FREE = (net) => ['discount', 'free-calendar', net];
+    const FREE = (net) => ['discount', 'free-calendar:CALENDAR', net];
     const money = ({ priceSnapshot: { subtotalNet, discountNet, totalNet } }) => [
         subtotalNet,
         discountNet,
@@ -296,6 +297,41 @@ describe('an add-on the offer gives for free, cancelled before the contract begi
         await tenant.book(ADD_ONS.calendar);
 
         assert.deepEqual(money(await tenant.standing()), [59, 59, 0]);
+    });
+
+    test('keeps the one line a contract has for it and the plan, whatever is booked', async (t) => {
+        const tenant = await aTenantWithAContractAhead(t, {
+            offer: { bundleVersionIds: [ADD_ONS.calendar.id] },
+            promotions: [
+                promotion({ type: 'intro', value: { price: 29, months: 3 } }),
+                freeCalendar,
+            ],
+        });
+        const booking = await tenant.book(ADD_ONS.calendar);
+        const { id, ...written } = await tenant.standing();
+        tenant.account.contracts.byId.set(id, {
+            ...written,
+            id,
+            lineItems: asOneLine(written.lineItems),
+        });
+        const discounts = async () =>
+            linesOf(await tenant.standing()).filter(([kind]) => kind === 'discount');
+        assert.deepEqual(await discounts(), [['discount', 'promo', -30]]);
+
+        await tenant.cancel(booking);
+        assert.deepEqual(await discounts(), [['discount', 'promo', -20]]);
+        assert.deepEqual(money(await tenant.standing()), [49, 20, 29]);
+
+        await tenant.book(ADD_ONS.calendar);
+        await tenant.book(ADD_ONS.dms);
+        assert.deepEqual(await discounts(), [['discount', 'promo', -30]]);
+        assert.deepEqual(money(await tenant.standing()), [74, 30, 44]);
+
+        await tenant.startsPaying();
+        assert.equal(
+            chargedTo(tenant).reduce((sum, [, , net]) => sum + net, 0),
+            44,
+        );
     });
 
     test('leaves nothing for a price held and a reduction on it to take', async (t) => {

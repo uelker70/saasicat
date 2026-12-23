@@ -13,8 +13,10 @@ import {
 } from '@saasicat/core';
 
 import { advanceOneCycle, type BillingCalendar } from '../billing-period.js';
+import { addOnDiscountKeyOf } from '../promotion-target.js';
 import {
     PERIOD_ORIGINS,
+    isRecord,
     isWholePlanPeriod,
     lineById,
     sameInstant,
@@ -41,6 +43,11 @@ export interface PlanPeriod {
 export interface AgreedDiscount {
     readonly contract: ContractCharged;
     readonly line: ContractLineItemRecord;
+    /**
+     * The keys of the lines a later contract may name it on: the line's own,
+     * and for each of its promotions on an add-on that of a line for it alone.
+     */
+    readonly keys: readonly string[];
     readonly endsAt: Date | null;
 }
 
@@ -249,22 +256,41 @@ export function linesFrom(
 /**
  * Each discount line of each agreement, with the earliest contract of it that
  * was in force and records the line: one replaced before it began agreed to
- * nothing its successor does not say.
+ * nothing its successor does not say. A discount an earlier line of the
+ * agreement holds is that one, whether it stood there alone or beside others:
+ * one line may hold the discounts of the plan and of every add-on.
  */
 export function discountsWhereAgreed(contracts: readonly ContractCharged[]): AgreedDiscount[] {
-    const agreed = new Map<string, AgreedDiscount>();
+    const agreed: AgreedDiscount[] = [];
+    const known = new Set<string>();
     for (const contract of [...contracts].sort(byEffectiveFrom)) {
         if (neverInForce(contract)) continue;
         const endsAt = agreementEndOf(contract, contracts);
         for (const line of contract.lineItems) {
             // The same code agreed again after an end is another discount,
             // counted from its own first period.
-            const key = `${endsAt?.getTime() ?? 'runs on'} ${line.sourceKey}`;
-            if (line.kind !== 'discount' || agreed.has(key)) continue;
-            agreed.set(key, { contract, line, endsAt });
+            const inThisAgreement = (key: string) => `${endsAt?.getTime() ?? 'runs on'} ${key}`;
+            if (line.kind !== 'discount' || known.has(inThisAgreement(line.sourceKey))) continue;
+            const keys = [
+                line.sourceKey,
+                ...partsByItem(line, linesFrom(contract, contracts)).onAddOns.flatMap(ownKeysOf),
+            ];
+            for (const key of keys) known.add(inThisAgreement(key));
+            agreed.push({ contract, line, keys, endsAt });
         }
     }
-    return [...agreed.values()];
+    return agreed;
+}
+
+/** The key each promotion of `part`, on the add-on `key`, has on a line of its own. */
+function ownKeysOf({ key, part: { metadata } }: DiscountParts['onAddOns'][number]): string[] {
+    const promotions: unknown = isRecord(metadata) ? metadata.promotionSnapshots : null;
+    if (!Array.isArray(promotions)) return [];
+    return promotions.flatMap((promotion: unknown) =>
+        isRecord(promotion) && typeof promotion.id === 'string'
+            ? [addOnDiscountKeyOf(promotion.id, key)]
+            : [],
+    );
 }
 
 /**

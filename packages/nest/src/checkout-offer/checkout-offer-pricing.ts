@@ -54,7 +54,7 @@ import { discountOnPlan, payableBasisOf } from '../promo/code-rules.js';
 import { sumToCents } from '@saasicat/core';
 import { grossFromNet } from '../promo/math.js';
 import { PromoCodesService } from '../promo/promo.service.js';
-import { appendImplicitDiscountLineItem } from './discount-line-items.js';
+import { appendImplicitDiscountLineItem, isGeneratedDiscount } from './discount-line-items.js';
 import { sameAddOn } from '../billing/add-on-already-booked.js';
 import { firstCoveredInSelection } from '../billing/add-on-covered.js';
 import { addOnMisfits, type AddOnMisfit } from '../billing/add-on-fits-plan.js';
@@ -640,7 +640,11 @@ export function wireCycle(billingCycle: Cycle): 'MONTHLY' | 'YEARLY' {
  * Everything about an offer that decides what is charged, in a stable order.
  *
  * Titles and feature snapshots are left out: a bundle renamed after the offer
- * was made changes its label, not its price.
+ * was made changes its label, not its price. So are the discount lines the
+ * platform writes: they follow from the breakdown, the promotions and the code
+ * compared here, and the contract derives them again when it is written. An
+ * offer whose discounts stand on its lines in another form still concludes at
+ * the amounts it was made at.
  */
 function moneyOf(offer: {
     planVersionId: string | null;
@@ -673,14 +677,16 @@ function moneyOf(offer: {
         // contract derives it again when it is written. So an offer whose stored
         // lines carry a gross rounded another way still concludes, rather than
         // being refused over a cent that moved between two of its lines.
-        lines: (offer.lineItems ?? []).map((item) => [
-            item.kind,
-            item.sourceKey,
-            item.sourceVersionId ?? null,
-            item.quantity,
-            item.priceNet,
-            item.billingCycle,
-        ]),
+        lines: (offer.lineItems ?? [])
+            .filter((item) => !isGeneratedDiscount(item))
+            .map((item) => [
+                item.kind,
+                item.sourceKey,
+                item.sourceVersionId ?? null,
+                item.quantity,
+                item.priceNet,
+                item.billingCycle,
+            ]),
         promotions: (offer.promotionSnapshots ?? []).map((p) => [p.id, p.resolvedAmountNet]),
         promoCodeDiscount: offer.promoCodeSnapshot
             ? [offer.promoCodeSnapshot.code, offer.promoCodeSnapshot.resolvedAmountNet]

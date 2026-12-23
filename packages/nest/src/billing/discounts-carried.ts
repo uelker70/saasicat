@@ -255,9 +255,10 @@ function comingOff(
         return derivedFrom(reduced, amountNet);
     }
 
-    const running = counted?.running.find(({ line }) => line.sourceKey === discount.sourceKey);
+    const named = partsByItem(discount, priced);
+    const running = counted?.running.find(({ keys }) => keys.includes(discount.sourceKey));
     const run: DiscountRun = running ?? {
-        ...partsByItem(discount, priced),
+        ...named,
         first: from,
         cycle: discount.billingCycle === 'yearly' ? 'YEARLY' : 'MONTHLY',
         calendar,
@@ -277,13 +278,19 @@ function comingOff(
         amounts: amounts.map(toCents),
         perPeriod: toCents(perPeriod),
     });
+    // The line it was agreed on may hold discounts this one does not name: they
+    // stand on lines of their own, and so does the plan's where this line has
+    // the key of a promotion on an add-on.
+    const isOnTheLineAgreed = !running || running.line.sourceKey === discount.sourceKey;
+    const onPlan = agreed(
+        PLAN,
+        [discountOffPlan(run, from)],
+        discountInPeriod(run.onPlan, first, first, cycle, run.calendar),
+    );
     return [
-        agreed(
-            PLAN,
-            [discountOffPlan(run, from)],
-            discountInPeriod(run.onPlan, first, first, cycle, run.calendar),
-        ),
+        ...(isOnTheLineAgreed ? [onPlan] : []),
         ...run.onAddOns.flatMap(({ key, part }) => {
+            if (!named.onAddOns.some((one) => one.key === key)) return [];
             const line = lines.find((one) => one.kind === 'bundle' && one.sourceKey === key);
             if (!line) return [];
             const before = priced.find(

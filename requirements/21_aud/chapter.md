@@ -570,6 +570,9 @@ _Tested by:_
         - starts where the catalogue’s repositories need what only the catalogue is given, and asks
           them there
         - is not served where the administration is not
+- `packages/nest/tests/each-discount-line-names-what-it-is-on.test.js`
+    - the lines on what the customer gets
+        - the confirmation is rendered from the contract with both
 - `packages/nest/tests/invoices-start-only-as-configured.test.js`
     - the confirmations every contract is due, beside the invoices
         - start from the renderer alone, keeping their record and their files in the bundle

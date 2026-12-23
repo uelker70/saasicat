@@ -757,8 +757,8 @@ _Tested by:_
         - a code for ${what}
     - the discount line of a promotion
         - is called what the operator calls the promotion, and nothing beside it
-        - names each promotion where the plan and an add-on have one of their own
-        - names a promotion once where both are called the same
+        - says which add-on it is on, beside the plan’s own under its badge alone
+        - tells the two apart where both are called the same
         - names the promotion and the code in each language where both take something off
     - no line is named where it is written
         - the sources write titles, so the next test has something to read
@@ -766,6 +766,9 @@ _Tested by:_
 - `packages/nest/tests/a-reduction-is-written-into-the-contract.test.js`
     - the reductions of a withdrawal
         - are written into a successor of the contract in force, which keeps everything else
+- `packages/nest/tests/each-discount-line-names-what-it-is-on.test.js`
+    - the lines on what the customer gets
+        - the invoice takes each off under its own title
 - `packages/nest/tests/subscription-contract-freeze-service.test.js`
     - a contract a retirement writes
         - holds the price of a switch to a dearer replacement as a discount line until the date

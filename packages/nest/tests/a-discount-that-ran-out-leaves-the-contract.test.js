@@ -144,7 +144,8 @@ async function refreshed(account, { at, ledger, renamed = 'EXPORT_ALL' }) {
 /**
  * A subscription paid since `starts`, its contract concluded with `lines`,
  * charged month by month until `at`, when `by` writes the contract again: that
- * contract, and what the account asks for the first period it prices.
+ * contract, and what the account asks for the first period it prices. With
+ * `again`, an offer with those discounts was concluded a fortnight in.
  */
 async function writtenAgain({
     at,
@@ -154,6 +155,7 @@ async function writtenAgain({
     plan = cycle === 'yearly' ? 490 : 49,
     dms = null,
     lines = [],
+    again = null,
     reduction = 0,
     keepsAnAccount = true,
 }) {
@@ -177,24 +179,27 @@ async function writtenAgain({
             createdAt: starts,
         });
     }
-    const data = account.contractData({
-        effectiveFrom: starts,
-        lineItems: [
-            line('plan', 'STANDARD', plan, {
-                billingCycle: cycle,
-                sourceVersionId: 'pv-standard',
-                featuresSnapshot: ['EXPORT'],
-            }),
-            ...(dms ? [dms] : []),
-            ...lines,
-        ],
-    });
-    await account.contracts.create({
-        ...data,
-        originalPlanVersionId: 'pv-standard',
-        entitlementSnapshot: { plan: 'STANDARD', quotas: {}, features: ['EXPORT'] },
-        priceSnapshot: { ...data.priceSnapshot, billingCycle: cycle },
-    });
+    const concluded = async (effectiveFrom, discounts) => {
+        const data = account.contractData({
+            effectiveFrom,
+            lineItems: [
+                line('plan', 'STANDARD', plan, {
+                    billingCycle: cycle,
+                    sourceVersionId: 'pv-standard',
+                    featuresSnapshot: ['EXPORT'],
+                }),
+                ...(dms ? [dms] : []),
+                ...discounts,
+            ],
+        });
+        await account.contracts.create({
+            ...data,
+            originalPlanVersionId: 'pv-standard',
+            entitlementSnapshot: { plan: 'STANDARD', quotas: {}, features: ['EXPORT'] },
+            priceSnapshot: { ...data.priceSnapshot, billingCycle: cycle },
+        });
+    };
+    await concluded(starts, lines);
     account.subscription.planVersion = { id: 'pv-standard', planId: 'STANDARD' };
 
     const chargedUntil = async (until) => {
@@ -202,6 +207,12 @@ async function writtenAgain({
             await account.renew(new Date(monthsAfter(paidFrom, month).getTime() + HOUR));
         }
     };
+    if (again) {
+        const fortnightIn = new Date(starts.getTime() + 14 * 24 * HOUR);
+        await chargedUntil(fortnightIn);
+        await account.supersede(fortnightIn);
+        await concluded(fortnightIn, again);
+    }
     let opens = paidFrom;
     for (let period = 1; opens < at; period++) opens = monthsAfter(paidFrom, period * months);
     const closes = monthsAfter(opens, months);
@@ -370,6 +381,48 @@ describe('a contract written while a discount runs out', () => {
             assert.equal(contract.priceSnapshot.totalNet, costs, 'what the contract states');
         });
     }
+
+    // One line for the plan and DMS, and then a line each in the offer after it.
+    const ON_BOTH = [agreed(onPlan(20, 12), onDms(5, 3))];
+    const ofDms = (...promotions) => ({
+        ...agreed(...promotions),
+        sourceKey: 'promotion-DMS:DMS',
+    });
+    const ON_EACH = [agreed(onPlan(20, 12)), ofDms(onDms(5, 3))];
+    const agreedAgain = [
+        ['refreshed in the second month', { at: '2026-02-15' }, 39, [-20, -5]],
+        ['reduced in the second', { reduction: 10, at: '2026-02-15' }, 29, [-20, -5, -10]],
+        ['refreshed once the one on the add-on is over', { at: '2026-05-15' }, 44, [-20, 0]],
+    ];
+    for (const [what, { at, ...world }, costs, discounts] of agreedAgain) {
+        for (const [form, lines] of Object.entries({ 'one line': ON_BOTH, 'two lines': ON_EACH })) {
+            test(`agreed in ${form} and again in two, ${what}: ${costs}`, async () => {
+                const given = { ...world, lines, again: ON_EACH, dms: DMS, at: utc(at) };
+                const { contract, asked } = await writtenAgain(given);
+                assert.equal(asked, costs, 'what the account asks');
+                assert.equal(contract.priceSnapshot.totalNet, costs, 'what the contract states');
+                assert.deepEqual(
+                    contract.lineItems
+                        .filter(({ kind }) => kind === 'discount')
+                        .map(({ priceNet }) => priceNet),
+                    discounts,
+                );
+            });
+        }
+    }
+
+    test('agreed again in two lines, the rest a year took off an add-on stays taken', async () => {
+        const { contract, asked } = await writtenAgain({
+            cycle: 'yearly',
+            dms: DMS_BY_THE_YEAR,
+            lines: [agreed(onPlan(100, 1), onDms(5, 14))],
+            again: [agreed(onPlan(100, 1)), ofDms(onDms(5, 14))],
+            reduction: 100,
+            at: utc('2026-06-15'),
+        });
+        assert.equal(asked, 540);
+        assert.equal(contract.priceSnapshot.totalNet, 540);
+    });
 
     test('without a charge journal it counts from the contract, as it was agreed', async () => {
         const { contract } = await writtenAgain({
