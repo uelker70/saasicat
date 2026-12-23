@@ -906,17 +906,48 @@ _Tested by:_
 
 ### SC-PRIC-057 — A discount is charged for the periods it was concluded for, and no others
 
-🟢 💰 At the amount resolved when the contract was concluded (`SC-PROMO-015`), whatever contract
-is in force later: a promo code for its duration — once, a number of months or a number of billing
-periods — an intro price or free months for their months, and a percentage or an amount off,
-which states no duration, for the first period only.
+🔵 _(Superseded on 2026-12-23 by `SC-PRIC-130`.)_ 💰 At the amount resolved when the contract was
+concluded (`SC-PROMO-015`), whatever contract is in force later: a promo code for its duration —
+once, a number of months or a number of billing periods — an intro price or free months for their
+months, and a percentage or an amount off, which states no duration, for the first period only.
 
 _Source:_ #318
+
+### SC-PRIC-130 — A discount runs as concluded, and takes no more than what it is on costs
+
+🟢 💰 At the amount resolved when the contract was concluded (`SC-PROMO-015`), whatever contract is
+in force later: a promo code for its duration — once, a number of months or a number of billing
+periods — an intro price or free months for their months, and a percentage or an amount off, which
+states no duration, for the first period only.
+
+A discount lowers a price and pays nothing out. On the plan it takes no more than the plan charged
+for the period costs, whichever plan that is by then and however many discounts are on it: a code
+for 20 takes 19 off a plan at 19, what is left over is lost, and beside a plan that costs enough
+again it takes its 20. A promotion on an add-on runs as long as the add-on does: where the add-on
+ends inside a period, it takes its share of the days the add-on is charged for, and nothing after.
+
+_Source:_ #339
 
 <!-- BEGIN proof -->
 
 _Tested by:_
 
+- `packages/nest/tests/a-discount-takes-no-more-than-it-is-on.test.js`
+    - a discount beside a plan that costs less than the one it was agreed with
+        - 20 off a plan at ${net} takes ${-off}
+        - takes all of itself again once the plan costs enough
+        - is lost for what is left over, and lowers no add-on beside the plan
+        - a promotion and a code together take the price, not the sum of both
+        - a code agreed later takes what the first one leaves
+    - a promotion on an add-on
+        - runs for its months beside an add-on that runs on
+        - ends with the add-on: the months after cost the plan
+        - takes the days of a month the add-on ends in: until ${until}, ${share}
+        - is whole in a month the add-on ends with
+        - runs on where the add-on is booked again
+        - runs with the contract that names the add-on, where no booking of it is known
+        - on the plan, runs on when an add-on ends
+    - what is left of a discount as the plan turns yearly leaves out an add-on that ended
 - `packages/nest/tests/a-subscriber-account-records-its-charges.test.js`
     - a discount is charged for the periods it was concluded for
         - a code for three months, in months one to three
@@ -1499,7 +1530,7 @@ _Tested by:_
 
 ### SC-PRIC-060 — A discount keeps to its rhythm, and what is left of it moves to the new period
 
-🟢 💰 A discount is charged on whole periods of the rhythm it was agreed in (`SC-PRIC-057`). The
+🟢 💰 A discount is charged on whole periods of the rhythm it was agreed in (`SC-PRIC-130`). The
 difference a same-rhythm upgrade adds carries none. When the rhythm changes, the discount's
 remainder is taken off the new period: what it would still have taken off the periods of its
 rhythm that start at or after the change, but no more than the new period costs. At 20 % for three

@@ -1,0 +1,224 @@
+// A discount is agreed with a plan at its price, and with the add-ons beside
+// it at theirs, and both can cost less by the time it is taken: the subscriber
+// moves to a smaller plan, or the add-on ends. It takes what it is on costs,
+// and no more — a month asks nothing rather than less than nothing, and the
+// free months of an add-on that ended do not come off the plan.
+//
+// Standard at 49 from January 2026, its discounts agreed for three months.
+
+import { describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import { ARCHIVE, anAccount, discountLine, line, utc } from './helpers/charge-journal.js';
+
+const [JANUARY, FEBRUARY, MARCH, APRIL, MAY] = [1, 2, 3, 4, 5].map((month) =>
+    utc(`2026-0${month}-01`),
+);
+const MONTHS = [JANUARY, FEBRUARY, MARCH, APRIL, MAY];
+
+const STANDARD = () => line('plan', 'STANDARD', 49);
+const smaller = (net) => line('plan', 'BASIC', net);
+
+const code = (net, durationValue = 3, durationType = 'MONTHS') => ({
+    code: 'WELCOME',
+    durationType,
+    durationValue,
+    resolvedAmountNet: net,
+});
+/** Three months of `net` off what `on` names. */
+const promotion = (net, on) => ({
+    id: `intro-${on}`,
+    type: 'intro',
+    value: { price: 0, months: 3 },
+    label: 'Intro',
+    resolvedAmountNet: net,
+    appliesTo: [on],
+    billingCycle: 'monthly',
+});
+
+/** The archive, booked with the plan; it ends at `end` where one is given. */
+const booked = (end = null, id = 'booking-1', startedAt = JANUARY) => ({
+    id,
+    subscriptionId: 'sub-1',
+    bundleVersionId: 'bv-archive',
+    billingCycle: 'MONTHLY',
+    startedAt,
+    canceledAt: end && JANUARY,
+    canceledEffectiveAt: end,
+});
+
+const earlierOf = (a, b) => (b !== null && b < a ? b : a);
+
+/**
+ * An account charged from January to April under `lineItems`, and from the
+ * month `changes` names under the lines it gives: by month, what was charged
+ * for the plan, for the archive, and taken off.
+ */
+async function chargedByMonth({ lineItems, changes = {}, bookings = [] }) {
+    const account = anAccount();
+    account.bookings.push(...bookings);
+    await account.contract({ effectiveFrom: JANUARY, lineItems });
+    for (const [index, start] of MONTHS.slice(0, -1).entries()) {
+        const end = MONTHS[index + 1];
+        const changed = changes[start.toISOString().slice(0, 7)];
+        if (changed) {
+            await account.supersede(start);
+            await account.contract({ effectiveFrom: start, lineItems: changed });
+        }
+        if (index > 0) account.roll(start, end);
+        for (const booking of account.bookings) {
+            const over =
+                booking.canceledEffectiveAt !== null && booking.canceledEffectiveAt <= start;
+            if (over || booking.startedAt >= end) continue;
+            Object.assign(booking, {
+                currentPeriodStart: start,
+                currentPeriodEnd: earlierOf(end, booking.canceledEffectiveAt),
+            });
+        }
+        await account.charge(start);
+    }
+    const months = {};
+    for (const [start, source, , amount] of account.entries()) {
+        const month = (months[start.slice(0, 7)] ??= {});
+        month[source] = Math.round(((month[source] ?? 0) + amount) * 100) / 100;
+    }
+    return months;
+}
+
+const takenOff = (months) => Object.values(months).map((month) => month.discount ?? 0);
+
+// @requirement SC-PRIC-130 — A discount runs as concluded, and takes no more than what it is on costs
+describe('a discount beside a plan that costs less than the one it was agreed with', () => {
+    const agreed = [STANDARD(), discountLine(20, { promoCode: code(20) })];
+    for (const [net, off] of [
+        [21, -20],
+        [20, -20],
+        [19, -19],
+        [0, 0],
+    ]) {
+        test(`20 off a plan at ${net} takes ${-off}`, async () => {
+            const months = await chargedByMonth({
+                lineItems: agreed,
+                changes: { '2026-02': [smaller(net)] },
+            });
+            assert.deepEqual(takenOff(months), [-20, off, off, 0]);
+            assert.equal(months['2026-02'].plan, net);
+        });
+    }
+
+    test('takes all of itself again once the plan costs enough', async () => {
+        const months = await chargedByMonth({
+            lineItems: agreed,
+            changes: { '2026-02': [smaller(19)], '2026-03': [STANDARD()] },
+        });
+        assert.deepEqual(takenOff(months), [-20, -19, -20, 0]);
+    });
+
+    test('is lost for what is left over, and lowers no add-on beside the plan', async () => {
+        const months = await chargedByMonth({
+            lineItems: [...agreed, ARCHIVE()],
+            changes: { '2026-02': [smaller(19), ARCHIVE()] },
+            bookings: [booked()],
+        });
+        assert.deepEqual(months['2026-02'], { bundle: 10, plan: 19, discount: -19 });
+    });
+
+    test('a promotion and a code together take the price, not the sum of both', async () => {
+        const both = { promotions: [promotion(15, 'STANDARD')], promoCode: code(10) };
+        const months = await chargedByMonth({
+            lineItems: [STANDARD(), discountLine(25, both)],
+            changes: { '2026-02': [smaller(19)] },
+        });
+        assert.deepEqual(takenOff(months), [-25, -19, -19, 0]);
+    });
+
+    test('a code agreed later takes what the first one leaves', async () => {
+        const later = { ...code(5), code: 'LATER' };
+        const months = await chargedByMonth({
+            lineItems: agreed,
+            changes: { '2026-02': [smaller(22), discountLine(5, { promoCode: later })] },
+        });
+        // Two left in February and in March, all five in April.
+        assert.deepEqual(takenOff(months), [-20, -22, -22, -5]);
+    });
+});
+
+// @requirement SC-PRIC-130 — A discount runs as concluded, and takes no more than what it is on costs
+describe('a promotion on an add-on', () => {
+    const free = discountLine(10, { promotions: [promotion(10, 'ARCHIVE')] });
+    const lineItems = [STANDARD(), ARCHIVE(), free];
+    const byTheEnd = (bookings) => chargedByMonth({ lineItems, bookings });
+
+    test('runs for its months beside an add-on that runs on', async () => {
+        assert.deepEqual(takenOff(await byTheEnd([booked()])), [-10, -10, -10, 0]);
+    });
+
+    test('ends with the add-on: the months after cost the plan', async () => {
+        const months = await byTheEnd([booked(FEBRUARY)]);
+        assert.deepEqual(takenOff(months), [-10, 0, 0, 0]);
+        assert.deepEqual(months['2026-02'], { plan: 49 });
+    });
+
+    // The days of March the add-on runs, of 31, cost what its promotion takes.
+    for (const { until, share } of [
+        { until: '2026-03-02', share: 0.32 },
+        { until: '2026-03-31', share: 9.68 },
+    ]) {
+        test(`takes the days of a month the add-on ends in: until ${until}, ${share}`, async () => {
+            const months = await byTheEnd([booked(utc(until))]);
+            assert.deepEqual(months['2026-03'], { bundle: share, plan: 49, discount: -share });
+        });
+    }
+
+    test('is whole in a month the add-on ends with', async () => {
+        assert.deepEqual(takenOff(await byTheEnd([booked(MARCH)])), [-10, -10, 0, 0]);
+    });
+
+    test('runs on where the add-on is booked again', async () => {
+        const again = [booked(FEBRUARY), booked(null, 'booking-2', FEBRUARY)];
+        assert.deepEqual(takenOff(await byTheEnd(again)), [-10, -10, -10, 0]);
+    });
+
+    test('runs with the contract that names the add-on, where no booking of it is known', async () => {
+        assert.deepEqual(takenOff(await byTheEnd([])), [-10, -10, -10, 0]);
+    });
+
+    test('on the plan, runs on when an add-on ends', async () => {
+        const onThePlan = discountLine(15, { promotions: [promotion(15, 'STANDARD')] });
+        const months = await chargedByMonth({
+            lineItems: [STANDARD(), ARCHIVE(), onThePlan],
+            bookings: [booked(FEBRUARY)],
+        });
+        assert.deepEqual(takenOff(months), [-15, -15, -15, 0]);
+    });
+});
+
+// @requirement SC-PRIC-130 — A discount runs as concluded, and takes no more than what it is on costs
+test('what is left of a discount as the plan turns yearly leaves out an add-on that ended', async () => {
+    const account = anAccount();
+    account.bookings.push({
+        ...booked(FEBRUARY),
+        currentPeriodStart: JANUARY,
+        currentPeriodEnd: FEBRUARY,
+    });
+    const promotions = [promotion(15, 'STANDARD'), promotion(10, 'ARCHIVE')];
+    await account.contract({
+        effectiveFrom: JANUARY,
+        lineItems: [STANDARD(), ARCHIVE(), discountLine(25, { promotions })],
+    });
+    await account.charge(JANUARY);
+
+    await account.supersede(FEBRUARY);
+    const year = line('plan', 'STANDARD', 490, { billingCycle: 'yearly' });
+    await account.contract({ effectiveFrom: FEBRUARY, lineItems: [year] });
+    Object.assign(account.subscription, { billingCycle: 'YEARLY' });
+    account.roll(FEBRUARY, utc('2027-02-01'));
+    await account.charge(FEBRUARY);
+
+    // February and March of the plan's 15, and none of the archive's 10.
+    const [, , , ...ofTheYear] = account.entries();
+    assert.deepEqual(ofTheYear.map(([start, source, , amount]) => [start, source, amount]).sort(), [
+        ['2026-02-01', 'discount', -30],
+        ['2026-02-01', 'plan', 490],
+    ]);
+});
