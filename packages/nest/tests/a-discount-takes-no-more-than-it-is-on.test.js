@@ -47,20 +47,35 @@ const booked = (end = null, id = 'booking-1', startedAt = JANUARY) => ({
     canceledEffectiveAt: end,
 });
 
+const DAY_MS = 24 * 60 * 60 * 1000;
 const earlierOf = (a, b) => (b !== null && b < a ? b : a);
+const laterOf = (a, b) => (b > a ? b : a);
 
 /**
  * An account charged from January to April under `lineItems`, and from the
- * month `changes` names under the lines it gives: by month, what was charged
- * for the plan, for the archive, and taken off.
+ * month `changes` names under the lines it gives, with the last booking moved
+ * to the version `moves` names from its month: by month, what was charged
+ * for the plan, for the archive, and taken off. A booking's window ends with
+ * the booking, or with `isCutShort: false` with the month, as one written
+ * before the booking was cancelled does. The account runs `daysLate` days into
+ * each month.
  */
-async function chargedByMonth({ lineItems, changes = {}, bookings = [] }) {
+async function chargedByMonth({
+    lineItems,
+    changes = {},
+    moves = {},
+    bookings = [],
+    isCutShort = true,
+    daysLate = 0,
+}) {
     const account = anAccount();
     account.bookings.push(...bookings);
     await account.contract({ effectiveFrom: JANUARY, lineItems });
     for (const [index, start] of MONTHS.slice(0, -1).entries()) {
         const end = MONTHS[index + 1];
-        const changed = changes[start.toISOString().slice(0, 7)];
+        const month = start.toISOString().slice(0, 7);
+        const changed = changes[month];
+        if (moves[month]) Object.assign(account.bookings.at(-1), { bundleVersionId: moves[month] });
         if (changed) {
             await account.supersede(start);
             await account.contract({ effectiveFrom: start, lineItems: changed });
@@ -71,11 +86,11 @@ async function chargedByMonth({ lineItems, changes = {}, bookings = [] }) {
                 booking.canceledEffectiveAt !== null && booking.canceledEffectiveAt <= start;
             if (over || booking.startedAt >= end) continue;
             Object.assign(booking, {
-                currentPeriodStart: start,
-                currentPeriodEnd: earlierOf(end, booking.canceledEffectiveAt),
+                currentPeriodStart: laterOf(start, booking.startedAt),
+                currentPeriodEnd: earlierOf(end, isCutShort ? booking.canceledEffectiveAt : null),
             });
         }
-        await account.charge(start);
+        await account.charge(new Date(start.getTime() + daysLate * DAY_MS));
     }
     const months = {};
     for (const [start, source, , amount] of account.entries()) {
@@ -147,7 +162,7 @@ describe('a discount beside a plan that costs less than the one it was agreed wi
 describe('a promotion on an add-on', () => {
     const free = discountLine(10, { promotions: [promotion(10, 'ARCHIVE')] });
     const lineItems = [STANDARD(), ARCHIVE(), free];
-    const byTheEnd = (bookings) => chargedByMonth({ lineItems, bookings });
+    const byTheEnd = (bookings, given = {}) => chargedByMonth({ lineItems, bookings, ...given });
 
     test('runs for its months beside an add-on that runs on', async () => {
         assert.deepEqual(takenOff(await byTheEnd([booked()])), [-10, -10, -10, 0]);
@@ -169,6 +184,60 @@ describe('a promotion on an add-on', () => {
             assert.deepEqual(months['2026-03'], { bundle: share, plan: 49, discount: -share });
         });
     }
+
+    test('is whole in a month the add-on is charged whole for, though it ends inside', async () => {
+        const months = await byTheEnd([booked(utc('2026-03-16'))], { isCutShort: false });
+        assert.deepEqual(months['2026-03'], { bundle: 10, plan: 49, discount: -10 });
+        assert.deepEqual(months['2026-04'], { plan: 49 });
+    });
+
+    // The month began without the add-on, so its discount was taken without it:
+    // a run after the booking says the same as the one on the first.
+    for (const daysLate of [0, 20]) {
+        test(`takes nothing in a month the add-on is booked again in, run ${daysLate} days in`, async () => {
+            const again = [booked(FEBRUARY), booked(null, 'booking-2', utc('2026-03-15'))];
+            const months = await byTheEnd(again, { daysLate });
+            assert.deepEqual(months['2026-02'], { plan: 49 });
+            // Seventeen of the 31 days, from 15 March to 1 April.
+            assert.deepEqual(months['2026-03'], { bundle: 5.48, plan: 49 });
+        });
+    }
+
+    test('takes no more than an add-on that got cheaper costs', async () => {
+        const cheaper = [STANDARD(), { ...ARCHIVE(), priceNet: 4 }];
+        const months = await byTheEnd([booked()], { changes: { '2026-02': cheaper } });
+        assert.deepEqual(takenOff(months), [-10, -4, -4, 0]);
+        assert.deepEqual(months['2026-02'], { bundle: 4, plan: 49, discount: -4 });
+    });
+
+    describe('on an add-on booked again and then moved by its operator', () => {
+        const again = () => [booked(FEBRUARY), booked(null, 'booking-2', FEBRUARY)];
+        const moves = { '2026-03': 'bv-moved' };
+
+        test('runs on while the contract of the move is not written', async () => {
+            assert.deepEqual(takenOff(await byTheEnd(again(), { moves })), [-10, -10, -10, 0]);
+        });
+
+        for (const { price, off } of [
+            { price: 6, off: -6 },
+            { price: 12, off: -10 },
+        ]) {
+            test(`takes ${-off} off a replacement at ${price}`, async () => {
+                const vault = line('bundle', 'VAULT', price, { sourceVersionId: 'bv-moved' });
+                const changes = { '2026-03': [STANDARD(), vault] };
+                const months = await byTheEnd(again(), { moves, changes });
+                assert.deepEqual(months['2026-03'], { bundle: price, plan: 49, discount: off });
+                assert.deepEqual(months['2026-04'], { bundle: price, plan: 49 });
+            });
+        }
+    });
+
+    test('takes the days charged where the add-on is booked again after a gap in the month', async () => {
+        const again = [booked(utc('2026-03-10')), booked(null, 'booking-2', utc('2026-03-20'))];
+        // Nine of the 31 days, and twelve that the promotion does not reach.
+        const months = await byTheEnd(again);
+        assert.deepEqual(months['2026-03'], { bundle: 6.77, plan: 49, discount: -2.9 });
+    });
 
     test('is whole in a month the add-on ends with', async () => {
         assert.deepEqual(takenOff(await byTheEnd([booked(MARCH)])), [-10, -10, 0, 0]);
@@ -194,31 +263,52 @@ describe('a promotion on an add-on', () => {
 });
 
 // @requirement SC-PRIC-130 — A discount runs as concluded, and takes no more than what it is on costs
-test('what is left of a discount as the plan turns yearly leaves out an add-on that ended', async () => {
-    const account = anAccount();
-    account.bookings.push({
-        ...booked(FEBRUARY),
-        currentPeriodStart: JANUARY,
-        currentPeriodEnd: FEBRUARY,
-    });
-    const promotions = [promotion(15, 'STANDARD'), promotion(10, 'ARCHIVE')];
-    await account.contract({
-        effectiveFrom: JANUARY,
-        lineItems: [STANDARD(), ARCHIVE(), discountLine(25, { promotions })],
-    });
-    await account.charge(JANUARY);
+describe('what is left of a discount as the plan turns yearly', () => {
+    // February and March of the plan's 15, and of the archive's 10 what each
+    // of the two months has of it.
+    for (const { what, end, off } of [
+        { what: 'an add-on that ended', end: FEBRUARY, off: -30 },
+        { what: 'one that ends inside February', end: utc('2026-02-15'), off: -35 },
+        { what: 'one that ends with February', end: MARCH, off: -40 },
+        { what: 'one that ends inside March', end: utc('2026-03-16'), off: -44.84 },
+        { what: 'one that runs on', end: null, off: -50 },
+    ]) {
+        test(`beside ${what}: ${off}`, async () => {
+            const account = anAccount();
+            const booking = {
+                ...booked(end),
+                currentPeriodStart: JANUARY,
+                currentPeriodEnd: FEBRUARY,
+            };
+            account.bookings.push(booking);
+            const promotions = [promotion(15, 'STANDARD'), promotion(10, 'ARCHIVE')];
+            await account.contract({
+                effectiveFrom: JANUARY,
+                lineItems: [STANDARD(), ARCHIVE(), discountLine(25, { promotions })],
+            });
+            await account.charge(JANUARY);
 
-    await account.supersede(FEBRUARY);
-    const year = line('plan', 'STANDARD', 490, { billingCycle: 'yearly' });
-    await account.contract({ effectiveFrom: FEBRUARY, lineItems: [year] });
-    Object.assign(account.subscription, { billingCycle: 'YEARLY' });
-    account.roll(FEBRUARY, utc('2027-02-01'));
-    await account.charge(FEBRUARY);
+            await account.supersede(FEBRUARY);
+            const year = line('plan', 'STANDARD', 490, { billingCycle: 'yearly' });
+            await account.contract({ effectiveFrom: FEBRUARY, lineItems: [year, ARCHIVE()] });
+            Object.assign(account.subscription, { billingCycle: 'YEARLY' });
+            account.roll(FEBRUARY, utc('2027-02-01'));
+            if (end !== FEBRUARY) {
+                Object.assign(booking, {
+                    currentPeriodStart: FEBRUARY,
+                    currentPeriodEnd: earlierOf(MARCH, end),
+                });
+            }
+            await account.charge(FEBRUARY);
 
-    // February and March of the plan's 15, and none of the archive's 10.
-    const [, , , ...ofTheYear] = account.entries();
-    assert.deepEqual(ofTheYear.map(([start, source, , amount]) => [start, source, amount]).sort(), [
-        ['2026-02-01', 'discount', -30],
-        ['2026-02-01', 'plan', 490],
-    ]);
+            const ofTheYear = account
+                .entries()
+                .filter(([start, source]) => start === '2026-02-01' && source !== 'bundle')
+                .map(([, source, , amount]) => [source, amount]);
+            assert.deepEqual(ofTheYear.sort(), [
+                ['discount', off],
+                ['plan', 490],
+            ]);
+        });
+    }
 });

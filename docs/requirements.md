@@ -14131,8 +14131,10 @@ states no duration, for the first period only.
 A discount lowers a price and pays nothing out. On the plan it takes no more than the plan charged
 for the period costs, whichever plan that is by then and however many discounts are on it: a code
 for 20 takes 19 off a plan at 19, what is left over is lost, and beside a plan that costs enough
-again it takes its 20. A promotion on an add-on runs as long as the add-on does: where the add-on
-ends inside a period, it takes its share of the days the add-on is charged for, and nothing after.
+again it takes its 20. A promotion on an add-on takes no more than the add-on is charged for the
+period: its share where the add-on is charged for some of the days, and nothing once it has ended.
+An add-on booked again keeps what is left of its promotion, from the next period that begins with it
+running, and so does one its operator moves to a replacement.
 
 _Source:_ #339
 
@@ -14151,11 +14153,20 @@ _Tested by:_
         - runs for its months beside an add-on that runs on
         - ends with the add-on: the months after cost the plan
         - takes the days of a month the add-on ends in: until ${until}, ${share}
+        - is whole in a month the add-on is charged whole for, though it ends inside
+        - takes nothing in a month the add-on is booked again in, run ${daysLate} days in
+        - takes no more than an add-on that got cheaper costs
+        - on an add-on booked again and then moved by its operator › runs on while the contract of
+          the move is not written
+        - on an add-on booked again and then moved by its operator › takes ${-off} off a replacement
+          at ${price}
+        - takes the days charged where the add-on is booked again after a gap in the month
         - is whole in a month the add-on ends with
         - runs on where the add-on is booked again
         - runs with the contract that names the add-on, where no booking of it is known
         - on the plan, runs on when an add-on ends
-    - what is left of a discount as the plan turns yearly leaves out an add-on that ended
+    - what is left of a discount as the plan turns yearly
+        - beside ${what}: ${off}
 - `packages/nest/tests/a-subscriber-account-records-its-charges.test.js`
     - a discount is charged for the periods it was concluded for
         - a code for three months, in months one to three
