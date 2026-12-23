@@ -60,6 +60,7 @@ export * from './invoice-standing.js';
 export * from './invoice-write-off.js';
 export * from './tenant-deletion-lines.js';
 export * from './tenant-deletion-by-operator.js';
+export * from './pilot-revocation.js';
 export * from './subscriber-shrink-lines.js';
 export * from './subscriber-join-written-off.js';
 export * from './available-bundle.js';

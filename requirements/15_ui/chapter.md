@@ -1753,6 +1753,10 @@ _Source:_ #212
 
 _Tested by:_
 
+- `packages/ui-vue/tests/a-pilot-is-revoked-knowing-what-is-deleted.test.js`
+    - one question is put at a time
+        - a second one asked for meanwhile takes the place of the first
+        - one whose page was left meanwhile is not put
 - `packages/ui-vue/tests/component/ui-confirm-port.test.ts`
     - quasarConfirmOptions
         - carries the wording the page wrote, not a generic "are you sure"

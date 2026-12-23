@@ -90,6 +90,7 @@ export * from './use-tenant-subscriber.js';
 export * from './use-tenant-deletion.js';
 export * from './use-tenant-deletion-by-operator.js';
 export * from './use-tenant-deletion-writers.js';
+export * from './use-pilot-revocation.js';
 export * from './use-subscriber-deletions.js';
 export * from './use-subscriber-shrink.js';
 export * from './use-subscriber-attention.js';

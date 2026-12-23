@@ -8206,6 +8206,36 @@ Nothing converts a trial unless you call it: an application that keeps its own s
 - **Requirement identifiers** you wrote down: `SC-SUB-056`, `SC-SUB-057` and `SC-SUB-058` are new.
 - **No codemod step**: when a trial is paid for is your application's rule.
 
+### The manifest check accepts a hyphen in a capability
+
+`manifest check` refused `invoices.write-off` and `invoices.payment-link`, two capabilities the
+platform names itself, and so did the manifest's JSON Schema. Both now take a hyphen inside a word,
+in a capability and in a tenant action's key, and the check reads the form from the schema
+(`SC-ADM-070`).
+
+1. **Where you made an exception for these keys**, in a script around `manifest check` or in a test
+   of your own, remove it.
+2. **Where you copied the pattern**, read it from `adminManifestSchema.$defs.CapabilityKey.pattern`
+   of `@saasicat/spec`.
+
+- **Keys that passed before** pass now.
+- **No codemod step**: there is nothing to rewrite.
+
+### Revoking a pilot says what becomes of the tenant's deletion
+
+A pilot holds the deletion of a tenant whose subscription has ended (`SC-PRIV-030`). The dialog that
+revokes one on `PilotsPage` said that the subscription remains, also where the next run then deletes
+the tenant for good. It now reads where the deletion stands before it opens, and says what the
+revocation does to it, with the day (`SC-ADM-071`).
+
+1. **Where you compose the manifest yourself** and tenants are deleted, announce `deletions.read`,
+   as the platform's own manifest does: without it the dialog says what it said before.
+2. **Where you revoke pilots in a dialog of your own**, ask with what `usePilotRevocation` from
+   `@saasicat/ui-vue` answers, or word the deletion you read yourself with `pilotRevocationText`.
+3. **Where a test of yours mounts `PilotsPage` over resources of its own**, give it `tenants` too.
+
+- **No codemod step**: there is nothing to rewrite.
+
 ## What the codemod leaves to you
 
 1. **`FEATURE_UI_REGISTRY_TOKEN` imported from `@saasicat/nest`** — pick the entry you mean.

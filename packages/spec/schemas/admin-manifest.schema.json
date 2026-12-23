@@ -121,13 +121,9 @@
 
         "capabilities": {
             "type": "object",
-            "description": "Backend capabilities. Naming convention: domain.action or domain.resource.action. Values are boolean (true = active in the build).",
-            "patternProperties": {
-                "^[a-z][a-zA-Z0-9]*\\.[a-z][a-zA-Z0-9]*(?:\\.[a-z][a-zA-Z0-9]*)?$": {
-                    "type": "boolean"
-                }
-            },
-            "additionalProperties": false
+            "description": "Backend capabilities. A key is two or more words joined by dots, each in camel case or with hyphens inside it: tenants.read, users.resetPassword, invoices.write-off. Values are boolean (true = active in the build).",
+            "propertyNames": { "$ref": "#/$defs/CapabilityKey" },
+            "additionalProperties": { "type": "boolean" }
         },
 
         "navigation": {
@@ -222,7 +218,7 @@
     "$defs": {
         "CapabilityKey": {
             "type": "string",
-            "pattern": "^[a-z][a-zA-Z0-9]*\\.[a-z][a-zA-Z0-9]*(?:\\.[a-z][a-zA-Z0-9]*)?$"
+            "pattern": "^[a-z][a-zA-Z0-9_]*(?:-[a-zA-Z0-9_]+)*(?:\\.[a-z][a-zA-Z0-9_]*(?:-[a-zA-Z0-9_]+)*)+$"
         },
 
         "StandardPageDef": {

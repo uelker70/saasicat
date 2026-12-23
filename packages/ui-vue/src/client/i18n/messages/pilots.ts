@@ -29,6 +29,21 @@ export const pilotsMessages = defineMessages(
             extendSuccess: 'Pilot bis {until} verlängert.',
             revokeTitle: 'Pilot {slug} widerrufen',
             revokeMessage: 'Pilot-Status entfernen. Subscription bleibt bestehen.',
+            // In place of `revokeMessage` where a deletion of the tenant is to come,
+            // has begun or could not be read.
+            revokeWithDeletion: {
+                onItsDay:
+                    'Pilot-Status entfernen. Die Löschung am {day} gilt dann wieder: An diesem Tag werden die Daten des Mandanten endgültig gelöscht, sofern nichts anderes die Löschung anhält.',
+                nextRun:
+                    'Pilot-Status entfernen. Die Löschung ist seit {day} fällig: Nach dem Widerruf löscht der nächste Lauf die Daten des Mandanten endgültig, ohne weitere Erinnerung.',
+                stillHeld:
+                    'Pilot-Status entfernen. Die Löschung ist seit {day} fällig und bleibt auch nach dem Widerruf angehalten: {reasons}',
+                begun: 'Pilot-Status entfernen. Die Löschung des Mandanten hat bereits begonnen; der Widerruf ändert daran nichts.',
+                deleted:
+                    'Pilot-Status entfernen. Die Daten des Mandanten sind bereits gelöscht; der Widerruf ändert daran nichts.',
+                unreadable:
+                    'Pilot-Status entfernen. Ob dadurch die Löschung des Mandanten weitergeht, konnte nicht geladen werden. Ist sein Abonnement beendet und der Löschtag erreicht, löscht der nächste Lauf nach dem Widerruf seine Daten endgültig.',
+            },
             revokeMfaDescription: 'Pilot-Status für "{slug}" widerrufen.',
             revokeSuccess: 'Pilot widerrufen.',
         },
@@ -137,6 +152,19 @@ export const pilotsMessages = defineMessages(
             extendSuccess: 'Pilot extended until {until}.',
             revokeTitle: 'Revoke pilot {slug}',
             revokeMessage: 'Remove pilot status. The subscription remains.',
+            revokeWithDeletion: {
+                onItsDay:
+                    "Remove pilot status. The deletion on {day} then applies again: on that day the tenant's data is deleted for good, unless something else holds the deletion.",
+                nextRun:
+                    "Remove pilot status. The deletion has been due since {day}: once the pilot is revoked, the next run deletes the tenant's data for good, without another reminder.",
+                stillHeld:
+                    'Remove pilot status. The deletion has been due since {day} and stays halted once the pilot is revoked: {reasons}',
+                begun: "Remove pilot status. The tenant's deletion has already begun; revoking the pilot changes nothing about it.",
+                deleted:
+                    "Remove pilot status. The tenant's data is already deleted; revoking the pilot changes nothing about it.",
+                unreadable:
+                    "Remove pilot status. Whether this lets the tenant's deletion go on could not be loaded. If its subscription has ended and the deletion day has come, the next run after the revocation deletes its data for good.",
+            },
             revokeMfaDescription: 'Revoke pilot status for "{slug}".',
             revokeSuccess: 'Pilot revoked.',
         },

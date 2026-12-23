@@ -3,7 +3,7 @@
 
 import type { FeatureDef, PlanDef } from './plan-catalog.types.js';
 
-/** Backend capability key, convention: domain.action[.action]. */
+/** Backend capability key: `tenants.read`, `invoices.write-off`. The manifest's schema has the form. */
 export type CapabilityKey = string;
 
 /** Frontend action-registry key. Same convention as CapabilityKey. */

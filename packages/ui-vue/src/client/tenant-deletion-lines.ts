@@ -205,7 +205,7 @@ export function deletionReasonText(
  * another reminder — unless something else holds it, since each reason is a
  * line of its own.
  */
-function reasonPastDayText(
+export function deletionReasonPastDayText(
     held: TenantDeletionHaltReason,
     deletion: AdminTenantDeletion,
     messages: TenantDeletionMessages,
@@ -308,7 +308,7 @@ function linesOf(
 function reasonsNamedBy(deletion: AdminTenantDeletion, messages: TenantDeletionMessages): string[] {
     const { status } = deletion;
     if (status.kind === 'halted') {
-        return status.heldBy.map((held) => reasonPastDayText(held, deletion, messages));
+        return status.heldBy.map((held) => deletionReasonPastDayText(held, deletion, messages));
     }
     if (status.kind === 'scheduled') {
         return status.wouldBeHeldBy.map((held) => deletionReasonText(held, deletion, messages));

@@ -120,7 +120,7 @@ properties it has while doing it.
 | 11  | Promotional codes                            | `SC-PROMO-…` | 32      |
 | 12  | Self-registration                            | `SC-REG-…`   | 23      |
 | 13  | The public catalogue, checkout and contracts | `SC-MKT-…`   | 35      |
-| 14  | Administration and access to it              | `SC-ADM-…`   | 69      |
+| 14  | Administration and access to it              | `SC-ADM-…`   | 71      |
 | 15  | Working in the interface                     | `SC-UI-…`    | 33      |
 | 16  | Configuring and running an installation      | `SC-CFG-…`   | 39      |
 | 17  | Accessibility                                | `SC-A11Y-…`  | 12      |
@@ -132,7 +132,7 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 846 entries: 🟢 711 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
+Of 848 entries: 🟢 713 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
 🔵 112 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
@@ -273,7 +273,7 @@ Of 846 entries: 🟢 711 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-ADM-006](#sc-adm-006--two-actions-require-a-written-reason-before-they-run),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 846 requirements. Do not edit by hand:
+Generated from `requirements/` — 848 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -24011,6 +24011,30 @@ _Tested by:_
 
 <!-- END proof -->
 
+### SC-ADM-070 — The manifest check accepts every capability the platform names
+
+🟢 An application announces what the platform serves under the key the platform gives it, so a check
+that refused such a key would blame the application for a name it did not choose. A key is two or
+more words joined by dots, each beginning with a lower-case letter, with hyphens only inside a word:
+`tenants.read`, `invoices.write-off`. A tenant action's key has the same form. `manifest check` and
+the manifest's JSON Schema go by one statement of it, so neither accepts what the other refuses.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/cli/tests/a-capability-of-the-platform-passes-the-manifest-check.test.js`
+    - the platform exports capabilities to hold against the check
+    - ${name} passes the manifest check
+    - a key of any length is judged in time that grows with its length
+    - the form of ${what}
+        - accepts ${why}
+        - refuses ${why}, and names it
+
+<!-- END proof -->
+
 ### SC-ADM-016 — Signing out ends the session
 
 🟢 It used to leave the operator looking at a sign-in form while still signed in.
@@ -25259,6 +25283,52 @@ _Tested by:_
         - names what the platform holds a deletion for past its day
         - names the kinds of reason an operator gives, and how long a reason is
         - names every code the operator’s own deletion is refused with
+
+<!-- END proof -->
+
+### SC-ADM-071 — Revoking a pilot says first what becomes of the tenant's deletion
+
+🟢 🔒 A pilot holds the deletion of a tenant whose subscription has ended (`SC-PRIV-030`), so revoking
+it can have the next run delete the tenant, for good and without another reminder. The dialog that
+confirms the revocation says which of these it is, with the deletion day: the deletion applies again
+on that day; the next run deletes the tenant, because the day has come and nothing else holds the
+deletion; or something else holds it still, and what. Where the deletion has begun or is done, it
+says that the revocation changes nothing about it. The dialog opens once the platform has answered
+where the deletion stands, and where that could not be read, it says so.
+
+Where the subscription runs, or the installation does not serve the deletion (`SC-ADM-063`), it says
+that the subscription remains.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/ui-vue/tests/a-pilot-is-revoked-knowing-what-is-deleted.test.js`
+    - what taking a pilot's mark off does to the deletion
+        - where ${when}: ${effect.kind}
+    - the question says so in the language of the interface
+        - ${language}: where ${when}
+    - the deletion is read before the question is put
+        - for the tenant asked about, and the question waits for it
+        - where ${what}, the question says it could not be read
+        - with ${what}, nothing is read and the question is as it was
+    - one question is put at a time
+        - a second one asked for meanwhile takes the place of the first
+        - one whose page was left meanwhile is not put
+- `packages/ui-vue/tests/component/the-pilots-page-says-what-a-revocation-deletes.test.ts`
+    - revoking a pilot whose tenant is due to be deleted
+        - ${locale}: the dialog says the next run deletes it, and since when it is due
+        - nothing is asked until the deletion is read
+        - pressed twice before the deletion is read, it is asked once
+        - where the deletion cannot be read, the dialog opens and says so
+        - cancelled, nothing is sent
+        - confirmed without a second factor, the pilot is revoked
+        - with the second factor, the dialog says it before the code is asked for
+    - revoking any other pilot
+        - where no deletion is to come, the dialog says the subscription remains
+        - where the platform does not serve the deletion, none is read and the dialog is as before
 
 <!-- END proof -->
 
@@ -29920,6 +29990,10 @@ _Source:_ #212
 
 _Tested by:_
 
+- `packages/ui-vue/tests/a-pilot-is-revoked-knowing-what-is-deleted.test.js`
+    - one question is put at a time
+        - a second one asked for meanwhile takes the place of the first
+        - one whose page was left meanwhile is not put
 - `packages/ui-vue/tests/component/ui-confirm-port.test.ts`
     - quasarConfirmOptions
         - carries the wording the page wrote, not a generic "are you sure"
@@ -33697,7 +33771,9 @@ _Tested by:_
     - auditEvent rejects lowercase action
     - adminManifest accepts minimal valid manifest
     - adminManifest rejects the removed planVersions standard page
-    - adminManifest rejects capability with colon notation
+    - adminManifest accepts the capability ${key}, wherever it is written
+    - adminManifest rejects the capability ${key}, wherever it is written
+    - adminManifest rejects a capability that is no yes or no
     - every schema file is exported from both entry points
     - and the two entry points offer the same names
     - and the type shells name what the entry points export

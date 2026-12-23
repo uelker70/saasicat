@@ -206,7 +206,9 @@ _Tested by:_
     - auditEvent rejects lowercase action
     - adminManifest accepts minimal valid manifest
     - adminManifest rejects the removed planVersions standard page
-    - adminManifest rejects capability with colon notation
+    - adminManifest accepts the capability ${key}, wherever it is written
+    - adminManifest rejects the capability ${key}, wherever it is written
+    - adminManifest rejects a capability that is no yes or no
     - every schema file is exported from both entry points
     - and the two entry points offer the same names
     - and the type shells name what the entry points export
