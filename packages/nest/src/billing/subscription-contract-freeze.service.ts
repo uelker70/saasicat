@@ -47,7 +47,6 @@ import {
 } from './plan-helpers.js';
 import {
     CONTRACT_FREEZE_SOURCE_PORT_TOKEN,
-    type AddOnSwitchContractTerms,
     type ContractChangeTerms,
     type ContractFreezeBundleSnapshot,
     type ContractFreezePort,
@@ -74,6 +73,7 @@ import {
 import { contractTaxPeriod, rateOfTheFile } from '../tax/tax-treatments.js';
 import { FeatureWithdrawalContractService } from './feature-withdrawal-contract.service.js';
 import { firstCoveredInSelection, type ChosenAddOn, type PlanNamed } from './add-on-covered.js';
+import { markedForAddOnSwitch } from './booked-add-on-line.js';
 import type { BundleBookingRefusal } from './bundle-version-not-on-sale.js';
 
 // SubscriptionContractFreezeService (#18) — on a plan change, freezes the
@@ -784,30 +784,6 @@ function markedForAddOnMove(
         return line;
     }
     return { ...line, metadata: { ...line.metadata, retirementId: retirement.retirementId } };
-}
-
-/**
- * The add-on line a booking's switch to a newer version moves it onto, marked
- * with the switch: the booking, the version it left and when (`SC-BUN-058`).
- * Every other line stays as it was.
- */
-function markedForAddOnSwitch(
-    line: PricedContractLineItem,
-    addOnSwitch: AddOnSwitchContractTerms['addOnSwitch'] | undefined,
-): PricedContractLineItem {
-    if (!addOnSwitch || line.kind !== 'bundle') return line;
-    if (line.sourceVersionId !== addOnSwitch.bundleVersionId) return line;
-    return {
-        ...line,
-        metadata: {
-            ...line.metadata,
-            addOnSwitch: {
-                subscriptionBundleId: addOnSwitch.subscriptionBundleId,
-                fromBundleVersionId: addOnSwitch.fromBundleVersionId,
-                effectiveAt: addOnSwitch.effectiveAt.toISOString(),
-            },
-        },
-    };
 }
 
 /**

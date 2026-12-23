@@ -23,6 +23,8 @@ import type {
     PlanCatalogSettings,
     SubscriptionContractInvoiceSnapshot,
     SubscriptionContractPriceSnapshot,
+    NewSubscriptionContractData,
+    SupersedeSubscriptionContractData,
     SubscriptionContractRecord,
     SubscriptionContractRepository,
     TaxTreatment,
@@ -657,6 +659,54 @@ export class SubscriptionContractService implements OnModuleInit {
             );
         }
         if (previous) this.assertTerminable(previous, { effectiveUntil: at, status: 'superseded' });
+        const write = (tx?: TransactionContext) => this.succeed(previous, next, at, options, tx);
+        return this.transactions ? this.transactions.run(write) : write();
+    }
+
+    /**
+     * Writes `next` in place of `contract`, which has not begun, from the
+     * contract's own start: `contract` ends as it begins, `superseded`, in
+     * force on no day (`neverInForce`), and the subscriber is under `next`
+     * from the first day of what they agreed to. For a change the subscriber
+     * makes beside a contract concluded ahead of its start, on the caller's
+     * transaction `tx`, so the change and its contract land together or not at
+     * all.
+     *
+     * Refused with `SUBSCRIPTION_CONTRACT_CHANGED` where `contract` moved since
+     * it was read, or began meanwhile: what ran for a day is what was charged
+     * for that day, and is succeeded from now by `writeSuccessor` instead.
+     */
+    async replaceBeforeItBegins(
+        contract: SubscriptionContractRecord,
+        next: CreateSubscriptionContractData,
+        tx: TransactionContext,
+    ): Promise<SubscriptionContractRecord> {
+        const at = contract.effectiveFrom;
+        this.assertCreateData(next);
+        if (next.tenantId !== contract.tenantId || next.effectiveFrom.getTime() !== at.getTime()) {
+            throw new Error(
+                `Contract '${contract.id}' is replaced before it begins by one of the same tenant ` +
+                    'and the same start only.',
+            );
+        }
+        assertOpen(contract);
+        const written = at > new Date() ? await this.succeed(contract, next, at, {}, tx) : null;
+        if (!written) throw contractChanged(contract.tenantId);
+        return written;
+    }
+
+    /**
+     * Ends `previous` at `at` and writes `next` in its place, on `tx` where one
+     * is given; `null`, with nothing written, where `previous` moved since it
+     * was read. What can refuse `next` is asked before either write.
+     */
+    private async succeed(
+        previous: SubscriptionContractRecord | null,
+        next: CreateSubscriptionContractData,
+        at: Date,
+        options: SuccessorOptions,
+        tx?: TransactionContext,
+    ): Promise<SubscriptionContractRecord | null> {
         const kept = options.keepParties && previous ? previous : null;
         const agreement = successorAgreement(
             previous,
@@ -664,43 +714,36 @@ export class SubscriptionContractService implements OnModuleInit {
             options.agreement,
             this.agreementNow(next),
         );
-        const write = async (
-            tx?: TransactionContext,
-        ): Promise<SubscriptionContractRecord | null> => {
-            const { parties, decided } = kept
-                ? {
-                      parties: partiesOf(kept),
-                      decided: await this.decidedTaxFor(
-                          next,
-                          { subscriberId: kept.subscriberId },
-                          tx,
-                      ),
-                  }
-                : await this.partyAndTaxFor(next, tx);
-            if (previous) {
-                const superseded = await this.repo.supersede(
-                    previous.id,
-                    { tenantId: next.tenantId, at, readEffectiveUntil: previous.effectiveUntil },
-                    tx,
-                );
-                if (!superseded) return null;
-            } else if (options.onlyAsSuccessor) {
-                throw contractNoneToSucceed(next.tenantId, at);
-            } else if (await this.runsFrom(next.tenantId, at, tx)) {
-                return null;
-            }
-            return this.repo.create(
-                {
-                    ...this.cloneCreateData(next),
-                    parties,
-                    ...(kept ? { partiesMigrated: kept.partiesMigrated } : {}),
-                    ...taxTreatmentOf(decided),
-                    ...agreement,
-                },
-                tx,
-            );
+        const { parties, decided } = kept
+            ? {
+                  parties: partiesOf(kept),
+                  decided: await this.decidedTaxFor(next, { subscriberId: kept.subscriberId }, tx),
+              }
+            : await this.partyAndTaxFor(next, tx);
+        if (previous) {
+            const end: SupersedeSubscriptionContractData = {
+                tenantId: next.tenantId,
+                at,
+                readEffectiveUntil: previous.effectiveUntil,
+            };
+            // Replaced before it began, it binds nobody on any day: the
+            // subscriber is sent the confirmation of `next` alone.
+            if (at <= previous.effectiveFrom) end.confirmationDue = false;
+            const superseded = await this.repo.supersede(previous.id, end, tx);
+            if (!superseded) return null;
+        } else if (options.onlyAsSuccessor) {
+            throw contractNoneToSucceed(next.tenantId, at);
+        } else if (await this.runsFrom(next.tenantId, at, tx)) {
+            return null;
+        }
+        const data: NewSubscriptionContractData = {
+            ...this.cloneCreateData(next),
+            parties,
+            ...taxTreatmentOf(decided),
+            ...agreement,
         };
-        return this.transactions ? this.transactions.run(write) : write();
+        if (kept) data.partiesMigrated = kept.partiesMigrated;
+        return this.repo.create(data, tx);
     }
 
     /** Whether a contract of the tenant is in force at `at` or begins after it. */

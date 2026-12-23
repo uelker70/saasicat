@@ -62,7 +62,9 @@ interface Asking {
     readonly zone: string;
     /** The calendar of the plan's window, which every booking's periods follow (`computeNextBundlePeriod`). */
     readonly calendar: BillingCalendar;
-    /** Whether undoing a cancellation re-freezes the contract (not in a trial without one). */
+    /** Whether a contract is concluded that has not begun, which a switch taken in a trial is written into. */
+    readonly contractAhead: boolean;
+    /** Whether undoing a cancellation ends in a contract (not in a trial without one). */
     readonly reactivationRefreezes: boolean;
 }
 
@@ -165,13 +167,14 @@ function askedOfSwitch(row: AddOnListRow, asking: Asking): Asked {
  * One that takes something away is scheduled, moves the booking on the day
  * it takes effect and keeps its periods: it is first invoiced for the
  * booking's period from that day, with a contract from then. One taken
- * now in a trial is charged from the trial's end and freezes no contract.
+ * now in a trial is charged from the trial's end, and ends in a contract only
+ * where one is concluded that has not begun.
  * Otherwise the journal charges the difference for the rest of the booking's
  * period (`SC-PRIC-109`), the invoice it is charged on covers exactly that,
  * and the switch writes a contract now.
  */
 function askedOfOffer(row: AddOnListRow, offer: BundleVersionOfferWithDays, asking: Asking): Asked {
-    const { sub, now, zone } = asking;
+    const { sub, now, zone, contractAhead } = asking;
     if (offer.class === 'takes-something-away') {
         return {
             period: bookingPeriodFrom(new Date(offer.takesEffectAt), offer.billingCycle, asking),
@@ -181,7 +184,7 @@ function askedOfOffer(row: AddOnListRow, offer: BundleVersionOfferWithDays, aski
     if (sub.status === 'TRIAL') {
         return {
             period: shownTaxPeriod(sub.trialEndsAt ?? now, offer.billingCycle, zone),
-            contract: false,
+            contract: contractAhead,
         };
     }
     const periodEnd = row.booking.currentPeriodEnd;

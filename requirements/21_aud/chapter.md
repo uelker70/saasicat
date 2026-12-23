@@ -622,6 +622,8 @@ _Tested by:_
         - a confirmation that no longer matches its checksum is said at the contract, and not
           offered
         - a confirmation not archived yet, or not due, is said and not offered
+        - a contract superseded before it began and before it was confirmed points to its successor
+          for the confirmation
         - downloads an intact confirmation under the name it was archived with
         - a confirmation and an invoice made in a test operation are named a test, and live ones as
           before

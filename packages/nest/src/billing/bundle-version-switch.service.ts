@@ -21,7 +21,8 @@
 // and the switch is refused; where the booking ended before its contract was
 // written, it is refused as one that ended before it moved. A trial commits to
 // no period: there the booking moves, and its contract is frozen when the trial
-// converts.
+// converts — unless a contract is concluded that has not begun, which is then
+// written again with the version moved to.
 //
 // One that takes something away is scheduled for the end of the booking's
 // running term, and the quarter-hourly run makes it then
@@ -54,6 +55,7 @@ import { decidedAlike, subscriptionChanged, takeBackTheSwitch } from './booking-
 import { BundleVersionOfferService } from './bundle-version-offer.service.js';
 import { recordChargesAfter } from './charges/record-charges-after.js';
 import { SubscriberChargeService } from './charges/subscriber-charge.service.js';
+import { ContractAheadService } from './contract-ahead.service.js';
 import { CONTRACT_FREEZE_PORT_TOKEN, type ContractFreezePort } from './contract-freeze.tokens.js';
 import { contractUnlessTrialOf, intendedContractOf } from './freeze-contract-after.js';
 import { subscriptionNotFound } from './subscription-not-found.js';
@@ -87,6 +89,11 @@ export class BundleVersionSwitchService {
         @Optional()
         @Inject(PLAN_CATALOG_SETTINGS_TOKEN)
         private readonly settings: AgreementSettings | null = null,
+        // Present where contracts are frozen: a contract concluded ahead of
+        // its start names the version the booking moves to.
+        @Optional()
+        @Inject(ContractAheadService)
+        private readonly contractsAhead: ContractAheadService | null = null,
     ) {}
 
     /**
@@ -120,7 +127,10 @@ export class BundleVersionSwitchService {
     ): Promise<BundleVersionSwitchResult> {
         // Where contracts are frozen, the switch ends in one naming the
         // tenant's subscriber: refused here, while nothing has moved.
-        await this.contractFreeze?.assertPartyFor(tenantId, contractUnlessTrialOf(sub, now));
+        const ahead = (await this.contractsAhead?.ahead(tenantId, now)) ?? null;
+        if (!ahead) {
+            await this.contractFreeze?.assertPartyFor(tenantId, contractUnlessTrialOf(sub, now));
+        }
         const from = offer.bound.bundleVersionId;
         const to = offer.offered.bundleVersionId;
         // `offerFor` offers nothing where the store cannot move a booking.
@@ -129,7 +139,13 @@ export class BundleVersionSwitchService {
         });
         if (!moved) throw await this.refusedAfterTheRead(tenantId, booking.id, to, now);
         this.entitlements.invalidateTenant(tenantId);
-        if (sub.status === 'TRIAL') return resultOf(offer, true, now);
+        if (sub.status === 'TRIAL' && !ahead) return resultOf(offer, true, now);
+        const addOnSwitch = {
+            subscriptionBundleId: booking.id,
+            fromBundleVersionId: from,
+            bundleVersionId: to,
+            effectiveAt: now,
+        };
         try {
             // Decided on the subscription read before the claim: a cancellation
             // declared or a change scheduled in between would leave the
@@ -137,21 +153,28 @@ export class BundleVersionSwitchService {
             // longer has. Read again, and refused where it changed.
             const reread = await this.subscriptions.findForTenant(tenantId);
             if (!reread || !decidedAlike(sub, reread)) throw subscriptionChanged();
-            await this.contractFreeze?.freezeOnPlanChange(
-                tenantId,
-                sub.planVersion.planId,
-                sub.billingCycle as BillingCycle,
-                now,
-                cancellationLandsAt(sub),
-                {
-                    addOnSwitch: {
-                        subscriptionBundleId: booking.id,
-                        fromBundleVersionId: from,
-                        bundleVersionId: to,
-                        effectiveAt: now,
-                    },
-                },
-            );
+            if (ahead) {
+                // Begun since it was read, it is no longer one to continue.
+                const { subscriptionId } = booking;
+                const followed = await this.contractsAhead?.followAfterwards(
+                    tenantId,
+                    subscriptionId,
+                    { addOnSwitch },
+                );
+                if (!followed) throw subscriptionChanged();
+            } else {
+                // SAFETY: the usage port types the rhythm as a string, but the
+                // column behind it holds a `BillingCycle`.
+                const cycle = sub.billingCycle as BillingCycle;
+                await this.contractFreeze?.freezeOnPlanChange(
+                    tenantId,
+                    sub.planVersion.planId,
+                    cycle,
+                    now,
+                    cancellationLandsAt(sub),
+                    { addOnSwitch },
+                );
+            }
         } catch (error) {
             // Without its contract the booking would run on the new version
             // under a contract naming the old one, and nothing would charge

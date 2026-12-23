@@ -11170,6 +11170,39 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             );
         });
 
+        test('a contract superseded before it begins is due no confirmation any more, and one superseded after it ran stays due its own', async (t) => {
+            const tenantId = 'tenant-confirmation-replaced';
+            const account = await confirmableContracts(t, tenantId, 2);
+            if (!account) return;
+            const { confirmations, ids } = account;
+            const contracts = harness.adapter.subscriptionContractRepository!;
+            // SAFETY: `confirmableContracts` wrote two contracts, and answers their ids.
+            const [replaced, ran] = ids as [string, string];
+            const { effectiveFrom } = (await contracts.findById(replaced))!;
+            const superseded = { tenantId, readEffectiveUntil: null };
+
+            const ended = await contracts.supersede(replaced, {
+                ...superseded,
+                at: effectiveFrom,
+                confirmationDue: false,
+            });
+            await contracts.supersede(ran, {
+                ...superseded,
+                at: new Date(effectiveFrom.getTime() + 86_400_000),
+            });
+
+            assert.deepEqual([ended?.status, ended?.effectiveUntil], ['superseded', effectiveFrom]);
+            assert.deepEqual(await confirmations.listAwaitingConfirmation({ limit: 10 }), [ran]);
+            const standings = await confirmations.listStandings(ids);
+            assert.deepEqual(
+                standings.map((standing) => [standing.contractId, standing.due]),
+                [
+                    [replaced, false],
+                    [ran, true],
+                ],
+            );
+        });
+
         // @requirement SC-AUD-016
         test("each contract's standing says whether it is due a confirmation and where its confirmation stands", async (t) => {
             const account = await confirmableContracts(t, 'tenant-confirmation-standings', 3);

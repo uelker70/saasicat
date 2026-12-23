@@ -355,7 +355,12 @@ export class DrizzleSubscriptionContractRepository implements SubscriptionContra
         // finds the first one's status here and returns nothing.
         const rows = await db
             .update(subscriptionContracts)
-            .set({ effectiveUntil: data.at, status: 'superseded', updatedAt: new Date() })
+            .set({
+                effectiveUntil: data.at,
+                status: 'superseded',
+                confirmationDue: data.confirmationDue,
+                updatedAt: new Date(),
+            })
             .where(
                 and(
                     eq(subscriptionContracts.id, contractId),

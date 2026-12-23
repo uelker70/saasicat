@@ -289,6 +289,14 @@ export interface SupersedeSubscriptionContractData {
      * a cancellation capped it, or ended it — is not superseded.
      */
     readEffectiveUntil: Date | null;
+    /**
+     * `false` where the contract is replaced before it begins: in force on no
+     * day (`neverInForce`), it is due no confirmation any more, and the
+     * subscriber is sent the one of its successor. Written with the end, so no
+     * run in between confirms a contract that binds nobody. Left out for a
+     * contract that ran, which stays due the one it was written with.
+     */
+    confirmationDue?: false;
 }
 
 export interface SubscriptionContractFilter {

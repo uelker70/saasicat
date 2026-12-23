@@ -100,10 +100,11 @@ import {
     type ReactivateBundleInput,
 } from './subscription-bundles.service.js';
 import { BookingLock, SUBSCRIPTION_CHANGED } from './booking-lock.js';
+import { ContractAheadService, type ContractAhead } from './contract-ahead.service.js';
 import { BundleVersionRetirementService } from './bundle-version-retirement.service.js';
 import { BundleRetirementSwitchService } from './bundle-retirement-switch.service.js';
 import { BundleVersionOfferService } from './bundle-version-offer.service.js';
-import { AddOnListTaxService } from './add-on-list-tax.service.js';
+import { AddOnListTaxService, type AddOnListRow } from './add-on-list-tax.service.js';
 import { BundleVersionSwitchService } from './bundle-version-switch.service.js';
 import { bookingOverBy } from './bundle-retirement-reach.js';
 import { AdminAuditService } from '../admin/admin-audit.service.js';
@@ -257,6 +258,11 @@ export function buildTenantSubscriptionBundlesController(
             // onboarding take too.
             @Inject(BookingLock)
             private readonly bookingLock: BookingLock,
+            // Present where contracts are frozen: a contract concluded ahead of
+            // its start follows the add-ons booked beside it.
+            @Optional()
+            @Inject(ContractAheadService)
+            private readonly contractsAhead: ContractAheadService | null = null,
         ) {}
 
         /** The installation's zone, which every day handed out here is read in. */
@@ -314,9 +320,7 @@ export function buildTenantSubscriptionBundlesController(
                       sub,
                       now,
                       planCycle: planCycleOf(sub),
-                      reactivationRefreezes:
-                          rows.some((row) => row.reactivation) &&
-                          (await this.refreezesContract(tenantId, sub, now)),
+                      ...(await this.contractsOfTheList(tenantId, sub, rows, now)),
                   })
                 : rows;
             return taxed.map(({ booking, retirement, ...confirmations }) => ({
@@ -324,6 +328,27 @@ export function buildTenantSubscriptionBundlesController(
                 retirement: retirement && withDays(retirement, ['effectiveAt'], this.zone()),
                 ...confirmations,
             }));
+        }
+
+        /** Which confirmations of the list end in a contract, read only where one is offered that could. */
+        private async contractsOfTheList(
+            tenantId: string,
+            sub: SubscriptionUsageRecord,
+            rows: readonly AddOnListRow[],
+            now: Date,
+        ): Promise<{ contractAhead: boolean; reactivationRefreezes: boolean }> {
+            const undoes = rows.some((row) => row.reactivation);
+            // Outside a trial, an offer taken ends in a contract either way.
+            const switches = sub.status === 'TRIAL' && rows.some((row) => row.offer);
+            if (!undoes && !switches) {
+                return { contractAhead: false, reactivationRefreezes: false };
+            }
+            const contractAhead = Boolean(await this.contractsAhead?.find(tenantId, now));
+            return {
+                contractAhead,
+                reactivationRefreezes:
+                    undoes && (contractAhead || (await this.refreezesContract(tenantId, sub, now))),
+            };
         }
 
         /**
@@ -367,9 +392,15 @@ export function buildTenantSubscriptionBundlesController(
                 async (booking, tx, running) => {
                     const written = await this.service.addBundleToSubscription(booking.input, tx);
                     const { bundleVersionId } = written;
-                    const { beside, addOns, refreezes: recorded } = booking;
+                    const { beside, addOns, recorded, ahead } = booking;
                     const booked = { kind: 'booking', bundleVersionId, recorded } as const;
                     await this.addOnBookings?.endWith(beside, addOns, booked, { tx, running });
+                    if (ahead) {
+                        const { subscriptionId } = booking.input;
+                        await this.contractsAhead?.follow(ahead, subscriptionId, tx, {
+                            booked: written,
+                        });
+                    }
                     return written;
                 },
             );
@@ -390,14 +421,11 @@ export function buildTenantSubscriptionBundlesController(
             // One moment for the booking's start, the end of every add-on it
             // holds whole and the contract it re-freezes: the add-on's first
             // charge and their credits are then one invoice.
-            const refreezes = await this.refreezesContract(tenantId, sub, at);
-            // The booking re-freezes the contract, after it is written. Without
+            // The booking re-freezes the contract in force, after it is
+            // written, or writes the one that begins later with itself. Without
             // the party that contract is between, it is refused before; a
             // booking that writes none asks for the party alone.
-            await this.contractFreeze?.assertPartyFor(
-                tenantId,
-                refreezes ? refrozenContractOf(sub, at) : null,
-            );
+            const contract = await this.contractWrittenBy(tenantId, sub, at);
             const beside = this.besideABooking(tenantId, sub, at);
             const addOns =
                 (await this.addOnBookings?.ofBooking(beside, dto.bundleVersionId, 0)) ?? null;
@@ -429,7 +457,7 @@ export function buildTenantSubscriptionBundlesController(
                 plansAhead: await this.plansAheadOf(sub),
                 startedAt: at,
             };
-            return { sub, at, refreezes, beside, addOns, input };
+            return { sub, at, ...contract, beside, addOns, input };
         }
 
         // Open to every signed-in user, as a plan change's preview is: it says
@@ -456,6 +484,10 @@ export function buildTenantSubscriptionBundlesController(
             const sub = hasAdd
                 ? await this.requireRunningSubscription(tenantId)
                 : await this.requireSubscription(tenantId);
+            const now = new Date();
+            const contractAhead = hasAdd
+                ? ((await this.contractsAhead?.find(tenantId, now)) ?? null)
+                : null;
             const ctx: SubscriptionBundlePreviewContext = {
                 tenantId,
                 subscriptionId: this.requireSubscriptionPk(sub),
@@ -469,8 +501,9 @@ export function buildTenantSubscriptionBundlesController(
                 // Asked as the booking asks it: only a booking that writes a
                 // contract meets the tax adapter's refusal of the subscriber.
                 writesAContract: hasAdd
-                    ? await this.refreezesContract(tenantId, sub, new Date())
+                    ? contractAhead !== null || (await this.refreezesContract(tenantId, sub, now))
                     : undefined,
+                contractAhead,
                 startedAt: sub.startedAt,
                 currentPeriodStart: sub.currentPeriodStart,
                 currentPeriodEnd: sub.currentPeriodEnd,
@@ -538,6 +571,9 @@ export function buildTenantSubscriptionBundlesController(
                 currentPeriodEnd: sub.currentPeriodEnd ?? undefined,
             });
             const at = new Date();
+            if (await this.followedByAContractAhead(tenantId, subscriptionId)) {
+                return withDays(result, SUBSCRIPTION_BUNDLE_MOMENTS, this.zone());
+            }
             if (await this.refreezesContract(tenantId, sub, at)) {
                 await this.refreezeContract(tenantId, sub, at);
             }
@@ -654,9 +690,15 @@ export function buildTenantSubscriptionBundlesController(
                 async (undoing, tx, running) => {
                     const written = await this.service.reactivateBundle(undoing.input, tx);
                     const { bundleVersionId } = written;
-                    const { beside, addOns, refreezes: recorded } = undoing;
+                    const { beside, addOns, recorded, ahead } = undoing;
                     const undone = { kind: 'reactivation', bundleVersionId, recorded } as const;
                     await this.addOnBookings?.endWith(beside, addOns, undone, { tx, running });
+                    if (ahead) {
+                        const { subscriptionId } = undoing.input;
+                        await this.contractsAhead?.follow(ahead, subscriptionId, tx, {
+                            booked: written,
+                        });
+                    }
                     return written;
                 },
             );
@@ -680,11 +722,7 @@ export function buildTenantSubscriptionBundlesController(
         ) {
             // Reactivating is buying again, so it closes with the till.
             const sub = await this.requireRunningSubscription(tenantId);
-            const refreezes = await this.refreezesContract(tenantId, sub, at);
-            await this.contractFreeze?.assertPartyFor(
-                tenantId,
-                refreezes ? refrozenContractOf(sub, at) : null,
-            );
+            const contract = await this.contractWrittenBy(tenantId, sub, at);
             // A booking cancelled out of an add-on retirement stays cancelled:
             // nothing would move it off the version retired (`SC-BUN-078`).
             const refusal = await this.bundleRetirements?.refusalToReinstate(
@@ -713,7 +751,8 @@ export function buildTenantSubscriptionBundlesController(
                 parentEndsAt: sub.canceledEffectiveAt ?? sub.canceledAt ?? null,
                 plansAhead: await this.plansAheadOf(sub),
             };
-            return { sub, at, refreezes, beside, addOns: reactivation?.addOns ?? null, input };
+            const addOns = reactivation?.addOns ?? null;
+            return { sub, at, ...contract, beside, addOns, input };
         }
 
         private requireUserId(req: RequestLike): string {
@@ -841,7 +880,8 @@ export function buildTenantSubscriptionBundlesController(
          * contract when it converts, as a plan change in one freezes none
          * (`contractUnlessTrialOf`). A contract the application concluded
          * during the trial is followed by its successor, so that it goes on
-         * naming what is booked.
+         * naming what is booked; one that has not begun is written again from
+         * its own start instead (`ContractAheadService`).
          */
         private async refreezesContract(
             tenantId: string,
@@ -850,6 +890,29 @@ export function buildTenantSubscriptionBundlesController(
         ): Promise<boolean> {
             if (!this.contractFreeze || sub.status !== 'TRIAL') return true;
             return this.contractFreeze.hasContractInForce(tenantId, at);
+        }
+
+        /**
+         * The contract a booking, or the undoing of a cancellation, made at
+         * `at` ends in, with everything that could refuse it asked: `ahead`,
+         * one that begins later and is written with the change, or the one in
+         * force, re-frozen after it (`refreezes`). `recorded` says whether the
+         * ends of the add-ons it holds whole are recorded for the account to
+         * credit: not in a trial, which charged nothing for them.
+         */
+        private async contractWrittenBy(
+            tenantId: string,
+            sub: SubscriptionUsageRecord,
+            at: Date,
+        ): Promise<{ ahead: ContractAhead | null; refreezes: boolean; recorded: boolean }> {
+            const ahead = (await this.contractsAhead?.ahead(tenantId, at)) ?? null;
+            if (ahead) return { ahead, refreezes: false, recorded: sub.status !== 'TRIAL' };
+            const refreezes = await this.refreezesContract(tenantId, sub, at);
+            await this.contractFreeze?.assertPartyFor(
+                tenantId,
+                refreezes ? refrozenContractOf(sub, at) : null,
+            );
+            return { ahead, refreezes, recorded: refreezes };
         }
 
         /**
@@ -891,6 +954,30 @@ export function buildTenantSubscriptionBundlesController(
                 at,
                 zone: this.zone(),
             };
+        }
+
+        /**
+         * Whether a contract that has not begun takes in a cancellation just
+         * written. The cancellation stands whatever becomes of the contract: a
+         * tenant is not kept in an add-on because its contract could not be
+         * written. The failure is logged, and the next change of the add-ons
+         * writes the contract from the bookings as they stand.
+         */
+        private async followedByAContractAhead(
+            tenantId: string,
+            subscriptionId: string,
+        ): Promise<boolean> {
+            if (!this.contractsAhead) return false;
+            try {
+                return await this.contractsAhead.followAfterwards(tenantId, subscriptionId);
+            } catch (error) {
+                this.logger.error(
+                    `The contract of tenant ${tenantId} that has not begun could not be written ` +
+                        'again after an add-on was cancelled; it still names the add-on.',
+                    error instanceof Error ? error.stack : String(error),
+                );
+                return true;
+            }
         }
 
         /**

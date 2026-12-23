@@ -431,6 +431,8 @@ export const subscribersMessages = defineMessages(
             running: 'ab {from}, unbefristet',
             neverInForce: 'Nie in Kraft – vor Beginn abgelöst',
             neverInForceEnded: 'Nie in Kraft – das Abonnement endete vor Beginn',
+            confirmedByItsSuccessor:
+                'Keine eigene Bestätigung – bestätigt wird der Vertrag, der ihn vor Beginn ablöste',
             perPeriod: '{amount} brutto, {cycle}',
             changes: {
                 concluded: 'Abgeschlossen',
@@ -1106,6 +1108,8 @@ export const subscribersMessages = defineMessages(
             running: 'from {from}, open-ended',
             neverInForce: 'Never in force — superseded before it began',
             neverInForceEnded: 'Never in force — its subscription ended before it began',
+            confirmedByItsSuccessor:
+                'No confirmation of its own — the contract that superseded it before it began is confirmed',
             perPeriod: '{amount} gross, {cycle}',
             changes: {
                 concluded: 'Concluded',

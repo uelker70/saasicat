@@ -6,7 +6,6 @@
 // contract again only for a booking that began after the contract in force,
 // so a booking left off this one would run uncharged until the next change.
 
-import { UnprocessableEntityException } from '@nestjs/common';
 import {
     addOnsAnOfferEnds,
     daysAround,
@@ -21,9 +20,9 @@ import {
 } from '@saasicat/core';
 
 import { holdersNamed } from '../billing/add-on-covered.js';
-import { addOnMisfits, misfitRefusal } from '../billing/add-on-fits-plan.js';
 import { canBringForward, declaredEndOf } from '../billing/end-a-booking.js';
 import { sameAddOn } from '../billing/add-on-already-booked.js';
+import { contractLineOfABooking } from '../billing/booked-add-on-line.js';
 import { resolveBundlePriceNet } from '../billing/bundle-price.js';
 import type { PricedContractLineItem } from '../subscription-contract/contract-line-item-money.js';
 import type { HeldByAnOffer } from './checkout-offer-pricing.js';
@@ -125,7 +124,12 @@ export function addOnsBesideAnOffer(
     const ending = new Set(held.map(({ addOn }) => addOn));
     const lines = beside
         .filter((addOn) => !ending.has(addOn))
-        .map((addOn) => lineOf(addOn, offer.planKey, planCycle));
+        .map(({ booking, version }) =>
+            contractLineOfABooking(booking, version, {
+                planKey: offer.planKey,
+                billingCycle: planCycle,
+            }),
+        );
     return { held, lines };
 }
 
@@ -175,31 +179,5 @@ function weighed(
         billingCycle,
         startedAt: booking.startedAt,
         cancelled: booking.canceledAt !== null,
-    };
-}
-
-/** The line an add-on running beside the offer has in its contract, as a contract freeze writes it. */
-function lineOf(addOn: Weighed, planKey: string, planCycle: BillingCycle): PricedContractLineItem {
-    const { booking, version, billingCycle } = addOn;
-    const plan = { planKey, billingCycle: planCycle };
-    const [misfit] = addOnMisfits(version, plan, billingCycle);
-    if (misfit) {
-        throw new UnprocessableEntityException(misfitRefusal(misfit, version, plan, billingCycle));
-    }
-    return {
-        kind: 'bundle',
-        sourceKey: version.bundleKey,
-        // The charge journal finds the booking's line by it.
-        sourceVersionId: version.id,
-        titleSnapshot: version.label,
-        descriptionSnapshot: null,
-        quantity: 1,
-        unit: null,
-        priceNet: resolveBundlePriceNet(version, planKey, billingCycle) ?? 0,
-        billingCycle: billingCycle === 'YEARLY' ? 'yearly' : 'monthly',
-        minimumTermUntil: booking.minimumTermEndsAt,
-        featuresSnapshot: [...version.features],
-        quotaEffectsSnapshot: { ...version.quotas },
-        metadata: null,
     };
 }

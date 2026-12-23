@@ -118,7 +118,8 @@ async function subscribersWith(adapter = aRateCutAfter('2026-12-16'), details = 
 /**
  * The list route at 16 November, over `tenantId`'s subscription and booking,
  * with a retirement told and its switch open, `offer` beside it and
- * `reactivation` where the booking is cancelled. `asked` gathers each reading
+ * `reactivation` where the booking is cancelled, and `contractAhead` concluded
+ * and not begun. `asked` gathers each reading
  * of the subscribers.
  */
 function aList(
@@ -132,6 +133,7 @@ function aList(
         offer = offerOf('more-for-more'),
         reactivation = NO_ADD_ONS,
         retirement = true,
+        contractAhead = null,
     },
 ) {
     t.mock.timers.enable({ apis: ['Date'], now: NOW.getTime() });
@@ -173,6 +175,8 @@ function aList(
         null,
         { ofReactivation: async () => ({ addOns: reactivation }) },
         new AddOnListTaxService(reading ?? null, null),
+        null,
+        { find: async () => contractAhead },
     );
     return {
         asked,
@@ -429,6 +433,27 @@ describe('a confirmation that ends in a contract names the refusal it would meet
 
         assert.equal(row.offer.tax.refusal, 'A consumer outside Germany is not supported.');
         assert.deepEqual(row.offer.blockers, []);
+    });
+
+    test('in a trial with a contract concluded that has not begun, both an offer and the undoing end in it: the refusal blocks them', async (t) => {
+        const world = {
+            subscribers: await subscribersWith(aRateCutAfter('2026-12-16'), { country: 'FR' }),
+            retirement: false,
+            subscription: { status: 'TRIAL', trialEndsAt: DECEMBER },
+            contractAhead: { id: 'contract-1', effectiveFrom: DECEMBER },
+        };
+        const offered = await aList(t, world).list();
+        t.mock.timers.reset();
+        const cancelled = await aList(t, {
+            ...world,
+            offer: null,
+            canceled: DECEMBER,
+            reactivation: ENDS_DMS,
+        }).list();
+
+        const codes = (part) => part.blockers.map((blocker) => blocker.code);
+        assert.deepEqual(codes(offered.offer), ['TAX_TREATMENT_NOT_SUPPORTED']);
+        assert.deepEqual(codes(cancelled.reactivation), ['TAX_TREATMENT_NOT_SUPPORTED']);
     });
 
     test('each tenant reads the tax of its own subscriber, never another’s', async (t) => {

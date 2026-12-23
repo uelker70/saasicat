@@ -9,6 +9,7 @@
 
 import {
     dayOfMonthInZone,
+    neverInForce,
     type BillingCycle,
     type ContractLineItemRecord,
     type NewSubscriberCharge,
@@ -423,7 +424,7 @@ function deriveUpgradeDifferences(
             item.kind === 'plan' && item.billingCycle === rhythm;
         for (const contract of input.contracts) {
             const at = contract.effectiveFrom;
-            if (contract.status === 'scheduled') continue;
+            if (contract.status === 'scheduled' || neverInForce(contract)) continue;
             if (!(period.periodStart < at && at < period.periodEnd)) continue;
             if (!isChargeable({ start: at, end: period.periodEnd }, input, subscription.endsAt)) {
                 continue;
@@ -847,7 +848,7 @@ function deriveDiscountCharges(
         // discounted from the first period that is paid, and a contract
         // written in between — an add-on booked in the trial — does not take
         // the discount with it.
-        const first = firstPeriodConcludedFor(contract, periods);
+        const first = firstPeriodConcludedFor(contract, periods, input.contracts);
         if (!first) continue;
         const { timeZone } = subscription.calendar;
         const calendar: BillingCalendar =
@@ -997,10 +998,15 @@ interface AgreedDiscount {
     readonly endsAt: Date | null;
 }
 
-/** Each discount line of each agreement, with the earliest contract of it that records the line. */
+/**
+ * Each discount line of each agreement, with the earliest contract of it that
+ * was in force and records the line: one replaced before it began agreed to
+ * nothing its successor does not say.
+ */
 function discountsWhereAgreed(contracts: readonly ContractCharged[]): AgreedDiscount[] {
     const agreed = new Map<string, AgreedDiscount>();
     for (const contract of [...contracts].sort(byEffectiveFrom)) {
+        if (neverInForce(contract)) continue;
         const endsAt = agreementEndOf(contract, contracts);
         for (const line of contract.lineItems) {
             // The same code agreed again after an end is another discount,
@@ -1250,17 +1256,26 @@ function firstPlanPeriodStart(
  * already written and those about to be: one that ends after the contract
  * recording it took effect, and either starts after that or is priced by it. A
  * period that began under an earlier contract and is priced by it is that
- * contract's, even where the agreement was made while it ran.
+ * contract's, even where the agreement was made while it ran. A period priced
+ * by a contract that `concluded` replaced before it began is priced by the same
+ * agreement.
  */
 function firstPeriodConcludedFor(
     concluded: ContractCharged,
     periods: readonly PlanPeriod[],
+    contracts: readonly ContractCharged[],
 ): Date | null {
     const at = concluded.effectiveFrom;
+    const agreement = new Set([
+        concluded.id,
+        ...contracts
+            .filter((other) => neverInForce(other) && sameInstant(other.effectiveFrom, at))
+            .map((other) => other.id),
+    ]);
     let first: Date | null = null;
     for (const { charge } of periods) {
         if (charge.periodEnd <= at) continue;
-        if (charge.periodStart < at && charge.contractId !== concluded.id) continue;
+        if (charge.periodStart < at && !agreement.has(charge.contractId)) continue;
         if (!first || charge.periodStart < first) first = charge.periodStart;
     }
     return first;
@@ -1305,7 +1320,8 @@ function monthsAfter(from: Date, months: number, calendar: BillingCalendar): Dat
  * The second case is the ordinary one at the start of something: a window is
  * opened and the contract for it is written a moment later, and an add-on is
  * booked before the contract that takes it in. A contract taking effect after
- * the period has ended prices nothing in it.
+ * the period has ended prices nothing in it, and neither does one that was in
+ * force on no day: the contract that replaced it before it began does.
  *
  * Except where a move has taken the line in force off the subscription, or off
  * the booking, by the time the period starts (`retiredBy`): a retirement's, or
@@ -1328,7 +1344,7 @@ function lineFor(
     const awaited = inForceLine ? retiredBy(inForceLine, period) : null;
     if (inForce && inForceLine && !awaited) return { contract: inForce, line: inForceLine };
     for (const contract of [...contracts].sort(byEffectiveFrom)) {
-        if (contract.status === 'scheduled') continue;
+        if (contract.status === 'scheduled' || neverInForce(contract)) continue;
         if (contract.effectiveFrom < period.start) continue;
         if (!awaited && contract.effectiveFrom >= period.end) continue;
         const line = contract.lineItems.find(matches);

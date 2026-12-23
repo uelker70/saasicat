@@ -732,6 +732,9 @@ _Tested by:_
         - stores a file by one insert, and compares one stored before by its checksum
         - reads a file back as it was archived, and nothing where none is
         - says what would let a kept confirmation change, from the enabled triggers
+    - a contract superseded, as Drizzle writes whether it stays due a confirmation
+        - replaced before it begins, it is due none any more
+        - after it ran, what it was written with is left alone
 - `packages/adapter-drizzle/tests/a-join-takes-its-locks-in-turn.test.js`
     - a join holds
         - both subscribers, the chains, the credits and the contracts, then both subscribers again,
@@ -931,6 +934,8 @@ _Tested by:_
         - stores a file once, and compares one stored before by its checksum
         - reads a file back as bytes of its own, and nothing where none is kept
         - says what would let a kept confirmation change, from the enabled triggers of its table
+    - a contract superseded, as the Prisma adapter writes whether it stays due a confirmation
+        - what
 - `packages/adapter-prisma/tests/prisma-installation-mark.repository.test.js`
     - PrismaInstallationMarkRepository
         - the mark is the one row under its fixed id, read column by column

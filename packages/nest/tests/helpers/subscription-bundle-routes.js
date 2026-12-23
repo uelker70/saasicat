@@ -65,5 +65,6 @@ export function subscriptionBundleRoutes(ports) {
         ports.addOnBookings,
         ports.listTaxes,
         ports.bookingLock ?? bookingLockOver(ports),
+        ports.contractsAhead,
     );
 }

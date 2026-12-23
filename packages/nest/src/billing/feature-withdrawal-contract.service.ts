@@ -11,7 +11,6 @@
 
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import type {
-    ContractLineItemRecord,
     FeatureWithdrawalRepository,
     FeatureWithdrawnNotice,
     NewContractLineItemData,
@@ -26,6 +25,7 @@ import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js'
 import {
     contractTotalsOf,
     recordContractLinesMoney,
+    withoutMoney,
     type PricedContractLineItem,
 } from '../subscription-contract/contract-line-item-money.js';
 import {
@@ -49,9 +49,6 @@ export type ReductionsRecorded =
     | 'nothing'
     /** The contract in force moved on every attempt; the next caller tries again. */
     | 'moved';
-
-/** The line a contract writes, without the money the installation puts on it. */
-type LineWithoutMoney = PricedContractLineItem;
 
 @Injectable()
 export class FeatureWithdrawalContractService {
@@ -187,19 +184,4 @@ export class FeatureWithdrawalContractService {
             },
         };
     }
-}
-
-/** A recorded line as the line it was before the installation's money was put on it. */
-function withoutMoney(line: ContractLineItemRecord): LineWithoutMoney {
-    const {
-        id: _id,
-        contractId: _contractId,
-        createdAt: _createdAt,
-        priceGross: _gross,
-        currency: _currency,
-        taxRate: _rate,
-        taxAmount: _tax,
-        ...rest
-    } = line;
-    return rest;
 }

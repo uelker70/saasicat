@@ -129,7 +129,10 @@ export type ContractConfirmationReplacement = Omit<
 /** Whether a contract is due a confirmation, and where its confirmation stands. */
 export interface ContractConfirmationStanding {
     contractId: string;
-    /** `false` for a contract written before confirmations existed (`confirmationDue`). */
+    /**
+     * `false` for a contract written before confirmations existed, and for one
+     * replaced before it began (`confirmationDue`).
+     */
     due: boolean;
     /** Where its confirmation stands; `null` while none is rendered, and for one not due. */
     confirmation: ContractConfirmationRecord | null;
@@ -145,7 +148,8 @@ export const CONTRACT_CONFIRMATIONS_CAPABILITY = 'contracts.read';
 /**
  * Where a contract's confirmation stands, as the operator reads it:
  *
- * - `not-due` — the contract was written before confirmations existed;
+ * - `not-due` — the contract was written before confirmations existed, or was
+ *   replaced before it began and before its confirmation was made;
  * - `being-made` — due, and not archived yet: rendered or waiting for its
  *   rendering, or held, which the audit log says why;
  * - `awaiting-mail` — archived, and not handed to the mail yet;
@@ -288,7 +292,8 @@ export interface AdminContractLine {
  * Whether the archived confirmation is the file recorded for it: `intact`;
  * `mismatch`, which no longer matches the checksum recorded when it was
  * rendered and is not handed out; `waiting`, due and not archived yet; or
- * `not-due`, for a contract written before confirmations existed.
+ * `not-due`, for a contract written before confirmations existed or replaced
+ * before it began.
  */
 export type AdminContractIntegrity = 'intact' | 'mismatch' | 'waiting' | 'not-due';
 
