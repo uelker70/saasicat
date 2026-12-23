@@ -430,6 +430,7 @@ export class SubscriptionBundlePreviewService {
             billingAnchorDay: ctx.planCalendar.anchorDay,
             billingTimeZone: ctx.planCalendar.timeZone,
             currentPeriodStart: ctx.currentPeriodStart,
+            currentPeriodEnd: ctx.currentPeriodEnd,
             startedAt: ctx.startedAt,
         });
         // The plan's actual boundary, or none. Projecting one from `startedAt`

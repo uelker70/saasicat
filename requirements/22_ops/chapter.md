@@ -841,6 +841,17 @@ at today.
 
 _Source:_ `docs/guides/upgrade-to-1.0.md`
 
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-late-renewal-charges-every-period.test.js`
+    - the window a late renewal opens
+        - is the period of the plan that runs now, its commitment ending with it
+        - of an add-on that ends inside the period that runs, stops at that end
+
+<!-- END proof -->
+
 ### SC-OPS-009 — Periods advance when the operator's own job runs them, never behind their back
 
 🟢 SaaSiCat decides what the next period should be; writing it is the integrator's scheduled job. An

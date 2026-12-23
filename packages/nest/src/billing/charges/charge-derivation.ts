@@ -8,6 +8,7 @@
 // failed, is found again by the next derivation. Nothing here remembers.
 
 import {
+    dayInZone,
     dayOfMonthInZone,
     neverInForce,
     type BillingCycle,
@@ -506,18 +507,14 @@ function deriveBundleCharges(
         // but not from before the account begins: a booking made in a trial
         // runs from the first period the plan is charged for.
         const chainStart = laterOf(booking.startedAt, accountBegins);
+        const firstEnd = firstBoundaryAfter(window, chainStart, cycle, calendar, {
+            startsOnABoundary: sameInstant(chainStart, accountBegins),
+        });
         const periods = lastEnd
             ? periodsToCharge({ window, from: lastEnd, cycle, calendar, input, endsAt })
             : [
-                  ...firstBundlePeriod(window, chainStart, cycle, calendar),
-                  ...periodsToCharge({
-                      window,
-                      from: firstBoundaryAfter(window, chainStart, cycle, calendar),
-                      cycle,
-                      calendar,
-                      input,
-                      endsAt,
-                  }),
+                  { start: chainStart, end: firstEnd },
+                  ...periodsToCharge({ window, from: firstEnd, cycle, calendar, input, endsAt }),
               ].filter((period) => isChargeable(period, input, endsAt));
         // A booking that moves runs on the version it leaves until the moment
         // and on the version it moves to from then, and its row names only the
@@ -1151,7 +1148,9 @@ function promotionMonths(value: unknown): number | null {
  * A window a renewal skipped ahead of is walked cycle by cycle. A walk that
  * does not land on the window's start — the window was opened afresh, as a
  * plan change into a longer rhythm does — stops short rather than inventing a
- * period of a length nobody agreed to.
+ * period of a length nobody agreed to. Landing on the window's day is landing
+ * on it: where the clocks skip the hour of a boundary, the walk goes on from
+ * the later hour shown there, and the window may keep the earlier one.
  */
 function periodsToCharge(args: {
     window: ChargePeriod;
@@ -1162,10 +1161,14 @@ function periodsToCharge(args: {
     endsAt: Date | null;
 }): ChargePeriod[] {
     const { window, from, cycle, calendar, input, endsAt } = args;
+    const isSameDay = (a: Date, b: Date) =>
+        dayInZone(a, calendar.timeZone) === dayInZone(b, calendar.timeZone);
     const periods: ChargePeriod[] = [];
     let start = from;
     for (let step = 0; step < MAX_CYCLES && start < window.start; step++) {
-        const end = advanceOneCycle(start, cycle, calendar);
+        const next = advanceOneCycle(start, cycle, calendar);
+        const lands = next > window.start && isSameDay(next, window.start);
+        const end = lands ? window.start : next;
         if (end > window.start) break;
         periods.push({ start, end });
         start = end;
@@ -1184,31 +1187,33 @@ function isChargeable(
     );
 }
 
-/** The first boundary after `start` on the chain that leads to `window`. */
+/**
+ * The first boundary after `start` on the chain that leads to `window`, walked
+ * back from it: where the first period of a booking begun at `start` ends.
+ *
+ * `startsOnABoundary` says that `start` is itself one of the plan's, where a
+ * booking made before the account begins joins it. Walked back, that boundary
+ * can show a later hour of the same day than it has — the clocks skipped its
+ * hour since — and is `start` all the same, not a boundary minutes after it.
+ */
 function firstBoundaryAfter(
     window: ChargePeriod,
     start: Date,
     cycle: BillingCycle,
     calendar: BillingCalendar,
+    { startsOnABoundary }: { startsOnABoundary: boolean },
 ): Date {
     if (window.start <= start) return window.end;
+    const { timeZone } = calendar;
+    const isStart = (boundary: Date) =>
+        startsOnABoundary && dayInZone(boundary, timeZone) === dayInZone(start, timeZone);
     let boundary = window.start;
     for (let step = 0; step < MAX_CYCLES; step++) {
         const before = retreatOneCycle(boundary, cycle, calendar);
-        if (before <= start) break;
+        if (before <= start || isStart(before)) break;
         boundary = before;
     }
     return boundary;
-}
-
-/** A booking's first period: from where its chain begins to the first boundary after it. */
-function firstBundlePeriod(
-    window: ChargePeriod,
-    start: Date,
-    cycle: BillingCycle,
-    calendar: BillingCalendar,
-): ChargePeriod[] {
-    return [{ start, end: firstBoundaryAfter(window, start, cycle, calendar) }];
 }
 
 /**

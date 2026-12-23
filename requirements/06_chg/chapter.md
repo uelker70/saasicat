@@ -66,6 +66,9 @@ _Source:_ #212 · #318
 
 _Tested by:_
 
+- `packages/nest/tests/a-late-renewal-charges-every-period.test.js`
+    - what changed while the renewal job did not run
+        - an upgrade inside a month in between costs its difference for the rest of that month
 - `packages/nest/tests/an-upgrade-runs-inside-the-paid-period.test.js`
     - an immediate upgrade in the same rhythm
         - is charged the difference for what is left of the period

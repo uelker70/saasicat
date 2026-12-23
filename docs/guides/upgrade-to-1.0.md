@@ -515,6 +515,8 @@ const next = computeNextBundlePeriod(
         currentPeriodStart: sub.currentPeriodStart,
         currentPeriodEnd: sub.currentPeriodEnd,
         endsAt: sub.canceledEffectiveAt ?? sub.canceledAt,
+        canceledAt: sub.canceledAt,
+        pendingEffectiveAt: sub.pendingEffectiveAt,
     },
     now,
 );
@@ -536,9 +538,12 @@ every booking on the period it was made in; nothing breaks visibly, and the seco
 billed.
 
 The window it returns already accounts for both dates that can end a booking — the plan's end and
-the booking's own declared cancellation, whichever comes first — and it advances to the first
-boundary **after** `now` rather than by one cycle, so a job that has not run for three months
-catches up in a single write.
+the booking's own declared cancellation, whichever comes first — and it is the one period that holds
+`now`, so a job that has not run for three months catches up in a single write. The months in
+between are on no row: the subscriber's account charges each of them from where it left off. Offer
+it ended bookings too: where the end came while your job did not run, it answers once with the last
+period up to that end. `canceledAt` and `pendingEffectiveAt` of the plan are what it decides that
+from; without them such a booking stays where it is.
 
 **`addBundle` and `previewAddBundle` take an options object.** The second parameter was
 `minimumTermMonths?: number`; it is now `{ minimumTermMonths?, billingCycle? }`, because a third

@@ -27,6 +27,7 @@ function anAccountLeftOnStandard({ windowStart = utc('2026-03-10'), freeze = nul
             planVersion: { id: 'pv-starter', planId: 'STARTER' },
             currentPeriodStart: windowStart,
             currentPeriodEnd: end,
+            billingAnchorDay: windowStart.getUTCDate(),
         },
         freeze,
     });
@@ -118,6 +119,28 @@ describe('the contract the journal writes for the version bound', () => {
             },
         };
     }
+
+    test('takes effect then also where the renewal comes months late, for it charges before it moves the window', async () => {
+        const asked = [];
+        let account;
+        account = anAccountLeftOnStandard({ freeze: freezeOf(() => account, asked) });
+        await account.contract({
+            effectiveFrom: utc('2026-01-01'),
+            lineItems: [STANDARD()],
+            binds: false,
+        });
+
+        await account.renew(utc('2026-06-20'));
+
+        assert.deepEqual(
+            asked.map(({ effectiveFrom }) => effectiveFrom),
+            [utc('2026-03-10')],
+        );
+        assert.deepEqual(
+            planCharges(account).map(({ periodStart, amountNet }) => [periodStart, amountNet]),
+            ['2026-03-10', '2026-04-10', '2026-05-10', '2026-06-10'].map((day) => [utc(day), 19]),
+        );
+    });
 
     test('takes effect when the window the change opened began, and its period is charged at its price', async () => {
         const asked = [];
