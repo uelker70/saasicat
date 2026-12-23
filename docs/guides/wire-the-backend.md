@@ -2135,6 +2135,8 @@ what each needs of tenant billing, and the manifest announces it only there:
   (`invoices.read`, `invoices.cancel`), where `chargeJournal.invoices` is wired; **a subscriber's
   contracts and the contract register** (`contracts.read`), where its `confirmations` are wired too;
 - **a subscriber's account** (`charges.read`), where the charge journal is kept;
+- **which subscriptions run without a contract** (`subscriptions.withoutContract`), where
+  `contractFreeze` is wired ([what to do about one](#a-subscription-that-runs-without-a-contract));
 - **its credits and their payout, the open items and the cases to reconcile** (`credits.read`,
   `payments.read`, `reconciliation.read`), where invoices are collected and their payments recorded,
   and **the write-off of what an invoice still owes** (`invoices.write-off`) where invoices are
@@ -3178,6 +3180,60 @@ await checkoutOffers.conclude(
 
 A plan the tenant changes to afterwards, still in its trial, is again the one the row names, and the
 one it is charged for.
+
+### A subscription that runs without a contract
+
+What a subscription costs stands in its contract. One that is active without a contract is used, and
+nothing is charged for it (`SC-ADM-073`). It comes about where your application writes the
+subscription itself, such as when it sets a status by hand or takes over existing tenants, and
+leaves the contract out. And a trial that ran out goes on granting what it did until your
+application converts or ends it: where its run did not come, or a conversion was refused, the tenant
+uses the package for nothing.
+
+Where the platform writes your contracts (`contractFreeze`) and the administration is on, the
+operator sees it. The tenant list and the subscriptions page mark such a tenant with "No contract",
+and the subscriptions page says how many there are and can show just those. A trial is among them
+from the second day after it ran out, which leaves a daily run of yours the time to decide. A pilot,
+a trial before that, a subscription in `PENDING_SALES` and one that ended are not among them, nor is
+one whose contract begins later. The pages ask
+`GET admin/subscriptions/without-contract?tenantId=…`, up to 200 tenants, the parameter repeated;
+the manifest announces it as `subscriptions.withoutContract`.
+
+**What to do about one** depends on what was agreed:
+
+- **It is meant to cost nothing**: mark it as a pilot. It is charged nothing then either, and is no
+  longer named here.
+- **It should be paid for, and the subscriber has yet to agree**: let its administrator confirm a
+  plan change or book an add-on on its billing page, or conclude an offer. Each of them writes the
+  contract with what was agreed.
+- **The subscriber agreed, and only the contract is missing**: have your application write it, as
+  [`examples/notesapp/src/seed-activation.ts`](../../examples/notesapp/src/seed-activation.ts) does:
+
+    ```ts
+    // From the start of the period the subscription is in, so that period is charged too.
+    await contractFreeze.freezeOnPlanChange(tenantId, plan, billingCycle, periodStart, endsAt);
+    await charges.recordDueCharges(tenantId);
+    ```
+
+    `contractFreeze` is `CONTRACT_FREEZE_PORT_TOKEN` and `charges` the `SubscriberChargeService`, both
+    from `@saasicat/nest/billing`; `endsAt` is the date a cancellation takes effect, otherwise
+    `null`. A tenant without a subscriber is refused with `SUBSCRIBER_REQUIRED`:
+    `SubscriberService.createForTenant` creates it first. An add-on booked in the trial that you
+    turned into a paid subscription by hand has no billing period of its own, and stays uncharged
+    until `openFirstPeriod` of the `SubscriptionBundleRepository` gives it one.
+
+- **It is a trial that ran out**: convert it with
+  [`TrialConversionService.convert`](#a-trial-becomes-a-paid-subscription), which writes the contract
+  with it and says with a code why it refuses, or end it with `TrialEndService.endRanOut`. Where the
+  tenant is to have more days, move `trialEndsAt`. Called for one whose status you had already set to
+  `ACTIVE`, `convert` writes nothing.
+- **Nobody uses it any more**: cancel it.
+
+`<app> contracts refresh` does not write a first contract: it looks at contracts in force.
+
+A `SubscriptionUsagePort` of your own adds `listForTenants(tenantIds)`: the subscription of each of
+those tenants, in one read; both shipped adapters have it. Without it the platform does not announce
+the question, and the pages mark nobody.
 
 ### A subscription that ended
 
@@ -4235,7 +4291,8 @@ what is in the way where it cannot:
 
 From the deletion day on, each of the three holds of the platform says beside it that the next run
 deletes the tenant without another reminder once it falls away, unless something else holds the
-deletion: taking a pilot's mark off then, or lifting a suspension, is the go-ahead to delete.
+deletion: taking a pilot's mark off then, or lifting a suspension, is the go-ahead to delete. The
+platform's dialogs for the two say so before they are confirmed (`SC-ADM-071`).
 
 A failure is shown by its code. The platform's own are explained — `timeout`, `invalid-counts`,
 `stores-changed`, `tenant-id-invalid`, `unknown` (`TENANT_DELETION_PLATFORM_FAILURE_CODES`) — and

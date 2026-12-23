@@ -1692,6 +1692,11 @@ _Tested by:_
         - resumes it where a run halted it over a lost invoice: shown first, then with the loss
           accepted
         - the next run erases the tenant the operator deleted, though its day is two weeks off
+- `examples/notesapp/tests/integration/the-operator-sees-a-subscription-without-a-contract.integration.test.mjs`
+    - the operator of the notes app sees who nobody charges, on PostgreSQL
+        - the manifest announces it, and the operator is shown the one without a contract
+        - a tenant is refused, for its own subscription too
+        - once the application writes the contract, it is charged and shown no longer
 - `examples/notesapp/tests/notesapp-smoke.test.mjs`
     - notesapp platform wiring (smoke)
         - static entitlement resolves the STARTER plan for every tenant

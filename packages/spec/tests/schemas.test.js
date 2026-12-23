@@ -196,10 +196,9 @@ test('adminManifest rejects the removed planVersions standard page', () => {
     assert.equal(ok, false);
 });
 
-test('adminManifest rejects capability with colon notation', () => {
-    const ajv = makeAjv();
-    const validate = ajv.compile(adminManifestSchema);
-    const ok = validate({
+/** A minimal manifest naming `key` as a capability and as what a page and an action ask for. */
+function manifestNaming(key) {
+    return {
         schemaVersion: 1,
         project: { key: 'demoapp', displayName: 'DemoApp' },
         build: {
@@ -214,10 +213,39 @@ test('adminManifest rejects capability with colon notation', () => {
             vatRate: 19,
             plans: [{ id: 'BASIC', quotas: { users: 1 }, features: [] }],
         },
-        capabilities: { 'tenants:read': true }, // ← colon not allowed
-        navigation: { standardPages: {} },
+        capabilities: { [key]: true },
+        navigation: { standardPages: { tenants: { enabled: true, requiredCapability: key } } },
+        tenants: { actions: [{ id: 'demoapp.act', label: 'Act', actionKey: key }] },
+    };
+}
+
+/** The three places a manifest writes such a key. */
+const KEY_PLACES = [
+    '/capabilities',
+    '/navigation/standardPages/tenants/requiredCapability',
+    '/tenants/actions/0/actionKey',
+];
+
+for (const key of ['tenants.read', 'mosque.zakat.read', 'invoices.write-off', 'tax_office.read']) {
+    test(`adminManifest accepts the capability ${key}, wherever it is written`, () => {
+        const validate = makeAjv().compile(adminManifestSchema);
+        assert.equal(validate(manifestNaming(key)), true, JSON.stringify(validate.errors));
     });
-    assert.equal(ok, false);
+}
+
+for (const key of ['tenants:read', 'tenants', 'invoices.write-', 'invoices.write--off']) {
+    test(`adminManifest rejects the capability ${key}, wherever it is written`, () => {
+        const validate = makeAjv().compile(adminManifestSchema);
+        assert.equal(validate(manifestNaming(key)), false);
+        const refusedAt = new Set(validate.errors.map((error) => error.instancePath));
+        for (const place of KEY_PLACES) assert.ok(refusedAt.has(place), `refused at ${place}`);
+    });
+}
+
+test('adminManifest rejects a capability that is no yes or no', () => {
+    const validate = makeAjv().compile(adminManifestSchema);
+    const manifest = { ...manifestNaming('tenants.read'), capabilities: { 'tenants.read': 'yes' } };
+    assert.equal(validate(manifest), false);
 });
 
 // ──────────────────────────────────────────────────────────────────

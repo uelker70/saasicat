@@ -322,6 +322,7 @@ _Tested by:_
         - an unmapped app is unaffected in all three
 - `packages/adapter-prisma/tests/prisma-admin-resources.test.js`
     - PrismaAdminResourcesAdapter serves every standard Admin resource
+    - every subscription is listed, whatever bounds the other lists
 - `packages/cli/tests/manifest-cli-flow.test.js`
     - ManifestCliFlow.dump / hash / validate
         - dump returns the manifest 1:1
@@ -505,6 +506,16 @@ _Tested by:_
         - without a tax adapter it asks nothing and marks nobody
     - the subscription list
         - marks the tenant of each subscription held back, beside its name
+- `packages/ui-vue/tests/component/lists-mark-an-uncharged-subscription.test.ts`
+    - marks the tenant nobody charges, and asks once for the page
+    - where the platform writes no contracts it asks nothing and marks nobody
+    - says that the answer could not be read, and marks the tenant once it can
+    - the notice of the subscription list
+        - is not there where every subscription has its contract
+        - for %j says
+        - for %j says it in German:
+        - its switch shows only those, and all again
+        - says that the subscriptions could not be read rather than showing none
 - `packages/ui-vue/tests/component/maintenance-page-and-lock-banner.test.ts`
     - the lock strip in the administration’s shell
         - an installation that keeps no windows is not asked about them
@@ -713,6 +724,12 @@ _Tested by:_
         - where subscribers are served, the record is read for the subscriber on screen
         - with ${label}, nothing is asked
         - without a subscriber, nothing is asked
+- `packages/ui-vue/tests/use-subscriptions-without-contract.test.js`
+    - useSubscriptionsWithoutContract
+        - asks once for the tenants shown, and says of each whether nobody charges it
+        - with ${label}, nothing is asked and nobody is marked
+        - an empty list asks nothing
+        - a read that fails leaves an error and nobody marked, and asked again it answers
 - `packages/ui-vue/tests/use-tenant-deletion.test.js`
     - useTenantDeletion — on the tenant's page
         - where the manifest announces it, it is read for the tenant
@@ -731,6 +748,30 @@ _Tested by:_
         - with ${label}, nothing is asked and nothing is shown
         - another tenant is another subscriber, and no tenant asks nothing
         - a read that fails leaves an error and no subscriber
+
+<!-- END proof -->
+
+### SC-ADM-070 — The manifest check accepts every capability the platform names
+
+🟢 An application announces what the platform serves under the key the platform gives it, so a check
+that refused such a key would blame the application for a name it did not choose. A key is two or
+more words joined by dots, each beginning with a lower-case letter, with hyphens only inside a word:
+`tenants.read`, `invoices.write-off`. A tenant action's key has the same form. `manifest check` and
+the manifest's JSON Schema go by one statement of it, so neither accepts what the other refuses.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/cli/tests/a-capability-of-the-platform-passes-the-manifest-check.test.js`
+    - the platform exports capabilities to hold against the check
+    - ${name} passes the manifest check
+    - a key of any length is judged in time that grows with its length
+    - the form of ${what}
+        - accepts ${why}
+        - refuses ${why}, and names it
 
 <!-- END proof -->
 
@@ -1982,6 +2023,76 @@ _Tested by:_
         - names what the platform holds a deletion for past its day
         - names the kinds of reason an operator gives, and how long a reason is
         - names every code the operator’s own deletion is refused with
+
+<!-- END proof -->
+
+### SC-ADM-071 — Taking away what holds a deletion says first what becomes of it
+
+🟢 🔒 A pilot and a suspension hold the deletion of a tenant whose subscription has ended
+(`SC-PRIV-030`), so revoking the one or lifting the other can have the next run delete the tenant,
+for good and without another reminder. The dialog that confirms it says which of these it is, with
+the deletion day: the tenant is deleted on that day, unless something else holds the deletion then;
+the next run deletes it, because the day has come and nothing else holds the deletion; or something
+else holds it still, and what. Where the deletion has begun or is done, it says that this changes
+nothing about it. It can be confirmed only once the platform has answered where the deletion stands,
+and where that could not be read, the dialog says so.
+
+That holds wherever the administration offers the two: revoking on the pilots page and in the tenant
+list, lifting in the tenant list and on the tenant's page. Where the subscription runs, or the
+installation does not serve the deletion (`SC-ADM-063`), the dialog says nothing of a deletion.
+
+Where it stops: an application's own dialog says what the application has it say. Marking the
+installation (`SC-PRIV-021`) lets every deletion that is due begin, and the command names none of
+them; each tenant's page does (`SC-ADM-063`).
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/ui-vue/tests/a-hold-is-released-knowing-what-is-deleted.test.js`
+    - what taking a hold away does to the deletion
+        - the pilot's mark, where ${when}: ${withoutPilot.kind}
+        - the suspension, where ${when}: ${withoutSuspension.kind}
+    - which tenant action takes a hold away
+        - '${actionKey}': ${released ?? 'none'}
+    - the sentence is in the language of the interface
+        - ${released}, ${language}: where ${when}
+    - the deletion is read before the sentence is said
+        - ${released}: for the tenant asked about, and the answer waits for it
+        - ${released}: where ${what}, it says it could not be read
+        - with ${what}, nothing is read and nothing is said
+    - one answer is given at a time
+        - a second one asked for meanwhile takes the place of the first
+        - one whose page was left meanwhile is not given
+- `packages/ui-vue/tests/component/a-tenant-action-says-what-it-lets-be-deleted.test.ts`
+    - lifting a suspension in ${place}
+        - ${locale}: the dialog says above the reason that the next run deletes the tenant
+        - it cannot be confirmed until the deletion is read, and then it can
+        - where the deletion cannot be read, it says so and can be confirmed
+        - where the subscription runs, the dialog says nothing of a deletion
+        - where the platform does not serve the deletion, none is read
+        - suspending one reads and says nothing
+    - the other actions of the tenant list
+        - revoking a pilot says what becomes of the deletion the pilot's mark holds
+        - an application's own action reads and says nothing
+    - a dialog closed before the deletion was read
+        - says of the next tenant what is so for that one
+        - says nothing in the dialog of an action that takes no hold away
+    - on the tenant's page, the deletion shown is read again once the suspension is lifted
+- `packages/ui-vue/tests/component/the-pilots-page-says-what-a-revocation-deletes.test.ts`
+    - revoking a pilot whose tenant is due to be deleted
+        - ${locale}: the dialog says the next run deletes it, and since when it is due
+        - nothing is asked until the deletion is read
+        - pressed twice before the deletion is read, it is asked once
+        - where the deletion cannot be read, the dialog opens and says so
+        - cancelled, nothing is sent
+        - confirmed without a second factor, the pilot is revoked
+        - with the second factor, the dialog says it before the code is asked for
+    - revoking any other pilot
+        - where no deletion is to come, the dialog says the subscription remains
+        - where the platform does not serve the deletion, none is read and the dialog is as before
 
 <!-- END proof -->
 
@@ -3554,6 +3665,102 @@ _Tested by:_
         - a day still being typed is not asked for, and the last whole day stays
         - a later page is read on the day the first one was, across midnight too
         - a page for a standing left while it was on its way is dropped
+
+<!-- END proof -->
+
+### SC-ADM-072 — The operator is shown which paid subscriptions run without a contract
+
+🔵 _(Superseded on 2026-12-23 by `SC-ADM-073`.)_ 💰 What a subscription costs stands in its contract,
+so one without is charged nothing while the tenant uses its package. The tenant list and the
+subscriptions page mark a tenant whose subscription runs and is paid for and that has neither a
+contract in force nor one that begins later. Both are judged at the moment of the question: a
+contract that ends today counts until it ends. A pilot, a trial, a subscription that waits for the
+sales team and one that ended are not marked. The subscriptions page lists each subscription of the
+installation, says how many run without a contract and can show just those; with none it says
+nothing, and where the answer cannot be read, both pages say so. It is offered where the platform
+writes the contracts, only to the platform administrator (`SC-ADM-001`), and reads past the tenants'
+row-level policy the way the administration does (`SC-SEC-022`).
+
+_Source:_ #339
+
+### SC-ADM-073 — The operator is shown which subscriptions to be paid for run without a contract
+
+🟢 💰 What a subscription costs stands in its contract, so one without is charged nothing while the
+tenant uses its package. The tenant list and the subscriptions page mark a tenant whose subscription
+runs and is to be paid for and that has neither a contract in force nor one that begins later. Both
+are judged at the moment of the question: a contract that ends today counts until it ends. A pilot,
+a trial that still runs, a subscription that waits for the sales team and one that ended are not
+marked.
+
+A trial that ran out grants what it did until the application converts or ends it (`SC-SUB-056`,
+`SC-CANC-027`). One that ran out two days ago or longer is marked: its run did not come, or the
+conversion was refused. In the two days before, the application may still be about to decide.
+
+The subscriptions page lists each subscription of the installation, says how many run without a
+contract and can show just those; with none it says nothing, and where the answer cannot be read,
+both pages say so. It is offered where the platform writes the contracts, only to the platform
+administrator (`SC-ADM-001`), and reads past the tenants' row-level policy the way the
+administration does (`SC-SEC-022`).
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/adapter-prisma/tests/prisma-admin-resources.test.js`
+    - every subscription is listed, whatever bounds the other lists
+- `packages/nest/tests/a-subscription-without-a-contract-is-shown.test.js`
+    - without a contract, the operator is shown
+        - ${what}: ${shown ? 'yes' : 'no'}
+        - nobody who has no subscription
+    - an active subscription is under a contract
+        - ${what}: ${under ? 'yes' : 'no'}
+        - not under another tenant's
+    - the question of a list
+        - about nobody asks no store
+        - about two tenants names the one without a contract, and reads only its subscription
+        - about a tenant named twice names it once
+        - reads no subscription where everybody has a contract
+        - takes one read of each store, however many tenants it names
+        - answers for nobody it was not asked about, whatever a store returns
+        - over a port that cannot read several tenants at once says what is missing
+    - the route of the question
+        - on ${on.name} with ${pipe} answers the platform's administrator
+        - refuses ${who}, and reads nothing
+        - takes a page of tenants and refuses one more, and an empty id
+    - the question is offered
+        - where
+- `packages/ui-vue/tests/component/lists-mark-an-uncharged-subscription.test.ts`
+    - marks the tenant nobody charges, and asks once for the page
+    - where the platform writes no contracts it asks nothing and marks nobody
+    - says that the answer could not be read, and marks the tenant once it can
+    - the notice of the subscription list
+        - is not there where every subscription has its contract
+        - for %j says
+        - for %j says it in German:
+        - its switch shows only those, and all again
+        - says that the subscriptions could not be read rather than showing none
+- `packages/ui-vue/tests/tenant-subscriber-resource.test.js`
+    - tenantsResource.withoutContract
+        - names each tenant once, and answers those nobody charges
+        - no tenants, no request
+        - an answer with no body is an error, not a list where everybody is charged
+        - one part that fails fails the whole, so no list seems complete that is not
+    - a list of many tenants
+        - is asked in parts a proxy lets through, and answered whole: ${question}
+        - is asked one part after the other: ${question}
+- `packages/ui-vue/tests/use-subscriptions-without-contract.test.js`
+    - useSubscriptionsWithoutContract
+        - asks once for the tenants shown, and says of each whether nobody charges it
+        - with ${label}, nothing is asked and nobody is marked
+        - an empty list asks nothing
+        - a read that fails leaves an error and nobody marked, and asked again it answers
+- `examples/notesapp/tests/integration/the-operator-sees-a-subscription-without-a-contract.integration.test.mjs`
+    - the operator of the notes app sees who nobody charges, on PostgreSQL
+        - the manifest announces it, and the operator is shown the one without a contract
+        - a tenant is refused, for its own subscription too
+        - once the application writes the contract, it is charged and shown no longer
 
 <!-- END proof -->
 

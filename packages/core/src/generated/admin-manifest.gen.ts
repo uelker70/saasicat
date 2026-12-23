@@ -71,13 +71,9 @@ export interface AdminManifest {
         plans: [PlanDef, ...PlanDef[]];
     };
     /**
-     * Backend capabilities. Naming convention: domain.action or domain.resource.action. Values are boolean (true = active in the build).
+     * Backend capabilities. A key is two or more words joined by dots, each in camel case or with hyphens inside it: tenants.read, users.resetPassword, invoices.write-off. Values are boolean (true = active in the build).
      */
     capabilities: {
-        /**
-         * This interface was referenced by `undefined`'s JSON-Schema definition
-         * via the `patternProperty` "^[a-z][a-zA-Z0-9]*\.[a-z][a-zA-Z0-9]*(?:\.[a-z][a-zA-Z0-9]*)?$".
-         */
         [k: string]: boolean;
     };
     navigation: {

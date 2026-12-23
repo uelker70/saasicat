@@ -126,6 +126,7 @@
             v-model="confirmState.show"
             :def="confirmState.def"
             :row="confirmState.row"
+            :release="release"
             @update:model-value="onConfirmDialogVisibility"
             @submit="onConfirmSubmit"
             @cancel="onConfirmCancel"
@@ -162,6 +163,7 @@ import TenantUsage from '../internal/tenant-detail/TenantUsage.vue';
 import TenantUsers from '../internal/tenant-detail/TenantUsers.vue';
 import MfaPromptDialog from '../ui/overlay/MfaPromptDialog.vue';
 import TenantActionConfirmDialog from '../features/tenant/TenantActionConfirmDialog.vue';
+import { useDeletionHoldRelease } from '../vue/use-deletion-hold-release.js';
 import { useInstallationDays } from '../vue/use-installation-days.js';
 import { useSaMessages } from '../vue/use-super-admin-i18n.js';
 import { useSuperAdminManifest } from '../vue/use-super-admin-context.js';
@@ -301,6 +303,7 @@ const shellManifest = useSuperAdminManifest();
 const servedBy = computed(() => props.options?.manifest ?? shellManifest);
 const subscriber = useTenantSubscriber(tenantSlug, servedBy, tenants);
 const deletion = useTenantDeletion(tenantSlug, servedBy, tenants);
+const release = useDeletionHoldRelease(servedBy, tenants);
 
 /** Where the subscriber's record answers — beside this page, under the same base. */
 function subscriberRecordRoute(subscriberId: string): RouteLocationRaw {
@@ -396,7 +399,11 @@ const flow = useTenantActionFlow<TenantRow>(manifestRef, {
     confirm: showConfirmDialog,
     mfa: showMfaDialog,
     notify,
-    onSuccess: () => void load(),
+    // A suspension holds the tenant's deletion, so the section above changes too.
+    onSuccess: () => {
+        void load();
+        void deletion.reload();
+    },
     visibleForRow: (def, row) => tenantActionVisible(def, row),
 });
 

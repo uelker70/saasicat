@@ -8206,6 +8206,77 @@ Nothing converts a trial unless you call it: an application that keeps its own s
 - **Requirement identifiers** you wrote down: `SC-SUB-056`, `SC-SUB-057` and `SC-SUB-058` are new.
 - **No codemod step**: when a trial is paid for is your application's rule.
 
+### The manifest check accepts a hyphen in a capability
+
+`manifest check` refused `invoices.write-off` and `invoices.payment-link`, two capabilities the
+platform names itself, and so did the manifest's JSON Schema. Both now take a hyphen inside a word,
+in a capability and in a tenant action's key, and the check reads the form from the schema
+(`SC-ADM-070`).
+
+1. **Where you made an exception for these keys**, in a script around `manifest check` or in a test
+   of your own, remove it.
+2. **Where you copied the pattern**, read it from `adminManifestSchema.$defs.CapabilityKey.pattern`
+   of `@saasicat/spec`.
+
+- **Keys that passed before** pass now.
+- **No codemod step**: there is nothing to rewrite.
+
+### Revoking a pilot or lifting a suspension says what becomes of the deletion
+
+A pilot and a suspension hold the deletion of a tenant whose subscription has ended (`SC-PRIV-030`).
+The dialogs that revoke the one and lift the other did not say that the next run then deletes the
+tenant for good, and the one on `PilotsPage` said that the subscription remains. They now read where
+the deletion stands, and say with the day what becomes of it (`SC-ADM-071`): on `PilotsPage`, for
+`pilots.revoke` and `tenants.reactivate` on `TenantsPage`, and for the latter on `TenantDetailPage`.
+
+1. **Where you compose the manifest yourself** and tenants are deleted, announce `deletions.read`,
+   as the platform's own manifest does: without it the dialogs say what they said before.
+2. **Where you revoke pilots or lift suspensions in a dialog of your own**, show what
+   `useDeletionHoldRelease` from `@saasicat/ui-vue` answers, or word the deletion you read yourself
+   with `deletionHoldReleaseText`.
+3. **Where a test of yours mounts `PilotsPage` over resources of its own**, give it `tenants` too.
+
+- **No codemod step**: there is nothing to rewrite.
+
+### The operator sees which subscriptions run without a contract
+
+An active subscription without a contract is used and charged nothing, and nothing said so. Where the
+platform writes your contracts (`contractFreeze`), the tenant list and the subscriptions page now
+mark each of them, and the subscriptions page says how many there are and can show just those
+(`SC-ADM-073`). So is a trial that ran out two days ago or longer and that your application neither
+converted nor ended. A pilot, any other trial, a subscription in `PENDING_SALES` and one that ended
+are not marked. After the upgrade, look at the subscriptions page once: a trial your application
+converted by hand, or a tenant it took over, may have no contract.
+[Wire the backend](wire-the-backend.md#a-subscription-that-runs-without-a-contract) says what to do
+about one.
+
+| before                                                                         | after                                                                                                     |
+| ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| `SubscriptionUsagePort`                                                        | `+ listForTenants?(tenantIds)`                                                                            |
+| `ContractGap` of `@saasicat/persistence-testing`                               | `+ 'subscriptionsByTenant'`                                                                               |
+| the manifest's capabilities                                                    | `+ 'subscriptions.withoutContract'`                                                                       |
+| the tenants resource of `@saasicat/ui-vue`                                     | `+ withoutContract(tenantIds)`                                                                            |
+| `PrismaAdminResourcesAdapter.listSubscriptions` lists at most `listLimit` rows | lists every subscription; `listLimit` still bounds the tenants, users and audit log                       |
+| the subscriptions page shows an empty list where reading it fails              | says so, and offers to try again                                                                          |
+| `subscriberAttention(tenantIds)` asks for 200 tenants at a time                | asks for 100 at a time, one part after the other, so a proxy that takes 8 KB for a request line passes it |
+
+1. **Where you implement `SubscriptionUsagePort` yourself**, add `listForTenants`: the subscription
+   of each of the tenants named, in one read. Without it everything runs as before, and the question
+   is not offered.
+2. **Where you compose the manifest yourself** (`autoManifest: false`), announce
+   `subscriptions.withoutContract`: the platform serves the route where `adminResources` and
+   `contractFreeze` are on.
+3. **Where you implement `AdminResourcesPort` yourself**, let `listSubscriptions` answer every
+   subscription: the page counts those without a contract among the rows it is given.
+4. **Where you run the persistence contract** (`@saasicat/persistence-testing`) over adapters of your
+   own, it checks 1. A harness without the method fails until it declares the gap:
+   `gaps: ['subscriptionsByTenant']`.
+5. **Where a test of yours mounts `TenantsPage` or `SubscriptionsPage`** with a manifest that
+   announces the capability, give its `tenants` resource `withoutContract`.
+
+- **Requirement identifiers** you wrote down: `SC-ADM-073` is new.
+- **No codemod step**: whether a subscription should have a contract is your decision.
+
 ## What the codemod leaves to you
 
 1. **`FEATURE_UI_REGISTRY_TOKEN` imported from `@saasicat/nest`** — pick the entry you mean.

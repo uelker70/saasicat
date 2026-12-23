@@ -56,6 +56,10 @@
                 />
             </template>
 
+            <AdminBanner v-if="deletionNotice" tone="warning" class="q-mt-md">
+                {{ deletionNotice }}
+            </AdminBanner>
+
             <!-- Reason is always required — the platform backends demand it
                      as MinLength(5) for AuditLog. Apps can switch it off via
                      `reasonRequired: false`, but the default is required. -->
@@ -82,6 +86,7 @@
                     :color="isDangerous ? 'negative' : 'primary'"
                     :label="def?.label ?? common.confirm"
                     :disable="!canSubmit"
+                    :loading="readingDeletion"
                     @click="onConfirm"
                 />
             </div>
@@ -91,9 +96,12 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import AdminBanner from '../../ui/feedback/AdminBanner.vue';
 import AdminDialog from '../../ui/overlay/AdminDialog.vue';
 import type { TenantActionDef, TenantDto } from '@saasicat/core';
+import { deletionHoldReleasedBy } from '../../client/deletion-hold-release.js';
 import { formatMessage } from '../../client/i18n/format.js';
+import type { DeletionHoldRelease } from '../../vue/use-deletion-hold-release.js';
 import { useInstallationDays } from '../../vue/use-installation-days.js';
 import { useSaMessages } from '../../vue/use-super-admin-i18n.js';
 
@@ -111,6 +119,11 @@ const props = withDefaults(
         modelValue: boolean;
         def: TenantActionDef | null;
         row: (TenantDto & Record<string, unknown>) | null;
+        /**
+         * What the dialog reads before an action that takes away what holds
+         * the tenant's deletion (`SC-ADM-071`).
+         */
+        release: DeletionHoldRelease;
         /**
          * Reason required? Defaults to `true`, because platform backends
          * enforce the reason as MinLength(5) for AuditLog. Apps with actions
@@ -159,6 +172,35 @@ watch(
     },
 );
 
+// The tenant and the hold the open dialog takes away, where its action takes
+// one: `null` for every other action, and nothing is read for it.
+const releases = computed(() => {
+    const released = deletionHoldReleasedBy(props.def?.actionKey ?? '');
+    const slug = props.row?.slug;
+    return props.modelValue && released && slug ? { slug, released } : null;
+});
+const deletionNotice = ref<string | null>(null);
+const readingDeletion = ref(false);
+
+watch(
+    releases,
+    async (asked, _before, onCleanup) => {
+        let wanted = true;
+        onCleanup(() => {
+            wanted = false;
+        });
+        deletionNotice.value = null;
+        readingDeletion.value = asked !== null;
+        if (!asked) return;
+        const notice = await props.release.read(asked.slug, asked.released);
+        // The dialog was closed or put for another tenant meanwhile.
+        if (!wanted) return;
+        deletionNotice.value = notice?.sentence ?? null;
+        readingDeletion.value = false;
+    },
+    { immediate: true },
+);
+
 const needsTypedSlug = computed(
     () => props.def?.confirmType === 'typed-slug' || props.def?.confirmType === 'typed-production',
 );
@@ -185,6 +227,7 @@ const iconForAction = computed(() => {
 });
 
 const canSubmit = computed(() => {
+    if (readingDeletion.value) return false;
     if (needsTypedSlug.value && slugInput.value.trim() !== (props.row?.slug ?? '')) {
         return false;
     }
@@ -210,6 +253,7 @@ function onConfirm(): void {
     slugError.value = needsTypedSlug.value && slugInput.value.trim() !== (props.row?.slug ?? '');
     reasonError.value = props.reasonRequired && reasonInput.value.trim().length < 5;
     dateError.value = needsDate.value && !isFutureIsoDate(dateInput.value);
+    if (readingDeletion.value) return;
     if (slugError.value || reasonError.value || dateError.value) return;
     const payload: { reason: string | null; extras?: Record<string, unknown> } = {
         reason: reasonInput.value.trim() || null,

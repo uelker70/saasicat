@@ -9,6 +9,7 @@
 // Spec: packages/spec/schemas/admin-manifest.schema.json
 
 import type { AdminManifest } from '@saasicat/core';
+import { adminManifestSchema } from '@saasicat/spec';
 
 export interface ManifestCheckResult {
     severity: 'ok' | 'warning' | 'error';
@@ -23,21 +24,37 @@ export interface ManifestCheck {
     run(manifest: AdminManifest): ManifestCheckResult;
 }
 
-// Q.3.1 (2026-05-10): Aligned with SPEC §4.2.1 + real consumer convention.
-//   - Capabilities + TenantActionKeys: `domain.action` with
-//       * at least one dot (`tenants.read`),
-//       * camelCase action allowed (`users.resetPassword`),
-//       * multi-level allowed (`mosque.zakat.read`).
-//     Existing consumers use all three forms productively.
-//   - ComponentKeys: BOTH spellings allowed — `lowercase-hyphenated`
-//     (`clubapp-sport`) AND `namespace.dot` (`demoapp.datev`).
-//   - AuditActionKeys: stay `SCREAMING_SNAKE_CASE` (`MEMBER_CREATE` etc.)
-//     — established in consumer apps + platform core, semantically
-//     more fitting for audit-log consumers (filter, severity mapping).
+// Component keys take two spellings: `lowercase-hyphenated` (`clubapp-sport`) and
+// `namespace.dot` (`demoapp.datev`).
 const COMPONENT_KEY_PATTERN = /^[a-z][a-z0-9]*([.-][a-z0-9]+)+$/;
+// Audit actions are `SCREAMING_SNAKE_CASE` (`MEMBER_CREATE`), the form the audit
+// log is filtered by.
 const ACTION_KEY_PATTERN = /^[A-Z][A-Z0-9_]+$/;
-const TENANT_ACTION_KEY_PATTERN = /^[a-z][a-zA-Z0-9_]*(\.[a-z][a-zA-Z0-9_]*)+$/;
-const CAPABILITY_PATTERN = /^[a-z][a-zA-Z0-9_]*(\.[a-z][a-zA-Z0-9_]*)+$/;
+
+interface ManifestSchema {
+    readonly $defs?: { readonly CapabilityKey?: { readonly pattern?: string } };
+}
+
+/**
+ * The form of a capability's key, which a tenant action's key shares, as the
+ * manifest's schema states it. Read from there, so that a key the schema allows
+ * is not refused here.
+ */
+function capabilityKeyPattern(): RegExp {
+    // SAFETY: every field is optional, and a schema without the pattern is refused below.
+    const schema = adminManifestSchema as ManifestSchema;
+    const pattern = schema.$defs?.CapabilityKey?.pattern;
+    if (pattern === undefined) {
+        throw new Error(
+            'admin-manifest.schema.json declares no pattern for CapabilityKey — ' +
+                '@saasicat/spec and @saasicat/cli are out of step.',
+        );
+    }
+    // eslint-disable-next-line no-restricted-syntax -- the pattern is a constant of the schema @saasicat/spec ships
+    return new RegExp(pattern);
+}
+
+const CAPABILITY_KEY_PATTERN = capabilityKeyPattern();
 const ROUTE_PREFIX = '/admin';
 
 function ok(message: string): ManifestCheckResult {
@@ -105,7 +122,7 @@ export const DEFAULT_MANIFEST_CHECKS: ManifestCheck[] = [
         run: (m) => {
             const bad: string[] = [];
             for (const a of allTenantActions(m)) {
-                if (!TENANT_ACTION_KEY_PATTERN.test(a.actionKey)) bad.push(a.actionKey);
+                if (!CAPABILITY_KEY_PATTERN.test(a.actionKey)) bad.push(a.actionKey);
             }
             return bad.length === 0
                 ? ok('every actionKey follows domain.action')
@@ -129,7 +146,7 @@ export const DEFAULT_MANIFEST_CHECKS: ManifestCheck[] = [
         id: 'manifest.capabilities-pattern',
         label: 'Capability pattern <domain>.<action> (SPEC §4.2.1)',
         run: (m) => {
-            const bad = allCapabilities(m).filter((c) => !CAPABILITY_PATTERN.test(c));
+            const bad = allCapabilities(m).filter((c) => !CAPABILITY_KEY_PATTERN.test(c));
             return bad.length === 0
                 ? ok(`${allCapabilities(m).length} Capabilities ok`)
                 : err(`${bad.length} Capability/-ies violate the pattern`, bad);

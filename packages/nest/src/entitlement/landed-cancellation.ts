@@ -30,6 +30,19 @@ export function cancellationHasLanded(sub: CancellationDates, now: Date): boolea
 }
 
 /**
+ * True once the subscription is over at `now`: its cancellation has landed, or
+ * it stands `CANCELED` without either date.
+ */
+export function subscriptionHasEnded(
+    sub: CancellationDates & { status: string },
+    now: Date,
+): boolean {
+    return cancellationLandsAt(sub) === null
+        ? sub.status === 'CANCELED'
+        : cancellationHasLanded(sub, now);
+}
+
+/**
  * When the cancellation lands, or null while none was declared.
  *
  * Separate from the predicate because a caller sometimes needs the moment

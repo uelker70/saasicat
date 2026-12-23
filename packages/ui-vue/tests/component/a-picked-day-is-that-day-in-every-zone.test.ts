@@ -65,6 +65,7 @@ describe('a pilot’s end, read west of Greenwich', () => {
                     ...provideStubResources({
                         pilots: { list: async () => [PILOT], reviewSoon: async () => [] },
                         plans: { list: async () => [] },
+                        tenants: {},
                     }),
                     ...provideManifest(NEW_YORK),
                 },

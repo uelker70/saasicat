@@ -74,7 +74,7 @@ One narrow backend boundary for the generic Tenant/User/Audit/Subscription Super
 | `listTenants(filter: AdminTenantListFilter): Promise<AdminTenantListRow[]>`     | —                                                                                                                                                                     |
 | `listUsers(filter: AdminUserListFilter): Promise<AdminUserListRow[]>`           | —                                                                                                                                                                     |
 | `listAudit(filter: AdminAuditListFilter): Promise<AuditEntry[]>`                | —                                                                                                                                                                     |
-| `listSubscriptions(): Promise<AdminSubscriptionListRow[]>`                      | —                                                                                                                                                                     |
+| `listSubscriptions(): Promise<AdminSubscriptionListRow[]>`                      | Every subscription of the installation.                                                                                                                               |
 
 ### `ManifestAccessPort`
 
@@ -103,6 +103,7 @@ Adapter for the RLS bypass context.
 | `listBoundToEarlierVersions?( planKey: string, version: number, ): Promise<TenantSubscriptionUsage[]>`  | Every subscription of `planKey`, in every tenant, bound to a version of that plan numbered below `version`.                      |
 | `listBoundToVersion?(planVersionId: string): Promise<TenantSubscriptionUsage[]>`                        | Every subscription, in every tenant, bound to the plan version `planVersionId`, whatever its status.                             |
 | `listByIds?(subscriptionIds: readonly string[]): Promise<TenantSubscriptionUsage[]>`                    | The subscriptions `subscriptionIds`, in whichever tenant, each with the tenant it belongs to; an id that names none is left out. |
+| `listForTenants?(tenantIds: readonly string[]): Promise<TenantSubscriptionUsage[]>`                     | The subscription of each of `tenantIds`; a tenant without one is left out.                                                       |
 | `listCancelled?(): Promise<CancelledSubscription[]>`                                                    | Every subscription, in every tenant, with a cancellation declared — either date set —, whether it has landed or not.             |
 
 ### `UsageSnapshotPort`
