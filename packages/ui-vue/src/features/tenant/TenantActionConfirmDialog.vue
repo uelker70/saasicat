@@ -253,6 +253,7 @@ function onConfirm(): void {
     slugError.value = needsTypedSlug.value && slugInput.value.trim() !== (props.row?.slug ?? '');
     reasonError.value = props.reasonRequired && reasonInput.value.trim().length < 5;
     dateError.value = needsDate.value && !isFutureIsoDate(dateInput.value);
+    if (readingDeletion.value) return;
     if (slugError.value || reasonError.value || dateError.value) return;
     const payload: { reason: string | null; extras?: Record<string, unknown> } = {
         reason: reasonInput.value.trim() || null,

@@ -24179,7 +24179,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             });
         });
 
-        // @requirement SC-ADM-072
+        // @requirement SC-ADM-073
         describe('subscriptions read by tenant', () => {
             test('are those of the tenants named, each on its version, and a tenant without one is left out', async (t) => {
                 const usage = harness.adapter.subscriptionUsage;

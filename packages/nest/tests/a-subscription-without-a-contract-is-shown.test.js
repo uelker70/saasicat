@@ -1,5 +1,5 @@
 // Which subscriptions the operator is shown as running without a contract
-// (`SC-ADM-072`): used, paid for, and charged by nobody. Who appears is asked
+// (`SC-ADM-073`): used, paid for, and charged by nobody. Who appears is asked
 // of the service over stores that keep what they were asked; what the operator
 // gets, and who is refused, of the platform over HTTP as an application
 // composes it.
@@ -39,6 +39,7 @@ const moments = (from) => ({
 });
 const { 'just before': JUST_BEFORE, 'just after': JUST_AFTER } = moments(NOW);
 const NEXT_MONTH = new Date('2026-07-15T00:00:00.000Z');
+const TWO_DAYS_AGO = new Date('2026-06-13T10:00:00.000Z');
 
 /** The subscription of `tenantId`, active and paid for unless `overrides` say otherwise. */
 const subscriptionOf = (tenantId, overrides = {}) => ({
@@ -85,14 +86,36 @@ async function amongThe(tenantIds, kept) {
     return { found: await service.among(tenantIds, NOW), asked };
 }
 
-// @requirement SC-ADM-072 — The operator is shown which paid subscriptions run without a contract
+// @requirement SC-ADM-073 — The operator is shown which subscriptions to be paid for run without a contract
 describe('without a contract, the operator is shown', () => {
     for (const [what, subscription, shown] of [
         ['an active subscription', {}, true],
         ['one whose payment is late', { status: 'PAST_DUE' }, true],
         ['one with a status the platform does not know', { status: 'ON_HOLD' }, true],
         ['a trial that still runs', { status: 'TRIAL', trialEndsAt: NEXT_MONTH }, false],
-        ['a trial that ran out', { status: 'TRIAL', trialEndsAt: JUST_BEFORE }, false],
+        ['a trial that ran out just now', { status: 'TRIAL', trialEndsAt: JUST_BEFORE }, false],
+        [
+            'a trial that ran out not quite two days ago',
+            { status: 'TRIAL', trialEndsAt: new Date(TWO_DAYS_AGO.getTime() + 1) },
+            false,
+        ],
+        ['a trial that ran out two days ago', { status: 'TRIAL', trialEndsAt: TWO_DAYS_AGO }, true],
+        [
+            'a trial that ran out long ago and was cancelled in it',
+            {
+                status: 'TRIAL',
+                trialEndsAt: TWO_DAYS_AGO,
+                canceledAt: TWO_DAYS_AGO,
+                canceledEffectiveAt: TWO_DAYS_AGO,
+            },
+            false,
+        ],
+        [
+            'a pilot whose trial ran out long ago',
+            { status: 'TRIAL', isPilot: true, trialEndsAt: TWO_DAYS_AGO },
+            false,
+        ],
+        ['a trial without an end', { status: 'TRIAL' }, false],
         ['one that waits for the sales team', { status: 'PENDING_SALES' }, false],
         ['a pilot', { isPilot: true }, false],
         ['one cancelled for a day ahead', { canceledEffectiveAt: NEXT_MONTH }, true],
@@ -121,7 +144,7 @@ describe('without a contract, the operator is shown', () => {
     });
 });
 
-// @requirement SC-ADM-072 — The operator is shown which paid subscriptions run without a contract
+// @requirement SC-ADM-073 — The operator is shown which subscriptions to be paid for run without a contract
 describe('an active subscription is under a contract', () => {
     for (const [what, contract, under] of [
         ['in force', {}, true],
@@ -150,7 +173,7 @@ describe('an active subscription is under a contract', () => {
     });
 });
 
-// @requirement SC-ADM-072 — The operator is shown which paid subscriptions run without a contract
+// @requirement SC-ADM-073 — The operator is shown which subscriptions to be paid for run without a contract
 describe('the question of a list', () => {
     test('about nobody asks no store', async () => {
         const { found, asked } = await amongThe([], { subscriptions: [subscriptionOf('t1')] });
@@ -349,7 +372,7 @@ async function overHttp(t, { on = PLATFORMS[0], pipe = PIPES[1].options } = {}) 
 const queryOf = (tenantIds) => new URLSearchParams(tenantIds.map((id) => ['tenantId', id]));
 const BOTH = queryOf(['t-northwind', 't-contoso']);
 
-// @requirement SC-ADM-072 — The operator is shown which paid subscriptions run without a contract
+// @requirement SC-ADM-073 — The operator is shown which subscriptions to be paid for run without a contract
 describe('the route of the question', () => {
     for (const on of PLATFORMS) {
         for (const { pipe, options } of PIPES) {
@@ -402,7 +425,7 @@ describe('the route of the question', () => {
     });
 });
 
-// @requirement SC-ADM-072 — The operator is shown which paid subscriptions run without a contract
+// @requirement SC-ADM-073 — The operator is shown which subscriptions to be paid for run without a contract
 describe('the question is offered', () => {
     for (const [where, given, expected] of [
         ['where the platform writes contracts', {}, { served: true, announced: true }],

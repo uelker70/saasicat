@@ -8,6 +8,7 @@
 // @requirement SC-ADM-071 — Taking away what holds a deletion says first what becomes of it
 
 import type { AdminManifest, AdminTenantDeletion } from '@saasicat/core';
+import { QBtn } from 'quasar';
 import { afterEach, describe, expect, test } from 'vitest';
 import { ref, type Component } from 'vue';
 import { createMemoryHistory, createRouter } from 'vue-router';
@@ -220,6 +221,14 @@ for (const { place, component, press } of PLACES) {
             await giveAReason();
             expect(dialog().submit?.disabled).toBe(true);
             await confirm();
+            expect(page.sent).toEqual([]);
+            // Nor by a way to it that does not ask whether the button is off.
+            const button = page.wrapper
+                .findAllComponents(QBtn)
+                .find(({ element }) => element === dialog().submit);
+            expect(button).toBeDefined();
+            button?.vm.$emit('click');
+            await settle();
             expect(page.sent).toEqual([]);
 
             answer(dueHeldBy('suspended'));

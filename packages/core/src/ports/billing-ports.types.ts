@@ -2302,7 +2302,7 @@ export interface SubscriptionUsagePort {
      *
      * Optional, so a port written before it keeps working: over a port without
      * it the operator is not offered which subscriptions run without a contract
-     * (`SC-ADM-072`).
+     * (`SC-ADM-073`).
      */
     listForTenants?(tenantIds: readonly string[]): Promise<TenantSubscriptionUsage[]>;
     /**

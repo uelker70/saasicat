@@ -172,7 +172,7 @@ test('PrismaAdminResourcesAdapter serves every standard Admin resource', async (
 
 // The page counts what it is given and says how many of it run without a
 // contract, so a list cut short would say less than is true.
-// @requirement SC-ADM-072 — The operator is shown which paid subscriptions run without a contract
+// @requirement SC-ADM-073 — The operator is shown which subscriptions to be paid for run without a contract
 test('every subscription is listed, whatever bounds the other lists', async () => {
     const rows = Array.from({ length: 201 }, (_, index) => ({
         id: `subscription-${index}`,

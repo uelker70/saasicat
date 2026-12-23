@@ -44,7 +44,7 @@ function buildSubscriptionsWithoutContractController(guards: Array<Type<CanActiv
             private readonly rlsBypass: RlsBypassPort,
         ) {}
 
-        /** Which tenants of the list use a paid subscription under no contract (`SC-ADM-072`). */
+        /** Which tenants of the list use a paid subscription under no contract (`SC-ADM-073`). */
         @Get('subscriptions/without-contract')
         withoutContract(@Query() query: ListedTenantsQueryDto): Promise<{ tenantIds: string[] }> {
             return this.rlsBypass.runWithBypass(async () => ({

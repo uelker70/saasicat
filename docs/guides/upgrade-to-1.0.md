@@ -8243,21 +8243,22 @@ the deletion stands, and say with the day what becomes of it (`SC-ADM-071`): on 
 An active subscription without a contract is used and charged nothing, and nothing said so. Where the
 platform writes your contracts (`contractFreeze`), the tenant list and the subscriptions page now
 mark each of them, and the subscriptions page says how many there are and can show just those
-(`SC-ADM-072`). A pilot, a trial, a subscription in `PENDING_SALES` and one that ended are not
-marked. After the upgrade, look at the subscriptions page once: a trial your application converted by
-hand, or a tenant it took over, may have no contract.
+(`SC-ADM-073`). So is a trial that ran out two days ago or longer and that your application neither
+converted nor ended. A pilot, any other trial, a subscription in `PENDING_SALES` and one that ended
+are not marked. After the upgrade, look at the subscriptions page once: a trial your application
+converted by hand, or a tenant it took over, may have no contract.
 [Wire the backend](wire-the-backend.md#a-subscription-that-runs-without-a-contract) says what to do
 about one.
 
-| before                                                                         | after                                                                               |
-| ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
-| `SubscriptionUsagePort`                                                        | `+ listForTenants?(tenantIds)`                                                      |
-| `ContractGap` of `@saasicat/persistence-testing`                               | `+ 'subscriptionsByTenant'`                                                         |
-| the manifest's capabilities                                                    | `+ 'subscriptions.withoutContract'`                                                 |
-| the tenants resource of `@saasicat/ui-vue`                                     | `+ withoutContract(tenantIds)`                                                      |
-| `PrismaAdminResourcesAdapter.listSubscriptions` lists at most `listLimit` rows | lists every subscription; `listLimit` still bounds the tenants, users and audit log |
-| the subscriptions page shows an empty list where reading it fails              | says so, and offers to try again                                                    |
-| `subscriberAttention(tenantIds)` asks for 200 tenants at a time                | asks for 100 at a time, so a proxy that takes 8 KB for a request line passes it     |
+| before                                                                         | after                                                                                                     |
+| ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| `SubscriptionUsagePort`                                                        | `+ listForTenants?(tenantIds)`                                                                            |
+| `ContractGap` of `@saasicat/persistence-testing`                               | `+ 'subscriptionsByTenant'`                                                                               |
+| the manifest's capabilities                                                    | `+ 'subscriptions.withoutContract'`                                                                       |
+| the tenants resource of `@saasicat/ui-vue`                                     | `+ withoutContract(tenantIds)`                                                                            |
+| `PrismaAdminResourcesAdapter.listSubscriptions` lists at most `listLimit` rows | lists every subscription; `listLimit` still bounds the tenants, users and audit log                       |
+| the subscriptions page shows an empty list where reading it fails              | says so, and offers to try again                                                                          |
+| `subscriberAttention(tenantIds)` asks for 200 tenants at a time                | asks for 100 at a time, one part after the other, so a proxy that takes 8 KB for a request line passes it |
 
 1. **Where you implement `SubscriptionUsagePort` yourself**, add `listForTenants`: the subscription
    of each of the tenants named, in one read. Without it everything runs as before, and the question
@@ -8273,7 +8274,7 @@ about one.
 5. **Where a test of yours mounts `TenantsPage` or `SubscriptionsPage`** with a manifest that
    announces the capability, give its `tenants` resource `withoutContract`.
 
-- **Requirement identifiers** you wrote down: `SC-ADM-072` is new.
+- **Requirement identifiers** you wrote down: `SC-ADM-073` is new.
 - **No codemod step**: whether a subscription should have a contract is your decision.
 
 ## What the codemod leaves to you

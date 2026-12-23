@@ -1,7 +1,7 @@
 // useSubscriptionsWithoutContract — which tenants of a list nobody charges,
 // asked for only where the platform writes contracts and says so.
 
-// @requirement SC-ADM-072 — The operator is shown which paid subscriptions run without a contract
+// @requirement SC-ADM-073 — The operator is shown which subscriptions to be paid for run without a contract
 // @requirement SC-ADM-015 — The administration only offers what the application actually has
 
 import { describe, test } from 'node:test';

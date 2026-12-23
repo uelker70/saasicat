@@ -3670,16 +3670,37 @@ _Tested by:_
 
 ### SC-ADM-072 — The operator is shown which paid subscriptions run without a contract
 
+🔵 _(Superseded on 2026-12-23 by `SC-ADM-073`.)_ 💰 What a subscription costs stands in its contract,
+so one without is charged nothing while the tenant uses its package. The tenant list and the
+subscriptions page mark a tenant whose subscription runs and is paid for and that has neither a
+contract in force nor one that begins later. Both are judged at the moment of the question: a
+contract that ends today counts until it ends. A pilot, a trial, a subscription that waits for the
+sales team and one that ended are not marked. The subscriptions page lists each subscription of the
+installation, says how many run without a contract and can show just those; with none it says
+nothing, and where the answer cannot be read, both pages say so. It is offered where the platform
+writes the contracts, only to the platform administrator (`SC-ADM-001`), and reads past the tenants'
+row-level policy the way the administration does (`SC-SEC-022`).
+
+_Source:_ #339
+
+### SC-ADM-073 — The operator is shown which subscriptions to be paid for run without a contract
+
 🟢 💰 What a subscription costs stands in its contract, so one without is charged nothing while the
 tenant uses its package. The tenant list and the subscriptions page mark a tenant whose subscription
-runs and is paid for and that has neither a contract in force nor one that begins later. Both are
-judged at the moment of the question: a contract that ends today counts until it ends. A pilot, a
-trial, a subscription that waits for the sales team and one that ended are not marked. The
-subscriptions page lists each subscription of the installation, says how many run without a contract
-and can show just those; with none it says nothing, and where the answer cannot be read, both pages
-say so. It is offered where the platform writes the contracts, only to the platform administrator
-(`SC-ADM-001`), and reads past the tenants' row-level policy the way the administration does
-(`SC-SEC-022`).
+runs and is to be paid for and that has neither a contract in force nor one that begins later. Both
+are judged at the moment of the question: a contract that ends today counts until it ends. A pilot,
+a trial that still runs, a subscription that waits for the sales team and one that ended are not
+marked.
+
+A trial that ran out grants what it did until the application converts or ends it (`SC-SUB-056`,
+`SC-CANC-027`). One that ran out two days ago or longer is marked: its run did not come, or the
+conversion was refused. In the two days before, the application may still be about to decide.
+
+The subscriptions page lists each subscription of the installation, says how many run without a
+contract and can show just those; with none it says nothing, and where the answer cannot be read,
+both pages say so. It is offered where the platform writes the contracts, only to the platform
+administrator (`SC-ADM-001`), and reads past the tenants' row-level policy the way the
+administration does (`SC-SEC-022`).
 
 _Source:_ #339
 
@@ -3728,6 +3749,7 @@ _Tested by:_
         - one part that fails fails the whole, so no list seems complete that is not
     - a list of many tenants
         - is asked in parts a proxy lets through, and answered whole: ${question}
+        - is asked one part after the other: ${question}
 - `packages/ui-vue/tests/use-subscriptions-without-contract.test.js`
     - useSubscriptionsWithoutContract
         - asks once for the tenants shown, and says of each whether nobody charges it

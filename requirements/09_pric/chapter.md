@@ -5999,6 +5999,7 @@ _Tested by:_
         - no tenants, no request
     - a list of many tenants
         - is asked in parts a proxy lets through, and answered whole: ${question}
+        - is asked one part after the other: ${question}
 - `packages/ui-vue/tests/use-subscriber-attention.test.js`
     - useSubscriberAttention
         - asks once for the tenants shown, and answers each by its id

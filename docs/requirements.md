@@ -120,7 +120,7 @@ properties it has while doing it.
 | 11  | Promotional codes                            | `SC-PROMO-…` | 32      |
 | 12  | Self-registration                            | `SC-REG-…`   | 23      |
 | 13  | The public catalogue, checkout and contracts | `SC-MKT-…`   | 35      |
-| 14  | Administration and access to it              | `SC-ADM-…`   | 72      |
+| 14  | Administration and access to it              | `SC-ADM-…`   | 73      |
 | 15  | Working in the interface                     | `SC-UI-…`    | 33      |
 | 16  | Configuring and running an installation      | `SC-CFG-…`   | 39      |
 | 17  | Accessibility                                | `SC-A11Y-…`  | 12      |
@@ -132,8 +132,8 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 849 entries: 🟢 714 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
-🔵 112 superseded, 🔴 8 withdrawn.
+Of 850 entries: 🟢 714 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
+🔵 113 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -244,6 +244,7 @@ Of 849 entries: 🟢 714 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-ADM-033](#sc-adm-033--the-operator-reconciles-what-no-credit-matched-and-closes-each-case-with-a-note),
 [SC-ADM-034](#sc-adm-034--each-invoice-on-the-tenant-page-says-what-it-corrects-and-what-cancelled-it),
 [SC-ADM-044](#sc-adm-044--an-operator-lists-what-subscribers-still-owe-and-are-still-owed-across-every-tenant),
+[SC-ADM-072](#sc-adm-072--the-operator-is-shown-which-paid-subscriptions-run-without-a-contract),
 [SC-ADM-047](#sc-adm-047--the-invoice-registers-export-is-one-archive-whose-bytes-repeat),
 [SC-ADM-051](#sc-adm-051--an-invoice-in-the-record-names-its-replacement-and-says-where-its-payment-stands),
 [SC-CFG-034](#sc-cfg-034--an-installation-whose-plans-live-in-the-database-reads-its-settings-from-the-file),
@@ -273,7 +274,7 @@ Of 849 entries: 🟢 714 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-ADM-006](#sc-adm-006--two-actions-require-a-written-reason-before-they-run),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 849 requirements. Do not edit by hand:
+Generated from `requirements/` — 850 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -19423,6 +19424,7 @@ _Tested by:_
         - no tenants, no request
     - a list of many tenants
         - is asked in parts a proxy lets through, and answered whole: ${question}
+        - is asked one part after the other: ${question}
 - `packages/ui-vue/tests/use-subscriber-attention.test.js`
     - useSubscriberAttention
         - asks once for the tenants shown, and answers each by its id
@@ -26948,16 +26950,37 @@ _Tested by:_
 
 ### SC-ADM-072 — The operator is shown which paid subscriptions run without a contract
 
+🔵 _(Superseded on 2026-12-23 by `SC-ADM-073`.)_ 💰 What a subscription costs stands in its contract,
+so one without is charged nothing while the tenant uses its package. The tenant list and the
+subscriptions page mark a tenant whose subscription runs and is paid for and that has neither a
+contract in force nor one that begins later. Both are judged at the moment of the question: a
+contract that ends today counts until it ends. A pilot, a trial, a subscription that waits for the
+sales team and one that ended are not marked. The subscriptions page lists each subscription of the
+installation, says how many run without a contract and can show just those; with none it says
+nothing, and where the answer cannot be read, both pages say so. It is offered where the platform
+writes the contracts, only to the platform administrator (`SC-ADM-001`), and reads past the tenants'
+row-level policy the way the administration does (`SC-SEC-022`).
+
+_Source:_ #339
+
+### SC-ADM-073 — The operator is shown which subscriptions to be paid for run without a contract
+
 🟢 💰 What a subscription costs stands in its contract, so one without is charged nothing while the
 tenant uses its package. The tenant list and the subscriptions page mark a tenant whose subscription
-runs and is paid for and that has neither a contract in force nor one that begins later. Both are
-judged at the moment of the question: a contract that ends today counts until it ends. A pilot, a
-trial, a subscription that waits for the sales team and one that ended are not marked. The
-subscriptions page lists each subscription of the installation, says how many run without a contract
-and can show just those; with none it says nothing, and where the answer cannot be read, both pages
-say so. It is offered where the platform writes the contracts, only to the platform administrator
-(`SC-ADM-001`), and reads past the tenants' row-level policy the way the administration does
-(`SC-SEC-022`).
+runs and is to be paid for and that has neither a contract in force nor one that begins later. Both
+are judged at the moment of the question: a contract that ends today counts until it ends. A pilot,
+a trial that still runs, a subscription that waits for the sales team and one that ended are not
+marked.
+
+A trial that ran out grants what it did until the application converts or ends it (`SC-SUB-056`,
+`SC-CANC-027`). One that ran out two days ago or longer is marked: its run did not come, or the
+conversion was refused. In the two days before, the application may still be about to decide.
+
+The subscriptions page lists each subscription of the installation, says how many run without a
+contract and can show just those; with none it says nothing, and where the answer cannot be read,
+both pages say so. It is offered where the platform writes the contracts, only to the platform
+administrator (`SC-ADM-001`), and reads past the tenants' row-level policy the way the
+administration does (`SC-SEC-022`).
 
 _Source:_ #339
 
@@ -27006,6 +27029,7 @@ _Tested by:_
         - one part that fails fails the whole, so no list seems complete that is not
     - a list of many tenants
         - is asked in parts a proxy lets through, and answered whole: ${question}
+        - is asked one part after the other: ${question}
 - `packages/ui-vue/tests/use-subscriptions-without-contract.test.js`
     - useSubscriptionsWithoutContract
         - asks once for the tenants shown, and says of each whether nobody charges it

@@ -4,7 +4,7 @@
 // only where the platform writes contracts; where the answer cannot be read,
 // the page says so instead of seeming to have none.
 
-// @requirement SC-ADM-072 — The operator is shown which paid subscriptions run without a contract
+// @requirement SC-ADM-073 — The operator is shown which subscriptions to be paid for run without a contract
 // @requirement SC-ADM-015 — The administration only offers what the application actually has
 
 import { afterEach, describe, expect, test } from 'vitest';

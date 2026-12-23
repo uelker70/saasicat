@@ -1,13 +1,13 @@
-// Which subscriptions are used without anybody charging for them: active, and
-// under no contract. What a subscription costs stands in its contract alone,
-// so one without is charged nothing, and nothing else says so (`SC-ADM-072`).
+// Which subscriptions are used without anybody charging for them: to be paid
+// for, and under no contract. What a subscription costs stands in its contract alone,
+// so one without is charged nothing, and nothing else says so (`SC-ADM-073`).
 
 import { Inject, Injectable } from '@nestjs/common';
 import type { SubscriptionContractRepository, SubscriptionUsagePort } from '@saasicat/core';
 
 import { SUBSCRIPTION_CONTRACT_REPOSITORY_TOKEN } from '../subscription-contract/subscription-contract.tokens.js';
 import { tenantsUnderContract } from '../subscription-contract/tenants-under-contract.js';
-import { isPaidSubscription } from './paid-subscription.js';
+import { needsAContract } from './needs-a-contract.js';
 import { SUBSCRIPTION_USAGE_PORT_TOKEN } from './tenant-billing.tokens.js';
 
 @Injectable()
@@ -29,7 +29,7 @@ export class SubscriptionsWithoutContractService {
     }
 
     /**
-     * Those of `tenantIds` whose subscription is paid for at `now` and has
+     * Those of `tenantIds` whose subscription has to be paid for at `now` and has
      * neither a contract in force then nor one that begins later, each once.
      * One query of the contracts and, where a tenant is left, one of the
      * subscriptions; none where no tenant is named. Asked inside the caller's
@@ -46,11 +46,11 @@ export class SubscriptionsWithoutContractService {
         const underContract = await tenantsUnderContract(this.contracts, now, asked);
         const left = asked.filter((tenantId) => !underContract.has(tenantId));
         if (left.length === 0) return [];
-        const paid = new Set(
+        const uncharged = new Set(
             (await this.subscriptions.listForTenants(left))
-                .filter(({ subscription }) => isPaidSubscription(subscription, now))
+                .filter(({ subscription }) => needsAContract(subscription, now))
                 .map(({ tenantId }) => tenantId),
         );
-        return left.filter((tenantId) => paid.has(tenantId));
+        return left.filter((tenantId) => uncharged.has(tenantId));
     }
 }

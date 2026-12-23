@@ -11,7 +11,7 @@
 // drops the `public` schema. Run after `pnpm --filter notesapp-example build`.
 
 // @requirement SC-COMP-014 — The example application is kept in step with the platform
-// @requirement SC-ADM-072 — The operator is shown which paid subscriptions run without a contract
+// @requirement SC-ADM-073 — The operator is shown which subscriptions to be paid for run without a contract
 
 import 'reflect-metadata';
 import { after, before, describe, test } from 'node:test';

@@ -3184,16 +3184,20 @@ one it is charged for.
 ### A subscription that runs without a contract
 
 What a subscription costs stands in its contract. One that is active without a contract is used, and
-nothing is charged for it (`SC-ADM-072`). It comes about where your application writes the
+nothing is charged for it (`SC-ADM-073`). It comes about where your application writes the
 subscription itself, such as when it sets a status by hand or takes over existing tenants, and
-leaves the contract out.
+leaves the contract out. And a trial that ran out goes on granting what it did until your
+application converts or ends it: where its run did not come, or a conversion was refused, the tenant
+uses the package for nothing.
 
 Where the platform writes your contracts (`contractFreeze`) and the administration is on, the
 operator sees it. The tenant list and the subscriptions page mark such a tenant with "No contract",
-and the subscriptions page says how many there are and can show just those. A pilot, a trial, a
-subscription in `PENDING_SALES` and one that ended are not among them, nor is one whose contract
-begins later. The pages ask `GET admin/subscriptions/without-contract?tenantId=…`, up to 200
-tenants, the parameter repeated; the manifest announces it as `subscriptions.withoutContract`.
+and the subscriptions page says how many there are and can show just those. A trial is among them
+from the second day after it ran out, which leaves a daily run of yours the time to decide. A pilot,
+a trial before that, a subscription in `PENDING_SALES` and one that ended are not among them, nor is
+one whose contract begins later. The pages ask
+`GET admin/subscriptions/without-contract?tenantId=…`, up to 200 tenants, the parameter repeated;
+the manifest announces it as `subscriptions.withoutContract`.
 
 **What to do about one** depends on what was agreed:
 
@@ -3218,12 +3222,14 @@ tenants, the parameter repeated; the manifest announces it as `subscriptions.wit
     turned into a paid subscription by hand has no billing period of its own, and stays uncharged
     until `openFirstPeriod` of the `SubscriptionBundleRepository` gives it one.
 
+- **It is a trial that ran out**: convert it with
+  [`TrialConversionService.convert`](#a-trial-becomes-a-paid-subscription), which writes the contract
+  with it and says with a code why it refuses, or end it with `TrialEndService.endRanOut`. Where the
+  tenant is to have more days, move `trialEndsAt`. Called for one whose status you had already set to
+  `ACTIVE`, `convert` writes nothing.
 - **Nobody uses it any more**: cancel it.
 
-`<app> contracts refresh` does not write a first contract: it looks at contracts in force. And a
-trial that ran out becomes a paid subscription through
-[`TrialConversionService.convert`](#a-trial-becomes-a-paid-subscription), which writes the contract
-with it. Called for one whose status you had already set to `ACTIVE`, it writes nothing.
+`<app> contracts refresh` does not write a first contract: it looks at contracts in force.
 
 A `SubscriptionUsagePort` of your own adds `listForTenants(tenantIds)`: the subscription of each of
 those tenants, in one read; both shipped adapters have it. Without it the platform does not announce

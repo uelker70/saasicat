@@ -204,7 +204,7 @@ export const tenantsMessages = defineMessages(
             loadFailed: 'Die Abonnements konnten nicht geladen werden.',
         },
         // A tenant whose subscription is paid for and under no contract, on
-        // both lists (`SC-ADM-072`).
+        // both lists (`SC-ADM-073`).
         withoutContract: {
             pill: 'Ohne Vertrag',
             loadFailed: 'Welche Abonnements ohne Vertrag laufen, konnte nicht geladen werden.',

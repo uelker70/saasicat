@@ -104,7 +104,7 @@ describe('tenantsResource.subscriberAttention', () => {
     });
 });
 
-// @requirement SC-ADM-072 — The operator is shown which paid subscriptions run without a contract
+// @requirement SC-ADM-073 — The operator is shown which subscriptions to be paid for run without a contract
 describe('tenantsResource.withoutContract', () => {
     test('names each tenant once, and answers those nobody charges', async () => {
         const { http, calls } = answering(() => ({ status: 200, body: { tenantIds: ['t 3'] } }));
@@ -155,7 +155,7 @@ describe('tenantsResource.withoutContract', () => {
 /** What nginx takes as one request line unless it is configured otherwise. */
 const REQUEST_LINE_OF_NGINX = 8 * 1024;
 
-// @requirement SC-ADM-072 — The operator is shown which paid subscriptions run without a contract
+// @requirement SC-ADM-073 — The operator is shown which subscriptions to be paid for run without a contract
 // @requirement SC-PRIC-070 — The operator and the tenant see what holds a subscriber's next contract back
 describe('a list of many tenants', () => {
     // As long as the ids get that a store hands out by default.
@@ -186,6 +186,23 @@ describe('a list of many tenants', () => {
                 assert.ok(namedIn(url).length <= SUBSCRIBER_ATTENTION_PAGE_SIZE);
             }
             assert.deepEqual(found.map(tenantOf), ids);
+        });
+
+        test(`is asked one part after the other: ${question}`, async () => {
+            const { http } = answering((url) => ({ status: 200, body: answerOf(namedIn(url)) }));
+            let open = 0;
+            let most = 0;
+            const counted = async (url, init) => {
+                open += 1;
+                most = Math.max(most, open);
+                await new Promise((resolve) => setImmediate(resolve));
+                open -= 1;
+                return http(url, init);
+            };
+
+            await bindResource(tenantsResource, counted, CTX)[question](ids);
+
+            assert.equal(most, 1);
         });
     }
 });

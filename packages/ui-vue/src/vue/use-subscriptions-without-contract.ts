@@ -1,5 +1,5 @@
 // Which tenants of a list use a paid subscription under no contract, so that
-// nobody charges them (`SC-ADM-072`).
+// nobody charges them (`SC-ADM-073`).
 //
 // Asked for only where the manifest announces it, which the platform does only
 // where it writes contracts: elsewhere every subscription runs without one, and

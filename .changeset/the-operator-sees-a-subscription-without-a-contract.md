@@ -14,9 +14,11 @@ An active subscription without a contract is used and charged nothing, and
 nothing said so. Where the platform writes your contracts (`contractFreeze`),
 the tenant list and the subscriptions page now mark each of them with "No
 contract", and the subscriptions page says how many there are and can show just
-those (`SC-ADM-072`). A pilot, a trial, a subscription in `PENDING_SALES` and one
-that ended are not marked, nor is one whose contract begins later. The guide
-"Wire the backend" says what to do about one.
+those (`SC-ADM-073`). A trial that ran out two days ago or longer, and that the
+application neither converted nor ended, is among them: it goes on granting the
+package. A pilot, any other trial, a subscription in `PENDING_SALES` and one that
+ended are not marked, nor is one whose contract begins later. The guide "Wire the
+backend" says what to do about one.
 
 The pages ask `GET admin/subscriptions/without-contract?tenantId=…`, announced as
 `subscriptions.withoutContract`. Where you compose the manifest yourself,

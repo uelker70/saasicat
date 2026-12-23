@@ -55,7 +55,11 @@ function tenantUrl(ctx: ResourceContext, slug: string): string {
  */
 const TENANTS_PER_QUESTION = 100;
 
-/** Asks `url` about the tenants, each named once, in as many questions as their number takes. */
+/**
+ * Asks `url` about the tenants, each named once, in as many questions as their
+ * number takes: one after the other, because a list may hold every tenant of
+ * the installation, and each question reads the database.
+ */
 async function askAboutTenants<TAnswer>(
     http: Parameters<typeof requestJsonBody>[0],
     url: string,
@@ -63,16 +67,15 @@ async function askAboutTenants<TAnswer>(
     withoutBody: string,
 ): Promise<TAnswer[]> {
     const unique = [...new Set(tenantIds)];
-    const questions: string[][] = [];
+    const answers: TAnswer[] = [];
     for (let start = 0; start < unique.length; start += TENANTS_PER_QUESTION) {
-        questions.push(unique.slice(start, start + TENANTS_PER_QUESTION));
+        const named = unique.slice(start, start + TENANTS_PER_QUESTION);
+        const query = new URLSearchParams(named.map((id) => ['tenantId', id]));
+        answers.push(
+            await requestJsonBody<TAnswer>(http, `${url}?${query.toString()}`, withoutBody),
+        );
     }
-    return Promise.all(
-        questions.map((named) => {
-            const query = new URLSearchParams(named.map((id) => ['tenantId', id]));
-            return requestJsonBody<TAnswer>(http, `${url}?${query.toString()}`, withoutBody);
-        }),
-    );
+    return answers;
 }
 
 export const tenantsResource = defineResource('tenants', {

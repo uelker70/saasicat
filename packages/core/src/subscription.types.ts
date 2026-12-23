@@ -13,7 +13,7 @@ export type SubscriptionStatus = 'TRIAL' | 'ACTIVE' | 'PAST_DUE' | 'CANCELED' | 
 
 /**
  * The manifest capability that announces which subscriptions run without a
- * contract, so nobody charges them (`SC-ADM-072`). The platform sets it where
+ * contract, so nobody charges them (`SC-ADM-073`). The platform sets it where
  * it writes contracts and can read the subscriptions of a list in one go; the
  * operator's lists ask only where it is set.
  */

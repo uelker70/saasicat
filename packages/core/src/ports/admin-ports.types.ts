@@ -351,7 +351,7 @@ export interface AdminResourcesPort extends AdminTenantLookupPort {
     listAudit(filter: AdminAuditListFilter): Promise<AuditEntry[]>;
     /**
      * Every subscription of the installation. The page pages and sorts them
-     * itself and says how many run without a contract (`SC-ADM-072`), so one
+     * itself and says how many run without a contract (`SC-ADM-073`), so one
      * left out here is one nobody is told of.
      */
     listSubscriptions(): Promise<AdminSubscriptionListRow[]>;
