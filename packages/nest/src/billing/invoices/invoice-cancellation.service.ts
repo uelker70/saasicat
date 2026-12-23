@@ -619,6 +619,7 @@ export class InvoiceCancellationService implements OnModuleInit {
         );
         const accountEntries = movesOfCancellation({
             invoiceId,
+            invoicedChargeIds: new Set(cancelled.lines.map(({ chargeId }) => chargeId)),
             subscriptionId: cancelled.subscriptionId,
             journal,
             counterEntries: corrections.counterEntries,

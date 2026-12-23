@@ -2100,6 +2100,15 @@ _Tested by:_
 - `packages/nest/tests/a-discount-goes-with-what-it-is-on.test.js`
     - an invoice cancelled over an add-on given for free
         - owed at ${JSON.stringify(owed)}: ${left}, the promotion following the add-on alone
+- `packages/nest/tests/a-discount-on-another-invoice-follows-its-charge.test.js`
+    - a discount on another invoice than the charge it is on
+        - ${what}: the month asks ${asks}
+        - cancelled twice: each cancellation moves the discount from where it stands
+        - is taken back under the contract it stands on, and the operator is shown it before
+        - what was left of it as the plan turned yearly follows the year
+        - stays where only the difference of an upgrade is not owed: it was on the old price
+        - follows with the tenant deleted: the journal and the contracts say it
+        - whatever is discounted, cancelled and ended: the month asks what is owed of each item
 - `packages/nest/tests/a-replacement-names-the-issuer-of-its-own-day.test.js`
     - a replacement names the issuer as the file names it on the day it is issued
         - the same entity moved: the new address and footer on the replacement, the old ones on the

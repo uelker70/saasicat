@@ -187,15 +187,19 @@ export function othersOf(
 
 /**
  * The corrections that moved one of `moved`: the cancellation of an invoice a
- * charge was not owed on, or not in full, takes that much back. A correction
- * carries the period of the charge it corrects, so it counts over the same
+ * charge was not owed on, or not in full, takes that much back, and as much of
+ * a discount on it that stands on another invoice (`movesOfCancellation`).
+ * Either carries the period of the entry it moves, so it counts over the same
  * days.
  */
 export function correctionsOf(moved: readonly Entry[], entries: readonly Entry[]): Entry[] {
     const ids = new Set(moved.flatMap((entry) => idOf(entry) ?? []));
-    return entries.filter(
-        (entry) => entry.correction !== null && ids.has(entry.correction.chargeId),
-    );
+    return entries.filter((entry) => {
+        if (entry.correction !== null) return ids.has(entry.correction.chargeId);
+        if (entry.source !== 'discount' || entry.origin !== 'reductionTakenBack') return false;
+        const taken = movedChargeIdOf(entry.sourceRef);
+        return taken !== null && ids.has(taken);
+    });
 }
 
 /**
