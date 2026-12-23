@@ -79,16 +79,19 @@ export function collectSubscriptionBundleFeatures(
     return Array.from(set);
 }
 
+/** What a contract line says of what it grants. */
+export type GrantingLine = Pick<
+    ContractLineItemRecord,
+    'kind' | 'sourceKey' | 'featuresSnapshot' | 'quotaEffectsSnapshot'
+>;
+
 /**
  * V3 aggregation directly from frozen ContractLineItems. This function
  * uses no catalog lookups: `featuresSnapshot` and
  * `quotaEffectsSnapshot` are the contractual truth.
  */
 export function aggregateContractLineItemEntitlements(
-    lineItems: readonly Pick<
-        ContractLineItemRecord,
-        'kind' | 'sourceKey' | 'featuresSnapshot' | 'quotaEffectsSnapshot'
-    >[],
+    lineItems: readonly GrantingLine[],
     fallbackPlan = 'UNKNOWN',
 ): EffectiveLimits {
     const planItem = lineItems.find((item) => item.kind === 'plan');
@@ -117,7 +120,9 @@ export function aggregateContractLineItemEntitlements(
  * otherwise aggregated from the line items.
  */
 export function contractLimits(
-    contract: Pick<SubscriptionContractRecord, 'entitlementSnapshot' | 'lineItems'>,
+    contract: Pick<SubscriptionContractRecord, 'entitlementSnapshot'> & {
+        readonly lineItems: readonly GrantingLine[];
+    },
 ): EffectiveLimits {
     if (contract.entitlementSnapshot) {
         return {

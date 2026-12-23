@@ -44,8 +44,10 @@ interface Weighed extends RunningAddOn, BookedAddOn {
 export interface AddOnsBesideAnOffer {
     /** Those the offer holds whole, in the order they are weighed, with what holds each. */
     readonly held: readonly AddOnEnding<Weighed, Weighed | BundleVersionRow>[];
-    /** Those that run on, each as the line the offer's contract names it with. */
+    /** Those that run on under the offer's contract, each as the line it names it with. */
     readonly lines: readonly PricedContractLineItem[];
+    /** The versions on `lines` whose end is declared: billed until it, and granted by the booking. */
+    readonly leftOut: readonly string[];
 }
 
 /** A running add-on a conclusion ends, and what includes it, by name. */
@@ -108,8 +110,10 @@ export function addOnsAnOfferEndsAt(
 
 /**
  * Which of the add-ons `running` the offer holds whole, and the contract
- * lines of those it does not. A booking of an add-on the offer names is the
- * offer's own and neither. Throws the refusal a booking gets where one that
+ * lines of those it does not and that run on once the contract is in effect,
+ * at `at`: one cancelled for a day no later than that is never under it. A
+ * booking of an add-on the offer names is the offer's own and neither. Throws
+ * the refusal a booking gets where one that
  * runs on cannot run beside the offer's plan — not allowed beside it, no
  * price for it in the booking's rhythm, or a longer rhythm than the plan's —
  * since its contract could not say what it costs.
@@ -118,20 +122,24 @@ export function addOnsBesideAnOffer(
     offer: Pick<CheckoutOfferRow, 'planKey' | 'billingCycle'>,
     holds: HeldByAnOffer,
     running: readonly BookedAddOn[],
+    at: Date,
 ): AddOnsBesideAnOffer {
     const planCycle = wireCycle(offer.billingCycle);
     const beside = besideTheOffer(offer, holds, running);
     const held = addOnsAnOfferEnds({ plan: holds.plan, offered: holds.offered, running: beside });
     const ending = new Set(held.map(({ addOn }) => addOn));
-    const lines = beside
-        .filter((addOn) => !ending.has(addOn))
-        .map(({ booking, version }) =>
-            contractLineOfABooking(booking, version, {
-                planKey: offer.planKey,
-                billingCycle: planCycle,
-            }),
-        );
-    return { held, lines };
+    const runningOn = beside.filter((addOn) => {
+        const declared = declaredEndOf(addOn.booking);
+        return !ending.has(addOn) && (declared === null || declared > at);
+    });
+    const lines = runningOn.map(({ booking, version }) =>
+        contractLineOfABooking(booking, version, {
+            planKey: offer.planKey,
+            billingCycle: planCycle,
+        }),
+    );
+    const leftOut = runningOn.filter(({ cancelled }) => cancelled).map(({ version }) => version.id);
+    return { held, lines, leftOut };
 }
 
 /**

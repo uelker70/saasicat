@@ -985,6 +985,7 @@ _Tested by:_
         - and every month after it, from the same contract
         - is counted in the contract’s totals, after the offer’s own lines
         - cancelled for a later day, is named, and runs to that day
+        - cancelled for a later day, is taken out of what the application says the contract grants
         - that adds to a quota alone is named, as nothing holds a quota
         - that cannot run beside the offer’s plan refuses the offer, which stays open, and nothing
           is written
@@ -1027,6 +1028,7 @@ _Tested by:_
         - on the caller’s transaction, moved before the caller ends them: runs on
         - concluded again once a store failed, moved before it is ended again: runs on
     - concluding an offer whose contract takes effect later
+        - ${verb} a cancelled add-on that ends ${what}, and says so before
         - cancels a running add-on it includes for that day, so nothing is lost until then
         - brings one cancelled for a later day forward to that day
         - leaves one cancelled for an earlier day as it is
@@ -1051,6 +1053,8 @@ _Tested by:_
         - the offer’s own add-on, booked meanwhile in another version, refuses the conclusion
         - one cancelled for a later day meanwhile leaves the conclusion standing, and its contract
           names it
+        - one cancelled meanwhile for the day the contract takes effect refuses the conclusion,
+          whose price counted it
     - an application that composes the platform
         - concludes through it an offer that ends the running add-on it includes
 - `packages/nest/tests/a-conclusion-reads-on-its-own-transaction.test.js`

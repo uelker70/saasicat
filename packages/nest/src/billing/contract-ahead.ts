@@ -23,10 +23,6 @@ import type {
 import { addsToAQuota, resolveBundleCoverage } from '@saasicat/core';
 
 import {
-    aggregateContractLineItemEntitlements,
-    contractLimits,
-} from '../entitlement/aggregation.js';
-import {
     withoutMoney,
     type PricedContractLineItem,
 } from '../subscription-contract/contract-line-item-money.js';
@@ -40,6 +36,7 @@ import {
 import type { BundleBookingRefusal } from './bundle-version-not-on-sale.js';
 import type { RetiredBundleVersion } from './charges/charge-derivation.js';
 import type { AddOnSwitchContractTerms } from './contract-freeze.tokens.js';
+import { grantMovedTo, leftOutOf, names, without } from './contract-grant.js';
 
 /** A booking of the subscription, ended ones included, and the version it is on. */
 export interface BookingBesideTheContract {
@@ -107,15 +104,15 @@ export function refusalBesideTheContract(
  *
  * Its lines are kept as agreed, in their order. An add-on's line goes where the
  * booking it names ended by `from` and none of the add-on runs on then, unless
- * that booking was cancelled before the contract was agreed, which then named
- * the add-on anew; where another version of the add-on runs then, that
- * version's line takes its place. A booking running then that no line names gets one,
- * at the price a booking has beside the contract's plan — unless the contract
- * never named the add-on and holds every feature of it, which a conclusion
- * charges nothing for either. A line the offer named without a booking goes
- * where the add-ons that came hold every feature of it, as the booking of such
- * an add-on would end. As there, one that adds to a quota is never held, and
- * one cancelled for later holds nothing.
+ * the contract agreed to the add-on beyond that booking (`isAgreedBeyond`);
+ * where another version of the add-on runs then, that version's line takes its
+ * place. A booking running then that no line names gets one, at the price a
+ * booking has beside the contract's plan — unless the contract never named the
+ * add-on and holds every feature of it, which a conclusion charges nothing for
+ * either. A line the offer named without a booking goes where the add-ons that
+ * came hold every feature of it, as the booking of such an add-on would end. As
+ * there, one that adds to a quota is never held, and one cancelled for later
+ * holds nothing.
  */
 export function contractContinued(
     contract: SubscriptionContractRecord,
@@ -124,7 +121,7 @@ export function contractContinued(
 ): ContractContinued | null {
     const running = bookings.filter(({ booking }) => runsAt(booking, from));
     const agreed = contract.lineItems
-        .filter((line) => staysNamed(line, contract.agreedAt, bookings, running))
+        .filter((line) => staysNamed(line, contract, bookings, running))
         .map(withoutMoney);
     const plan = planOfTheContract(contract);
     const cancelled = cancelledAmong(running);
@@ -144,17 +141,16 @@ export function contractContinued(
     const lineItems = [...kept, ...booked, ...credited];
 
     const leftOut = cancelled.filter((id) => lineItems.some((line) => names(line, id)));
-    const leftOutBefore = leftOutOf(contract);
     const saysSoAlready =
         kept.length === contract.lineItems.length &&
         booked.length === 0 &&
         credited.length === 0 &&
-        sameMembers(leftOut, leftOutBefore);
+        sameMembers(leftOut, leftOutOf(contract));
     if (saysSoAlready) return null;
     return {
         lineItems,
         bundleVersionIds: bundleVersionIdsOf(contract, kept, lineItems),
-        entitlementSnapshot: snapshotOf(contract, lineItems, leftOut, leftOutBefore),
+        entitlementSnapshot: grantMovedTo(contract, lineItems, leftOut),
     };
 }
 
@@ -181,7 +177,7 @@ export function isOutOfStep(
 ): boolean {
     const addOns = contract.lineItems.filter((line) => line.kind === 'bundle');
     if (addOns.some((line) => line.sourceVersionId === null)) return false;
-    const { effectiveFrom, agreedAt } = contract;
+    const { effectiveFrom } = contract;
     const isNamed = (booking: SubscriptionBundleRecord) =>
         addOns.some((line) => names(line, booking.bundleVersionId));
     const at = effectiveFrom > now ? effectiveFrom : now;
@@ -196,11 +192,11 @@ export function isOutOfStep(
         missed.length > 0 ||
         addOns.some((line) => {
             const onIt = bookings.filter((booking) => names(line, booking.bundleVersionId));
-            if (!onIt.some((booking) => !endedBefore(booking, agreedAt))) return false;
-            const isGranted = !leftOutOf(contract).some((id) => names(line, id));
+            if (isAgreedBeyond(onIt, contract, line)) return false;
             return (
                 !onIt.some((booking) => runsAt(booking, effectiveFrom)) ||
-                (isGranted && onIt.every((booking) => booking.canceledEffectiveAt !== null))
+                (isGranted(contract, line) &&
+                    onIt.every((booking) => booking.canceledEffectiveAt !== null))
             );
         })
     );
@@ -237,24 +233,7 @@ function isReplacedBy(
     return coverageAmong(others, line.featuresSnapshot).covered;
 }
 
-/** The add-on versions `contract` names and does not grant, their end being declared. */
-function leftOutOf(contract: SubscriptionContractRecord): readonly string[] {
-    return contract.entitlementSnapshot?.leftOutBundleVersionIds ?? [];
-}
-
-/** `lines` less those that name one of `bundleVersionIds`. */
-function without<L extends NamesAnAddOn>(
-    lines: readonly L[],
-    bundleVersionIds: readonly string[],
-): L[] {
-    return lines.filter((line) => !bundleVersionIds.some((id) => names(line, id)));
-}
-
 type NamesAnAddOn = Pick<PricedContractLineItem, 'kind' | 'sourceKey' | 'sourceVersionId'>;
-
-function names(line: NamesAnAddOn, bundleVersionId: string): boolean {
-    return line.kind === 'bundle' && line.sourceVersionId === bundleVersionId;
-}
 
 /** Whether `line` is for the add-on of `version`, on whichever version of it. */
 function isOfTheAddOn(line: NamesAnAddOn, version: BundleVersionRow): boolean {
@@ -274,10 +253,33 @@ function endedBefore(
     return declared !== null && declared < agreedAt;
 }
 
+/** Whether `contract` grants the add-on of `line` itself, rather than leaving it to its booking. */
+function isGranted(contract: SubscriptionContractRecord, line: NamesAnAddOn): boolean {
+    return !leftOutOf(contract).some((id) => names(line, id));
+}
+
+/**
+ * Whether `contract` agreed to the add-on of `line` beyond the bookings `onIt`
+ * of its version: nobody has booked it yet, or an offer named it anew after
+ * each of them was cancelled. That each was cancelled before the contract was
+ * agreed does not say so by itself, since the contract that follows a
+ * cancellation is agreed after it too; that one leaves the add-on out.
+ */
+function isAgreedBeyond(
+    onIt: readonly BookingBesideTheContract['booking'][],
+    contract: SubscriptionContractRecord,
+    line: NamesAnAddOn,
+): boolean {
+    return (
+        isGranted(contract, line) &&
+        onIt.every((booking) => endedBefore(booking, contract.agreedAt))
+    );
+}
+
 /** Whether the contract keeps `line`: every line but one of an add-on whose booking ended or moved on. */
 function staysNamed(
     line: NamesAnAddOn,
-    agreedAt: Date,
+    contract: SubscriptionContractRecord,
     bookings: readonly BookingBesideTheContract[],
     running: readonly BookingBesideTheContract[],
 ): boolean {
@@ -286,7 +288,8 @@ function staysNamed(
     if (running.some(isOnTheLine)) return true;
     const runsOnAnotherVersion = running.some(({ version }) => isOfTheAddOn(line, version));
     if (runsOnAnotherVersion) return false;
-    return !bookings.some((one) => isOnTheLine(one) && !endedBefore(one.booking, agreedAt));
+    const onIt = bookings.filter(isOnTheLine).map(({ booking }) => booking);
+    return isAgreedBeyond(onIt, contract, line);
 }
 
 type HoldsFeatures = Pick<
@@ -337,57 +340,6 @@ function bundleVersionIdsOf(
             ...versionsOf(lineItems),
         ]),
     ];
-}
-
-/**
- * What the contract grants from its start: what it recorded, moved by what its
- * lines grant more or less than before. Not the sum of its lines alone — the
- * application may have recorded limits of the tenant's own, which no line says.
- * An add-on whose end is declared is left out and named, since its booking
- * grants it until then and nothing does after.
- */
-function snapshotOf(
-    contract: SubscriptionContractRecord,
-    lineItems: readonly PricedContractLineItem[],
-    leftOut: readonly string[],
-    leftOutBefore: readonly string[],
-): EffectiveLimitsSnapshot {
-    const counted = (lines: readonly PricedContractLineItem[], uncounted: readonly string[]) =>
-        aggregateContractLineItemEntitlements(without(lines, uncounted));
-    const recorded = contractLimits(contract);
-    const before = counted(contract.lineItems.map(withoutMoney), leftOutBefore);
-    const after = counted(lineItems, leftOut);
-
-    const quotas: Record<string, number> = {};
-    for (const key of new Set([...Object.keys(recorded.quotas), ...Object.keys(after.quotas)])) {
-        quotas[key] = quotaMoved(
-            recorded.quotas[key] ?? 0,
-            before.quotas[key] ?? 0,
-            after.quotas[key] ?? 0,
-        );
-    }
-    const beyondTheLines = [...recorded.features].filter((key) => !before.features.has(key));
-    const snapshot: EffectiveLimitsSnapshot = {
-        plan: recorded.plan,
-        quotas,
-        features: [...new Set([...after.features, ...beyondTheLines])],
-    };
-    if (leftOut.length > 0) snapshot.leftOutBundleVersionIds = [...leftOut];
-    return snapshot;
-}
-
-const UNLIMITED = -1;
-
-/**
- * The quota recorded, moved by the difference the lines make; `-1` is
- * unlimited. Never below what the record and the lines both grant: a record
- * that never counted an add-on's line has nothing to give up when it goes.
- */
-function quotaMoved(recorded: number, linesBefore: number, linesAfter: number): number {
-    if (recorded === UNLIMITED) return linesBefore === UNLIMITED ? linesAfter : UNLIMITED;
-    if (linesAfter === UNLIMITED) return UNLIMITED;
-    if (linesBefore === UNLIMITED) return recorded;
-    return Math.max(recorded + linesAfter - linesBefore, Math.min(recorded, linesAfter));
 }
 
 function sameMembers(one: readonly string[], other: readonly string[]): boolean {

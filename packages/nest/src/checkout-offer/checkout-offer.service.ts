@@ -31,6 +31,7 @@ import type {
     CheckoutOfferRow,
     CheckoutOfferSelection,
     CheckoutOfferSelectionUpdate,
+    CreateSubscriptionContractData,
     NewSubscriberDetails,
     QuotedTaxView,
     SubscriptionBundleRepository,
@@ -57,6 +58,7 @@ import {
     type AddOnsEndedWithAConclusion,
 } from '../billing/add-ons-beside-a-change.service.js';
 import { endsTheAddOnsShown } from '../billing/add-ons-a-plan-change-ends.js';
+import { grantMovedTo } from '../billing/contract-grant.js';
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from '../billing/subscription-bundles.tokens.js';
 import {
     SubscriptionReturnService,
@@ -682,7 +684,7 @@ export class CheckoutOfferService {
             if (!isDeepStrictEqual(asWeighed(again), asWeighed(weighed))) {
                 throw offerChanged(id, 'the add-ons running beside it were weighed');
             }
-            const contract = await contracts.create(data, tx);
+            const contract = await contracts.create(leavingOut(again.beside.leftOut, data), tx);
             const concluded = { offer, contract };
             const handedOver = (await this.promoCodes?.handOverCheckoutHold(id, tx)) ?? false;
             if (within) await within(tx, concluded);
@@ -869,9 +871,10 @@ export class CheckoutOfferService {
         const offer = await this.getById(offerId);
         this.assertOpen(offer, 'consumed');
         const holds = await this.pricing.heldByTheOffer(offer);
-        const beside = addOnsBesideAnOffer(offer, holds, await this.runningAddOnsOf(tenantId));
+        const running = await this.runningAddOnsOf(tenantId);
         const now = new Date();
         const at = laterOf(now, options.effectiveFrom ?? now);
+        const beside = addOnsBesideAnOffer(offer, holds, running, at);
         const { ending, overlapping } = this.endingsOf(beside.held, holds.plan.name, now, {
             effectiveFrom: at,
         });
@@ -974,7 +977,8 @@ export class CheckoutOfferService {
         now: Date,
         options: { readonly effectiveFrom: Date },
     ): WeighedBeside {
-        const beside = addOnsBesideAnOffer(offer, holds, running);
+        const at = laterOf(now, options.effectiveFrom);
+        const beside = addOnsBesideAnOffer(offer, holds, running, at);
         return { running, beside, ...this.endingsOf(beside.held, holds.plan.name, now, options) };
     }
 
@@ -1265,12 +1269,14 @@ interface WeighedBeside extends AddOnsAnOfferEndsAt {
 }
 
 /**
- * `weighed` as two reads are compared: each booking on its version, and the
- * add-ons ended or left to their day, each in one order, since a store need
- * not list the bookings in the same order twice. The lines follow from the
- * bookings and their versions, which a booking does not change.
+ * `weighed` as two reads are compared: each booking on its version, the
+ * versions the contract names, and the add-ons ended or left to their day, each
+ * in one order, since a store need not list the bookings in the same order
+ * twice. What a line says follows from the booking and its version. A
+ * cancellation for a day after the contract takes effect is no difference: the
+ * line stands until then.
  */
-function asWeighed({ running, ending, overlapping }: WeighedBeside): unknown {
+function asWeighed({ running, beside, ending, overlapping }: WeighedBeside): unknown {
     const ordered = <T>(items: readonly T[], key: (item: T) => string): T[] =>
         [...items].sort((a, b) => key(a).localeCompare(key(b)));
     return {
@@ -1278,9 +1284,26 @@ function asWeighed({ running, ending, overlapping }: WeighedBeside): unknown {
             running.map(({ booking }) => `${booking.id} ${booking.bundleVersionId}`),
             (entry) => entry,
         ),
+        named: ordered(
+            beside.lines.map((line) => line.sourceVersionId ?? ''),
+            (entry) => entry,
+        ),
         ending: ordered(ending, (addOn) => addOn.subscriptionBundleId),
         overlapping: ordered(overlapping, (addOn) => addOn.subscriptionBundleId),
     };
+}
+
+/**
+ * The contract `data` granting none of the add-ons `leftOut`, named on its
+ * lines with an end declared: their bookings grant them until then.
+ */
+function leavingOut(
+    leftOut: readonly string[],
+    data: CreateSubscriptionContractData,
+): CreateSubscriptionContractData {
+    if (leftOut.length === 0) return data;
+    const recorded = { ...data, entitlementSnapshot: data.entitlementSnapshot ?? null };
+    return { ...data, entitlementSnapshot: grantMovedTo(recorded, data.lineItems, leftOut) };
 }
 
 /** The plan `offer` concludes, as the tenant's account reads it. */

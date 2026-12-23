@@ -373,6 +373,57 @@ describe('a cancellation for a day after the start, which the contract could not
 });
 
 // @requirement SC-BUN-094 — An add-on booked before a contract begins is in that contract from its first day
+test('an add-on whose cancellation the contract followed stays gone once it ended, whatever moves the contract next', async (t) => {
+    const tenant = await aTenantWithAContractAhead(t, {
+        offer: { bundleVersionIds: [ADD_ONS.storage.id] },
+    });
+    const storage = await tenant.book(ADD_ONS.storage);
+    tenant.account.bookings[0].minimumTermEndsAt = DECEMBER;
+    await tenant.cancel(storage);
+    tenant.at(ON_ITS_DATE);
+    const dms = await tenant.book(ADD_ONS.dms);
+    tenant.account.bookings[1].minimumTermEndsAt = DECEMBER;
+    await whileContractsFail(tenant, () => tenant.cancel(dms));
+    await whileContractsFail(tenant, () => tenant.startsPaying());
+
+    await tenant.pays(DECEMBER, JANUARY);
+
+    const contract = await contractInForce(tenant);
+    assert.deepEqual(linesOf(contract), [PLAN_LINE]);
+    const { features, quotas } = contract.entitlementSnapshot;
+    assert.deepEqual([features, quotas.storageGb ?? 0], [['DASHBOARD'], 0]);
+});
+
+// @requirement SC-BUN-094 — An add-on booked before a contract begins is in that contract from its first day
+test('an add-on cancelled before the offer was concluded is granted until its end by its booking, and the contract stands', async (t) => {
+    const tenant = await aTenantWithAContractAhead(t, {
+        beforeTheOffer: ({ account }) =>
+            account.book({
+                bundleVersionId: ADD_ONS.storage.id,
+                startedAt: utc('2026-11-04'),
+                canceledAt: utc('2026-11-05'),
+                canceledEffectiveAt: DECEMBER,
+            }),
+    });
+
+    await tenant.startsPaying();
+    await tenant.pays(DECEMBER, JANUARY);
+
+    const contracts = await tenant.all();
+    assert.deepEqual(contracts.map(linesOf), [[PLAN_LINE, ['bundle', 'STORAGE', 5]]]);
+    const { quotas, leftOutBundleVersionIds } = contracts[0].entitlementSnapshot;
+    assert.deepEqual(
+        [quotas, leftOutBundleVersionIds],
+        [{ users: 5, storageGb: 0 }, ['bv-storage']],
+    );
+    assert.deepEqual(chargedTo(tenant), [
+        ['plan', '2026-11-16', 49],
+        ['bundle', '2026-11-16', 5],
+        ['plan', '2026-12-16', 49],
+    ]);
+});
+
+// @requirement SC-BUN-094 — An add-on booked before a contract begins is in that contract from its first day
 test('an add-on taken in that is cancelled for later leaves the one the offer names, which it holds', async (t) => {
     const tenant = await aTenantWithAContractAhead(t, {
         offer: { bundleVersionIds: [ADD_ONS.calendar.id] },

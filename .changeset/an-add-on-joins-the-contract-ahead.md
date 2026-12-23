@@ -25,6 +25,11 @@ in the trial, or the contract of a cancellation failed —, the account brings t
 contract in line the next time it is brought up to date, before or after the
 contract begins, and keeps what was agreed.
 
+An offer concluded beside an add-on that is cancelled already no longer grants
+it for good. One that ends by the contract's first day is not in the contract
+nor in its price; one that ends later is named and charged until then, and its
+booking alone grants it.
+
 An add-on that ends another one before a later contract begins has that one's
 unused rest credited at once, and its preview quotes no charge for a first
 period no contract covers.
@@ -39,6 +44,9 @@ For integrators:
   taken in and charged from the period it is in, also where your freeze source
   left it out. A contract with an add-on line without `sourceVersionId` is left
   as it is.
+- The contract of an offer concluded beside a cancelled add-on carries an
+  `entitlementSnapshot` with `leftOutBundleVersionIds`, also where you passed
+  none; what that add-on brings is taken out of one you passed.
 - `SubscriptionContractService` has `replaceBeforeItBegins`, and its `list`
   takes a transaction. `ContractAheadService`, new in `@saasicat/nest/billing`,
   is the last argument of `SubscriberChargeService` and of

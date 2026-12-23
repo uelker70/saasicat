@@ -1785,13 +1785,17 @@ date.
 it concludes a checkout offer. The contract names each add-on running beside the offer that the
 offer does not name itself, after the offer's own lines, priced beside the offer's plan in the
 booking's own rhythm, and its `priceSnapshot` counts them — a monthly add-on beside a yearly offer
-twelve times. One the offer's plan and add-ons hold whole, together with the add-ons that stay, gets
-no line, and ends once the conclusion is committed: at once, or cancelled for the moment the
-contract takes effect where that is later. One cancelled for later is brought forward where your
-store can. It ends only while it still stands on the version and with the switch the conclusion
-weighed it on, under the lock: one moved onto another version or switch since runs on, uncharged,
-and is answered as `notEnded` (`SC-MKT-033`). Nothing is recorded or credited. An add-on that cannot
-run beside the offer's plan refuses the conclusion with the code a booking gets —
+twelve times. One that is cancelled and ends by the day the contract takes effect gets no line; one
+that ends later gets one, and the contract's `entitlementSnapshot` leaves its features and quotas
+out and names it in `leftOutBundleVersionIds`, since its booking grants it until that day and
+nothing does after (`SC-BUN-094`). Where you pass an `entitlementSnapshot`, what the add-on's line
+brings is taken out of yours. One the offer's plan and add-ons hold whole, together with the add-ons
+that stay, gets no line, and ends once the conclusion is committed: at once, or cancelled for the
+moment the contract takes effect where that is later. One cancelled for later is brought forward
+where your store can. It ends only while it still stands on the version and with the switch the
+conclusion weighed it on, under the lock: one moved onto another version or switch since runs on,
+uncharged, and is answered as `notEnded` (`SC-MKT-033`). Nothing is recorded or credited. An add-on
+that cannot run beside the offer's plan refuses the conclusion with the code a booking gets —
 `BUNDLE_INCOMPATIBLE_WITH_PLAN`, `BUNDLE_NOT_PRICED_FOR_THIS_PLAN` or `BUNDLE_CYCLE_EXCEEDS_PLAN`,
 422 — before anything is written.
 
