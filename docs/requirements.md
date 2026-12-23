@@ -111,7 +111,7 @@ properties it has while doing it.
 | 2   | Capabilities, features and quotas            | `SC-CAT-…`   | 17      |
 | 3   | Plans and their versions                     | `SC-PLAN-…`  | 30      |
 | 4   | Add-on bundles                               | `SC-BUN-…`   | 95      |
-| 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 55      |
+| 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 58      |
 | 6   | Changing a plan                              | `SC-CHG-…`   | 35      |
 | 7   | Cancelling                                   | `SC-CANC-…`  | 41      |
 | 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 13      |
@@ -132,7 +132,7 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 843 entries: 🟢 708 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
+Of 846 entries: 🟢 711 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
 🔵 112 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
@@ -273,7 +273,7 @@ Of 843 entries: 🟢 708 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-ADM-006](#sc-adm-006--two-actions-require-a-written-reason-before-they-run),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 843 requirements. Do not edit by hand:
+Generated from `requirements/` — 846 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -4080,9 +4080,10 @@ The booking and that contract are written together, or neither is. What the cont
 its subscriber, the tax decided for them, an add-on its plan holds whole, one without a price in the
 rhythm asked for — refuses the booking, and the preview says so with the same reason. Undoing a
 cancellation is written the same way. A cancellation that ends the add-on by the contract's first
-day takes its line out, one that ends it later leaves the line until then, and a newer version taken
-replaces the line; each is written first and the contract after it. The preview quotes no charge for
-a first period that is over when the contract begins, since none is made.
+day takes its line out, and what a promotion took off it (`SC-PRIC-130`); one that ends it later
+leaves the line until then, and a newer version taken replaces the line; each is written first and
+the contract after it. The preview quotes no charge for a first period that is over when the
+contract begins, since none is made.
 
 An add-on cancelled before the offer is concluded is no part of what the customer agrees to beyond
 its end. One that ends by the day the contract begins is not in the contract, nor in its price. One
@@ -8441,6 +8442,218 @@ _Tested by:_
     - the add-ons of subscriptions that run without a contract
         - are not reached, and the operator is shown them with the reason; a trial’s is
         - are told nothing by a notice still waiting once their contract has ended
+
+<!-- END proof -->
+
+### SC-SUB-056 — A trial that ran out becomes a paid subscription in one call, whole or not at all
+
+🟢 💰 Whether a trial is paid for — a payment method entered, a plan chosen — is the application's
+rule, so SaaSiCat converts none by itself: the application calls once its own rule says so. What the
+conversion takes is one piece. The subscription, its contract, the first period of the plan and of
+each add-on, and the first charges are written together, and where one of them cannot be written,
+none is: with one missing, the tenant would use what nobody charges.
+
+A trial that still runs, one that was cancelled, a subscription that has ended and one that never was
+a trial are refused, and so is a conversion whose contract cannot be concluded: no subscriber, a tax
+the installation cannot decide, a plan or an add-on not sold as it was booked. A refusal writes
+nothing, and a later call converts the trial once the reason is gone. What another request does to
+the subscription or an add-on at the same moment counts whole or not at all.
+
+A trial converts once. A second call, at the same moment or a month later, writes nothing and answers
+the period and the contract that stand, so a job may repeat it.
+
+Where it stops: an installation that keeps no contracts, no journal or no add-ons converts without
+them; and the audit entry follows the conversion, which stands where the entry cannot be written.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/adapter-drizzle/tests/integration/a-conversion-beside-another.integration.test.js`
+    - a trial converted beside another request of its tenant, against PostgreSQL
+        - two calls at once: one converts it, the other waits and answers the same contract
+        - the conversion first: a cancellation waits, and ends the subscription with the month paid
+        - a cancellation ${declared} first: the conversion waits, and is refused with nothing
+          charged
+        - the conversion first: an add-on booked waits, is in the contract and is paid once
+        - an add-on booked first: the conversion waits, and pays it under its contract, once
+    - a trial converted while one of its add-ons changes, against PostgreSQL
+        - an add-on cancelled meanwhile is neither in the contract nor paid
+        - an add-on whose cancellation was taken back meanwhile is in the contract, and paid
+        - an add-on moved to its next version meanwhile is paid at the price of that version
+        - an add-on cancelled as its first period is opened refuses the call, and the next one
+          leaves it out
+    - a trial converted whole or not at all, against PostgreSQL
+        - a contract that cannot be written leaves the trial as it was, and the next call converts
+          it
+        - a charge that cannot be written leaves the trial as it was, and the next call converts it
+- `packages/adapter-prisma/tests/integration/a-conversion-beside-another.integration.test.js`
+    - a trial converted beside another request of its tenant, against PostgreSQL
+        - two calls at once: one converts it, the other waits and answers the same contract
+        - the conversion first: a cancellation waits, and ends the subscription with the month paid
+        - a cancellation ${declared} first: the conversion waits, and is refused with nothing
+          charged
+        - the conversion first: an add-on booked waits, is in the contract and is paid once
+        - an add-on booked first: the conversion waits, and pays it under its contract, once
+    - a trial converted while one of its add-ons changes, against PostgreSQL
+        - an add-on cancelled meanwhile is neither in the contract nor paid
+        - an add-on whose cancellation was taken back meanwhile is in the contract, and paid
+        - an add-on moved to its next version meanwhile is paid at the price of that version
+        - an add-on cancelled as its first period is opened refuses the call, and the next one
+          leaves it out
+    - a trial converted whole or not at all, against PostgreSQL
+        - a contract that cannot be written leaves the trial as it was, and the next call converts
+          it
+        - a charge that cannot be written leaves the trial as it was, and the next call converts it
+- `packages/nest/tests/a-trial-converts-whole-or-not-at-all.test.js`
+    - a trial whose conversion cannot be written whole stands as it was
+        - where ${what} cannot be written, nothing is, and a later call converts it whole
+        - where ${what} is no longer what was read as it is written, nothing is
+    - what refuses the contract refuses the conversion
+        - a tenant without a subscriber
+        - a tax the installation cannot decide, for ${what}
+        - a plan version the application’s source cannot name is an error, and nothing is written
+    - what moves between the reading and the writing is decided again
+        - a cancellation: the conversion is refused, and the trial stays cancelled
+        - a longer trial: it still runs
+        - a change of plan: the plan it moved to is contracted and charged
+        - ${what}: it is ${isPaid ? 'paid with the plan' : 'left out'}
+        - an add-on moved to another version: that one is named and charged
+        - a contract concluded: it stands, and none is written beside it
+        - a second conversion of the same trial: one of them converts it, the other finds it done
+        - what moves again each time leaves the trial as it is, to be called again
+    - what an installation does not wire, the conversion goes without
+        - without contracts it converts and writes none, its add-on with a first period
+        - without a journal it writes the contract and charges nothing
+        - without add-ons of the platform’s, the contract names what the application’s source says
+          is booked
+    - what follows a conversion that stands
+        - an audit log that is down is logged, and the conversion answered
+- `packages/nest/tests/a-trial-that-ran-out-is-converted-by-the-application.test.js`
+    - which trials are converted
+        - ${what} is refused with ${code}, and nothing is written
+        - a trial cancelled while it runs is refused as cancelled, since no later call converts it
+        - a second before it ends, a trial is refused
+        - ${when}, a trial converts, paid from its end
+        - a trial converted before, ${what}, is answered with what stands
+        - one converted before without a contract and without a period on record names neither
+        - called twice, the second call writes nothing and names the contract and the period of the
+          first
+        - a tenant is converted alone: another’s call finds no subscription, and this one’s trial
+          stands
+    - a plan or an add-on that cannot be contracted as it was booked
+        - ${what} refuses the conversion with ${code}
+        - a scheduled change whose version cannot be read is an error, and nothing is written
+        - a plan not sold in the rhythm of the trial refuses the conversion
+        - an add-on whose version cannot be read is an error, and the trial stands
+
+<!-- END proof -->
+
+### SC-SUB-057 — A converted trial is paid from its end, or from a later start named or agreed
+
+🟢 💰 However late the application calls: the tenant went on using what it had. The application may
+name a later start, up to the moment of the call, and gives the days before it away; a start before
+the trial's end or still to come is refused.
+
+Where the contract concluded begins later than that, nobody agreed to a price before it. The
+conversion is refused until the contract begins, with the day, and paid from that day once it has. A
+contract that took the place of one for the same plan moves nothing: that price was agreed before.
+Where a contract ended since paid time would begin and none runs, nobody agreed to a price after it
+either. The conversion is refused with the moment it ended, and the application converts from there
+by naming it as the start.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-trial-that-ran-out-is-converted-by-the-application.test.js`
+    - from when a converted trial is paid
+        - ${what}, named by the application, ${holds ? 'holds' : 'is refused'}
+        - two weeks late, it is paid ${what}, and its contract begins with it
+        - a contract that begins later holds the conversion back until its first moment
+        - a contract that begins later, converted ${when}, says from when it is paid
+        - a contract that replaced one for the same plan since the trial ended defers nothing
+        - a contract replaced since that was for another plan prices nothing before its successor
+        - a contract replaced before it began agreed to nothing
+        - a contract ${what} refuses the conversion, and nothing is written
+        - beside a contract ${what}, a first one is written from the start of paid time
+        - a second before the end of its contract is named as the start, it is refused all the same
+        - a contract with a fixed end that still runs stays
+        - a contract that ended before the one running now began holds nothing back
+
+<!-- END proof -->
+
+### SC-SUB-058 — A converted trial is charged for the plan it is on, under a contract that names it
+
+🟢 💰 That is the plan the tenant moved to in its trial (`SC-SPEC-001`), or the one a change
+scheduled for the trial's end names, and no other is charged. A contract that names this plan in this
+rhythm, and the add-ons that run, stays as it was agreed, its discount with it. One that names
+another plan is followed by one for the plan paid for. Where the contract replaced was never in
+force, its successor takes the discount over, and takes no more off than what the discount is on
+costs now: 20 agreed off a plan at 49 are 19 off a plan at 19, and the contract comes to nothing
+rather than to less. Where the tenant has no contract, the first is written.
+
+An add-on that runs on is in the contract and is charged from the start of paid time, in its own
+rhythm. One cancelled for a later day is charged until that day, one that ended before paid time not
+at all, and one the plan includes whole ends as paid time begins and is not charged.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-trial-that-ran-out-is-converted-by-the-application.test.js`
+    - the first paid period of a converted trial
+        - without a contract the first is written, and one month is charged
+        - a promo code the offer took runs on under another plan, and is not taken a second time
+    - the plan a converted trial is paid on
+        - a contract from an offer stays as agreed, its discount with it
+        - changed in the trial, it is the only one charged, under a successor of the contract
+        - changed in the trial, it keeps the promotion the offer agreed, paid ${when}
+        - moved to a plan at 19, its contract takes ${off} off for ${what}
+        - a discount an application wrote itself takes no more than the plan either, and is charged
+          so
+        - a code redeemed beside a promotion agreed leaves the promotion the rest of the plan
+        - a promotion on an add-on that went takes nothing off the plan, where ${what} names it
+        - what was derived from a line of the contract it takes the place of › ${what} is
+          ${isRepeated ? '' : 'not '}repeated
+        - what was derived from a line of the contract it takes the place of › a price held on an
+          add-on is charged, and comes off the add-on beside a plan that costs nothing
+        - a yearly discount takes no more than the month its trial converts into
+        - a contract in force since the sign-up is succeeded at the start of paid time
+        - a contract for another version of the plan is succeeded too
+        - a contract whose plan line names no version stays
+        - a smaller plan scheduled in the trial for ${what} is the only one charged
+        - a scheduled change that names no version binds the one on sale
+        - a scheduled change of rhythm keeps the version bound, and the new rhythm its own days of
+          notice
+    - the add-ons of a converted trial
+        - one booked in the trial is in the first contract, and on the invoice of the plan
+        - beside a contract with a discount, all three are on one invoice, and the discount runs on
+        - one is priced beside the plan paid for, not beside the one the trial was on
+        - a contract that names each of them stays, at the price it agreed whatever the catalogue
+          asks
+        - a monthly one beside a yearly plan is billed by the month
+        - one booked after the trial ended is paid from its booking, not from before it
+    - an add-on cancelled in the trial
+        - ending ${when}, it is neither charged nor named
+        - ending a second after paid time began, it is named and paid until then
+        - a contract that named it leaves it out once it ends ${when}
+        - for ten days into paid time, converted ${when}, it is charged for those ten days
+    - an add-on the plan paid for includes whole
+        - ends as paid time begins, without a refusal and without a charge
+        - its line leaves a contract that stays for the plan
+        - held by the plan and another add-on together, it ends, and the other stays
+        - one that adds to a quota stays, and is charged
+        - what ${what} ${ends.length &gt; 0 ? 'ends the add-on' : 'does not'}
+        - one ${what} on the day it ended is paid for until then, by a trial converted late
+        - booked after the trial ended, one the scheduled plan includes ${what}, never charged
+        - one that ended by itself since has no end left to write, and is not charged either
 
 <!-- END proof -->
 
@@ -13027,6 +13240,9 @@ _Tested by:_
         - a pilot withdrawn
         - a sale concluded
         - a pilot the installation names no plan for is granted its contract throughout
+- `packages/nest/tests/a-trial-converts-whole-or-not-at-all.test.js`
+    - what follows a conversion that stands
+        - what the tenant may use is the plan paid for at once
 
 <!-- END proof -->
 
@@ -14144,6 +14360,13 @@ _Source:_ #339
 
 _Tested by:_
 
+- `packages/nest/tests/a-contract-that-has-not-begun-follows-the-add-ons.test.js`
+    - an add-on the offer gives for free, cancelled before the contract begins
+        - takes nothing off the plan, in the contract and in the account
+        - stays so where another add-on is booked after it
+        - is free again once booked again
+        - is free again beside a plan that is free as well
+        - leaves the code on the plan as it is
 - `packages/nest/tests/a-discount-takes-no-more-than-it-is-on.test.js`
     - a discount beside a plan that costs less than the one it was agreed with
         - 20 off a plan at ${net} takes ${-off}
@@ -21322,6 +21545,9 @@ _Tested by:_
     - the contract freeze sees the redeemed code in a composed container
         - where the promo module is visible to tenant billing, the contract records the code
         - where it is not, the freeze is handed no promo service and records none
+- `packages/nest/tests/a-trial-that-ran-out-is-converted-by-the-application.test.js`
+    - the first paid period of a converted trial
+        - a promo code redeemed in the trial without an offer is taken off the first month
 - `packages/nest/tests/subscription-contract-freeze-service.test.js`
     - a code redeemed without an offer is recorded in the first contract after it
         - as a discount line resolved against the plan, with the values it was redeemed at
@@ -39700,6 +39926,13 @@ _Tested by:_
         - stores the second factor sealed with the installation key, as the platform opens it
         - keeps a second factor the key opens, so an authenticator set up once keeps working
         - replaces a second factor the key cannot open, which checks no code
+- `examples/notesapp/tests/the-notes-app-decides-what-a-trial-becomes.test.mjs`
+    - a trial of the notes app that ran out
+        - is converted for a tenant with a payment method, and ended for one without
+        - one ${what} is neither converted nor ended
+        - one that cannot be converted is logged with its tenant, and holds up no other
+        - waits while the application is locked for maintenance
+    - the application runs the job every hour, over the services of the platform
 - `examples/notesapp/tests/the-notes-app-erases-one-tenant.test.mjs`
     - the notes app's eraser
         - is named with a stable key
@@ -39890,6 +40123,10 @@ _Tested by:_
           filtered again
         - entering the bypass inside a transaction opened outside it is refused, and nothing is
           written
+    - under a forced tenant policy the application converts a trial without a request of its tenant
+        - outside the bypass the policy hides every subscription
+        - the trial is converted, and the subscription, contract, add-ons and account of another
+          tenant stay as they were
 - `packages/adapter-prisma/tests/prisma-adapters.test.js`
     - prismaPersistence()
         - rlsIntegration binds the port its adapters answer to, on one extended client

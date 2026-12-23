@@ -23,6 +23,7 @@ import { advanceOneCycle, retreatOneCycle, type BillingCalendar } from '../billi
 import { wholeCycleStart } from '../bundle-period.js';
 import { bookingOverBy } from '../bundle-retirement-reach.js';
 import { coveredAddOnLineOf, type CoveredAddOnEnd } from '../covered-add-on-lines.js';
+import { addOnOfPromotion } from '../promotion-target.js';
 import { computeNewPeriodCharge, computeProration, type ProrationDto } from '../proration.js';
 import { prorate, toCents } from '@saasicat/core';
 import { endOfPlanPeriod, periodDays, planPeriods, type LinePeriod } from './account-periods.js';
@@ -923,6 +924,7 @@ function promotionsAsCharged(
 ): ContractLineItemRecord {
     const { metadata } = line;
     if (!isRecord(metadata) || !Array.isArray(metadata.promotionSnapshots)) return line;
+    const priced = linesFrom(contract, input.contracts);
     const charges = [...input.written, ...bundleCharges].filter(
         ({ source }) => source === 'bundle',
     );
@@ -931,7 +933,7 @@ function promotionsAsCharged(
         metadata: {
             ...metadata,
             promotionSnapshots: metadata.promotionSnapshots.map((snapshot) => {
-                const key = addOnOfPromotion(snapshot, contract, input.contracts);
+                const key = addOnOfPromotion(snapshot, priced);
                 if (key === null || !isRecord(snapshot)) return snapshot;
                 const lines = [...input.contracts]
                     .sort(byEffectiveFrom)
@@ -1051,22 +1053,12 @@ function promotionOnAddOn(
     return prorate(perPeriod, periodDays({ start, end: until }), periodDays({ start, end }));
 }
 
-/**
- * The add-on a promotion agreed in `contract` was resolved for, by its key;
- * null for one on the plan. One that went before that contract began is named
- * only by the contract it took the place of.
- */
-function addOnOfPromotion(
-    snapshot: unknown,
+/** The lines of `contract`, and then those of all `contracts`. */
+function linesFrom(
     contract: ContractCharged,
     contracts: readonly ContractCharged[],
-): string | null {
-    const appliesTo = isRecord(snapshot) ? snapshot.appliesTo : null;
-    if (!Array.isArray(appliesTo)) return null;
-    const named = [contract, ...contracts]
-        .flatMap(({ lineItems }) => lineItems)
-        .find(({ kind, sourceKey }) => kind !== 'discount' && appliesTo.includes(sourceKey));
-    return named?.kind === 'bundle' ? named.sourceKey : null;
+): ContractLineItemRecord[] {
+    return [contract, ...contracts].flatMap(({ lineItems }) => lineItems);
 }
 
 /**
@@ -1084,12 +1076,13 @@ function partOnAddOns(
         isRecord(metadata) && Array.isArray(metadata.promotionSnapshots)
             ? metadata.promotionSnapshots
             : [];
+    const priced = linesFrom(contract, contracts);
     return {
         ...line,
         metadata: {
             generated: true,
             promotionSnapshots: promotions.filter(
-                (snapshot) => addOnOfPromotion(snapshot, contract, contracts) !== null,
+                (snapshot) => addOnOfPromotion(snapshot, priced) !== null,
             ),
         },
     };
@@ -1544,7 +1537,10 @@ function isWrittenBy(line: ContractLineItemRecord, retirementId: string): boolea
 }
 
 /** The contract whose window holds `at` — the latest to take effect, where two do. */
-function contractInForce(contracts: readonly ContractCharged[], at: Date): ContractCharged | null {
+export function contractInForce(
+    contracts: readonly ContractCharged[],
+    at: Date,
+): ContractCharged | null {
     return (
         [...contracts]
             .filter(

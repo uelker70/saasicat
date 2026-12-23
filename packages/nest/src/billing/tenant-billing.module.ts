@@ -136,6 +136,9 @@ import {
     describeCatalogProblem,
     tenantBillingSectionProblems,
 } from './plan-catalog-schema-check.js';
+import { TrialConversionContractService } from './trial-conversion-contract.service.js';
+import { TrialConversionReadingService } from './trial-conversion-reading.service.js';
+import { TrialConversionService } from './trial-conversion.service.js';
 import { TrialEndService } from './trial-end.service.js';
 import {
     VersionRetirementService,
@@ -929,6 +932,10 @@ export class TenantBillingModule {
             // The lock on the subscription every add-on booking and every
             // change of plan or plan version a tenant asks for is written under.
             BookingLock,
+            // Converts a trial that ran out when the application asks for it,
+            // with whatever of contracts, bookings and a journal is bound below.
+            TrialConversionReadingService,
+            TrialConversionService,
             // What the cancel route and the account read of ending the subscription.
             SubscriptionCancellationService,
             PlansAheadService,
@@ -1029,6 +1036,7 @@ export class TenantBillingModule {
                     useExisting: SubscriptionContractFreezeService,
                 },
                 ContractRefreshService,
+                TrialConversionContractService,
                 // A contract that has not begun follows the add-ons booked
                 // beside it, so only where there are bookings.
                 ...(hasBookings ? [ContractAheadService] : []),
@@ -1370,6 +1378,7 @@ export class TenantBillingModule {
                 PLANS_AHEAD_TOKEN,
                 AddOnsBesideAChangeService,
                 BookingLock,
+                TrialConversionService,
                 ...(subscriptionEnds
                     ? [
                           SubscriptionEndService,

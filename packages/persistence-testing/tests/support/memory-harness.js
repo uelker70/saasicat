@@ -254,8 +254,8 @@ export function createMemoryHarness() {
         subscriberShrinks: [],
     });
 
-    // Bookings written on a transaction, the ends of bookings and the changes
-    // of a subscription written on one, by transaction: seen on it, and by
+    // Bookings written on a transaction, and the changes of a booking and of
+    // a subscription written on one, by transaction: seen on it, and by
     // everyone else only once it commits — what the database's isolation
     // gives the adapters, and what a caller holding the subscription lock
     // relies on. A contract written on a transaction is stored at once, and
@@ -268,7 +268,7 @@ export function createMemoryHarness() {
     // transaction that has written them.
     const uncommittedBookings = new Map();
     const uncommittedContracts = new Map();
-    const uncommittedEnds = new Map();
+    const uncommittedBookingWrites = new Map();
     const uncommittedSubscriptionWrites = new Map();
     const uncommittedRows = new Map();
     let transactionCounter = 0;
@@ -349,10 +349,10 @@ export function createMemoryHarness() {
             try {
                 const result = await fn(tx);
                 state.subscriptionBundles.push(...(uncommittedBookings.get(tx.memoryTx) ?? []));
-                for (const [id, end] of uncommittedEnds.get(tx.memoryTx) ?? []) {
+                for (const [id, columns] of uncommittedBookingWrites.get(tx.memoryTx) ?? []) {
                     Object.assign(
                         state.subscriptionBundles.find((row) => row.id === id),
-                        end,
+                        columns,
                     );
                 }
                 for (const [tenantId, columns] of uncommittedSubscriptionWrites.get(tx.memoryTx) ??
@@ -374,7 +374,7 @@ export function createMemoryHarness() {
                 for (const [row, { writtenOn }] of uncommittedRows) {
                     if (writtenOn === tx.memoryTx) uncommittedRows.delete(row);
                 }
-                uncommittedEnds.delete(tx.memoryTx);
+                uncommittedBookingWrites.delete(tx.memoryTx);
                 uncommittedSubscriptionWrites.delete(tx.memoryTx);
             }
         },
@@ -403,21 +403,24 @@ export function createMemoryHarness() {
     /** The bookings as `tx` sees them; without one, the committed rows themselves. */
     function bookingsSeenOn(tx) {
         if (!tx) return state.subscriptionBundles;
-        const ends = uncommittedEnds.get(tx.memoryTx) ?? new Map();
+        const writes = uncommittedBookingWrites.get(tx.memoryTx) ?? new Map();
         return [...state.subscriptionBundles, ...(uncommittedBookings.get(tx.memoryTx) ?? [])].map(
-            (row) => (ends.has(row.id) ? { ...row, ...ends.get(row.id) } : row),
+            (row) => (writes.has(row.id) ? { ...row, ...writes.get(row.id) } : row),
         );
     }
 
-    /** Writes the cancellation fields `end` of `row`, on `tx` where one is given. */
-    function writeEnd(row, end, tx) {
+    /** Writes `columns` of the booking `row`, on `tx` where one is given. */
+    function writeBooking(row, columns, tx) {
         if (!tx) {
-            Object.assign(row, end);
+            Object.assign(row, columns);
             return toSubscriptionBundleRecord(row);
         }
-        const ends = uncommittedEnds.get(tx.memoryTx) ?? new Map();
-        uncommittedEnds.set(tx.memoryTx, ends.set(row.id, end));
-        return toSubscriptionBundleRecord({ ...row, ...end });
+        const writes = uncommittedBookingWrites.get(tx.memoryTx) ?? new Map();
+        uncommittedBookingWrites.set(
+            tx.memoryTx,
+            writes.set(row.id, { ...writes.get(row.id), ...columns }),
+        );
+        return toSubscriptionBundleRecord({ ...row, ...columns });
     }
 
     // What the triggers of `1.0-a-subscriber-is-joined.postgres.sql` do in a
@@ -500,6 +503,23 @@ export function createMemoryHarness() {
                 : null;
         },
     };
+
+    /** The version a write that starts a subscription binds, refusing one that names none or another plan's. */
+    function versionNamed(what, input) {
+        if (input.planVersionId === null) {
+            throw new Error(`${what} names no plan version, and this write binds one.`);
+        }
+        const version = state.planVersions.find(
+            (candidate) => candidate.id === input.planVersionId,
+        );
+        if (version?.planId !== input.planId) {
+            throw new Error(
+                `${what} names plan version ${input.planVersionId}, ` +
+                    `which is not one of ${input.planId}.`,
+            );
+        }
+        return version;
+    }
 
     const tenantSubscriptionWrite = {
         async changePlanImmediate(tenantId, input, tx) {
@@ -682,21 +702,38 @@ export function createMemoryHarness() {
                 status: row.status,
             };
         },
+        // The same claim, on the version the trial is bound to as well.
+        async convertTrial(tenantId, input, tx) {
+            versionNamed(`The conversion of the trial of tenant ${tenantId}`, input);
+            const row = subscriptionSeenOn(tenantId, tx);
+            const converted =
+                row?.status === 'TRIAL' &&
+                row.trialEndsAt?.getTime() === input.trialEndsAt.getTime() &&
+                (row.canceledAt ?? null) === null &&
+                (row.canceledEffectiveAt ?? null) === null &&
+                row.planVersionId === input.expectedPlanVersionId;
+            if (converted) {
+                writeSubscription(
+                    row,
+                    {
+                        plan: input.planId,
+                        billingCycle: input.cycle,
+                        status: 'ACTIVE',
+                        planVersionId: input.planVersionId,
+                        ...columnsOfPeriodOpened(
+                            input.periodStart,
+                            input.periodEnd,
+                            input.timeZone,
+                        ),
+                        ...NO_SCHEDULED_CHANGE,
+                    },
+                    tx,
+                );
+            }
+            return { converted };
+        },
         async startAgain(tenantId, input) {
-            if (input.planVersionId === null) {
-                throw new Error(
-                    `A return for tenant ${tenantId} names no plan version, and this write binds one.`,
-                );
-            }
-            const version = state.planVersions.find(
-                (candidate) => candidate.id === input.planVersionId,
-            );
-            if (version?.planId !== input.planId) {
-                throw new Error(
-                    `A return for tenant ${tenantId} names plan version ${input.planVersionId}, ` +
-                        `which is not one of ${input.planId}.`,
-                );
-            }
+            const version = versionNamed(`A return for tenant ${tenantId}`, input);
             if (input.quotedVersionOnly && !takesBookingsAt(version, input.periodStart)) {
                 return { claimed: false, endedSpecialTerms: [] };
             }
@@ -1090,7 +1127,7 @@ export function createMemoryHarness() {
             if (row.canceledAt !== null) throw subscriptionBundleAlreadyCancelled(id);
             if (whileOn && !bookingIsStillOn(row, whileOn))
                 throw subscriptionBundleMovedMeanwhile(id);
-            return writeEnd(row, { canceledAt, canceledEffectiveAt }, tx);
+            return writeBooking(row, { canceledAt, canceledEffectiveAt }, tx);
         },
         async endNow(id, { at, expectedCanceledEffectiveAt, whileOn }, tx) {
             const row = bookingsSeenOn(tx).find((candidate) => candidate.id === id);
@@ -1102,7 +1139,7 @@ export function createMemoryHarness() {
             ) {
                 return null;
             }
-            return writeEnd(row, { canceledAt: at, canceledEffectiveAt: at }, tx);
+            return writeBooking(row, { canceledAt: at, canceledEffectiveAt: at }, tx);
         },
         async restoreCancellation(id, { endedAt, canceledAt, canceledEffectiveAt }) {
             const row = state.subscriptionBundles.find((candidate) => candidate.id === id);
@@ -1115,6 +1152,22 @@ export function createMemoryHarness() {
             row.canceledAt = canceledAt;
             row.canceledEffectiveAt = canceledEffectiveAt;
             return toSubscriptionBundleRecord(row);
+        },
+        async openFirstPeriod(id, input, tx) {
+            const row = bookingsSeenOn(tx).find((candidate) => candidate.id === id);
+            if (
+                row?.subscriptionId !== input.subscriptionId ||
+                row.currentPeriodStart !== null ||
+                row.currentPeriodEnd !== null ||
+                !cancellationStandsAsRead(row, input.whileCancellation)
+            ) {
+                return null;
+            }
+            return writeBooking(
+                row,
+                { currentPeriodStart: input.periodStart, currentPeriodEnd: input.periodEnd },
+                tx,
+            );
         },
         async moveToVersion(id, from, to, { whileCancellation } = {}) {
             const row = state.subscriptionBundles.find((candidate) => candidate.id === id);
@@ -2193,6 +2246,7 @@ export function createMemoryHarness() {
                 plan: input.plan,
                 status: input.status ?? 'ACTIVE',
                 planVersionId: input.planVersionId,
+                ...NO_SCHEDULED_CHANGE,
                 pendingChangeVersionId: input.pendingChangeVersionId ?? null,
                 billingCycle: input.billingCycle ?? 'YEARLY',
                 startedAt: input.startedAt ?? null,

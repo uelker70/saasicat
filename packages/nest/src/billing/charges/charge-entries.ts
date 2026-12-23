@@ -83,7 +83,7 @@ export interface AddOnHold {
  * held on, until when, and how much per period (`SC-BUN-055`). A plan's held
  * price names a plan version instead, and is read by `priceHoldOf`.
  */
-export function addOnHoldOf(line: ContractLineItemRecord): AddOnHold | null {
+export function addOnHoldOf(line: { kind: string; metadata?: unknown }): AddOnHold | null {
     const metadata = line.metadata;
     if (line.kind !== 'discount' || !isRecord(metadata) || metadata.generated !== true) return null;
     const hold = metadata.priceHold;

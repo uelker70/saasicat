@@ -148,6 +148,7 @@ persistenceAdapterContract({
         'subscriptionsById',
         'featureWithdrawals',
         'subscriptionsStartedAgain',
+        'trialsConverted',
     ],
 });
 ```

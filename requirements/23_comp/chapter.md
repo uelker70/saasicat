@@ -1723,6 +1723,13 @@ _Tested by:_
         - stores the second factor sealed with the installation key, as the platform opens it
         - keeps a second factor the key opens, so an authenticator set up once keeps working
         - replaces a second factor the key cannot open, which checks no code
+- `examples/notesapp/tests/the-notes-app-decides-what-a-trial-becomes.test.mjs`
+    - a trial of the notes app that ran out
+        - is converted for a tenant with a payment method, and ended for one without
+        - one ${what} is neither converted nor ended
+        - one that cannot be converted is logged with its tenant, and holds up no other
+        - waits while the application is locked for maintenance
+    - the application runs the job every hour, over the services of the platform
 - `examples/notesapp/tests/the-notes-app-erases-one-tenant.test.mjs`
     - the notes app's eraser
         - is named with a stable key
@@ -1913,6 +1920,10 @@ _Tested by:_
           filtered again
         - entering the bypass inside a transaction opened outside it is refused, and nothing is
           written
+    - under a forced tenant policy the application converts a trial without a request of its tenant
+        - outside the bypass the policy hides every subscription
+        - the trial is converted, and the subscription, contract, add-ons and account of another
+          tenant stay as they were
 - `packages/adapter-prisma/tests/prisma-adapters.test.js`
     - prismaPersistence()
         - rlsIntegration binds the port its adapters answer to, on one extended client

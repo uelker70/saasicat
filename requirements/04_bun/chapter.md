@@ -1561,9 +1561,10 @@ The booking and that contract are written together, or neither is. What the cont
 its subscriber, the tax decided for them, an add-on its plan holds whole, one without a price in the
 rhythm asked for — refuses the booking, and the preview says so with the same reason. Undoing a
 cancellation is written the same way. A cancellation that ends the add-on by the contract's first
-day takes its line out, one that ends it later leaves the line until then, and a newer version taken
-replaces the line; each is written first and the contract after it. The preview quotes no charge for
-a first period that is over when the contract begins, since none is made.
+day takes its line out, and what a promotion took off it (`SC-PRIC-130`); one that ends it later
+leaves the line until then, and a newer version taken replaces the line; each is written first and
+the contract after it. The preview quotes no charge for a first period that is over when the
+contract begins, since none is made.
 
 An add-on cancelled before the offer is concluded is no part of what the customer agrees to beyond
 its end. One that ends by the day the contract begins is not in the contract, nor in its price. One

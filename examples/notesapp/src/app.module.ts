@@ -9,6 +9,7 @@ import { HealthController } from './health.controller';
 import { NotesModule } from './notes/notes.module';
 import { DemoPaymentPageController } from './payments/demo-payment-page.controller';
 import { PrismaModule } from './prisma/prisma.module';
+import { NotesTrialEndJob } from './saas/notes-trial-end.job';
 import { NotesAdminModule } from './saas/notesapp-admin.module';
 import { NOTES_SAASICAT_CONFIG } from './saasicat.config';
 
@@ -18,7 +19,8 @@ import { NOTES_SAASICAT_CONFIG } from './saasicat.config';
         DemoAuthModule,
         // The platform's runs — here, the one that records each subscription
         // that ended and the day its data goes, and reminds the tenant before
-        // that day — are scheduled by this module.
+        // that day — are scheduled by this module, and so is the notes app's
+        // own (`NotesTrialEndJob`).
         ScheduleModule.forRoot(),
 
         // The platform's options, in a file of their own because the CLI
@@ -33,6 +35,10 @@ import { NOTES_SAASICAT_CONFIG } from './saasicat.config';
     providers: [
         // Maps LimitExceededError from @EnforceQuota to HTTP 402 + quota payload.
         { provide: APP_FILTER, useClass: LimitExceededFilter },
+        // What becomes of a trial that ran out is the application's to decide.
+        // Here and not in the platform's options, which the CLI starts too: a
+        // command runs no jobs.
+        NotesTrialEndJob,
     ],
 })
 export class AppModule {}

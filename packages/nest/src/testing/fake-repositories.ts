@@ -61,6 +61,7 @@ import type {
     CreateSubscriptionBundleData,
     EffectiveLimitsSnapshot,
     NewSubscriptionContractData,
+    OpenFirstPeriodInput,
     RunningContractIssuers,
     SubscriberBusinessStatusData,
     SubscriberBusinessStatusResult,
@@ -119,6 +120,7 @@ import {
     marketingProjectionTaken,
     planKeyTaken,
     bookingIsStillOn,
+    cancellationStandsAsRead,
     subscriptionBundleAlreadyCancelled,
     subscriptionBundleGone,
     subscriptionBundleMovedMeanwhile,
@@ -316,6 +318,31 @@ export class FakeSubscriptionBundleRepository implements SubscriptionBundleRepos
             ...existing,
             canceledAt: null,
             canceledEffectiveAt: null,
+            updatedAt: this.now(),
+        };
+        this.byId.set(subscriptionBundleId, updated);
+        return updated;
+    }
+
+    /** Holds no lock, so the caller's transaction is taken and left unused. */
+    async openFirstPeriod(
+        subscriptionBundleId: string,
+        input: OpenFirstPeriodInput,
+        _tx?: TransactionContext,
+    ): Promise<SubscriptionBundleRecord | null> {
+        const existing = this.byId.get(subscriptionBundleId);
+        if (
+            existing?.subscriptionId !== input.subscriptionId ||
+            existing.currentPeriodStart !== null ||
+            existing.currentPeriodEnd !== null ||
+            !cancellationStandsAsRead(existing, input.whileCancellation)
+        ) {
+            return null;
+        }
+        const updated: SubscriptionBundleRecord = {
+            ...existing,
+            currentPeriodStart: input.periodStart,
+            currentPeriodEnd: input.periodEnd,
             updatedAt: this.now(),
         };
         this.byId.set(subscriptionBundleId, updated);

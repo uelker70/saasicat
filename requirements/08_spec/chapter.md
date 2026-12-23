@@ -199,6 +199,9 @@ _Tested by:_
         - a pilot withdrawn
         - a sale concluded
         - a pilot the installation names no plan for is granted its contract throughout
+- `packages/nest/tests/a-trial-converts-whole-or-not-at-all.test.js`
+    - what follows a conversion that stands
+        - what the tenant may use is the plan paid for at once
 
 <!-- END proof -->
 

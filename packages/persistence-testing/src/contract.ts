@@ -13,11 +13,14 @@ import { after, afterEach, before, beforeEach, describe, test, type TestContext 
 import type {
     BookingCancellationRead,
     BookingVersionRead,
+    CancelSubscriptionBundleData,
     ContractAgreement,
     NewSubscriberCharge,
     AppliedSettingsValues,
     ConfirmedPaymentMethod,
+    ConvertTrialInput,
     CreateCheckoutOfferData,
+    CreateSubscriptionBundleData,
     InstallationMark,
     NewMaintenanceWindow,
     NewTenantAccessHold,
@@ -136,6 +139,7 @@ import {
 } from '@saasicat/core';
 import type {
     ContractGap,
+    ContractSeed,
     PersistenceAdapterContractOptions,
     PersistenceContractHarness,
 } from './harness.types.js';
@@ -810,6 +814,14 @@ const CONTRACT_GAPS: Record<
                 typeof seed.createBundleVersion === 'function',
             ),
     },
+    bookingsFirstPeriodOpened: {
+        reason: 'adapter provides no SubscriptionBundleRepository that opens the first period of a booking made without one',
+        present: ({ adapter, seed }) =>
+            Boolean(
+                adapter.subscriptionBundleRepository?.openFirstPeriod &&
+                typeof seed.createBundleVersion === 'function',
+            ),
+    },
     subscriptionsEndedNow: {
         reason: 'adapter provides no TenantSubscriptionWritePort that ends a cancelled subscription at once',
         present: ({ adapter }) => typeof adapter.tenantSubscriptionWrite?.endNow === 'function',
@@ -823,6 +835,12 @@ const CONTRACT_GAPS: Record<
     trialsEnded: {
         reason: 'adapter provides no TenantSubscriptionWritePort that ends a trial that ran out',
         present: ({ adapter }) => typeof adapter.tenantSubscriptionWrite?.endTrial === 'function',
+    },
+    trialsConverted: {
+        reason: 'adapter provides no TenantSubscriptionWritePort and SubscriptionUsagePort to convert a trial that ran out and read it back',
+        present: ({ adapter }) =>
+            typeof adapter.tenantSubscriptionWrite?.convertTrial === 'function' &&
+            Boolean(adapter.subscriptionUsage),
     },
 };
 
@@ -21223,6 +21241,217 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             });
         });
 
+        describe('a trial that ran out, converted', () => {
+            /** Half past midnight on 31 January in Berlin, still the 30th in UTC. */
+            const TRIAL_ENDED = new Date('2027-01-30T23:30:00.000Z');
+            /** Half past midnight on 28 February there: the first period's end. */
+            const MONTH_ON = new Date('2027-02-27T23:30:00.000Z');
+
+            /**
+             * The trial of `tenantId` on `OF_THE_TRIAL_<tenantId>`, ended at
+             * `TRIAL_ENDED` and with a change to `SCHEDULED_<tenantId>`
+             * scheduled, both with `overrides`; and what converts it onto the
+             * version it is on. Undefined where the harness cannot run it.
+             */
+            async function trialOf(
+                t: TestContext,
+                tenantId: string,
+                overrides: Partial<Parameters<ContractSeed['createSubscription']>[0]> = {},
+            ) {
+                const writer = harness.adapter.tenantSubscriptionWrite;
+                const convert = writer?.convertTrial?.bind(writer);
+                const usage = harness.adapter.subscriptionUsage;
+                if (!writer || !convert || !usage) {
+                    missing(t, 'trialsConverted');
+                    return undefined;
+                }
+                const versionOf = async (planKey: string) =>
+                    (
+                        await harness.seed.createPlanVersion({
+                            planKey,
+                            version: 1,
+                            quotas: {},
+                            features: [],
+                            published: true,
+                        })
+                    ).planVersionId;
+                const bound = await versionOf(`OF_THE_TRIAL_${tenantId}`);
+                const scheduled = await versionOf(`SCHEDULED_${tenantId}`);
+                await harness.seed.createSubscription({
+                    tenantId,
+                    plan: `OF_THE_TRIAL_${tenantId}`,
+                    planVersionId: bound,
+                    pendingChangeVersionId: scheduled,
+                    status: 'TRIAL',
+                    billingCycle: 'MONTHLY',
+                    trialEndsAt: TRIAL_ENDED,
+                    ...overrides,
+                });
+                const read = () => usage.findForTenant(tenantId);
+                const input: ConvertTrialInput = {
+                    trialEndsAt: TRIAL_ENDED,
+                    expectedPlanVersionId: bound,
+                    planId: `OF_THE_TRIAL_${tenantId}`,
+                    cycle: 'MONTHLY',
+                    planVersionId: bound,
+                    periodStart: TRIAL_ENDED,
+                    periodEnd: MONTH_ON,
+                    timeZone: 'Europe/Berlin',
+                };
+                return { tenantId, writer, convert, read, input, scheduled, before: await read() };
+            }
+
+            // @requirement SC-SUB-051
+            test('runs on paid from the period opened, in the zone it is opened in, and changes nothing else', async (t) => {
+                const trial = await trialOf(t, 'tenant-converted-trial', {
+                    isPilot: true,
+                    customLimits: { quotas: { users: 50 } },
+                });
+                if (!trial) return;
+
+                const answered = await trial.convert(trial.tenantId, trial.input);
+
+                assert.deepEqual(answered, { converted: true });
+                assert.deepEqual(await trial.read(), {
+                    ...trial.before,
+                    status: 'ACTIVE',
+                    currentPeriodStart: TRIAL_ENDED,
+                    currentPeriodEnd: MONTH_ON,
+                    billingAnchorDay: 31,
+                    billingTimeZone: 'Europe/Berlin',
+                    pendingChangeVersionId: null,
+                });
+                const record = await harness.adapter.subscriptionRepository.findByTenantId(
+                    trial.tenantId,
+                );
+                assert.deepEqual(
+                    record?.customLimits,
+                    { quotas: { users: 50 } },
+                    'the operator’s own limits stay',
+                );
+            });
+
+            test('is bound to the plan, the version and the rhythm it is converted onto', async (t) => {
+                const trial = await trialOf(t, 'tenant-converted-onto-its-change');
+                if (!trial) return;
+
+                const answered = await trial.convert(trial.tenantId, {
+                    ...trial.input,
+                    planId: `SCHEDULED_${trial.tenantId}`,
+                    cycle: 'YEARLY',
+                    planVersionId: trial.scheduled,
+                    periodEnd: new Date('2028-01-30T23:30:00.000Z'),
+                });
+
+                assert.deepEqual(answered, { converted: true });
+                const read = await trial.read();
+                assert.deepEqual(
+                    [read?.plan, read?.billingCycle, read?.planVersion.id, read?.status],
+                    [`SCHEDULED_${trial.tenantId}`, 'YEARLY', trial.scheduled, 'ACTIVE'],
+                );
+            });
+
+            const MOVED: ReadonlyArray<{
+                what: string;
+                key: string;
+                stored: Parameters<typeof trialOf>[2];
+            }> = [
+                { what: 'converted', key: 'paid', stored: { status: 'ACTIVE' } },
+                {
+                    what: 'was given another end',
+                    key: 'extended',
+                    stored: { trialEndsAt: new Date(TRIAL_ENDED.getTime() + 1) },
+                },
+                {
+                    what: 'had a cancellation declared',
+                    key: 'declared',
+                    stored: { canceledAt: new Date('2027-01-20T08:00:00.000Z') },
+                },
+                {
+                    what: 'had a day set to end on',
+                    key: 'landing',
+                    stored: { canceledEffectiveAt: TRIAL_ENDED },
+                },
+            ];
+            for (const { what, key, stored } of MOVED) {
+                test(`is left as it stands where it ${what} since it was read`, async (t) => {
+                    const trial = await trialOf(t, `tenant-trial-${key}`, stored);
+                    if (!trial) return;
+
+                    const answered = await trial.convert(trial.tenantId, trial.input);
+
+                    assert.deepEqual(answered, { converted: false });
+                    assert.deepEqual(await trial.read(), trial.before);
+                });
+            }
+
+            test('is left as it stands where it is bound to another version than the one read', async (t) => {
+                const trial = await trialOf(t, 'tenant-trial-rebound');
+                if (!trial) return;
+
+                const answered = await trial.convert(trial.tenantId, {
+                    ...trial.input,
+                    expectedPlanVersionId: trial.scheduled,
+                });
+
+                assert.deepEqual(answered, { converted: false });
+                assert.deepEqual(await trial.read(), trial.before);
+            });
+
+            test('claims nothing for a tenant without a subscription, nor of another tenant’s', async (t) => {
+                const trial = await trialOf(t, 'tenant-trial-untouched');
+                if (!trial) return;
+
+                const answered = await trial.convert('tenant-without-a-trial', trial.input);
+
+                assert.deepEqual(answered, { converted: false });
+                assert.deepEqual(await trial.read(), trial.before);
+            });
+
+            test('is refused, writing nothing, without the version it binds, or with one of another plan', async (t) => {
+                const trial = await trialOf(t, 'tenant-trial-unbound');
+                if (!trial) return;
+
+                for (const planVersionId of [null, trial.scheduled]) {
+                    await assert.rejects(
+                        trial.convert(trial.tenantId, { ...trial.input, planVersionId }),
+                        /plan version/,
+                    );
+                }
+
+                assert.deepEqual(await trial.read(), trial.before);
+            });
+
+            test('is converted once, however many convert it at once', async (t) => {
+                const trial = await trialOf(t, 'tenant-trial-raced');
+                if (!trial) return;
+
+                const answers = await Promise.all(
+                    [1, 2, 3].map(() => trial.convert(trial.tenantId, trial.input)),
+                );
+
+                assert.equal(answers.filter((answer) => answer.converted).length, 1);
+            });
+
+            test('is converted or ended, never both, where both are written at once', async (t) => {
+                const trial = await trialOf(t, 'tenant-trial-converted-or-ended');
+                if (!trial) return;
+                const endTrial = trial.writer.endTrial?.bind(trial.writer);
+                if (!endTrial) {
+                    missing(t, 'trialsEnded');
+                    return;
+                }
+
+                const [{ converted }, { ended }] = await Promise.all([
+                    trial.convert(trial.tenantId, trial.input),
+                    endTrial(trial.tenantId, { at: MONTH_ON, trialEndsAt: TRIAL_ENDED }),
+                ]);
+
+                assert.notEqual(converted, ended);
+                assert.equal((await trial.read())?.status, converted ? 'ACTIVE' : 'CANCELED');
+            });
+        });
+
         describe('the bookings of one add-on version', () => {
             test('are listed in every tenant, whatever their state, and none of another version', async (t) => {
                 const repository = harness.adapter.subscriptionBundleRepository;
@@ -22045,6 +22274,391 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 });
             });
 
+            describe('the first period of a booking made without one', () => {
+                const PERIOD = {
+                    periodStart: new Date('2026-11-16T00:00:00.000Z'),
+                    periodEnd: new Date('2026-12-16T00:00:00.000Z'),
+                };
+                const CANCELLED = {
+                    canceledAt: new Date('2026-11-10T09:00:00.000Z'),
+                    canceledEffectiveAt: new Date('2099-01-01T00:00:00.000Z'),
+                };
+
+                /**
+                 * A booking of `tenantId` committed with `written` and no
+                 * period unless that names one, then cancelled as `cancelled`
+                 * says; how a caller reads it, and what opens its first period
+                 * from that read. Undefined where the store cannot run it.
+                 */
+                async function booked(
+                    t: TestContext,
+                    tenantId: string,
+                    {
+                        locking = false,
+                        written = {},
+                        cancelled = null,
+                    }: {
+                        locking?: boolean;
+                        written?: Partial<CreateSubscriptionBundleData>;
+                        cancelled?: CancelSubscriptionBundleData | null;
+                    } = {},
+                ) {
+                    const scenario = await bookable(t, { locking });
+                    if (!scenario) return undefined;
+                    const { repository, subscribe, bookingOn } = scenario;
+                    const openFirstPeriod = repository.openFirstPeriod?.bind(repository);
+                    if (!openFirstPeriod) {
+                        missing(t, 'bookingsFirstPeriodOpened');
+                        return undefined;
+                    }
+                    const subscriptionId = await subscribe(tenantId);
+                    const { id } = await repository.add({
+                        ...bookingOn(subscriptionId),
+                        billingCycle: 'MONTHLY',
+                        ...written,
+                    });
+                    if (cancelled) await repository.cancel(id, cancelled);
+                    const read = async () => {
+                        const found = await repository.findById(id);
+                        assert.ok(found, 'the booking is there');
+                        return found;
+                    };
+                    const before = await read();
+                    return {
+                        ...scenario,
+                        id,
+                        subscriptionId,
+                        read,
+                        before,
+                        open: (tx?: TransactionContext, period = PERIOD) =>
+                            openFirstPeriod(
+                                id,
+                                { subscriptionId, whileCancellation: before, ...period },
+                                tx,
+                            ),
+                        openFirstPeriod,
+                    };
+                }
+
+                /** Both ends of the period a booking is billed for. */
+                const periodOf = (record: SubscriptionBundleRecord | null) =>
+                    record && [record.currentPeriodStart, record.currentPeriodEnd];
+
+                /** How a booking can stand when it is read; whether it still runs is the caller's to decide. */
+                const READ: ReadonlyArray<{
+                    what: string;
+                    key: string;
+                    cancelled: CancelSubscriptionBundleData | null;
+                }> = [
+                    { what: 'not cancelled', key: 'running', cancelled: null },
+                    { what: 'cancelled for a later day', key: 'cancelled', cancelled: CANCELLED },
+                    {
+                        what: 'ended',
+                        key: 'ended',
+                        cancelled: { ...CANCELLED, canceledEffectiveAt: CANCELLED.canceledAt },
+                    },
+                ];
+                for (const { what, key, cancelled } of READ) {
+                    test(`is opened and answered for a booking read as ${what} and still so, and nothing else of it changes`, async (t) => {
+                        const booking = await booked(t, `tenant-first-period-read-${key}`, {
+                            cancelled,
+                        });
+                        if (!booking) return;
+
+                        const opened = await booking.open();
+
+                        assert.ok(opened, 'the period is opened');
+                        const { updatedAt, ...standing } = opened;
+                        const { updatedAt: _before, ...before } = booking.before;
+                        assert.deepEqual(standing, {
+                            ...before,
+                            currentPeriodStart: PERIOD.periodStart,
+                            currentPeriodEnd: PERIOD.periodEnd,
+                        });
+                        assert.deepEqual(
+                            await booking.read(),
+                            { ...standing, updatedAt },
+                            'and read so afterwards',
+                        );
+                    });
+                }
+
+                type Booked = NonNullable<Awaited<ReturnType<typeof booked>>>;
+
+                /** What another request does to a booking's cancellation after it was read. */
+                const SINCE: ReadonlyArray<{
+                    what: string;
+                    key: string;
+                    cancelled: CancelSubscriptionBundleData | null;
+                    write: (booking: Booked, tx?: TransactionContext) => Promise<unknown>;
+                }> = [
+                    {
+                        what: 'cancelled the booking',
+                        key: 'cancelled',
+                        cancelled: null,
+                        write: ({ repository, id }, tx) => repository.cancel(id, CANCELLED, tx),
+                    },
+                    {
+                        what: 'took its cancellation back',
+                        key: 'reinstated',
+                        cancelled: CANCELLED,
+                        write: ({ repository, id }, tx) => repository.reactivate(id, tx),
+                    },
+                    {
+                        what: 'cancelled it for another day',
+                        key: 'moved',
+                        cancelled: CANCELLED,
+                        write: async ({ repository, id }, tx) => {
+                            await repository.reactivate(id, tx);
+                            await repository.cancel(
+                                id,
+                                {
+                                    ...CANCELLED,
+                                    canceledEffectiveAt: new Date('2098-01-01T00:00:00.000Z'),
+                                },
+                                tx,
+                            );
+                        },
+                    },
+                    {
+                        what: 'declared its cancellation again for the same day',
+                        key: 'declared-again',
+                        cancelled: CANCELLED,
+                        write: async ({ repository, id }, tx) => {
+                            await repository.reactivate(id, tx);
+                            await repository.cancel(
+                                id,
+                                {
+                                    ...CANCELLED,
+                                    canceledAt: new Date(CANCELLED.canceledAt.getTime() + 1),
+                                },
+                                tx,
+                            );
+                        },
+                    },
+                ];
+                for (const { what, key, cancelled, write } of SINCE) {
+                    test(`is not opened where another request ${what} since it was read, and the booking stays as it is`, async (t) => {
+                        const booking = await booked(t, `tenant-first-period-since-${key}`, {
+                            cancelled,
+                        });
+                        if (!booking) return;
+                        await write(booking);
+                        const standing = await booking.read();
+
+                        assert.equal(await booking.open(), null);
+                        assert.deepEqual(await booking.read(), standing);
+                    });
+                }
+
+                const EARLIER = new Date('2026-10-16T00:00:00.000Z');
+                const LATER = new Date('2027-01-16T00:00:00.000Z');
+                const LEFT: ReadonlyArray<{
+                    what: string;
+                    key: string;
+                    written: Partial<CreateSubscriptionBundleData>;
+                }> = [
+                    {
+                        what: 'has a period',
+                        key: 'billed',
+                        written: { currentPeriodStart: EARLIER, currentPeriodEnd: LATER },
+                    },
+                    {
+                        what: 'has the start of a period alone',
+                        key: 'started',
+                        written: { currentPeriodStart: EARLIER },
+                    },
+                    {
+                        what: 'has the end of a period alone',
+                        key: 'ending',
+                        written: { currentPeriodEnd: LATER },
+                    },
+                ];
+                for (const { what, key, written } of LEFT) {
+                    test(`is not opened for a booking that ${what}, which stays as it is`, async (t) => {
+                        const booking = await booked(t, `tenant-first-period-${key}`, { written });
+                        if (!booking) return;
+
+                        assert.equal(await booking.open(), null);
+                        assert.deepEqual(await booking.read(), booking.before);
+                    });
+                }
+
+                test('is not opened for a booking of another tenant, nor for one that is not there', async (t) => {
+                    const booking = await booked(t, 'tenant-first-period-untouched');
+                    if (!booking) return;
+                    const another = await booking.subscribe('tenant-first-period-asking');
+
+                    assert.equal(
+                        await booking.openFirstPeriod(booking.id, {
+                            subscriptionId: another,
+                            whileCancellation: booking.before,
+                            ...PERIOD,
+                        }),
+                        null,
+                    );
+                    assert.deepEqual(await booking.read(), booking.before);
+                    assert.equal(
+                        await booking.openFirstPeriod(NO_SUCH_BOOKING, {
+                            subscriptionId: booking.subscriptionId,
+                            whileCancellation: booking.before,
+                            ...PERIOD,
+                        }),
+                        null,
+                    );
+                });
+
+                test('is opened once, however many open it at once', async (t) => {
+                    const booking = await booked(t, 'tenant-first-period-raced');
+                    if (!booking) return;
+                    const ends = ['2026-12-16', '2027-01-16', '2027-02-16'];
+
+                    const answers = await Promise.all(
+                        ends.map((end) =>
+                            booking.open(undefined, { ...PERIOD, periodEnd: new Date(end) }),
+                        ),
+                    );
+
+                    const opened = answers.filter((answer) => answer !== null);
+                    assert.equal(opened.length, 1);
+                    assert.deepEqual(
+                        await booking.read(),
+                        opened[0],
+                        'the period answered is the one that stands',
+                    );
+                });
+
+                test('written on a transaction that rolls back is not written', async (t) => {
+                    const booking = await booked(t, 'tenant-first-period-rolled-back');
+                    if (!booking) return;
+                    const givenUp = new Error('the caller gives up after opening the period');
+
+                    await assert.rejects(
+                        booking.run(async (tx) => {
+                            assert.ok(await booking.open(tx), 'premise: the period is opened');
+                            throw givenUp;
+                        }),
+                        (error) => error === givenUp,
+                    );
+
+                    assert.deepEqual(await booking.read(), booking.before);
+                });
+
+                test('written on a transaction is answered and seen on it, and elsewhere only once it commits', async (t) => {
+                    const booking = await booked(t, 'tenant-first-period-on-its-transaction');
+                    if (!booking) return;
+                    const { repository, id } = booking;
+
+                    const { answered, onIt, elsewhere } = await booking.run(async (tx) => ({
+                        answered: await booking.open(tx),
+                        onIt: await repository.findById(id, tx),
+                        elsewhere: await repository.findById(id),
+                    }));
+
+                    const opened = [PERIOD.periodStart, PERIOD.periodEnd];
+                    assert.deepEqual(periodOf(answered), opened, 'answered as it now stands');
+                    assert.deepEqual(periodOf(onIt), opened, 'seen on the transaction');
+                    assert.deepEqual(
+                        elsewhere,
+                        booking.before,
+                        'another connection saw the period before the commit',
+                    );
+                    assert.deepEqual(periodOf(await booking.read()), opened, 'and sees it after');
+                });
+
+                test('not opened on a transaction leaves it to write on and commit', async (t) => {
+                    const booking = await booked(t, 'tenant-first-period-refused', {
+                        written: { currentPeriodStart: EARLIER, currentPeriodEnd: LATER },
+                    });
+                    if (!booking) return;
+                    const { repository, subscriptionId, bookingOn } = booking;
+
+                    const second = await booking.run(async (tx) => {
+                        assert.equal(await booking.open(tx), null);
+                        return repository.add(bookingOn(subscriptionId), tx);
+                    });
+
+                    assert.ok(await repository.findById(second.id), 'the booking after it stands');
+                });
+
+                /** What a transaction still open wrote to the booking when its period is opened beside it. */
+                const HELD: typeof SINCE = [
+                    {
+                        what: 'opened it',
+                        key: 'opened',
+                        cancelled: null,
+                        write: (booking, tx) =>
+                            booking.open(tx, { periodStart: EARLIER, periodEnd: LATER }),
+                    },
+                    ...SINCE,
+                ];
+
+                /**
+                 * Opens the period while a transaction that ran `write` is
+                 * still open, and lets that one end as `end` does.
+                 */
+                async function besideAWrite(
+                    booking: Booked,
+                    write: (typeof HELD)[number]['write'],
+                    end: () => void,
+                ) {
+                    const written = signal();
+                    let exit = 0;
+                    const first = booking.run(async (tx) => {
+                        await write(booking, tx);
+                        written.reach();
+                        await sleep(LOCK_HOLD_MS);
+                        const standing = await booking.repository.findById(booking.id, tx);
+                        exit = Date.now();
+                        end();
+                        return standing;
+                    });
+                    // A failing first transaction rejects here rather than leave the wait open.
+                    await Promise.race([written.reached, first]);
+                    const asked = Date.now();
+                    const [beside, ended] = await Promise.allSettled([booking.open(), first]);
+                    assert.ok(asked < exit, 'premise: it was asked for while the first was open');
+                    if (beside.status === 'rejected') throw beside.reason;
+                    return { beside: beside.value, ended };
+                }
+
+                for (const { what, key, cancelled, write } of HELD) {
+                    test(`is not opened beside a transaction that ${what} and commits first`, async (t) => {
+                        const booking = await booked(t, `tenant-first-period-beside-${key}`, {
+                            locking: true,
+                            cancelled,
+                        });
+                        if (!booking) return;
+
+                        const { beside, ended } = await besideAWrite(booking, write, () => {});
+
+                        assert.equal(beside, null);
+                        assert.ok(ended.status === 'fulfilled', 'premise: the first commits');
+                        assert.deepEqual(await booking.read(), ended.value);
+                    });
+
+                    test(`is opened beside a transaction that ${what} and rolls back`, async (t) => {
+                        const booking = await booked(t, `tenant-first-period-despite-${key}`, {
+                            locking: true,
+                            cancelled,
+                        });
+                        if (!booking) return;
+                        const givenUp = new Error('the first gives up what it wrote');
+
+                        const { beside, ended } = await besideAWrite(booking, write, () => {
+                            throw givenUp;
+                        });
+
+                        assert.ok(
+                            ended.status === 'rejected' && ended.reason === givenUp,
+                            'premise: the first rolls back',
+                        );
+                        assert.deepEqual(periodOf(beside), [PERIOD.periodStart, PERIOD.periodEnd]);
+                        assert.deepEqual(await booking.read(), beside);
+                    });
+                }
+            });
+
             // @requirement SC-BUN-093
             test('a transaction that locks the subscription after a booking was written under the lock reads it', async (t) => {
                 const scenario = await bookable(t, { locking: true });
@@ -22338,6 +22952,8 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             const CHANGE_DUE_AT = new Date('2026-04-01T00:00:00.000Z');
             /** A cancellation the subscription does not have: a write expecting it is refused. */
             const CANCELLED_ELSEWHERE = new Date('2026-02-20T00:00:00.000Z');
+            /** The end of the trial a scenario that converts one starts from. */
+            const TRIAL_ENDED = PERIOD_START;
             const BOOKING_ENDED_AT = new Date('2026-03-01T00:00:00.000Z');
             const DECLARED_AT = new Date('2026-03-10T09:00:00.000Z');
 
@@ -22349,7 +22965,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             async function changeable(
                 t: TestContext,
                 tenantId: string,
-                needs: { locking?: boolean; onboarding?: boolean },
+                needs: { locking?: boolean; onboarding?: boolean; trial?: boolean },
             ) {
                 const { seed, adapter } = harness;
                 if (
@@ -22366,6 +22982,10 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 }
                 if (needs.onboarding && !writer.applyOnboardingSelection) {
                     missing(t, 'atomicOnboarding');
+                    return undefined;
+                }
+                if (needs.trial && !writer.convertTrial) {
+                    missing(t, 'trialsConverted');
                     return undefined;
                 }
                 const redemptions = adapter.promoCodeRedemptionRepository;
@@ -22396,6 +23016,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     tenantId,
                     plan: 'STARTER',
                     planVersionId: starter.planVersionId,
+                    ...(needs.trial && { status: 'TRIAL', trialEndsAt: TRIAL_ENDED }),
                 });
                 const promo = needs.onboarding
                     ? await seed.createPromoCode({
@@ -22628,6 +23249,8 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             const CHANGES: ReadonlyArray<{
                 what: string;
                 onboarding?: boolean;
+                /** Whether it is written on a trial that ran out. */
+                trial?: boolean;
                 /** Whether it is refused for a cancellation other than the one it is handed. */
                 refused: boolean;
                 write: (
@@ -22709,6 +23332,33 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     redeems: true,
                 },
                 {
+                    what: 'a converted trial',
+                    trial: true,
+                    refused: true,
+                    write: async (given, tx, expectedCanceledAt) => {
+                        const answered = await given.writer.convertTrial?.(
+                            given.tenantId,
+                            {
+                                planId: 'TARGET',
+                                cycle: 'MONTHLY',
+                                periodStart: PERIOD_START,
+                                periodEnd: PERIOD_END,
+                                timeZone: UTC_INSTALLATION,
+                                planVersionId: given.target,
+                                expectedPlanVersionId: given.starter,
+                                // It takes a trial nobody cancelled, and none
+                                // that ends at another moment than it names.
+                                trialEndsAt: expectedCanceledAt ?? TRIAL_ENDED,
+                            },
+                            tx,
+                        );
+                        assert.ok(answered, 'premise: the store converts trials');
+                        return { claimed: answered.converted };
+                    },
+                    standing: planStanding,
+                    written: planWritten,
+                },
+                {
                     what: 'a cancellation',
                     refused: false,
                     write: async (given, tx) => {
@@ -22750,7 +23400,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             ];
 
             for (const change of CHANGES) {
-                const needs = { onboarding: change.onboarding };
+                const needs = { onboarding: change.onboarding, trial: change.trial };
 
                 test(`${change.what} written on a transaction that rolls back leaves the subscription as it was`, async (t) => {
                     const given = await changeable(t, 'tenant-change-rolled-back', needs);
@@ -22900,7 +23550,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                         retried: await change.write(given, tx, null),
                     }));
 
-                    assert.equal(refused.claimed, false, 'premise: refused for the cancellation');
+                    assert.equal(refused.claimed, false, 'premise: refused for what it expects');
                     assert.equal(retried.claimed, true, 'the write after the refusal claims');
                     assert.deepEqual(change.standing(await given.read()), change.written(given));
                     assert.equal(

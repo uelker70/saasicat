@@ -1,13 +1,13 @@
-// `PrismaSubscriptionBundleRepository.endNow` answers the booking as its end
-// left it, read on the client the end was written on.
+// `PrismaSubscriptionBundleRepository.endNow` and `openFirstPeriod` answer the
+// booking as the write left it, read on the client it was written on.
 //
 // An application that serves its tenants under row-level security overrides
 // `findById` for its own requests: the override reads through a frame of its
-// own, beside any transaction, and so sees a row as it was committed. An end
+// own, beside any transaction, and so sees a row as it was committed. A row
 // written on the platform's transaction is not committed yet when it is read
 // back; read through that override, it would answer the booking as it stood
-// before the end. The database semantics of the end itself are the contract's,
-// against PostgreSQL in tests/integration/.
+// before the write. The database semantics of the writes themselves are the
+// contract's, against PostgreSQL in tests/integration/.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -84,5 +84,39 @@ test('an end at once on a transaction answers the booking as the end left it, wh
         committed.canceledEffectiveAt,
         DECLARED,
         'the end was written beside its transaction',
+    );
+});
+
+test('a first period opened on a transaction answers the booking with it, whatever `findById` answers', async () => {
+    const unbilled = {
+        ...BOOKING,
+        currentPeriodStart: null,
+        currentPeriodEnd: null,
+        canceledAt: null,
+        canceledEffectiveAt: null,
+    };
+    const committed = { ...unbilled };
+    const store = new ReadsBesideTheTransaction(clientOver(committed), committed);
+
+    const opened = await store.openFirstPeriod(
+        BOOKING.id,
+        {
+            subscriptionId: BOOKING.subscriptionId,
+            whileCancellation: unbilled,
+            periodStart: NOW,
+            periodEnd: DECLARED,
+        },
+        clientOver({ ...unbilled }),
+    );
+
+    assert.deepEqual(
+        [opened.currentPeriodStart, opened.currentPeriodEnd],
+        [NOW, DECLARED],
+        'the answer is the booking as it stood before the write',
+    );
+    assert.equal(
+        committed.currentPeriodStart,
+        null,
+        'the period was written beside its transaction',
     );
 });

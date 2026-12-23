@@ -3,6 +3,8 @@ import type {
     ApplyOnboardingSelectionInput,
     CancelSubscriptionInput,
     CancelSubscriptionResult,
+    ConvertTrialInput,
+    ConvertTrialResult,
     ApplyOnboardingSelectionResult,
     EndNowInput,
     EndTrialInput,
@@ -78,6 +80,14 @@ function bookableOn(version: PlanVersionIdentityDbRow, planId: string, asOf: Dat
     if (version.planId !== planId) return false;
     if (version.validFrom && version.validFrom > asOf) return false;
     return !(version.endsAt && version.endsAt <= asOf);
+}
+
+/** Refuses `what`, which names `planVersionId`, where the schema option keeps this write from binding one. */
+function bindsNoVersion(what: string, planVersionId: string): Error {
+    return new Error(
+        `${what} names plan version ${planVersionId}, and this write binds no version: ` +
+            '`tenantSubscription.synchronizePlanVersion` is false.',
+    );
 }
 
 /** Structural minimum of the root client; model delegates are configurable. */
@@ -501,19 +511,17 @@ export class PrismaTenantSubscriptionWriteAdapter implements TenantSubscriptionW
         tx?: TransactionContext,
     ): Promise<StartAgainResult> {
         const binds = this.schema.tenantSubscription.synchronizePlanVersion;
+        const what = `A return for tenant ${tenantId}`;
         if (binds) {
-            const takesBookings = await this.versionNamedTakesBookings(
-                tx ?? this.prisma,
-                tenantId,
-                input,
-            );
-            if (input.quotedVersionOnly && !takesBookings) return NOTHING_STARTED;
+            const version = await this.versionNamed(tx ?? this.prisma, what, input);
+            if (
+                input.quotedVersionOnly &&
+                !bookableOn(version, version.planId, input.periodStart)
+            ) {
+                return NOTHING_STARTED;
+            }
         } else if (input.planVersionId !== null) {
-            throw new Error(
-                `A return for tenant ${tenantId} asked for plan version ${input.planVersionId} ` +
-                    'to be bound, and this write binds no version: ' +
-                    '`tenantSubscription.synchronizePlanVersion` is false.',
-            );
+            throw bindsNoVersion(what, input.planVersionId);
         }
         const columns = {
             plan: input.planId,
@@ -544,19 +552,18 @@ export class PrismaTenantSubscriptionWriteAdapter implements TenantSubscriptionW
     }
 
     /**
-     * Refuses a return that names no version, or one of another plan, where
-     * the write binds one: the version bound is the one the new contract was
-     * composed for, never the one in effect instead. Answers whether that
-     * version still takes bookings when the subscription starts again.
+     * The version a write that starts a subscription (`what`) binds: the one
+     * its contract was composed for, never the one in effect instead. Refuses
+     * a write that names none, or one of another plan.
      */
-    private async versionNamedTakesBookings(
+    private async versionNamed(
         client: unknown,
-        tenantId: string,
-        input: StartAgainInput,
-    ): Promise<boolean> {
+        what: string,
+        input: { readonly planId: string; readonly planVersionId: string | null },
+    ): Promise<PlanVersionIdentityDbRow> {
         if (input.planVersionId === null) {
             throw new Error(
-                `A return for tenant ${tenantId} names no plan version, and this write binds one: ` +
+                `${what} names no plan version, and this write binds one: ` +
                     'the version the new contract was composed for.',
             );
         }
@@ -566,11 +573,11 @@ export class PrismaTenantSubscriptionWriteAdapter implements TenantSubscriptionW
         });
         if (version?.planId !== storagePlanId) {
             throw new Error(
-                `A return for tenant ${tenantId} names plan version ${input.planVersionId}, ` +
+                `${what} names plan version ${input.planVersionId}, ` +
                     `which is not one of ${input.planId}.`,
             );
         }
-        return bookableOn(version, storagePlanId, input.periodStart);
+        return version;
     }
 
     /**
@@ -605,6 +612,44 @@ export class PrismaTenantSubscriptionWriteAdapter implements TenantSubscriptionW
             canceledEffectiveAt: current.canceledEffectiveAt ?? null,
             status: current.status,
         };
+    }
+
+    /**
+     * The same conditional claim as `endTrial`, on the version the trial is
+     * bound to as well, since the contract written beside it names one. In the
+     * caller's transaction where one is given; a single statement, so it needs
+     * none of its own.
+     */
+    async convertTrial(
+        tenantId: string,
+        input: ConvertTrialInput,
+        tx?: TransactionContext,
+    ): Promise<ConvertTrialResult> {
+        const client = tx ?? this.prisma;
+        const binds = this.schema.tenantSubscription.synchronizePlanVersion;
+        const what = `The conversion of the trial of tenant ${tenantId}`;
+        const named = input.planVersionId ?? input.expectedPlanVersionId;
+        if (binds) await this.versionNamed(client, what, input);
+        else if (named !== null) throw bindsNoVersion(what, named);
+        const claimed = await this.subscription(client).updateMany({
+            where: {
+                tenantId,
+                status: 'TRIAL',
+                trialEndsAt: input.trialEndsAt,
+                canceledAt: null,
+                canceledEffectiveAt: null,
+                ...(binds && { planVersionId: input.expectedPlanVersionId }),
+            },
+            data: {
+                plan: input.planId,
+                billingCycle: input.cycle,
+                status: 'ACTIVE',
+                ...(binds && { planVersionId: input.planVersionId }),
+                ...columnsOfPeriodOpened(input.periodStart, input.periodEnd, input.timeZone),
+                ...NO_SCHEDULED_CHANGE,
+            },
+        });
+        return { converted: claimed.count === 1 };
     }
 
     private subscription(client: unknown): PrismaModelDelegateLike<SubscriptionDbRow> {

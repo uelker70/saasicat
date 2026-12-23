@@ -18,6 +18,7 @@ import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
+import pg from 'pg';
 import { reversalPeriodOf } from '@saasicat/core';
 import {
     InstallationMarkService,
@@ -28,6 +29,7 @@ import {
 } from '@saasicat/nest/billing';
 
 import { PrismaRlsBypass, prismaPersistence } from '../../dist/index.js';
+import { assertTheOtherTenantIsUntouched } from '../../../nest/tests/helpers/a-conversion-beside-another.js';
 import { generatedPrismaClient, rebuildFromReferenceSchema, testDatabaseUrl } from './database.js';
 
 const PROBE_ROLE = 'saasicat_rls_probe';
@@ -35,7 +37,8 @@ const PROBE_PASSWORD = 'rls-probe';
 /**
  * The tables under the tenant policy: the redemptions the bundle's own cases
  * read and write, and every table with a tenant that the overdue run, the
- * reduction of a subscriber or the use of a payment link reads or writes.
+ * reduction of a subscriber, the use of a payment link or the conversion of a
+ * trial reads or writes.
  */
 const TENANT_TABLES = [
     'promo_code_redemptions',
@@ -45,6 +48,9 @@ const TENANT_TABLES = [
     'subscriber_tenants',
     'subscriber_ledger_entries',
     'subscription_notices',
+    'subscriptions',
+    'subscription_contracts',
+    'audit_logs',
 ];
 
 const adminUrl = new URL(testDatabaseUrl());
@@ -95,6 +101,9 @@ async function prepareDatabase() {
         await owner.$executeRawUnsafe(`GRANT USAGE ON SCHEMA public TO ${PROBE_ROLE}`);
         await owner.$executeRawUnsafe(
             `GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO ${PROBE_ROLE}`,
+        );
+        await owner.$executeRawUnsafe(
+            `GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO ${PROBE_ROLE}`,
         );
         for (const statement of TENANT_TABLES.flatMap(tenantPolicy)) {
             await owner.$executeRawUnsafe(statement);
@@ -802,5 +811,21 @@ describe('under a forced tenant policy a payment link is used by whoever has it'
 
         assert.equal(await uses(core.rlsBypass).follow(token), `${RETURN_URL}?state=not-payable`);
         assert.deepEqual(await links.listPages([invoiceId]), []);
+    });
+});
+
+// @requirement SC-COMP-019 — Under row-level security, the Prisma bundle lifts it for cross-tenant work
+describe('under a forced tenant policy the application converts a trial without a request of its tenant', () => {
+    const probe = new PrismaClient({ datasourceUrl: probeUrl.toString() });
+    const pool = new pg.Pool({ connectionString: ownerUrl.toString() });
+    after(() => Promise.all([probe.$disconnect(), pool.end()]));
+
+    test('outside the bypass the policy hides every subscription', async () => {
+        assert.equal(await probe.subscription.count(), 0);
+    });
+
+    test('the trial is converted, and the subscription, contract, add-ons and account of another tenant stay as they were', (t) => {
+        const persistence = prismaPersistence({ client: probe, rlsIntegration: true });
+        return assertTheOtherTenantIsUntouched(t, { persistence, pool });
     });
 });

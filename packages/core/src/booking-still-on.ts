@@ -17,10 +17,10 @@ export function bookingIsStillOn(booking: BookingVersionRead, read: BookingVersi
 /**
  * Whether the cancellation of `booking` still stands as `read` says it was
  * read: declared at the same moment and taking effect at the same moment, or
- * none where none was read — the condition a version switch that carries
- * `whileCancellation` is written under. A booking that ended, was cancelled,
- * or had its cancellation taken back or moved to another day since the read
- * does not.
+ * none where none was read — the condition a version switch and a first period
+ * that carry `whileCancellation` are written under. A booking that ended, was
+ * cancelled, or had its cancellation taken back or moved to another day since
+ * the read does not.
  */
 export function cancellationStandsAsRead(
     booking: BookingCancellationRead,

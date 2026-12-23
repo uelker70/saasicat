@@ -57,6 +57,7 @@ import {
 import { names } from './contract-grant.js';
 import type { AddOnSwitchContractTerms } from './contract-freeze.tokens.js';
 import { coveredAddOnEndsOf, coveredAddOnLines } from './covered-add-on-lines.js';
+import { discountsBeside, isAgreedDiscount } from './discounts-carried.js';
 import { PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
 import type { PlanCatalogSource } from './plan-catalog-source.js';
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from './subscription-bundles.tokens.js';
@@ -135,19 +136,51 @@ export class ContractAheadService {
      */
     async ahead(tenantId: string, at: Date): Promise<ContractAhead | null> {
         const contract = await this.find(tenantId, at);
-        if (!contract) return null;
-        const { billingCycle } = planOfTheContract(contract);
-        const { effectiveFrom, effectiveUntil } = contract;
+        return contract && { contract, taxRate: await this.rateFrom(contract) };
+    }
+
+    /**
+     * `contract` as it reads once `continued`, from `from` on — its own start,
+     * or a later moment it is succeeded at — composed and not written, with
+     * everything that could refuse it asked as `ahead` asks it. For a caller
+     * that writes it on a transaction of its own.
+     */
+    async composeContinued(
+        contract: SubscriptionContractRecord,
+        continued: ContractContinued,
+        from: Date,
+    ): Promise<CreateSubscriptionContractData> {
+        const taxRate = await this.rateFrom(contract, from);
+        return { ...(await this.successorOf(contract, continued, taxRate)), effectiveFrom: from };
+    }
+
+    /**
+     * The rate `contract` is written again at from `from`, its party and the
+     * tax over the first period from there asked. Where no tax adapter decides,
+     * a contract written again from its own start takes the file's rate, as a
+     * new one does, and one that was in force before keeps the rate it agreed.
+     */
+    private async rateFrom(
+        contract: SubscriptionContractRecord,
+        from = contract.effectiveFrom,
+    ): Promise<number> {
+        const { tenantId } = contract;
         await this.contracts.assertPartyFor(tenantId, {
-            effectiveFrom,
-            cycle: billingCycle,
-            endsAt: effectiveUntil,
+            effectiveFrom: from,
+            cycle: planOfTheContract(contract).billingCycle,
+            endsAt: contract.effectiveUntil,
         });
+        const undecided = async () =>
+            from > contract.effectiveFrom
+                ? contract.priceSnapshot.vatRate
+                : rateOfTheFile(await this.catalogs.current()).rate;
         const taxRate =
-            (await this.contracts.contractTaxRateFor({ tenantId }, this.taxPeriodOf(contract))) ??
-            rateOfTheFile(await this.catalogs.current()).rate;
+            (await this.contracts.contractTaxRateFor(
+                { tenantId },
+                this.taxPeriodOf(contract, from),
+            )) ?? (await undecided());
         assertTaxRatePercent('catalog.vatRate', taxRate);
-        return { contract, taxRate };
+        return taxRate;
     }
 
     /** The first period of `contract` from `from`, which its tax is decided over. */
@@ -184,7 +217,7 @@ export class ContractAheadService {
             credited: await this.linesOfTheEnds(contract, subscriptionId, bookings, tx),
         });
         if (!continued) return null;
-        const next = this.successorOf(contract, continued, taxRate);
+        const next = await this.successorOf(contract, continued, taxRate, tx);
         const options = change.unasked ? continuedUnasked(continued, bookings) : {};
         return this.contracts.replaceBeforeItBegins(contract, next, tx, options);
     }
@@ -213,14 +246,18 @@ export class ContractAheadService {
     }
 
     /** `contract` with what it says once `continued`, its money recorded at `taxRate`. */
-    private successorOf(
+    private async successorOf(
         contract: SubscriptionContractRecord,
         { lineItems: lines, bundleVersionIds, entitlementSnapshot }: ContractContinued,
         taxRate: number,
-    ): CreateSubscriptionContractData {
+        tx?: TransactionContext,
+    ): Promise<CreateSubscriptionContractData> {
         const data = this.contracts.dataOf(contract);
         const { currency, billingCycle } = contract.priceSnapshot;
-        const lineItems = recordContractLinesMoney(lines, { currency, taxRate });
+        const lineItems = recordContractLinesMoney(
+            await this.withItsDiscounts(contract, lines, tx),
+            { currency, taxRate },
+        );
         return {
             ...data,
             lineItems,
@@ -232,6 +269,29 @@ export class ContractAheadService {
                 vatRate: taxRate,
             },
         };
+    }
+
+    /**
+     * `lines` with the promotions and codes of `contract` taking what they are
+     * on costs there: a promotion on an add-on that went takes nothing, and all
+     * of itself again where the add-on came back.
+     */
+    private async withItsDiscounts(
+        contract: SubscriptionContractRecord,
+        lines: readonly PricedContractLineItem[],
+        tx?: TransactionContext,
+    ): Promise<readonly PricedContractLineItem[]> {
+        const agreed = lines.filter(isAgreedDiscount);
+        if (agreed.length === 0) return lines;
+        const { tenantId, priceSnapshot } = contract;
+        const contracts = await this.contracts.list({ tenantId }, tx);
+        const held = discountsBeside(
+            agreed,
+            lines.filter((line) => line.kind !== 'discount'),
+            priceSnapshot.billingCycle,
+            [contract, ...contracts].flatMap(({ lineItems }) => lineItems),
+        );
+        return lines.map((line) => held[agreed.indexOf(line)] ?? line);
     }
 
     /**
@@ -294,7 +354,7 @@ export class ContractAheadService {
                     this.taxPeriodOf(contract, now),
                 )) ?? contract.priceSnapshot.vatRate;
             const next = {
-                ...this.successorOf(contract, continued, taxRate),
+                ...(await this.successorOf(contract, continued, taxRate)),
                 effectiveFrom: now,
             };
             const written = await this.contracts.writeSuccessor(
