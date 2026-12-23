@@ -299,6 +299,15 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
         'Dieses Abonnement wurde über ein Angebot abgeschlossen; das Onboarding setzt sein Paket deshalb nicht erneut. Ändern Sie das Paket auf der Paketseite.',
     TRIAL_NOT_RUN_OUT:
         'Hier ist keine abgelaufene, nicht gekaufte Testphase zu beenden: Sie läuft noch, und ein späterer Aufruf beendet sie, sobald sie abgelaufen ist; oder sie wurde umgewandelt oder endete auf anderem Weg, und dann wird ein Ende von selbst festgehalten.',
+    TRIAL_STILL_RUNNING:
+        'Diese Testphase läuft noch. Sie lässt sich in ein bezahltes Abonnement umwandeln, sobald sie beendet ist.',
+    TRIAL_CANCELLED:
+        'Diese Testphase wurde gekündigt und wird deshalb nicht in ein bezahltes Abonnement umgewandelt.',
+    SUBSCRIPTION_IS_NO_TRIAL: 'Dieses Abonnement ist keine Testphase; es gibt nichts umzuwandeln.',
+    TRIAL_CONVERSION_START_OUT_OF_RANGE:
+        'Die bezahlte Zeit beginnt frühestens mit dem Ende der Testphase und spätestens jetzt.',
+    TRIAL_CONTRACT_NOT_BEGUN:
+        'Der für dieses Abonnement geschlossene Vertrag hat noch nicht begonnen. Ab seinem Beginn lässt sich die Testphase umwandeln.',
     PLAN_LOCKED:
         'Aktiver Sondervertrag {planName} — für einen Paketwechsel wenden Sie sich bitte an die Vertragsverwaltung.',
     QUOTA_OVER_TARGET:

@@ -634,6 +634,35 @@ export const BILLING_ERROR_CODES = {
      * on its own, and the caller does not try again.
      */
     TRIAL_NOT_RUN_OUT: 'TRIAL_NOT_RUN_OUT',
+    /**
+     * A trial cannot be converted into a paid subscription before it ends.
+     * Carries its end as `trialEndsAt`, null for a trial that records none; a
+     * call from that moment on converts it.
+     */
+    TRIAL_STILL_RUNNING: 'TRIAL_STILL_RUNNING',
+    /**
+     * The tenant cancelled its trial, so it ends unpaid and no later call
+     * converts it. Carries when the cancellation takes effect, as
+     * `canceledEffectiveAt`.
+     */
+    TRIAL_CANCELLED: 'TRIAL_CANCELLED',
+    /**
+     * There is no trial to convert: the subscription never was one, or it
+     * waits for sales.
+     */
+    SUBSCRIPTION_IS_NO_TRIAL: 'SUBSCRIPTION_IS_NO_TRIAL',
+    /**
+     * The start of paid time an application names for a conversion lies before
+     * the trial's end or after the call. Carries it as `from`, and the bounds
+     * as `earliest` and `latest`, both allowed.
+     */
+    TRIAL_CONVERSION_START_OUT_OF_RANGE: 'TRIAL_CONVERSION_START_OUT_OF_RANGE',
+    /**
+     * The contract concluded in the trial begins later than now, and nobody
+     * agreed to a price before it: the trial stays, and a call from
+     * `effectiveFrom` on converts it.
+     */
+    TRIAL_CONTRACT_NOT_BEGUN: 'TRIAL_CONTRACT_NOT_BEGUN',
     /** An active special contract blocks self-service plan changes. */
     PLAN_LOCKED: 'PLAN_LOCKED',
     /** Current usage of one quota exceeds what the target plan allows. */

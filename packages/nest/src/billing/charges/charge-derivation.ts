@@ -1396,7 +1396,10 @@ function isWrittenBy(line: ContractLineItemRecord, retirementId: string): boolea
 }
 
 /** The contract whose window holds `at` — the latest to take effect, where two do. */
-function contractInForce(contracts: readonly ContractCharged[], at: Date): ContractCharged | null {
+export function contractInForce(
+    contracts: readonly ContractCharged[],
+    at: Date,
+): ContractCharged | null {
     return (
         [...contracts]
             .filter(

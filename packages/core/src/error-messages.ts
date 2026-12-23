@@ -295,6 +295,14 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
         'This subscription was concluded through an offer, so onboarding does not set its plan again. Change the plan on the plan page.',
     TRIAL_NOT_RUN_OUT:
         'There is no trial here that ran out unbought for this call to end: it is still running, and a later call ends it once it has run out; or it converted or ended another way, and then any end is recorded on its own.',
+    TRIAL_STILL_RUNNING:
+        'This trial is still running. It can be converted into a paid subscription once it has ended.',
+    TRIAL_CANCELLED: 'This trial was cancelled, so it is not converted into a paid subscription.',
+    SUBSCRIPTION_IS_NO_TRIAL: 'This subscription is no trial, so there is nothing to convert.',
+    TRIAL_CONVERSION_START_OUT_OF_RANGE:
+        'Paid time begins when the trial ended at the earliest, and now at the latest.',
+    TRIAL_CONTRACT_NOT_BEGUN:
+        'The contract concluded for this subscription has not begun yet. The trial can be converted from the day it begins.',
     PLAN_LOCKED:
         'Active {planName} special contract — please contact the contract manager to change plans.',
     QUOTA_OVER_TARGET:
