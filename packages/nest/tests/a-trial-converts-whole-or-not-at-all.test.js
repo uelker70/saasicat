@@ -59,6 +59,7 @@ function logged(t, level) {
     return t.mock.method(Logger.prototype, level, () => {}).mock;
 }
 
+// @requirement SC-SUB-056 — A trial that ran out becomes a paid subscription in one call, whole or not at all
 describe('a trial whose conversion cannot be written whole stands as it was', () => {
     // A plan that ends one add-on and keeps another, under a contract that is
     // replaced: every store the conversion writes to is written to.
@@ -113,6 +114,7 @@ describe('a trial whose conversion cannot be written whole stands as it was', ()
     }
 });
 
+// @requirement SC-SUB-056 — A trial that ran out becomes a paid subscription in one call, whole or not at all
 describe('what refuses the contract refuses the conversion', () => {
     // A consumer there: the tax adapter of the tests treats none.
     const IN_FRANCE = {
@@ -153,6 +155,7 @@ describe('what refuses the contract refuses the conversion', () => {
     });
 });
 
+// @requirement SC-SUB-056 — A trial that ran out becomes a paid subscription in one call, whole or not at all
 describe('what moves between the reading and the writing is decided again', () => {
     test('a cancellation: the conversion is refused, and the trial stays cancelled', async (t) => {
         const trial = await aTrial(t, { bookings: [booked(calendar)] });
@@ -269,6 +272,7 @@ describe('what moves between the reading and the writing is decided again', () =
 });
 
 describe('what an installation does not wire, the conversion goes without', () => {
+    // @requirement SC-SUB-056 — A trial that ran out becomes a paid subscription in one call, whole or not at all
     test('without contracts it converts and writes none, its add-on with a first period', async (t) => {
         const trial = await aTrial(t, {
             keeps: { contracts: false },
@@ -298,6 +302,7 @@ describe('what an installation does not wire, the conversion goes without', () =
         assert.equal((await trial.contracts()).length, 1);
     });
 
+    // @requirement SC-SUB-056 — A trial that ran out becomes a paid subscription in one call, whole or not at all
     test('without a journal it writes the contract and charges nothing', async (t) => {
         const trial = await aTrial(t, { keeps: { journal: false } });
         const answer = await trial.convert();
@@ -305,6 +310,7 @@ describe('what an installation does not wire, the conversion goes without', () =
         assert.deepEqual(trial.charged(), []);
     });
 
+    // @requirement SC-SUB-056 — A trial that ran out becomes a paid subscription in one call, whole or not at all
     test('without add-ons of the platform’s, the contract names what the application’s source says is booked', async (t) => {
         const trial = await aTrial(t, {
             keeps: { bookings: false },
@@ -405,6 +411,7 @@ describe('what follows a conversion that stands', () => {
         assert.match(JSON.stringify(actor), /trials-converted/);
     });
 
+    // @requirement SC-SPEC-013 — A contract in force applies once the trial, the pilot or the wait on sales ends
     test('what the tenant may use is the plan paid for at once', async (t) => {
         const trial = await aTrial(t, { subscription: trialOn(standard, scheduled(basic)) });
         assert.ok((await trial.limits()).features.has('DASH'));
@@ -412,6 +419,7 @@ describe('what follows a conversion that stands', () => {
         assert.ok(!(await trial.limits()).features.has('DASH'));
     });
 
+    // @requirement SC-SUB-056 — A trial that ran out becomes a paid subscription in one call, whole or not at all
     test('an audit log that is down is logged, and the conversion answered', async (t) => {
         const errors = logged(t, 'error');
         const trial = await aTrial(t, { auditFails: true });

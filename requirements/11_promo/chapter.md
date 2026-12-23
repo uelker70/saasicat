@@ -727,6 +727,9 @@ _Tested by:_
     - the contract freeze sees the redeemed code in a composed container
         - where the promo module is visible to tenant billing, the contract records the code
         - where it is not, the freeze is handed no promo service and records none
+- `packages/nest/tests/a-trial-that-ran-out-is-converted-by-the-application.test.js`
+    - the first paid period of a converted trial
+        - a promo code redeemed in the trial without an offer is taken off the first month
 - `packages/nest/tests/subscription-contract-freeze-service.test.js`
     - a code redeemed without an offer is recorded in the first contract after it
         - as a discount line resolved against the plan, with the values it was redeemed at

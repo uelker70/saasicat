@@ -36,6 +36,16 @@ const TWO_WEEKS_LATE = utc('2026-11-30');
 const SIX_WEEKS_LATE = utc('2026-12-28');
 const [NOT_FOUND, CONFLICT, UNPROCESSABLE] = [404, 409, 422];
 
+/** A promo code redeemed in the trial: 10 % for three months. */
+const code = {
+    code: 'WELCOME10',
+    valueType: 'PERCENT',
+    value: 10,
+    durationType: 'MONTHS',
+    durationValue: 3,
+    redeemedAt: IN_THE_TRIAL,
+};
+
 const STANDARD_MONTH = ['STANDARD', '2026-11-16', '2026-12-16', 49];
 const CALENDAR_MONTH = ['Calendar', '2026-11-16', '2026-12-16', 10];
 
@@ -65,6 +75,7 @@ async function refused(t, world, asked = {}) {
     return refusal;
 }
 
+// @requirement SC-SUB-056 — A trial that ran out becomes a paid subscription in one call, whole or not at all
 describe('which trials are converted', () => {
     const cancelled = { canceledAt: utc('2026-11-05'), canceledEffectiveAt: TRIAL_ENDED };
     const landed = { canceledAt: utc('2026-12-01'), canceledEffectiveAt: utc('2026-12-16') };
@@ -215,6 +226,7 @@ describe('which trials are converted', () => {
     });
 });
 
+// @requirement SC-SUB-057 — A converted trial is paid from its end, or from a later start named or agreed
 describe('from when a converted trial is paid', () => {
     const now = TWO_WEEKS_LATE;
     const range = { earliest: TRIAL_ENDED.toISOString(), latest: now.toISOString() };
@@ -396,6 +408,7 @@ describe('from when a converted trial is paid', () => {
 });
 
 describe('the first paid period of a converted trial', () => {
+    // @requirement SC-SUB-058 — A converted trial is charged for the plan it is on, under a contract that names it
     test('without a contract the first is written, and one month is charged', async (t) => {
         const { account, answer, contract, charged } = await converted(t, {});
         assert.deepEqual(answer, {
@@ -437,14 +450,7 @@ describe('the first paid period of a converted trial', () => {
         });
     }
 
-    const code = {
-        code: 'WELCOME10',
-        valueType: 'PERCENT',
-        value: 10,
-        durationType: 'MONTHS',
-        durationValue: 3,
-        redeemedAt: IN_THE_TRIAL,
-    };
+    // @requirement SC-SUB-058 — A converted trial is charged for the plan it is on, under a contract that names it
     test('a promo code the offer took runs on under another plan, and is not taken a second time', async (t) => {
         const promoCode = { ...code, resolvedAmountNet: 4.9 };
         const agreed = contractOn(standard, { lines: [discountLine(4.9, { promoCode })] });
@@ -460,6 +466,7 @@ describe('the first paid period of a converted trial', () => {
         assert.deepEqual(contract.promoCodeSnapshots, [promoCode]);
     });
 
+    // @requirement SC-PROMO-025 — A code redeemed without an offer is recorded in the first contract after it
     test('a promo code redeemed in the trial without an offer is taken off the first month', async (t) => {
         const { contract, charged } = await converted(t, { code });
         assert.deepEqual(
@@ -473,6 +480,7 @@ describe('the first paid period of a converted trial', () => {
     });
 });
 
+// @requirement SC-SUB-058 — A converted trial is charged for the plan it is on, under a contract that names it
 describe('the plan a converted trial is paid on', () => {
     test('a contract from an offer stays as agreed, its discount with it', async (t) => {
         const promotions = [{ id: 'p', type: 'intro', value: 2, resolvedAmountNet: 20 }];
@@ -519,6 +527,105 @@ describe('the plan a converted trial is paid on', () => {
             assert.equal(discounts.length, handedOn ? 1 : 0);
         });
     }
+
+    const promotion = (resolvedAmountNet, appliesTo = [standard.key]) => ({
+        id: `promotion-${appliesTo}`,
+        type: 'intro',
+        value: 2,
+        resolvedAmountNet,
+        appliesTo,
+    });
+    const codeOf = (resolvedAmountNet) => ({
+        code: 'WELCOME',
+        durationType: 'MONTHS',
+        durationValue: 3,
+        resolvedAmountNet,
+    });
+    const onCalendar = promotion(10, [calendar.bundleKey]);
+    const discounts = [
+        ['a cent less than the plan costs', { promotions: [promotion(18.99)] }, [], 18.99, 0.01],
+        ['what the plan costs', { promotions: [promotion(19)] }, [], 19, 0],
+        ['a cent more than the plan costs', { promotions: [promotion(19.01)] }, [], 19, 0],
+        [
+            'a promotion and a code',
+            { promotions: [promotion(10)], promoCode: codeOf(15) },
+            [],
+            19,
+            0,
+        ],
+        ['more than the plan, beside an add-on', { promoCode: codeOf(20) }, [calendar], 19, 10],
+        [
+            'a promotion on the plan and one on the add-on',
+            { promotions: [promotion(20), onCalendar] },
+            [calendar],
+            29,
+            0,
+        ],
+    ];
+    for (const [what, agreed, addOns, off, total] of discounts) {
+        test(`moved to a plan at 19, its contract takes ${off} off for ${what}`, async (t) => {
+            const agreedNet = [...(agreed.promotions ?? []), agreed.promoCode ?? []]
+                .flat()
+                .reduce((sum, one) => sum + one.resolvedAmountNet, 0);
+            const { contract } = await converted(t, {
+                subscription: trialOn(basic),
+                contracts: [contractOn(standard, { lines: [discountLine(agreedNet, agreed)] })],
+                bookings: addOns.map((addOn) => booked(addOn)),
+            });
+            const { discountNet, totalNet } = contract.priceSnapshot;
+            assert.deepEqual([discountNet, totalNet], [off, total]);
+            // The account reads each period's discount from what was agreed,
+            // which stays whole.
+            const { metadata } = contract.lineItems.find((one) => one.kind === 'discount');
+            assert.equal(metadata.discountNet, off);
+            assert.deepEqual(metadata.promotionSnapshots, agreed.promotions ?? []);
+            assert.deepEqual(metadata.promoCodeSnapshot, agreed.promoCode ?? null);
+        });
+    }
+
+    test('a discount an application wrote itself takes no more than the plan either, and is charged so', async (t) => {
+        const own = line('discount', 'goodwill', -20);
+        const { contract, charged } = await converted(t, {
+            subscription: trialOn(basic),
+            contracts: [contractOn(standard, { lines: [own] })],
+        });
+        assert.equal(contract.priceSnapshot.totalNet, 0);
+        assert.deepEqual(nets(charged()), [-19, 19]);
+    });
+
+    test('a code redeemed beside a promotion agreed leaves the promotion the rest of the plan', async (t) => {
+        const { contract } = await converted(t, {
+            subscription: trialOn(basic),
+            contracts: [
+                contractOn(standard, {
+                    lines: [discountLine(18, { promotions: [promotion(18)] })],
+                }),
+            ],
+            code: { ...code, redeemedAt: utc('2026-11-12') },
+        });
+        assert.deepEqual(
+            contract.lineItems.slice(1).map((one) => [one.sourceKey, one.priceNet]),
+            [
+                ['WELCOME10', -1.9],
+                ['promotion-STANDARD', -17.1],
+            ],
+        );
+        assert.equal(contract.priceSnapshot.totalNet, 0);
+    });
+
+    test('a yearly discount takes no more than the month its trial converts into', async (t) => {
+        const yearly = {
+            ...discountLine(100, { promotions: [promotion(100)] }),
+            billingCycle: 'yearly',
+        };
+        const { contract } = await converted(t, {
+            contracts: [contractOn(standard, { cycle: 'YEARLY', lines: [yearly] })],
+        });
+        assert.deepEqual(
+            [contract.priceSnapshot.discountNet, contract.priceSnapshot.totalNet],
+            [49, 0],
+        );
+    });
 
     test('a contract in force since the sign-up is succeeded at the start of paid time', async (t) => {
         const contracts = [contractOn(standard, { effectiveFrom: IN_THE_TRIAL })];
@@ -597,23 +704,10 @@ describe('the plan a converted trial is paid on', () => {
         assert.equal(contract.cancellationNoticeDays, 90);
         assert.deepEqual(charged(), [['STANDARD', '2026-11-16', '2027-11-16', 490]]);
     });
-
-    test('a scheduled change whose version cannot be read is an error, and nothing is written', async (t) => {
-        const change = scheduled(basic, { pendingChangeVersionId: 'pv-gone' });
-        const trial = await aTrial(t, { subscription: trialOn(standard, change) });
-        const stored = await trial.stored();
-        await assert.rejects(trial.convert(), /cannot be read/);
-        assert.deepEqual(await trial.stored(), stored);
-    });
-
-    test('a plan not sold in the rhythm of the trial refuses the conversion', async (t) => {
-        const subscription = trialOn(monthly, { billingCycle: 'YEARLY' });
-        const [status, code] = await refused(t, { subscription });
-        assert.deepEqual([status, code], [UNPROCESSABLE, 'PLAN_NOT_SOLD_IN_CYCLE']);
-    });
 });
 
 describe('the add-ons of a converted trial', () => {
+    // @requirement SC-SUB-058 — A converted trial is charged for the plan it is on, under a contract that names it
     test('one booked in the trial is in the first contract, and on the invoice of the plan', async (t) => {
         const { account, answer, contract, charged } = await converted(t, {
             bookings: [booked(calendar)],
@@ -634,6 +728,7 @@ describe('the add-ons of a converted trial', () => {
         assert.equal(invoices.size, 1);
     });
 
+    // @requirement SC-SUB-058 — A converted trial is charged for the plan it is on, under a contract that names it
     test('beside a contract with a discount, all three are on one invoice, and the discount runs on', async (t) => {
         const promotions = [{ id: 'p', type: 'intro', value: 6, resolvedAmountNet: 20 }];
         const contracts = [contractOn(standard, { lines: [discountLine(20, { promotions })] })];
@@ -678,6 +773,7 @@ describe('the add-ons of a converted trial', () => {
         });
     }
 
+    // @requirement SC-SUB-058 — A converted trial is charged for the plan it is on, under a contract that names it
     test('one is priced beside the plan paid for, not beside the one the trial was on', async (t) => {
         const cheaper = [{ planId: 'BUSINESS', monthlyNet: '6.00', yearlyNet: null }];
         const { charged } = await converted(t, {
@@ -688,6 +784,7 @@ describe('the add-ons of a converted trial', () => {
         assert.deepEqual(nets(charged()), [6, 89]);
     });
 
+    // @requirement SC-SUB-058 — A converted trial is charged for the plan it is on, under a contract that names it
     test('a contract that names each of them stays, at the price it agreed whatever the catalogue asks', async (t) => {
         const noLongerPriced = { ...calendar, monthlyNet: null };
         const { answer, charged } = await converted(t, {
@@ -705,6 +802,7 @@ describe('the add-ons of a converted trial', () => {
         assert.equal(answer.contract.outcome, 'kept');
     });
 
+    // @requirement SC-SUB-058 — A converted trial is charged for the plan it is on, under a contract that names it
     test('a monthly one beside a yearly plan is billed by the month', async (t) => {
         const { window, periods, charged } = await converted(t, {
             subscription: trialOn(standard, { billingCycle: 'YEARLY' }),
@@ -747,6 +845,7 @@ describe('the add-ons of a converted trial', () => {
         ]);
     });
 
+    // @requirement SC-SUB-058 — A converted trial is charged for the plan it is on, under a contract that names it
     test('one booked after the trial ended is paid from its booking, not from before it', async (t) => {
         const startedAt = utc('2026-12-01');
         const { periods, charged } = await converted(
@@ -800,17 +899,9 @@ describe('the add-ons of a converted trial', () => {
         const moved = contract.lineItems.find((one) => one.kind === 'bundle');
         assert.match(JSON.stringify(moved.metadata), /bret-1/);
     });
-
-    test('one whose version cannot be read is an error, and the trial stands', async (t) => {
-        const trial = await aTrial(t, {
-            bookings: [booked(calendar, { bundleVersionId: 'bv-gone' })],
-        });
-        const stored = await trial.stored();
-        await assert.rejects(trial.convert(), /'bv-gone' is booked and cannot be read/);
-        assert.deepEqual(await trial.stored(), stored);
-    });
 });
 
+// @requirement SC-SUB-058 — A converted trial is charged for the plan it is on, under a contract that names it
 describe('an add-on cancelled in the trial', () => {
     const declared = utc('2026-11-13');
     const cancelledFor = (canceledEffectiveAt) =>
@@ -871,11 +962,13 @@ describe('an add-on cancelled in the trial', () => {
             const [plan, [name, from, until, net]] = charged();
             assert.deepEqual(plan, STANDARD_MONTH);
             assert.deepEqual([name, from, until], ['Calendar', '2026-11-16', '2026-11-26']);
-            assert.ok(net > 0 && net < 10, `a share of the month, not ${net}`);
+            // Ten of the thirty days of a month at 10.
+            assert.equal(net, 3.33);
         });
     }
 });
 
+// @requirement SC-SUB-058 — A converted trial is charged for the plan it is on, under a contract that names it
 describe('an add-on the plan paid for includes whole', () => {
     test('ends as paid time begins, without a refusal and without a charge', async (t) => {
         const { account, answer, contract, periods, charged } = await converted(t, {
@@ -1036,7 +1129,8 @@ describe('an add-on the plan paid for includes whole', () => {
     });
 });
 
-describe('an add-on that cannot run beside the plan paid for', () => {
+// @requirement SC-SUB-056 — A trial that ran out becomes a paid subscription in one call, whole or not at all
+describe('a plan or an add-on that cannot be contracted as it was booked', () => {
     const yearlyToo = addOn('bv-yearly', 'Yearly', ['X'], 10, { yearlyNet: '100.00' });
     const cases = [
         [
@@ -1061,6 +1155,29 @@ describe('an add-on that cannot run beside the plan paid for', () => {
             assert.deepEqual([status, refusedWith], [UNPROCESSABLE, code]);
         });
     }
+
+    test('a scheduled change whose version cannot be read is an error, and nothing is written', async (t) => {
+        const change = scheduled(basic, { pendingChangeVersionId: 'pv-gone' });
+        const trial = await aTrial(t, { subscription: trialOn(standard, change) });
+        const stored = await trial.stored();
+        await assert.rejects(trial.convert(), /cannot be read/);
+        assert.deepEqual(await trial.stored(), stored);
+    });
+
+    test('a plan not sold in the rhythm of the trial refuses the conversion', async (t) => {
+        const subscription = trialOn(monthly, { billingCycle: 'YEARLY' });
+        const [status, code] = await refused(t, { subscription });
+        assert.deepEqual([status, code], [UNPROCESSABLE, 'PLAN_NOT_SOLD_IN_CYCLE']);
+    });
+
+    test('an add-on whose version cannot be read is an error, and the trial stands', async (t) => {
+        const trial = await aTrial(t, {
+            bookings: [booked(calendar, { bundleVersionId: 'bv-gone' })],
+        });
+        const stored = await trial.stored();
+        await assert.rejects(trial.convert(), /'bv-gone' is booked and cannot be read/);
+        assert.deepEqual(await trial.stored(), stored);
+    });
 });
 
 test('an installation that binds no version names none, and compares a contract by plan and rhythm', async (t) => {

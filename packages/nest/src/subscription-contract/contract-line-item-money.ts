@@ -159,7 +159,7 @@ export function contractTotalsOf(
  * invent a price nobody is charged, so it counts once and the line's own
  * `billingCycle` says what it really is.
  */
-function timesDueInOnePeriod(contractCycle: Cycle, lineCycle: Cycle): number {
+export function timesDueInOnePeriod(contractCycle: Cycle, lineCycle: Cycle): number {
     return contractCycle === 'yearly' && lineCycle === 'monthly' ? MONTHS_PER_YEAR : 1;
 }
 

@@ -62,7 +62,6 @@ import {
     contractTotalsOf,
     type PricedContractLineItem,
     recordContractLinesMoney,
-    withoutMoney,
 } from '../subscription-contract/contract-line-item-money.js';
 import {
     assertContractWindow,
@@ -83,6 +82,7 @@ import {
     markedForAddOnSwitch,
 } from './booked-add-on-line.js';
 import type { PlanInRhythm } from './add-on-fits-plan.js';
+import { discountsBeside } from './discounts-carried.js';
 import type { BookingToConvert } from './trial-conversion.js';
 import type { BundleBookingRefusal } from './bundle-version-not-on-sale.js';
 
@@ -592,6 +592,8 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
             ? null
             : await this.redeemedCodeNotYetRecorded(tenantId, planPriceNet, billingCycle, vatRate);
 
+        const codeLines = redeemed ? [redeemed.line] : [];
+
         // One recording for every line, plan and add-on alike: the currency,
         // the rate and each line's share of the tax are the installation's, so
         // the place that knows them writes them once rather than each source
@@ -617,8 +619,12 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
                 ...bundles.lineItems.map((line) =>
                     markedForAddOnSwitch(markedForAddOnMove(line, retirement), addOnSwitch),
                 ),
-                ...(redeemed ? [redeemed.line] : []),
-                ...(converted?.discounts?.lineItems ?? []).map(withoutMoney),
+                ...codeLines,
+                ...discountsBeside(
+                    converted?.discounts?.lineItems ?? [],
+                    [planLineItem, ...bundles.lineItems, ...codeLines],
+                    cycle,
+                ),
                 ...(held ? [held] : []),
                 ...reductions,
                 ...covered.lines,

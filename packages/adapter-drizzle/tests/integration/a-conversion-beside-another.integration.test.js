@@ -29,6 +29,7 @@ after(() => pool.end());
 
 const installation = { persistence: drizzlePersistence({ db }), pool };
 
+// @requirement SC-SUB-056 — A trial that ran out becomes a paid subscription in one call, whole or not at all
 describe('a trial converted beside another request of its tenant, against PostgreSQL', () => {
     beforeEach(() => emptied(pool));
 
@@ -50,6 +51,7 @@ describe('a trial converted beside another request of its tenant, against Postgr
         assertTheConversionWaitsForABooking(t, installation));
 });
 
+// @requirement SC-SUB-056 — A trial that ran out becomes a paid subscription in one call, whole or not at all
 describe('a trial converted while one of its add-ons changes, against PostgreSQL', () => {
     beforeEach(() => emptied(pool));
 
@@ -69,9 +71,11 @@ describe('a trial converted while one of its add-ons changes, against PostgreSQL
 describe('a trial converted whole or not at all, against PostgreSQL', () => {
     beforeEach(() => emptied(pool));
 
+    // @requirement SC-SUB-056 — A trial that ran out becomes a paid subscription in one call, whole or not at all
     test('a contract that cannot be written leaves the trial as it was, and the next call converts it', (t) =>
         assertAFailedWriteLeavesTheTrial(t, installation, 'contract_line_items'));
 
+    // @requirement SC-SUB-056 — A trial that ran out becomes a paid subscription in one call, whole or not at all
     test('a charge that cannot be written leaves the trial as it was, and the next call converts it', (t) =>
         assertAFailedWriteLeavesTheTrial(t, installation, 'subscriber_ledger_entries'));
 

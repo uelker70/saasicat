@@ -814,7 +814,8 @@ describe('under a forced tenant policy a payment link is used by whoever has it'
     });
 });
 
-describe('under a forced tenant policy the application converts a trial for one tenant, without a request of that tenant’s', () => {
+// @requirement SC-COMP-019 — Under row-level security, the Prisma bundle lifts it for cross-tenant work
+describe('under a forced tenant policy the application converts a trial without a request of its tenant', () => {
     const probe = new PrismaClient({ datasourceUrl: probeUrl.toString() });
     const pool = new pg.Pool({ connectionString: ownerUrl.toString() });
     after(() => Promise.all([probe.$disconnect(), pool.end()]));
