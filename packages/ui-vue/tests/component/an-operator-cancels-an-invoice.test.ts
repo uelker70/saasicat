@@ -525,7 +525,7 @@ describe('an invoice cancelled from the subscriber’s record', () => {
     });
 });
 
-// @requirement SC-PRIC-119 — A cancellation takes back what it leaves a rest credited or set off too high
+// @requirement SC-PRIC-136 — A cancellation takes back what it leaves a rest credited or set off too high
 // @requirement SC-UI-017 — A confirmation shows the answer to the question actually being asked
 describe('what else of the account an invoice cancelled from the subscriber’s record moves', () => {
     async function previewed(accountMoves: AdminInvoiceCancellationPlan['accountMoves']) {

@@ -125,7 +125,7 @@ _Tested by:_
 
 🟢 💰 The trial is a grant while it runs (`SC-SPEC-005`), not part of what the tenant agreed to. A
 contract written while it runs — re-frozen when an add-on is booked or cancelled, or by a full
-re-freeze (`SC-ENTL-023`) — records the quotas and features of the plan its plan line prices. After
+re-freeze (`SC-ENTL-028`) — records the quotas and features of the plan its plan line prices. After
 the trial the tenant is granted what it pays for, and a full re-freeze of a contract concluded at
 sign-up proposes no change.
 

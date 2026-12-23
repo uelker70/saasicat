@@ -300,7 +300,7 @@ holds says who its parties were that day, so its charges stay held (`SC-PRIC-097
 successor frozen afresh, such as after a change of plan or of its billing rhythm, an add-on booked
 or ended, a move to another version, or a refresh in full, copies both parties as they stand that
 day, and that one is invoiced. One that only carries the contract forward, a refresh of its
-features (`SC-ENTL-023`) or a feature withdrawn (`SC-SUB-042`), keeps its copy as it was.
+features (`SC-ENTL-028`) or a feature withdrawn (`SC-SUB-042`), keeps its copy as it was.
 
 _Source:_ #334 · #276 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md`
 
@@ -570,6 +570,9 @@ _Tested by:_
         - starts where the catalogue’s repositories need what only the catalogue is given, and asks
           them there
         - is not served where the administration is not
+- `packages/nest/tests/each-discount-line-names-what-it-is-on.test.js`
+    - the lines on what the customer gets
+        - the confirmation is rendered from the contract with both
 - `packages/nest/tests/invoices-start-only-as-configured.test.js`
     - the confirmations every contract is due, beside the invoices
         - start from the renderer alone, keeping their record and their files in the bundle

@@ -28,8 +28,9 @@ export interface SubscriberChargeRecord {
     source: SubscriberChargeSource;
     /**
      * The subscription id for the plan, the booking id for an add-on, the
-     * discount's key; for a correction, `<invoiceId>/<chargeId>` of what it
-     * corrects (`correctionSourceRefOf`).
+     * discount's key, `<key>@<bookingId>` for a promotion on an add-on; for a
+     * correction, and for what a cancellation moves, `<invoiceId>/<chargeId>`
+     * of the entry it moves (`correctionSourceRefOf`).
      */
     sourceRef: string;
     periodStart: Date;

@@ -19,7 +19,16 @@ import { contractBundleVersionIds, contractLimits } from '../entitlement/aggrega
 import { EntitlementService } from '../entitlement/entitlement.service.js';
 import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
 import type { EffectiveLimits } from '../entitlement/entitlement.types.js';
-import { SubscriptionContractService } from '../subscription-contract/subscription-contract.service.js';
+import {
+    contractTotalsOf,
+    recordComposedLinesMoney,
+    withoutMoney,
+} from '../subscription-contract/contract-line-item-money.js';
+import {
+    SubscriptionContractService,
+    withComposedLines,
+} from '../subscription-contract/subscription-contract.service.js';
+import { SUBSCRIBER_LEDGER_REPOSITORY_TOKEN } from './charges/subscriber-charge.tokens.js';
 import {
     featureChangeOf,
     moneyChangesOf,
@@ -32,6 +41,7 @@ import {
     type ContractVocabulary,
     withAgreedTerms,
 } from './contract-refresh.js';
+import { withDiscountsAsCharged, type AccountRead } from './discounts-as-charged.js';
 import { PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
 import type { PlanCatalogSource } from './plan-catalog-source.js';
 import { SubscriptionContractFreezeService } from './subscription-contract-freeze.service.js';
@@ -123,7 +133,7 @@ const NO_VOCABULARY: ContractVocabulary = { unknown: [], missing: [] };
 
 /**
  * Carries a changed feature vocabulary into contracts in force, on the
- * operator's command (`SC-ENTL-023`), and says where it has fallen behind
+ * operator's command (`SC-ENTL-028`), and says where it has fallen behind
  * (`SC-ENTL-022`).
  *
  * A contract keeps the feature keys it was frozen with, and that is the point
@@ -157,6 +167,10 @@ export class ContractRefreshService {
         @Optional()
         @Inject(AdminAuditService)
         private readonly audit: AdminAuditService | null = null,
+        // Optional: without a charge journal no discount has begun to run out.
+        @Optional()
+        @Inject(SUBSCRIBER_LEDGER_REPOSITORY_TOKEN)
+        private readonly account: AccountRead = null,
     ) {}
 
     /** The contracts in force whose frozen features hold unknown keys or lack granted ones. */
@@ -236,10 +250,15 @@ export class ContractRefreshService {
         }
         let written: SubscriptionContractRecord | null;
         try {
-            written = await this.contracts.writeSuccessor(target.contract, successor, asOf, {
-                keepParties: mode === 'features',
-                agreement: 'kept',
-            });
+            written = await this.contracts.writeSuccessor(
+                target.contract,
+                successor,
+                asOf,
+                withComposedLines({
+                    keepParties: mode === 'features',
+                    agreement: 'kept',
+                }),
+            );
         } catch (error) {
             return { ...unwritten, refusal: { code: 'REFUSED', reason: messageOf(error) } };
         }
@@ -320,7 +339,7 @@ export class ContractRefreshService {
                     ...leftOutOf(contract),
                 },
             };
-            // The successor keeps the contract's money, and the write refuses it
+            // The successor keeps the contract's tax rate, and the write refuses it
             // where a tax adapter now decides another rate for the subscriber:
             // asked here too, so the preview says what the run will do.
             try {
@@ -333,7 +352,14 @@ export class ContractRefreshService {
                     reason: messageOf(error),
                 });
             }
-            return this.compared(contract, frozen, vocabulary, successor);
+            const copied = this.compared(contract, frozen, vocabulary, successor);
+            // A discount that ran out is no reason to write a contract, but one
+            // written for another reason does not state it any more.
+            if (!copied.preview.changes) return copied;
+            return this.compared(contract, frozen, vocabulary, {
+                ...successor,
+                ...(await this.moneyFrom(contract, asOf)),
+            });
         }
 
         let successor: CreateSubscriptionContractData;
@@ -350,6 +376,29 @@ export class ContractRefreshService {
             planned.preview.refusal = { code: 'MONEY_WOULD_CHANGE' };
         }
         return planned;
+    }
+
+    /** The money of `contract` with its discounts as the account takes them off from `from` on. */
+    private async moneyFrom(
+        contract: SubscriptionContractRecord,
+        from: Date,
+    ): Promise<Pick<CreateSubscriptionContractData, 'lineItems' | 'priceSnapshot'>> {
+        const { lineItems: copied, priceSnapshot } = this.contracts.dataOf(contract);
+        if (!copied.some((line) => line.kind === 'discount')) {
+            return { lineItems: copied, priceSnapshot };
+        }
+        const lineItems = recordComposedLinesMoney(
+            await withDiscountsAsCharged(
+                this.contracts,
+                this.account,
+                contract,
+                contract.lineItems.map(withoutMoney),
+                from,
+            ),
+            { currency: priceSnapshot.currency, taxRate: priceSnapshot.vatRate },
+        );
+        const totals = contractTotalsOf(lineItems, priceSnapshot.billingCycle);
+        return { lineItems, priceSnapshot: { ...priceSnapshot, ...totals } };
     }
 
     /**

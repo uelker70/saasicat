@@ -152,7 +152,7 @@ function bookingPeriodFrom(start: Date | null, cycle: BillingCycle, asking: Aski
 }
 
 /**
- * The early switch charges nothing now (`SC-BUN-055`): the replacement is
+ * The early switch charges nothing now (`SC-BUN-096`): the replacement is
  * first invoiced for the booking's next period. It is not open in a trial, so
  * it always ends in a contract.
  */

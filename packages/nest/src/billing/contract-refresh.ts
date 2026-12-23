@@ -11,7 +11,8 @@ import type {
 } from '@saasicat/core';
 
 /**
- * `features` replaces the frozen features alone and copies everything else;
+ * `features` replaces the frozen features alone and copies everything else, less
+ * what a discount no longer takes off;
  * `full` re-freezes the contract the way a plan change does.
  */
 export type ContractRefreshMode = 'features' | 'full';

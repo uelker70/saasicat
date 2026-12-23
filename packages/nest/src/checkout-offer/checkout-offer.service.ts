@@ -58,6 +58,7 @@ import {
     type AddOnsEndedWithAConclusion,
 } from '../billing/add-ons-beside-a-change.service.js';
 import { endsTheAddOnsShown } from '../billing/add-ons-a-plan-change-ends.js';
+import { addOnOfPromotion } from '../billing/promotion-target.js';
 import { grantMovedTo } from '../billing/contract-grant.js';
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from '../billing/subscription-bundles.tokens.js';
 import {
@@ -1315,11 +1316,17 @@ function planConcludedBy(offer: CheckoutOfferRow): PlanConcluded {
     };
 }
 
-/** The prices of the add-ons `offer` names itself, net, each for its first period. */
+/** What the add-ons `offer` names itself cost, net, each for its first period less its promotions. */
 function addOnsNetOf(offer: CheckoutOfferRow): number[] {
-    return (offer.lineItems ?? [])
+    const lines = offer.lineItems ?? [];
+    return lines
         .filter((line) => line.kind === 'bundle')
-        .map((line) => line.priceNet);
+        .map((line) => {
+            const takenOff = (offer.promotionSnapshots ?? [])
+                .filter((promotion) => addOnOfPromotion(promotion, lines) === line.sourceKey)
+                .map((promotion) => -promotion.resolvedAmountNet);
+            return Math.max(0, sumToCents(line.priceNet, ...takenOff));
+        });
 }
 
 /**

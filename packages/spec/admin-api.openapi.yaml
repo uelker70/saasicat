@@ -5589,7 +5589,7 @@ components:
             type: object
             description: >-
                 What a cancellation moves in the account besides the charges it
-                corrects (`SC-PRIC-119`): a reduction, a credit or a set-off that
+                corrects (`SC-PRIC-136`): a reduction, a credit or a set-off that
                 stood on what the cancelled invoice asked. Named and dated as the
                 line the next invoice run states it on, on an invoice of its own.
             required: [title, origin, source, periodFrom, periodUntil, amountNet]

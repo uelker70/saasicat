@@ -255,6 +255,7 @@ export async function aTenantWithAContractAhead(
         lock,
         entitlements,
         account.notices,
+        account.ledger,
     );
     aheadOfJournal.contractsAhead = contractsAhead;
     const routes = subscriptionBundleRoutes({

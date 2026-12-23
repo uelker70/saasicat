@@ -28,6 +28,7 @@ import {
     SUCCESSOR_ATTEMPTS,
     SubscriptionContractService,
     type IntendedContract,
+    withComposedLines,
 } from '../subscription-contract/subscription-contract.service.js';
 import type { SuccessorAgreement } from '../subscription-contract/contract-agreement.js';
 import { PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
@@ -61,7 +62,7 @@ import {
 import {
     contractTotalsOf,
     type PricedContractLineItem,
-    recordContractLinesMoney,
+    recordComposedLinesMoney,
     withoutMoney,
 } from '../subscription-contract/contract-line-item-money.js';
 import {
@@ -409,10 +410,15 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
                 await this.endToWriteOver(previous, tenantId, endsAt),
                 terms,
             );
-            const written = await this.contracts.writeSuccessor(previous, data, effectiveFrom, {
-                agreement: agreementOfChange(terms),
-                onlyAsSuccessor: terms?.onlyAsSuccessor === true,
-            });
+            const written = await this.contracts.writeSuccessor(
+                previous,
+                data,
+                effectiveFrom,
+                withComposedLines({
+                    agreement: agreementOfChange(terms),
+                    onlyAsSuccessor: terms?.onlyAsSuccessor === true,
+                }),
+            );
             if (written) {
                 // The next read uses the new contract snapshot.
                 this.entitlements.invalidateTenant(tenantId);
@@ -616,7 +622,7 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
                   )
                 : priceHoldLine(cycle, retirement.retirementId, bound.id, retirement.priceHold)
             : null;
-        const lineItems = recordContractLinesMoney(
+        const lineItems = recordComposedLinesMoney(
             [
                 planLineItem,
                 ...bundles.lineItems.map((line) =>
@@ -624,13 +630,15 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
                 ),
                 ...codeLines,
                 ...discountsBeside(
-                    (converted?.discounts?.lineItems ?? []).map(withoutMoney),
+                    [
+                        ...(converted?.discounts?.lineItems ?? []).map(withoutMoney),
+                        ...(held ? [held] : []),
+                        ...reductions,
+                    ],
                     [planLineItem, ...bundles.lineItems, ...codeLines],
-                    cycle,
                     converted?.discounts?.agreedBeside ?? [],
+                    { cycle, from: effectiveFrom, timeZone: this.contracts.installationZone },
                 ),
-                ...(held ? [held] : []),
-                ...reductions,
                 ...covered.lines,
             ],
             { currency: catalog.currency, taxRate: vatRate },
@@ -975,7 +983,7 @@ function lineOfTheMovedBooking(
  * generated, as the plan's is, so the journal reads how long it runs from the
  * line itself, and keyed by the booking that switched and the add-on version
  * it is held on: a later booking of the same add-on agreed to no hold
- * (`SC-BUN-055`).
+ * (`SC-BUN-096`).
  */
 function addOnPriceHoldLine(
     retirementId: string,

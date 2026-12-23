@@ -1073,7 +1073,7 @@ export interface SubscriberLedgerRepository {
      *
      * A run of the account and a cancellation each read the journal and write
      * what follows from it, and neither writes a row the other reads
-     * (`SC-PRIC-119`): without one turn for both, a rest credited while the
+     * (`SC-PRIC-136`): without one turn for both, a rest credited while the
      * month is being cancelled is credited at what the month cost before, and
      * the cancellation does not see it to take back. What only refers to the
      * subscriber — an entry, an invoice, a payment — does not wait, so a lock

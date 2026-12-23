@@ -41,6 +41,7 @@ import {
     type PricedContractLineItem,
     contractTotalsOf,
     recordContractLinesMoney,
+    withoutTakenOff,
 } from './contract-line-item-money.js';
 import {
     CONTRACT_TRANSACTION_RUNNER_TOKEN,
@@ -121,6 +122,34 @@ export function isNoneToSucceed(error: unknown): boolean {
 function lineDataOf(line: ContractLineItemRecord): NewContractLineItemData {
     const { id: _id, contractId: _contractId, createdAt: _createdAt, ...data } = line;
     return data;
+}
+
+const COMPOSED = Symbol('composed');
+
+/**
+ * `options` for a contract whose lines the platform composed for that very
+ * contract, so what its discounts record of the contract's period stands
+ * (`asHandedOver`). Not exported from the package: a line an application takes
+ * over from another contract would count by the period of that one.
+ */
+export function withComposedLines<Options extends SuccessorOptions>(options: Options): Options {
+    return { ...options, [COMPOSED]: true };
+}
+
+/**
+ * `data` as every public way to write a contract takes it. What a discount line
+ * taken over from a contract of the platform records of that contract's period
+ * is left out, so the line counts as often as its rhythm falls due
+ * (`withoutTakenOff`). Only lines the platform composed for this very contract
+ * keep it (`withComposedLines`). An offer and a return after an end go without:
+ * neither composes a line with such a record.
+ */
+function asHandedOver(
+    data: CreateSubscriptionContractData,
+    options: SuccessorOptions = {},
+): CreateSubscriptionContractData {
+    if (COMPOSED in options) return data;
+    return { ...data, lineItems: data.lineItems.map(withoutTakenOff) };
 }
 
 function partiesOf(contract: SubscriptionContractRecord): SubscriptionContractParties {
@@ -320,11 +349,14 @@ export class SubscriptionContractService implements OnModuleInit {
      *
      * Refused with `SUBSCRIBER_REQUIRED` for a tenant without a subscriber:
      * nothing is agreed without the party to it.
+     *
+     * A discount line counts as often as its rhythm falls due (`asHandedOver`).
      */
     async create(
-        data: CreateSubscriptionContractData,
+        handedOver: CreateSubscriptionContractData,
         tx?: TransactionContext,
     ): Promise<SubscriptionContractRecord> {
+        const data = asHandedOver(handedOver);
         this.assertCreateData(data);
         const { parties, decided } = await this.partyAndTaxFor(data, tx);
         return this.repo.create(
@@ -632,14 +664,16 @@ export class SubscriptionContractService implements OnModuleInit {
      * Everything that can refuse `next` is asked before either write, so a
      * refusal never lands after the contract it replaces has ended — on the
      * write's own transaction, from the same read of the subscriber the
-     * successor copies.
+     * successor copies. A discount line counts as often as its rhythm falls due
+     * (`asHandedOver`).
      */
     async writeSuccessor(
         previous: SubscriptionContractRecord | null,
-        next: CreateSubscriptionContractData,
+        handedOver: CreateSubscriptionContractData,
         at: Date,
         options: SuccessorOptions = {},
     ): Promise<SubscriptionContractRecord | null> {
+        const next = asHandedOver(handedOver, options);
         this.assertCreateData(next);
         if (previous && previous.tenantId !== next.tenantId) {
             throw new Error(
@@ -659,8 +693,8 @@ export class SubscriptionContractService implements OnModuleInit {
      * from the first day of what they agreed to. For a change of what runs
      * beside a contract concluded ahead of its start, on the caller's
      * transaction `tx`, so the change and its contract land together or not at
-     * all. `options` say where its parties and its agreement come from, as for
-     * `writeSuccessor`.
+     * all. `options` say where its parties and its agreement come from, and its
+     * discount lines count, as for `writeSuccessor`.
      *
      * Refused with `SUBSCRIPTION_CONTRACT_CHANGED` where `contract` moved since
      * it was read, or began meanwhile: what ran for a day is what was charged
@@ -668,10 +702,11 @@ export class SubscriptionContractService implements OnModuleInit {
      */
     async replaceBeforeItBegins(
         contract: SubscriptionContractRecord,
-        next: CreateSubscriptionContractData,
+        handedOver: CreateSubscriptionContractData,
         tx: TransactionContext,
         options: Pick<SuccessorOptions, 'keepParties' | 'agreement'> = {},
     ): Promise<SubscriptionContractRecord> {
+        const next = asHandedOver(handedOver, options);
         const at = contract.effectiveFrom;
         this.assertCreateData(next);
         if (next.tenantId !== contract.tenantId || next.effectiveFrom.getTime() !== at.getTime()) {
@@ -696,14 +731,16 @@ export class SubscriptionContractService implements OnModuleInit {
      * `tx` before, which is what makes that true.
      *
      * Refused with `SUBSCRIPTION_CONTRACT_CHANGED` where `previous` moved since
-     * it was read, or a contract runs that `next` would stand beside.
+     * it was read, or a contract runs that `next` would stand beside. Its
+     * discount lines count as for `writeSuccessor`.
      */
     async writeForAConversion(
         previous: SubscriptionContractRecord | null,
-        next: CreateSubscriptionContractData,
+        handedOver: CreateSubscriptionContractData,
         tx: TransactionContext,
         options: Pick<SuccessorOptions, 'agreement'> = {},
     ): Promise<SubscriptionContractRecord> {
+        const next = asHandedOver(handedOver, options);
         const at = next.effectiveFrom;
         this.assertCreateData(next);
         if (previous) {

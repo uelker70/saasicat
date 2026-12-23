@@ -24,15 +24,18 @@ import { EntitlementService } from '../entitlement/entitlement.service.js';
 import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
 import {
     contractTotalsOf,
-    recordContractLinesMoney,
+    recordComposedLinesMoney,
     withoutMoney,
     type PricedContractLineItem,
 } from '../subscription-contract/contract-line-item-money.js';
 import {
     SUCCESSOR_ATTEMPTS,
     SubscriptionContractService,
+    withComposedLines,
 } from '../subscription-contract/subscription-contract.service.js';
 import { contractTaxPeriod } from '../tax/tax-treatments.js';
+import { SUBSCRIBER_LEDGER_REPOSITORY_TOKEN } from './charges/subscriber-charge.tokens.js';
+import { withDiscountsAsCharged, type AccountRead } from './discounts-as-charged.js';
 import { withdrawalReductionLines, type WithdrawalTold } from './feature-withdrawal-lines.js';
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from './subscription-bundles.tokens.js';
 import {
@@ -66,6 +69,10 @@ export class FeatureWithdrawalContractService {
         @Optional()
         @Inject(SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN)
         private readonly bookings: SubscriptionBundleRepository | null = null,
+        // Optional: without a charge journal no discount has begun to run out.
+        @Optional()
+        @Inject(SUBSCRIBER_LEDGER_REPOSITORY_TOKEN)
+        private readonly account: AccountRead = null,
     ) {}
 
     /**
@@ -95,7 +102,9 @@ export class FeatureWithdrawalContractService {
      * Writes the reductions the contract in force at `now` lacks into a
      * successor of it from `now`: a copy of it, line for line, with the
      * reduction lines added and its money recorded at the rate decided for the
-     * subscriber now, between the same parties.
+     * subscriber now, between the same parties. The reductions and the
+     * discounts it repeats take no more together than what they are on costs,
+     * and a discount that has run out by then takes nothing.
      */
     async recordReductions(tenantId: string, now: Date): Promise<ReductionsRecorded> {
         for (let attempt = 0; attempt < SUCCESSOR_ATTEMPTS; attempt++) {
@@ -104,10 +113,15 @@ export class FeatureWithdrawalContractService {
             const added = await this.linesFor(tenantId, inForce.lineItems);
             if (added.length === 0) return 'nothing';
             const successor = await this.successorOf(inForce, added, now);
-            const written = await this.contracts.writeSuccessor(inForce, successor, now, {
-                keepParties: true,
-                agreement: 'kept',
-            });
+            const written = await this.contracts.writeSuccessor(
+                inForce,
+                successor,
+                now,
+                withComposedLines({
+                    keepParties: true,
+                    agreement: 'kept',
+                }),
+            );
             if (written) {
                 this.entitlements.invalidateTenant(tenantId);
                 return 'written';
@@ -168,8 +182,14 @@ export class FeatureWithdrawalContractService {
                     this.contracts.installationZone,
                 ),
             )) ?? inForce.priceSnapshot.vatRate;
-        const lineItems = recordContractLinesMoney(
-            [...inForce.lineItems.map(withoutMoney), ...added],
+        const lineItems = recordComposedLinesMoney(
+            await withDiscountsAsCharged(
+                this.contracts,
+                this.account,
+                inForce,
+                [...inForce.lineItems.map(withoutMoney), ...added],
+                now,
+            ),
             { currency: inForce.priceSnapshot.currency, taxRate },
         );
         return {

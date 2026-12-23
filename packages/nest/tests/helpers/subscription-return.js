@@ -12,6 +12,7 @@ import { Reflector } from '@nestjs/core';
 import { columnsOfPeriodOpened, specialTermsOf } from '@saasicat/core';
 
 import {
+    FeatureWithdrawalContractService,
     PlanChangePreviewService,
     SubscriptionContractFreezeService,
     SubscriptionEndService,
@@ -324,6 +325,8 @@ function aSubscriber(state) {
  * the plans taken off sale (`gone`), those sold by the month alone
  * (`monthlyOnly`), and those sold only by a contract of their own
  * (`byContract`).
+ * `withdrawals` are the features withdrawn, and `told` what the subscription
+ * was told of them, whose reductions a contract written later carries.
  * `subscribers` is the subscriber service the preview states the tax from and
  * the contract names, with `taxes` the rates it is concluded at; without, a
  * subscriber the contract names and the file's rate.
@@ -338,6 +341,8 @@ export async function aTenantThatEnded({
     bindsPlanVersion = true,
     subscribers = null,
     taxes = null,
+    withdrawals = [],
+    told = [],
     sale: taken = {},
 } = {}) {
     // `asked` is which plan's version on sale was read, and whether on a transaction.
@@ -443,7 +448,14 @@ export async function aTenantThatEnded({
         subscription,
         subscription,
         null,
-        null,
+        new FeatureWithdrawalContractService(
+            { list: async () => withdrawals },
+            { listForSubscription: async () => told },
+            subscription,
+            contracts,
+            entitlements,
+            bookings,
+        ),
         plans,
     );
     // An installation whose write binds no version keeps no contracts: the

@@ -122,7 +122,7 @@ function setUp({
     return { ctx, calls, flow };
 }
 
-// @requirement SC-PRIC-126 — An issued invoice is never edited; a cancellation corrects it, keeping a reduction
+// @requirement SC-PRIC-133 — An issued invoice is never edited; a cancellation corrects it and its discounts
 describe('the preview is the command, and the cancellation the second one', () => {
     test('without --apply it previews the invoice so numbered, and asks for neither factor nor confirmation', async () => {
         const { flow, calls, ctx } = setUp();
@@ -579,7 +579,7 @@ describe('the commands', () => {
         ]);
     });
 
-    // @requirement SC-PRIC-119 — A cancellation takes back what it leaves a rest credited or set off too high
+    // @requirement SC-PRIC-136 — A cancellation takes back what it leaves a rest credited or set off too high
     describe('what else of the account moves', () => {
         const MOVES = [
             {

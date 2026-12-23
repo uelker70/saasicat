@@ -609,7 +609,7 @@ heldCount < maxRedemptions)` — as a single guarded UPDATE, exactly-once under
     the transaction it is given ends, and a second caller waits. The run that
     records what is due and the cancellation of an invoice each take it before
     they read the journal, read on that transaction and write on it, so neither
-    decides from a journal the other is about to write to (`SC-PRIC-119`). The
+    decides from a journal the other is about to write to (`SC-PRIC-136`). The
     lock is `FOR NO KEY UPDATE`: an entry, an invoice or a payment that refers
     to the subscriber does not wait. Whoever takes the turn of an invoice's
     chain as well takes it after this one.

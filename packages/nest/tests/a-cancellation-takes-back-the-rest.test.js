@@ -1,5 +1,5 @@
 // What a cancellation takes back of the unused rest of a period that was
-// credited on another invoice (`SC-PRIC-119`): a tenant ends its subscription
+// credited on another invoice (`SC-PRIC-136`): a tenant ends its subscription
 // at once while a feature is withdrawn and is credited the rest of its month;
 // afterwards the operator cancels the month's invoice, in full or in part. The
 // month then costs less, so its rest does, and the difference is taken back.
@@ -57,7 +57,7 @@ const nextInvoices = async (world, at = NEXT_RUN) =>
         invoice.lines.map((one) => [one.origin, one.source, one.amountNet]),
     );
 
-// @requirement SC-PRIC-119 — A cancellation takes back what it leaves a rest credited or set off too high
+// @requirement SC-PRIC-136 — A cancellation takes back what it leaves a rest credited or set off too high
 // @requirement SC-PRIC-116 — The unused rest of a period is set off once, at what the period still costs
 describe('a month ended at once and then cancelled: the rest credited falls with it', () => {
     const cases = [
@@ -146,7 +146,7 @@ describe('a month ended at once and then cancelled: the rest credited falls with
     });
 });
 
-// @requirement SC-PRIC-119 — A cancellation takes back what it leaves a rest credited or set off too high
+// @requirement SC-PRIC-136 — A cancellation takes back what it leaves a rest credited or set off too high
 describe('each cancellation takes back what it moves', () => {
     test('owed at 29, then its replacement owed at nothing: 7.33, then the 10.64 left', async () => {
         const world = await endedThenCancelled(29);
@@ -220,8 +220,8 @@ describe('each cancellation takes back what it moves', () => {
     });
 });
 
-// @requirement SC-PRIC-119 — A cancellation takes back what it leaves a rest credited or set off too high
-// @requirement SC-PRIC-126 — An issued invoice is never edited; a cancellation corrects it, keeping a reduction
+// @requirement SC-PRIC-136 — A cancellation takes back what it leaves a rest credited or set off too high
+// @requirement SC-PRIC-133 — An issued invoice is never edited; a cancellation corrects it and its discounts
 describe('the reductions of the month move with the cancellation, and need no later run', () => {
     const cases = [
         {
@@ -294,7 +294,7 @@ describe('the reductions of the month move with the cancellation, and need no la
     });
 });
 
-// @requirement SC-PRIC-119 — A cancellation takes back what it leaves a rest credited or set off too high
+// @requirement SC-PRIC-136 — A cancellation takes back what it leaves a rest credited or set off too high
 // @requirement SC-PRIC-109 — No charge is paid back, except the unused rest of what ends at once
 describe('an add-on’s rest falls with the add-on’s charge', () => {
     const WITH_ARCHIVE = () => [standard(), archive()];
@@ -339,7 +339,7 @@ describe('an add-on’s rest falls with the add-on’s charge', () => {
     });
 });
 
-// @requirement SC-PRIC-119 — A cancellation takes back what it leaves a rest credited or set off too high
+// @requirement SC-PRIC-136 — A cancellation takes back what it leaves a rest credited or set off too high
 describe('what stands beside the month is left as it is', () => {
     test('a month that began after the end, credited whole: all of it is taken back, April’s rest is not', async () => {
         const world = await anAprilInvoiced();
@@ -408,7 +408,7 @@ describe('what stands beside the month is left as it is', () => {
     });
 });
 
-// @requirement SC-PRIC-119 — A cancellation takes back what it leaves a rest credited or set off too high
+// @requirement SC-PRIC-136 — A cancellation takes back what it leaves a rest credited or set off too high
 describe('a return after an end at once, beside the month cancelled', () => {
     const BACK = on('04-25');
     const DEARER = () => [standard(59, { sourceVersionId: 'pv-standard-3' })];
@@ -442,7 +442,7 @@ describe('a return after an end at once, beside the month cancelled', () => {
     }
 });
 
-// @requirement SC-PRIC-119 — A cancellation takes back what it leaves a rest credited or set off too high
+// @requirement SC-PRIC-136 — A cancellation takes back what it leaves a rest credited or set off too high
 // @requirement SC-UI-017 — A confirmation shows the answer to the question actually being asked
 describe('what the operator is shown is what is written', () => {
     test('the preview names the entries, writes none, and the cancellation writes those', async () => {

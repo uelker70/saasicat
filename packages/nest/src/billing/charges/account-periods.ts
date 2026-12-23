@@ -11,7 +11,7 @@ import { coveredAddOnOf } from '../covered-add-on-lines.js';
 import { withdrawalReductionOf } from '../feature-withdrawal-lines.js';
 import type { ChargeDerivationInput, ChargePeriod } from './charge-derivation.js';
 import {
-    addOnHoldOf,
+    comesOff,
     isMoveOf,
     isWholePlanPeriod,
     lineById,
@@ -155,9 +155,9 @@ function chargedIn(entry: Entry, period: ChargePeriod): boolean {
 /**
  * The entries of a period other than a withdrawal's: its charge, with what a
  * cancellation moved of the rest it set off (`restMovesOf`), what a change
- * inside it added up to its end, and the discounts it carried — a held add-on
- * price on its booking, every other discount on the plan. As charged: what a
- * cancellation took back of any of them is `correctionsOf` them.
+ * inside it added up to its end, and the discounts that come off it
+ * (`comesOff`). As charged: what a cancellation took back of any of them is
+ * `correctionsOf` them.
  */
 export function othersOf(
     period: ChargedPeriod,
@@ -178,29 +178,34 @@ export function othersOf(
                     entry.periodStart > period.start)
             );
         }
-        if (entry.source !== 'discount') return false;
+        // What a cancellation took back of a discount stands on the discount's
+        // line and in its period; it is `correctionsOf` that discount.
+        if (entry.source !== 'discount' || entry.origin === 'reductionTakenBack') return false;
         const line = discountLineOf(entry, input);
         if (!line || withdrawalReductionOf(line)) return false;
-        const hold = addOnHoldOf(line);
-        return source === 'bundle' ? hold?.subscriptionBundleId === sourceRef : !hold;
+        return comesOff(entry, line, period.charge);
     });
 }
 
 /**
  * The corrections that moved one of `moved`: the cancellation of an invoice a
- * charge was not owed on, or not in full, takes that much back. A correction
- * carries the period of the charge it corrects, so it counts over the same
+ * charge was not owed on, or not in full, takes that much back, and as much of
+ * a discount on it that stands on another invoice (`movesOfCancellation`).
+ * Either carries the period of the entry it moves, so it counts over the same
  * days.
  */
 export function correctionsOf(moved: readonly Entry[], entries: readonly Entry[]): Entry[] {
     const ids = new Set(moved.flatMap((entry) => idOf(entry) ?? []));
-    return entries.filter(
-        (entry) => entry.correction !== null && ids.has(entry.correction.chargeId),
-    );
+    return entries.filter((entry) => {
+        if (entry.correction !== null) return ids.has(entry.correction.chargeId);
+        if (entry.source !== 'discount' || entry.origin !== 'reductionTakenBack') return false;
+        const taken = movedChargeIdOf(entry.sourceRef);
+        return taken !== null && ids.has(taken);
+    });
 }
 
 /**
- * What cancellations moved of the rests `named` stand for (`SC-PRIC-119`): of
+ * What cancellations moved of the rests `named` stand for (`SC-PRIC-136`): of
  * the credit of a period's rest, the part the period no longer has; of the
  * charge of a period that set one off, what it set off too much. Each names the
  * entry it moves beside the invoice cancelled, as a correction does
@@ -230,15 +235,11 @@ export function withdrawalReductionsIn(
     entries: readonly Entry[],
     input: AccountContracts,
 ): Entry[] {
-    const { source, sourceRef } = period.charge;
     return entries.filter((entry) => {
         if (entry.source !== 'discount' || !chargedIn(entry, period)) return false;
         const line = discountLineOf(entry, input);
-        const reduction = line ? withdrawalReductionOf(line) : null;
-        if (!reduction) return false;
-        return source === 'bundle'
-            ? reduction.subscriptionBundleId === sourceRef
-            : reduction.subscriptionBundleId === null;
+        if (!line || !withdrawalReductionOf(line)) return false;
+        return comesOff(entry, line, period.charge);
     });
 }
 

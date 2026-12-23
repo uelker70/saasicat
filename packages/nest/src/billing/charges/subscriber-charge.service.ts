@@ -49,7 +49,7 @@ import {
     endsNoContractNames,
     type ChargeDerivationInput,
 } from './charge-derivation.js';
-import { entryKeyOf } from './charge-entries.js';
+import { comesOff, entryKeyOf, lineById } from './charge-entries.js';
 import { SUBSCRIBER_LEDGER_REPOSITORY_TOKEN } from './subscriber-charge.tokens.js';
 import {
     chargedPeriodRunningAt,
@@ -207,7 +207,7 @@ export class SubscriberChargeService {
      *
      * The journal it derives from is read again in the turn of the
      * subscriber's account, which a cancellation takes as well
-     * (`SC-PRIC-119`): what an end credits is the rest at what the period
+     * (`SC-PRIC-136`): what an end credits is the rest at what the period
      * costs once a cancellation under way has written what it corrects. It
      * opens a transaction of its own for that, so it is not called inside one
      * that holds the subscriber's row.
@@ -225,7 +225,7 @@ export class SubscriberChargeService {
 
     /**
      * Holds the tenant's account on `tx` until it ends, in the turn a run and a
-     * cancellation take (`SC-PRIC-119`), for a change that reads what it will
+     * cancellation take (`SC-PRIC-136`), for a change that reads what it will
      * cost and charges it (`recordDueChargesOn`) with nothing moved in between.
      * A tenant without a subscriber has no account to hold.
      */
@@ -344,13 +344,15 @@ export class SubscriberChargeService {
         const booked = charges.filter((charge) => charge.bookedAt.getTime() === at.getTime());
         const invoiced = booked.filter((charge) => charge.contractId === contract.id);
         const moved = booked.filter((charge) => charge.contractId !== contract.id);
+        const plan = { source: 'plan', sourceRef: input.subscription.id } as const;
+        const isThePlans = (charge: NewSubscriberCharge) => {
+            const line = lineById([contract], charge.contractLineItemId);
+            if (charge.source !== 'discount' || !line) return charge.source === 'plan';
+            return comesOff(charge, line, plan);
+        };
         return {
             dueNet: sumToCents(...invoiced.map((charge) => charge.amountNet)),
-            planNet: sumToCents(
-                ...invoiced
-                    .filter((charge) => charge.source !== 'bundle')
-                    .map((charge) => charge.amountNet),
-            ),
+            planNet: sumToCents(...invoiced.filter(isThePlans).map((charge) => charge.amountNet)),
             proration: setOff,
             earlierContractNet:
                 moved.length > 0 ? sumToCents(...moved.map((charge) => charge.amountNet)) : null,
@@ -382,7 +384,7 @@ export class SubscriberChargeService {
     /**
      * Everything a run at `now` would read of the account of
      * `subscriptionId`, nothing written: what a cancellation moves the
-     * reductions of a period by (`SC-PRIC-119`). Null where no run reaches that
+     * reductions of a period by (`SC-PRIC-136`). Null where no run reaches that
      * subscription any more — its tenant is deleted, or on another one.
      */
     async readAccount(

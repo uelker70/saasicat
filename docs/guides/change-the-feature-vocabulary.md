@@ -91,6 +91,10 @@ parties it was concluded with — including a correction of the subscriber's leg
 which does not reach it. A contract whose subscription is bound to another plan version than it
 records is left alone: its features would move to a version it was not sold at.
 
+One figure moves without a price having changed: a discount that ran out since the contract was
+written takes nothing off the new one, whose total is what the account charges from its next period
+on. The preview shows it. A discount that ran out is no reason to write a contract by itself.
+
 `--full` re-freezes the contract instead, the way a plan change freezes it: features and quotas from
 today's versions, an add-on whose cancellation is declared left out of the snapshot and named, the
 lines composed afresh, and the parties copied as they stand today. What the contract agreed beyond

@@ -1561,7 +1561,7 @@ The booking and that contract are written together, or neither is. What the cont
 its subscriber, the tax decided for them, an add-on its plan holds whole, one without a price in the
 rhythm asked for — refuses the booking, and the preview says so with the same reason. Undoing a
 cancellation is written the same way. A cancellation that ends the add-on by the contract's first
-day takes its line out, and what a promotion took off it (`SC-PRIC-130`); one that ends it later
+day takes its line out, and what a promotion took off it (`SC-PRIC-131`); one that ends it later
 leaves the line until then, and a newer version taken replaces the line; each is written first and
 the contract after it. The preview quotes no charge for a first period that is over when the
 contract begins, since none is made.
@@ -3216,7 +3216,7 @@ tenant's administrators. The switch keeps the booking, its period, its terms and
 contract marks the add-on's line as the move's does, so nothing is left to move at the date
 (`SC-BUN-050`). Where the replacement costs more for the plan the add-on runs beside, in the
 booking's rhythm, the subscription goes on paying what it paid for the add-on until the date
-(`SC-BUN-055`); where it costs the same or less, its price applies from the booking's next period.
+(`SC-BUN-096`); where it costs the same or less, its price applies from the booking's next period.
 The switch opens after a trial, for a booking that runs past the date — one whose cancellation lands
 after the date may switch, and its cancellation stands, while one that ends by the date, or whose
 subscription does, has nothing to move to — and not while the plan the add-on runs beside, or the
@@ -3302,22 +3302,40 @@ _Tested by:_
 
 ### SC-BUN-055 — An early switch to a dearer replacement holds the add-on's price until the date
 
+🔵 _(Superseded on 2026-12-24 by `SC-BUN-096`.)_ 💰 The contract the switch writes names the
+replacement at its own price and holds the difference as a discount line until the date the booking
+was told. The difference is the one between the two versions' prices for the plan the add-on runs
+beside, in the booking's rhythm, as the catalogue prices them at the switch, and it stays as agreed:
+a change of plan after the switch prices the add-on anew, and the same difference comes off, up to
+what the period costs. The journal takes it off every period of the booking on the replacement that
+starts before that date, also where a later contract was written in between; a period that starts on
+the date or after it is charged in full, and so is a period in another rhythm than the one it was
+agreed in, which only a booking billed in the plan's rhythm can come to.
+
+_Source:_ #357
+
+### SC-BUN-096 — An early switch to a dearer replacement holds the add-on's price until the date
+
 🟢 💰 The contract the switch writes names the replacement at its own price and holds the difference
 as a discount line until the date the booking was told. The difference is the one between the two
 versions' prices for the plan the add-on runs beside, in the booking's rhythm, as the catalogue
 prices them at the switch, and it stays as agreed: a change of plan after the switch prices the
-add-on anew, and the same difference comes off, up to what the period costs. The journal takes it
-off every period of the booking on the replacement that starts before that date, also where a later
-contract was written in between; a period that starts on the date or after it is charged in full,
-and so is a period in another rhythm than the one it was agreed in, which only a booking billed in
-the plan's rhythm can come to.
+add-on anew, and the same difference comes off: in the share of it that the period is charged of the
+price, and after a promotion on the add-on, both together no more than the period costs
+(`SC-PRIC-131`). The journal takes it off every period of the booking on the replacement that starts
+before that date, also where a later contract was written in between; a period that starts on the
+date or after it is charged in full, and so is a period in another rhythm than the one it was agreed
+in, which only a booking billed in the plan's rhythm can come to.
 
-_Source:_ #357
+_Source:_ #357 · #339 (decided 2026-12-23)
 
 <!-- BEGIN proof -->
 
 _Tested by:_
 
+- `packages/nest/tests/a-discount-goes-with-what-it-is-on.test.js`
+    - whatever is discounted, held, reduced and ended, the account asks what is owed of each item
+    - the second month asks what is owed of each item as well, however long the discounts run
 - `packages/nest/tests/an-add-on-price-is-held-until-the-date.test.js`
     - the price held after an early switch
         - comes off each period on the replacement that starts before the date, and none after

@@ -89,7 +89,7 @@ const corrections = (invoice, owed, journal) =>
 const becomes = (corrected) =>
     Object.fromEntries(corrected.lines.map((line) => [line.position, line.becomes / 100]));
 
-// @requirement SC-PRIC-126 — An issued invoice is never edited; a cancellation corrects it, keeping a reduction
+// @requirement SC-PRIC-133 — An issued invoice is never edited; a cancellation corrects it and its discounts
 describe('a line named as not owed, or owed in part', () => {
     const invoice = invoiceOf([PLAN, DISCOUNT]);
     const journal = [PLAN, DISCOUNT];
@@ -138,7 +138,7 @@ describe('a line named as not owed, or owed in part', () => {
     });
 });
 
-// @requirement SC-PRIC-126 — An issued invoice is never edited; a cancellation corrects it, keeping a reduction
+// @requirement SC-PRIC-133 — An issued invoice is never edited; a cancellation corrects it and its discounts
 describe('a discount, when what it reduced falls', () => {
     test('falls in the same share, a counter-entry giving back what it no longer takes off', () => {
         const corrected = corrections(
@@ -225,7 +225,7 @@ describe('a discount, when what it reduced falls', () => {
     });
 });
 
-// @requirement SC-PRIC-126 — An issued invoice is never edited; a cancellation corrects it, keeping a reduction
+// @requirement SC-PRIC-133 — An issued invoice is never edited; a cancellation corrects it and its discounts
 describe('a feature withdrawal’s reduction, when what it reduced falls', () => {
     const MONTH = charge('month', 49);
     const reduction = (amountNet, id = 'reduction') =>
@@ -312,7 +312,7 @@ describe('a feature withdrawal’s reduction, when what it reduced falls', () =>
     });
 });
 
-// @requirement SC-PRIC-126 — An issued invoice is never edited; a cancellation corrects it, keeping a reduction
+// @requirement SC-PRIC-133 — An issued invoice is never edited; a cancellation corrects it and its discounts
 describe('a line corrected before, along the chain', () => {
     const earlier = charge('earlier', -10, {
         origin: 'correction',
@@ -350,7 +350,7 @@ describe('which line the operator may correct', () => {
     }
 });
 
-// @requirement SC-PRIC-126 — An issued invoice is never edited; a cancellation corrects it, keeping a reduction
+// @requirement SC-PRIC-133 — An issued invoice is never edited; a cancellation corrects it and its discounts
 describe('the replacement’s lines', () => {
     const invoice = invoiceOf([PLAN, DISCOUNT, SEATS]);
     const journal = [PLAN, DISCOUNT, SEATS];

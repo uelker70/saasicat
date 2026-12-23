@@ -144,7 +144,7 @@ const MOVES = '/';
  * The `sourceRef` of what a cancellation writes to move an earlier entry: the
  * invoice cancelled, and that entry. A correction names the charge it corrects
  * this way, and what is moved of a rest the credit or the charge that held it
- * (`SC-PRIC-119`), so each cancellation's move is an entry of its own.
+ * (`SC-PRIC-136`), so each cancellation's move is an entry of its own.
  */
 export function correctionSourceRefOf(
     correction: Pick<SubscriberChargeCorrection, 'chargeId' | 'invoiceId'>,

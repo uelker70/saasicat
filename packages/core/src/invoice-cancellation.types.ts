@@ -69,7 +69,7 @@ export interface AdminCorrectedInvoiceLine {
 
 /**
  * What a cancellation moves in the account besides the charges it corrects
- * (`SC-PRIC-119`): a reduction, a credit or a set-off that stood on what the
+ * (`SC-PRIC-136`): a reduction, a credit or a set-off that stood on what the
  * cancelled invoice asked, named as the next invoice run states it on an
  * invoice of its own — the line's title and the days it covers.
  */

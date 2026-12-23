@@ -70,6 +70,7 @@ function makeService({
         },
     };
     const contracts = {
+        installationZone: 'UTC',
         async assertPartyFor(tenantId) {
             if (!tenantHasSubscriber) {
                 throw Object.assign(new Error(`Tenant '${tenantId}' has no subscriber.`), {

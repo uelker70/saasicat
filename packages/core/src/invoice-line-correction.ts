@@ -28,8 +28,8 @@ export interface InvoiceLineOwed {
 
 /**
  * Which charges a discount reduces, as the charge derivation reads it: a held
- * add-on price, and a feature withdrawal's reduction of a booking, those of
- * its booking; every other discount the plan's.
+ * add-on price, a promotion on an add-on and a feature withdrawal's reduction
+ * of a booking, those of that booking; every other discount the plan's.
  *
  * `keepsItsAmount` marks a feature withdrawal's reduction (`SC-PRIC-073`): an
  * amount named for the days without the feature, not a share of the price. A

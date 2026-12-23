@@ -1,15 +1,21 @@
 // What cancelling an invoice moves in the account besides the charges it
-// corrects (`SC-PRIC-119`). Pure, beside `charge-derivation.ts`, whose rules it
+// corrects (`SC-PRIC-136`). Pure, beside `charge-derivation.ts`, whose rules it
 // reads the account by; the cancellation writes what this answers in its own
 // transaction.
 //
-// A correction lowers what a period costs. Three things stand on that figure,
+// A correction lowers what a period costs. Four things stand on that figure,
 // each possibly on another invoice, and none of them moves by itself: the
-// reductions a feature withdrawal took off the period, the credit of its
-// unused rest where something ended inside it, and the rest a period opened
-// inside it set off. The next run would move the reductions, and nothing would
-// move the two rests, which are written once — and after an end no run need
-// come at all. So the cancellation moves all three.
+// discounts on the charge, the reductions a feature withdrawal took off the
+// period, the credit of its unused rest where something ended inside it, and
+// the rest a period opened inside it set off. The next run would move the
+// reductions, and nothing would move the discounts and the two rests, which
+// are written once — and after an end no run need come at all. So the
+// cancellation moves all four.
+//
+// A discount stands under the contract it was agreed in, so on another invoice
+// than the charge once a change has written a newer contract. It moves as one
+// standing beside its charge does (`lineCorrectionsOf`): in the share the
+// charge fell, the remainder its own.
 //
 // A rest moves by what this cancellation changes of it: the rest as it was
 // owed before, less the rest as it is owed after, both by the rule that wrote
@@ -63,6 +69,8 @@ const CENTS = 100;
 export interface CancellationInTheAccount {
     /** The invoice cancelled. */
     invoiceId: string;
+    /** The charges its lines stand for: a discount among them moves with its line. */
+    invoicedChargeIds: ReadonlySet<string>;
     /** The subscription the invoice was issued for, whose journal this is. */
     subscriptionId: string;
     /** The journal as it stands before the cancellation. */
@@ -83,8 +91,9 @@ export interface CancellationInTheAccount {
 
 /**
  * The entries a cancellation writes beside its counter-entries: for each
- * period it corrects, what its reductions, the credit of its rest and the rest
- * set off of it move by. Empty where it corrects nothing.
+ * period it corrects, what the discounts on other invoices, its reductions, the
+ * credit of its rest and the rest set off of it move by. Empty where it
+ * corrects nothing.
  */
 export function movesOfCancellation(cancellation: CancellationInTheAccount): NewSubscriberCharge[] {
     const { journal, counterEntries, subscriptionId } = cancellation;
@@ -103,6 +112,7 @@ export function movesOfCancellation(cancellation: CancellationInTheAccount): New
     ];
     for (const { period, opened } of periods) {
         if (!isMoved(period, cancellation, moves)) continue;
+        moves.push(...movesOfDiscountsElsewhere(period, cancellation));
         moves.push(
             ...withdrawalReductionsIn(period, reductions(after()), cancellation).map((move) => ({
                 ...move,
@@ -197,6 +207,30 @@ function isMoved(
     );
 }
 
+/**
+ * What each discount on the period's charge that stands on another invoice
+ * moves by: the share of it the charge fell by. The difference a change inside
+ * the period added carries no discount (`SC-PRIC-132`), so where it alone is
+ * corrected nothing moves.
+ */
+function movesOfDiscountsElsewhere(
+    period: JournalPeriod,
+    cancellation: CancellationInTheAccount,
+): NewSubscriberCharge[] {
+    const { journal, counterEntries, invoicedChargeIds } = cancellation;
+    const before = asOwed([period.charge], journal);
+    const after = asOwed([period.charge], [...journal, ...counterEntries]);
+    if (before <= 0 || after === before) return [];
+    const others = new Set<AccountEntry>(othersOf(period, journal, cancellation));
+    return journal
+        .filter((entry) => entry.source === 'discount' && others.has(entry))
+        .filter(({ id }) => !invoicedChargeIds.has(id))
+        .flatMap((discount) => {
+            const size = 0 - asOwed([discount], journal);
+            return moveOf(discount, size - Math.round((size * after) / before), cancellation);
+        });
+}
+
 /** What each credit of the period's unused rest moves by, under the line it stands on. */
 function movesOfItsCredits({
     period,
@@ -251,7 +285,8 @@ function periodOpenedInside(
 
 /**
  * The entry that moves `moved` by `by` cents: taken back where the subscriber
- * was given too much, credited where too little. None where nothing moves.
+ * was given too much, a discount as what reduced a charge, a rest as a rest;
+ * credited where too little. None where nothing moves.
  */
 function moveOf(
     moved: SubscriberChargeRecord,
@@ -261,6 +296,7 @@ function moveOf(
     if (by === 0) return [];
     const { subscriberId, tenantId, subscriptionId, contractId, contractLineItemId } = moved;
     const { source, periodStart, periodEnd, currency } = moved;
+    const takenBack = source === 'discount' ? 'reductionTakenBack' : 'restTakenBack';
     return [
         {
             subscriberId,
@@ -268,7 +304,7 @@ function moveOf(
             subscriptionId,
             contractId,
             contractLineItemId,
-            origin: by > 0 ? 'restTakenBack' : 'credit',
+            origin: by > 0 ? takenBack : 'credit',
             source,
             sourceRef: correctionSourceRefOf({ invoiceId, chargeId: moved.id }),
             periodStart,

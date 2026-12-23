@@ -22,6 +22,7 @@ import {
 import { utc } from './helpers/charge-journal.js';
 import { START10, promotion } from './helpers/checkout-catalogue.js';
 import { ADD_ONS, LATER_VERSIONS, refusedWith } from './helpers/covered-add-ons.js';
+import { asOneLine } from './helpers/offered-discounts.js';
 import { TAX_SETTINGS, TEST_TAX_ADAPTER, taxesDeciding } from './helpers/tax-adapter.js';
 
 const PLAN_LINE = ['plan', 'STANDARD', 49];
@@ -220,7 +221,8 @@ describe('an add-on cancelled before the contract begins', () => {
     });
 });
 
-// @requirement SC-PRIC-130 — A discount runs as concluded, and takes no more than what it is on costs
+// @requirement SC-PRIC-131 — A discount runs as concluded, off what it is on, and takes no more than that costs
+// @requirement SC-PRIC-134 — A contract counts each discount it names as often as its account takes it off
 describe('an add-on the offer gives for free, cancelled before the contract begins', () => {
     const freeCalendar = promotion({
         id: 'free-calendar',
@@ -233,7 +235,7 @@ describe('an add-on the offer gives for free, cancelled before the contract begi
         offer: { bundleVersionIds: [ADD_ONS.calendar.id], ...rest },
         promotions: [freeCalendar],
     });
-    const FREE = (net) => ['discount', 'free-calendar', net];
+    const FREE = (net) => ['discount', 'free-calendar:CALENDAR', net];
     const money = ({ priceSnapshot: { subtotalNet, discountNet, totalNet } }) => [
         subtotalNet,
         discountNet,
@@ -277,8 +279,8 @@ describe('an add-on the offer gives for free, cancelled before the contract begi
         await tenant.startsPaying();
         assert.deepEqual(chargedTo(tenant), [
             ['plan', '2026-11-16', 49],
-            ['discount', '2026-11-16', -10],
             ['bundle', '2026-11-16', 10],
+            ['discount', '2026-11-16', -10],
         ]);
     });
 
@@ -296,6 +298,90 @@ describe('an add-on the offer gives for free, cancelled before the contract begi
         await tenant.book(ADD_ONS.calendar);
 
         assert.deepEqual(money(await tenant.standing()), [59, 59, 0]);
+    });
+
+    // @requirement SC-PRIC-135 — An offer, its contract and its invoices name a discount for each thing it is on
+    test('keeps the one line a contract has for it and the plan, whatever is booked', async (t) => {
+        const tenant = await aTenantWithAContractAhead(t, {
+            offer: { bundleVersionIds: [ADD_ONS.calendar.id] },
+            promotions: [
+                promotion({ type: 'intro', value: { price: 29, months: 3 } }),
+                freeCalendar,
+            ],
+        });
+        const booking = await tenant.book(ADD_ONS.calendar);
+        const { id, ...written } = await tenant.standing();
+        tenant.account.contracts.byId.set(id, {
+            ...written,
+            id,
+            lineItems: asOneLine(written.lineItems),
+        });
+        const discounts = async () =>
+            linesOf(await tenant.standing()).filter(([kind]) => kind === 'discount');
+        assert.deepEqual(await discounts(), [['discount', 'promo', -30]]);
+
+        await tenant.cancel(booking);
+        assert.deepEqual(await discounts(), [['discount', 'promo', -20]]);
+        assert.deepEqual(money(await tenant.standing()), [49, 20, 29]);
+
+        await tenant.book(ADD_ONS.calendar);
+        await tenant.book(ADD_ONS.dms);
+        assert.deepEqual(await discounts(), [['discount', 'promo', -30]]);
+        assert.deepEqual(money(await tenant.standing()), [74, 30, 44]);
+
+        await tenant.startsPaying();
+        assert.equal(
+            chargedTo(tenant).reduce((sum, [, , net]) => sum + net, 0),
+            44,
+        );
+    });
+
+    test('leaves nothing for a price held and a reduction on it to take', async (t) => {
+        const tenant = await aTenantWithAContractAhead(t, offerWith());
+        const booking = await tenant.book(ADD_ONS.calendar);
+        const contract = await tenant.standing();
+        const onCalendar = (sourceKey, amountNet, mark) => ({
+            ...contract.lineItems.find((line) => line.kind === 'discount'),
+            id: sourceKey,
+            sourceKey,
+            priceNet: -amountNet,
+            metadata: { generated: true, ...mark },
+        });
+        tenant.account.contracts.byId.set(contract.id, {
+            ...contract,
+            lineItems: [
+                ...contract.lineItems,
+                onCalendar('hold', 3, {
+                    source: 'retirement',
+                    priceHold: {
+                        retirementId: 'r-1',
+                        subscriptionBundleId: booking.id,
+                        bundleVersionId: ADD_ONS.calendar.id,
+                        until: FEBRUARY.toISOString(),
+                        resolvedAmountNet: 3,
+                    },
+                }),
+                onCalendar('reduction', 4, {
+                    source: 'feature-withdrawal',
+                    reduction: {
+                        withdrawalId: 'fw-1',
+                        line: 'bundle',
+                        key: 'CALENDAR',
+                        subscriptionBundleId: booking.id,
+                        amountNet: 4,
+                    },
+                }),
+            ],
+        });
+
+        await tenant.book(ADD_ONS.dms);
+
+        assert.deepEqual(money(await tenant.standing()), [74, 10, 64]);
+        await tenant.startsPaying();
+        assert.equal(
+            chargedTo(tenant).reduce((sum, [, , net]) => sum + net, 0),
+            64,
+        );
     });
 
     test('leaves the code on the plan as it is', async (t) => {

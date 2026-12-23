@@ -108,7 +108,7 @@ entity once the file declares one (`SC-CFG-025`).
 
 **What SaaSiCat does.** An issued invoice is never edited. It is corrected by cancelling it, only
 once its document is archived, by the operator with the second factor and a written reason
-(`SC-PRIC-126`, `SC-ADM-019`, `SC-ADM-020`) — in the administration, or on your application's
+(`SC-PRIC-133`, `SC-ADM-019`, `SC-ADM-020`) — in the administration, or on your application's
 command line with `<app> invoices cancel --invoice <number> --reason "…"`, which shows what it
 would write and writes with `--apply`. The cancellation invoice cancels the whole invoice, names it
 and the reason, and keeps everything of the invoice it cancels; where something is still owed, a
@@ -123,11 +123,12 @@ the audit log records `SUBSCRIPTION_INVOICE_CANCELLED` with the operator and the
 in the subscriber's record says what it corrects and what cancelled it (`SC-ADM-040`).
 
 Where the unused rest of the period was credited or set off on another invoice — the subscription
-ended at once, or an upgrade replaced the period —, the cancellation takes back what that rest is too
-high by (`SC-PRIC-119`). It writes an entry of its own into the charge journal, naming the cancelled
-invoice and the entry it moves, in the same transaction; the next run states it on an invoice of its
-own. Neither the credit nor the invoice it stands on is changed. The operator sees each such entry
-before confirming, and the audit log names it.
+ended at once, or an upgrade replaced the period —, the cancellation takes back what that rest is
+too high by (`SC-PRIC-136`). A discount that stands on another invoice than the charge it reduced is
+taken back in the share that charge falls (`SC-PRIC-133`). Each is an entry of its own in the charge
+journal, naming the cancelled invoice and the entry it moves, in the same transaction; the next run
+states it on an invoice of its own. Neither the credit nor the invoice it stands on is changed. The
+operator sees each such entry before confirming, and the audit log names it.
 
 **What your installation decides.** Who may cancel: the operators your administration lets in, whom
 the manifest offers `invoices.cancel`, and who holds a second factor.

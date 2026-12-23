@@ -121,7 +121,7 @@ export function reductionMovesWhereAPeriodOpens(
 /**
  * What the next run would move of the reductions over the account as `entries`
  * hold it. Read by a cancellation, which moves them itself: no run may follow
- * the end of a subscription (`SC-PRIC-119`).
+ * the end of a subscription (`SC-PRIC-136`).
  */
 export function reductionMovesOver(
     input: ChargeDerivationInput,

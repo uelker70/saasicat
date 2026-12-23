@@ -1,5 +1,5 @@
 // A cancellation and a run of the account at one moment, over the ports in
-// memory (`SC-PRIC-119`): the run that credits an end at once, and the
+// memory (`SC-PRIC-136`): the run that credits an end at once, and the
 // operator's cancellation of the month it ended in. Both adapters run the same
 // against PostgreSQL, where the turn is a row's lock.
 
@@ -17,7 +17,7 @@ import {
 import { APRIL, APRILS_WINDOW, standard } from './helpers/an-invoiced-account.js';
 import { aJournal, anAccount } from './helpers/charge-journal.js';
 
-// @requirement SC-PRIC-119 — A cancellation takes back what it leaves a rest credited or set off too high
+// @requirement SC-PRIC-136 — A cancellation takes back what it leaves a rest credited or set off too high
 describe('a cancellation and a run of the account take turns', () => {
     test('the end’s run first: the cancellation waits, and takes back what it credited', () =>
         assertACancellationWaitsForTheRun(portsInMemory()));

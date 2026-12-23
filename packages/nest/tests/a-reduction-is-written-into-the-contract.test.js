@@ -360,7 +360,17 @@ describe('the reductions of a withdrawal', () => {
                     return [
                         {
                             ...line('discount', 'feature-withdrawal:fw-1', -5),
-                            metadata: { generated: true, source: 'feature-withdrawal' },
+                            metadata: {
+                                generated: true,
+                                source: 'feature-withdrawal',
+                                reduction: {
+                                    withdrawalId: 'fw-1',
+                                    line: 'plan',
+                                    key: 'PRO',
+                                    subscriptionBundleId: null,
+                                    amountNet: 5,
+                                },
+                            },
                         },
                     ];
                 },

@@ -33,7 +33,7 @@ import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js'
 import { latestAgreementOf } from '../subscription-contract/contract-agreement.js';
 import {
     contractTotalsOf,
-    recordContractLinesMoney,
+    recordComposedLinesMoney,
     type PricedContractLineItem,
 } from '../subscription-contract/contract-line-item-money.js';
 import { assertTaxRatePercent } from '../subscription-contract/contract-refusals.js';
@@ -41,6 +41,7 @@ import {
     SUCCESSOR_ATTEMPTS,
     SubscriptionContractService,
     type SuccessorOptions,
+    withComposedLines,
 } from '../subscription-contract/subscription-contract.service.js';
 import { contractTaxPeriod, rateOfTheFile, type TaxPeriod } from '../tax/tax-treatments.js';
 import { BookingLock } from './booking-lock.js';
@@ -56,8 +57,9 @@ import {
 } from './contract-ahead.js';
 import { names } from './contract-grant.js';
 import type { AddOnSwitchContractTerms } from './contract-freeze.tokens.js';
+import { SUBSCRIBER_LEDGER_REPOSITORY_TOKEN } from './charges/subscriber-charge.tokens.js';
 import { coveredAddOnEndsOf, coveredAddOnLines } from './covered-add-on-lines.js';
-import { discountsBeside, isAgreedDiscount } from './discounts-carried.js';
+import { withDiscountsAsCharged, type AccountRead } from './discounts-as-charged.js';
 import { PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
 import type { PlanCatalogSource } from './plan-catalog-source.js';
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from './subscription-bundles.tokens.js';
@@ -117,6 +119,10 @@ export class ContractAheadService {
         @Optional()
         @Inject(SUBSCRIPTION_NOTICE_REPOSITORY_TOKEN)
         private readonly notices: SubscriptionNoticeRepository | null = null,
+        // Optional: without a charge journal no discount has begun to run out.
+        @Optional()
+        @Inject(SUBSCRIBER_LEDGER_REPOSITORY_TOKEN)
+        private readonly account: AccountRead = null,
     ) {}
 
     /**
@@ -151,7 +157,7 @@ export class ContractAheadService {
         from: Date,
     ): Promise<CreateSubscriptionContractData> {
         const taxRate = await this.rateFrom(contract, from);
-        return { ...(await this.successorOf(contract, continued, taxRate)), effectiveFrom: from };
+        return this.successorOf(contract, continued, taxRate, from);
     }
 
     /**
@@ -217,9 +223,15 @@ export class ContractAheadService {
             credited: await this.linesOfTheEnds(contract, subscriptionId, bookings, tx),
         });
         if (!continued) return null;
-        const next = await this.successorOf(contract, continued, taxRate, tx);
+        const next = await this.successorOf(
+            contract,
+            continued,
+            taxRate,
+            contract.effectiveFrom,
+            tx,
+        );
         const options = change.unasked ? continuedUnasked(continued, bookings) : {};
-        return this.contracts.replaceBeforeItBegins(contract, next, tx, options);
+        return this.contracts.replaceBeforeItBegins(contract, next, tx, withComposedLines(options));
     }
 
     /**
@@ -245,21 +257,25 @@ export class ContractAheadService {
         );
     }
 
-    /** `contract` with what it says once `continued`, its money recorded at `taxRate`. */
+    /** `contract` with what it says once `continued`, from `from` on, its money recorded at `taxRate`. */
     private async successorOf(
         contract: SubscriptionContractRecord,
         { lineItems: lines, bundleVersionIds, entitlementSnapshot }: ContractContinued,
         taxRate: number,
+        from: Date,
         tx?: TransactionContext,
     ): Promise<CreateSubscriptionContractData> {
         const data = this.contracts.dataOf(contract);
         const { currency, billingCycle } = contract.priceSnapshot;
-        const lineItems = recordContractLinesMoney(
-            await this.withItsDiscounts(contract, lines, tx),
+        const lineItems = recordComposedLinesMoney(
+            // A promotion on an add-on that went takes nothing, and all of
+            // itself again where the add-on came back.
+            await withDiscountsAsCharged(this.contracts, this.account, contract, lines, from, tx),
             { currency, taxRate },
         );
         return {
             ...data,
+            effectiveFrom: from,
             lineItems,
             originalBundleVersionIds: [...bundleVersionIds],
             entitlementSnapshot,
@@ -269,29 +285,6 @@ export class ContractAheadService {
                 vatRate: taxRate,
             },
         };
-    }
-
-    /**
-     * `lines` with the promotions and codes of `contract` taking what they are
-     * on costs there: a promotion on an add-on that went takes nothing, and all
-     * of itself again where the add-on came back.
-     */
-    private async withItsDiscounts(
-        contract: SubscriptionContractRecord,
-        lines: readonly PricedContractLineItem[],
-        tx?: TransactionContext,
-    ): Promise<readonly PricedContractLineItem[]> {
-        const agreed = lines.filter(isAgreedDiscount);
-        if (agreed.length === 0) return lines;
-        const { tenantId, priceSnapshot } = contract;
-        const contracts = await this.contracts.list({ tenantId }, tx);
-        const held = discountsBeside(
-            agreed,
-            lines.filter((line) => line.kind !== 'discount'),
-            priceSnapshot.billingCycle,
-            [contract, ...contracts].flatMap(({ lineItems }) => lineItems),
-        );
-        return lines.map((line) => held[agreed.indexOf(line)] ?? line);
     }
 
     /**
@@ -353,15 +346,12 @@ export class ContractAheadService {
                     { tenantId },
                     this.taxPeriodOf(contract, now),
                 )) ?? contract.priceSnapshot.vatRate;
-            const next = {
-                ...(await this.successorOf(contract, continued, taxRate)),
-                effectiveFrom: now,
-            };
+            const next = await this.successorOf(contract, continued, taxRate, now);
             const written = await this.contracts.writeSuccessor(
                 contract,
                 next,
                 now,
-                continuedUnasked(continued, bookings),
+                withComposedLines(continuedUnasked(continued, bookings)),
             );
             if (written) {
                 this.entitlements.invalidateTenant(tenantId);
