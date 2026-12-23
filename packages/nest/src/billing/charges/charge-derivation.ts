@@ -20,7 +20,7 @@ import {
 
 import { cancellationLandsAt } from '../../entitlement/landed-cancellation.js';
 import { advanceOneCycle, retreatOneCycle, type BillingCalendar } from '../billing-period.js';
-import { bundleFirstPeriodStart } from '../bundle-period.js';
+import { wholeCycleStart } from '../bundle-period.js';
 import { bookingOverBy } from '../bundle-retirement-reach.js';
 import { coveredAddOnLineOf, type CoveredAddOnEnd } from '../covered-add-on-lines.js';
 import { computeNewPeriodCharge, computeProration, type ProrationDto } from '../proration.js';
@@ -568,7 +568,7 @@ function deriveBundleCharges(
                 // one — the same arithmetic the preview quoted
                 // (`SC-BUN-003`, `SC-PRIC-002`).
                 amountNet: computeProration({
-                    periodStart: bundleFirstPeriodStart(period.end, cycle, calendar),
+                    periodStart: wholeCycleStart(period, cycle, subscription),
                     periodEnd: period.end,
                     now: period.start,
                     currentPriceNet: 0,
@@ -608,7 +608,6 @@ function deriveBundleCharges(
             ...switchDifferences(input, booking, {
                 periods: [...wholeBundlePeriods(input.written, booking.id), ...pricedPeriods],
                 cycle,
-                calendar,
                 endsAt,
             }),
         );
@@ -691,7 +690,6 @@ function switchDifferences(
         /** The booking's whole periods, written and due. */
         periods: readonly ChargePeriod[];
         cycle: BillingCycle;
-        calendar: BillingCalendar;
         endsAt: Date | null;
     },
 ): NewSubscriberCharge[] {
@@ -719,7 +717,7 @@ function switchDifferences(
             );
             if (!before || before.billingCycle !== line.billingCycle) continue;
             const difference = computeProration({
-                periodStart: bundleFirstPeriodStart(period.end, chain.cycle, chain.calendar),
+                periodStart: wholeCycleStart(period, chain.cycle, input.subscription),
                 periodEnd: period.end,
                 now: at,
                 currentPriceNet: before.priceNet,

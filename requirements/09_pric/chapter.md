@@ -34,6 +34,19 @@ _Tested by:_
         - stepping back from January lands in December of the year before
         - a leap day retreats to the 28th, and forwards again to the 29th
         - the start it gives back is the boundary that leads to that end
+    - the whole cycle a period is charged as a share of
+        - ${what}: ${days} of ${ofDays} days
+        - where the plan is billed on the 31st, ${what}
+        - a month charged before the plan’s day moved is whole still: ${days} days
+        - a year charged before the plan’s day moved is whole still
+        - where neither the plan’s day nor its window is recorded, a period ends a whole cycle
+        - a first month begun late never counts as more than the month around it
+- `packages/nest/tests/a-subscriber-account-records-its-charges.test.js`
+    - an add-on is charged its short first period, then whole ones
+        - the first period for exactly that stretch of a whole month, the next in full
+        - an add-on no contract names yet is not charged, and is once one does
+        - one cancelled to end ${name}
+        - a cancelled add-on is not charged from its effective date on
 - `packages/nest/tests/subscription-bundle-preview.test.js`
     - SubscriptionBundlePreviewService — previewAdd
         - proration: prorated amount until period end + next-period price
@@ -6412,6 +6425,7 @@ _Tested by:_
         - is reduced with its charge, and the next one is not once the feature is back
         - is reduced in advance for the days from a date that falls inside it
         - is reduced pro rata where the return is known when it is charged
+        - is reduced by its share where the end of the add-on cuts it short
         - is never taken below nothing
     - two withdrawals of one line
         - each take off their own days, up to what those days cost

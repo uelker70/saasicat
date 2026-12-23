@@ -212,6 +212,62 @@ export function bundleFirstPeriodStart(
     return retreatOneCycle(firstPeriodEnd, cycle, planCalendar);
 }
 
+/** What says where the cycles of a plan end: its calendar, and the end of its window. */
+export interface PlanCycles {
+    readonly calendar: BillingCalendar;
+    readonly currentPeriodEnd: Date | null;
+}
+
+/**
+ * From when a whole cycle ending with `period` counts, so that the period's
+ * days are their share of it: what a period of an add-on is charged against.
+ *
+ * A period that ends on a boundary of the plan ends a whole cycle, however late
+ * it began (`bundleFirstPeriodStart`). One that ends on another day was cut by
+ * the end of the booking or of its plan. It ends no cycle, so it is measured by
+ * the length of the cycle it lies in: ten days from the 16th are ten of the
+ * thirty to the next 16th, not of the forty-one since the 16th before.
+ *
+ * One charged before the plan's day moved ends on the day of then. Where that is
+ * no day of the plan's now, a whole cycle is told by its length and stays one.
+ * Nothing records the day of then, so two are measured by a cycle of up to
+ * three days more or fewer: a short first one, by the cycle around it, and never
+ * as longer than that; and a whole one that ends on a day of the plan's now, 31
+ * May to 30 June where the 31st became the 30th, which reads as begun a day late.
+ */
+export function wholeCycleStart(
+    period: { readonly start: Date; readonly end: Date },
+    cycle: BillingCycle,
+    plan: PlanCycles,
+): Date {
+    const { start, end } = period;
+    // Without a recorded day, or a window, the end is all that tells the plan's.
+    const calendar = withAnchorFrom(plan.calendar, end);
+    const boundary = plan.currentPeriodEnd ?? end;
+    const { anchorDay, timeZone } = calendar;
+    const cycleMonths = cycle === 'YEARLY' ? MONTHS_PER_YEAR : 1;
+    const monthsToABoundary = (at: Date) => {
+        const months = monthIndexInZone(boundary, timeZone) - monthIndexInZone(at, timeZone);
+        return ((months % cycleMonths) + cycleMonths) % cycleMonths;
+    };
+    const boundaryAhead = (at: Date) =>
+        monthsAfterInZone(at, monthsToABoundary(at), anchorDay, timeZone);
+    const isSameDay = (a: Date, b: Date) => dayInZone(a, timeZone) === dayInZone(b, timeZone);
+
+    if (isSameDay(boundaryAhead(end), end)) return retreatOneCycle(end, cycle, calendar);
+    const onItsOwnDay = { timeZone, anchorDay: dayOfMonthInZone(start, timeZone) };
+    if (
+        !isSameDay(boundaryAhead(start), start) &&
+        isSameDay(advanceOneCycle(start, cycle, onItsOwnDay), end)
+    ) {
+        return start;
+    }
+    const ahead = boundaryAhead(start);
+    const next = ahead > start ? ahead : advanceOneCycle(ahead, cycle, calendar);
+    const length = next.getTime() - retreatOneCycle(next, cycle, calendar).getTime();
+    return new Date(Math.min(start.getTime(), end.getTime() - length));
+}
+
 /**
  * The end of every period after the first: one cycle on, still on the plan's
  * day.

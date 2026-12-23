@@ -6,7 +6,7 @@
 import type { BillingCycle, ContractLineItemRecord } from '@saasicat/core';
 import { movedChargeIdOf, toCents } from '@saasicat/core';
 
-import { bundleFirstPeriodStart } from '../bundle-period.js';
+import { wholeCycleStart } from '../bundle-period.js';
 import { coveredAddOnOf } from '../covered-add-on-lines.js';
 import { withdrawalReductionOf } from '../feature-withdrawal-lines.js';
 import type { ChargeDerivationInput, ChargePeriod } from './charge-derivation.js';
@@ -138,10 +138,7 @@ export function bookingPeriods(
     return chargedBookingPeriods(subscriptionBundleId, entries).map((period) => ({
         ...period,
         due: dueSet.has(period.charge),
-        cycleDays: daysBetween(
-            bundleFirstPeriodStart(period.end, cycle, input.subscription.calendar),
-            period.end,
-        ),
+        cycleDays: daysBetween(wholeCycleStart(period, cycle, input.subscription), period.end),
     }));
 }
 
