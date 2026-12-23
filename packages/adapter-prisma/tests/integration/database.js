@@ -85,11 +85,19 @@ function sqlStatements(file) {
         .filter(Boolean);
 }
 
-/** Drops the `public` schema `prisma` reaches and builds it again from the reference DDL. */
+/**
+ * Drops the `public` schema `prisma` reaches and builds it again from the
+ * reference DDL.
+ *
+ * Its connections are closed with it: each keeps the statements it prepared,
+ * and one that binds an enum by its type fails on the type dropped, wherever
+ * the pool hands a test a connection that did not do the rebuilding.
+ */
 export async function rebuildFromReferenceSchema(prisma) {
     await prisma.$executeRawUnsafe('DROP SCHEMA IF EXISTS public CASCADE');
     await prisma.$executeRawUnsafe('CREATE SCHEMA public');
     for (const statement of sqlStatements(join(specRoot, 'sql', 'reference-schema.postgres.sql'))) {
         await prisma.$executeRawUnsafe(statement);
     }
+    await prisma.$disconnect();
 }

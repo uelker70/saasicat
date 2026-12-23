@@ -159,6 +159,38 @@ describe('a period charged while the feature is withdrawn', () => {
         ]);
     });
 
+    test('is reduced by its share where the end of the add-on cuts it short', async () => {
+        const account = anAccount();
+        const archive = () =>
+            line('bundle', 'ARCHIVE', 10, {
+                sourceVersionId: 'bv-archive',
+                featuresSnapshot: ['EXPORT'],
+            });
+        await account.contract({ lineItems: [plan(), archive()] });
+        const booking = account.book({
+            startedAt: utc('2026-01-01'),
+            currentPeriodStart: utc('2026-01-01'),
+            canceledAt: utc('2026-01-05'),
+            canceledEffectiveAt: utc('2026-02-11'),
+        });
+        await account.charge(utc('2026-01-10'));
+        account.toldOfWithdrawal(withdrawal({ effectiveFrom: utc('2026-02-01') }));
+        await account.supersede(utc('2026-01-20'));
+        await account.contract({
+            effectiveFrom: utc('2026-01-20'),
+            lineItems: [plan(), archive(), bookingReduction(booking.id, 4)],
+        });
+
+        await account.renew(utc('2026-02-01'));
+
+        // Ten of February's 28 days, of the 10 a month and of the 4 off it.
+        assert.deepEqual(since(account, '2026-02-01'), [
+            ['2026-02-01', 'bundle', 'renewal', 3.57],
+            ['2026-02-01', 'discount', 'renewal', -1.43],
+            ['2026-02-01', 'plan', 'renewal', 49],
+        ]);
+    });
+
     test('is never taken below nothing', async () => {
         const account = await chargedThroughMarch();
         await announced(account, {}, [plan(), planReduction(60)]);

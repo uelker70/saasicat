@@ -153,6 +153,7 @@ _Tested by:_
     - an add-on is charged its short first period, then whole ones
         - the first period for exactly that stretch of a whole month, the next in full
         - an add-on no contract names yet is not charged, and is once one does
+        - one cancelled to end ${name}
         - a cancelled add-on is not charged from its effective date on
 - `packages/nest/tests/tenant-subscription-bundles-refreeze.test.js`
     - an add-on booking brings the account up to date
