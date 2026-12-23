@@ -943,6 +943,19 @@ _Tested by:_
         - is free again once booked again
         - is free again beside a plan that is free as well
         - leaves the code on the plan as it is
+- `packages/nest/tests/a-discount-goes-with-what-it-is-on.test.js`
+    - a promotion on an add-on goes with the add-on
+        - what
+        - one line on both: the plan’s part beside the plan, the add-on’s beside the add-on
+        - two promotions on the add-on come off it together, and a code off the plan alone
+        - a percentage off, which names no duration, takes the add-on’s first month
+        - counts from the first month that begins with it, where it is agreed inside one
+        - ends with the agreement: the add-on booked after it is owed whole
+        - is not lost where the add-on is charged while the plan waits for its contract
+        - is not the plan’s part of what a period opened costs
+    - an entry that took a promotion on an add-on off the plan
+        - beside ${onPlan} off the plan: the add-on booked after it gets the month’s promotion once
+    - whatever is discounted, held, reduced and ended, the account asks what is owed of each item
 - `packages/nest/tests/a-discount-takes-no-more-than-it-is-on.test.js`
     - a discount beside a plan that costs less than the one it was agreed with
         - 20 off a plan at ${net} takes ${-off}
@@ -955,17 +968,17 @@ _Tested by:_
         - ends with the add-on: the months after cost the plan
         - takes the days of a month the add-on ends in: until ${until}, ${share}
         - is whole in a month the add-on is charged whole for, though it ends inside
-        - takes nothing in a month the add-on is booked again in, run ${daysLate} days in
+        - takes the days charged in a month the add-on is booked again in, run ${daysLate} days in
         - takes no more than an add-on that got cheaper costs
-        - on an add-on booked again and then moved by its operator › runs on while the contract of
-          the move is not written
+        - on an add-on booked again and then moved by its operator › waits with the charge while the
+          contract of the move is not written
         - on an add-on booked again and then moved by its operator › takes ${-off} off a replacement
           at ${price}
         - takes the days charged where the add-on is booked again after a gap in the month
         - is whole in a month the add-on ends with
         - runs on where the add-on is booked again
-        - runs with the contract that names the add-on, where no booking of it is known
-        - is whole in a month the add-on is first booked in, run ${daysLate} days in
+        - takes nothing where the contract names the add-on and nobody has booked it
+        - takes the days charged in the month the add-on is first booked in, run ${daysLate} days in
         - takes nothing off the plan where the add-on was ${what} before its contract began
         - on the plan, runs on when an add-on ends
     - what is left of a discount as the plan turns yearly
@@ -2073,6 +2086,9 @@ _Tested by:_
         - counts a number the record held and no longer holds as not validated, however its check
           went
         - counts the record’s own number as not validated where its check found it invalid
+- `packages/nest/tests/a-discount-goes-with-what-it-is-on.test.js`
+    - an invoice cancelled over an add-on given for free
+        - owed at ${JSON.stringify(owed)}: ${left}, the promotion following the add-on alone
 - `packages/nest/tests/a-replacement-names-the-issuer-of-its-own-day.test.js`
     - a replacement names the issuer as the file names it on the day it is issued
         - the same entity moved: the new address and footer on the replacement, the old ones on the

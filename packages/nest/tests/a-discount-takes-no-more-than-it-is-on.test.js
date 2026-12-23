@@ -191,15 +191,14 @@ describe('a promotion on an add-on', () => {
         assert.deepEqual(months['2026-04'], { plan: 49 });
     });
 
-    // The month began without the add-on, so its discount was taken without it:
-    // a run after the booking says the same as the one on the first.
+    // It comes off the add-on's own charge, whenever the account runs.
     for (const daysLate of [0, 20]) {
-        test(`takes nothing in a month the add-on is booked again in, run ${daysLate} days in`, async () => {
+        test(`takes the days charged in a month the add-on is booked again in, run ${daysLate} days in`, async () => {
             const again = [booked(FEBRUARY), booked(null, 'booking-2', utc('2026-03-15'))];
             const months = await byTheEnd(again, { daysLate });
             assert.deepEqual(months['2026-02'], { plan: 49 });
             // Seventeen of the 31 days, from 15 March to 1 April.
-            assert.deepEqual(months['2026-03'], { bundle: 5.48, plan: 49 });
+            assert.deepEqual(months['2026-03'], { bundle: 5.48, plan: 49, discount: -5.48 });
         });
     }
 
@@ -214,8 +213,10 @@ describe('a promotion on an add-on', () => {
         const again = () => [booked(FEBRUARY), booked(null, 'booking-2', FEBRUARY)];
         const moves = { '2026-03': 'bv-moved' };
 
-        test('runs on while the contract of the move is not written', async () => {
-            assert.deepEqual(takenOff(await byTheEnd(again(), { moves })), [-10, -10, -10, 0]);
+        test('waits with the charge while the contract of the move is not written', async () => {
+            const months = await byTheEnd(again(), { moves });
+            assert.deepEqual(takenOff(months), [-10, -10, 0, 0]);
+            assert.deepEqual(months['2026-03'], { plan: 49 });
         });
 
         for (const { price, off } of [
@@ -234,9 +235,9 @@ describe('a promotion on an add-on', () => {
 
     test('takes the days charged where the add-on is booked again after a gap in the month', async () => {
         const again = [booked(utc('2026-03-10')), booked(null, 'booking-2', utc('2026-03-20'))];
-        // Nine of the 31 days, and twelve that the promotion does not reach.
+        // Nine of the 31 days, and twelve.
         const months = await byTheEnd(again);
-        assert.deepEqual(months['2026-03'], { bundle: 6.77, plan: 49, discount: -2.9 });
+        assert.deepEqual(months['2026-03'], { bundle: 6.77, plan: 49, discount: -6.77 });
     });
 
     test('is whole in a month the add-on ends with', async () => {
@@ -248,18 +249,16 @@ describe('a promotion on an add-on', () => {
         assert.deepEqual(takenOff(await byTheEnd(again)), [-10, -10, -10, 0]);
     });
 
-    test('runs with the contract that names the add-on, where no booking of it is known', async () => {
-        assert.deepEqual(takenOff(await byTheEnd([])), [-10, -10, -10, 0]);
+    test('takes nothing where the contract names the add-on and nobody has booked it', async () => {
+        assert.deepEqual(takenOff(await byTheEnd([])), [0, 0, 0, 0]);
     });
 
-    // As the month begins only the contract names the add-on, on whichever day
-    // the account runs.
     for (const daysLate of [0, 20]) {
-        test(`is whole in a month the add-on is first booked in, run ${daysLate} days in`, async () => {
+        test(`takes the days charged in the month the add-on is first booked in, run ${daysLate} days in`, async () => {
             const months = await byTheEnd([booked(null, 'booking-1', utc('2026-01-10'))], {
                 daysLate,
             });
-            assert.deepEqual(months['2026-01'], { bundle: 7.1, plan: 49, discount: -10 });
+            assert.deepEqual(months['2026-01'], { bundle: 7.1, plan: 49, discount: -7.1 });
             assert.deepEqual(months['2026-02'], { bundle: 10, plan: 49, discount: -10 });
         });
     }

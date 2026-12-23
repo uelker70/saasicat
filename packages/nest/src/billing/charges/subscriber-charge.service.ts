@@ -49,7 +49,7 @@ import {
     endsNoContractNames,
     type ChargeDerivationInput,
 } from './charge-derivation.js';
-import { entryKeyOf } from './charge-entries.js';
+import { comesOff, entryKeyOf, lineById } from './charge-entries.js';
 import { SUBSCRIBER_LEDGER_REPOSITORY_TOKEN } from './subscriber-charge.tokens.js';
 import {
     chargedPeriodRunningAt,
@@ -344,13 +344,15 @@ export class SubscriberChargeService {
         const booked = charges.filter((charge) => charge.bookedAt.getTime() === at.getTime());
         const invoiced = booked.filter((charge) => charge.contractId === contract.id);
         const moved = booked.filter((charge) => charge.contractId !== contract.id);
+        const plan = { source: 'plan', sourceRef: input.subscription.id } as const;
+        const isThePlans = (charge: NewSubscriberCharge) => {
+            const line = lineById([contract], charge.contractLineItemId);
+            if (charge.source !== 'discount' || !line) return charge.source === 'plan';
+            return comesOff(charge, line, plan);
+        };
         return {
             dueNet: sumToCents(...invoiced.map((charge) => charge.amountNet)),
-            planNet: sumToCents(
-                ...invoiced
-                    .filter((charge) => charge.source !== 'bundle')
-                    .map((charge) => charge.amountNet),
-            ),
+            planNet: sumToCents(...invoiced.filter(isThePlans).map((charge) => charge.amountNet)),
             proration: setOff,
             earlierContractNet:
                 moved.length > 0 ? sumToCents(...moved.map((charge) => charge.amountNet)) : null,

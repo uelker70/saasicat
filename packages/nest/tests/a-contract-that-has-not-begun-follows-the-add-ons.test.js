@@ -277,8 +277,8 @@ describe('an add-on the offer gives for free, cancelled before the contract begi
         await tenant.startsPaying();
         assert.deepEqual(chargedTo(tenant), [
             ['plan', '2026-11-16', 49],
-            ['discount', '2026-11-16', -10],
             ['bundle', '2026-11-16', 10],
+            ['discount', '2026-11-16', -10],
         ]);
     });
 

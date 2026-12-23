@@ -11,7 +11,7 @@ import { coveredAddOnOf } from '../covered-add-on-lines.js';
 import { withdrawalReductionOf } from '../feature-withdrawal-lines.js';
 import type { ChargeDerivationInput, ChargePeriod } from './charge-derivation.js';
 import {
-    addOnHoldOf,
+    comesOff,
     isMoveOf,
     isWholePlanPeriod,
     lineById,
@@ -155,9 +155,9 @@ function chargedIn(entry: Entry, period: ChargePeriod): boolean {
 /**
  * The entries of a period other than a withdrawal's: its charge, with what a
  * cancellation moved of the rest it set off (`restMovesOf`), what a change
- * inside it added up to its end, and the discounts it carried — a held add-on
- * price on its booking, every other discount on the plan. As charged: what a
- * cancellation took back of any of them is `correctionsOf` them.
+ * inside it added up to its end, and the discounts that come off it
+ * (`comesOff`). As charged: what a cancellation took back of any of them is
+ * `correctionsOf` them.
  */
 export function othersOf(
     period: ChargedPeriod,
@@ -181,8 +181,7 @@ export function othersOf(
         if (entry.source !== 'discount') return false;
         const line = discountLineOf(entry, input);
         if (!line || withdrawalReductionOf(line)) return false;
-        const hold = addOnHoldOf(line);
-        return source === 'bundle' ? hold?.subscriptionBundleId === sourceRef : !hold;
+        return comesOff(entry, line, period.charge);
     });
 }
 
@@ -230,15 +229,11 @@ export function withdrawalReductionsIn(
     entries: readonly Entry[],
     input: AccountContracts,
 ): Entry[] {
-    const { source, sourceRef } = period.charge;
     return entries.filter((entry) => {
         if (entry.source !== 'discount' || !chargedIn(entry, period)) return false;
         const line = discountLineOf(entry, input);
-        const reduction = line ? withdrawalReductionOf(line) : null;
-        if (!reduction) return false;
-        return source === 'bundle'
-            ? reduction.subscriptionBundleId === sourceRef
-            : reduction.subscriptionBundleId === null;
+        if (!line || !withdrawalReductionOf(line)) return false;
+        return comesOff(entry, line, period.charge);
     });
 }
 

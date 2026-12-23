@@ -13,12 +13,16 @@ import type {
 } from '@saasicat/core';
 import { toCents } from '@saasicat/core';
 
+import { withdrawalReductionOf } from '../feature-withdrawal-lines.js';
 import type { ChargeDerivationInput, ChargePeriod } from './charge-derivation.js';
 
 const CENTS = 100;
 
 /** Between a reduction's key and the number of a further move (`moveRefOf`). */
 const MOVE_NUMBER = '#';
+
+/** Between a discount's key and the booking its promotion comes off (`addOnPromotionRefOf`). */
+const OFF_BOOKING = '@';
 
 /** What a charge turns on of a contract: its window and its lines, not who it is between. */
 export type ContractCharged = Pick<
@@ -172,6 +176,45 @@ export function moveRefOf(key: string, n: number): string {
 /** Whether `sourceRef` is one of the moves of the discount `key` (`moveRefOf`). */
 export function isMoveOf(sourceRef: string, key: string): boolean {
     return sourceRef === key || sourceRef.startsWith(`${key}${MOVE_NUMBER}`);
+}
+
+/**
+ * What a promotion on an add-on is written under beside the add-on's charge:
+ * the key of the discount line it is agreed in, and the booking it comes off.
+ * One line may hold a promotion on the plan and one on an add-on, and the
+ * account keeps one entry per key (`entryKeyOf`).
+ */
+export function addOnPromotionRefOf(key: string, subscriptionBundleId: string): string {
+    return `${key}${OFF_BOOKING}${subscriptionBundleId}`;
+}
+
+/** The plan or a booking, as its charges name it. */
+export type ItemCharged = Pick<AccountEntry, 'source' | 'sourceRef'>;
+
+/**
+ * Whether the discount `entry`, written for the contract line `line`, comes off
+ * the charges of `item`: a price held for a booking, a feature withdrawal's
+ * reduction of it and a promotion on its add-on off that booking's, every other
+ * discount off the plan's. An entry that holds a whole line, promotions on
+ * add-ons among it, counts with the plan to the end of its period: it says
+ * nothing of whose part is how much.
+ */
+export function comesOff(
+    entry: Pick<AccountEntry, 'sourceRef'>,
+    line: Pick<ContractLineItemRecord, 'kind' | 'sourceKey' | 'metadata'>,
+    item: ItemCharged,
+): boolean {
+    const booking =
+        addOnHoldOf(line)?.subscriptionBundleId ??
+        withdrawalReductionOf(line)?.subscriptionBundleId ??
+        null;
+    if (item.source === 'bundle') {
+        return (
+            booking === item.sourceRef ||
+            entry.sourceRef === addOnPromotionRefOf(line.sourceKey, item.sourceRef)
+        );
+    }
+    return booking === null && isMoveOf(entry.sourceRef, line.sourceKey);
 }
 
 export function sameInstant(a: Date, b: Date | null): boolean {

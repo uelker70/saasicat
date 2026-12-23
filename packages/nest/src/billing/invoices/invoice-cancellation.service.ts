@@ -116,7 +116,7 @@ import { TAX_TREATMENTS_TOKEN } from '../../tax/tax.tokens.js';
 import type { TaxTreatments } from '../../tax/tax-treatments.js';
 import { movesAsInvoiced, movesOfCancellation } from '../charges/cancellation-moves.js';
 import type { ChargeDerivationInput } from '../charges/charge-derivation.js';
-import { addOnHoldOf, entryKeyOf, lineById } from '../charges/charge-entries.js';
+import { comesOff, entryKeyOf, lineById } from '../charges/charge-entries.js';
 import { SubscriberChargeService } from '../charges/subscriber-charge.service.js';
 import { SUBSCRIBER_LEDGER_REPOSITORY_TOKEN } from '../charges/subscriber-charge.tokens.js';
 import { withdrawalReductionOf } from '../feature-withdrawal-lines.js';
@@ -612,7 +612,7 @@ export class InvoiceCancellationService implements OnModuleInit {
             settledLinesOf(request.lines ?? [], cancelled, journal),
             {
                 journal,
-                reduces: discountReductions(cancelled, contracts),
+                reduces: discountReductions(cancelled, contracts, journal),
                 reason: given.reason,
                 bookedAt: now,
             },
@@ -862,16 +862,16 @@ export class InvoiceCancellationService implements OnModuleInit {
 }
 
 /**
- * What each discount of `invoice` reduces, read off the contract line it
- * came from the way the charge derivation reads it (`othersOf`): a held
- * add-on price, and a feature withdrawal's reduction of a booking, that
- * booking; every other discount the plan. A feature withdrawal's reduction
- * keeps its amount (`SC-PRIC-073`).
+ * What each discount of `invoice` reduces, as the charge derivation reads it
+ * (`comesOff`): one of the bookings `journal` charged, or the plan. A feature
+ * withdrawal's reduction keeps its amount (`SC-PRIC-073`).
  */
 function discountReductions(
     invoice: SubscriptionInvoiceRecord,
     contracts: readonly SubscriptionContractRecord[],
+    journal: readonly SubscriberChargeRecord[],
 ): (discount: SubscriberChargeRecord) => DiscountReduces {
+    const bookings = journal.filter(({ source }) => source === 'bundle');
     return (discount) => {
         const line = lineById(contracts, discount.contractLineItemId);
         if (!line) {
@@ -880,14 +880,11 @@ function discountReductions(
                     'line that is not there.',
             );
         }
-        const reduction = withdrawalReductionOf(line);
-        const booking =
-            addOnHoldOf(line)?.subscriptionBundleId ?? reduction?.subscriptionBundleId ?? null;
-        const reduces: DiscountReduces =
-            booking === null
-                ? { source: 'plan' }
-                : { source: 'bundle', subscriptionBundleId: booking };
-        return reduction ? { ...reduces, keepsItsAmount: true } : reduces;
+        const booking = bookings.find((charge) => comesOff(discount, line, charge));
+        const reduces: DiscountReduces = booking
+            ? { source: 'bundle', subscriptionBundleId: booking.sourceRef }
+            : { source: 'plan' };
+        return withdrawalReductionOf(line) ? { ...reduces, keepsItsAmount: true } : reduces;
     };
 }
 
