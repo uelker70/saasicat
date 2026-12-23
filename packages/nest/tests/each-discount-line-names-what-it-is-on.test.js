@@ -49,7 +49,7 @@ const madeOf = (lines) =>
             metadata.discountNet,
         ]);
 
-// @requirement SC-MKT-027 — An offer's amounts are computed from the catalogue, never taken from the request
+// @requirement SC-PRIC-135 — An offer, its contract and its invoices name a discount for each thing it is on
 describe('an offer names each discount on its own line', () => {
     const DMS_FREE = ['free:DMS', 'DMS: 3 Monate gratis', -15];
     const CALENDAR_FREE = ['free:CALENDAR', 'Calendar: 3 Monate gratis', -10];
@@ -160,6 +160,7 @@ describe('an offer names each discount on its own line', () => {
 });
 
 // @requirement SC-PRIC-050 — A contract's lines add up to its totals in net, gross and tax
+// @requirement SC-PRIC-135 — An offer, its contract and its invoices name a discount for each thing it is on
 test('the lines come to the offer’s totals to the cent, and none takes more than its item costs', async () => {
     const cents = (amount) => Math.round(amount * 100);
     let offers = 0;
@@ -204,6 +205,7 @@ test('the lines come to the offer’s totals to the cent, and none takes more th
     assert.equal(offers, 144);
 });
 
+// @requirement SC-PRIC-135 — An offer, its contract and its invoices name a discount for each thing it is on
 describe('an offer an application made itself', () => {
     const OFFER = {
         id: 'offer-1',
@@ -276,6 +278,7 @@ describe('an offer stored with one line for all of its discounts', () => {
         return { ...built, id, row };
     }
 
+    // @requirement SC-PRIC-135 — An offer, its contract and its invoices name a discount for each thing it is on
     test('is concluded, and its contract names each discount', async () => {
         const { service, id } = await stored();
         const offer = await service.consume(id);
@@ -369,6 +372,7 @@ test('concluded at another rate, a fixed code moves the plan’s line and leaves
     ]);
 });
 
+// @requirement SC-PRIC-135 — An offer, its contract and its invoices name a discount for each thing it is on
 describe('the lines on what the customer gets', () => {
     const GIVEN = { addOns: [DMS], promotions: [planAt(29), freeAddOns(['DMS'])] };
     const DISCOUNTS = [
@@ -377,9 +381,9 @@ describe('the lines on what the customer gets', () => {
     ];
 
     /** April invoiced, with DMS as the add-on `anAprilInvoiced` books. */
-    const invoiced = async () =>
+    const invoiced = async (form = (lines) => lines) =>
         anAprilInvoiced({
-            lines: await offeredLines({ ...GIVEN, addOns: [{ ...DMS, id: 'bv-archive' }] }),
+            lines: form(await offeredLines({ ...GIVEN, addOns: [{ ...DMS, id: 'bv-archive' }] })),
             withdrawnFrom: null,
         });
     const discountsOn = (invoice) =>
@@ -394,7 +398,16 @@ describe('the lines on what the customer gets', () => {
         assert.equal(april.totalNet, 29);
     });
 
-    // @requirement SC-PRIC-126 — An issued invoice is never edited; a cancellation corrects it, keeping a reduction
+    test('a contract with one line for both has both on its invoice, under the one title', async () => {
+        const { april } = await invoiced(asOneLine);
+        assert.deepEqual(discountsOn(april), [
+            ['Herbst, 3 Monate gratis', -20],
+            ['Herbst, 3 Monate gratis', -15],
+        ]);
+        assert.equal(april.totalNet, 29);
+    });
+
+    // @requirement SC-PRIC-133 — An issued invoice is never edited; a cancellation corrects it and its discounts
     test('cancelling half of the add-on takes half of its discount back, and none of the plan’s', async () => {
         const world = await invoiced();
         const { replacement } = await world.cancel(world.april, { bundle: 7.5 }, on('04-20'));

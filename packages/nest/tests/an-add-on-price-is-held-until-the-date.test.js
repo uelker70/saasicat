@@ -104,7 +104,7 @@ async function marchAndApril(account, booking) {
         .map(([day, source, , amount]) => [day, source, amount]);
 }
 
-// @requirement SC-BUN-055 — An early switch to a dearer replacement holds the add-on's price until the date
+// @requirement SC-BUN-096 — An early switch to a dearer replacement holds the add-on's price until the date
 describe('the price held after an early switch', () => {
     test('comes off each period on the replacement that starts before the date, and none after', async () => {
         const { account, booking } = await switchedEarly();

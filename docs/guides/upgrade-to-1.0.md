@@ -3506,10 +3506,12 @@ cent can come out a cent higher than before: 5 % of 20.10 is 1.01, not 1.00.
   amounts are not what the pricing makes of them: the customer asks for a new offer, priced by this
   rule, and a contract never states other totals than its offer.
 - **A contract written before the upgrade** keeps its money too. Refreshed with `--full`, one whose
-  gross or line tax lands on a half cent re-freezes a cent apart — 11.50 net at 19 % was 13.68 and is
-  now 13.69 — and the preview reports that as a money change and refuses with `MONEY_WOULD_CHANGE`,
-  although the catalogue did not change. The default refresh, features only, carries the money over
-  as written and is not affected.
+  gross or line tax lands on a half cent re-freezes a cent apart — 11.50 net at 19 % was 13.68 and
+  is now 13.69 — and the preview reports that as a money change and refuses with
+  `MONEY_WOULD_CHANGE`, although the catalogue did not change. The default refresh, features only,
+  carries the money over as written, and sums a contract with a discount line anew ([a discount
+  comes off what it is on](#a-discount-comes-off-what-it-is-on-on-a-line-of-its-own)): that one may
+  state the cent this rule gives.
 
 ### `audit tail --actor` finds a person by their e-mail
 
@@ -8276,6 +8278,71 @@ about one.
 
 - **Requirement identifiers** you wrote down: `SC-ADM-073` is new.
 - **No codemod step**: whether a subscription should have a contract is your decision.
+
+### A discount comes off what it is on, on a line of its own
+
+A tenant with the plan at 49 and the add-on DMS at 15, free for three months, was charged 64 less 15
+off the plan. While both ran, the sum was right. Where one of them moved, it was not. Upgraded in
+the middle of the month to a plan that includes DMS, the tenant was credited 7.50 for an add-on it
+had paid nothing for; moved to a yearly plan on that day, it had the rest of 34 set off instead of
+the rest of 49. The promotion now comes off DMS, so the add-on costs nothing and the plan its 49
+(`SC-PRIC-131`), and the offer, the contract and the invoice say so: "DMS: 3 Monate gratis" is a
+line of its own (`SC-PRIC-135`).
+
+| before                                                                                                               | after                                                                                                                                                                                |
+| -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| a promotion on an add-on is an entry against the plan's period, `sourceRef` the key of the contract line             | an entry against the period of the booking, `sourceRef` `<line key>@<booking id>`, in the share of its price the add-on is charged                                                   |
+| a held add-on price comes off a short period whole                                                                   | in the share of the price that period is charged, after a promotion on the add-on, both together no more than the period costs                                                       |
+| the plan turns yearly: what is left of a promotion on an add-on comes off the plan's year                            | it stays with the add-on: off each of its months, or off its own first year                                                                                                          |
+| an invoice cancelled whose discount stands on another invoice: the discount stays                                    | taken back in the share its charge falls, as an entry of the origin `reductionTakenBack` and the source `discount`, on the next invoice                                              |
+| one generated discount line on an offer and its contract, for everything taken off                                   | one for the plan, with the promotion and the code on it, and one for each add-on with a promotion: `sourceKey` `<promotion id>:<bundleKey>`, the title begins with the add-on's name |
+| `promotionSnapshots`, `promoCodeSnapshot` and `discountNet` in that line's `metadata` name every discount            | they name what comes off the thing the line is on; the code stands on the plan's line, and in the contract's `promoCodeSnapshots`                                                    |
+| a contract counts a discount as often as its rhythm falls due: 20 a month for two months takes 240 off a year at 490 | as often as the account takes it off: 40, and the total is 450; the line says so in `metadata.takenOffInContractPeriod`                                                              |
+| a contract written again while the subscription runs repeats a discount that ran out, and counts it                  | keeps the line, and counts nothing for it                                                                                                                                            |
+| `ContractAheadService`, `FeatureWithdrawalContractService`                                                           | `+ account` as the last argument, the `SubscriberLedgerRepository`                                                                                                                   |
+
+1. **Where you show or add up a contract's or an offer's discounts**, read every line of
+   `kind: 'discount'`. Code that takes the first one, or looks for it by its title, shows part of
+   what the customer saves.
+2. **Where you write titles of your own over the discount lines**, write one for each: the same
+   title on all of them leaves the customer with lines nobody can tell apart.
+3. **Where you find a line by its promotion's id**, compare `metadata.promotionSnapshots`: the
+   `sourceKey` of an add-on's line carries the add-on as well.
+4. **Where you add up a contract's lines yourself**, take `metadata.takenOffInContractPeriod` where
+   a discount line has it: `atOnceNet` once, and each amount of `monthlyNet`. `contractTotalsOf`
+   from `@saasicat/nest/subscription-contract` does.
+5. **Where you write a discount line by the month into a contract by the year**, through
+   `SubscriptionContractService`, its total still counts the line twelve times, while the account
+   takes it off once. Write it by the year, at what it takes off the year.
+6. **Where you read the charge journal**, match an add-on's promotion by the part of `sourceRef`
+   before the last `@`, and expect `reductionTakenBack` on a `discount` whose `sourceRef` names the
+   cancelled invoice and the entry.
+7. **Where you construct one of the two services in the table by hand**, pass the ledger
+   repository last. Without it, a contract written again counts a discount from the day it begins,
+   also one that ran out. Nest injects it.
+
+- **Contracts you concluded before** keep their one line and are read by what it is made of: from
+  the next period on, each part comes off what it is on. An invoice under one lists the parts as two
+  lines with that one title.
+- **Offers still open** stay valid at their amounts. The contract such an offer is concluded with
+  names the lines separately.
+- **Periods charged before** stay as they are, and a second run writes nothing to them. A discount
+  that was taken off the plan for an add-on counts with the plan until that period ends: where the
+  plan is replaced or ends before then, its rest is still the smaller one. The add-on is not given
+  those months again, and a rest taken off a plan's year is not taken off the add-on as well.
+- **What does not change**: where no add-on has a promotion or a held price, the account books what
+  it did, except for a discount on a cancelled period whose invoice is another. A contract an add-on
+  booking or a change of plan composes does not name the discounts that run on; the account takes
+  them off all the same.
+- **There is no migration**, and nothing to change where the platform writes your contracts and no
+  page of yours reads a discount line.
+- **The persistence contract** (`@saasicat/persistence-testing`) checks that two discounts of one
+  period and what a cancellation takes back of one are each written once.
+- **Requirement identifiers** you wrote down: `SC-PRIC-134` and `SC-PRIC-135` are new. `SC-PRIC-131`
+  supersedes `SC-PRIC-130`, `SC-PRIC-132` supersedes `SC-PRIC-060`, `SC-PRIC-133` supersedes
+  `SC-PRIC-126`, `SC-PRIC-136` supersedes `SC-PRIC-119`, `SC-BUN-096` supersedes `SC-BUN-055`, and
+  `SC-ENTL-028` supersedes `SC-ENTL-023`.
+- **No codemod step**: which of your lines you mean when you read "the" discount is yours to say.
 
 ## What the codemod leaves to you
 

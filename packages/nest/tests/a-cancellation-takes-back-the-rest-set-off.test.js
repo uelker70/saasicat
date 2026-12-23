@@ -1,5 +1,5 @@
 // What a cancellation takes back of the unused rest of a period that a later
-// one set off (`SC-PRIC-119`): a tenant upgrades into a year, or returns while
+// one set off (`SC-PRIC-136`): a tenant upgrades into a year, or returns while
 // its month still runs, and pays for the new period less the rest of the month;
 // afterwards the operator cancels the month's invoice. The month then costs
 // less, so less of it was there to set off, and the new period asks the
@@ -36,7 +36,7 @@ async function upgraded({ beside = [], lines = [standard(), ...beside], ...optio
     return { ...world, year: invoices.find((one) => one.lines[0].origin === 'planChange') };
 }
 
-// @requirement SC-PRIC-119 — A cancellation takes back what it leaves a rest credited or set off too high
+// @requirement SC-PRIC-136 — A cancellation takes back what it leaves a rest credited or set off too high
 // @requirement SC-PRIC-116 — The unused rest of a period is set off once, at what the period still costs
 describe('a month set off against a year and then cancelled: the year asks the difference', () => {
     for (const { name, owed, takenBack, asks } of [
@@ -132,7 +132,7 @@ describe('a month set off against a year and then cancelled: the year asks the d
     });
 });
 
-// @requirement SC-PRIC-119 — A cancellation takes back what it leaves a rest credited or set off too high
+// @requirement SC-PRIC-136 — A cancellation takes back what it leaves a rest credited or set off too high
 describe('an add-on that ran beside the month was set off nowhere: the year asks nothing for it', () => {
     test('only the add-on owed at nothing: the account falls by its 10', async () => {
         const world = await upgraded({ beside: [archive()] });
@@ -155,7 +155,7 @@ describe('an add-on that ran beside the month was set off nowhere: the year asks
     });
 });
 
-// @requirement SC-PRIC-119 — A cancellation takes back what it leaves a rest credited or set off too high
+// @requirement SC-PRIC-136 — A cancellation takes back what it leaves a rest credited or set off too high
 describe('what the operator has said of the year stands', () => {
     test('the year not owed at all: April’s cancellation asks nothing under it', async () => {
         const world = await upgraded();
@@ -213,7 +213,7 @@ describe('what the operator has said of the year stands', () => {
     });
 });
 
-// @requirement SC-PRIC-119 — A cancellation takes back what it leaves a rest credited or set off too high
+// @requirement SC-PRIC-136 — A cancellation takes back what it leaves a rest credited or set off too high
 describe('a year returned from into a month: the month asks what the year no longer covers', () => {
     const BACK = on('04-26');
     const MONTH_ENDS = on('05-26');
@@ -254,7 +254,7 @@ describe('a year returned from into a month: the month asks what the year no lon
     }
 });
 
-// @requirement SC-PRIC-119 — A cancellation takes back what it leaves a rest credited or set off too high
+// @requirement SC-PRIC-136 — A cancellation takes back what it leaves a rest credited or set off too high
 describe('a period that set off less costs more, and its own rest grows with it', () => {
     test('the year ended at once too: of the 24.50 asked, its unused days go back', async () => {
         const inOrder = await anAprilInvoiced({ withdrawnFrom: on('04-18') });

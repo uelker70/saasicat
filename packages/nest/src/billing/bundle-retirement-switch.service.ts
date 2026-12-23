@@ -6,7 +6,7 @@
 // terms and its rhythm. Where the replacement costs more, the subscription goes
 // on paying what it paid for the add-on until the date: the contract the switch
 // writes names the replacement at its own price, marked as the move's is, and
-// holds the difference as a discount line (`SC-BUN-055`). Where it costs the
+// holds the difference as a discount line (`SC-BUN-096`). Where it costs the
 // same or less, its price applies from the booking's next period. Agreeing to
 // the replacement ends the right to cancel without the minimum term, which
 // rests on the booking being on the version retired.

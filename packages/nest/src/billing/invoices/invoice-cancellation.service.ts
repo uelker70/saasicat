@@ -11,7 +11,7 @@
 // more there is no replacement, and everything paid becomes a credit. What the
 // corrections leave standing on another invoice — a reduction of the period, the
 // credit of its unused rest, the rest a later period set off of it — moves with
-// them, as entries the next invoice run issues (`SC-PRIC-119`).
+// them, as entries the next invoice run issues (`SC-PRIC-136`).
 //
 // The preview and the cancellation take the same steps, so what the operator
 // confirms is what is written (`SC-UI-017`): the preview stops before the first

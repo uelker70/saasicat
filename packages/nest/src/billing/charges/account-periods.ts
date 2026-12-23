@@ -203,7 +203,7 @@ export function correctionsOf(moved: readonly Entry[], entries: readonly Entry[]
 }
 
 /**
- * What cancellations moved of the rests `named` stand for (`SC-PRIC-119`): of
+ * What cancellations moved of the rests `named` stand for (`SC-PRIC-136`): of
  * the credit of a period's rest, the part the period no longer has; of the
  * charge of a period that set one off, what it set off too much. Each names the
  * entry it moves beside the invoice cancelled, as a correction does

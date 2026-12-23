@@ -977,7 +977,7 @@ function lineOfTheMovedBooking(
  * generated, as the plan's is, so the journal reads how long it runs from the
  * line itself, and keyed by the booking that switched and the add-on version
  * it is held on: a later booking of the same add-on agreed to no hold
- * (`SC-BUN-055`).
+ * (`SC-BUN-096`).
  */
 function addOnPriceHoldLine(
     retirementId: string,

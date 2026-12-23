@@ -992,7 +992,7 @@ ended (`SC-CANC-027`, `SC-CANC-021`). The reason is part of the record. An early
 legal reason, such as abuse or an order from an authority, and only once the export was offered
 (`SC-PRIV-024`): the operator is shown the announced date, and nothing is deleted until the operator
 confirms the deletion against it. Cancelling an invoice records, beside the reason, any party detail
-the replacement has to carry corrected (`SC-PRIC-126`), and an address to deliver to where the
+the replacement has to carry corrected (`SC-PRIC-133`), and an address to deliver to where the
 subscriber's record no longer holds an invoice email (`SC-PRIC-094`).
 
 _Source:_ #276 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md`
@@ -2406,7 +2406,7 @@ collected (`SC-PRIC-032`): the billing address and the invoice email replace wha
 kept, and a legal name or tax identifier that differs is recorded as a correction of the same entity
 (`SC-SUB-017`). Later invoices carry that subscriber, its customer number and the details just given
 (`SC-PRIC-092`), and the contract keeps the party copy it was concluded with, which names the same
-legal entity (`SC-AUD-020`). Documents already issued keep the parties they copied (`SC-PRIC-126`),
+legal entity (`SC-AUD-020`). Documents already issued keep the parties they copied (`SC-PRIC-133`),
 and the record created at
 sign-up names the subscriber it was joined to, so `SC-ADM-021`'s one record shows the customer's
 whole history. A subscriber with a live tenant is not joined to a second one.
@@ -2660,7 +2660,7 @@ _Source:_ #334 (decided 2026-10-20)
 🟢 💰 The cancel dialog lists every line of the invoice with what its charge stands at, a correction
 an earlier cancellation wrote included, and offers at each line whose charge asks for something:
 owed, not owed, or owed at an amount below what it stands at. A discount, a credit and a correction
-offer nothing and say so — a discount follows what it reduced (`SC-PRIC-126`). The lines offered
+offer nothing and say so — a discount follows what it reduced (`SC-PRIC-133`). The lines offered
 are the lines the cancellation accepts, because the server says which by the rule it settles them
 by. The preview shows each line that moves, from what to what, and the replacement's lines, a
 correction naming the line it corrects. The command line takes the same with
@@ -3026,7 +3026,7 @@ _Tested by:_
 🟢 💰 Each invoice in the subscriber's record names, by the numbers on the documents, the invoice it
 corrects — a cancellation invoice the one it cancels, a replacement the one it replaces — and the
 cancellation invoice that cancelled it; a replacement cancelled in turn says both. The operator is
-offered the cancellation at an invoice that stands and is no cancellation invoice (`SC-PRIC-126`),
+offered the cancellation at an invoice that stands and is no cancellation invoice (`SC-PRIC-133`),
 where the platform serves it (`SC-ADM-015`). Before the second factor, the dialog shows what the
 server says the cancellation will write, and a cancellation whose figures changed since is refused
 with the new ones to confirm (`SC-UI-017`).

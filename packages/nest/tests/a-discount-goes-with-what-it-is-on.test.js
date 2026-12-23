@@ -274,7 +274,7 @@ const yearFrom = (from, price) => ({
     price,
 });
 
-// @requirement SC-PRIC-130 — A discount runs as concluded, and takes no more than what it is on costs
+// @requirement SC-PRIC-131 — A discount runs as concluded, off what it is on, and takes no more than that costs
 describe('a promotion on an add-on goes with the add-on', () => {
     const cases = [
         {
@@ -472,7 +472,7 @@ describe('a promotion on an add-on goes with the add-on', () => {
     });
 });
 
-// @requirement SC-PRIC-130 — A discount runs as concluded, and takes no more than what it is on costs
+// @requirement SC-PRIC-132 — A discount keeps to its rhythm, and what is left of it stays with what it is on
 describe('what is left of a promotion on an add-on, the rhythm changed', () => {
     const PLAN = owedTogether(november(49, { until: HALF }), yearFrom(HALF, 490));
     const free = (months, onDms = 15) => concluded({ onDms, months });
@@ -602,7 +602,7 @@ describe('what is left of a promotion on an add-on, the rhythm changed', () => {
     });
 });
 
-// @requirement SC-PRIC-130 — A discount runs as concluded, and takes no more than what it is on costs
+// @requirement SC-PRIC-131 — A discount runs as concluded, off what it is on, and takes no more than that costs
 describe('an entry that took a promotion on an add-on off the plan', () => {
     /** November as it was charged with one entry for the plan's `onPlan` and DMS's 15. */
     async function chargedInOne({ onPlan = 0 } = {}) {
@@ -696,7 +696,7 @@ describe('an entry that took a promotion on an add-on off the plan', () => {
     });
 });
 
-// @requirement SC-PRIC-126 — An issued invoice is never edited; a cancellation corrects it, keeping a reduction
+// @requirement SC-PRIC-133 — An issued invoice is never edited; a cancellation corrects it and its discounts
 describe('an invoice cancelled over an add-on given for free', () => {
     // April at 49 and the archive at 10, free: what is owed of each line after.
     for (const { owed, asks: left } of [
@@ -716,7 +716,8 @@ describe('an invoice cancelled over an add-on given for free', () => {
     }
 });
 
-// @requirement SC-PRIC-130 — A discount runs as concluded, and takes no more than what it is on costs
+// @requirement SC-PRIC-131 — A discount runs as concluded, off what it is on, and takes no more than that costs
+// @requirement SC-BUN-096 — An early switch to a dearer replacement holds the add-on's price until the date
 test('whatever is discounted, held, reduced and ended, the account asks what is owed of each item', async () => {
     const FROM = utc('2026-11-05');
     const ends = {
@@ -765,6 +766,76 @@ test('whatever is discounted, held, reduced and ended, the account asks what is 
                         // Each entry is rounded to the cent of its own.
                         if (Math.abs(asks(account) - owes) <= 0.03) continue;
                         const given = { onPlan, onDms, held, reduced };
+                        off.push(`${JSON.stringify(given)}, ${what}: ${asks(account)} for ${owes}`);
+                    }
+    assert.deepEqual(off, []);
+});
+
+// @requirement SC-PRIC-131 — A discount runs as concluded, off what it is on, and takes no more than that costs
+// @requirement SC-PRIC-132 — A discount keeps to its rhythm, and what is left of it stays with what it is on
+// @requirement SC-BUN-096 — An early switch to a dearer replacement holds the add-on's price until the date
+test('the second month asks what is owed of each item as well, however long the discounts run', async () => {
+    const DECEMBER_11 = utc('2026-12-11');
+    const DECEMBER_16 = utc('2026-12-16');
+    const ends = {
+        'nothing ends': { happens: decemberBegins },
+        'the add-on ends with a short month': {
+            happens: (account) => decemberBegins(account, { until: DECEMBER_11 }),
+            dms: DECEMBER_11,
+        },
+        'the add-on ends with a short month, and then everything': {
+            happens: async (account) => {
+                await decemberBegins(account, { until: DECEMBER_11 });
+                await endedAtOnce(account, DECEMBER_16);
+            },
+            plan: DECEMBER_16,
+            dms: DECEMBER_11,
+        },
+        'something holds the add-on': {
+            happens: async (account) => {
+                await decemberBegins(account);
+                await dmsCovered(account, DECEMBER_16);
+            },
+            dms: DECEMBER_16,
+        },
+        'the plan turns yearly': {
+            happens: async (account) => {
+                await decemberBegins(account);
+                await turnsYearly(account, DECEMBER_16);
+            },
+            plan: DECEMBER_16,
+            opens: yearFrom(DECEMBER_16, 490),
+        },
+        'both end at once': {
+            happens: async (account) => {
+                await decemberBegins(account);
+                await endedAtOnce(account, DECEMBER_16);
+            },
+            plan: DECEMBER_16,
+            dms: DECEMBER_16,
+        },
+    };
+    const off = [];
+    for (const months of [1, 2, 3])
+        for (const onPlan of [0, 20, 60])
+            for (const onDms of [0, 5, 20])
+                for (const held of [0, 5])
+                    for (const [what, { happens, plan, dms, opens }] of Object.entries(ends)) {
+                        const account = await concluded({ onPlan, onDms, months, held });
+                        await happens(account);
+                        const runsOn = months > 1;
+                        const owes = owedTogether(
+                            november(49, { off: onPlan }),
+                            november(DMS_NET, { off: onDms + held }),
+                            december(49, { off: runsOn ? onPlan : 0, until: plan }),
+                            december(DMS_NET, { off: (runsOn ? onDms : 0) + held, until: dms }),
+                            // Of three months, the third is left to the year.
+                            ...(opens ? [{ ...opens, off: months === 3 ? onPlan : 0 }] : []),
+                        );
+                        await writesNothingMore(account);
+                        // Each entry is rounded to the cent of its own.
+                        if (Math.abs(asks(account) - owes) <= 0.03) continue;
+                        const given = { months, onPlan, onDms, held };
                         off.push(`${JSON.stringify(given)}, ${what}: ${asks(account)} for ${owes}`);
                     }
     assert.deepEqual(off, []);

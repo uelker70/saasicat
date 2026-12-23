@@ -67,7 +67,7 @@ async function anInvoiceUnderAFileThatChanged(issuer, changes = []) {
 /** What of an invoice names its issuer: the issuer and the footer lines. */
 const issuerSideOf = (invoice) => [invoice.issuer, invoice.footer];
 
-// @requirement SC-PRIC-126 — An issued invoice is never edited; a cancellation corrects it, keeping a reduction
+// @requirement SC-PRIC-133 — An issued invoice is never edited; a cancellation corrects it and its discounts
 describe('a replacement names the issuer as the file names it on the day it is issued', () => {
     clockFrom(FIRST_RUN);
 

@@ -110,13 +110,13 @@ properties it has while doing it.
 | 1   | The product and its boundary                 | `SC-SCOPE-…` | 13      |
 | 2   | Capabilities, features and quotas            | `SC-CAT-…`   | 17      |
 | 3   | Plans and their versions                     | `SC-PLAN-…`  | 30      |
-| 4   | Add-on bundles                               | `SC-BUN-…`   | 95      |
+| 4   | Add-on bundles                               | `SC-BUN-…`   | 96      |
 | 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 58      |
 | 6   | Changing a plan                              | `SC-CHG-…`   | 35      |
 | 7   | Cancelling                                   | `SC-CANC-…`  | 41      |
 | 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 13      |
-| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 130     |
-| 10  | What a tenant may do at runtime              | `SC-ENTL-…`  | 27      |
+| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 136     |
+| 10  | What a tenant may do at runtime              | `SC-ENTL-…`  | 28      |
 | 11  | Promotional codes                            | `SC-PROMO-…` | 32      |
 | 12  | Self-registration                            | `SC-REG-…`   | 23      |
 | 13  | The public catalogue, checkout and contracts | `SC-MKT-…`   | 35      |
@@ -132,8 +132,8 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 850 entries: 🟢 714 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
-🔵 113 superseded, 🔴 8 withdrawn.
+Of 858 entries: 🟢 716 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
+🔵 119 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -173,6 +173,7 @@ Of 850 entries: 🟢 714 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-BUN-048](#sc-bun-048--a-booking-a-retirement-did-not-reach-is-not-reinstated-on-the-retired-version),
 [SC-BUN-049](#sc-bun-049--a-booking-continues-on-the-replacement-at-the-date-it-was-told),
 [SC-BUN-052](#sc-bun-052--the-operator-sees-why-an-add-on-retirements-notice-still-waits),
+[SC-BUN-055](#sc-bun-055--an-early-switch-to-a-dearer-replacement-holds-the-add-ons-price-until-the-date),
 [SC-BUN-059](#sc-bun-059--a-switch-taken-for-the-end-of-a-bookings-term-is-made-at-that-moment),
 [SC-BUN-079](#sc-bun-079--an-add-on-booking-ends-on-its-date-where-the-plan-already-includes-its-next-version),
 [SC-BUN-084](#sc-bun-084--an-add-on-ends-on-its-date-only-on-the-version-and-the-switch-the-run-decided-for),
@@ -198,8 +199,10 @@ Of 850 entries: 🟢 714 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-PRIC-009](#sc-pric-009--an-installation-sells-in-one-currency-and-applies-one-tax-rate-both-named-once),
 [SC-PRIC-016](#sc-pric-016--a-tax-rate-has-a-validity-window),
 [SC-PRIC-057](#sc-pric-057--a-discount-is-charged-for-the-periods-it-was-concluded-for-and-no-others),
+[SC-PRIC-130](#sc-pric-130--a-discount-runs-as-concluded-and-takes-no-more-than-what-it-is-on-costs),
 [SC-PRIC-114](#sc-pric-114--what-came-before-is-charged-before-a-change-opens-a-billing-window),
 [SC-PRIC-059](#sc-pric-059--an-immediate-upgrade-is-charged-as-it-was-quoted),
+[SC-PRIC-060](#sc-pric-060--a-discount-keeps-to-its-rhythm-and-what-is-left-of-it-moves-to-the-new-period),
 [SC-PRIC-022](#sc-pric-022--every-charge-of-a-subscription-is-invoiced-once-on-that-subscriptions-invoice),
 [SC-PRIC-096](#sc-pric-096--every-charge-is-invoiced-once-a-counter-entry-by-the-cancellation-that-wrote-it),
 [SC-PRIC-023](#sc-pric-023--invoice-numbers-have-no-gaps-within-an-installation-and-a-prefix-sets-it-apart),
@@ -207,6 +210,8 @@ Of 850 entries: 🟢 714 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-PRIC-091](#sc-pric-091--an-issued-invoice-is-never-edited-a-cancellation-invoice-corrects-it),
 [SC-PRIC-095](#sc-pric-095--an-issued-invoice-is-never-edited-its-cancellation-corrects-what-was-not-owed),
 [SC-PRIC-118](#sc-pric-118--an-issued-invoice-is-never-edited-a-cancellation-corrects-it-keeping-a-reduction),
+[SC-PRIC-126](#sc-pric-126--an-issued-invoice-is-never-edited-a-cancellation-corrects-it-keeping-a-reduction),
+[SC-PRIC-119](#sc-pric-119--a-cancellation-takes-back-what-it-leaves-a-rest-credited-or-set-off-too-high),
 [SC-PRIC-026](#sc-pric-026--an-invoice-carries-the-issuer-and-the-subscriber-as-they-were-on-the-day-it-was-issued),
 [SC-PRIC-077](#sc-pric-077--an-invoice-carries-the-issuers-footer-as-it-was-on-the-day-it-was-issued),
 [SC-PRIC-031](#sc-pric-031--a-returned-debit-or-a-chargeback-is-recorded-and-what-the-payment-settled-opens-again),
@@ -226,6 +231,7 @@ Of 850 entries: 🟢 714 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-PRIC-111](#sc-pric-111--a-gross-amount-due-is-quoted-only-where-it-is-the-total-of-its-invoice),
 [SC-ENTL-004](#sc-entl-004--once-a-contract-is-agreed-it-is-the-truth-about-what-the-tenant-may-do),
 [SC-ENTL-021](#sc-entl-021--a-commercial-edit-does-not-reach-a-running-contract-a-feature-losing-its-code-does),
+[SC-ENTL-023](#sc-entl-023--an-operator-carries-a-changed-vocabulary-into-running-contracts-seeing-it-first),
 [SC-PROMO-008](#sc-promo-008--an-absolute-discount-stays-below-the-lowest-price-it-can-apply-to),
 [SC-MKT-009](#sc-mkt-009--at-most-one-plan-is-marked-as-the-recommended-one),
 [SC-MKT-011](#sc-mkt-011--the-public-catalogue-shows-base-prices-only),
@@ -274,7 +280,7 @@ Of 850 entries: 🟢 714 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-ADM-006](#sc-adm-006--two-actions-require-a-written-reason-before-they-run),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 850 requirements. Do not edit by hand:
+Generated from `requirements/` — 858 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -4081,7 +4087,7 @@ The booking and that contract are written together, or neither is. What the cont
 its subscriber, the tax decided for them, an add-on its plan holds whole, one without a price in the
 rhythm asked for — refuses the booking, and the preview says so with the same reason. Undoing a
 cancellation is written the same way. A cancellation that ends the add-on by the contract's first
-day takes its line out, and what a promotion took off it (`SC-PRIC-130`); one that ends it later
+day takes its line out, and what a promotion took off it (`SC-PRIC-131`); one that ends it later
 leaves the line until then, and a newer version taken replaces the line; each is written first and
 the contract after it. The preview quotes no charge for a first period that is over when the
 contract begins, since none is made.
@@ -5736,7 +5742,7 @@ tenant's administrators. The switch keeps the booking, its period, its terms and
 contract marks the add-on's line as the move's does, so nothing is left to move at the date
 (`SC-BUN-050`). Where the replacement costs more for the plan the add-on runs beside, in the
 booking's rhythm, the subscription goes on paying what it paid for the add-on until the date
-(`SC-BUN-055`); where it costs the same or less, its price applies from the booking's next period.
+(`SC-BUN-096`); where it costs the same or less, its price applies from the booking's next period.
 The switch opens after a trial, for a booking that runs past the date — one whose cancellation lands
 after the date may switch, and its cancellation stands, while one that ends by the date, or whose
 subscription does, has nothing to move to — and not while the plan the add-on runs beside, or the
@@ -5822,22 +5828,40 @@ _Tested by:_
 
 ### SC-BUN-055 — An early switch to a dearer replacement holds the add-on's price until the date
 
+🔵 _(Superseded on 2026-12-24 by `SC-BUN-096`.)_ 💰 The contract the switch writes names the
+replacement at its own price and holds the difference as a discount line until the date the booking
+was told. The difference is the one between the two versions' prices for the plan the add-on runs
+beside, in the booking's rhythm, as the catalogue prices them at the switch, and it stays as agreed:
+a change of plan after the switch prices the add-on anew, and the same difference comes off, up to
+what the period costs. The journal takes it off every period of the booking on the replacement that
+starts before that date, also where a later contract was written in between; a period that starts on
+the date or after it is charged in full, and so is a period in another rhythm than the one it was
+agreed in, which only a booking billed in the plan's rhythm can come to.
+
+_Source:_ #357
+
+### SC-BUN-096 — An early switch to a dearer replacement holds the add-on's price until the date
+
 🟢 💰 The contract the switch writes names the replacement at its own price and holds the difference
 as a discount line until the date the booking was told. The difference is the one between the two
 versions' prices for the plan the add-on runs beside, in the booking's rhythm, as the catalogue
 prices them at the switch, and it stays as agreed: a change of plan after the switch prices the
-add-on anew, and the same difference comes off, up to what the period costs. The journal takes it
-off every period of the booking on the replacement that starts before that date, also where a later
-contract was written in between; a period that starts on the date or after it is charged in full,
-and so is a period in another rhythm than the one it was agreed in, which only a booking billed in
-the plan's rhythm can come to.
+add-on anew, and the same difference comes off: in the share of it that the period is charged of the
+price, and after a promotion on the add-on, both together no more than the period costs
+(`SC-PRIC-131`). The journal takes it off every period of the booking on the replacement that starts
+before that date, also where a later contract was written in between; a period that starts on the
+date or after it is charged in full, and so is a period in another rhythm than the one it was agreed
+in, which only a booking billed in the plan's rhythm can come to.
 
-_Source:_ #357
+_Source:_ #357 · #339 (decided 2026-12-23)
 
 <!-- BEGIN proof -->
 
 _Tested by:_
 
+- `packages/nest/tests/a-discount-goes-with-what-it-is-on.test.js`
+    - whatever is discounted, held, reduced and ended, the account asks what is owed of each item
+    - the second month asks what is owed of each item as well, however long the discounts run
 - `packages/nest/tests/an-add-on-price-is-held-until-the-date.test.js`
     - the price held after an early switch
         - comes off each period on the replacement that starts before the date, and none after
@@ -7598,7 +7622,7 @@ _Tested by:_
 🟢 💰 Each line of a subscriber's address — street, second line, postal code, city — holds at most
 the number of characters `SUBSCRIBER_ADDRESS_MAX_LENGTHS` from `@saasicat/core` names for it, once
 trimmed, wherever it arrives: sign-up, a subscriber an application creates, a change of the contact
-details, and the operator's correction of the subscriber an invoice names (`SC-PRIC-126`), which
+details, and the operator's correction of the subscriber an invoice names (`SC-PRIC-133`), which
 holds the legal name and the tax identifiers to a bound of their own. The platform refuses a longer
 line itself with `SUBSCRIBER_DETAIL_INVALID`, naming the field, so the bound holds whether or not
 the application installs a `ValidationPipe`, and a route that declares a bound to that pipe declares
@@ -7653,7 +7677,7 @@ line of the address is counted (`SC-SUB-049`); a VAT number is measured as it wa
 its spaces, dots and hyphens are dropped. The country is upper-cased and held to its two letters.
 Each holds wherever it arrives — sign-up, a subscriber an application creates, a correction of the
 legal identity (`SC-SUB-017`), and the operator's correction of the subscriber an invoice names
-(`SC-PRIC-126`) — whether or not the application installs a `ValidationPipe`. The platform refuses a
+(`SC-PRIC-133`) — whether or not the application installs a `ValidationPipe`. The platform refuses a
 value out of its bound or its form itself with `SUBSCRIBER_DETAIL_INVALID`, naming the field, and no
 route declares a bound or a form of its own for that pipe, so sign-up takes `de` as `DE` as every
 other way in does. A sign-up's tenant name, which becomes the legal name at step 4, holds between
@@ -13167,7 +13191,7 @@ _Tested by:_
 
 🟢 💰 The trial is a grant while it runs (`SC-SPEC-005`), not part of what the tenant agreed to. A
 contract written while it runs — re-frozen when an add-on is booked or cancelled, or by a full
-re-freeze (`SC-ENTL-023`) — records the quotas and features of the plan its plan line prices. After
+re-freeze (`SC-ENTL-028`) — records the quotas and features of the plan its plan line prices. After
 the trial the tenant is granted what it pays for, and a full re-freeze of a contract concluded at
 sign-up proposes no change.
 
@@ -13819,16 +13843,6 @@ _Tested by:_
         - a monthly line does not take a share of the yearly line before it
         - the door holds such a contract to the weighted total, not to the lines counted once
         - names what the lines add up to and what the contract states as amounts of its currency
-- `packages/nest/tests/a-discount-that-ran-out-leaves-the-contract.test.js`
-    - a contract written while a discount runs out
-        - ${what}: ${costs}
-        - agreed in ${form} and again in two, ${what}: ${costs}
-        - agreed again in two lines, the rest a year took off an add-on stays taken
-        - without a charge journal it counts from the contract, as it was agreed
-        - keeps on its line what was agreed, and the account books nothing twice
-    - a contract that follows the bookings
-        - states no discount that is over where a booking moved on
-        - states none either where an add-on is booked
 - `packages/nest/tests/subscription-contract-freeze-service.test.js`
     - a yearly contract holding a monthly add-on
         - counts the add-on as often as it falls due
@@ -13846,6 +13860,76 @@ _Tested by:_
         - after the contract takes the booking in
         - a journal that fails does not undo the booking
         - a cancellation charges nothing new
+
+<!-- END proof -->
+
+### SC-PRIC-134 — A contract counts each discount it names as often as its account takes it off
+
+🟢 💰 A contract totals one of its periods (`SC-PRIC-012`), and a discount counts in it for as long
+as it runs: 20 a month off for two months takes 40 off a plan at 490 a year, not 240, and 10 a month
+for eighteen months takes 180 off it, since a year is paid at once. Beside a year, an add-on billed
+by the month that is free for three months is counted for the other nine. Everything taken off one
+thing — promotions, the code, a price held, a reduction for a feature withdrawn — shares what that
+thing costs, as it does in the account (`SC-PRIC-131`), so no contract the platform writes states
+less than nothing.
+
+A contract that repeats a discount while the subscription runs counts it from the first period it
+prices itself, the next one the account opens. A discount that ran out by then takes nothing off it.
+Its line stays, with what was agreed, because the account reads the discount there. The line keeps
+the amount agreed for a period of its own rhythm; where the period of the contract takes off another
+amount, the line records that amount too.
+
+Where it stops: it counts what the contract names. A contract that an add-on booking, a change of
+plan or version, or a move to a replacement composes anew from the catalogue names no discount that
+runs on, except the price that move holds itself, so until those discounts are over its total is
+more than the account asks; the account takes them off all the same (`SC-PRIC-131`). The contract an
+offer is concluded with states the total of the offer, also where the offer repeats a discount the
+account has taken for some or all of its periods. A reduction for a feature withdrawn counts for a
+whole period, where the account takes off the days without the feature (`SC-PRIC-073`). Without a
+charge journal, or before a period was charged, a discount counts from the day the contract begins.
+A discount line an application writes into a contract of its own counts as often as its rhythm falls
+due.
+
+_Source:_ #339 (decided 2026-12-23)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-contract-that-has-not-begun-follows-the-add-ons.test.js`
+    - an add-on the offer gives for free, cancelled before the contract begins
+        - takes nothing off the plan, in the contract and in the account
+        - stays so where another add-on is booked after it
+        - is free again once booked again
+        - is free again beside a plan that is free as well
+        - keeps the one line a contract has for it and the plan, whatever is booked
+        - leaves nothing for a price held and a reduction on it to take
+        - leaves the code on the plan as it is
+- `packages/nest/tests/a-contract-totals-what-its-period-costs.test.js`
+    - a discount by the month in a contract by the year
+        - ${what}: the year costs ${costs}
+        - stays on its line as it was agreed, and the account reads all of it
+        - takes its tax off with the charge it comes off
+    - a discount by the year in a contract by the month
+        - ${what}: the month costs ${costs}
+    - a reduction beside the discounts of the contract in force
+        - ${what}: the month costs ${costs}
+        - is on its line what it takes off, and in its mark what was named
+    - a record of what a discount takes off that no platform wrote
+        - ${what} is not read: the line counts as often as it falls due
+- `packages/nest/tests/a-discount-that-ran-out-is-read-where-the-platform-is-composed.test.js`
+    - with a charge journal, everything that repeats a discount reads it
+- `packages/nest/tests/a-discount-that-ran-out-leaves-the-contract.test.js`
+    - a contract written while a discount runs out
+        - ${what}: ${costs}
+        - agreed in ${form} and again in two, ${what}: ${costs}
+        - agreed again in two lines, the rest a year took off an add-on stays taken
+        - without a charge journal it counts from the contract, as it was agreed
+        - keeps on its line what was agreed, and the account books nothing twice
+    - a contract that follows the bookings
+        - states no discount that is over where a booking moved on
+        - states none either where an add-on is booked
+        - begins with all of it where it begins with the first paid month
 
 <!-- END proof -->
 
@@ -14050,6 +14134,49 @@ _Tested by:_
         - each rhythm pays its tax on its own net, so the gross is what the charges come to
     - what a frozen line records about its money
         - the gross is the platform's share of the tax, not one a source sends along
+
+<!-- END proof -->
+
+### SC-PRIC-135 — An offer, its contract and its invoices name a discount for each thing it is on
+
+🟢 💰 A customer who gets the plan for 29 instead of 49 and the add-on DMS free reads two amounts,
+not 35 off at once. What comes off the plan is one line, a promotion and a promo code on it
+together, because the code is taken off what the promotion leaves (`SC-PROMO-030`). What comes off
+an add-on is a line of its own that begins with the add-on's name: "DMS: 3 Monate gratis". The offer
+shows those lines, the contract records them, and the invoice and the confirmation list each under
+its title with its amount (`SC-LANG-014`). Which line a discount stands on changes nothing in what
+is charged.
+
+Where it stops: a contract written before this keeps its one line, also where it is written again,
+and an invoice under it lists what came off the plan and what came off an add-on as two lines under
+that one title. A discount line an application puts into an offer of its own stays as it was
+written, and what no promotion and no code explains is one line without a name. A contract composed
+anew from the catalogue names no discount that runs on (`SC-PRIC-134`).
+
+_Source:_ #339 (decided 2026-12-23)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-contract-that-has-not-begun-follows-the-add-ons.test.js`
+    - an add-on the offer gives for free, cancelled before the contract begins
+        - keeps the one line a contract has for it and the plan, whatever is booked
+- `packages/nest/tests/each-discount-line-names-what-it-is-on.test.js`
+    - an offer names each discount on its own line
+        - what
+        - each line holds the promotions and the code of what it is on, and no other
+    - the lines come to the offer’s totals to the cent, and none takes more than its item costs
+    - an offer an application made itself
+        - keeps its own discount line, with none beside it
+        - gets one line for a discount nothing explains
+    - an offer stored with one line for all of its discounts
+        - is concluded, and its contract names each discount
+    - the lines on what the customer gets
+        - the invoice takes each off under its own title
+        - a contract with one line for both has both on its invoice, under the one title
+        - cancelling half of the add-on takes half of its discount back, and none of the plan’s
+        - the confirmation is rendered from the contract with both
 
 <!-- END proof -->
 
@@ -14357,10 +14484,10 @@ _Source:_ #318
 
 ### SC-PRIC-130 — A discount runs as concluded, and takes no more than what it is on costs
 
-🟢 💰 At the amount resolved when the contract was concluded (`SC-PROMO-015`), whatever contract is
-in force later: a promo code for its duration — once, a number of months or a number of billing
-periods — an intro price or free months for their months, and a percentage or an amount off, which
-states no duration, for the first period only.
+🔵 _(Superseded on 2026-12-24 by `SC-PRIC-131`.)_ 💰 At the amount resolved when the contract was
+concluded (`SC-PROMO-015`), whatever contract is in force later: a promo code for its duration —
+once, a number of months or a number of billing periods — an intro price or free months for their
+months, and a percentage or an amount off, which states no duration, for the first period only.
 
 A discount lowers a price and pays nothing out. On the plan it takes no more than the plan charged
 for the period costs, whichever plan that is by then and however many discounts are on it: a code
@@ -14373,6 +14500,39 @@ booked as a period begins keeps the promotion of that period whole. Where the pl
 monthly and yearly, what is left comes off the plan (`SC-PRIC-060`), worked out for each period left.
 
 _Source:_ #339
+
+### SC-PRIC-131 — A discount runs as concluded, off what it is on, and takes no more than that costs
+
+🟢 💰 At the amount resolved when the contract was concluded (`SC-PROMO-015`), whatever contract is
+in force later: a promo code for its duration — once, a number of months or a number of billing
+periods — an intro price or free months for their months, and a percentage or an amount off, which
+states no duration, for the first period only.
+
+A discount lowers a price and pays nothing out. On the plan it takes no more than the plan charged
+for the period costs, whichever plan that is by then and however many discounts are on it: a code
+for 20 takes 19 off a plan at 19, what is left over is lost, and beside a plan that costs enough
+again it takes its 20.
+
+A promotion on an add-on comes off the charge of that add-on, never off the plan. It takes the share
+of its amount that the add-on is charged of its price, and together with a price held for the add-on
+(`SC-BUN-096`) no more than the charge. So the tenant given an add-on for free owes nothing for it
+and the plan in full. Where the add-on ends inside the month, nothing comes back for it, because
+nothing was paid; where the plan is replaced or ends, its rest is worth what was paid for the plan.
+An add-on nobody has booked is charged nothing, and nothing is taken off for it. One booked later,
+booked again or moved by its operator to a replacement takes what is left of its months, which are
+counted, as those of a discount on the plan are, from the first plan period the agreement applies
+to; one charged before it was made is not discounted. Where the plan or the add-on changes between
+monthly and yearly, `SC-PRIC-132` says what becomes of the rest.
+
+Where it stops: an offer that repeats a discount of the subscription while that runs does not start
+the discount anew, also where it has run out by then. The exception is a promotion on the plan that
+stands beside a promo code in one of the two and without it, or beside another, in the other: the
+account knows the line of the plan by its code, and by the promotion only where there is none, and
+takes that promotion off for both. An entry booked before the two were told apart stays as it was
+written: it counts with the plan until its period ends, and the add-on is not given the same months
+again.
+
+_Source:_ #339 (decided 2026-12-23)
 
 <!-- BEGIN proof -->
 
@@ -14397,22 +14557,13 @@ _Tested by:_
         - ends with the agreement: the add-on booked after it is owed whole
         - is not lost where the add-on is charged while the plan waits for its contract
         - is not the plan’s part of what a period opened costs
-    - what is left of a promotion on an add-on, the rhythm changed
-        - stays with an add-on that keeps its months beside a year of the plan
-        - ends with an add-on that ends: nothing was paid ahead for it
-        - comes off the first year of an add-on that follows the plan, and comes back with it
-        - is what each month left costs, where the promotion is worth more than the add-on
-        - is what each month left costs, where the add-on costs less by then
-        - is taken once: the add-on ended after it, and booked again
-        - is taken once: the add-on turns yearly beside the plan’s months, and back
-        - runs its months out where the plan turns yearly and back, whose own is over
-        - is there for an add-on booked after the plan turned yearly
     - an entry that took a promotion on an add-on off the plan
         - beside ${onPlan} off the plan: the add-on booked after it gets the month’s promotion once
         - the rest taken ${what}: the add-on’s next period is charged ${dms}
         - the rest taken whole, and a promotion that runs into the plan’s second year
         - the rest taken whole, and the plan back to monthly while the promotion still runs
     - whatever is discounted, held, reduced and ended, the account asks what is owed of each item
+    - the second month asks what is owed of each item as well, however long the discounts run
 - `packages/nest/tests/a-discount-takes-no-more-than-it-is-on.test.js`
     - a discount beside a plan that costs less than the one it was agreed with
         - 20 off a plan at ${net} takes ${-off}
@@ -14438,11 +14589,6 @@ _Tested by:_
         - takes the days charged in the month the add-on is first booked in, run ${daysLate} days in
         - takes nothing off the plan where the add-on was ${what} before its contract began
         - on the plan, runs on when an add-on ends
-    - what is left of a discount as the plan turns yearly
-        - beside ${what}: the plan’s own off its year
-    - what is left of a yearly promotion on an add-on as the plan turns monthly
-        - in the trial: the add-on’s first month is free
-        - after a year of two, beside ${what}
 - `packages/nest/tests/a-subscriber-account-records-its-charges.test.js`
     - a discount is charged for the periods it was concluded for
         - a code for three months, in months one to three
@@ -14742,7 +14888,7 @@ A return confirmed on a page that showed another amount than the one due by then
 is due, is refused with nothing written, and the refusal carries what is due now. That is checked
 again under the lock the return holds, and what was compared is charged under it too: the
 cancellation of the earlier invoice is either seen there or waits until the return is charged, and
-then takes back what was set off (`SC-PRIC-119`). Where the charge cannot be written, nothing of the
+then takes back what was set off (`SC-PRIC-136`). Where the charge cannot be written, nothing of the
 return is.
 
 What the return moves at the same moment on the contract that ended — what a feature withdrawal took
@@ -14996,7 +15142,7 @@ _Tested by:_
 
 🟢 💰 A change that opens a billing period of its own at once (`SC-CHG-021`) moves entries on the
 contract it leaves at the same moment: what is left of a discount is taken off the new period there
-(`SC-PRIC-060`), and what a feature withdrawal took off the days it no longer reduces is owed again.
+(`SC-PRIC-132`), and what a feature withdrawal took off the days it no longer reduces is owed again.
 They are on that contract's own invoice, so the preview names them beside what the change costs, as
 one amount with its sign: that amount, what is due, and less what is credited to the account, are
 everything booked at the change. It is worked out by the derivation that writes them.
@@ -15028,14 +15174,38 @@ _Tested by:_
 
 ### SC-PRIC-060 — A discount keeps to its rhythm, and what is left of it moves to the new period
 
-🟢 💰 A discount is charged on whole periods of the rhythm it was agreed in (`SC-PRIC-130`). The
-difference a same-rhythm upgrade adds carries none. When the rhythm changes, the discount's
-remainder is taken off the new period: what it would still have taken off the periods of its
-rhythm that start at or after the change, but no more than the new period costs. At 20 % for three
-months, which is 9.80 a month, a move to yearly during the first month takes 19.60 off the year. A
-discount agreed with the change itself treats the new period as its first.
+🔵 _(Superseded on 2026-12-24 by `SC-PRIC-132`.)_ 💰 A discount is charged on whole periods of the
+rhythm it was agreed in (`SC-PRIC-130`). The difference a same-rhythm upgrade adds carries none.
+When the rhythm changes, the discount's remainder is taken off the new period: what it would still
+have taken off the periods of its rhythm that start at or after the change, but no more than the new
+period costs. At 20 % for three months, which is 9.80 a month, a move to yearly during the first
+month takes 19.60 off the year. A discount agreed with the change itself treats the new period as
+its first.
 
 _Source:_ #318
+
+### SC-PRIC-132 — A discount keeps to its rhythm, and what is left of it stays with what it is on
+
+🟢 💰 A discount is charged on periods of the rhythm it was agreed in (`SC-PRIC-131`). The
+difference a same-rhythm upgrade adds carries none. When the plan changes between monthly and
+yearly, what is left of the discount on the plan is taken off its new period, once: what it would
+still have taken off the periods of its rhythm that start at or after the change, but no more than
+the new period costs. At 20 % for three months, which is 9.80 a month, a move to yearly during the
+first month takes 19.60 off the year. A discount agreed with the change itself treats the new period
+as its first.
+
+What is left of a promotion on an add-on stays with the add-on. One that keeps its months beside the
+plan's new year keeps the promotion in each of them, and the promotion ends with it: nothing is paid
+ahead for an add-on that may be gone by then. One that changes its rhythm as well takes what is left
+off its own first charge in the new rhythm, once: an add-on at 15 with two free months left takes 30
+off its year. For each period left that is no more than the add-on cost, and in all no more than the
+new charge; what goes beyond it is lost.
+
+Where it stops: what is left of a discount on the plan is counted at the amount agreed, except that
+it takes no more than the new period costs, so a code for 20 that took 19 off a plan at 19 counts
+for 20 in each month left.
+
+_Source:_ #339 (decided 2026-12-23)
 
 <!-- BEGIN proof -->
 
@@ -15050,6 +15220,25 @@ _Tested by:_
         - an offer concluded while the subscription runs: the code runs on beside it
         - an end taken back before its day: the code runs on
         - a year begun before an end that is already set: what is left of the code is taken off it
+- `packages/nest/tests/a-discount-goes-with-what-it-is-on.test.js`
+    - what is left of a promotion on an add-on, the rhythm changed
+        - stays with an add-on that keeps its months beside a year of the plan
+        - ends with an add-on that ends: nothing was paid ahead for it
+        - comes off the first year of an add-on that follows the plan, and comes back with it
+        - is what each month left costs, where the promotion is worth more than the add-on
+        - is what each month left costs, where the add-on costs less by then
+        - is taken once: the add-on ended after it, and booked again
+        - is taken once: the add-on turns yearly beside the plan’s months, and back
+        - runs its months out where the plan turns yearly and back, whose own is over
+        - is there for an add-on booked after the plan turned yearly
+    - the second month asks what is owed of each item as well, however long the discounts run
+- `packages/nest/tests/a-discount-takes-no-more-than-it-is-on.test.js`
+    - what is left of a discount as the plan turns yearly
+        - beside ${what}: the plan’s own off its year
+        - the plan’s counts at the amount agreed, where the plan cost less than that a month
+    - what is left of a yearly promotion on an add-on as the plan turns monthly
+        - in the trial: the add-on’s first month is free
+        - after a year of two, beside ${what}
 - `packages/nest/tests/a-plan-change-is-charged.test.js`
     - a discount and a plan change
         - the difference carries none; the discount runs on the whole periods for its duration
@@ -15073,13 +15262,13 @@ _Tested by:_
 ### SC-PRIC-123 — A discount ends with the agreement it was made in
 
 🟢 💰 A discount belongs to the agreement it was made in: the contract that records it, and the
-contracts that replace that one while the subscription runs — another plan, a newer version, an add-on
-booked, an offer taken, an end taken back before its day. A subscription started again after it ended,
-by a return or a checkout offer, is under an agreement of its own and takes nothing of the earlier
-one's discounts: not on its new periods, even where they begin at the moment the old one ended and
-fall on its days, and not what was left of them on a longer rhythm. The remainder `SC-PRIC-060` moves
-to a new period is moved within one agreement. A discount the new agreement names itself applies from
-its first period, the same code again included.
+contracts that replace that one while the subscription runs — another plan, a newer version, an
+add-on booked, an offer taken, an end taken back before its day. A subscription started again after
+it ended, by a return or a checkout offer, is under an agreement of its own and takes nothing of the
+earlier one's discounts: not on its new periods, even where they begin at the moment the old one
+ended and fall on its days, and not what was left of them on a longer rhythm. The remainder
+`SC-PRIC-132` moves to a new period is moved within one agreement. A discount the new agreement
+names itself applies from its first period, the same code again included.
 
 Where it stops: what was booked before is left as it was written, and nothing is booked against it.
 
@@ -15383,6 +15572,66 @@ _Source:_ #572 (decided 2026-12-15) · #276 · #334 ·
 
 ### SC-PRIC-126 — An issued invoice is never edited; a cancellation corrects it, keeping a reduction
 
+🔵 _(Superseded on 2026-12-24 by `SC-PRIC-133`.)_ 💰 An invoice is cancelled only once its document
+is archived (`SC-PRIC-033`), so a cancellation never corrects a document the subscriber could not
+have received. The cancellation invoice cancels the whole invoice, names it and the reason given for
+it (`SC-ADM-020`), and carries the issuer and the subscriber of that invoice rather than whatever
+`config/saas.yaml` or the subscriber's record names by then, so an invoice stays correctable after
+either has changed. The operator may say which lines of the cancelled invoice are not owed, or owed
+at a lower amount: a line whose charge asks for something — not a discount, a credit or a correction
+—, owed at least nothing and below what it stands at, its charge with every correction of it written
+along the chain, so the corrections of one charge never take it below nothing. Each such line moves
+to what is owed of it by a counter-entry that names the charge, the cancelled invoice and the reason
+(`SC-PRIC-020`), and each discount that reduced it follows — a held add-on price, and a feature
+withdrawal's reduction of a booking, with that booking's charges of its period, every other discount
+with the plan's —, so no discount stays standing on what is no longer asked. A discount moves in the
+share its charges fell, to the cent, the remainder its own. A feature withdrawal's reduction is an
+amount named for the days without the feature (`SC-PRIC-073`), not a share of the price: it keeps
+that amount and falls only as far as its charges, after the other discounts on them, no longer cover
+it. A month at 49 reduced by 10 and owed at 29 keeps the 10 and asks for 19; owed at nothing, the
+reduction falls to nothing. A reduction credited on an invoice of its own stands on no line the
+cancellation corrects: the cancellation takes back, in its own transaction, what of it the period,
+as it is owed now, no longer covers, by what the account's next run would take back, and the next
+invoice run issues it (`SC-PRIC-119`). Where something is still owed, a replacement invoice follows
+under a new number and names the invoice it replaces: every charge still owed in any part, a
+counter-entry that lowers it after its line, each line naming the line it replaces and each
+counter-entry's line the line on the replacement whose charge it corrects (`SC-AUD-013`); a charge
+owed no more, and its counter-entries, stand on no invoice that stands. Where nothing is owed any
+more there is no replacement, and a replacement that would ask for less than nothing is refused. The
+replacement names the parties of the invoice it replaces, the legal entity it named as the issuer
+and the subscriber, rather than whichever entity `config/saas.yaml` or whatever the subscriber's
+record names by then: the charges are owed between the parties of their contract, and the
+subscriber's record may have kept only what its documents need (`SC-PRIV-032`). It is a business
+letter of its own issue date, though: while `config/saas.yaml` names that same entity, the
+replacement carries the address, the contact details and the footer lines the file names for it on
+that day (`SC-PRIC-092`, `SC-PRIC-093`), so the account to pay into and the managing directors are
+those of the day it is sent; the cancellation invoice keeps everything of the invoice it cancels.
+Where a party detail on the cancelled invoice was wrong, such as the billing address, the name or a
+tax identifier, the operator records the corrected detail with the cancellation and its reason, and
+the replacement carries it; a correction of the issuer declared in `config/saas.yaml`
+(`SC-PRIC-092`) or of the subscriber's legal identity (`SC-SUB-017`) applies as well. The charges on
+the replacement are then invoiced there, so what was paid settles them like the others, and the
+cancelled invoice no longer counts for them (`SC-PRIC-097`). What a payment for the cancelled
+invoice settles moves with the charges, whether it was paid before the cancellation or confirmed by
+the gateway after it: it is applied to the replacement as a new entry rather than collected again,
+and where there is no replacement, or the payment exceeds it, the rest is a credit on the
+subscriber's account for the operator to refund (`SC-PRIC-083`). A collection for the cancelled
+invoice not yet submitted to the gateway is not submitted, and no invoice of its chain is collected
+while one already submitted for any of them is unresolved (`SC-PRIC-036`). Where several payments
+settled the cancelled invoice, they settle the replacement in the order they were confirmed, the
+oldest first, and what remains of the most recent ones becomes the credit; each payment's share is
+recorded, so a later reversal takes back exactly that payment's part (`SC-PRIC-084`). The
+cancellation invoice, its replacement, its counter-entries and the movement of what was paid onto
+the replacement or into a credit are written in one transaction, so an interruption leaves all of
+them or none, and it takes its turn with everything else that changes the invoice (`SC-PRIC-036`),
+so an invoice is cancelled once and a payment event that commits after the cancellation settles the
+replacement or the credit rather than the cancelled invoice; archiving each invoice then follows
+`SC-PRIC-033`.
+
+_Source:_ #572 (decided 2026-12-15) · #575 · #276 · #334 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md`
+
+### SC-PRIC-133 — An issued invoice is never edited; a cancellation corrects it and its discounts
+
 🟢 💰 An invoice is cancelled only once its document is archived (`SC-PRIC-033`), so a cancellation
 never corrects a document the subscriber could not have received. The cancellation invoice cancels
 the whole invoice, names it and the reason given for it (`SC-ADM-020`), and carries the issuer and
@@ -15393,19 +15642,24 @@ something — not a discount, a credit or a correction —, owed at least nothin
 stands at, its charge with every correction of it written along the chain, so the corrections of one
 charge never take it below nothing. Each such line moves to what is owed of it by a counter-entry
 that names the charge, the cancelled invoice and the reason (`SC-PRIC-020`), and each discount that
-reduced it follows — a held add-on price, and a feature withdrawal's reduction of a booking, with
-that booking's charges of its period, every other discount with the plan's —, so no discount stays
-standing on what is no longer asked. A discount moves in the share its charges fell, to the cent,
-the remainder its own. A feature withdrawal's reduction is an amount named for the days without the
-feature (`SC-PRIC-073`), not a share of the price: it keeps that amount and falls only as far as its
-charges, after the other discounts on them, no longer cover it. A month at 49 reduced by 10 and owed
-at 29 keeps the 10 and asks for 19; owed at nothing, the reduction falls to nothing. A reduction
-credited on an invoice of its own stands on no line the cancellation corrects: the cancellation
-takes back, in its own transaction, what of it the period, as it is owed now, no longer covers, by
-what the account's next run would take back, and the next invoice run issues it (`SC-PRIC-119`).
-Where something is still owed, a replacement invoice follows under a new number and names the
-invoice it replaces: every charge still owed in any part, a counter-entry that lowers it after its
-line, each line naming the line it replaces and each counter-entry's line the line on the
+reduced it follows — a held add-on price, a promotion on an add-on and a feature withdrawal's
+reduction of a booking with that booking's charges of its period, every other discount with the
+plan's —, so no discount stays standing on what is no longer asked. A discount moves in the share
+its charges fell, to the cent, the remainder its own. That holds for a discount that stands on
+another invoice as well, under the contract it was agreed in, once a later contract prices the
+period: the cancellation takes it back in the same share, in its own transaction, by an entry that
+names it and that the next invoice run issues, whether or not the tenant still exists. The
+difference an upgrade added inside a period carries no discount (`SC-PRIC-132`), so where that alone
+is not owed no discount moves. A feature withdrawal's reduction is an amount named for the days
+without the feature (`SC-PRIC-073`), not a share of the price: it keeps that amount and falls only
+as far as its charges, after the other discounts on them, no longer cover it. A month at 49 reduced
+by 10 and owed at 29 keeps the 10 and asks for 19; owed at nothing, the reduction falls to nothing.
+A reduction credited on an invoice of its own stands on no line the cancellation corrects: the
+cancellation takes back, in its own transaction, what of it the period, as it is owed now, no longer
+covers, by what the account's next run would take back, and the next invoice run issues it
+(`SC-PRIC-136`). Where something is still owed, a replacement invoice follows under a new number and
+names the invoice it replaces: every charge still owed in any part, a counter-entry that lowers it
+after its line, each line naming the line it replaces and each counter-entry's line the line on the
 replacement whose charge it corrects (`SC-AUD-013`); a charge owed no more, and its counter-entries,
 stand on no invoice that stands. Where nothing is owed any more there is no replacement, and a
 replacement that would ask for less than nothing is refused. The replacement names the parties of
@@ -15438,7 +15692,7 @@ else that changes the invoice (`SC-PRIC-036`), so an invoice is cancelled once a
 that commits after the cancellation settles the replacement or the credit rather than the cancelled
 invoice; archiving each invoice then follows `SC-PRIC-033`.
 
-_Source:_ #572 (decided 2026-12-15) · #575 · #276 · #334 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md`
+_Source:_ #339 (decided 2026-12-23) · #572 (decided 2026-12-15) · #575 · #276 · #334 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md`
 
 <!-- BEGIN proof -->
 
@@ -15653,12 +15907,12 @@ _Tested by:_
 
 ### SC-PRIC-125 — An invoice nobody will pay is written off, and taken back when its subscriber returns
 
-🟢 💰 A cancellation says an invoice was wrong (`SC-PRIC-126`); an invoice its subscriber will not pay
-is right and cannot be collected. Once the subscriber has no live tenant, the operator writes off
-what such an invoice still owes, as an entry of its own — the day in the installation's zone, the
-amount and the reason (`SC-ADM-064`) — and the invoice stays as it was issued: the claim stands in
-law, and the operator only stops pursuing it. What is written off is no longer collected or offered
-for payment, counted among the open items (`SC-ADM-066`) or held against a tenant as unpaid
+🟢 💰 A cancellation says an invoice was wrong (`SC-PRIC-133`); an invoice its subscriber will not
+pay is right and cannot be collected. Once the subscriber has no live tenant, the operator writes
+off what such an invoice still owes, as an entry of its own — the day in the installation's zone,
+the amount and the reason (`SC-ADM-064`) — and the invoice stays as it was issued: the claim stands
+in law, and the operator only stops pursuing it. What is written off is no longer collected or
+offered for payment, counted among the open items (`SC-ADM-066`) or held against a tenant as unpaid
 (`SC-PRIC-104`), and keeps no claim on the subscriber's data (`SC-PRIV-032`); while any of it stands
 written off, the invoice is not cancelled. An entry is never changed or removed; what changes a
 write-off is another entry, and each is written in the invoice's turn (`SC-PRIC-036`). A reversal
@@ -15972,16 +16226,16 @@ _Tested by:_
 
 ### SC-PRIC-119 — A cancellation takes back what it leaves a rest credited or set off too high
 
-🟢 💰 The unused rest of a period may stand on another invoice: credited when the subscription or an
-add-on ended at once (`SC-PRIC-075`) or when something came to hold an add-on whole
-(`SC-PRIC-109`), or set off against the plan period that replaced it (`SC-PRIC-116`). The
-cancellation of an invoice of that period takes back what its corrections lower the rest by, in its
-own transaction, so it needs no later run: after an end, none may come. What was credited or set off
-too much is asked under the line that gave it, by an entry of its own that names the cancelled
-invoice and the entry it moves. A month at 49 ended on 20 April is credited 17.97 for its eleven
-days: cancelled in full, 17.97 is taken back; owed at 29, 7.33, and 10.64 stays credited. Where a
-year at 990 replaced that month on 16 April, the year was charged 965.50: with the month cancelled
-in full, it asks the 24.50 as well.
+🔵 _(Superseded on 2026-12-24 by `SC-PRIC-136`.)_ 💰 The unused rest of a period may stand on
+another invoice: credited when the subscription or an add-on ended at once (`SC-PRIC-075`) or when
+something came to hold an add-on whole (`SC-PRIC-109`), or set off against the plan period that
+replaced it (`SC-PRIC-116`). The cancellation of an invoice of that period takes back what its
+corrections lower the rest by, in its own transaction, so it needs no later run: after an end, none
+may come. What was credited or set off too much is asked under the line that gave it, by an entry of
+its own that names the cancelled invoice and the entry it moves. A month at 49 ended on 20 April is
+credited 17.97 for its eleven days: cancelled in full, 17.97 is taken back; owed at 29, 7.33, and
+10.64 stays credited. Where a year at 990 replaced that month on 16 April, the year was charged
+965.50: with the month cancelled in full, it asks the 24.50 as well.
 
 What a withdrawal's reductions took off the period moves in the same step and by the amounts the
 account's next run would move it by (`SC-PRIC-126`). A period that set off less costs more, so what
@@ -16000,6 +16254,40 @@ Where it stops: each entry rounds to the cent by itself, so an account may diffe
 whose invoice was cancelled before the end. Once the subscription is gone — with its deleted tenant,
 or replaced by the application with another — only the rest is taken back; how many days a feature
 was missing is no longer known, and its reductions stay as they stand.
+
+_Source:_ #339
+
+### SC-PRIC-136 — A cancellation takes back what it leaves a rest credited or set off too high
+
+🟢 💰 The unused rest of a period may stand on another invoice: credited when the subscription or an
+add-on ended at once (`SC-PRIC-075`) or when something came to hold an add-on whole
+(`SC-PRIC-109`), or set off against the plan period that replaced it (`SC-PRIC-116`). The
+cancellation of an invoice of that period takes back what its corrections lower the rest by, in its
+own transaction, so it needs no later run: after an end, none may come. What was credited or set off
+too much is asked under the line that gave it, by an entry of its own that names the cancelled
+invoice and the entry it moves. A month at 49 ended on 20 April is credited 17.97 for its eleven
+days: cancelled in full, 17.97 is taken back; owed at 29, 7.33, and 10.64 stays credited. Where a
+year at 990 replaced that month on 16 April, the year was charged 965.50: with the month cancelled
+in full, it asks the 24.50 as well.
+
+What a withdrawal's reductions took off the period moves in the same step and by the amounts the
+account's next run would move it by (`SC-PRIC-133`). A period that set off less costs more, so what
+was credited or set off of its own rest grows with it. The operator sees all of it before confirming
+(`SC-UI-017`), the audit log names it, and the invoice run issues it, everything under one contract
+on one invoice.
+
+Each cancellation moves what it changes and no more: a replacement cancelled again takes back its
+own part, and what was taken back and the operator then says is not owed, by cancelling that
+invoice, stays waived. No more is taken back than was credited or set off, and nothing is asked
+under a period the operator has said is not owed at all. A cancellation and a run of the account
+take turns, so a rest credited while the invoice is being cancelled is credited at what the period
+still costs, or taken back.
+
+Where it stops: each entry rounds to the cent by itself, so an account may differ by a cent from one
+whose invoice was cancelled before the end. Once the subscription is gone — with its deleted tenant,
+or replaced by the application with another — the rest is taken back, and so is a discount on
+another invoice (`SC-PRIC-133`); how many days a feature was missing is no longer known, and its
+reductions stay as they stand.
 
 _Source:_ #339
 
@@ -16160,14 +16448,14 @@ _Source:_ #276 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-
 
 ### SC-PRIC-092 — An invoice carries the issuer and the subscriber as they were on the day it was issued
 
-🟢 💰 The issuer's identity, its legal name and tax identifiers, is the counterparty a contract names
-(`SC-AUD-020`), so an invoice takes that identity from the copy on the contract its charges belong
-to, with a declared correction of that entity applied; its address and contact details come from
-`config/saas.yaml` on the issue date while the configuration names that same identity, and from the
-contract's copy otherwise. The subscriber's details are copied from its record. A cancellation
+🟢 💰 The issuer's identity, its legal name and tax identifiers, is the counterparty a contract
+names (`SC-AUD-020`), so an invoice takes that identity from the copy on the contract its charges
+belong to, with a declared correction of that entity applied; its address and contact details come
+from `config/saas.yaml` on the issue date while the configuration names that same identity, and from
+the contract's copy otherwise. The subscriber's details are copied from its record. A cancellation
 invoice keeps both parties of the invoice it cancels; a replacement names the legal entity and the
 subscriber of the invoice it replaces, and takes the issuer's address and contact details as an
-invoice issued on its day does (`SC-PRIC-126`). Either way a later change leaves the invoice as it
+invoice issued on its day does (`SC-PRIC-133`). Either way a later change leaves the invoice as it
 was, and a new contract takes its issuer from `config/saas.yaml`. An installation that names a
 different identity while contracts with the previous one still run does not start, and names those
 contracts: moving a contract to another legal entity is a transfer, not an edit of a setting, and an
@@ -16306,13 +16594,13 @@ _Source:_ #332 · #276
 
 ### SC-PRIC-093 — An invoice carries the issuer's footer as it was on the day it was issued
 
-🟢 💰 What a business letter of the issuer has to state beyond the invoice's own content, such as the
-register court and number and the managing directors of a GmbH, or the bank account to pay into, is
-named in `config/saas.yaml` as lines of text, so that it fits any legal form. An invoice copies
+🟢 💰 What a business letter of the issuer has to state beyond the invoice's own content, such as
+the register court and number and the managing directors of a GmbH, or the bank account to pay into,
+is named in `config/saas.yaml` as lines of text, so that it fits any legal form. An invoice copies
 those lines on its issue date, as it does the issuer's address (`SC-PRIC-092`), and its document
 shows them; a later change leaves the invoices issued before as they were. A cancellation invoice
 keeps the lines of the invoice it cancels, and a replacement, a letter of its own issue date,
-carries the lines the file names on that day (`SC-PRIC-126`). The lines are those of the entity the
+carries the lines the file names on that day (`SC-PRIC-133`). The lines are those of the entity the
 file names, so an invoice that names the contract's copy of another entity carries none rather than
 another company's register or account.
 
@@ -16400,7 +16688,7 @@ mandate reference, and it reaches the subscriber at least the lead time named in
 `config/saas.yaml` before the collection. A collection whose date or mandate differs from what the
 invoice announced, such as after the payment method was replaced or a collection is retried, is
 announced again with its own date and mandate reference, the same lead time before it; that notice
-stands on its own and leaves the invoice as it was issued (`SC-PRIC-126`).
+stands on its own and leaves the invoice as it was issued (`SC-PRIC-133`).
 
 _Source:_ #276 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md`
 
@@ -17203,7 +17491,7 @@ reversed itself, the cover is lifted before anything else, and the later reversa
 as its own. The earlier one then takes what the credit covered as it would have without that
 credit, as everything stands when the cover is lifted (`SC-PRIC-084`): the credits its own payment
 left first — its share of a cancelled invoice that the replacement did not take among them
-(`SC-PRIC-126`) —, then the open credits other payments left for its invoice, and only then the
+(`SC-PRIC-133`) —, then the open credits other payments left for its invoice, and only then the
 invoice of its chain that payment still settles — the replacement, where its invoice was cancelled
 —, which it opens again by no more than that. What goes beyond all of them, such as a credit of its
 payment already paid out, is a case to reconcile. Two reversals of one invoice's payments therefore
@@ -18240,7 +18528,7 @@ _Tested by:_
 
 ### SC-PRIC-036 — What an invoice owes and how it is paid changes one step at a time
 
-🟢 💰 Cancelling an invoice (`SC-PRIC-126`), recording a payment event (`SC-PRIC-029`) or a reversal
+🟢 💰 Cancelling an invoice (`SC-PRIC-133`), recording a payment event (`SC-PRIC-029`) or a reversal
 (`SC-PRIC-084`) against it, and marking a collection for it as submitted to the gateway
 (`SC-PRIC-034`) take turns, and the turn belongs to the invoice's chain: the invoice and every
 replacement that follows it, however many cancellations deep, share one. Each reads the chain's
@@ -18354,7 +18642,7 @@ _Source:_ #276 · `docs/explanation/adr/0013-tax-law-is-an-adapter.md`
 🟡 _(Decided, not yet delivered.)_ 💰 The treatment, the rate, the note and the adapter's name and
 version are written with the contract when it is concluded and with each invoice when it is issued,
 so a document still says why it carries the tax it does after the adapter is updated or replaced. An
-update never changes a document already issued (`SC-PRIC-126`).
+update never changes a document already issued (`SC-PRIC-133`).
 
 _Source:_ #276 · `docs/explanation/adr/0013-tax-law-is-an-adapter.md`
 
@@ -18704,7 +18992,7 @@ _Tested by:_
 
 🟡 _(Decided, not yet delivered.)_ 💰 The change is recorded with its date, and a new tax identifier
 is validated first (`SC-PRIC-040`). An invoice already issued keeps its treatment; one issued under
-a detail that was wrong is corrected by cancelling it (`SC-PRIC-126`).
+a detail that was wrong is corrected by cancelling it (`SC-PRIC-133`).
 
 _Source:_ #276 · `docs/explanation/adr/0013-tax-law-is-an-adapter.md`
 
@@ -20112,9 +20400,9 @@ mid-period (`SC-BUN-003`) or the difference of an immediate upgrade (`SC-CHG-020
 its own rather than added to one already issued. A counter-entry is the exception: the cancellation
 that wrote it invoices it, on that invoice's replacement where the charge it corrects is still owed
 in part, and on no invoice where that charge is owed no more, as the charge then stands on none
-either (`SC-PRIC-126`); the invoice run never invoices one. A billing period whose charges are all
+either (`SC-PRIC-133`); the invoice run never invoices one. A billing period whose charges are all
 zero is the other: it issues no invoice (`SC-PRIC-048`). Once means on one invoice that stands: a
-cancelled invoice and the replacement that follows it (`SC-PRIC-126`) are not two. Each charge
+cancelled invoice and the replacement that follows it (`SC-PRIC-133`) are not two. Each charge
 carries its period (`SC-AUD-011`). An invoice holds only the charges of the tenant it was issued
 for; a tenant's users see the invoices of their subscriber, an earlier tenant's joined into it
 included (`SC-ADM-027`, `SC-SEC-022`).
@@ -20353,19 +20641,39 @@ _Tested by:_
 
 ### SC-ENTL-023 — An operator carries a changed vocabulary into running contracts, seeing it first
 
+🔵 _(Superseded on 2026-12-24 by `SC-ENTL-028`.)_ Only on the operator's command, for the contracts
+named or for every contract in force — never by itself (`SC-ENTL-026`). For each contract the
+command first shows what it would change: its features, quotas, price, tax rate and currency. It
+writes only when asked a second time. By default it replaces the frozen features alone, with those
+the plan version and the add-on versions the contract covers grant today, and copies the lines,
+prices, terms and parties as they stand. Asked to re-freeze in full, it composes the features,
+quotas and lines the way a plan change would — which also leaves out an add-on whose cancellation is
+declared — while keeping what the contract agreed beyond money, such as its terms and its minimum
+terms, and refuses each contract whose price, tax rate or currency would change, naming it for a
+decision by hand: a price edited into a plan version in place does not reach a customer this way.
+Either way the contract in force is kept, superseded, beside the successor that replaces it
+(`SC-AUD-007`).
+
+_Source:_ #73
+
+### SC-ENTL-028 — An operator carries a changed vocabulary into running contracts, seeing it first
+
 🟢 Only on the operator's command, for the contracts named or for every contract in force — never by
 itself (`SC-ENTL-026`). For each contract the command first shows what it would change: its
 features, quotas, price, tax rate and currency. It writes only when asked a second time. By default
 it replaces the frozen features alone, with those the plan version and the add-on versions the
-contract covers grant today, and copies the lines, prices, terms and parties as they stand. Asked to
-re-freeze in full, it composes the features, quotas and lines the way a plan change would — which
-also leaves out an add-on whose cancellation is declared — while keeping what the contract agreed
-beyond money, such as its terms and its minimum terms, and refuses each contract whose price, tax
-rate or currency would change, naming it for a decision by hand: a price edited into a plan version
-in place does not reach a customer this way. Either way the contract in force is kept, superseded,
-beside the successor that replaces it (`SC-AUD-007`).
+contract covers grant today, and copies the lines, prices, terms and parties as they stand, except
+that a discount takes off what the account takes off from the next period on (`SC-PRIC-134`): one
+that ran out takes off nothing, and the total the command shows says so. A discount that ran out is
+no reason to write a contract by itself. Asked to re-freeze in full, it composes the features,
+quotas and lines the way a plan change would — which also leaves out an add-on whose cancellation is
+declared — while keeping what the contract agreed beyond money, such as its terms and its minimum
+terms, and refuses each contract whose price, tax rate or currency would change, naming it for a
+decision by hand: a price edited into a plan version in place does not reach a customer this way.
+Either way the contract in force is kept, superseded, beside the successor that replaces it
+(`SC-AUD-007`).
 
-_Source:_ #73
+_Source:_ #73 · #339 (decided 2026-12-23)
 
 <!-- BEGIN proof -->
 
@@ -23079,9 +23387,6 @@ _Tested by:_
         - is the one on sale at the moment the offer is priced
         - a repository that cannot say which version is on sale stops the start
 - `packages/nest/tests/each-discount-line-names-what-it-is-on.test.js`
-    - an offer names each discount on its own line
-        - what
-        - each line holds the promotions and the code of what it is on, and no other
     - an offer stored with one line for all of its discounts
         - is concluded, and its contract names each discount
         - is refused with ${what}
@@ -24353,7 +24658,7 @@ ended (`SC-CANC-027`, `SC-CANC-021`). The reason is part of the record. An early
 legal reason, such as abuse or an order from an authority, and only once the export was offered
 (`SC-PRIV-024`): the operator is shown the announced date, and nothing is deleted until the operator
 confirms the deletion against it. Cancelling an invoice records, beside the reason, any party detail
-the replacement has to carry corrected (`SC-PRIC-126`), and an address to deliver to where the
+the replacement has to carry corrected (`SC-PRIC-133`), and an address to deliver to where the
 subscriber's record no longer holds an invoice email (`SC-PRIC-094`).
 
 _Source:_ #276 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md`
@@ -25767,7 +26072,7 @@ collected (`SC-PRIC-032`): the billing address and the invoice email replace wha
 kept, and a legal name or tax identifier that differs is recorded as a correction of the same entity
 (`SC-SUB-017`). Later invoices carry that subscriber, its customer number and the details just given
 (`SC-PRIC-092`), and the contract keeps the party copy it was concluded with, which names the same
-legal entity (`SC-AUD-020`). Documents already issued keep the parties they copied (`SC-PRIC-126`),
+legal entity (`SC-AUD-020`). Documents already issued keep the parties they copied (`SC-PRIC-133`),
 and the record created at
 sign-up names the subscriber it was joined to, so `SC-ADM-021`'s one record shows the customer's
 whole history. A subscriber with a live tenant is not joined to a second one.
@@ -26021,7 +26326,7 @@ _Source:_ #334 (decided 2026-10-20)
 🟢 💰 The cancel dialog lists every line of the invoice with what its charge stands at, a correction
 an earlier cancellation wrote included, and offers at each line whose charge asks for something:
 owed, not owed, or owed at an amount below what it stands at. A discount, a credit and a correction
-offer nothing and say so — a discount follows what it reduced (`SC-PRIC-126`). The lines offered
+offer nothing and say so — a discount follows what it reduced (`SC-PRIC-133`). The lines offered
 are the lines the cancellation accepts, because the server says which by the rule it settles them
 by. The preview shows each line that moves, from what to what, and the replacement's lines, a
 correction naming the line it corrects. The command line takes the same with
@@ -26387,7 +26692,7 @@ _Tested by:_
 🟢 💰 Each invoice in the subscriber's record names, by the numbers on the documents, the invoice it
 corrects — a cancellation invoice the one it cancels, a replacement the one it replaces — and the
 cancellation invoice that cancelled it; a replacement cancelled in turn says both. The operator is
-offered the cancellation at an invoice that stands and is no cancellation invoice (`SC-PRIC-126`),
+offered the cancellation at an invoice that stands and is no cancellation invoice (`SC-PRIC-133`),
 where the platform serves it (`SC-ADM-015`). Before the second factor, the dialog shows what the
 server says the cancellation will write, and a cancellation whose figures changed since is refused
 with the new ones to confirm (`SC-UI-017`).
@@ -36828,7 +37133,7 @@ holds says who its parties were that day, so its charges stay held (`SC-PRIC-097
 successor frozen afresh, such as after a change of plan or of its billing rhythm, an add-on booked
 or ended, a move to another version, or a refresh in full, copies both parties as they stand that
 day, and that one is invoiced. One that only carries the contract forward, a refresh of its
-features (`SC-ENTL-023`) or a feature withdrawn (`SC-SUB-042`), keeps its copy as it was.
+features (`SC-ENTL-028`) or a feature withdrawn (`SC-SUB-042`), keeps its copy as it was.
 
 _Source:_ #334 · #276 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md`
 

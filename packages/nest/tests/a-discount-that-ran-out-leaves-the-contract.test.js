@@ -240,7 +240,7 @@ const DMS = line('bundle', 'DMS', 15, { sourceVersionId: 'bv-dms' });
 const DMS_BY_THE_YEAR = { ...DMS, priceNet: 150, billingCycle: 'yearly' };
 const FREE = [agreed(onPlan(49, 3))];
 
-// @requirement SC-PRIC-012 — A contract mixing rhythms totals one period of its own rhythm
+// @requirement SC-PRIC-134 — A contract counts each discount it names as often as its account takes it off
 describe('a contract written while a discount runs out', () => {
     const cases = [
         // The month it is written in is paid for: it prices the next one.
@@ -449,7 +449,7 @@ describe('a contract written while a discount runs out', () => {
     });
 });
 
-// @requirement SC-ENTL-023 — An operator carries a changed vocabulary into running contracts, seeing it first
+// @requirement SC-ENTL-028 — An operator carries a changed vocabulary into running contracts, seeing it first
 describe('a refresh of a contract whose discount ran out', () => {
     test('says that the price it states changes', async () => {
         const { outcome } = await writtenAgain({ lines: FREE, at: utc('2026-05-15') });
@@ -467,6 +467,7 @@ describe('a refresh of a contract whose discount ran out', () => {
     });
 });
 
+// @requirement SC-PRIC-134 — A contract counts each discount it names as often as its account takes it off
 describe('a contract that follows the bookings', () => {
     const free = offered({ type: 'intro', value: { price: 0, months: 3 } });
     const MARCH = utc('2027-03-16');
@@ -486,7 +487,6 @@ describe('a contract that follows the bookings', () => {
         return { tenant, booking };
     }
 
-    // @requirement SC-PRIC-012 — A contract mixing rhythms totals one period of its own rhythm
     test('states no discount that is over where a booking moved on', async (t) => {
         const { tenant, booking } = await inTheFourthMonth(t, { booked: ADD_ONS.dms });
         const now = utc('2027-02-20');
@@ -504,7 +504,6 @@ describe('a contract that follows the bookings', () => {
         assert.equal(contract.priceSnapshot.totalNet, 49 + version.priceNet);
     });
 
-    // @requirement SC-PRIC-012 — A contract mixing rhythms totals one period of its own rhythm
     test('states none either where an add-on is booked', async (t) => {
         const { tenant } = await inTheFourthMonth(t);
         const now = utc('2027-02-20');

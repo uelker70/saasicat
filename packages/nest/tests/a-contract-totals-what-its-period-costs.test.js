@@ -130,6 +130,7 @@ async function converted(t, { lines, from = 'MONTHLY', to = 'YEARLY', calendarBi
 const discountsOf = ({ lineItems }) => lineItems.filter((one) => one.kind === 'discount');
 
 // @requirement SC-PRIC-012 — A contract mixing rhythms totals one period of its own rhythm
+// @requirement SC-PRIC-134 — A contract counts each discount it names as often as its account takes it off
 describe('a discount by the month in a contract by the year', () => {
     const cases = [
         ['nothing', [], undefined, 490],
@@ -240,7 +241,8 @@ describe('a discount by the month in a contract by the year', () => {
     });
 });
 
-// @requirement SC-PRIC-060 — A discount keeps to its rhythm, and what is left of it moves to the new period
+// @requirement SC-PRIC-132 — A discount keeps to its rhythm, and what is left of it stays with what it is on
+// @requirement SC-PRIC-134 — A contract counts each discount it names as often as its account takes it off
 describe('a discount by the year in a contract by the month', () => {
     const yearly = (net, months) => ({ ...agreed(onPlan(net, months)), billingCycle: 'yearly' });
     for (const [what, lines, costs] of [
@@ -340,6 +342,7 @@ async function reduced({ plan = 49, lines = [], reductions }) {
 }
 
 // @requirement SC-PRIC-073 — A line that loses a withdrawn feature is charged less for the time without it
+// @requirement SC-PRIC-134 — A contract counts each discount it names as often as its account takes it off
 describe('a reduction beside the discounts of the contract in force', () => {
     const PLAN_FREE = onPlan(49, 3);
     const DMS_FREE = forMonths('DMS', 15, 3);
@@ -391,6 +394,7 @@ describe('a reduction beside the discounts of the contract in force', () => {
     });
 });
 
+// @requirement SC-PRIC-134 — A contract counts each discount it names as often as its account takes it off
 describe('a record of what a discount takes off that no platform wrote', () => {
     const plan = line('plan', 'STANDARD', 490, { billingCycle: 'yearly' });
     for (const [what, takenOffInContractPeriod] of [

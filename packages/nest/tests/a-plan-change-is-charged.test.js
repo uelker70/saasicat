@@ -216,7 +216,7 @@ describe('an immediate upgrade into a longer rhythm is charged the new period le
     });
 });
 
-// @requirement SC-PRIC-060 — A discount keeps to its rhythm, and what is left of it moves to the new period
+// @requirement SC-PRIC-132 — A discount keeps to its rhythm, and what is left of it stays with what it is on
 describe('a discount and a plan change', () => {
     /** Standard with a code agreed on 1 April, April charged. */
     async function discountedFromApril(promoCode) {

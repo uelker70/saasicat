@@ -1,4 +1,4 @@
-// A cancellation and a run of the account at one moment (`SC-PRIC-119`) —
+// A cancellation and a run of the account at one moment (`SC-PRIC-136`) —
 // against PostgreSQL, through this adapter. That each waits for the turn of the
 // account the other holds, and reads what the other wrote, only a database
 // shows; so does that nothing else either of them locks is shared.
@@ -37,7 +37,7 @@ const ports = () => ({
     invoices: new PrismaSubscriptionInvoiceRepository(prisma),
 });
 
-// @requirement SC-PRIC-119 — A cancellation takes back what it leaves a rest credited or set off too high
+// @requirement SC-PRIC-136 — A cancellation takes back what it leaves a rest credited or set off too high
 describe('a cancellation and a run of the account take turns, against PostgreSQL', () => {
     beforeEach(() => rebuildFromReferenceSchema(prisma));
 

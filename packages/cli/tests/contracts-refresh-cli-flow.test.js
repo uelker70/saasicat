@@ -51,7 +51,7 @@ function setUp({ previews = [preview()], outcomes = null, unreadable = [] } = {}
     return { ctx, calls, refresh, flow: new ContractRefreshCliFlow(ctx, refresh) };
 }
 
-// @requirement SC-ENTL-023 — An operator carries a changed vocabulary into running contracts, seeing it first
+// @requirement SC-ENTL-028 — An operator carries a changed vocabulary into running contracts, seeing it first
 describe('the preview is the command, and the write is the second one', () => {
     test('without --apply it previews, asks who is asking, and asks for no confirmation', async () => {
         const { flow, calls, ctx } = setUp();
@@ -94,7 +94,7 @@ describe('the preview is the command, and the write is the second one', () => {
     });
 });
 
-// @requirement SC-ENTL-023 — An operator carries a changed vocabulary into running contracts, seeing it first
+// @requirement SC-ENTL-028 — An operator carries a changed vocabulary into running contracts, seeing it first
 describe('what it prints and which exit code a script sees', () => {
     test('a preview names each change and says that nothing was written', async () => {
         const { flow } = setUp({

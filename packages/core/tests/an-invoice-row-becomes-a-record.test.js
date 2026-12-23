@@ -315,7 +315,7 @@ describe('an invoice row becomes a record', () => {
         }
     });
 
-    // @requirement SC-PRIC-126 — An issued invoice is never edited; a cancellation corrects it, keeping a reduction
+    // @requirement SC-PRIC-133 — An issued invoice is never edited; a cancellation corrects it and its discounts
     test('that says what it corrects, as a cancellation invoice or a replacement, from either adapter’s row', () => {
         const correction = (kind, issueDate) => ({
             kind,

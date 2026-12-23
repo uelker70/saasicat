@@ -217,7 +217,9 @@ const takenOff = ({ ledger }) =>
         })
         .sort();
 
-// @requirement SC-PRIC-130 — A discount runs as concluded, and takes no more than what it is on costs
+// @requirement SC-PRIC-131 — A discount runs as concluded, off what it is on, and takes no more than that costs
+// @requirement SC-PRIC-132 — A discount keeps to its rhythm, and what is left of it stays with what it is on
+// @requirement SC-PRIC-135 — An offer, its contract and its invoices name a discount for each thing it is on
 for (const { what, given, asks: amounts } of OFFERS) {
     describe(`a discount on ${what}`, () => {
         const expected = {
@@ -244,7 +246,7 @@ for (const { what, given, asks: amounts } of OFFERS) {
     });
 }
 
-// @requirement SC-PRIC-130 — A discount runs as concluded, and takes no more than what it is on costs
+// @requirement SC-PRIC-131 — A discount runs as concluded, off what it is on, and takes no more than that costs
 test('a discount on an add-on nobody books takes nothing, not even off a year of the plan', async () => {
     const lines = await offeredLines({ addOns: [DMS], promotions: [freeAddOns(['DMS'])] });
     for (const form of Object.values(FORMS)) {
@@ -258,7 +260,7 @@ test('a discount on an add-on nobody books takes nothing, not even off a year of
     }
 });
 
-// @requirement SC-PRIC-130 — A discount runs as concluded, and takes no more than what it is on costs
+// @requirement SC-PRIC-131 — A discount runs as concluded, off what it is on, and takes no more than that costs
 test('agreed again after its agreement ended, a discount on an add-on runs anew', async () => {
     const lines = await offeredLines({ addOns: [DMS], promotions: [freeAddOns(['DMS'])] });
     for (const form of Object.values(FORMS)) {

@@ -202,19 +202,39 @@ _Tested by:_
 
 ### SC-ENTL-023 — An operator carries a changed vocabulary into running contracts, seeing it first
 
+🔵 _(Superseded on 2026-12-24 by `SC-ENTL-028`.)_ Only on the operator's command, for the contracts
+named or for every contract in force — never by itself (`SC-ENTL-026`). For each contract the
+command first shows what it would change: its features, quotas, price, tax rate and currency. It
+writes only when asked a second time. By default it replaces the frozen features alone, with those
+the plan version and the add-on versions the contract covers grant today, and copies the lines,
+prices, terms and parties as they stand. Asked to re-freeze in full, it composes the features,
+quotas and lines the way a plan change would — which also leaves out an add-on whose cancellation is
+declared — while keeping what the contract agreed beyond money, such as its terms and its minimum
+terms, and refuses each contract whose price, tax rate or currency would change, naming it for a
+decision by hand: a price edited into a plan version in place does not reach a customer this way.
+Either way the contract in force is kept, superseded, beside the successor that replaces it
+(`SC-AUD-007`).
+
+_Source:_ #73
+
+### SC-ENTL-028 — An operator carries a changed vocabulary into running contracts, seeing it first
+
 🟢 Only on the operator's command, for the contracts named or for every contract in force — never by
 itself (`SC-ENTL-026`). For each contract the command first shows what it would change: its
 features, quotas, price, tax rate and currency. It writes only when asked a second time. By default
 it replaces the frozen features alone, with those the plan version and the add-on versions the
-contract covers grant today, and copies the lines, prices, terms and parties as they stand. Asked to
-re-freeze in full, it composes the features, quotas and lines the way a plan change would — which
-also leaves out an add-on whose cancellation is declared — while keeping what the contract agreed
-beyond money, such as its terms and its minimum terms, and refuses each contract whose price, tax
-rate or currency would change, naming it for a decision by hand: a price edited into a plan version
-in place does not reach a customer this way. Either way the contract in force is kept, superseded,
-beside the successor that replaces it (`SC-AUD-007`).
+contract covers grant today, and copies the lines, prices, terms and parties as they stand, except
+that a discount takes off what the account takes off from the next period on (`SC-PRIC-134`): one
+that ran out takes off nothing, and the total the command shows says so. A discount that ran out is
+no reason to write a contract by itself. Asked to re-freeze in full, it composes the features,
+quotas and lines the way a plan change would — which also leaves out an add-on whose cancellation is
+declared — while keeping what the contract agreed beyond money, such as its terms and its minimum
+terms, and refuses each contract whose price, tax rate or currency would change, naming it for a
+decision by hand: a price edited into a plan version in place does not reach a customer this way.
+Either way the contract in force is kept, superseded, beside the successor that replaces it
+(`SC-AUD-007`).
 
-_Source:_ #73
+_Source:_ #73 · #339 (decided 2026-12-23)
 
 <!-- BEGIN proof -->
 

@@ -3,7 +3,7 @@
 // then on the plan stands on the new contract's invoice, and the discount
 // beside it on the old one's. The operator who cancels the plan's invoice does
 // not see the discount there, and it moves all the same: in the share its
-// charge fell, as it would standing beside it (`SC-PRIC-126`).
+// charge fell, as it would standing beside it (`SC-PRIC-133`).
 //
 // The services that do it in production, over one journal
 // (`helpers/an-invoiced-account.js`). April 2026 at 49, the plan at 99 from
@@ -78,7 +78,7 @@ async function mayAfterAnUpgrade({ net, promotions }) {
 
 const cents = (amount) => Math.round(amount * 100) / 100;
 
-// @requirement SC-PRIC-126 — An issued invoice is never edited; a cancellation corrects it, keeping a reduction
+// @requirement SC-PRIC-133 — An issued invoice is never edited; a cancellation corrects it and its discounts
 describe('a discount on another invoice than the charge it is on', () => {
     for (const { what, agreed, owed, asks } of [
         {

@@ -84,7 +84,7 @@ export interface AddOnHold {
 /**
  * The add-on price a retirement's switch holds on a generated discount line,
  * or null for any other line: the booking it is held for, the version it is
- * held on, until when, and how much per period (`SC-BUN-055`). A plan's held
+ * held on, until when, and how much per period (`SC-BUN-096`). A plan's held
  * price names a plan version instead, and is read by `priceHoldOf`.
  */
 export function addOnHoldOf(line: { kind: string; metadata?: unknown }): AddOnHold | null {

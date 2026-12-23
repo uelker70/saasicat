@@ -612,7 +612,7 @@ interface AddOnCharged {
 /**
  * What comes off a booking's charge, written beside it for its period: first
  * the promotions on its add-on, then the price a switch holds, all of them
- * together no more than the charge (`SC-PRIC-130`, `SC-BUN-055`).
+ * together no more than the charge (`SC-PRIC-131`, `SC-BUN-096`).
  */
 function discountsOffAddOn(
     input: ChargeDerivationInput,
@@ -654,7 +654,7 @@ function discountsOffAddOn(
  * What a switch to a dearer replacement holds of its price until the date: the
  * difference comes off each period of the booking that switched, on the
  * replacement, that starts before it, in the rhythm it was agreed in, wherever
- * the contract pricing the period was written (`SC-BUN-055`).
+ * the contract pricing the period was written (`SC-BUN-096`).
  */
 function priceHeldOffAddOn(
     agreed: ContractLineItemRecord,
@@ -683,7 +683,7 @@ function priceHeldOffAddOn(
  * It follows the rhythm of the add-on and not the plan's: an add-on that keeps
  * its months beside a year of the plan keeps its promotion in each. The first
  * charge of the add-on in the other rhythm takes what is left, whole, and
- * nothing is taken off it after that (`SC-PRIC-060`).
+ * nothing is taken off it after that (`SC-PRIC-132`).
  */
 function promotionOffAddOn(
     input: ChargeDerivationInput,

@@ -300,7 +300,7 @@ holds says who its parties were that day, so its charges stay held (`SC-PRIC-097
 successor frozen afresh, such as after a change of plan or of its billing rhythm, an add-on booked
 or ended, a move to another version, or a refresh in full, copies both parties as they stand that
 day, and that one is invoiced. One that only carries the contract forward, a refresh of its
-features (`SC-ENTL-023`) or a feature withdrawn (`SC-SUB-042`), keeps its copy as it was.
+features (`SC-ENTL-028`) or a feature withdrawn (`SC-SUB-042`), keeps its copy as it was.
 
 _Source:_ #334 · #276 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md`
 

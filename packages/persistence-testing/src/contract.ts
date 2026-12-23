@@ -120,6 +120,7 @@ import {
     collectionAttemptKey,
     contractRegisterWindowOf,
     contractStandingOn,
+    correctionSourceRefOf,
     counterEntryOf,
     draftCancellationInvoice,
     draftCorrectedReplacementInvoice,
@@ -8350,7 +8351,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             const { subscriberId } =
                 given ?? (await createSubscriber({ legalName: `${tenantId} GmbH` }));
             const line = (
-                kind: 'plan' | 'discount',
+                kind: 'plan' | 'bundle' | 'discount',
                 sourceKey: string,
                 priceNet: number,
             ): NewContractLineItemData => ({
@@ -8382,23 +8383,28 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 priceSnapshot: {
                     currency: 'EUR',
                     billingCycle: 'monthly',
-                    subtotalNet: 19.9,
-                    discountNet: 3.98,
+                    subtotalNet: 34.9,
+                    discountNet: 18.98,
                     totalNet: 15.92,
                     vatRate: 19,
                     totalGross: 18.94,
                 },
-                lineItems: [line('plan', 'STANDARD', 19.9), line('discount', 'WELCOME20', -3.98)],
+                lineItems: [
+                    line('plan', 'STANDARD', 19.9),
+                    line('bundle', 'DMS', 15),
+                    line('discount', 'WELCOME20', -3.98),
+                    line('discount', 'autumn:DMS', -15),
+                ],
             });
-            const planLine = contract.lineItems.find((item) => item.kind === 'plan')!;
-            const discountLine = contract.lineItems.find((item) => item.kind === 'discount')!;
+            const lineIdOf = (sourceKey: string): string =>
+                contract.lineItems.find((item) => item.sourceKey === sourceKey)!.id;
             const subscriptionId = `sub-${tenantId}`;
             const charge = (overrides: Partial<NewSubscriberCharge> = {}): NewSubscriberCharge => ({
                 subscriberId,
                 tenantId,
                 subscriptionId,
                 contractId: contract.id,
-                contractLineItemId: planLine.id,
+                contractLineItemId: lineIdOf('STANDARD'),
                 origin: 'renewal',
                 source: 'plan',
                 sourceRef: subscriptionId,
@@ -8414,7 +8420,8 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 ledger,
                 subscriberId,
                 subscriptionId,
-                discountLineId: discountLine.id,
+                discountLineId: lineIdOf('WELCOME20'),
+                addOnDiscountLineId: lineIdOf('autumn:DMS'),
                 charge,
             };
         }
@@ -8499,7 +8506,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.equal((await ledger.listBySubscription(subscriptionId)).length, 1);
         });
 
-        // @requirement SC-PRIC-119
+        // @requirement SC-PRIC-136
         test('the turn of one account is held until its transaction ends: a second reads what the first wrote', async (t) => {
             const { adapter } = harness;
             if (!adapter.capabilities.transactions || !adapter.capabilities.pessimisticLocking) {
@@ -8526,7 +8533,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.deepEqual(read, [0, 1], 'the second read before the first had written');
         });
 
-        // @requirement SC-PRIC-119
+        // @requirement SC-PRIC-136
         test('while an account is held, a charge is written to it and another account is free', async (t) => {
             const { adapter } = harness;
             if (!adapter.capabilities.transactions || !adapter.capabilities.pessimisticLocking) {
@@ -8603,6 +8610,87 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
 
             assert.equal(written.length, 4);
             assert.equal((await ledger.listBySubscription(subscriptionId)).length, 4);
+        });
+
+        test('two discounts of one period, on the plan and on an add-on, are each written once', async (t) => {
+            // @requirement SC-PRIC-131
+            const account = await anAccount(t, 'tenant-ledger-discounts');
+            if (!account) return;
+            const { ledger, subscriptionId, discountLineId, addOnDiscountLineId, charge } = account;
+            const discounts = [
+                charge({
+                    source: 'discount',
+                    contractLineItemId: discountLineId,
+                    sourceRef: 'WELCOME20',
+                    amountNet: -3.98,
+                }),
+                charge({
+                    source: 'discount',
+                    contractLineItemId: addOnDiscountLineId,
+                    sourceRef: 'autumn:DMS@booking-dms',
+                    amountNet: -15,
+                }),
+            ];
+
+            assert.equal((await ledger.recordCharges(discounts)).length, 2);
+            assert.deepEqual(await ledger.recordCharges(discounts), []);
+
+            const stored = (await ledger.listBySubscription(subscriptionId)).map((entry) => [
+                entry.sourceRef,
+                entry.contractLineItemId,
+                entry.amountNet,
+            ]);
+            assert.deepEqual(
+                stored.toSorted(([a], [b]) => String(a).localeCompare(String(b))),
+                [
+                    ['autumn:DMS@booking-dms', addOnDiscountLineId, -15],
+                    ['WELCOME20', discountLineId, -3.98],
+                ],
+            );
+        });
+
+        test('what a cancellation takes back of a discount on another invoice is written once', async (t) => {
+            // @requirement SC-PRIC-133
+            const account = await anAccount(t, 'tenant-ledger-discount-back');
+            if (!account) return;
+            const { ledger, subscriptionId, addOnDiscountLineId, charge } = account;
+            const ofTheAddOn = {
+                source: 'discount',
+                contractLineItemId: addOnDiscountLineId,
+            } as const;
+            const [discount] = await ledger.recordCharges([
+                charge({ ...ofTheAddOn, sourceRef: 'autumn:DMS@booking-dms', amountNet: -15 }),
+            ]);
+            const back = charge({
+                ...ofTheAddOn,
+                origin: 'reductionTakenBack',
+                sourceRef: correctionSourceRefOf({
+                    invoiceId: 'invoice-cancelled',
+                    chargeId: discount!.id,
+                }),
+                amountNet: 7.5,
+            });
+
+            const [written] = await ledger.recordCharges([back]);
+            assert.deepEqual(await ledger.recordCharges([back]), []);
+
+            assert.ok(written);
+            const stored = await ledger.listBySubscription(subscriptionId);
+            assert.deepEqual(
+                stored
+                    .toSorted((a, b) => a.amountNet - b.amountNet)
+                    .map(({ id, origin, source, sourceRef, amountNet }) => [
+                        id,
+                        origin,
+                        source,
+                        sourceRef,
+                        amountNet,
+                    ]),
+                [
+                    [discount!.id, 'renewal', 'discount', 'autumn:DMS@booking-dms', -15],
+                    [written.id, 'reductionTakenBack', 'discount', back.sourceRef, 7.5],
+                ],
+            );
         });
 
         test("a subscription's charges come back oldest period first", async (t) => {
@@ -14529,7 +14617,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             );
         });
 
-        // @requirement SC-PRIC-126
+        // @requirement SC-PRIC-133
         test('an invoice is cancelled by a cancellation invoice and a replacement that follow it in its chain, each naming it', async (t) => {
             const account = await payable(t, 'tenant-cancel-once');
             if (!account) return;
@@ -14717,7 +14805,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             );
         });
 
-        // @requirement SC-PRIC-126
+        // @requirement SC-PRIC-133
         test('what was paid for a cancelled invoice moves onto the replacement, the oldest payment first, and what it does not take is a credit of the payment and the cancellation', async (t) => {
             const account = await payable(t, 'tenant-cancel-paid');
             if (!account) return;
@@ -14772,7 +14860,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             ]);
         });
 
-        // @requirement SC-PRIC-126
+        // @requirement SC-PRIC-133
         // @requirement SC-PRIC-036
         test('a payment confirmed after the cancellation settles the replacement, and is a credit where the cancellation left none', async (t) => {
             const account = await payable(t, 'tenant-cancel-then-paid', 2);
@@ -14805,7 +14893,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             ]);
         });
 
-        // @requirement SC-PRIC-126
+        // @requirement SC-PRIC-133
         // @requirement SC-PRIC-084
         test('a reversal of a payment whose share moved takes the credit the cancellation left first, then opens the replacement', async (t) => {
             const account = await paidOnce(t, 'tenant-cancel-reversed');
@@ -14838,7 +14926,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             ]);
         });
 
-        // @requirement SC-PRIC-126
+        // @requirement SC-PRIC-133
         // @requirement SC-PRIC-086
         test('a reversal given back after its invoice was cancelled settles the replacement, part by part, and leaves no credit', async (t) => {
             const account = await paidOnce(t, 'tenant-cancel-given-back');
@@ -14922,7 +15010,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             );
         }
 
-        // @requirement SC-PRIC-126
+        // @requirement SC-PRIC-133
         // @requirement SC-PRIC-090
         test("a cover lifted after its invoice was cancelled takes the credit the cancellation left first, and opens the replacement by no more than its payment's share", async (t) => {
             const account = await coveredThenCancelled(t, 'tenant-cancel-lift');
@@ -15047,7 +15135,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.equal(await payments.owedBy(replacement.id), sumToCents(net, -5));
         });
 
-        // @requirement SC-PRIC-126
+        // @requirement SC-PRIC-133
         test('a cancellation interrupted before it ends leaves none of it, and hands its numbers back', async (t) => {
             const account = await paidOnce(t, 'tenant-cancel-interrupted');
             if (!account) return;

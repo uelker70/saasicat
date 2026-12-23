@@ -869,9 +869,6 @@ _Tested by:_
         - is the one on sale at the moment the offer is priced
         - a repository that cannot say which version is on sale stops the start
 - `packages/nest/tests/each-discount-line-names-what-it-is-on.test.js`
-    - an offer names each discount on its own line
-        - what
-        - each line holds the promotions and the code of what it is on, and no other
     - an offer stored with one line for all of its discounts
         - is concluded, and its contract names each discount
         - is refused with ${what}

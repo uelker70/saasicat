@@ -1486,7 +1486,7 @@ comes first, your update waits for it, and the second call charges nothing from 
 `recordDueCharges` is safe to call as often as you like, from as many places at once as you like: a
 charge is written once for its contract line, period and origin. It writes in a transaction of its
 own, in which it takes turns with the [cancellation of an invoice](#cancelling-an-invoice) over the
-subscriber's row (`SC-PRIC-119`), so call it outside a transaction of yours that has written or
+subscriber's row (`SC-PRIC-136`), so call it outside a transaction of yours that has written or
 locked that row: the two would wait for each other for good. A period your job skipped is
 charged on the next call, one cycle at a time from where the account left off, at the price of the
 contract in force when it started. Nothing is charged during a trial, without a contract, before a
@@ -1499,6 +1499,27 @@ itself does not start again. A window an earlier contract prices — one written
 before the code was redeemed — is that contract's, and the discount starts with the next period. A
 code redeemed at onboarding during a trial is recorded by the contract the conversion of that trial
 writes.
+
+Each discount comes off what it is on (`SC-PRIC-131`). What a promo code and a promotion on the plan
+take is an entry against the plan's period. A promotion on an add-on is an entry against that
+booking's period, in the share of its price the add-on is charged there, so an add-on given for free
+costs nothing, ends without a credit and leaves the plan its full price. The `sourceRef` of such an
+entry is the `sourceKey` of the contract's discount line, followed by `@` and the id of the booking.
+
+A contract names its discounts the same way (`SC-PRIC-135`): one line for the plan, with the
+promotion and the code on it, and one for each add-on with a promotion, titled with the add-on's
+name and keyed `<promotion id>:<bundleKey>`. Code of yours that reads what a customer saves adds up
+every line of `kind: 'discount'`; there is no single one. `priceNet` is what the line takes off a
+period of its own rhythm. Where one period of the contract takes off another amount — 20 a month for
+two months off a year's plan —, the line says it in `metadata.takenOffInContractPeriod`: `atOnceNet`
+off what the contract charges in its own rhythm, `monthlyNet` off each month charged beside a year.
+The totals are summed from that (`SC-PRIC-134`), so a page that lists the lines beside the totals
+shows it too.
+
+A discount line you write into a contract of your own counts in its totals as often as its rhythm
+falls due: one by the month counts twelve times in a contract by the year. The account takes it off
+once, in the first period, since a line without a promotion or a code states no duration. Write such
+a line in the rhythm of the contract, at what it takes off one period.
 
 An account with no charge yet begins with the window its subscription is in. Where the paid periods
 began is recorded nowhere a charge could be derived from — a contract may be concluded during a
@@ -1577,18 +1598,20 @@ takes a rhythm takes it as `BILLING_CYCLES` from `@saasicat/core` spells it, `MO
 any other value, such as `yearly` from a column of your own, is refused with a `RangeError` before
 anything is read or priced (`SC-PRIC-106`).
 
-An immediate upgrade is charged as its preview quoted it (`SC-PRIC-117`). In the same rhythm that
-is the difference for the rest of the period, beside the period's own charge. Into a longer rhythm
-it is the new period less the unused rest of the one it replaces, at what that period still costs:
-net of its discounts, of what the cancellation of its invoice took back and of what an end at once
+An immediate upgrade is charged as its preview quoted it (`SC-PRIC-117`). In the same rhythm that is
+the difference for the rest of the period, beside the period's own charge. Into a longer rhythm it
+is the new period less the unused rest of the one it replaces, at what that period still costs: net
+of its discounts, of what the cancellation of its invoice took back and of what an end at once
 already credited of it. A return while a paid period still runs sets off its rest the same way, and
 either sets it off once: the periods after the new one are charged in full (`SC-PRIC-116`). The
-preview asks the journal for that rest, so it quotes what the account then records. A discount
-stays with the rhythm it was agreed in; at the first change of rhythm after it was agreed, what is
-left of it comes off the new period, once (`SC-PRIC-060`). It ends with the agreement it was made
-in: a subscription started again after its end takes nothing of it (`SC-PRIC-123`). What a change
-into a longer rhythm moves on the contract it leaves — that discount, or a reduction owed again — is
-on that contract's own invoice, and the preview names it in `earlierContractNet`, positive where the
+preview asks the journal for that rest, so it quotes what the account then records. A discount stays
+with the rhythm it was agreed in; at the first change of rhythm after it was agreed, what is left of
+one on the plan comes off the new period, once, and one on an add-on stays with the add-on, which
+goes on paying its own months less the promotion or, where its rhythm changes too, takes what is
+left off its own first charge (`SC-PRIC-132`). It ends with the agreement it was made in: a
+subscription started again after its end takes nothing of it (`SC-PRIC-123`). What a change into a
+longer rhythm moves on the contract it leaves — that discount, or a reduction owed again — is on
+that contract's own invoice, and the preview names it in `earlierContractNet`, positive where the
 tenant owes it (`SC-PRIC-124`).
 
 With `adminResources` on as well, the operator reads an account in the subscriber's record. The
@@ -1998,7 +2021,7 @@ another add-on.
 The charges of the journal, issued as invoices: one invoice for the charges booked together under a
 contract — the charges a billing period opens with, or one that arises later in the period — numbered
 without gaps in one range per year (`SC-PRIC-072`). Invoicing ships switched off. An issued invoice
-is never edited: a wrong one is corrected by [cancelling it](#cancelling-an-invoice) (`SC-PRIC-126`).
+is never edited: a wrong one is corrected by [cancelling it](#cancelling-an-invoice) (`SC-PRIC-133`).
 Each invoice is issued, rendered into the file its tax law requires — by
 `@saasicat/invoice-zugferd`, or a renderer of your own — archived and mailed.
 
@@ -2477,7 +2500,7 @@ that each standing lists exactly the contracts their days put there.
 
 ### Cancelling an invoice
 
-An issued invoice is never edited (`SC-PRIC-126`): the operator cancels it, and the platform writes
+An issued invoice is never edited (`SC-PRIC-133`): the operator cancels it, and the platform writes
 a cancellation invoice that reverses it and asks for nothing, and a replacement for its charges under
 a new number, with what was paid for it moved onto the replacement or, where the replacement does
 not take it, credited for the operator to refund. The next run archives and mails both like any
@@ -2505,7 +2528,7 @@ invoice.
   `422 SUBSCRIPTION_INVOICE_DELIVERY_ADDRESS_INVALID` (`SC-ADM-059`). Each line named is
   lowered by a counter-entry with the reason, each discount that reduced it follows in the share it
   fell — a feature withdrawal's reduction keeps its amount as far as what is left covers it
-  (`SC-PRIC-126`) —, and the preview's `lines` say what each charge line stands at and becomes, in
+  (`SC-PRIC-133`) —, and the preview's `lines` say what each charge line stands at and becomes, in
   the invoice's currency. Both invoices and the
   replacement's collection notices go there, one address for all of it; nothing is written back
   onto the record (`SC-PRIC-094`). The manifest announces both routes as `invoices.cancel`, and
@@ -2544,7 +2567,7 @@ billing module it built.
 The rest of a period may stand on another invoice than the period itself: credited when the
 subscription or an add-on ended at once, or set off against the year an upgrade opened. A
 cancellation that lowers what the period costs lowers that rest with it, in its own transaction, and
-needs no later run — after an end none may come (`SC-PRIC-119`). A month at 49 ended on 20 April is
+needs no later run — after an end none may come (`SC-PRIC-136`). A month at 49 ended on 20 April is
 credited 17.97 for its eleven unused days:
 
 | what the operator then says of the April invoice | taken back | credit that stays |
@@ -2556,13 +2579,20 @@ Where a year at 990 replaced that month on 16 April, it was charged 965.50, the 
 off; with the month cancelled in full, the year asks for the 24.50 as well. The reductions of a
 [withdrawn feature](#withdrawing-a-feature) move in the same step.
 
+A discount may stand on another invoice as well. It stands with the contract it was agreed in: a
+tenant with 20 off for three months that moves in the first from the plan at 49 to one at 99 has the
+later months of the plan on the new contract's invoice and the 20 on the old one's. Cancel such a
+month in full, and the 20 is taken back with it; say that 49.50 of the 99 is owed, and 10 of the 20
+is (`SC-PRIC-133`).
+
 Each move is an entry of its own in the journal, under the contract line of what it moves. A rest
 moves with the origin `restTakenBack` where the subscriber was given too much and `credit` where too
-little, its `sourceRef` naming the cancelled invoice and the entry it moves; a reduction moves as a
-run of the account moves it. The next invoice run issues them, everything under one contract on one
-invoice, and collects that invoice like any other. An invoice that takes a rest back is cancelled
-like any other too, line by line: say there that the amount is not owed, and it stays waived. The
-credit itself stays the operator's to pay out and is never set off against that invoice
+little, its `sourceRef` naming the cancelled invoice and the entry it moves; a discount on another
+invoice moves with the origin `reductionTakenBack` and a `sourceRef` of the same form; a reduction
+moves as a run of the account moves it. The next invoice run issues them, everything under one
+contract on one invoice, and collects that invoice like any other. An invoice that takes a rest back
+is cancelled like any other too, line by line: say there that the amount is not owed, and it stays
+waived. The credit itself stays the operator's to pay out and is never set off against that invoice
 (`SC-PRIC-083`).
 
 ### Writing off an invoice
@@ -3093,6 +3123,10 @@ export class TrialEndJob {
     }
 }
 ```
+
+**Every trial needs a `trialEndsAt`.** One without it never runs out: `convert` refuses it with
+`409 SUBSCRIPTION_IS_NO_TRIAL`, `endRanOut` with `409 TRIAL_NOT_RUN_OUT`, and it is not among those
+the operator sees with ["No contract"](#a-subscription-that-runs-without-a-contract).
 
 **What only your application knows, it checks before it calls.** `convert` does not ask whether the
 tenant has a payment method: one that pays by bank transfer has none, and is converted all the same.
@@ -4710,7 +4744,7 @@ and its rhythm; its contract marks the add-on's line as the move's does, so the 
 finds nothing left to do. Where the replacement costs more for the plan the add-on runs beside, in
 the booking's rhythm, the subscription goes on paying what it paid until the date: the contract
 records the difference as a discount line "Preis von … gehalten bis … / Price of … held until …",
-taken off each of the booking's periods before the date (`SC-BUN-055`). The difference is priced
+taken off each of the booking's periods before the date (`SC-BUN-096`). The difference is priced
 from the catalogue for the plan the subscription is on, so the switch opens only while neither that
 plan nor its rhythm changes before the date — by a scheduled change, or by a told retirement onto
 another plan — and refuses otherwise with `BUNDLE_RETIREMENT_SWITCH_PLAN_CHANGES`. Once agreed, the
@@ -4993,7 +5027,7 @@ A reduction stays with the line it reached — across a move to another version 
 add-on that still grants the feature, not past a change of plan or rhythm the subscriber makes.
 Where the days without it turn out fewer, the journal takes the difference back under the origin
 `reductionTakenBack` (`SC-PRIC-074`); where a cancellation leaves the period costing less than the
-reduction holds, it takes back the rest in the same step (`SC-PRIC-126`, `SC-PRIC-119`). A
+reduction holds, it takes back the rest in the same step (`SC-PRIC-133`, `SC-PRIC-136`). A
 reduction that moves more than once from the same day writes each further move under its key
 followed by `#` and a number (`<key>#1` and on), so a reader of the journal's `sourceRef` matches
 that prefix. Ending at once credits the unused rest of what was charged (`SC-PRIC-075`); the credit

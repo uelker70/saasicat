@@ -116,7 +116,7 @@ export interface ContractPriced {
  * Each counts as often as the account takes it off in one period of the
  * contract, the first it prices: for as long as it was agreed for, in the rhythm
  * of what it is on, and whole at once where that is charged in another rhythm
- * than the discount (`SC-PRIC-060`). The line keeps the amount agreed for a
+ * than the discount (`SC-PRIC-132`). The line keeps the amount agreed for a
  * period of its own rhythm, and records what comes off where that differs
  * (`TakenOffInContractPeriod`).
  *

@@ -1,5 +1,5 @@
 // What cancelling an invoice moves in the account besides the charges it
-// corrects (`SC-PRIC-119`). Pure, beside `charge-derivation.ts`, whose rules it
+// corrects (`SC-PRIC-136`). Pure, beside `charge-derivation.ts`, whose rules it
 // reads the account by; the cancellation writes what this answers in its own
 // transaction.
 //
@@ -210,7 +210,7 @@ function isMoved(
 /**
  * What each discount on the period's charge that stands on another invoice
  * moves by: the share of it the charge fell by. The difference a change inside
- * the period added carries no discount (`SC-PRIC-060`), so where it alone is
+ * the period added carries no discount (`SC-PRIC-132`), so where it alone is
  * corrected nothing moves.
  */
 function movesOfDiscountsElsewhere(

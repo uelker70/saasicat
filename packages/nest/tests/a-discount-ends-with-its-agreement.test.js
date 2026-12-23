@@ -140,7 +140,7 @@ describe('a subscription started again after its contract ended', () => {
     });
 });
 
-// @requirement SC-PRIC-060 — A discount keeps to its rhythm, and what is left of it moves to the new period
+// @requirement SC-PRIC-132 — A discount keeps to its rhythm, and what is left of it stays with what it is on
 // @requirement SC-PRIC-123 — A discount ends with the agreement it was made in
 describe('a contract replaced is no end of its agreement', () => {
     const MAYS = ['2026-05-01', 'renewal', -9.8];
