@@ -308,6 +308,8 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
         'Die bezahlte Zeit beginnt frühestens mit dem Ende der Testphase und spätestens jetzt.',
     TRIAL_CONTRACT_NOT_BEGUN:
         'Der für dieses Abonnement geschlossene Vertrag hat noch nicht begonnen. Ab seinem Beginn lässt sich die Testphase umwandeln.',
+    TRIAL_CONTRACT_ENDED:
+        'Der Vertrag dieses Abonnements hat seit dem Ende der Testphase geendet, und keiner läuft. Die Testphase lässt sich ab dem Ende des Vertrags umwandeln, wenn es als Beginn der bezahlten Zeit (`from`) genannt wird.',
     PLAN_LOCKED:
         'Aktiver Sondervertrag {planName} — für einen Paketwechsel wenden Sie sich bitte an die Vertragsverwaltung.',
     QUOTA_OVER_TARGET:

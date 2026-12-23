@@ -663,6 +663,14 @@ export const BILLING_ERROR_CODES = {
      * `effectiveFrom` on converts it.
      */
     TRIAL_CONTRACT_NOT_BEGUN: 'TRIAL_CONTRACT_NOT_BEGUN',
+    /**
+     * A contract was in force in what would be paid time and has ended, and
+     * none runs now: its days were agreed to, and nobody agreed to anything
+     * after them. The trial stays. Carries that end as `effectiveUntil`; an
+     * application that wants the tenant to go on names it, or a later moment,
+     * as the start of paid time, and a first contract begins there.
+     */
+    TRIAL_CONTRACT_ENDED: 'TRIAL_CONTRACT_ENDED',
     /** An active special contract blocks self-service plan changes. */
     PLAN_LOCKED: 'PLAN_LOCKED',
     /** Current usage of one quota exceeds what the target plan allows. */

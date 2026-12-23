@@ -14,7 +14,7 @@ amounts (`moneyParams`, in the currency `params.currency` names), so a
 screen writes them as it writes every other day and amount:
 `writeDayParams` and `writeMoneyParams` from `@saasicat/core` do it.
 
-Generated from `@saasicat/core` — 396 codes. Do not edit by hand:
+Generated from `@saasicat/core` — 397 codes. Do not edit by hand:
 `node scripts/gen-docs/index.mjs --write`.
 
 ## Setup
@@ -249,6 +249,7 @@ Subscriptions, plan changes, entitlements.
 | `SUBSCRIPTION_TENANT_MISMATCH`                            | Subscription does not belong to the tenant                                                                                                                                                                                                                                                                                             |
 | `TENANT_NOT_FOUND`                                        | Tenant {slug} not found                                                                                                                                                                                                                                                                                                                |
 | `TRIAL_CANCELLED`                                         | This trial was cancelled, so it is not converted into a paid subscription.                                                                                                                                                                                                                                                             |
+| `TRIAL_CONTRACT_ENDED`                                    | The contract of this subscription has ended since the trial did, and none runs now. The trial can be converted from the moment the contract ended, by naming it as the start of paid time (`from`).                                                                                                                                    |
 | `TRIAL_CONTRACT_NOT_BEGUN`                                | The contract concluded for this subscription has not begun yet. The trial can be converted from the day it begins.                                                                                                                                                                                                                     |
 | `TRIAL_CONVERSION_START_OUT_OF_RANGE`                     | Paid time begins when the trial ended at the earliest, and now at the latest.                                                                                                                                                                                                                                                          |
 | `TRIAL_NOT_RUN_OUT`                                       | There is no trial here that ran out unbought for this call to end: it is still running, and a later call ends it once it has run out; or it converted or ended another way, and then any end is recorded on its own.                                                                                                                   |

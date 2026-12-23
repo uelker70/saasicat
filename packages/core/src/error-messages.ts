@@ -303,6 +303,8 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
         'Paid time begins when the trial ended at the earliest, and now at the latest.',
     TRIAL_CONTRACT_NOT_BEGUN:
         'The contract concluded for this subscription has not begun yet. The trial can be converted from the day it begins.',
+    TRIAL_CONTRACT_ENDED:
+        'The contract of this subscription has ended since the trial did, and none runs now. The trial can be converted from the moment the contract ended, by naming it as the start of paid time (`from`).',
     PLAN_LOCKED:
         'Active {planName} special contract — please contact the contract manager to change plans.',
     QUOTA_OVER_TARGET:

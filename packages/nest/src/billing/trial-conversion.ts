@@ -19,6 +19,7 @@ import {
     BILLING_ERROR_CODES,
     addOnsAChangeEnds,
     assertBillingCycle,
+    neverInForce,
     type BillingCycle,
     type BookingVersionRead,
     type BundleVersionRow,
@@ -204,7 +205,8 @@ type TrialThatRanOut = SubscriptionUsageRecord & { readonly trialEndsAt: Date };
  * Paid time begins when the trial ended, however late this is asked, or at the
  * later moment up to `now` the application names. Where the contract concluded
  * begins later still, nobody agreed to a price before it: the conversion waits
- * for that day, and is paid from it.
+ * for that day, and is paid from it. Where a contract ended in paid time and
+ * none runs, the application says from when.
  */
 export function decideTrialConversion(
     read: TrialToConvert,
@@ -244,6 +246,14 @@ export function decideTrialConversion(
         return conflict(
             codedError(BILLING_ERROR_CODES.TRIAL_CONTRACT_NOT_BEGUN, {
                 effectiveFrom: start.toISOString(),
+            }),
+        );
+    }
+    const agreedUntil = contracts && endOfWhatWasAgreed(contracts, start, now);
+    if (agreedUntil) {
+        return conflict(
+            codedError(BILLING_ERROR_CODES.TRIAL_CONTRACT_ENDED, {
+                effectiveUntil: agreedUntil.toISOString(),
             }),
         );
     }
@@ -346,6 +356,25 @@ function agreedStart(
     return before && agreesTo(before.lineItems, target, bindsPlanVersion)
         ? asked
         : running.effectiveFrom;
+}
+
+/**
+ * When the last contract in force since `start` ended, where none runs at
+ * `now`; null where one does, or none was in force since. Its days are agreed
+ * to and nobody agreed to any after it, so no contract is written over the
+ * first or for the second unasked: the application names the start.
+ */
+function endOfWhatWasAgreed(
+    contracts: readonly SubscriptionContractRecord[],
+    start: Date,
+    now: Date,
+): Date | null {
+    if (contractInForce(contracts, now)) return null;
+    return contracts
+        .filter((contract) => !neverInForce(contract))
+        .flatMap(({ effectiveUntil }) => effectiveUntil ?? [])
+        .filter((end) => end > start && end <= now)
+        .reduce<Date | null>((last, end) => (last === null ? end : laterOf(last, end)), null);
 }
 
 /** Whether a contract's plan line is the plan of `target`; a line that names no version compares by plan and rhythm. */

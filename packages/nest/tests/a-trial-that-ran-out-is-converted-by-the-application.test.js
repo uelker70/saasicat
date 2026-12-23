@@ -301,6 +301,98 @@ describe('from when a converted trial is paid', () => {
         const { answer } = await converted(t, { contracts }, { now });
         assert.deepEqual(answer.period.start, begins);
     });
+
+    const endedOn = utc('2026-11-25');
+    /** The contract of the trial's end, over at `effectiveUntil` as `status` says. */
+    const overAt = (effectiveUntil, status = 'terminated', overrides = {}) =>
+        contractOn(standard, { status, effectiveUntil, ...overrides });
+    const refusedFrom = (effectiveUntil) => [
+        CONFLICT,
+        'TRIAL_CONTRACT_ENDED',
+        { effectiveUntil: effectiveUntil.toISOString() },
+    ];
+    const aSecondIn = secondsAfter(TRIAL_ENDED, 1);
+    for (const [what, contracts, until] of [
+        ['ended by the operator', [overAt(endedOn)], endedOn],
+        ['with a fixed end that has passed', [overAt(endedOn, 'active')], endedOn],
+        ['over a second after paid time began', [overAt(aSecondIn)], aSecondIn],
+        ['over at the moment of the call', [overAt(now, 'active')], now],
+        [
+            'followed by one that is over too, which names the later end',
+            [
+                overAt(utc('2026-11-20'), 'superseded'),
+                overAt(endedOn, 'active', { effectiveFrom: utc('2026-11-20') }),
+            ],
+            endedOn,
+        ],
+        [
+            'followed by one that has not begun',
+            [overAt(endedOn), contractOn(standard, { effectiveFrom: utc('2026-12-10') })],
+            endedOn,
+        ],
+        [
+            'begun since the trial ended and over again',
+            [overAt(endedOn, 'active', { effectiveFrom: utc('2026-11-20') })],
+            endedOn,
+        ],
+    ]) {
+        test(`a contract ${what} refuses the conversion, and nothing is written`, async (t) => {
+            const world = { contracts, bookings: [booked(calendar)] };
+            assert.deepEqual(await refused(t, world, { now }), refusedFrom(until));
+        });
+    }
+
+    for (const [what, contracts, from, start] of [
+        [
+            'over as paid time begins',
+            [overAt(TRIAL_ENDED, 'active', { effectiveFrom: IN_THE_TRIAL })],
+        ],
+        [
+            'over in the trial',
+            [overAt(utc('2026-11-12'), 'terminated', { effectiveFrom: IN_THE_TRIAL })],
+        ],
+        ['that ended, once its end is named as the start', [overAt(endedOn)], endedOn, endedOn],
+        [
+            'whose fixed end passed, once it is named as the start',
+            [overAt(endedOn, 'active')],
+            endedOn,
+            endedOn,
+        ],
+    ]) {
+        test(`beside a contract ${what}, a first one is written from the start of paid time`, async (t) => {
+            const trial = await converted(t, { contracts }, { from, now });
+            const { answer, contract } = trial;
+            assert.equal(answer.contract.outcome, 'first');
+            assert.deepEqual(answer.period.start, start ?? TRIAL_ENDED);
+            assert.deepEqual(contract.effectiveFrom, answer.period.start);
+            const [before] = await trial.contracts();
+            assert.deepEqual(before.effectiveUntil, contracts[0].effectiveUntil);
+            assert.deepEqual(nets(trial.charged()), [49]);
+        });
+    }
+
+    test('a second before the end of its contract is named as the start, it is refused all the same', async (t) => {
+        const asked = { now, from: secondsAfter(endedOn, -1) };
+        assert.deepEqual(
+            await refused(t, { contracts: [overAt(endedOn)] }, asked),
+            refusedFrom(endedOn),
+        );
+    });
+
+    test('a contract with a fixed end that still runs stays', async (t) => {
+        const contracts = [overAt(secondsAfter(now, 1), 'active')];
+        const { answer } = await converted(t, { contracts }, { now });
+        assert.deepEqual(answer.contract, { outcome: 'kept', contractId: 'contract-1' });
+    });
+
+    test('a contract that ended before the one running now began holds nothing back', async (t) => {
+        const contracts = [
+            overAt(utc('2026-11-20')),
+            contractOn(standard, { effectiveFrom: endedOn }),
+        ];
+        const { answer } = await converted(t, { contracts }, { now });
+        assert.deepEqual(answer.contract, { outcome: 'kept', contractId: 'contract-2' });
+    });
 });
 
 describe('the first paid period of a converted trial', () => {

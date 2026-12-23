@@ -167,10 +167,12 @@ export class TrialConversionService {
      * (`TRIAL_STILL_RUNNING`) or was cancelled (`TRIAL_CANCELLED`), a
      * subscription that never was one (`SUBSCRIPTION_IS_NO_TRIAL`) or has
      * ended (`SUBSCRIPTION_ENDED`), a start before the trial's end or after
-     * `now` (`TRIAL_CONVERSION_START_OUT_OF_RANGE`), and one whose concluded
-     * contract begins later (`TRIAL_CONTRACT_NOT_BEGUN`); then what its
-     * contract is refused for: no subscriber, a tax not supported, a plan or
-     * an add-on not sold as booked. Where the subscription moves again each
+     * `now` (`TRIAL_CONVERSION_START_OUT_OF_RANGE`), one whose concluded
+     * contract begins later (`TRIAL_CONTRACT_NOT_BEGUN`), and one whose
+     * contract ended since that start with none running now
+     * (`TRIAL_CONTRACT_ENDED`: name its end as `from`); then what its contract
+     * is refused for: no subscriber, a tax not supported, a plan or an add-on
+     * not sold as booked. Where the subscription moves again each
      * time it is decided, `SUBSCRIPTION_CHANGED`: a later call decides afresh.
      *
      * Whether the tenant has a payment method in use is the application's to
