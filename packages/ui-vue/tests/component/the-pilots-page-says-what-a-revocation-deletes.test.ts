@@ -1,10 +1,10 @@
 // An operator who revokes a pilot from the pilots page is told in the dialog
 // they confirm what becomes of the tenant's deletion. Which sentence applies is
-// `tests/a-pilot-is-revoked-knowing-what-is-deleted.test.js`; here the page is
+// `tests/a-hold-is-released-knowing-what-is-deleted.test.js`; here the page is
 // mounted against a stubbed registry and the platform's own dialog is read and
 // pressed as the operator does: when it opens, what it says, and what is sent.
 
-// @requirement SC-ADM-071 — Revoking a pilot says first what becomes of the tenant's deletion
+// @requirement SC-ADM-071 — Taking away what holds a deletion says first what becomes of it
 
 import type { AdminTenantDeletion } from '@saasicat/core';
 import { afterEach, beforeAll, describe, expect, test } from 'vitest';

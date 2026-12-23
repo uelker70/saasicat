@@ -2009,18 +2009,24 @@ _Tested by:_
 
 <!-- END proof -->
 
-### SC-ADM-071 — Revoking a pilot says first what becomes of the tenant's deletion
+### SC-ADM-071 — Taking away what holds a deletion says first what becomes of it
 
-🟢 🔒 A pilot holds the deletion of a tenant whose subscription has ended (`SC-PRIV-030`), so revoking
-it can have the next run delete the tenant, for good and without another reminder. The dialog that
-confirms the revocation says which of these it is, with the deletion day: the deletion applies again
-on that day; the next run deletes the tenant, because the day has come and nothing else holds the
-deletion; or something else holds it still, and what. Where the deletion has begun or is done, it
-says that the revocation changes nothing about it. The dialog opens once the platform has answered
-where the deletion stands, and where that could not be read, it says so.
+🟢 🔒 A pilot and a suspension hold the deletion of a tenant whose subscription has ended
+(`SC-PRIV-030`), so revoking the one or lifting the other can have the next run delete the tenant,
+for good and without another reminder. The dialog that confirms it says which of these it is, with
+the deletion day: the tenant is deleted on that day, unless something else holds the deletion then;
+the next run deletes it, because the day has come and nothing else holds the deletion; or something
+else holds it still, and what. Where the deletion has begun or is done, it says that this changes
+nothing about it. It can be confirmed only once the platform has answered where the deletion stands,
+and where that could not be read, the dialog says so.
 
-Where the subscription runs, or the installation does not serve the deletion (`SC-ADM-063`), it says
-that the subscription remains.
+That holds wherever the administration offers the two: revoking on the pilots page and in the tenant
+list, lifting in the tenant list and on the tenant's page. Where the subscription runs, or the
+installation does not serve the deletion (`SC-ADM-063`), the dialog says nothing of a deletion.
+
+Where it stops: an application's own dialog says what the application has it say. Marking the
+installation (`SC-PRIV-021`) lets every deletion that is due begin, and the command names none of
+them; each tenant's page does (`SC-ADM-063`).
 
 _Source:_ #339
 
@@ -2028,18 +2034,36 @@ _Source:_ #339
 
 _Tested by:_
 
-- `packages/ui-vue/tests/a-pilot-is-revoked-knowing-what-is-deleted.test.js`
-    - what taking a pilot's mark off does to the deletion
-        - where ${when}: ${effect.kind}
-    - the question says so in the language of the interface
-        - ${language}: where ${when}
-    - the deletion is read before the question is put
-        - for the tenant asked about, and the question waits for it
-        - where ${what}, the question says it could not be read
-        - with ${what}, nothing is read and the question is as it was
-    - one question is put at a time
+- `packages/ui-vue/tests/a-hold-is-released-knowing-what-is-deleted.test.js`
+    - what taking a hold away does to the deletion
+        - the pilot's mark, where ${when}: ${withoutPilot.kind}
+        - the suspension, where ${when}: ${withoutSuspension.kind}
+    - which tenant action takes a hold away
+        - '${actionKey}': ${released ?? 'none'}
+    - the sentence is in the language of the interface
+        - ${released}, ${language}: where ${when}
+    - the deletion is read before the sentence is said
+        - ${released}: for the tenant asked about, and the answer waits for it
+        - ${released}: where ${what}, it says it could not be read
+        - with ${what}, nothing is read and nothing is said
+    - one answer is given at a time
         - a second one asked for meanwhile takes the place of the first
-        - one whose page was left meanwhile is not put
+        - one whose page was left meanwhile is not given
+- `packages/ui-vue/tests/component/a-tenant-action-says-what-it-lets-be-deleted.test.ts`
+    - lifting a suspension in ${place}
+        - ${locale}: the dialog says above the reason that the next run deletes the tenant
+        - it cannot be confirmed until the deletion is read, and then it can
+        - where the deletion cannot be read, it says so and can be confirmed
+        - where the subscription runs, the dialog says nothing of a deletion
+        - where the platform does not serve the deletion, none is read
+        - suspending one reads and says nothing
+    - the other actions of the tenant list
+        - revoking a pilot says what becomes of the deletion the pilot's mark holds
+        - an application's own action reads and says nothing
+    - a dialog closed before the deletion was read
+        - says of the next tenant what is so for that one
+        - says nothing in the dialog of an action that takes no hold away
+    - on the tenant's page, the deletion shown is read again once the suspension is lifted
 - `packages/ui-vue/tests/component/the-pilots-page-says-what-a-revocation-deletes.test.ts`
     - revoking a pilot whose tenant is due to be deleted
         - ${locale}: the dialog says the next run deletes it, and since when it is due

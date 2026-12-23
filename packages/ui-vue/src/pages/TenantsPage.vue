@@ -159,6 +159,7 @@
                 v-model="manifestFlow.confirmDialog.value.show"
                 :def="manifestFlow.confirmDialog.value.def"
                 :row="manifestFlow.confirmDialog.value.row"
+                :release="release"
                 @update:model-value="manifestFlow.onConfirmDialogVisibility"
                 @submit="manifestFlow.onConfirmSubmit"
                 @cancel="manifestFlow.onConfirmCancel"
@@ -186,6 +187,7 @@ import type { AdminManifest, TenantDto, TenantListFilter } from '@saasicat/core'
 import { formatShortDay } from '../client/i18n/format.js';
 import { useInstallationDays } from '../vue/use-installation-days.js';
 import { useSaMessages, useSuperAdminI18n } from '../vue/use-super-admin-i18n.js';
+import { useDeletionHoldRelease } from '../vue/use-deletion-hold-release.js';
 import { usePlatformTenantActions } from '../vue/use-platform-tenant-actions.js';
 import MfaPromptDialog from '../ui/overlay/MfaPromptDialog.vue';
 import TenantActionConfirmDialog from '../features/tenant/TenantActionConfirmDialog.vue';
@@ -389,11 +391,14 @@ const rows = computed<TenantRow[]>(() => items.value as TenantRow[]);
 // Which tenants of the page shown hold their subscriber back, asked once per
 // page and only where the manifest says a tax adapter decides.
 const shellManifest = useSuperAdminManifest();
+const servedBy = computed(() => props.options?.manifest ?? shellManifest);
+const tenants = useResource('tenants', props.resources);
 const attention = useSubscriberAttention(
     computed(() => rows.value.map((row) => row.id)),
-    computed(() => props.options?.manifest ?? shellManifest),
-    useResource('tenants', props.resources),
+    servedBy,
+    tenants,
 );
+const release = useDeletionHoldRelease(servedBy, tenants);
 
 /** The pill for a tenant whose subscriber is held back: one, or none. */
 function heldBackOf(row: TenantRow): HeldBackPill[] {

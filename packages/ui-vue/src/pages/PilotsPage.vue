@@ -41,7 +41,7 @@
                 <AdminTable
                     :rows="filteredRows"
                     :columns="effectiveColumns"
-                    :loading="loading || revocation.reading.value"
+                    :loading="loading || release.reading.value"
                     storage-key="pilots"
                 >
                     <template #row-actions="{ row }">
@@ -111,7 +111,7 @@ import type { tenantsResource } from '../client/resources/tenants.resource.js';
 import AdminBanner from '../ui/feedback/AdminBanner.vue';
 import { computed, onMounted, ref } from 'vue';
 import { useMfaPrompt } from '../vue/use-mfa-prompt.js';
-import { usePilotRevocation } from '../vue/use-pilot-revocation.js';
+import { useDeletionHoldRelease } from '../vue/use-deletion-hold-release.js';
 import { useSuperAdminManifest } from '../vue/use-super-admin-context.js';
 import { formatMessage, formatShortDay } from '../client/i18n/format.js';
 import { useInstallationDays } from '../vue/use-installation-days.js';
@@ -225,7 +225,7 @@ const pilots = useResource('pilots', props.resources?.pilots);
 const plansOps = useResource('plans', props.resources?.plans);
 const tenants = useResource('tenants', props.resources?.tenants);
 const shellManifest = useSuperAdminManifest();
-const revocation = usePilotRevocation(
+const release = useDeletionHoldRelease(
     computed(() => shellManifest),
     tenants,
 );
@@ -509,11 +509,13 @@ async function onExtendClick(row: PilotRow): Promise<void> {
 }
 
 async function onRevokeClick(row: PilotRow): Promise<void> {
-    const message = await revocation.question(row.tenant.slug);
-    if (message === null) return;
+    const notice = await release.read(row.tenant.slug, 'pilot');
+    if (!notice) return;
     const { ok } = await askConfirm({
         title: formatMessage(msg.value.list.revokeTitle, { slug: row.tenant.slug }),
-        message,
+        message: notice.sentence
+            ? `${msg.value.list.revokeLead} ${notice.sentence}`
+            : msg.value.list.revokeMessage,
         confirmLabel: msg.value.list.actionRevoke,
         cancelLabel: common.value.cancel,
         tone: 'negative',

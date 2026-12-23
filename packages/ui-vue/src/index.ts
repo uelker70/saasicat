@@ -114,7 +114,7 @@ export * from './vue/use-tenant-subscriber.js';
 export * from './vue/use-tenant-deletion.js';
 export * from './vue/use-tenant-deletion-by-operator.js';
 export * from './vue/use-tenant-deletion-writers.js';
-export * from './vue/use-pilot-revocation.js';
+export * from './vue/use-deletion-hold-release.js';
 export * from './vue/use-subscriber-deletions.js';
 export * from './vue/use-subscriber-shrink.js';
 export * from './vue/use-subscriber-attention.js';

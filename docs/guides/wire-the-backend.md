@@ -4235,7 +4235,8 @@ what is in the way where it cannot:
 
 From the deletion day on, each of the three holds of the platform says beside it that the next run
 deletes the tenant without another reminder once it falls away, unless something else holds the
-deletion: taking a pilot's mark off then, or lifting a suspension, is the go-ahead to delete.
+deletion: taking a pilot's mark off then, or lifting a suspension, is the go-ahead to delete. The
+platform's dialogs for the two say so before they are confirmed (`SC-ADM-071`).
 
 A failure is shown by its code. The platform's own are explained — `timeout`, `invalid-counts`,
 `stores-changed`, `tenant-id-invalid`, `unknown` (`TENANT_DELETION_PLATFORM_FAILURE_CODES`) — and

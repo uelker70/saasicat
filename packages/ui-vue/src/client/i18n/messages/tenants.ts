@@ -179,6 +179,21 @@ export const tenantsMessages = defineMessages(
             reasonError: 'Bitte einen Grund mit mindestens 5 Zeichen angeben.',
             mfaDescription: '{action} — Tenant „{tenant}". TOTP-Code aus Authenticator eingeben.',
             successNotify: '{action}: erfolgreich.',
+            // Before a suspension is lifted, where a deletion of the tenant is to
+            // come, has begun or could not be read.
+            reactivateWithDeletion: {
+                onItsDay:
+                    'Die Löschung des Mandanten ist für den {day} vorgesehen. Ohne die Sperre werden seine Daten an diesem Tag endgültig gelöscht, sofern nichts anderes die Löschung anhält.',
+                nextRun:
+                    'Die Löschung des Mandanten ist seit {day} fällig: Nach dem Aufheben der Sperre löscht der nächste Lauf seine Daten endgültig, ohne weitere Erinnerung.',
+                stillHeld:
+                    'Die Löschung des Mandanten ist seit {day} fällig und bleibt auch nach dem Aufheben der Sperre angehalten: {reasons}',
+                begun: 'Die Löschung des Mandanten hat bereits begonnen; das Aufheben der Sperre ändert daran nichts.',
+                deleted:
+                    'Die Daten des Mandanten sind bereits gelöscht; das Aufheben der Sperre ändert daran nichts.',
+                unreadable:
+                    'Ob durch das Aufheben der Sperre die Löschung des Mandanten weitergeht, konnte nicht geladen werden. Ist sein Abonnement beendet und der Löschtag erreicht, löscht der nächste Lauf danach seine Daten endgültig.',
+            },
         },
         subscriptions: {
             title: 'Abonnements',
@@ -361,6 +376,19 @@ export const tenantsMessages = defineMessages(
             mfaDescription:
                 '{action} — tenant “{tenant}”. Enter the TOTP code from your authenticator.',
             successNotify: '{action}: succeeded.',
+            reactivateWithDeletion: {
+                onItsDay:
+                    "The tenant's deletion is planned for {day}. Without the suspension its data is deleted for good on that day, unless something else holds the deletion.",
+                nextRun:
+                    "The tenant's deletion has been due since {day}: once the suspension is lifted, the next run deletes its data for good, without another reminder.",
+                stillHeld:
+                    "The tenant's deletion has been due since {day} and stays halted once the suspension is lifted: {reasons}",
+                begun: "The tenant's deletion has already begun; lifting the suspension changes nothing about it.",
+                deleted:
+                    "The tenant's data is already deleted; lifting the suspension changes nothing about it.",
+                unreadable:
+                    "Whether lifting the suspension lets the tenant's deletion go on could not be loaded. If its subscription has ended and the deletion day has come, the next run after that deletes its data for good.",
+            },
         },
         subscriptions: {
             title: 'Subscriptions',

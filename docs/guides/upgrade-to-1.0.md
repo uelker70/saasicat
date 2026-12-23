@@ -8221,17 +8221,19 @@ in a capability and in a tenant action's key, and the check reads the form from 
 - **Keys that passed before** pass now.
 - **No codemod step**: there is nothing to rewrite.
 
-### Revoking a pilot says what becomes of the tenant's deletion
+### Revoking a pilot or lifting a suspension says what becomes of the deletion
 
-A pilot holds the deletion of a tenant whose subscription has ended (`SC-PRIV-030`). The dialog that
-revokes one on `PilotsPage` said that the subscription remains, also where the next run then deletes
-the tenant for good. It now reads where the deletion stands before it opens, and says what the
-revocation does to it, with the day (`SC-ADM-071`).
+A pilot and a suspension hold the deletion of a tenant whose subscription has ended (`SC-PRIV-030`).
+The dialogs that revoke the one and lift the other did not say that the next run then deletes the
+tenant for good, and the one on `PilotsPage` said that the subscription remains. They now read where
+the deletion stands, and say with the day what becomes of it (`SC-ADM-071`): on `PilotsPage`, for
+`pilots.revoke` and `tenants.reactivate` on `TenantsPage`, and for the latter on `TenantDetailPage`.
 
 1. **Where you compose the manifest yourself** and tenants are deleted, announce `deletions.read`,
-   as the platform's own manifest does: without it the dialog says what it said before.
-2. **Where you revoke pilots in a dialog of your own**, ask with what `usePilotRevocation` from
-   `@saasicat/ui-vue` answers, or word the deletion you read yourself with `pilotRevocationText`.
+   as the platform's own manifest does: without it the dialogs say what they said before.
+2. **Where you revoke pilots or lift suspensions in a dialog of your own**, show what
+   `useDeletionHoldRelease` from `@saasicat/ui-vue` answers, or word the deletion you read yourself
+   with `deletionHoldReleaseText`.
 3. **Where a test of yours mounts `PilotsPage` over resources of its own**, give it `tenants` too.
 
 - **No codemod step**: there is nothing to rewrite.
