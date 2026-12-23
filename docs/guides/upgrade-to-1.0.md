@@ -8180,7 +8180,7 @@ subscription is on (`SC-SUB-058`).
 | `SubscriptionBundleRepository`                                                             | `+ openFirstPeriod?(subscriptionBundleId, input, tx?)`                                                                                                            |
 | `ContractGap` of `@saasicat/persistence-testing`                                           | `+ 'trialsConverted'`, `+ 'bookingsFirstPeriodOpened'`                                                                                                            |
 | `PlatformErrorCode`                                                                        | `+ TRIAL_STILL_RUNNING`, `TRIAL_CANCELLED`, `SUBSCRIPTION_IS_NO_TRIAL`, `TRIAL_CONVERSION_START_OUT_OF_RANGE`, `TRIAL_CONTRACT_NOT_BEGUN`, `TRIAL_CONTRACT_ENDED` |
-| the contract that takes the place of one with a discount, before it began                  | repeats the discount and takes no more off than what it is on costs, so its total is not below zero                                                               |
+| a contract written again beside a cheaper plan, or without an add-on that went             | repeats the discount and takes no more off than what it is on costs, so its total is not below zero, and an add-on's promotion goes with the add-on               |
 
 Nothing converts a trial unless you call it: an application that keeps its own steps runs as before.
 

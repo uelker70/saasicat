@@ -613,6 +613,27 @@ describe('the plan a converted trial is paid on', () => {
         assert.equal(contract.priceSnapshot.totalNet, 0);
     });
 
+    const free = discountLine(10, { promotions: [onCalendar] });
+    const named = contractOn(standard, { addOns: [calendar], lines: [free] });
+    const writtenAgain = contractOn(standard, { lines: [{ ...free, priceNet: 0 }] });
+    for (const [what, contracts] of [
+        ['the contract it takes the place of', [named]],
+        [
+            'one before that alone',
+            [{ ...named, status: 'superseded', effectiveUntil: named.effectiveFrom }, writtenAgain],
+        ],
+    ]) {
+        test(`a promotion on an add-on that went takes nothing off the plan, where ${what} names it`, async (t) => {
+            const { contract, charged } = await converted(t, {
+                subscription: trialOn(basic),
+                contracts,
+            });
+            const { discountNet, totalNet } = contract.priceSnapshot;
+            assert.deepEqual([discountNet, totalNet], [0, 19]);
+            assert.deepEqual(nets(charged()), [19]);
+        });
+    }
+
     test('a yearly discount takes no more than the month its trial converts into', async (t) => {
         const yearly = {
             ...discountLine(100, { promotions: [promotion(100)] }),

@@ -4080,9 +4080,10 @@ The booking and that contract are written together, or neither is. What the cont
 its subscriber, the tax decided for them, an add-on its plan holds whole, one without a price in the
 rhythm asked for — refuses the booking, and the preview says so with the same reason. Undoing a
 cancellation is written the same way. A cancellation that ends the add-on by the contract's first
-day takes its line out, one that ends it later leaves the line until then, and a newer version taken
-replaces the line; each is written first and the contract after it. The preview quotes no charge for
-a first period that is over when the contract begins, since none is made.
+day takes its line out, and what a promotion took off it (`SC-PRIC-130`); one that ends it later
+leaves the line until then, and a newer version taken replaces the line; each is written first and
+the contract after it. The preview quotes no charge for a first period that is over when the
+contract begins, since none is made.
 
 An add-on cancelled before the offer is concluded is no part of what the customer agrees to beyond
 its end. One that ends by the day the contract begins is not in the contract, nor in its price. One
@@ -8618,6 +8619,7 @@ _Tested by:_
         - a discount an application wrote itself takes no more than the plan either, and is charged
           so
         - a code redeemed beside a promotion agreed leaves the promotion the rest of the plan
+        - a promotion on an add-on that went takes nothing off the plan, where ${what} names it
         - a yearly discount takes no more than the month its trial converts into
         - a contract in force since the sign-up is succeeded at the start of paid time
         - a contract for another version of the plan is succeeded too
@@ -14354,6 +14356,13 @@ _Source:_ #339
 
 _Tested by:_
 
+- `packages/nest/tests/a-contract-that-has-not-begun-follows-the-add-ons.test.js`
+    - an add-on the offer gives for free, cancelled before the contract begins
+        - takes nothing off the plan, in the contract and in the account
+        - stays so where another add-on is booked after it
+        - is free again once booked again
+        - is free again beside a plan that is free as well
+        - leaves the code on the plan as it is
 - `packages/nest/tests/a-discount-takes-no-more-than-it-is-on.test.js`
     - a discount beside a plan that costs less than the one it was agreed with
         - 20 off a plan at ${net} takes ${-off}

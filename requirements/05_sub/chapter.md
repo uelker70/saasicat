@@ -1748,6 +1748,7 @@ _Tested by:_
         - a discount an application wrote itself takes no more than the plan either, and is charged
           so
         - a code redeemed beside a promotion agreed leaves the promotion the rest of the plan
+        - a promotion on an add-on that went takes nothing off the plan, where ${what} names it
         - a yearly discount takes no more than the month its trial converts into
         - a contract in force since the sign-up is succeeded at the start of paid time
         - a contract for another version of the plan is succeeded too

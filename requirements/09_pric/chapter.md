@@ -936,6 +936,13 @@ _Source:_ #339
 
 _Tested by:_
 
+- `packages/nest/tests/a-contract-that-has-not-begun-follows-the-add-ons.test.js`
+    - an add-on the offer gives for free, cancelled before the contract begins
+        - takes nothing off the plan, in the contract and in the account
+        - stays so where another add-on is booked after it
+        - is free again once booked again
+        - is free again beside a plan that is free as well
+        - leaves the code on the plan as it is
 - `packages/nest/tests/a-discount-takes-no-more-than-it-is-on.test.js`
     - a discount beside a plan that costs less than the one it was agreed with
         - 20 off a plan at ${net} takes ${-off}

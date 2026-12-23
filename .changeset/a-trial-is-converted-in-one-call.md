@@ -30,6 +30,11 @@ whose first period it forgot ran on and was never charged.
   `TRIAL_CONTRACT_ENDED` are new. A second call writes nothing and answers what
   stands.
 
+A contract written again without an add-on, which was cancelled before the
+contract began or ended while it ran, no longer keeps the add-on's promotion as
+a discount on the plan (`SC-PRIC-130`): with an add-on at 10 that was free, it
+said 39 for a plan at 49, and says 49.
+
 For integrators with stores of their own: a `TenantSubscriptionWritePort` adds
 `convertTrial` and a `SubscriptionBundleRepository` adds `openFirstPeriod`, both
 optional; without them no trial, or none with an add-on, is converted. A

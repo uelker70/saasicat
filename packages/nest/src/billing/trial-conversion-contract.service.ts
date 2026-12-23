@@ -101,7 +101,7 @@ export class TrialConversionContractService {
                 bookings:
                     bookings &&
                     bookings.filter(({ booking }) => contract.namesBookings.includes(booking.id)),
-                discounts: contract.kind === 'succeeded' ? discountsOf(contract) : null,
+                discounts: contract.kind === 'succeeded' ? await this.discountsOf(contract) : null,
             },
         );
         if (!next) {
@@ -112,14 +112,22 @@ export class TrialConversionContractService {
         }
         return next;
     }
-}
 
-/** What the successor repeats of the contract it takes the place of from its first day. */
-function discountsOf({
-    contract,
-    discountsCarried,
-}: Extract<ContractOfTheConversion, { kind: 'succeeded' }>): DiscountsCarried | null {
-    if (discountsCarried.length === 0) return null;
-    const { promotionSnapshots, promoCodeSnapshots } = contract;
-    return { lineItems: discountsCarried, promotionSnapshots, promoCodeSnapshots };
+    /** What the successor repeats of the contract it takes the place of from its first day. */
+    private async discountsOf({
+        contract,
+        discountsCarried,
+    }: Extract<ContractOfTheConversion, { kind: 'succeeded' }>): Promise<DiscountsCarried | null> {
+        if (discountsCarried.length === 0) return null;
+        const { tenantId, promotionSnapshots, promoCodeSnapshots } = contract;
+        const agreedBeside = [contract, ...(await this.contracts.list({ tenantId }))].flatMap(
+            ({ lineItems }) => lineItems,
+        );
+        return {
+            lineItems: discountsCarried,
+            agreedBeside,
+            promotionSnapshots,
+            promoCodeSnapshots,
+        };
+    }
 }

@@ -62,6 +62,7 @@ import {
     contractTotalsOf,
     type PricedContractLineItem,
     recordContractLinesMoney,
+    withoutMoney,
 } from '../subscription-contract/contract-line-item-money.js';
 import {
     assertContractWindow,
@@ -125,6 +126,8 @@ export interface TrialAsConverted {
 /** The discounts a contract was concluded with: their lines, and what they were made from. */
 export interface DiscountsCarried {
     readonly lineItems: readonly ContractLineItemRecord[];
+    /** The lines they were agreed beside, which say what each promotion comes off (`addOnOfPromotion`). */
+    readonly agreedBeside: readonly ContractLineItemRecord[];
     readonly promotionSnapshots: readonly unknown[];
     readonly promoCodeSnapshots: readonly unknown[];
 }
@@ -621,9 +624,10 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
                 ),
                 ...codeLines,
                 ...discountsBeside(
-                    converted?.discounts?.lineItems ?? [],
+                    (converted?.discounts?.lineItems ?? []).map(withoutMoney),
                     [planLineItem, ...bundles.lineItems, ...codeLines],
                     cycle,
+                    converted?.discounts?.agreedBeside ?? [],
                 ),
                 ...(held ? [held] : []),
                 ...reductions,

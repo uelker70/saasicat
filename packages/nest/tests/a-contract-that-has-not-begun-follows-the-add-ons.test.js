@@ -220,6 +220,98 @@ describe('an add-on cancelled before the contract begins', () => {
     });
 });
 
+// @requirement SC-PRIC-130 — A discount runs as concluded, and takes no more than what it is on costs
+describe('an add-on the offer gives for free, cancelled before the contract begins', () => {
+    const freeCalendar = promotion({
+        id: 'free-calendar',
+        type: 'intro',
+        value: { price: 0, months: 3 },
+        appliesTo: ['CALENDAR'],
+        targetType: 'BUNDLE',
+    });
+    const offerWith = (rest = {}) => ({
+        offer: { bundleVersionIds: [ADD_ONS.calendar.id], ...rest },
+        promotions: [freeCalendar],
+    });
+    const FREE = (net) => ['discount', 'free-calendar', net];
+    const money = ({ priceSnapshot: { subtotalNet, discountNet, totalNet } }) => [
+        subtotalNet,
+        discountNet,
+        totalNet,
+    ];
+
+    test('takes nothing off the plan, in the contract and in the account', async (t) => {
+        const tenant = await aTenantWithAContractAhead(t, offerWith());
+        const booking = await tenant.book(ADD_ONS.calendar);
+        assert.deepEqual(linesOf(await tenant.standing()), [PLAN_LINE, CALENDAR_LINE, FREE(-10)]);
+
+        await tenant.cancel(booking);
+
+        const contract = await tenant.standing();
+        assert.deepEqual(linesOf(contract), [PLAN_LINE, FREE(0)]);
+        assert.deepEqual(money(contract), [49, 0, 49]);
+        await tenant.startsPaying();
+        assert.deepEqual(chargedTo(tenant), [['plan', '2026-11-16', 49]]);
+    });
+
+    test('stays so where another add-on is booked after it', async (t) => {
+        const tenant = await aTenantWithAContractAhead(t, offerWith());
+        await tenant.cancel(await tenant.book(ADD_ONS.calendar));
+
+        await tenant.book(ADD_ONS.dms);
+
+        const contract = await tenant.standing();
+        assert.deepEqual(linesOf(contract), [PLAN_LINE, FREE(0), DMS_LINE]);
+        assert.deepEqual(money(contract), [64, 0, 64]);
+    });
+
+    test('is free again once booked again', async (t) => {
+        const tenant = await aTenantWithAContractAhead(t, offerWith());
+        await tenant.cancel(await tenant.book(ADD_ONS.calendar));
+
+        await tenant.book(ADD_ONS.calendar);
+
+        const contract = await tenant.standing();
+        assert.deepEqual(linesOf(contract), [PLAN_LINE, FREE(-10), CALENDAR_LINE]);
+        assert.deepEqual(money(contract), [59, 10, 49]);
+        await tenant.startsPaying();
+        assert.deepEqual(chargedTo(tenant), [
+            ['plan', '2026-11-16', 49],
+            ['discount', '2026-11-16', -10],
+            ['bundle', '2026-11-16', 10],
+        ]);
+    });
+
+    test('is free again beside a plan that is free as well', async (t) => {
+        const freePlan = promotion({ type: 'intro', value: { price: 0, months: 3 } });
+        const { offer, promotions } = offerWith();
+        const tenant = await aTenantWithAContractAhead(t, {
+            offer,
+            promotions: [freePlan, ...promotions],
+        });
+        const booking = await tenant.book(ADD_ONS.calendar);
+        await tenant.cancel(booking);
+        assert.deepEqual(money(await tenant.standing()), [49, 49, 0]);
+
+        await tenant.book(ADD_ONS.calendar);
+
+        assert.deepEqual(money(await tenant.standing()), [59, 59, 0]);
+    });
+
+    test('leaves the code on the plan as it is', async (t) => {
+        const tenant = await aTenantWithAContractAhead(t, {
+            ...offerWith({ promoCode: 'START10' }),
+            promoCodes: [START10],
+        });
+        const booking = await tenant.book(ADD_ONS.calendar);
+        assert.deepEqual(money(await tenant.standing()), [59, 14.9, 44.1]);
+
+        await tenant.cancel(booking);
+
+        assert.deepEqual(money(await tenant.standing()), [49, 4.9, 44.1]);
+    });
+});
+
 // @requirement SC-BUN-094 — An add-on booked before a contract begins is in that contract from its first day
 describe('a bigger add-on that holds one the offer names', () => {
     const offer = { bundleVersionIds: [ADD_ONS.calendar.id] };
