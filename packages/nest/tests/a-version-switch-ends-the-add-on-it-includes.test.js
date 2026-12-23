@@ -704,7 +704,7 @@ describe('a switch whose add-ons cannot end is not written, and one whose contra
     });
 });
 
-// @requirement SC-BUN-089 — A tenant's bookings, plan changes, conclusion and runs on a date are made in turn
+// @requirement SC-BUN-093 — A tenant's bookings, plan changes, conclusion and runs on a date wait for each other
 // A switch is decided before the lock on the subscription and written under
 // it, while the subscription and the add-ons running are as it read them.
 describe('a switch and what the tenant writes meanwhile in another tab', () => {

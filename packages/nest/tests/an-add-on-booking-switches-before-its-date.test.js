@@ -735,7 +735,7 @@ describe('a replacement the plan and the other add-ons came to hold whole after 
     const exportOf = (overrides = {}) =>
         bookingOf('t1', { id: 'sb-t1-export', bundleVersionId: EXPORT.id, ...overrides });
 
-    // @requirement SC-BUN-079 — An add-on booking ends on its date where the plan already includes its next version
+    // @requirement SC-BUN-095 — An add-on booking ends on its date where the plan already holds its next version
     test('is refused, naming the plan and the add-on that hold it and the date it ends on instead', async () => {
         const world = await coveredAfterTheNotice(['STANDARD_FEATURE', 'REPORTS'], [exportOf()]);
         const { service, frozen } = switching(world, { catalogs: STANDARD_NAMED });
@@ -751,7 +751,7 @@ describe('a replacement the plan and the other add-ons came to hold whole after 
         assert.deepEqual(frozen, []);
     });
 
-    // @requirement SC-BUN-079 — An add-on booking ends on its date where the plan already includes its next version
+    // @requirement SC-BUN-095 — An add-on booking ends on its date where the plan already holds its next version
     test('is refused as moving on the date all the same where the replacement adds to a quota', async () => {
         const world = await coveredAfterTheNotice(
             ['STANDARD_FEATURE', 'REPORTS', 'EXPORT'],

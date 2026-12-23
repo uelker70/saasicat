@@ -4,7 +4,7 @@
 // day and the other add-ons already hold whole. Moved, the booking would be
 // paid for twice from then on; ended, it takes nothing away, since the plan
 // and those add-ons bring every feature of it. So it ends at its date instead
-// (`SC-BUN-079`), asked of the plan the subscription is on that day
+// (`SC-BUN-095`), asked of the plan the subscription is on that day
 // (`planOnTheDate`) rather than the one it happens to be bound to when the run
 // comes, and of each other add-on on the version it runs on that day rather
 // than the one it is on when the run comes.

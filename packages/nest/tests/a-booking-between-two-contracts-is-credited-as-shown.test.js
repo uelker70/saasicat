@@ -58,6 +58,7 @@ const bookedThen = ({ account }) =>
 
 const sum = (rows) => Math.round(rows.reduce((total, [, , net]) => total + net * 100, 0)) / 100;
 
+// @requirement SC-BUN-094 — An add-on booked before a contract begins is in that contract from its first day
 test('a period that reaches into the next contract is charged, and the add-on it ends is credited, as the preview says', async (t) => {
     const tenant = await betweenTwoContracts(t, utc('2026-12-01'));
 
@@ -81,6 +82,7 @@ test('a period that reaches into the next contract is charged, and the add-on it
     assert.equal(contract.priceSnapshot.totalNet, 74);
 });
 
+// @requirement SC-BUN-094 — An add-on booked before a contract begins is in that contract from its first day
 test('a period that ends as the next contract begins is under no contract: nothing is charged for it, and the preview says so', async (t) => {
     const tenant = await betweenTwoContracts(t, START);
 
@@ -95,6 +97,7 @@ test('a period that ends as the next contract begins is under no contract: nothi
     );
 });
 
+// @requirement SC-BUN-094 — An add-on booked before a contract begins is in that contract from its first day
 test('a second booking before the contract begins credits nothing again', async (t) => {
     const tenant = await betweenTwoContracts(t, utc('2026-12-01'));
     await tenant.book(ADD_ONS.premium);

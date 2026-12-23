@@ -5,9 +5,11 @@
 import assert from 'node:assert/strict';
 
 import {
+    PrismaBundleRepository,
     PrismaInstallationMarkRepository,
     PrismaSubscriberLedgerRepository,
     PrismaSubscriberRepository,
+    PrismaSubscriptionBundleRepository,
     PrismaSubscriptionContractRepository,
     PrismaSubscriptionEndRepository,
     PrismaSubscriptionNoticeRepository,
@@ -50,6 +52,8 @@ export async function anInstallation(prisma, subscription = THE_PILOTS_SUBSCRIPT
             subscriptions: new PrismaSubscriptionUsageAdapter(prisma),
             ledger: new PrismaSubscriberLedgerRepository(prisma),
             lockedSubscriptions: new PrismaSubscriptionRepository(prisma),
+            bookings: new PrismaSubscriptionBundleRepository(prisma),
+            bundles: new PrismaBundleRepository(prisma),
         },
     };
 }

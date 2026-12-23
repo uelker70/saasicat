@@ -330,7 +330,7 @@ describe('the add-ons chosen at onboarding', () => {
         ['another window end', (sub) => (sub.currentPeriodEnd = BOOKED_AT)],
     ];
     for (const [what, move] of movedOn) {
-        // @requirement SC-BUN-089 — A tenant's bookings, plan changes, conclusion and runs on a date are made in turn
+        // @requirement SC-BUN-093 — A tenant's bookings, plan changes, conclusion and runs on a date wait for each other
         test(`where the subscription is no longer as activated — ${what} — none is booked`, async (t) => {
             const { choose, bookedNow } = aSignUp(t, { afterActivation: move });
 
@@ -345,7 +345,7 @@ describe('the add-ons chosen at onboarding', () => {
         });
     }
 
-    // @requirement SC-BUN-089 — A tenant's bookings, plan changes, conclusion and runs on a date are made in turn
+    // @requirement SC-BUN-093 — A tenant's bookings, plan changes, conclusion and runs on a date wait for each other
     test('in a trial, the state and the window it kept are what it wrote', async (t) => {
         const { choose, bookedNow } = aSignUp(t, { trial: true });
 
@@ -353,7 +353,7 @@ describe('the add-ons chosen at onboarding', () => {
         assert.deepEqual(bookedNow(), [ADD_ONS.calendar.id]);
     });
 
-    // @requirement SC-BUN-089 — A tenant's bookings, plan changes, conclusion and runs on a date are made in turn
+    // @requirement SC-BUN-093 — A tenant's bookings, plan changes, conclusion and runs on a date wait for each other
     test('bound to another version of the plan meanwhile, they are judged beside that one', async (t) => {
         const { choose, bookedNow } = aSignUp(t, {
             afterActivation: (sub) =>

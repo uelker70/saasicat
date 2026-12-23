@@ -3613,7 +3613,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             );
         });
 
-        // @requirement SC-BUN-089
+        // @requirement SC-BUN-093
         test('the record of a subscription carries the window it is billed in, read locked or not', async (t) => {
             const { seed, adapter } = harness;
             if (!adapter.tenantSubscriptionWrite) {
@@ -3727,7 +3727,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.deepEqual(await readLocked(), { trialEndsAt, minimumTermUntil });
         });
 
-        // @requirement SC-BUN-089
+        // @requirement SC-BUN-093
         test('the record of a subscription carries the whole change it schedules, read locked or not', async (t) => {
             const { seed, adapter } = harness;
             const writer = adapter.tenantSubscriptionWrite;
@@ -11170,6 +11170,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             );
         });
 
+        // @requirement SC-BUN-094
         test('a contract superseded before it begins is due no confirmation any more, nor its mail once archived, and one superseded after it ran stays due its own', async (t) => {
             const tenantId = 'tenant-confirmation-replaced';
             const account = await confirmableContracts(t, tenantId, 2);
@@ -22044,7 +22045,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 });
             });
 
-            // @requirement SC-BUN-089
+            // @requirement SC-BUN-093
             test('a transaction that locks the subscription after a booking was written under the lock reads it', async (t) => {
                 const scenario = await bookable(t, { locking: true });
                 if (!scenario) return;
@@ -22093,7 +22094,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 }
             });
 
-            // @requirement SC-BUN-089
+            // @requirement SC-BUN-093
             test('a booking asked for while another transaction holds the subscription lands only after it lets go', async (t) => {
                 const scenario = await bookable(t, { locking: true });
                 if (!scenario) return;
@@ -22150,7 +22151,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 );
             });
 
-            // @requirement SC-BUN-089
+            // @requirement SC-BUN-093
             test('two tenants locking their subscriptions at once do not wait for each other', async (t) => {
                 const scenario = await bookable(t, { locking: true });
                 if (!scenario) return;
@@ -22320,7 +22321,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             });
         });
 
-        // @requirement SC-BUN-089
+        // @requirement SC-BUN-093
         describe("a change of the subscription written on the caller's transaction", () => {
             /**
              * How long a write on the transaction that holds the subscription's

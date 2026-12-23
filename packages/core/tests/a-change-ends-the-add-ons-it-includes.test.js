@@ -574,7 +574,7 @@ describe('concluding an offer ends the running add-ons its plan and add-ons hold
     });
 });
 
-// @requirement SC-BUN-079 — An add-on booking ends on its date where the plan already includes its next version
+// @requirement SC-BUN-095 — An add-on booking ends on its date where the plan already holds its next version
 describe('the bookings due to move on one date end where the plan of that day and the others hold them whole', () => {
     // Every booking due is weighed on the version it moves onto; the plan of
     // the day brings DMS.

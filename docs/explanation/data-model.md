@@ -491,12 +491,13 @@ heldCount < maxRedemptions)` — as a single guarded UPDATE, exactly-once under
     `1.0-the-terms-are-a-version-and-a-file.postgres.sql` refuse every
     update, delete and truncate of `terms_versions`, whoever asks; the start
     refuses terms where they are missing or disabled.
-19. **A contract's confirmation is recorded before it is archived, and
-    archived once.** `ContractConfirmationRepository` makes the writes of an
-    invoice's document (invariant 17), keyed by the contract, and lists only
-    the contracts whose `confirmationDue` is set — which the contract
-    repositories write on every contract they create, and the column's
-    default leaves unset on every contract written before. The
+19. **A contract's confirmation is recorded before it is archived, and archived
+    once.** `ContractConfirmationRepository` makes the writes of an invoice's
+    document (invariant 17), keyed by the contract, and lists only the contracts
+    whose `confirmationDue` is set — which the contract repositories write on
+    every contract they create, and the column's default leaves unset on every
+    contract written before. `supersede` takes it back with the end where it is
+    given `confirmationDue: false`, for a contract replaced before it began. The
     triggers of `1.0-a-contract-confirmation-is-archived.postgres.sql` refuse
     every update, delete and truncate of `contract_confirmation_archive`; the
     start refuses invoicing where they are missing or disabled.
@@ -567,7 +568,7 @@ heldCount < maxRedemptions)` — as a single guarded UPDATE, exactly-once under
     version a tenant asks for, its cancellation of the subscription
     (`SC-CANC-040`), the activation at onboarding, the conclusion of a checkout
     offer, and the runs that make a scheduled change or a retirement's move on
-    its date take the lock of invariant 1 (`SC-BUN-089`), a run one tenant at a
+    its date take the lock of invariant 1 (`SC-BUN-093`), a run one tenant at a
     time, each on a transaction of its own. `SubscriptionBundleRepository.add`,
     `reactivate`, `findById`, `cancel` and `endNow`, the plan writes of
     invariant 7 and `cancelSubscription` write and read on the transaction they
