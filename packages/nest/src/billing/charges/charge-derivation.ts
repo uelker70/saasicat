@@ -233,9 +233,10 @@ export function contractMissingTheBoundVersion(
  * contract either, from here.
  *
  * Only a booking that started after that contract took effect. A contract
- * written after the booking that still does not name it came from a source
- * that does not name bookings (`sourceVersionId`), and writing it again would
- * write the same contract on every call.
+ * frozen after the booking that still does not name it came from a source that
+ * does not name bookings (`sourceVersionId`), and freezing it again would write
+ * the same contract on every call. One a booking moved away from without its
+ * contract is continued instead of frozen (`isOutOfStep`).
  */
 export function bookingsTheContractMisses(
     contracts: readonly ContractCharged[],

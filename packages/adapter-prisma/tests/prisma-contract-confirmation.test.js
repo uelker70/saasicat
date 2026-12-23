@@ -268,6 +268,7 @@ describe('where a contract’s confirmation stands, as the Prisma adapter writes
                 {
                     where: {
                         contractId: { gt: CONTRACT },
+                        contract: { confirmationDue: true },
                         archivedAt: { not: null },
                         deliveredAt: null,
                     },

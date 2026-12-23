@@ -9,6 +9,8 @@ import { neverInForce } from '@saasicat/core';
 
 import {
     AddOnsBesideAChangeService,
+    BundleRetirementMoveService,
+    BundleVersionSwitchRunService,
     BundleVersionSwitchService,
     ContractAheadService,
     CoveredAddOnEndService,
@@ -92,7 +94,7 @@ function transactionsWithContracts(account) {
  * the catalogue; `trial` fields of the subscription it starts with; `taxes` a
  * tax adapter, and `subscriber` details of the customer it decides for;
  * `vatRate()` the rate of the file as it stands; `until` an end the contract is
- * concluded with.
+ * concluded with; `beforeTheOffer` sets the account up before it is concluded.
  */
 export async function aTenantWithAContractAhead(
     t,
@@ -106,11 +108,13 @@ export async function aTenantWithAContractAhead(
         subscriber = {},
         vatRate = () => CATALOG.vatRate,
         until = null,
+        beforeTheOffer = async () => {},
     } = {},
 ) {
     t.mock.timers.enable({ apis: ['Date'], now: TRIAL.getTime() });
     const frozen = [];
     const freezeOfJournal = {};
+    const aheadOfJournal = {};
     const account = anAccount({
         subscription: {
             status: 'TRIAL',
@@ -130,6 +134,9 @@ export async function aTenantWithAContractAhead(
         freeze: {
             freezeOnPlanChange: (...args) => freezeOfJournal.freeze.freezeOnPlanChange(...args),
             hasContractInForce: (...args) => freezeOfJournal.freeze.hasContractInForce(...args),
+        },
+        contractsAhead: {
+            keepInStep: (...args) => aheadOfJournal.contractsAhead.keepInStep(...args),
         },
     });
     const settings = {
@@ -158,6 +165,25 @@ export async function aTenantWithAContractAhead(
             if (booking?.bundleVersionId !== from) return null;
             return { ...Object.assign(booking, { bundleVersionId: to }) };
         },
+        scheduleVersion: async () => null,
+        async unscheduleVersion(id, to) {
+            const booking = account.bookings.find((one) => one.id === id);
+            if (booking?.pendingBundleVersionId !== to) return null;
+            return Object.assign(booking, {
+                pendingBundleVersionId: null,
+                pendingVersionEffectiveAt: null,
+            });
+        },
+        listScheduledVersionsDue: async (asOf) =>
+            account.bookings
+                .filter(
+                    (one) => one.pendingVersionEffectiveAt <= asOf && one.pendingBundleVersionId,
+                )
+                .map((one) => ({ ...one })),
+        listOfVersion: async (versionId) =>
+            account.bookings
+                .filter((one) => one.bundleVersionId === versionId)
+                .map((one) => ({ ...one })),
     });
     const bundles = fakeBundleRepo(versions);
     const entitlements = entitlementsOf(account, world);
@@ -196,7 +222,13 @@ export async function aTenantWithAContractAhead(
         bookings: store,
     });
 
-    const usage = { findForTenant: async () => ({ ...account.subscription }) };
+    const usage = {
+        findForTenant: async () => ({ ...account.subscription }),
+        listByIds: async (ids) =>
+            ids.includes(account.subscription.id)
+                ? [{ tenantId: 't1', subscription: { ...account.subscription } }]
+                : [],
+    };
     const service = new SubscriptionBundlesService(store, bundles);
     const addOnBookings = new AddOnsBesideAChangeService(
         store,
@@ -213,7 +245,16 @@ export async function aTenantWithAContractAhead(
         contracts: account.contracts,
         transactions,
     });
-    const contractsAhead = new ContractAheadService(contracts, catalogs, store, bundles, lock);
+    const contractsAhead = new ContractAheadService(
+        contracts,
+        catalogs,
+        store,
+        bundles,
+        lock,
+        entitlements,
+        account.notices,
+    );
+    aheadOfJournal.contractsAhead = contractsAhead;
     const routes = subscriptionBundleRoutes({
         service,
         previewService: new SubscriptionBundlePreviewService(
@@ -240,6 +281,7 @@ export async function aTenantWithAContractAhead(
 
     const at = (moment) => t.mock.timers.setTime(moment.getTime());
     const all = () => account.contracts.list({ tenantId: 't1' });
+    await beforeTheOffer({ account });
     if (offer) {
         at(CONCLUDED);
         const made = await offers.create({
@@ -304,6 +346,51 @@ export async function aTenantWithAContractAhead(
                 contractsAhead,
             );
             return switches.take('t1', booking.id, version.id);
+        },
+        /**
+         * Runs the switch `booking` has scheduled to `version` for `at`, as the
+         * quarter-hourly step makes it on its date.
+         */
+        async switchOnItsDate(booking, version, at) {
+            Object.assign(booking, {
+                pendingBundleVersionId: version.id,
+                pendingVersionEffectiveAt: at,
+                pendingAgreement: null,
+            });
+            t.mock.timers.setTime(at.getTime());
+            return new BundleVersionSwitchRunService(
+                store,
+                usage,
+                entitlements,
+                null,
+                freezeOfJournal.freeze,
+                account.service,
+            ).switchDue(at);
+        },
+        /**
+         * Runs the retirement `booking` was told of, off the version it is on
+         * and onto `replacement` at `at`, as the quarter-hourly step makes it.
+         */
+        async retireOnItsDate(booking, replacement, at) {
+            account.toldOfAddOnRetirement(booking.id, {
+                retired: booking.bundleVersionId,
+                replacement: replacement.id,
+                effectiveAt: at,
+            });
+            Object.assign(account.told.at(-1).content, {
+                tenantId: 't1',
+                subscriptionId: booking.subscriptionId,
+            });
+            t.mock.timers.setTime(at.getTime());
+            return new BundleRetirementMoveService(
+                store,
+                usage,
+                account.notices,
+                entitlements,
+                null,
+                freezeOfJournal.freeze,
+                account.service,
+            ).moveDue(at);
         },
         /** The trial ends: the paid month opens, for the plan and every booking, and is charged. */
         async startsPaying(from = START, until = DECEMBER) {

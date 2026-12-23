@@ -2817,8 +2817,8 @@ export interface ContractConfirmationRepository {
     ): Promise<string[]>;
 
     /**
-     * The contracts whose confirmation is archived and not yet handed to the
-     * mail, page by page as above — whether or not a run holds them, which
+     * The contracts due a confirmation whose confirmation is archived and not
+     * yet handed to the mail, page by page as above — whether or not a run holds them, which
      * `claimDelivery` decides.
      */
     listAwaitingDelivery(

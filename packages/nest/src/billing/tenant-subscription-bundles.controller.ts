@@ -960,8 +960,9 @@ export function buildTenantSubscriptionBundlesController(
          * Whether a contract that has not begun takes in a cancellation just
          * written. The cancellation stands whatever becomes of the contract: a
          * tenant is not kept in an add-on because its contract could not be
-         * written. The failure is logged, and the next change of the add-ons
-         * writes the contract from the bookings as they stand.
+         * written. The failure is logged, and the next change of the add-ons,
+         * or the journal's next call, writes the contract from the bookings as
+         * they stand.
          */
         private async followedByAContractAhead(
             tenantId: string,

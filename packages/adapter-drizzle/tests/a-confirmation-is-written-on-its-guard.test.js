@@ -200,6 +200,7 @@ describe('where a confirmation stands, as Drizzle writes it', () => {
         );
         assert.match(statements[0].sql, /"confirmationDue" = \$\d+/);
         assert.match(statements[0].sql, /"subscription_contracts"\."id" > \$\d+/);
+        assert.match(statements[1].sql, /"confirmationDue" = \$\d+/);
         assert.match(
             statements[1].sql,
             /"archivedAt" is not null and "contract_confirmations"\."deliveredAt" is null/,

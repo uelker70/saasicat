@@ -39,6 +39,8 @@ import {
 } from '../tenant-billing.tokens.js';
 import { ENTITLEMENT_SERVICE_TOKEN } from '../../entitlement/entitlement.tokens.js';
 import { FeatureWithdrawalContractService } from '../feature-withdrawal-contract.service.js';
+import { isOutOfStep } from '../contract-ahead.js';
+import { ContractAheadService } from '../contract-ahead.service.js';
 import {
     bookingsTheContractMisses,
     contractMissingTheBoundVersion,
@@ -56,12 +58,9 @@ import {
 } from './period-set-off.js';
 import { contractAsConcluded, recordsOf, type ContractNotYetWritten } from './unwritten-records.js';
 import type { EndedAt } from './unused-rest-credits.js';
-import {
-    coveredAddOnEndOf,
-    coveredAddOnLineOf,
-    type CoveredAddOnEnd,
-} from '../covered-add-on-lines.js';
+import { coveredAddOnEndsOf, coveredAddOnLineOf } from '../covered-add-on-lines.js';
 import { latestAgreementOf } from '../../subscription-contract/contract-agreement.js';
+import { earliestRunningFrom } from '../../subscription-contract/contract-runs-from.js';
 
 const CENTS = 100;
 
@@ -181,6 +180,12 @@ export class SubscriberChargeService {
         @Optional()
         @Inject(CONTRACT_TRANSACTION_RUNNER_TOKEN)
         private readonly transactions: TransactionRunner | null = null,
+        // Present where there are bookings and contracts are frozen: writes a
+        // contract its bookings moved away from. Without it a booking moved in
+        // a trial stays out of the contract, and uncharged.
+        @Optional()
+        @Inject(ContractAheadService)
+        private readonly contractsAhead: Pick<ContractAheadService, 'keepInStep'> | null = null,
     ) {}
 
     /**
@@ -392,16 +397,9 @@ export class SubscriberChargeService {
     private async inputOfARun(tenantId: string, now: Date): Promise<ChargeDerivationInput | null> {
         const rows = await this.rowsOf(tenantId);
         if (!rows) return null;
-        const { subscription, bookings, told } = rows;
-        await this.recordWithdrawalReductions(tenantId, told, now);
-        const contracts = await this.contractsNamingWhatRuns(
-            tenantId,
-            subscription,
-            bookings,
-            told,
-            now,
-        );
-        return this.inputFrom(rows, contracts, now);
+        await this.recordWithdrawalReductions(tenantId, rows.told, now);
+        const contracts = await this.contractsNamingWhatRuns(rows, now);
+        return this.inputFrom(rows, await this.contractsInStep(rows, contracts, now), now);
     }
 
     /**
@@ -583,10 +581,7 @@ export class SubscriberChargeService {
      * next call tries again.
      */
     private async contractsNamingWhatRuns(
-        tenantId: string,
-        subscription: SubscriptionUsageRecord,
-        bookings: readonly SubscriptionBundleRecord[],
-        told: readonly SubscriptionNoticeRecord[],
+        { tenantId, subscription, bookings, told }: AccountRows,
         now: Date,
     ): Promise<SubscriptionContractRecord[]> {
         const contracts = await this.contracts.list({ tenantId });
@@ -596,7 +591,7 @@ export class SubscriberChargeService {
             subscription.planVersion?.id ?? null,
             now,
         );
-        const uncredited = endsNoContractNames(contracts, bookings, endsByChangeOf(told), now);
+        const uncredited = endsNoContractNames(contracts, bookings, coveredAddOnEndsOf(told), now);
         if (
             (missed.length === 0 && !stale && uncredited.length === 0) ||
             !this.freeze ||
@@ -627,6 +622,43 @@ export class SubscriberChargeService {
         );
         return this.contracts.list({ tenantId });
     }
+
+    /**
+     * `contracts`, with the one running from `now` continued where a booking
+     * moved away from it without a contract (`isOutOfStep`): line for line, not
+     * from the catalogue, since what it agrees to otherwise is unchanged. One
+     * that has begun is left alone in a trial, which charges nothing and in
+     * which a booking writes none either; one that begins later is not, for it
+     * is what the subscriber is charged under from its first day. A failure
+     * is logged and the rest is charged: the next call tries again.
+     */
+    private async contractsInStep(
+        { tenantId, subscriptionId, subscription, bookings, told }: AccountRows,
+        contracts: SubscriptionContractRecord[],
+        now: Date,
+    ): Promise<SubscriptionContractRecord[]> {
+        const contract = earliestRunningFrom(contracts, now);
+        const retired = retiredBundleVersionsOf(told);
+        if (
+            !this.contractsAhead ||
+            !contract ||
+            (subscription.status === 'TRIAL' && contract.effectiveFrom <= now) ||
+            cancellationHasLanded(subscription, now) ||
+            !isOutOfStep(contract, bookings, now, retired)
+        ) {
+            return contracts;
+        }
+        try {
+            await this.contractsAhead.keepInStep(tenantId, subscriptionId, now, retired);
+        } catch (err) {
+            this.logger.error(
+                `Writing the add-ons that run into contract '${contract.id}' failed ` +
+                    `(tenant ${tenantId}): ${String(err)}`,
+            );
+            return contracts;
+        }
+        return this.contracts.list({ tenantId });
+    }
 }
 
 /**
@@ -654,7 +686,7 @@ function changeEndsOf(
     told: readonly SubscriptionNoticeRecord[],
     contracts: readonly SubscriptionContractRecord[],
 ): EndedAt[] {
-    return endsByChangeOf(told).flatMap((end) => {
+    return coveredAddOnEndsOf(told).flatMap((end) => {
         const under = coveredAddOnLineOf(contracts, end.subscriptionBundleId, end.endedAt);
         return under
             ? [
@@ -666,16 +698,6 @@ function changeEndsOf(
               ]
             : [];
     });
-}
-
-/** The ends of bookings a change recorded, as their records can be read. */
-function endsByChangeOf(told: readonly SubscriptionNoticeRecord[]): CoveredAddOnEnd[] {
-    return told
-        .filter((record) => record.kind === 'add-on-ended-by-change')
-        .flatMap((record) => {
-            const end = coveredAddOnEndOf(record.content);
-            return end ? [end] : [];
-        });
 }
 
 /** What the entries of an end at `at` credit, net, as a positive amount, and in which currency. */

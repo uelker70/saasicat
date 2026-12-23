@@ -270,14 +270,9 @@ export class BundleRetirementMoveService {
             return this.failed(notice, unwritten, { putBack: await this.putBack(notice) });
         }
         await this.auditMove(notice, 'BUNDLE_VERSION_RETIREMENT_MOVE');
-        if (!isTrial) {
-            await recordChargesAfter(
-                this.charges,
-                tenantId,
-                'an add-on retirement move',
-                this.logger,
-            );
-        }
+        // In a trial too, which charges nothing: a contract that begins later
+        // is written with the version moved to.
+        await recordChargesAfter(this.charges, tenantId, 'an add-on retirement move', this.logger);
         return 'moved';
     }
 
@@ -371,14 +366,8 @@ export class BundleRetirementMoveService {
             coveredBy: addOn.coveredBy,
             endedAt: (ended[0]?.endedAt ?? at).toISOString(),
         });
-        if (!isTrial) {
-            await recordChargesAfter(
-                this.charges,
-                tenantId,
-                'an add-on retirement end',
-                this.logger,
-            );
-        }
+        // In a trial too, for the contract that begins later.
+        await recordChargesAfter(this.charges, tenantId, 'an add-on retirement end', this.logger);
         return 'ended';
     }
 

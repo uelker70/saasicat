@@ -11170,7 +11170,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             );
         });
 
-        test('a contract superseded before it begins is due no confirmation any more, and one superseded after it ran stays due its own', async (t) => {
+        test('a contract superseded before it begins is due no confirmation any more, nor its mail once archived, and one superseded after it ran stays due its own', async (t) => {
             const tenantId = 'tenant-confirmation-replaced';
             const account = await confirmableContracts(t, tenantId, 2);
             if (!account) return;
@@ -11193,6 +11193,11 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
 
             assert.deepEqual([ended?.status, ended?.effectiveUntil], ['superseded', effectiveFrom]);
             assert.deepEqual(await confirmations.listAwaitingConfirmation({ limit: 10 }), [ran]);
+            for (const id of ids) {
+                await confirmations.recordRendering(id, confirmationRenderingOf(CHECKSUM));
+                await confirmations.markArchived(id, LEASE_START, CHECKSUM);
+            }
+            assert.deepEqual(await confirmations.listAwaitingDelivery({ limit: 10 }), [ran]);
             const standings = await confirmations.listStandings(ids);
             assert.deepEqual(
                 standings.map((standing) => [standing.contractId, standing.due]),

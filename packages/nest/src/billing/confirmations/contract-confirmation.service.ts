@@ -30,6 +30,7 @@ import {
     adminContractInvoicesOf,
     adminContractLinesOf,
     adminSubscriberContractsOf,
+    confirmationStateOf,
     contractPartiesOf,
     installationOperationOf,
     invoiceFooterOf,
@@ -367,6 +368,7 @@ export class ContractConfirmationService implements OnModuleInit {
         contractId: string,
         standing: ContractConfirmationStanding | undefined,
     ): Promise<AdminContractIntegrity> {
+        if (standing && confirmationStateOf(standing) === 'not-due') return 'not-due';
         const found = await this.run.handOut(contractId);
         switch (found.kind) {
             case 'file':
@@ -374,7 +376,7 @@ export class ContractConfirmationService implements OnModuleInit {
             case 'mismatch':
                 return 'mismatch';
             case 'waiting':
-                return standing?.due ? 'waiting' : 'not-due';
+                return 'waiting';
             case 'unknown':
                 throw contractNotFound(contractId);
         }

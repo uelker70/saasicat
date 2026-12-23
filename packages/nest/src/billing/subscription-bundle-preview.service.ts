@@ -451,8 +451,13 @@ export class SubscriptionBundlePreviewService {
             planPeriodEnd,
             planCalendar,
         });
+        // With no contract in force until a later one begins, a first period
+        // over by then is under none, and nothing is charged without one.
+        const underAContract =
+            !ctx.contractAhead ||
+            (firstPeriodEnd !== null && firstPeriodEnd > ctx.contractAhead.effectiveFrom);
         const proration =
-            ctx.status !== 'TRIAL' && priceNet !== null && firstPeriodEnd !== null
+            ctx.status !== 'TRIAL' && priceNet !== null && firstPeriodEnd !== null && underAContract
                 ? computeProration({
                       periodStart: bundleFirstPeriodStart(
                           firstPeriodEnd,
@@ -477,7 +482,11 @@ export class SubscriptionBundlePreviewService {
                       { tenantId: ctx.tenantId },
                       proration
                           ? { from: now, until: proration.periodEnd }
-                          : shownTaxPeriod(ctx.trialEndsAt ?? now, billingCycle, zone),
+                          : shownTaxPeriod(
+                                ctx.contractAhead?.effectiveFrom ?? ctx.trialEndsAt ?? now,
+                                billingCycle,
+                                zone,
+                            ),
                   );
         const writesAContract = ctx.writesAContract ?? ctx.status !== 'TRIAL';
         const taxOfTheContract =

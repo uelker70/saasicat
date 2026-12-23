@@ -533,6 +533,9 @@ _Tested by:_
         - a contract that records no terms is mailed with its confirmation alone
         - a contract that names another entity than the file is confirmed without the file’s footer
         - a contract written before confirmations is due none
+    - a contract replaced before it began
+        - once its confirmation was archived is not mailed any more, and is said to be due none
+        - keeps the confirmation it was sent before, which stays offered
     - a confirmation that cannot be made yet is held, and said once
         - for a contract whose parties a migration copied, or that names no issuer
         - for a contract whose terms the archive does not hold, until it does

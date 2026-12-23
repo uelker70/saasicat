@@ -169,7 +169,7 @@ const confirmationDownloadLabel = computed(() => {
     );
 });
 
-/** Superseded before it began, and before its confirmation was made: it is due none. */
+/** Superseded before it began, and before its confirmation was sent: it is due none. */
 const confirmedByItsSuccessor = computed(() => {
     const { confirmation, neverInForce, status } = props.contract;
     return confirmation.state === 'not-due' && neverInForce && status === 'superseded';

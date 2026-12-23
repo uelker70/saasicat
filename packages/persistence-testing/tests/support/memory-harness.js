@@ -214,7 +214,7 @@ export function createMemoryHarness() {
         termsVersions: [],
         contractConfirmations: [],
         contractConfirmationArchive: [],
-        contractsWrittenBeforeConfirmations: new Set(),
+        contractsDueNoConfirmation: new Set(),
         invoiceCollections: [],
         payments: [],
         settlements: [],
@@ -1347,6 +1347,7 @@ export function createMemoryHarness() {
             row.effectiveUntil = data.at;
             row.status = 'superseded';
             row.updatedAt = FIXED_NOW;
+            if (data.confirmationDue === false) state.contractsDueNoConfirmation.add(row.id);
             return withLines(row);
         },
     };
@@ -2113,7 +2114,7 @@ export function createMemoryHarness() {
 
     const seed = {
         async markContractWrittenBeforeConfirmations(contractId) {
-            state.contractsWrittenBeforeConfirmations.add(contractId);
+            state.contractsDueNoConfirmation.add(contractId);
         },
         async markNoticeDeliveredBeforeItsCount(noticeId) {
             const row = state.subscriptionNotices.find((candidate) => candidate.id === noticeId);
@@ -3439,11 +3440,11 @@ export function createMemoryHarness() {
                     .sort(byId)
                     .slice(0, limit);
             },
-            async awaitingDelivery({ limit, after }) {
+            async awaitingDelivery({ limit, after }, isDue = () => true) {
                 return rowsOf()
                     .filter((row) => row.archivedAt !== null && row.deliveredAt === null)
                     .map((row) => row[key])
-                    .filter((id) => after === undefined || id > after)
+                    .filter((id) => isDue(id) && (after === undefined || id > after))
                     .sort(byId)
                     .slice(0, limit);
             },
@@ -3691,6 +3692,7 @@ export function createMemoryHarness() {
         key: 'contractId',
         changed: contractConfirmationChanged,
     });
+    const isDueAConfirmation = (contractId) => !state.contractsDueNoConfirmation.has(contractId);
     const contractConfirmationRepository = {
         async recordRendering(contractId, rendering) {
             if (!state.contracts.some((row) => row.id === contractId)) {
@@ -3712,19 +3714,17 @@ export function createMemoryHarness() {
             );
         },
         async listAwaitingConfirmation(page) {
-            const due = state.contracts
-                .map((row) => row.id)
-                .filter((id) => !state.contractsWrittenBeforeConfirmations.has(id));
+            const due = state.contracts.map((row) => row.id).filter(isDueAConfirmation);
             return confirmations.awaiting(due, page);
         },
-        listAwaitingDelivery: confirmations.awaitingDelivery,
+        listAwaitingDelivery: (page) => confirmations.awaitingDelivery(page, isDueAConfirmation),
         async listStandings(contractIds) {
             const standings = [];
             for (const contractId of [...new Set(contractIds)].sort()) {
                 if (!state.contracts.some((row) => row.id === contractId)) continue;
                 standings.push({
                     contractId,
-                    due: !state.contractsWrittenBeforeConfirmations.has(contractId),
+                    due: isDueAConfirmation(contractId),
                     confirmation: await confirmations.find(contractId),
                 });
             }

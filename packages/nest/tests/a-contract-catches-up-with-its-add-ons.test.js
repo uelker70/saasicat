@@ -1,0 +1,321 @@
+// An add-on moves to another version, or ends, without the contract beside it:
+// a run moves it in a trial, or the contract could not be written. What the
+// subscriber is charged from the contract's first day hangs on that contract,
+// so the charge journal has it written again — line for line, so that what the
+// offer agreed stays — before it begins, or from now on where it has begun.
+
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+
+import {
+    BOOKED,
+    DECEMBER,
+    JANUARY,
+    START,
+    aTenantWithAContractAhead,
+    linesOf,
+} from './helpers/a-contract-ahead.js';
+import { utc } from './helpers/charge-journal.js';
+import { START10, promotion } from './helpers/checkout-catalogue.js';
+import { ADD_ONS, LATER_VERSIONS } from './helpers/covered-add-ons.js';
+
+const PLAN_LINE = ['plan', 'STANDARD', 49];
+const CALENDAR_LINE = ['bundle', 'CALENDAR', 10];
+const DMS_LINE = ['bundle', 'DMS', 15];
+/** Version 2 of DMS, at 12 a month where version 1 costs 15. */
+const DMS_2 = LATER_VERSIONS.dms2AtTwelve;
+const DMS_2_LINE = ['bundle', 'DMS', 12];
+const VERSIONS = [...Object.values(ADD_ONS), DMS_2];
+const ON_ITS_DATE = utc('2026-11-14');
+/** The first moment the journal finds a contract that began without what runs. */
+const LATE = utc('2026-11-20');
+
+const chargedTo = ({ account }) =>
+    account.ledger.rows
+        .filter((row) => row.origin !== 'credit')
+        .map((row) => [
+            row.source,
+            row.periodStart.toISOString().slice(0, 10),
+            Number(row.amountNet),
+        ]);
+
+const versionsNamedBy = (contract) =>
+    contract.lineItems.filter((line) => line.kind === 'bundle').map((line) => line.sourceVersionId);
+
+const ended = (contract) => contract.effectiveUntil !== null;
+
+/** The contract in force once the one before it was superseded. */
+async function contractInForce(tenant) {
+    return (await tenant.running()).find((contract) => !ended(contract));
+}
+
+/** No contract can be written while `work` runs. */
+async function whileContractsFail(tenant, work) {
+    const { contracts } = tenant.account;
+    const { create } = contracts;
+    contracts.create = () => Promise.reject(new Error('the contract store is down'));
+    try {
+        return await work();
+    } finally {
+        contracts.create = create;
+    }
+}
+
+/** Changes the lines of every contract as the store holds them, as its source would have written them. */
+function asItsSourceWrote(tenant, change) {
+    for (const contract of tenant.account.contracts.byId.values()) {
+        for (const line of contract.lineItems) change(line);
+    }
+}
+
+describe('a run moves the add-on to another version in the trial', () => {
+    for (const [what, move] of [
+        ['a retirement on its date', 'retireOnItsDate'],
+        ['a switch on its date', 'switchOnItsDate'],
+    ]) {
+        test(`${what}: the contract names the new version from its first day, beside what the offer agreed`, async (t) => {
+            const tenant = await aTenantWithAContractAhead(t, {
+                versions: VERSIONS,
+                offer: { promoCode: 'START10' },
+                promotions: [promotion()],
+                promoCodes: [START10],
+            });
+            await tenant.book(ADD_ONS.dms);
+            const before = await tenant.standing();
+            const [booking] = tenant.account.bookings;
+
+            const run = await tenant[move](booking, DMS_2, ON_ITS_DATE);
+
+            assert.equal(run.failed, 0);
+            const contract = await tenant.standing();
+            assert.notEqual(contract.id, before.id);
+            assert.deepEqual(contract.effectiveFrom, START);
+            // Nobody was asked: what was agreed stays the booking of the 12th.
+            assert.deepEqual(contract.agreedAt, BOOKED);
+            assert.deepEqual(versionsNamedBy(contract), [DMS_2.id]);
+            assert.deepEqual(
+                linesOf(contract).filter(([kind]) => kind !== 'bundle'),
+                linesOf(before).filter(([kind]) => kind !== 'bundle'),
+            );
+            assert.deepEqual(contract.promotionSnapshots, before.promotionSnapshots);
+
+            await tenant.startsPaying();
+            await tenant.pays(DECEMBER, JANUARY);
+            assert.deepEqual(
+                chargedTo(tenant).filter(([source]) => source !== 'discount'),
+                [
+                    ['plan', '2026-11-16', 49],
+                    ['bundle', '2026-11-16', 12],
+                    ['plan', '2026-12-16', 49],
+                    ['bundle', '2026-12-16', 12],
+                ],
+            );
+        });
+
+        test(`${what}, whose contract cannot be written before it begins: its successor names the version, and the first period is charged once`, async (t) => {
+            const tenant = await aTenantWithAContractAhead(t, { versions: VERSIONS });
+            await tenant.book(ADD_ONS.dms);
+            const concluded = await tenant.standing();
+            await whileContractsFail(tenant, async () => {
+                await tenant[move](tenant.account.bookings[0], DMS_2, ON_ITS_DATE);
+                await tenant.startsPaying();
+            });
+            assert.deepEqual(chargedTo(tenant), [['plan', '2026-11-16', 49]]);
+
+            tenant.at(LATE);
+            await tenant.account.charge(LATE);
+
+            const contract = await contractInForce(tenant);
+            assert.deepEqual(linesOf(contract), [PLAN_LINE, DMS_2_LINE]);
+            assert.deepEqual(contract.effectiveFrom, LATE);
+            assert.deepEqual(contract.agreedAt, BOOKED);
+            assert.equal(contract.priceSnapshot.totalNet, 61);
+            assert.equal(contract.originalOfferId, concluded.originalOfferId);
+            assert.deepEqual(contract.subscriber, concluded.subscriber);
+            assert.deepEqual(contract.entitlementSnapshot.features, [
+                'DASHBOARD',
+                'DMS',
+                'CALENDAR',
+            ]);
+
+            await tenant.account.charge(utc('2026-11-21'));
+            await tenant.pays(DECEMBER, JANUARY);
+            assert.deepEqual(chargedTo(tenant), [
+                ['plan', '2026-11-16', 49],
+                ['bundle', '2026-11-16', 12],
+                ['plan', '2026-12-16', 49],
+                ['bundle', '2026-12-16', 12],
+            ]);
+            assert.equal((await tenant.running()).length, 2);
+            assert.deepEqual(tenant.frozen, []);
+        });
+    }
+});
+
+test('an add-on booked before a contract that never named it is taken in from now on, and its period is charged', async (t) => {
+    const tenant = await aTenantWithAContractAhead(t);
+    tenant.account.book({
+        bundleVersionId: ADD_ONS.calendar.id,
+        startedAt: BOOKED,
+        createdAt: BOOKED,
+    });
+    await whileContractsFail(tenant, () => tenant.startsPaying());
+
+    tenant.at(LATE);
+    await tenant.account.charge(LATE);
+
+    assert.deepEqual(linesOf(await contractInForce(tenant)), [PLAN_LINE, CALENDAR_LINE]);
+    assert.deepEqual(chargedTo(tenant), [
+        ['plan', '2026-11-16', 49],
+        ['bundle', '2026-11-16', 10],
+    ]);
+});
+
+describe('a contract that has begun is left alone', () => {
+    /** The contract began on the 16th without the add-on booked on the 12th. */
+    const begunWithoutTheAddOn = async (t) => {
+        const tenant = await aTenantWithAContractAhead(t);
+        tenant.account.book({
+            bundleVersionId: ADD_ONS.calendar.id,
+            startedAt: BOOKED,
+            createdAt: BOOKED,
+        });
+        await whileContractsFail(tenant, () => tenant.startsPaying());
+        tenant.at(LATE);
+        return tenant;
+    };
+
+    test('while the trial lasts', async (t) => {
+        const tenant = await begunWithoutTheAddOn(t);
+        tenant.account.subscription.status = 'TRIAL';
+        await tenant.account.charge(LATE);
+        assert.equal((await tenant.all()).length, 1);
+    });
+
+    test('once the cancellation of the subscription has landed', async (t) => {
+        const tenant = await begunWithoutTheAddOn(t);
+        Object.assign(tenant.account.subscription, {
+            canceledAt: LATE,
+            canceledEffectiveAt: LATE,
+        });
+        await tenant.account.charge(LATE);
+        assert.equal((await tenant.all()).length, 1);
+    });
+
+    test('where the add-on ended since', async (t) => {
+        const tenant = await begunWithoutTheAddOn(t);
+        Object.assign(tenant.account.bookings[0], { canceledAt: LATE, canceledEffectiveAt: LATE });
+        await tenant.account.charge(LATE);
+        assert.equal((await tenant.all()).length, 1);
+    });
+
+    test('where its plan holds every feature of the add-on, which is charged nothing', async (t) => {
+        const tenant = await aTenantWithAContractAhead(t);
+        tenant.account.book({ bundleVersionId: ADD_ONS.dms.id, startedAt: BOOKED });
+        await whileContractsFail(tenant, () => tenant.startsPaying());
+        asItsSourceWrote(tenant, (line) => {
+            if (line.kind === 'plan') line.featuresSnapshot = [...line.featuresSnapshot, 'DMS'];
+        });
+        await tenant.account.charge(LATE);
+        assert.equal((await tenant.all()).length, 1);
+        assert.deepEqual(chargedTo(tenant), [['plan', '2026-11-16', 49]]);
+    });
+});
+
+test('a switch taken before a retirement’s date waits for its own contract, and the date takes it in', async (t) => {
+    const tenant = await aTenantWithAContractAhead(t, { versions: VERSIONS });
+    const { id } = await tenant.book(ADD_ONS.dms);
+    await tenant.startsPaying();
+    // Switched before the date, and the contract that would hold its price
+    // until then was not written.
+    tenant.account.toldOfAddOnRetirement(id, {
+        retired: ADD_ONS.dms.id,
+        replacement: DMS_2.id,
+        effectiveAt: DECEMBER,
+    });
+    await tenant.store.moveToVersion(id, ADD_ONS.dms.id, DMS_2.id);
+
+    tenant.at(LATE);
+    await tenant.account.charge(LATE);
+    assert.deepEqual(versionsNamedBy(await contractInForce(tenant)), [ADD_ONS.dms.id]);
+
+    await tenant.pays(DECEMBER, JANUARY);
+    assert.deepEqual(linesOf(await contractInForce(tenant)), [PLAN_LINE, DMS_2_LINE]);
+    assert.deepEqual(
+        chargedTo(tenant).filter(([source]) => source === 'bundle'),
+        [
+            ['bundle', '2026-11-16', 15],
+            ['bundle', '2026-12-16', 12],
+        ],
+    );
+});
+
+test('a contract that names its add-ons without their versions is left as it is, call after call', async (t) => {
+    const tenant = await aTenantWithAContractAhead(t);
+    await tenant.book(ADD_ONS.calendar);
+    asItsSourceWrote(tenant, (line) => {
+        if (line.kind === 'bundle') line.sourceVersionId = null;
+    });
+    const written = (await tenant.all()).length;
+
+    await tenant.startsPaying();
+    for (const day of ['2026-11-17', '2026-11-18', '2026-11-19']) {
+        tenant.at(utc(day));
+        await tenant.account.charge(utc(day));
+    }
+
+    assert.equal((await tenant.all()).length, written);
+    assert.deepEqual(chargedTo(tenant), [['plan', '2026-11-16', 49]]);
+});
+
+describe('a cancellation the contract could not follow', () => {
+    const cancelledWithoutItsContract = async (t) => {
+        const tenant = await aTenantWithAContractAhead(t);
+        const booking = await tenant.book(ADD_ONS.calendar);
+        await whileContractsFail(tenant, () => tenant.cancel(booking));
+        assert.deepEqual(linesOf(await tenant.standing()), [PLAN_LINE, CALENDAR_LINE]);
+        return tenant;
+    };
+
+    test('is taken out before the contract begins', async (t) => {
+        const tenant = await cancelledWithoutItsContract(t);
+
+        await tenant.account.charge(ON_ITS_DATE);
+
+        assert.deepEqual(linesOf(await tenant.standing()), [PLAN_LINE]);
+        await tenant.startsPaying();
+        assert.deepEqual(chargedTo(tenant), [['plan', '2026-11-16', 49]]);
+    });
+
+    test('is taken out once it has begun, and nothing was charged for it', async (t) => {
+        const tenant = await cancelledWithoutItsContract(t);
+        await whileContractsFail(tenant, () => tenant.startsPaying());
+
+        tenant.at(LATE);
+        await tenant.account.charge(LATE);
+
+        const contract = await contractInForce(tenant);
+        assert.deepEqual(linesOf(contract), [PLAN_LINE]);
+        assert.equal(contract.priceSnapshot.totalNet, 49);
+        assert.deepEqual(contract.entitlementSnapshot.features, ['DASHBOARD']);
+        assert.deepEqual(chargedTo(tenant), [['plan', '2026-11-16', 49]]);
+    });
+});
+
+test('an add-on the offer names again after an earlier booking of it ended stays agreed', async (t) => {
+    const tenant = await aTenantWithAContractAhead(t, {
+        offer: { bundleVersionIds: [ADD_ONS.calendar.id] },
+    });
+    const day = utc('2026-11-05');
+    tenant.account.book({
+        bundleVersionId: ADD_ONS.calendar.id,
+        startedAt: utc('2026-11-02'),
+        canceledAt: day,
+        canceledEffectiveAt: day,
+    });
+
+    await tenant.book(ADD_ONS.dms);
+    await tenant.account.charge(ON_ITS_DATE);
+
+    assert.deepEqual(linesOf(await tenant.standing()), [PLAN_LINE, CALENDAR_LINE, DMS_LINE]);
+});

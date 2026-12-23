@@ -10,7 +10,12 @@
 // from the earliest contract that records it — and worth nothing in the
 // contract's totals. What it credits is in the account.
 
-import type { ContractLineItemRecord, SubscriptionBundleRecord } from '@saasicat/core';
+import {
+    neverInForce,
+    type ContractLineItemRecord,
+    type SubscriptionBundleRecord,
+    type SubscriptionNoticeRecord,
+} from '@saasicat/core';
 
 import type { PricedContractLineItem } from '../subscription-contract/contract-line-item-money.js';
 import { coveredAddOnTitle } from '../subscription-contract/generated-line-titles.js';
@@ -61,18 +66,31 @@ export function coveredAddOnEndOf(content: unknown): CoveredAddOnEnd | null {
     return { subscriptionBundleId, bundleVersionId, bundleName, coveredBy, endedAt };
 }
 
+/** The ends of bookings a change recorded among what the subscription was told, as they can be read. */
+export function coveredAddOnEndsOf(
+    told: readonly Pick<SubscriptionNoticeRecord, 'content'>[],
+): CoveredAddOnEnd[] {
+    return told.flatMap((record) => {
+        const end = coveredAddOnEndOf(record.content);
+        return end ? [end] : [];
+    });
+}
+
 /**
  * The lines a contract taking effect at `effectiveFrom` adds: one for each
  * recorded end whose booking ended then (one put back did not), by that
- * moment, and that no contract of the tenant records yet (`recorded`).
+ * moment, and that none of `contracts` — every one of the tenant — records yet.
  */
 export function coveredAddOnLines(
     ends: readonly CoveredAddOnEnd[],
     bookings: readonly Pick<SubscriptionBundleRecord, 'id' | 'canceledEffectiveAt'>[],
-    recorded: ReadonlySet<string>,
+    contracts: readonly ContractCharged[],
     effectiveFrom: Date,
     billingCycle: 'monthly' | 'yearly',
 ): PricedContractLineItem[] {
+    const recorded = new Set(
+        contracts.flatMap((contract) => contract.lineItems.map((line) => line.sourceKey)),
+    );
     return ends
         .filter((end) => {
             const booking = bookings.find((one) => one.id === end.subscriptionBundleId);
@@ -135,7 +153,8 @@ export function coveredAddOnOf(line: {
 /**
  * The earliest contract that records the line for a booking's end at
  * `endedAt`, and that line — where the account credits the end — or null
- * where no contract records it yet.
+ * where no contract records it yet. A contract in force on some day goes
+ * before one that was in force on none, whose successor carries the line.
  */
 export function coveredAddOnLineOf(
     contracts: readonly ContractCharged[],
@@ -143,7 +162,9 @@ export function coveredAddOnLineOf(
     endedAt: Date,
 ): { contract: ContractCharged; line: ContractLineItemRecord } | null {
     for (const contract of [...contracts].sort(
-        (a, b) => a.effectiveFrom.getTime() - b.effectiveFrom.getTime(),
+        (a, b) =>
+            Number(neverInForce(a)) - Number(neverInForce(b)) ||
+            a.effectiveFrom.getTime() - b.effectiveFrom.getTime(),
     )) {
         const line = contract.lineItems.find((item) => {
             const mark = coveredAddOnOf(item);

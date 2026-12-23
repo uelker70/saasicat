@@ -5303,7 +5303,8 @@ _Tested by:_
         - leaves a booking that ends by its date, and one whose subscription does
         - leaves a booking taken off the version between the read and the write to the next run
         - takes along a booking cancelled for a later day between the read and the write
-        - moves a booking in a trial, and writes it no contract and no charge
+        - moves a booking in a trial, freezes it no contract, and has the journal look at one that
+          begins later
         - records the charges the move makes due
 - `packages/nest/tests/an-operator-retires-an-add-on-version.test.js`
     - the quarter-hour run
@@ -5899,7 +5900,8 @@ _Tested by:_
         - is made by a later run where the one on the day did not happen, marked with its moment
         - is made once: the next run finds nothing due
         - writes the contract to end where the subscription does
-        - in a trial moves the booking, and nothing is frozen or charged
+        - in a trial moves the booking, freezes nothing, and has the journal look at a contract that
+          begins later
         - carries along a booking a retirement moved meanwhile, from the version it is on
         - is made within the RLS bypass, as the run serves every tenant
     - a switch that never comes
@@ -14394,6 +14396,8 @@ _Tested by:_
         - an offer concluded while the subscription runs: the code runs on beside it
         - an end taken back before its day: the code runs on
         - a year begun before an end that is already set: what is left of the code is taken off it
+    - a plan changed in the middle of the month leaves a discount the months agreed
+        - ${what}: November, December and January, and none after
 - `packages/nest/tests/an-offer-names-what-it-sets-off.test.js`
     - an offer of a tenant whose contract ended with months of its code left
         - ${what}: 59, and 59 at each renewal, none of the old code
@@ -36088,6 +36092,9 @@ _Tested by:_
         - a contract that records no terms is mailed with its confirmation alone
         - a contract that names another entity than the file is confirmed without the file’s footer
         - a contract written before confirmations is due none
+    - a contract replaced before it began
+        - once its confirmation was archived is not mailed any more, and is said to be due none
+        - keeps the confirmation it was sent before, which stays offered
     - a confirmation that cannot be made yet is held, and said once
         - for a contract whose parties a migration copied, or that names no issuer
         - for a contract whose terms the archive does not hold, until it does

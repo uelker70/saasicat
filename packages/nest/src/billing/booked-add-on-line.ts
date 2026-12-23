@@ -68,3 +68,17 @@ export function markedForAddOnSwitch(
         },
     };
 }
+
+/**
+ * The add-on line a retirement moved a booking onto, marked with it: the line
+ * the journal waits for to price the booking's periods from the retirement's
+ * date. Without one, the line as it was.
+ */
+export function markedAsMovedBy(
+    line: PricedContractLineItem,
+    retirementId: string | undefined,
+): PricedContractLineItem {
+    return retirementId === undefined
+        ? line
+        : { ...line, metadata: { ...line.metadata, retirementId } };
+}

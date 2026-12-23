@@ -149,7 +149,7 @@ export const CONTRACT_CONFIRMATIONS_CAPABILITY = 'contracts.read';
  * Where a contract's confirmation stands, as the operator reads it:
  *
  * - `not-due` — the contract was written before confirmations existed, or was
- *   replaced before it began and before its confirmation was made;
+ *   replaced before it began and before its confirmation was sent;
  * - `being-made` — due, and not archived yet: rendered or waiting for its
  *   rendering, or held, which the audit log says why;
  * - `awaiting-mail` — archived, and not handed to the mail yet;

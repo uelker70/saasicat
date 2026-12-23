@@ -8,6 +8,11 @@
 // for line, and only its add-ons follow the bookings: one that runs when the
 // contract begins has a line, one that ended before then has none, and a line
 // the offer named without a booking stays as it was agreed.
+//
+// A booking can move without its contract: a run moves one in a trial, where it
+// writes none, and a cancellation stands where its contract could not be
+// written. A contract that began meanwhile is then continued the same way from
+// the moment that is found (`isOutOfStep`).
 
 import type {
     BundleVersionRow,
@@ -27,20 +32,41 @@ import {
 } from '../subscription-contract/contract-line-item-money.js';
 import { coveredRefusal } from './add-on-covered.js';
 import { addOnMisfits, misfitRefusal, type PlanInRhythm } from './add-on-fits-plan.js';
-import { contractLineOfABooking, markedForAddOnSwitch } from './booked-add-on-line.js';
+import {
+    contractLineOfABooking,
+    markedAsMovedBy,
+    markedForAddOnSwitch,
+} from './booked-add-on-line.js';
 import type { BundleBookingRefusal } from './bundle-version-not-on-sale.js';
+import type { RetiredBundleVersion } from './charges/charge-derivation.js';
 import type { AddOnSwitchContractTerms } from './contract-freeze.tokens.js';
 
 /** A booking of the subscription, ended ones included, and the version it is on. */
 export interface BookingBesideTheContract {
     readonly booking: Pick<
         SubscriptionBundleRecord,
-        'bundleVersionId' | 'billingCycle' | 'minimumTermEndsAt' | 'canceledEffectiveAt'
+        | 'bundleVersionId'
+        | 'billingCycle'
+        | 'minimumTermEndsAt'
+        | 'canceledAt'
+        | 'canceledEffectiveAt'
     >;
     readonly version: BundleVersionRow;
+    /** The retirement that moved the booking onto this version, whose mark its line carries. */
+    readonly movedBy?: string;
 }
 
-/** What a contract that has not begun says once it follows the bookings. */
+/** How a contract is continued, beyond its bookings. */
+export interface Continuation {
+    /** When what it says takes effect: its own start, or for one that has begun, now. */
+    readonly from?: Date;
+    /** Marks the line of a booking that moves to another version now. */
+    readonly addOnSwitch?: AddOnSwitchContractTerms['addOnSwitch'];
+    /** The lines the unused rest of add-ons a booking ended is credited under. */
+    readonly credited?: readonly PricedContractLineItem[];
+}
+
+/** What a contract says once it follows the bookings. */
 export interface ContractContinued {
     readonly lineItems: readonly PricedContractLineItem[];
     readonly bundleVersionIds: readonly string[];
@@ -76,47 +102,48 @@ export function refusalBesideTheContract(
 }
 
 /**
- * `contract`, which has not begun, as it stands beside `bookings` — every
- * booking of its subscription —, or null where it says so already.
+ * `contract` as it stands beside `bookings` — every booking of its
+ * subscription — at `from`, or null where it says so already.
  *
  * Its lines are kept as agreed, in their order. An add-on's line goes where the
- * booking it names ended by the contract's start and none of the add-on runs on
- * then; where another version of the add-on runs then, that version's line
- * takes its place. A booking running at the start that no line names gets one,
+ * booking it names ended by `from` and none of the add-on runs on then, unless
+ * that booking was cancelled before the contract was agreed, which then named
+ * the add-on anew; where another version of the add-on runs then, that
+ * version's line takes its place. A booking running then that no line names gets one,
  * at the price a booking has beside the contract's plan — unless the contract
  * never named the add-on and holds every feature of it, which a conclusion
  * charges nothing for either. A line the offer named without a booking goes
  * where the add-ons that came hold every feature of it, as the booking of such
  * an add-on would end.
- * `addOnSwitch` marks the line of a booking that moves to another version now.
  */
 export function contractContinued(
     contract: SubscriptionContractRecord,
     bookings: readonly BookingBesideTheContract[],
-    addOnSwitch?: AddOnSwitchContractTerms['addOnSwitch'],
+    { from = contract.effectiveFrom, addOnSwitch, credited = [] }: Continuation = {},
 ): ContractContinued | null {
-    const running = bookings.filter(({ booking }) => runsAt(booking, contract.effectiveFrom));
+    const running = bookings.filter(({ booking }) => runsAt(booking, from));
     const agreed = contract.lineItems
-        .filter((line) => staysNamed(line, bookings, running))
+        .filter((line) => staysNamed(line, contract.agreedAt, bookings, running))
         .map(withoutMoney);
     const plan = planOfTheContract(contract);
     const booked: PricedContractLineItem[] = [];
-    for (const { booking, version } of running) {
+    for (const { booking, version, movedBy } of running) {
         const named = [...agreed, ...booked];
         if (named.some((line) => names(line, version.id))) continue;
         const isNew = !contract.lineItems.some((line) => isOfTheAddOn(line, version));
         if (isNew && coverageBeside(named, version).covered) continue;
         const line = contractLineOfABooking(booking, version, plan);
-        booked.push(markedForAddOnSwitch(line, addOnSwitch));
+        booked.push(markedAsMovedBy(markedForAddOnSwitch(line, addOnSwitch), movedBy));
     }
     const kept = agreed.filter((line) => !isReplacedBy(booked, line, agreed, running));
-    const lineItems = [...kept, ...booked];
+    const lineItems = [...kept, ...booked, ...credited];
 
     const leftOut = cancelledAmong(lineItems, running);
     const leftOutBefore = contract.entitlementSnapshot?.leftOutBundleVersionIds ?? [];
     const saysSoAlready =
         kept.length === contract.lineItems.length &&
         booked.length === 0 &&
+        credited.length === 0 &&
         sameMembers(leftOut, leftOutBefore);
     if (saysSoAlready) return null;
     return {
@@ -124,6 +151,60 @@ export function contractContinued(
         bundleVersionIds: bundleVersionIdsOf(contract, kept, lineItems),
         entitlementSnapshot: snapshotOf(contract, lineItems, leftOut, leftOutBefore),
     };
+}
+
+/**
+ * Whether the bookings moved away from `contract` without it, read off the
+ * records alone: a booking made by its start runs and no line names its
+ * version, or a line names an add-on whose booking ended by that start.
+ *
+ * Not a contract with an add-on line that names no version: it comes from a
+ * source that names none, the line may be the very booking no line names, and
+ * a second one would have the add-on agreed to twice. And not while a booking is on the
+ * replacement of a version `retired` later: it switched early, at a price held
+ * until that date, which only the contract of the switch can record; until then
+ * its periods are priced by the line it left.
+ */
+export function isOutOfStep(
+    contract: SubscriptionContractRecord,
+    bookings: readonly SubscriptionBundleRecord[],
+    now: Date,
+    retired: readonly RetiredBundleVersion[] = [],
+): boolean {
+    const addOns = contract.lineItems.filter((line) => line.kind === 'bundle');
+    if (addOns.some((line) => line.sourceVersionId === null)) return false;
+    const { effectiveFrom, agreedAt } = contract;
+    const isNamed = (booking: SubscriptionBundleRecord) =>
+        addOns.some((line) => names(line, booking.bundleVersionId));
+    const at = effectiveFrom > now ? effectiveFrom : now;
+    const missed = bookings.filter(
+        (booking) => booking.startedAt <= effectiveFrom && runsAt(booking, at) && !isNamed(booking),
+    );
+    const switchedEarly = missed.some((booking) =>
+        retired.some((one) => isMovedBy(one, booking) && one.from > now),
+    );
+    if (switchedEarly) return false;
+    return (
+        missed.length > 0 ||
+        addOns.some((line) => {
+            const onIt = bookings.filter((booking) => names(line, booking.bundleVersionId));
+            return (
+                onIt.some((booking) => !endedBefore(booking, agreedAt)) &&
+                !onIt.some((booking) => runsAt(booking, effectiveFrom))
+            );
+        })
+    );
+}
+
+/** Whether `retired` moved `booking` onto the version it is on. */
+export function isMovedBy(
+    retired: RetiredBundleVersion,
+    booking: Pick<SubscriptionBundleRecord, 'id' | 'bundleVersionId'>,
+): boolean {
+    return (
+        retired.subscriptionBundleId === booking.id &&
+        retired.replacementBundleVersionId === booking.bundleVersionId
+    );
 }
 
 function planLineOf(contract: SubscriptionContractRecord) {
@@ -160,9 +241,19 @@ function runsAt(booking: Pick<SubscriptionBundleRecord, 'canceledEffectiveAt'>, 
     return booking.canceledEffectiveAt === null || booking.canceledEffectiveAt > at;
 }
 
+/** Whether `booking` was cancelled before `agreedAt`: a contract agreed then knew of its end. */
+function endedBefore(
+    booking: Pick<SubscriptionBundleRecord, 'canceledAt' | 'canceledEffectiveAt'>,
+    agreedAt: Date,
+): boolean {
+    const declared = booking.canceledAt ?? booking.canceledEffectiveAt;
+    return declared !== null && declared < agreedAt;
+}
+
 /** Whether the contract keeps `line`: every line but one of an add-on whose booking ended or moved on. */
 function staysNamed(
     line: NamesAnAddOn,
+    agreedAt: Date,
     bookings: readonly BookingBesideTheContract[],
     running: readonly BookingBesideTheContract[],
 ): boolean {
@@ -170,7 +261,8 @@ function staysNamed(
     const isOnTheLine = ({ version }: BookingBesideTheContract) => names(line, version.id);
     if (running.some(isOnTheLine)) return true;
     const runsOnAnotherVersion = running.some(({ version }) => isOfTheAddOn(line, version));
-    return !runsOnAnotherVersion && !bookings.some(isOnTheLine);
+    if (runsOnAnotherVersion) return false;
+    return !bookings.some((one) => isOnTheLine(one) && !endedBefore(one.booking, agreedAt));
 }
 
 type HoldsFeatures = Pick<

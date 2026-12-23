@@ -190,3 +190,64 @@ describe('a contract replaced is no end of its agreement', () => {
         assert.deepEqual(discounts(account), [APRILS, ['2026-04-16', 'planChange', -107.8]]);
     });
 });
+
+// @requirement SC-PRIC-123 — A discount ends with the agreement it was made in
+describe('a plan changed in the middle of the month leaves a discount the months agreed', () => {
+    const NOVEMBER = utc('2026-11-01');
+    const DECEMBER = utc('2026-12-01');
+    const JANUARY = utc('2027-01-01');
+    const FEBRUARY = utc('2027-02-01');
+    const MARCH = utc('2027-03-01');
+    const CHANGED = utc('2026-11-16');
+    const promotions = [
+        { id: 'promo-start', type: 'intro', value: { months: 3 }, resolvedAmountNet: 9.8 },
+    ];
+    const promoCode = {
+        code: 'START20',
+        durationType: 'MONTHS',
+        durationValue: 3,
+        resolvedAmountNet: 9.8,
+    };
+
+    for (const [what, agreed] of [
+        ['a promotion', discountLine(9.8, { promotions })],
+        ['a code', discountLine(9.8, { promoCode })],
+    ]) {
+        test(`${what}: November, December and January, and none after`, async () => {
+            const account = anAccount({
+                subscription: {
+                    startedAt: NOVEMBER,
+                    currentPeriodStart: NOVEMBER,
+                    currentPeriodEnd: DECEMBER,
+                },
+            });
+            await account.contract({ effectiveFrom: NOVEMBER, lineItems: [STANDARD(), agreed] });
+            await account.charge(NOVEMBER);
+
+            await account.supersede(CHANGED);
+            await account.contract({
+                effectiveFrom: CHANGED,
+                lineItems: [line('plan', 'BUSINESS', 99)],
+            });
+            await account.charge(CHANGED);
+            await renewed(account, DECEMBER, JANUARY);
+            await renewed(account, JANUARY, FEBRUARY);
+            await renewed(account, FEBRUARY, MARCH);
+
+            assert.deepEqual(discounts(account), [
+                ['2026-11-01', 'activation', -9.8],
+                ['2026-12-01', 'renewal', -9.8],
+                ['2027-01-01', 'renewal', -9.8],
+            ]);
+            // The change itself is charged: half a month of what BUSINESS costs more.
+            assert.ok(
+                account
+                    .entries()
+                    .some(
+                        ([, source, origin, net]) =>
+                            [source, origin, net].join() === 'plan,planChange,25',
+                    ),
+            );
+        });
+    }
+});

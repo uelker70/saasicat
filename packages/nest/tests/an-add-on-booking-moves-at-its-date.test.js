@@ -315,7 +315,7 @@ describe('the move at the date', () => {
         assert.deepEqual({ canceledAt, canceledEffectiveAt }, cancelled);
     });
 
-    test('moves a booking in a trial, and writes it no contract and no charge', async () => {
+    test('moves a booking in a trial, freezes it no contract, and has the journal look at one that begins later', async () => {
         const world = await announced({
             subscriptions: [subscriptionOf('t1', { status: 'TRIAL' }), subscriptionOf('t2')],
         });
@@ -330,7 +330,8 @@ describe('the move at the date', () => {
             frozen.map(([tenantId]) => tenantId),
             ['t2'],
         );
-        assert.deepEqual(charges.recorded, ['t2']);
+        // Which charges nothing in a trial.
+        assert.deepEqual(charges.recorded, ['t1', 't2']);
         assert.deepEqual(
             asked.find(([tenantId]) => tenantId === 't1'),
             ['t1', null],

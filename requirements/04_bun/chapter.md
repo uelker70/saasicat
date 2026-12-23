@@ -2787,7 +2787,8 @@ _Tested by:_
         - leaves a booking that ends by its date, and one whose subscription does
         - leaves a booking taken off the version between the read and the write to the next run
         - takes along a booking cancelled for a later day between the read and the write
-        - moves a booking in a trial, and writes it no contract and no charge
+        - moves a booking in a trial, freezes it no contract, and has the journal look at one that
+          begins later
         - records the charges the move makes due
 - `packages/nest/tests/an-operator-retires-an-add-on-version.test.js`
     - the quarter-hour run
@@ -3383,7 +3384,8 @@ _Tested by:_
         - is made by a later run where the one on the day did not happen, marked with its moment
         - is made once: the next run finds nothing due
         - writes the contract to end where the subscription does
-        - in a trial moves the booking, and nothing is frozen or charged
+        - in a trial moves the booking, freezes nothing, and has the journal look at a contract that
+          begins later
         - carries along a booking a retirement moved meanwhile, from the version it is on
         - is made within the RLS bypass, as the run serves every tenant
     - a switch that never comes

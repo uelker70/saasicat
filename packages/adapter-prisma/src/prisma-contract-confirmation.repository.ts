@@ -208,6 +208,7 @@ export class PrismaContractConfirmationRepository implements ContractConfirmatio
         const rows = await this.db(tx).contractConfirmation.findMany({
             where: {
                 contractId: page.after === undefined ? undefined : { gt: page.after },
+                contract: { confirmationDue: true },
                 archivedAt: { not: null },
                 deliveredAt: null,
             },

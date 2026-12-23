@@ -9,36 +9,57 @@
 // (`follow`), since a store that confines a request to its tenant refuses a
 // read beside it. A change written without the lock takes it for the contract
 // afterwards (`followAfterwards`).
+//
+// A booking can move with no contract written for it at all: a run moves one in
+// a trial, and a cancellation stands where its contract could not be written.
+// The charge journal has that found (`keepInStep`), before the contract begins
+// or after.
 
-import { Inject, Injectable, UnprocessableEntityException } from '@nestjs/common';
+import { Inject, Injectable, Optional, UnprocessableEntityException } from '@nestjs/common';
 import type {
     BundleRepository,
     BundleVersionRow,
+    CreateSubscriptionContractData,
     SubscriptionBundleRecord,
     SubscriptionBundleRepository,
     SubscriptionContractRecord,
+    SubscriptionNoticeRepository,
     TransactionContext,
 } from '@saasicat/core';
 
 import { BUNDLE_REPOSITORY_TOKEN } from '../catalog/catalog.tokens.js';
+import type { EntitlementService } from '../entitlement/entitlement.service.js';
+import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
+import { latestAgreementOf } from '../subscription-contract/contract-agreement.js';
 import {
     contractTotalsOf,
     recordContractLinesMoney,
+    type PricedContractLineItem,
 } from '../subscription-contract/contract-line-item-money.js';
 import { assertTaxRatePercent } from '../subscription-contract/contract-refusals.js';
-import { SubscriptionContractService } from '../subscription-contract/subscription-contract.service.js';
+import {
+    SUCCESSOR_ATTEMPTS,
+    SubscriptionContractService,
+    type SuccessorOptions,
+} from '../subscription-contract/subscription-contract.service.js';
 import { contractTaxPeriod, rateOfTheFile, type TaxPeriod } from '../tax/tax-treatments.js';
 import { BookingLock } from './booking-lock.js';
+import type { RetiredBundleVersion } from './charges/charge-derivation.js';
 import {
     contractContinued,
+    isMovedBy,
+    isOutOfStep,
     planOfTheContract,
     refusalBesideTheContract,
     type BookingBesideTheContract,
+    type ContractContinued,
 } from './contract-ahead.js';
 import type { AddOnSwitchContractTerms } from './contract-freeze.tokens.js';
+import { coveredAddOnEndsOf, coveredAddOnLines } from './covered-add-on-lines.js';
 import { PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
 import type { PlanCatalogSource } from './plan-catalog-source.js';
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from './subscription-bundles.tokens.js';
+import { SUBSCRIPTION_NOTICE_REPOSITORY_TOKEN } from './tenant-billing.tokens.js';
 
 /** A contract that has not begun, and the rate it is written at when it follows a booking. */
 export interface ContractAhead {
@@ -52,6 +73,28 @@ export interface AddOnChange {
     readonly booked?: Pick<SubscriptionBundleRecord, 'bundleVersionId' | 'billingCycle'>;
     /** The booking that moved to another version: its line is marked with the switch. */
     readonly addOnSwitch?: AddOnSwitchContractTerms['addOnSwitch'];
+    /** Written without the subscriber, who agrees to nothing by it (`continuedUnasked`). */
+    readonly unasked?: boolean;
+}
+
+/** A booking as recorded, with the version it is on. */
+interface BookingWithItsVersion extends BookingBesideTheContract {
+    readonly booking: SubscriptionBundleRecord;
+}
+
+/**
+ * How a contract is continued with nobody there to agree to it: between the
+ * same parties, on what the subscriber agreed to last — by the contract, or by
+ * a booking it names now.
+ */
+function continuedUnasked(
+    { bundleVersionIds }: ContractContinued,
+    bookings: readonly BookingWithItsVersion[],
+): Pick<SuccessorOptions, 'keepParties' | 'agreement'> {
+    const named = bookings
+        .map(({ booking }) => booking)
+        .filter((booking) => bundleVersionIds.includes(booking.bundleVersionId));
+    return { keepParties: true, agreement: latestAgreementOf(named) ?? 'kept' };
 }
 
 @Injectable()
@@ -65,6 +108,13 @@ export class ContractAheadService {
         @Inject(BUNDLE_REPOSITORY_TOKEN)
         private readonly bundles: Pick<BundleRepository, 'findVersionById'>,
         @Inject(BookingLock) private readonly lock: BookingLock,
+        @Inject(ENTITLEMENT_SERVICE_TOKEN)
+        private readonly entitlements: Pick<EntitlementService, 'invalidateTenant'>,
+        // Optional: without the record of the add-ons a booking ended, nothing
+        // is credited for them, and the contract names no end.
+        @Optional()
+        @Inject(SUBSCRIPTION_NOTICE_REPOSITORY_TOKEN)
+        private readonly notices: SubscriptionNoticeRepository | null = null,
     ) {}
 
     /**
@@ -99,11 +149,14 @@ export class ContractAheadService {
         return { contract, taxRate };
     }
 
-    /** The first period of `contract`, which its tax is decided over. */
-    private taxPeriodOf(contract: SubscriptionContractRecord): TaxPeriod {
+    /** The first period of `contract` from `from`, which its tax is decided over. */
+    private taxPeriodOf(
+        contract: SubscriptionContractRecord,
+        from = contract.effectiveFrom,
+    ): TaxPeriod {
         return contractTaxPeriod(
             {
-                effectiveFrom: contract.effectiveFrom,
+                effectiveFrom: from,
                 effectiveUntil: contract.effectiveUntil,
                 billingCycle: contract.priceSnapshot.billingCycle,
             },
@@ -125,28 +178,59 @@ export class ContractAheadService {
     ): Promise<SubscriptionContractRecord | null> {
         const bookings = await this.bookingsOf(subscriptionId, tx);
         this.assertRunsBeside(contract, bookings, change.booked);
-        const continued = contractContinued(contract, bookings, change.addOnSwitch);
-        if (!continued) return null;
-        const data = this.contracts.dataOf(contract);
-        const lineItems = recordContractLinesMoney(continued.lineItems, {
-            currency: contract.priceSnapshot.currency,
-            taxRate,
+        const continued = contractContinued(contract, bookings, {
+            addOnSwitch: change.addOnSwitch,
+            credited: await this.linesOfTheEnds(contract, subscriptionId, bookings, tx),
         });
-        return this.contracts.replaceBeforeItBegins(
-            contract,
-            {
-                ...data,
-                lineItems,
-                originalBundleVersionIds: [...continued.bundleVersionIds],
-                entitlementSnapshot: continued.entitlementSnapshot,
-                priceSnapshot: {
-                    ...data.priceSnapshot,
-                    ...contractTotalsOf(lineItems, contract.priceSnapshot.billingCycle),
-                    vatRate: taxRate,
-                },
-            },
-            tx,
+        if (!continued) return null;
+        const next = this.successorOf(contract, continued, taxRate);
+        const options = change.unasked ? continuedUnasked(continued, bookings) : {};
+        return this.contracts.replaceBeforeItBegins(contract, next, tx, options);
+    }
+
+    /**
+     * The line of each add-on a change of the bookings ended, recorded by the
+     * contract's start and by no contract yet: what the account credits its
+     * unused rest under (`coveredAddOnLines`).
+     */
+    private async linesOfTheEnds(
+        contract: SubscriptionContractRecord,
+        subscriptionId: string,
+        bookings: readonly BookingWithItsVersion[],
+        tx: TransactionContext,
+    ): Promise<PricedContractLineItem[]> {
+        const told = (await this.notices?.listForSubscription(subscriptionId, tx)) ?? [];
+        const ends = coveredAddOnEndsOf(told);
+        if (ends.length === 0) return [];
+        return coveredAddOnLines(
+            ends,
+            bookings.map(({ booking }) => booking),
+            await this.contracts.list({ tenantId: contract.tenantId }, tx),
+            contract.effectiveFrom,
+            contract.priceSnapshot.billingCycle,
         );
+    }
+
+    /** `contract` with what it says once `continued`, its money recorded at `taxRate`. */
+    private successorOf(
+        contract: SubscriptionContractRecord,
+        { lineItems: lines, bundleVersionIds, entitlementSnapshot }: ContractContinued,
+        taxRate: number,
+    ): CreateSubscriptionContractData {
+        const data = this.contracts.dataOf(contract);
+        const { currency, billingCycle } = contract.priceSnapshot;
+        const lineItems = recordContractLinesMoney(lines, { currency, taxRate });
+        return {
+            ...data,
+            lineItems,
+            originalBundleVersionIds: [...bundleVersionIds],
+            entitlementSnapshot,
+            priceSnapshot: {
+                ...data.priceSnapshot,
+                ...contractTotalsOf(lineItems, billingCycle),
+                vatRate: taxRate,
+            },
+        };
     }
 
     /**
@@ -168,6 +252,59 @@ export class ContractAheadService {
         return decided !== null;
     }
 
+    /**
+     * Writes the contract running from `now` again where the bookings of
+     * `subscriptionId` moved away from it without one (`isOutOfStep`): from
+     * its own start while it has not begun, and otherwise as its successor
+     * from `now`, line for line.
+     *
+     * `retired` are the add-on versions retirements move bookings off: a line
+     * for a booking one of them moved carries its mark. A contract that begins
+     * at `now` itself is left to the next call, having run for no moment yet.
+     */
+    async keepInStep(
+        tenantId: string,
+        subscriptionId: string,
+        now: Date,
+        retired: readonly RetiredBundleVersion[] = [],
+    ): Promise<void> {
+        for (let attempt = 0; attempt < SUCCESSOR_ATTEMPTS; attempt++) {
+            const contract = await this.contracts.runningFrom(tenantId, now);
+            if (!contract || contract.effectiveFrom.getTime() === now.getTime()) return;
+            const records = await this.bookings.listBySubscription(subscriptionId);
+            if (!isOutOfStep(contract, records, now, retired)) return;
+            if (contract.effectiveFrom > now) {
+                await this.followAfterwards(tenantId, subscriptionId, { unasked: true });
+                return;
+            }
+            const bookings = (await this.withVersions(records)).map((one) => ({
+                ...one,
+                movedBy: retired.find((move) => isMovedBy(move, one.booking))?.retirementId,
+            }));
+            const continued = contractContinued(contract, bookings, { from: now });
+            if (!continued) return;
+            const taxRate =
+                (await this.contracts.contractTaxRateFor(
+                    { tenantId },
+                    this.taxPeriodOf(contract, now),
+                )) ?? contract.priceSnapshot.vatRate;
+            const next = {
+                ...this.successorOf(contract, continued, taxRate),
+                effectiveFrom: now,
+            };
+            const written = await this.contracts.writeSuccessor(
+                contract,
+                next,
+                now,
+                continuedUnasked(continued, bookings),
+            );
+            if (written) {
+                this.entitlements.invalidateTenant(tenantId);
+                return;
+            }
+        }
+    }
+
     private assertRunsBeside(
         contract: SubscriptionContractRecord,
         bookings: readonly BookingBesideTheContract[],
@@ -180,12 +317,19 @@ export class ContractAheadService {
         if (refusal) throw new UnprocessableEntityException(refusal);
     }
 
-    /** Every booking of the subscription, ended ones included, oldest first, with its version, read on `tx`. */
+    /** Every booking of the subscription, ended ones included, with its version, read on `tx`. */
     private async bookingsOf(
         subscriptionId: string,
         tx: TransactionContext,
-    ): Promise<BookingBesideTheContract[]> {
-        const bookings = await this.bookings.listBySubscription(subscriptionId, tx);
+    ): Promise<BookingWithItsVersion[]> {
+        return this.withVersions(await this.bookings.listBySubscription(subscriptionId, tx), tx);
+    }
+
+    /** `bookings`, oldest first, each with the version it is on; on `tx` where the caller holds one. */
+    private async withVersions(
+        bookings: readonly SubscriptionBundleRecord[],
+        tx?: TransactionContext,
+    ): Promise<BookingWithItsVersion[]> {
         const versions = new Map<string, BundleVersionRow>();
         for (const id of new Set(bookings.map((booking) => booking.bundleVersionId))) {
             const version = await this.bundles.findVersionById(id, tx);

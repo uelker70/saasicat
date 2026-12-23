@@ -325,14 +325,9 @@ export class BundleVersionSwitchRunService implements OnModuleInit {
             return this.failed(due, 'contract-not-written', { putBack: outcome === 'put-back' });
         }
         await this.clear(due, 'BUNDLE_VERSION_SWITCH');
-        if (!isTrial) {
-            await recordChargesAfter(
-                this.charges,
-                tenantId,
-                'an add-on version switch',
-                this.logger,
-            );
-        }
+        // In a trial too, which charges nothing: a contract that begins later
+        // is written with the version moved to.
+        await recordChargesAfter(this.charges, tenantId, 'an add-on version switch', this.logger);
         return 'switched';
     }
 
@@ -412,9 +407,8 @@ export class BundleVersionSwitchRunService implements OnModuleInit {
             coveredBy: addOn.coveredBy,
             endedAt: (ended[0]?.endedAt ?? due.effectiveAt).toISOString(),
         });
-        if (!isTrial) {
-            await recordChargesAfter(this.charges, tenantId, 'an add-on switch end', this.logger);
-        }
+        // In a trial too, for the contract that begins later.
+        await recordChargesAfter(this.charges, tenantId, 'an add-on switch end', this.logger);
         return 'ended';
     }
 

@@ -254,7 +254,8 @@ export function aJournal(rows = []) {
  * in place by a test to roll its window forward, the way a renewal job would.
  * `contracts` and `ledger` are where the contracts and the journal are kept,
  * and `parties` who the contracts are concluded between, where another store of
- * the test reads them too; a run takes the account's turn on `transactions`.
+ * the test reads them too; a run takes the account's turn on `transactions`,
+ * and has `contractsAhead` write a contract its bookings moved away from.
  */
 export function anAccount({
     subscription: overrides = {},
@@ -265,6 +266,7 @@ export function anAccount({
     freeze = null,
     reductions = null,
     transactions = null,
+    contractsAhead = null,
 } = {}) {
     const subscription = {
         id: 'sub-1',
@@ -301,6 +303,7 @@ export function anAccount({
     // The notice store, as a change that ends a booking records into it.
     const notices = {
         listForSubscription: async () => told,
+        listOfKindSince: async (kind) => told.filter((record) => record.kind === kind),
         async record(records) {
             for (const record of records) told.push({ ...record, delivery: null });
             return records.length;
@@ -319,6 +322,7 @@ export function anAccount({
             null,
             reductions,
             transactions,
+            contractsAhead,
         );
     const contractData = ({
         effectiveFrom = utc('2026-01-01'),

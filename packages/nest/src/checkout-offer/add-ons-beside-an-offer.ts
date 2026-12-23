@@ -2,9 +2,10 @@
 // not name them — booked in a trial, before any contract. Those the offer's
 // plan and add-ons, with the add-ons that stay, hold whole are held by the
 // offer (`addOnsAnOfferEnds`) and end with its conclusion; every other one
-// runs on and is a line of the contract the offer concludes. Nothing else names it: the journal writes a
-// contract again only for a booking that began after the contract in force,
-// so a booking left off this one would run uncharged until the next change.
+// runs on and is a line of the contract the offer concludes, so that what the
+// customer agrees to names everything they are charged for. The journal would
+// have a booking left off this contract written into it later
+// (`isOutOfStep`), after the customer had agreed to less.
 
 import {
     addOnsAnOfferEnds,

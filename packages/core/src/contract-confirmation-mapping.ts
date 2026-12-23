@@ -119,13 +119,15 @@ export function contractConfirmationChanged(
 
 /**
  * Where a contract's confirmation stands, as the operator reads it: what its
- * record says, and for a contract without one, whether it is due one.
+ * record says while the contract is due one. A contract replaced before it
+ * began is due none any more, whatever was rendered or archived for it by then,
+ * unless the subscriber was already sent it.
  */
 export function confirmationStateOf(
     standing: ContractConfirmationStanding,
 ): AdminContractConfirmationState {
     const { confirmation } = standing;
     if (confirmation?.deliveredAt) return 'sent';
-    if (confirmation?.archivedAt) return 'awaiting-mail';
-    return standing.due || confirmation ? 'being-made' : 'not-due';
+    if (!standing.due) return 'not-due';
+    return confirmation?.archivedAt ? 'awaiting-mail' : 'being-made';
 }

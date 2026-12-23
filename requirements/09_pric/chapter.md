@@ -1488,6 +1488,8 @@ _Tested by:_
         - an offer concluded while the subscription runs: the code runs on beside it
         - an end taken back before its day: the code runs on
         - a year begun before an end that is already set: what is left of the code is taken off it
+    - a plan changed in the middle of the month leaves a discount the months agreed
+        - ${what}: November, December and January, and none after
 - `packages/nest/tests/an-offer-names-what-it-sets-off.test.js`
     - an offer of a tenant whose contract ended with months of its code left
         - ${what}: 59, and 59 at each renewal, none of the old code

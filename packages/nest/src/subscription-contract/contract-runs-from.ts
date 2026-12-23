@@ -23,6 +23,18 @@ export function contractRunsFrom(
     );
 }
 
+/** The earliest of `contracts` in force at `at` or beginning after it, or null where none is. */
+export function earliestRunningFrom(
+    contracts: readonly SubscriptionContractRecord[],
+    at: Date,
+): SubscriptionContractRecord | null {
+    return (
+        contracts
+            .filter((contract) => contractRunsFrom(contract, at))
+            .sort((a, b) => a.effectiveFrom.getTime() - b.effectiveFrom.getTime())[0] ?? null
+    );
+}
+
 /**
  * A contract of `end`'s tenant in force at the end or beginning after it, or
  * null where none is, or the installation keeps no contracts: the contract the

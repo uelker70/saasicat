@@ -53,7 +53,7 @@ import {
     assertOnePlanLine,
     assertTaxRatePercent,
 } from './contract-refusals.js';
-import { contractRunsFrom } from './contract-runs-from.js';
+import { earliestRunningFrom } from './contract-runs-from.js';
 import { CONTRACT_ERROR_CODES, isPersistenceRefusal } from '@saasicat/core';
 import { offerMoneyAtRate, type OfferMoney } from '../checkout-offer/offer-money-at-rate.js';
 import {
@@ -121,18 +121,6 @@ export function isNoneToSucceed(error: unknown): boolean {
 function lineDataOf(line: ContractLineItemRecord): NewContractLineItemData {
     const { id: _id, contractId: _contractId, createdAt: _createdAt, ...data } = line;
     return data;
-}
-
-/** The earliest of `contracts` in force at `at` or beginning after it, or null where none is. */
-function earliestRunningFrom(
-    contracts: readonly SubscriptionContractRecord[],
-    at: Date,
-): SubscriptionContractRecord | null {
-    return (
-        contracts
-            .filter((contract) => contractRunsFrom(contract, at))
-            .sort((a, b) => a.effectiveFrom.getTime() - b.effectiveFrom.getTime())[0] ?? null
-    );
 }
 
 function partiesOf(contract: SubscriptionContractRecord): SubscriptionContractParties {
@@ -260,8 +248,9 @@ export class SubscriptionContractService implements OnModuleInit {
         return agreementNamed(this.settings, data.priceSnapshot.billingCycle, new Date());
     }
 
-    list(filter: Parameters<SubscriptionContractRepository['list']>[0]) {
-        return this.repo.list(filter);
+    /** The contracts `filter` names; on `tx` where the caller holds one. */
+    list(filter: Parameters<SubscriptionContractRepository['list']>[0], tx?: TransactionContext) {
+        return this.repo.list(filter, tx);
     }
 
     async getById(contractId: string): Promise<SubscriptionContractRecord> {
@@ -667,10 +656,11 @@ export class SubscriptionContractService implements OnModuleInit {
      * Writes `next` in place of `contract`, which has not begun, from the
      * contract's own start: `contract` ends as it begins, `superseded`, in
      * force on no day (`neverInForce`), and the subscriber is under `next`
-     * from the first day of what they agreed to. For a change the subscriber
-     * makes beside a contract concluded ahead of its start, on the caller's
+     * from the first day of what they agreed to. For a change of what runs
+     * beside a contract concluded ahead of its start, on the caller's
      * transaction `tx`, so the change and its contract land together or not at
-     * all.
+     * all. `options` say where its parties and its agreement come from, as for
+     * `writeSuccessor`.
      *
      * Refused with `SUBSCRIPTION_CONTRACT_CHANGED` where `contract` moved since
      * it was read, or began meanwhile: what ran for a day is what was charged
@@ -680,6 +670,7 @@ export class SubscriptionContractService implements OnModuleInit {
         contract: SubscriptionContractRecord,
         next: CreateSubscriptionContractData,
         tx: TransactionContext,
+        options: Pick<SuccessorOptions, 'keepParties' | 'agreement'> = {},
     ): Promise<SubscriptionContractRecord> {
         const at = contract.effectiveFrom;
         this.assertCreateData(next);
@@ -690,7 +681,8 @@ export class SubscriptionContractService implements OnModuleInit {
             );
         }
         assertOpen(contract);
-        const written = at > new Date() ? await this.succeed(contract, next, at, {}, tx) : null;
+        const written =
+            at > new Date() ? await this.succeed(contract, next, at, options, tx) : null;
         if (!written) throw contractChanged(contract.tenantId);
         return written;
     }

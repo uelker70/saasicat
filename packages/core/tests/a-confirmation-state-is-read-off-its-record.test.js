@@ -1,7 +1,7 @@
 // Where a contract's confirmation stands, as the operator reads it: what its
-// record says, and for a contract without one, whether it is due one. One case
-// per state, and the one the model does not produce — a record on a contract
-// not due — read as what the record says.
+// record says while the contract is due one. A contract replaced before it
+// began is due none any more: what was made for it by then is sent to nobody,
+// and what was sent already stays said.
 
 // @requirement SC-AUD-016 — Concluding or changing a contract gives the subscriber a confirmation to keep
 
@@ -40,10 +40,16 @@ describe('the state of a contract’s confirmation', () => {
             standing(true, { ...RECORD, archivedAt: AT, deliveredAt: AT, deliveredTo: 'a@b.de' }),
             'sent',
         ],
+        ['one rendered, its contract replaced before it began', standing(false, RECORD), 'not-due'],
         [
-            'a record on a contract not due, read as the record says',
-            standing(false, RECORD),
-            'being-made',
+            'one archived and not mailed, its contract replaced before it began',
+            standing(false, { ...RECORD, archivedAt: AT }),
+            'not-due',
+        ],
+        [
+            'one mailed before its contract was replaced',
+            standing(false, { ...RECORD, archivedAt: AT, deliveredAt: AT, deliveredTo: 'a@b.de' }),
+            'sent',
         ],
     ]) {
         test(`${what} is ${state}`, () => {
