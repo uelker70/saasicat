@@ -1612,6 +1612,7 @@ _Tested by:_
         - where its plan holds every feature of the add-on, which is charged nothing
     - a cancellation the contract could not follow
         - is taken out before the contract begins
+        - is taken out once, beside an add-on of the offer nobody booked: the next run takes no lock
         - is taken out once it has begun, and nothing was charged for it
     - a cancellation for a day after the start, which the contract could not follow
         - is followed before the contract begins, once

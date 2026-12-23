@@ -274,16 +274,20 @@ export class ContractAheadService {
             if (!contract || contract.effectiveFrom.getTime() === now.getTime()) return;
             const records = await this.bookings.listBySubscription(subscriptionId);
             if (!isOutOfStep(contract, records, now, retired)) return;
-            if (contract.effectiveFrom > now) {
-                await this.followAfterwards(tenantId, subscriptionId, { unasked: true });
-                return;
-            }
             const bookings = (await this.withVersions(records)).map((one) => ({
                 ...one,
                 movedBy: retired.find((move) => isMovedBy(move, one.booking))?.retirementId,
             }));
-            const continued = contractContinued(contract, bookings, { from: now });
+            // Read with the versions before anything is locked: the records alone
+            // can call for a contract that says what the bookings do already.
+            const isAhead = contract.effectiveFrom > now;
+            const from = isAhead ? contract.effectiveFrom : now;
+            const continued = contractContinued(contract, bookings, { from });
             if (!continued) return;
+            if (isAhead) {
+                await this.followAfterwards(tenantId, subscriptionId, { unasked: true });
+                return;
+            }
             const taxRate =
                 (await this.contracts.contractTaxRateFor(
                     { tenantId },

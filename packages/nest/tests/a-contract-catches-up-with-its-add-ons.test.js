@@ -279,11 +279,14 @@ test('a contract that names its add-ons without their versions is left as it is,
 
 // @requirement SC-BUN-094 — An add-on booked before a contract begins is in that contract from its first day
 describe('a cancellation the contract could not follow', () => {
-    const cancelledWithoutItsContract = async (t) => {
-        const tenant = await aTenantWithAContractAhead(t);
+    const cancelledWithoutItsContract = async (t, offer = {}) => {
+        const tenant = await aTenantWithAContractAhead(t, { offer });
         const booking = await tenant.book(ADD_ONS.calendar);
+        const before = linesOf(await tenant.standing());
+        tenant.at(utc('2026-11-13'));
         await whileContractsFail(tenant, () => tenant.cancel(booking));
-        assert.deepEqual(linesOf(await tenant.standing()), [PLAN_LINE, CALENDAR_LINE]);
+        assert.deepEqual(linesOf(await tenant.standing()), before);
+        assert.deepEqual(before.at(-1), CALENDAR_LINE);
         return tenant;
     };
 
@@ -295,6 +298,25 @@ describe('a cancellation the contract could not follow', () => {
         assert.deepEqual(linesOf(await tenant.standing()), [PLAN_LINE]);
         await tenant.startsPaying();
         assert.deepEqual(chargedTo(tenant), [['plan', '2026-11-16', 49]]);
+    });
+
+    test('is taken out once, beside an add-on of the offer nobody booked: the next run takes no lock', async (t) => {
+        const tenant = await cancelledWithoutItsContract(t, {
+            bundleVersionIds: [ADD_ONS.dms.id],
+        });
+        let locked = 0;
+        const { run } = tenant.transactions;
+        tenant.transactions.run = (...args) => {
+            locked += 1;
+            return run.apply(tenant.transactions, args);
+        };
+
+        await tenant.account.charge(ON_ITS_DATE);
+        assert.deepEqual(linesOf(await tenant.standing()), [PLAN_LINE, DMS_LINE]);
+        assert.equal(locked, 1);
+
+        await tenant.account.charge(ON_ITS_DATE);
+        assert.equal(locked, 1);
     });
 
     test('is taken out once it has begun, and nothing was charged for it', async (t) => {
