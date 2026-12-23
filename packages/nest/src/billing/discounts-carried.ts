@@ -8,28 +8,40 @@
 // as it was: the account reads the discount of each period from there, and
 // beside a plan that costs enough again it takes all of itself.
 
-import { toCents, type BillingCycle, type SubscriptionBundleRecord } from '@saasicat/core';
+import {
+    dayOfMonthInZone,
+    toCents,
+    type BillingCycle,
+    type SubscriptionBundleRecord,
+} from '@saasicat/core';
 
 import {
     timesDueInOnePeriod,
+    withTakenOff,
     type PricedContractLineItem,
+    type TakenOffInContractPeriod,
 } from '../subscription-contract/contract-line-item-money.js';
-import { addOnHoldOf, isRecord, numberOr0 } from './charges/charge-entries.js';
+import { advanceOneCycle } from './billing-period.js';
+import { addOnHoldOf, isRecord } from './charges/charge-entries.js';
+import {
+    discountInAddOnPeriod,
+    discountInPeriod,
+    discountLeftAt,
+    partsByItem,
+    type DiscountTerms,
+} from './charges/discount-terms.js';
 import { withdrawalReductionOf } from './feature-withdrawal-lines.js';
-import { addOnOfPromotion } from './promotion-target.js';
 
 type Cycle = PricedContractLineItem['billingCycle'];
+
+/** A line as it says what an add-on costs, in which rhythm. */
+type PricedLine = Pick<PricedContractLineItem, 'kind' | 'sourceKey' | 'priceNet' | 'billingCycle'>;
 
 /** The key of the plan's price beside those of the add-ons, which go by their `sourceKey`. */
 const PLAN = Symbol('plan');
 type PricedAs = string | typeof PLAN;
 
 const CENTS = 100;
-
-/** Whether `line` was agreed as a promotion or a code, and not derived, as a price held is. */
-export function isAgreedDiscount(line: PricedContractLineItem): boolean {
-    return line.kind === 'discount' && agreedParts(line).length > 0;
-}
 
 /** The plan a contract is written for, as a discount beside it is asked about. */
 export interface PlanBeside {
@@ -79,93 +91,224 @@ function planVersionHeldBy({ metadata }: PricedContractLineItem): string | null 
     return isRecord(hold) && typeof hold.planVersionId === 'string' ? hold.planVersionId : null;
 }
 
+/** The contract discounts are priced for: its rhythm, and when it begins, on the clocks of `timeZone`. */
+export interface ContractPriced {
+    readonly cycle: Cycle;
+    readonly from: Date;
+    readonly timeZone: string;
+}
+
 /**
- * `discounts` as a contract in `contractCycle` repeats them beside `lines`: its
- * plan, its add-ons, and a code it takes off the plan before them. What is on
- * an add-on, a promotion or what was derived from its line, takes no more than
- * that add-on costs, and nothing where `lines` no longer name it; everything
- * else takes no more than what the discounts before it leave of the plan. The
- * promotions are told apart by the lines the discounts were agreed beside, and
- * then by `lines` (`addOnOfPromotion`).
+ * `discounts` as `contract` names them beside `lines`: its plan, its add-ons,
+ * and a code it takes off the plan before them. Promotions, codes, prices held
+ * and reductions for a feature withdrawn share one limit, as they do in the
+ * account: what is on an add-on takes no more than that add-on costs, and
+ * nothing where `lines` do not name it; everything else takes no more than what
+ * the discounts before it leave of the plan.
+ *
+ * Each counts as often as the account takes it off in one period of the
+ * contract, from its beginning: for as long as it was agreed for, in the rhythm
+ * of what it is on, and whole at once where that is charged in another rhythm
+ * than the discount (`SC-PRIC-060`). The line keeps the amount agreed for a
+ * period of its own rhythm, and records what comes off where that differs
+ * (`TakenOffInContractPeriod`).
+ *
+ * The promotions are told apart by the lines the discounts were agreed beside,
+ * and then by `lines` (`addOnOfPromotion`).
  */
 export function discountsBeside(
     discounts: readonly PricedContractLineItem[],
     lines: readonly PricedContractLineItem[],
-    contractCycle: Cycle,
-    agreedBeside: Parameters<typeof addOnOfPromotion>[1],
+    agreedBeside: readonly PricedLine[],
+    contract: ContractPriced,
 ): PricedContractLineItem[] {
-    // In cents over one period of the contract, as its totals count its lines.
-    const left = new Map<PricedAs, number>();
-    for (const line of lines) {
-        const on = line.kind === 'bundle' ? line.sourceKey : PLAN;
-        const times = timesDueInOnePeriod(contractCycle, line.billingCycle);
-        left.set(on, (left.get(on) ?? 0) + times * toCents(line.priceNet));
-    }
-    const take = (on: PricedAs | undefined, cents: number): number => {
-        if (on === undefined) return 0;
-        const room = Math.max(0, left.get(on) ?? 0);
-        const taken = Math.min(cents, room);
-        left.set(on, room - taken);
-        return taken;
-    };
+    const charged = chargedInOnePeriod(lines, contract.cycle);
     const priced = [...agreedBeside, ...lines];
     return discounts.map((discount) => {
-        const times = timesDueInOnePeriod(contractCycle, discount.billingCycle);
-        const parts = agreedParts(discount);
-        let taken = 0;
-        for (const { snapshot, amountNet } of parts) {
-            const on = addOnOfPromotion(snapshot, priced) ?? PLAN;
-            taken += take(on, times * toCents(amountNet));
+        let agreed = 0;
+        let atOnce = 0;
+        const monthly: number[] = [];
+        for (const { on, amounts, perPeriod } of comingOff(discount, lines, priced, contract)) {
+            const item = charged.get(on);
+            if (!item) continue;
+            const taken = amounts.map((cents, index) => {
+                const left = Math.max(0, item.left[index] ?? 0);
+                const off = Math.min(cents, left);
+                item.left[index] = left - off;
+                return off;
+            });
+            agreed += Math.min(perPeriod, sumOf(taken));
+            if (item.cycle === contract.cycle) atOnce += sumOf(taken);
+            else taken.forEach((cents, month) => (monthly[month] = (monthly[month] ?? 0) + cents));
         }
-        if (parts.length === 0) {
-            const { on, amountNet } = derivedPart(discount, lines);
-            taken = take(on, times * toCents(amountNet));
-        }
-        return takingOff(discount, Math.floor(taken / times) / CENTS);
+        const isSaidByItsPrice =
+            discount.billingCycle === contract.cycle
+                ? atOnce === agreed && sumOf(monthly) === 0
+                : atOnce === 0 &&
+                  monthly.length === timesDueInOnePeriod(contract.cycle, discount.billingCycle) &&
+                  monthly.every((cents) => cents === agreed);
+        return takingOff(
+            discount,
+            agreed / CENTS,
+            isSaidByItsPrice || atOnce + sumOf(monthly) === 0
+                ? null
+                : {
+                      atOnceNet: atOnce / CENTS,
+                      monthlyNet: monthly.map((cents) => cents / CENTS),
+                  },
+        );
     });
 }
 
-/**
- * What a line nobody agreed to takes off, and off which line: one derived from
- * an add-on, off that add-on, where `lines` name it; any other off the plan.
- */
-function derivedPart(
+/** `lines` in their order, the discounts among them as `contract` names them beside the others. */
+export function withDiscountsBeside(
+    lines: readonly PricedContractLineItem[],
+    agreedBeside: readonly PricedLine[],
+    contract: ContractPriced,
+): PricedContractLineItem[] {
+    const isDiscount = (line: PricedContractLineItem) => line.kind === 'discount';
+    const discounts = lines.filter(isDiscount);
+    const others = lines.filter((line) => !isDiscount(line));
+    const beside = discountsBeside(discounts, others, agreedBeside, contract);
+    return lines.map((line) => beside[discounts.indexOf(line)] ?? line);
+}
+
+/** What is charged for the plan or an add-on in one period of a contract. */
+interface ChargedItem {
+    readonly cycle: Cycle;
+    /** Each of its charges in cents, less the discounts taken off it so far. */
+    readonly left: number[];
+}
+
+function chargedInOnePeriod(
+    lines: readonly PricedContractLineItem[],
+    contractCycle: Cycle,
+): Map<PricedAs, ChargedItem> {
+    const charged = new Map<PricedAs, ChargedItem>();
+    for (const line of lines) {
+        const on = line.kind === 'bundle' ? line.sourceKey : PLAN;
+        const times = timesDueInOnePeriod(contractCycle, line.billingCycle);
+        const cents = toCents(line.priceNet);
+        const before = charged.get(on)?.left ?? Array<number>(times).fill(0);
+        charged.set(on, {
+            cycle: line.billingCycle,
+            left: before.map((sum) => sum + cents),
+        });
+    }
+    return charged;
+}
+
+/** What a discount would take off the plan or an add-on, in cents, whatever that costs. */
+interface ComingOff {
+    readonly on: PricedAs;
+    /** Off each of its charges in one period of the contract, the first one first. */
+    readonly amounts: readonly number[];
+    /** As it was agreed, for one period of the discount's rhythm. */
+    readonly perPeriod: number;
+}
+
+function comingOff(
     discount: PricedContractLineItem,
     lines: readonly PricedContractLineItem[],
-): { on: PricedAs | undefined; amountNet: number } {
+    priced: readonly PricedLine[],
+    contract: ContractPriced,
+): ComingOff[] {
+    const { from, timeZone } = contract;
+    const calendar = { timeZone, anchorDay: dayOfMonthInZone(from, timeZone) };
+    const cycle = discount.billingCycle === 'yearly' ? 'YEARLY' : 'MONTHLY';
+    const startsOf = (charges: Cycle): Date[] => {
+        const starts = [from];
+        while (starts.length < timesDueInOnePeriod(contract.cycle, charges)) {
+            starts.push(advanceOneCycle(starts.at(-1) ?? from, 'MONTHLY', calendar));
+        }
+        return starts;
+    };
+    // What was derived from the line of an add-on, for as long as it `applies`.
+    const derivedFrom = (
+        line: PricedContractLineItem | undefined,
+        amountNet: number,
+        applies: (start: Date) => boolean = () => true,
+    ): ComingOff[] => {
+        if (line?.billingCycle !== discount.billingCycle) return [];
+        const perPeriod = toCents(amountNet);
+        const amounts = startsOf(line.billingCycle).map((at) => (applies(at) ? perPeriod : 0));
+        return [{ on: line.kind === 'bundle' ? line.sourceKey : PLAN, amounts, perPeriod }];
+    };
     const hold = addOnHoldOf(discount);
     if (hold) {
         const held = lines.find(({ sourceVersionId }) => sourceVersionId === hold.bundleVersionId);
-        return { on: held?.sourceKey, amountNet: hold.amountNet };
+        return derivedFrom(held, hold.amountNet, (start) => start < hold.until);
     }
     const reduction = withdrawalReductionOf(discount);
-    if (!reduction) return { on: PLAN, amountNet: -discount.priceNet };
-    const { line, key, amountNet } = reduction;
-    return { on: line === 'bundle' ? key : PLAN, amountNet };
+    if (reduction) {
+        const { line: kind, key, amountNet } = reduction;
+        const reduced = lines.find(
+            (line) => line.kind === kind && (kind === 'plan' || line.sourceKey === key),
+        );
+        return derivedFrom(reduced, amountNet);
+    }
+
+    const { onPlan, onAddOns } = partsByItem(discount, priced);
+    // What was agreed, no more than `priceBefore` for each period of the
+    // discount's rhythm where it comes off a charge of the other one.
+    const agreed = (
+        on: PricedAs,
+        part: DiscountTerms,
+        charges: Cycle,
+        priceBefore: number,
+    ): ComingOff => {
+        const inPeriod = on === PLAN ? discountInPeriod : discountInAddOnPeriod;
+        const inOnePeriod = inPeriod(part, from, from, cycle, calendar);
+        const amounts =
+            charges === discount.billingCycle
+                ? startsOf(charges).map((start) => inPeriod(part, from, start, cycle, calendar))
+                : [discountLeftAt(part, from, from, cycle, calendar, priceBefore)];
+        return {
+            on,
+            amounts: amounts.map(toCents),
+            perPeriod: toCents(Math.min(inOnePeriod, priceBefore)),
+        };
+    };
+    return [
+        agreed(PLAN, onPlan, contract.cycle, Infinity),
+        ...onAddOns.flatMap(({ key, part }) => {
+            const line = lines.find((one) => one.kind === 'bundle' && one.sourceKey === key);
+            if (!line) return [];
+            const before = priced.find(
+                (one) =>
+                    one.kind === 'bundle' &&
+                    one.sourceKey === key &&
+                    one.billingCycle === discount.billingCycle,
+            );
+            return [agreed(key, part, line.billingCycle, before?.priceNet ?? Infinity)];
+        }),
+    ];
 }
 
 /**
- * What a generated discount line was agreed as: each promotion and the code at
- * their full amounts, which the line's price may be less than.
+ * `line` taking `amountNet` off a period of its rhythm, which its own record of
+ * the amount says as well, and `taken` off one period of its contract.
  */
-function agreedParts({
-    metadata,
-}: PricedContractLineItem): { snapshot: unknown; amountNet: number }[] {
-    if (!isRecord(metadata) || metadata.generated !== true) return [];
-    const promotions: readonly unknown[] = Array.isArray(metadata.promotionSnapshots)
-        ? metadata.promotionSnapshots
-        : [];
-    return [...promotions, metadata.promoCodeSnapshot]
-        .filter(isRecord)
-        .map((snapshot) => ({ snapshot, amountNet: numberOr0(snapshot.resolvedAmountNet) }));
-}
-
-/** `line` taking `amountNet` off, which its own record of the amount says as well. */
-function takingOff(line: PricedContractLineItem, amountNet: number): PricedContractLineItem {
-    if (toCents(line.priceNet) === -toCents(amountNet)) return line;
+function takingOff(
+    line: PricedContractLineItem,
+    amountNet: number,
+    taken: TakenOffInContractPeriod | null,
+): PricedContractLineItem {
     const priceNet = amountNet === 0 ? 0 : -amountNet;
-    if (!isRecord(line.metadata)) return { ...line, priceNet };
+    const isAsItWas = toCents(line.priceNet) === toCents(priceNet);
+    if (isAsItWas || !isRecord(line.metadata)) {
+        const metadata = withTakenOff(line.metadata, taken);
+        return { ...line, priceNet: isAsItWas ? line.priceNet : priceNet, metadata };
+    }
     // The gross is recorded on the line with the contract's money.
     const { discountGross: _gross, ...metadata } = line.metadata;
-    return { ...line, priceNet, metadata: { ...metadata, discountNet: amountNet } };
+    return {
+        ...line,
+        priceNet,
+        metadata: withTakenOff({ ...metadata, discountNet: amountNet }, taken),
+    };
+}
+
+function sumOf(cents: readonly number[]): number {
+    return cents.reduce((sum, one) => sum + one, 0);
 }

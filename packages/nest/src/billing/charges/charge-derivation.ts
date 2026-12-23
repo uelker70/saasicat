@@ -24,7 +24,6 @@ import { wholeCycleStart } from '../bundle-period.js';
 import { bookingOverBy } from '../bundle-retirement-reach.js';
 import { coveredAddOnLineOf, type CoveredAddOnEnd } from '../covered-add-on-lines.js';
 import { withdrawalReductionOf } from '../feature-withdrawal-lines.js';
-import { addOnOfPromotion } from '../promotion-target.js';
 import { computeNewPeriodCharge, computeProration, type ProrationDto } from '../proration.js';
 import { toCents } from '@saasicat/core';
 import { endOfPlanPeriod, planPeriods, type LinePeriod } from './account-periods.js';
@@ -38,11 +37,19 @@ import {
     isRecord,
     isWholePlanPeriod,
     lineById,
-    numberOr0,
     sameInstant,
     type AccountEntry,
     type ContractCharged,
 } from './charge-entries.js';
+import {
+    MAX_CYCLES,
+    discountInAddOnPeriod,
+    discountInPeriod,
+    discountLeftAt,
+    discountSnapshotsOf,
+    partsByItem,
+    type DiscountParts,
+} from './discount-terms.js';
 import { setOffOfAPeriodOpenedAt } from './period-set-off.js';
 import type { EndedAt } from './unused-rest-credits.js';
 import { deriveWithdrawalCharges } from './withdrawal-charges.js';
@@ -161,9 +168,6 @@ interface PlanPeriod {
 }
 
 type Rhythm = 'monthly' | 'yearly';
-
-/** How many cycles a derivation walks at most, so a corrupt date cannot hang it. */
-const MAX_CYCLES = 600;
 
 const CENTS = 100;
 
@@ -701,14 +705,13 @@ function promotionOffAddOn(
     if (parts.length === 0 || isTakenWithThePlan(input, discount, start)) return 0;
 
     const isOfItsRhythm = line.billingCycle === discount.line.billingCycle;
-    const inFirstPeriod = start < advanceOneCycle(first, cycle, calendar);
     const cents = parts.map(({ key, part }) => {
         if (isRestTakenBefore(key, discount, input, addOn)) return 0;
         if (!isOfItsRhythm) {
             const price = priceBeforeTheChange(key, discount, input, addOn);
             return toCents(discountLeftAt(part, first, start, cycle, calendar, price));
         }
-        return toCents(shareOf(discountFor(part, inFirstPeriod ? 0 : 1, first, start, calendar)));
+        return toCents(shareOf(discountInAddOnPeriod(part, first, start, cycle, calendar)));
     });
     return cents.reduce((sum, one) => sum + one, 0) / CENTS;
 }
@@ -1009,7 +1012,7 @@ function isSwitchedTo(
 // ── The discount ─────────────────────────────────────────────────────────
 
 /** A discount line as the account runs it: from when, in which rhythm, until when, and on what. */
-interface RunningDiscount extends AgreedDiscount {
+interface RunningDiscount extends AgreedDiscount, DiscountParts {
     /** The start of the first plan period the agreement applies to, which durations count from. */
     readonly first: Date;
     /** The rhythm it was agreed in: its amount was resolved for a period of that length. */
@@ -1017,10 +1020,6 @@ interface RunningDiscount extends AgreedDiscount {
     readonly calendar: BillingCalendar;
     /** When the plan first left that rhythm; null while it has not. */
     readonly rhythmChangedAt: Date | null;
-    /** The line without its promotions on add-ons: what of it comes off the plan. */
-    readonly onPlan: ContractLineItemRecord;
-    /** Its promotions on each add-on, as a line of their own. */
-    readonly onAddOns: readonly { key: string; part: ContractLineItemRecord }[];
 }
 
 /**
@@ -1080,7 +1079,7 @@ function runningDiscounts(
                 cycle: rhythm === 'yearly' ? 'YEARLY' : 'MONTHLY',
                 calendar,
                 rhythmChangedAt,
-                ...partsByItem(agreed, contracts),
+                ...partsByItem(agreed.line, linesFrom(agreed.contract, contracts)),
             },
         ];
     });
@@ -1111,42 +1110,6 @@ function periodsToDiscount(
         periodEnd: window.end,
     };
     return [{ charge, rhythm }];
-}
-
-/**
- * What of a discount line comes off the plan, and what off each add-on: its
- * promotions on that add-on. A code is measured against the plan's price alone
- * (`SC-PROMO-029`), and a price held on this line is the plan's.
- */
-function partsByItem(
-    { line, contract }: AgreedDiscount,
-    contracts: readonly ContractCharged[],
-): Pick<RunningDiscount, 'onPlan' | 'onAddOns'> {
-    const { metadata } = line;
-    if (
-        !isRecord(metadata) ||
-        metadata.generated !== true ||
-        !Array.isArray(metadata.promotionSnapshots)
-    ) {
-        return { onPlan: line, onAddOns: [] };
-    }
-    const priced = linesFrom(contract, contracts);
-    const byItem = new Map<string | null, unknown[]>();
-    for (const snapshot of metadata.promotionSnapshots) {
-        const key = addOnOfPromotion(snapshot, priced);
-        byItem.set(key, [...(byItem.get(key) ?? []), snapshot]);
-    }
-    return {
-        onPlan: {
-            ...line,
-            metadata: { ...metadata, promotionSnapshots: byItem.get(null) ?? [] },
-        },
-        onAddOns: [...byItem].flatMap(([key, promotionSnapshots]) =>
-            key === null
-                ? []
-                : [{ key, part: { ...line, metadata: { generated: true, promotionSnapshots } } }],
-        ),
-    };
 }
 
 /**
@@ -1226,44 +1189,6 @@ function linesFrom(
     return [contract, ...contracts].flatMap(({ lineItems }) => lineItems);
 }
 
-/** What a discount takes off the period of its rhythm that starts at `periodStart`. */
-function discountInPeriod(
-    line: ContractLineItemRecord,
-    first: Date,
-    periodStart: Date,
-    cycle: BillingCycle,
-    calendar: BillingCalendar,
-): number {
-    const index = cyclesBetween(first, periodStart, cycle, calendar);
-    return index === null ? 0 : discountFor(line, index, first, periodStart, calendar);
-}
-
-/**
- * What a discount would still have taken off the periods of its rhythm that
- * start at or after `at`, had the rhythm not changed, no more than `priceNet`
- * off each. The period running at `at` had its share with its own charge.
- */
-function discountLeftAt(
-    line: ContractLineItemRecord,
-    first: Date,
-    at: Date,
-    cycle: BillingCycle,
-    calendar: BillingCalendar,
-    priceNet = Infinity,
-): number {
-    let cents = 0;
-    let periodStart = first;
-    for (let index = 0; index < MAX_CYCLES; index++) {
-        // Every part of a discount only ever stops applying, so the first
-        // period it would take nothing off is the end of it.
-        const amountNet = discountFor(line, index, first, periodStart, calendar);
-        if (amountNet === 0) break;
-        if (periodStart >= at) cents += toCents(Math.min(amountNet, priceNet));
-        periodStart = advanceOneCycle(periodStart, cycle, calendar);
-    }
-    return cents / CENTS;
-}
-
 /** A discount line, the contract it was agreed in, and when the agreement it is part of ends. */
 interface AgreedDiscount {
     readonly contract: ContractCharged;
@@ -1311,105 +1236,6 @@ function agreementEndOf(
         if (endsAt === null || end < endsAt) endsAt = end;
     }
     return endsAt;
-}
-
-/** What a discount line takes off in the period `index` cycles after `first`, as a positive amount. */
-function discountFor(
-    line: ContractLineItemRecord,
-    index: number,
-    first: Date,
-    periodStart: Date,
-    calendar: BillingCalendar,
-): number {
-    const snapshots = discountSnapshotsOf(line);
-    if (!snapshots) {
-        // A discount line with nothing saying how long it runs: once.
-        return index === 0 ? -line.priceNet : 0;
-    }
-    const withinMonths = (months: number) => periodStart < monthsAfter(first, months, calendar);
-    let cents = 0;
-    for (const promotion of snapshots.promotions) {
-        const months = promotionMonths(promotion.value);
-        const applies =
-            promotion.type === 'intro' || promotion.type === 'freeMonths'
-                ? months !== null && withinMonths(months)
-                : index === 0;
-        if (applies) cents += toCents(promotion.resolvedAmountNet);
-    }
-    const code = snapshots.promoCode;
-    if (code) {
-        const applies =
-            code.durationType === 'MONTHS'
-                ? withinMonths(code.durationValue ?? 0)
-                : code.durationType === 'BILLING_CYCLES'
-                  ? index < (code.durationValue ?? 0)
-                  : index === 0;
-        if (applies) cents += toCents(code.resolvedAmountNet);
-    }
-    const hold = snapshots.priceHold;
-    if (hold && periodStart < hold.until) cents += toCents(hold.resolvedAmountNet);
-    return cents / CENTS;
-}
-
-interface DiscountSnapshots {
-    promotions: { type: string; value: unknown; resolvedAmountNet: number }[];
-    promoCode: {
-        durationType: string | null;
-        durationValue: number | null;
-        resolvedAmountNet: number;
-    } | null;
-    /**
-     * The price a retirement's switch holds until the date the subscriber was
-     * told: the difference to the version they left, taken off each period on
-     * the version they switched to that starts before then (`SC-PRIC-063`).
-     */
-    priceHold: { planVersionId: string; until: Date; resolvedAmountNet: number } | null;
-}
-
-/**
- * The promotions and the promo code a generated discount line was built from,
- * or null for a line that carries none — one an application wrote itself.
- */
-function discountSnapshotsOf(line: ContractLineItemRecord): DiscountSnapshots | null {
-    const metadata = line.metadata;
-    if (!isRecord(metadata) || metadata.generated !== true) return null;
-    const promotions = Array.isArray(metadata.promotionSnapshots)
-        ? metadata.promotionSnapshots.filter(isRecord).map((snapshot) => ({
-              type: typeof snapshot.type === 'string' ? snapshot.type : '',
-              value: snapshot.value,
-              resolvedAmountNet: numberOr0(snapshot.resolvedAmountNet),
-          }))
-        : [];
-    const code = isRecord(metadata.promoCodeSnapshot) ? metadata.promoCodeSnapshot : null;
-    return {
-        promotions,
-        promoCode: code
-            ? {
-                  durationType: typeof code.durationType === 'string' ? code.durationType : null,
-                  durationValue: typeof code.durationValue === 'number' ? code.durationValue : null,
-                  resolvedAmountNet: numberOr0(code.resolvedAmountNet),
-              }
-            : null,
-        priceHold: priceHoldOf(metadata.priceHold),
-    };
-}
-
-function priceHoldOf(value: unknown): DiscountSnapshots['priceHold'] {
-    if (!isRecord(value)) return null;
-    if (typeof value.planVersionId !== 'string' || typeof value.until !== 'string') return null;
-    const until = new Date(value.until);
-    if (Number.isNaN(until.getTime())) return null;
-    return {
-        planVersionId: value.planVersionId,
-        until,
-        resolvedAmountNet: numberOr0(value.resolvedAmountNet),
-    };
-}
-
-function promotionMonths(value: unknown): number | null {
-    if (typeof value === 'number') return value;
-    if (isRecord(value) && typeof value.months === 'number') return value.months;
-    return null;
 }
 
 // ── Periods ──────────────────────────────────────────────────────────────
@@ -1560,35 +1386,6 @@ function firstPeriodConcludedFor(
         if (!first || charge.periodStart < first) first = charge.periodStart;
     }
     return first;
-}
-
-/** How many whole cycles lie between `from` and `to`, or null where `to` is not on the walk. */
-function cyclesBetween(
-    from: Date,
-    to: Date,
-    cycle: BillingCycle,
-    calendar: BillingCalendar,
-): number | null {
-    let at = from;
-    for (let step = 0; step < MAX_CYCLES; step++) {
-        if (at.getTime() === to.getTime()) return step;
-        if (at > to) return null;
-        at = advanceOneCycle(at, cycle, calendar);
-    }
-    return null;
-}
-
-function monthsAfter(from: Date, months: number, calendar: BillingCalendar): Date {
-    const { timeZone } = calendar;
-    const stepping = {
-        timeZone,
-        anchorDay: calendar.anchorDay ?? dayOfMonthInZone(from, timeZone),
-    };
-    let at = from;
-    for (let step = 0; step < months; step++) {
-        at = advanceOneCycle(at, 'MONTHLY', stepping);
-    }
-    return at;
 }
 
 // ── Contracts ────────────────────────────────────────────────────────────

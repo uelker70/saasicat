@@ -57,7 +57,7 @@ import {
 import { names } from './contract-grant.js';
 import type { AddOnSwitchContractTerms } from './contract-freeze.tokens.js';
 import { coveredAddOnEndsOf, coveredAddOnLines } from './covered-add-on-lines.js';
-import { discountsBeside, isAgreedDiscount } from './discounts-carried.js';
+import { withDiscountsBeside } from './discounts-carried.js';
 import { PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
 import type { PlanCatalogSource } from './plan-catalog-source.js';
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from './subscription-bundles.tokens.js';
@@ -151,7 +151,7 @@ export class ContractAheadService {
         from: Date,
     ): Promise<CreateSubscriptionContractData> {
         const taxRate = await this.rateFrom(contract, from);
-        return { ...(await this.successorOf(contract, continued, taxRate)), effectiveFrom: from };
+        return this.successorOf(contract, continued, taxRate, from);
     }
 
     /**
@@ -217,7 +217,13 @@ export class ContractAheadService {
             credited: await this.linesOfTheEnds(contract, subscriptionId, bookings, tx),
         });
         if (!continued) return null;
-        const next = await this.successorOf(contract, continued, taxRate, tx);
+        const next = await this.successorOf(
+            contract,
+            continued,
+            taxRate,
+            contract.effectiveFrom,
+            tx,
+        );
         const options = change.unasked ? continuedUnasked(continued, bookings) : {};
         return this.contracts.replaceBeforeItBegins(contract, next, tx, options);
     }
@@ -245,21 +251,23 @@ export class ContractAheadService {
         );
     }
 
-    /** `contract` with what it says once `continued`, its money recorded at `taxRate`. */
+    /** `contract` with what it says once `continued`, from `from` on, its money recorded at `taxRate`. */
     private async successorOf(
         contract: SubscriptionContractRecord,
         { lineItems: lines, bundleVersionIds, entitlementSnapshot }: ContractContinued,
         taxRate: number,
+        from: Date,
         tx?: TransactionContext,
     ): Promise<CreateSubscriptionContractData> {
         const data = this.contracts.dataOf(contract);
         const { currency, billingCycle } = contract.priceSnapshot;
         const lineItems = recordContractLinesMoney(
-            await this.withItsDiscounts(contract, lines, tx),
+            await this.withItsDiscounts(contract, lines, from, tx),
             { currency, taxRate },
         );
         return {
             ...data,
+            effectiveFrom: from,
             lineItems,
             originalBundleVersionIds: [...bundleVersionIds],
             entitlementSnapshot,
@@ -272,26 +280,28 @@ export class ContractAheadService {
     }
 
     /**
-     * `lines` with the promotions and codes of `contract` taking what they are
-     * on costs there: a promotion on an add-on that went takes nothing, and all
-     * of itself again where the add-on came back.
+     * `lines` with the discounts of `contract` taking what they are on costs
+     * there: a promotion on an add-on that went takes nothing, and all of itself
+     * again where the add-on came back.
      */
     private async withItsDiscounts(
         contract: SubscriptionContractRecord,
         lines: readonly PricedContractLineItem[],
+        from: Date,
         tx?: TransactionContext,
     ): Promise<readonly PricedContractLineItem[]> {
-        const agreed = lines.filter(isAgreedDiscount);
-        if (agreed.length === 0) return lines;
+        if (!lines.some((line) => line.kind === 'discount')) return lines;
         const { tenantId, priceSnapshot } = contract;
         const contracts = await this.contracts.list({ tenantId }, tx);
-        const held = discountsBeside(
-            agreed,
-            lines.filter((line) => line.kind !== 'discount'),
-            priceSnapshot.billingCycle,
+        return withDiscountsBeside(
+            lines,
             [contract, ...contracts].flatMap(({ lineItems }) => lineItems),
+            {
+                cycle: priceSnapshot.billingCycle,
+                from,
+                timeZone: this.contracts.installationZone,
+            },
         );
-        return lines.map((line) => held[agreed.indexOf(line)] ?? line);
     }
 
     /**
@@ -353,10 +363,7 @@ export class ContractAheadService {
                     { tenantId },
                     this.taxPeriodOf(contract, now),
                 )) ?? contract.priceSnapshot.vatRate;
-            const next = {
-                ...(await this.successorOf(contract, continued, taxRate)),
-                effectiveFrom: now,
-            };
+            const next = await this.successorOf(contract, continued, taxRate, now);
             const written = await this.contracts.writeSuccessor(
                 contract,
                 next,

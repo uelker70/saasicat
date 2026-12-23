@@ -21,5 +21,7 @@ export {
     recordContractLinesMoney,
     type ContractLineMoney,
     type ContractLineTotals,
+    type CountedContractLine,
     type PricedContractLineItem,
+    type TakenOffInContractPeriod,
 } from './contract-line-item-money.js';

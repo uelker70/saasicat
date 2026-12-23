@@ -298,6 +298,54 @@ describe('an add-on the offer gives for free, cancelled before the contract begi
         assert.deepEqual(money(await tenant.standing()), [59, 59, 0]);
     });
 
+    test('leaves nothing for a price held and a reduction on it to take', async (t) => {
+        const tenant = await aTenantWithAContractAhead(t, offerWith());
+        const booking = await tenant.book(ADD_ONS.calendar);
+        const contract = await tenant.standing();
+        const onCalendar = (sourceKey, amountNet, mark) => ({
+            ...contract.lineItems.find((line) => line.kind === 'discount'),
+            id: sourceKey,
+            sourceKey,
+            priceNet: -amountNet,
+            metadata: { generated: true, ...mark },
+        });
+        tenant.account.contracts.byId.set(contract.id, {
+            ...contract,
+            lineItems: [
+                ...contract.lineItems,
+                onCalendar('hold', 3, {
+                    source: 'retirement',
+                    priceHold: {
+                        retirementId: 'r-1',
+                        subscriptionBundleId: booking.id,
+                        bundleVersionId: ADD_ONS.calendar.id,
+                        until: FEBRUARY.toISOString(),
+                        resolvedAmountNet: 3,
+                    },
+                }),
+                onCalendar('reduction', 4, {
+                    source: 'feature-withdrawal',
+                    reduction: {
+                        withdrawalId: 'fw-1',
+                        line: 'bundle',
+                        key: 'CALENDAR',
+                        subscriptionBundleId: booking.id,
+                        amountNet: 4,
+                    },
+                }),
+            ],
+        });
+
+        await tenant.book(ADD_ONS.dms);
+
+        assert.deepEqual(money(await tenant.standing()), [74, 10, 64]);
+        await tenant.startsPaying();
+        assert.equal(
+            chargedTo(tenant).reduce((sum, [, , net]) => sum + net, 0),
+            64,
+        );
+    });
+
     test('leaves the code on the plan as it is', async (t) => {
         const tenant = await aTenantWithAContractAhead(t, {
             ...offerWith({ promoCode: 'START10' }),

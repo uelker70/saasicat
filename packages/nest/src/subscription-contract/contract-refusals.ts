@@ -9,14 +9,13 @@
 import { UnprocessableEntityException } from '@nestjs/common';
 import type {
     CreateSubscriptionContractData,
-    NewContractLineItemData,
     SubscriptionContractPriceSnapshot,
 } from '@saasicat/core';
 import { CONTRACT_ERROR_CODES } from '@saasicat/core';
 
 import { codedError } from '../errors/coded-error.js';
 import { isTaxRatePercent } from '../promo/math.js';
-import { contractTotalsOf } from './contract-line-item-money.js';
+import { contractTotalsOf, type CountedContractLine } from './contract-line-item-money.js';
 
 /** Throws unless `taxRate` is a percentage; `field` names where it is stated. */
 export function assertTaxRatePercent(field: string, taxRate: number): void {
@@ -59,10 +58,7 @@ const ADDED_UP_TOTALS = ['subtotalNet', 'discountNet', 'totalNet', 'totalGross']
  * net and gross, so lines that add up in net and gross add up in tax as well.
  */
 export function assertLinesAddUp(
-    lineItems: readonly Pick<
-        NewContractLineItemData,
-        'kind' | 'priceNet' | 'priceGross' | 'billingCycle'
-    >[],
+    lineItems: readonly CountedContractLine[],
     priceSnapshot: SubscriptionContractPriceSnapshot,
 ): void {
     const lines = contractTotalsOf(lineItems, priceSnapshot.billingCycle);

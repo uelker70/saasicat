@@ -383,6 +383,11 @@ _Source:_ release 1.0.0-rc.7
 
 _Tested by:_
 
+- `packages/nest/tests/a-contract-totals-what-its-period-costs.test.js`
+    - a discount by the month in a contract by the year
+        - ${what}: the year costs ${costs}
+        - stays on its line as it was agreed, and the account reads all of it
+        - takes its tax off with the charge it comes off
 - `packages/nest/tests/a-contracts-lines-add-up-to-its-totals.test.js`
     - a contract mixing rhythms
         - each rhythm pays its tax on its own net, and the total is what the charges come to
@@ -942,6 +947,7 @@ _Tested by:_
         - stays so where another add-on is booked after it
         - is free again once booked again
         - is free again beside a plan that is free as well
+        - leaves nothing for a price held and a reduction on it to take
         - leaves the code on the plan as it is
 - `packages/nest/tests/a-discount-goes-with-what-it-is-on.test.js`
     - a promotion on an add-on goes with the add-on
@@ -1594,6 +1600,9 @@ _Source:_ #318
 
 _Tested by:_
 
+- `packages/nest/tests/a-contract-totals-what-its-period-costs.test.js`
+    - a discount by the year in a contract by the month
+        - ${what}: the month costs ${costs}
 - `packages/nest/tests/a-discount-ends-with-its-agreement.test.js`
     - a contract replaced is no end of its agreement
         - a change scheduled for the end of the period, or a newer version: the code runs on
@@ -6493,6 +6502,10 @@ _Source:_ #357
 
 _Tested by:_
 
+- `packages/nest/tests/a-contract-totals-what-its-period-costs.test.js`
+    - a reduction beside the discounts of the contract in force
+        - ${what}: the month costs ${costs}
+        - is on its line what it takes off, and in its mark what was named
 - `packages/nest/tests/a-period-is-set-off-once.test.js`
     - an upgrade into a year sets off a month a withdrawal reduced as it quotes it
         - November’s invoice cancelled as well › ${name}, in the preview and the account

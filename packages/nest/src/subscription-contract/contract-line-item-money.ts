@@ -47,6 +47,12 @@ export interface ContractLineMoney {
     taxRate: number;
 }
 
+/** What a line says of the money it counts with in its contract's totals. */
+export type CountedContractLine = Pick<
+    NewContractLineItemData,
+    'kind' | 'priceNet' | 'priceGross' | 'billingCycle' | 'taxRate' | 'metadata'
+>;
+
 /** What a contract's lines add up to over one period of the contract. */
 export interface ContractLineTotals {
     /** Every line that is not a discount. */
@@ -119,28 +125,87 @@ export function grossSharesOf(
 }
 
 /**
+ * What a discount takes off over one period of its contract, where that is not
+ * its price as often as its rhythm falls due (`timesDueInOnePeriod`): a
+ * discount that ends within the period, or one that comes off another rhythm's
+ * charge. Two months of a discount by the month come off a year's plan at once.
+ */
+export interface TakenOffInContractPeriod {
+    /** Off what the contract charges in its own rhythm. */
+    readonly atOnceNet: number;
+    /** Off each month beside a contract by the year, the first month first. */
+    readonly monthlyNet: readonly number[];
+}
+
+/** `metadata` of a discount line with what it takes off in a period; null where its price says it. */
+export function withTakenOff(
+    metadata: ContractLineItemRecord['metadata'],
+    taken: TakenOffInContractPeriod | null,
+): ContractLineItemRecord['metadata'] {
+    if (taken) return { ...metadata, takenOffInContractPeriod: taken };
+    if (!metadata || !('takenOffInContractPeriod' in metadata)) return metadata;
+    const { takenOffInContractPeriod: _taken, ...rest } = metadata;
+    return rest;
+}
+
+/** What `withTakenOff` recorded on a discount line, or null for any other line. */
+function takenOffOf({
+    kind,
+    metadata,
+}: Pick<ContractLineItemRecord, 'kind' | 'metadata'>): TakenOffInContractPeriod | null {
+    const taken = kind === 'discount' ? metadata?.takenOffInContractPeriod : null;
+    if (typeof taken !== 'object' || taken === null) return null;
+    if (!('atOnceNet' in taken) || !('monthlyNet' in taken)) return null;
+    const { atOnceNet, monthlyNet } = taken;
+    if (!isAmount(atOnceNet) || !Array.isArray(monthlyNet)) return null;
+    if (monthlyNet.length > MONTHS_PER_YEAR || !monthlyNet.every(isAmount)) return null;
+    return { atOnceNet, monthlyNet };
+}
+
+function isAmount(value: unknown): value is number {
+    return typeof value === 'number' && Number.isFinite(value) && value >= 0;
+}
+
+/**
  * What the lines add up to over one period of a contract in `contractCycle`.
  *
  * Each line counts as often as it falls due in that period: a monthly add-on in
- * a yearly contract twelve times. Summed in cents, so a total is exact rather
- * than the float nearest to it.
+ * a yearly contract twelve times. A discount that records what it takes off in
+ * the period counts as that (`TakenOffInContractPeriod`), and the tax falls with
+ * the charge it comes off. Summed in cents, so a total is exact rather than the
+ * float nearest to it.
  */
 export function contractTotalsOf(
-    lines: readonly Pick<
-        NewContractLineItemData,
-        'kind' | 'priceNet' | 'priceGross' | 'billingCycle'
-    >[],
+    lines: readonly CountedContractLine[],
     contractCycle: Cycle,
 ): ContractLineTotals {
     let subtotalNet = 0;
     let discountNet = 0;
     let totalGross = 0;
+    const netOfOneCharge = new Map<Cycle, number>();
     for (const line of lines) {
+        if (takenOffOf(line)) continue;
+        const cents = toCents(line.priceNet);
         const times = timesDueInOnePeriod(contractCycle, line.billingCycle);
-        const net = times * toCents(line.priceNet);
-        if (line.kind === 'discount') discountNet -= net;
-        else subtotalNet += net;
+        if (line.kind === 'discount') discountNet -= times * cents;
+        else subtotalNet += times * cents;
         totalGross += times * toCents(line.priceGross);
+        netOfOneCharge.set(line.billingCycle, (netOfOneCharge.get(line.billingCycle) ?? 0) + cents);
+    }
+    const leftOf = new Map<string, number>();
+    const takeOff = (cycle: Cycle, index: number, net: number, taxRate: number) => {
+        const charge = `${cycle} ${index}`;
+        const before = leftOf.get(charge) ?? netOfOneCharge.get(cycle) ?? 0;
+        const after = before - toCents(net);
+        leftOf.set(charge, after);
+        discountNet += toCents(net);
+        totalGross += grossCents(after, taxRate) - grossCents(before, taxRate);
+    };
+    for (const line of lines) {
+        const taken = takenOffOf(line);
+        if (!taken) continue;
+        takeOff(contractCycle, 0, taken.atOnceNet, line.taxRate);
+        taken.monthlyNet.forEach((net, month) => takeOff('monthly', month, net, line.taxRate));
     }
     return {
         subtotalNet: fromCents(subtotalNet),
