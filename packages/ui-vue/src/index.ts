@@ -118,6 +118,7 @@ export * from './vue/use-deletion-hold-release.js';
 export * from './vue/use-subscriber-deletions.js';
 export * from './vue/use-subscriber-shrink.js';
 export * from './vue/use-subscriber-attention.js';
+export * from './vue/use-subscriptions-without-contract.js';
 export * from './vue/use-subscriber-corrections.js';
 export * from './vue/use-subscriber-join.js';
 export * from './vue/use-platform-tenant-actions.js';

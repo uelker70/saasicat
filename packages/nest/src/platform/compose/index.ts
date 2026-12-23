@@ -30,6 +30,7 @@ import { composeSubscriberCredits } from './subscriber-credits.js';
 import { composeInvoiceDocuments } from './invoice-documents.js';
 import { composeSubscriberAdmin } from './subscriber-admin.js';
 import { composeSubscriberJoins } from './subscriber-join.js';
+import { composeSubscriptionsWithoutContract } from './subscriptions-without-contract.js';
 import { composeSubscriptionBundles, composeTenantBilling } from './tenant-billing.js';
 import { composeTenantDeletions } from './tenant-deletions.js';
 import { composeVersionRetirement } from './version-retirement.js';
@@ -59,6 +60,8 @@ export const FEATURE_COMPOSERS: readonly Composer[] = [
     composeSubscriptionContract,
     // After the admin resources and tenant billing: it imports both.
     composeSubscriberAccount,
+    // After tenant billing: it imports it.
+    composeSubscriptionsWithoutContract,
     // After the admin resources and tenant billing: it imports both.
     composeTenantDeletions,
     // After the admin resources and tenant billing too: it imports tenant billing.

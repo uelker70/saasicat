@@ -88,7 +88,7 @@ properties it has while doing it.
 | 11  | Promotional codes                            | `SC-PROMO-…` | 32      |
 | 12  | Self-registration                            | `SC-REG-…`   | 23      |
 | 13  | The public catalogue, checkout and contracts | `SC-MKT-…`   | 35      |
-| 14  | Administration and access to it              | `SC-ADM-…`   | 71      |
+| 14  | Administration and access to it              | `SC-ADM-…`   | 72      |
 | 15  | Working in the interface                     | `SC-UI-…`    | 33      |
 | 16  | Configuring and running an installation      | `SC-CFG-…`   | 39      |
 | 17  | Accessibility                                | `SC-A11Y-…`  | 12      |
@@ -100,7 +100,7 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 848 entries: 🟢 713 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
+Of 849 entries: 🟢 714 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
 🔵 112 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),

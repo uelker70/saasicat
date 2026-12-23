@@ -31,6 +31,11 @@ export interface PrismaAdminResourcesOptions {
      * must match relations on the app's Tenant model. Default: `['users']`.
      */
     tenantMetrics?: readonly string[];
+    /**
+     * The most tenants, users and audit entries one list answers. The
+     * subscriptions are listed whole: their page cannot narrow the question,
+     * and what it says of all of them would be said of the newest only.
+     */
     listLimit?: number;
     /**
      * Delegate names, when the app's models are not called `tenant`, `user`
@@ -263,7 +268,6 @@ export class PrismaAdminResourcesAdapter implements AdminResourcesPort {
                 planVersion: { select: { monthlyNet: true } },
             },
             orderBy: { createdAt: 'desc' },
-            take: this.listLimit,
         });
 
         return rows.map((row) => ({

@@ -537,6 +537,7 @@ export type ContractGap =
     | 'bookingsMoved'
     | 'bookingsScheduled'
     | 'subscriptionsById'
+    | 'subscriptionsByTenant'
     | 'featureWithdrawals'
     | 'bookingsEndedNow'
     | 'bookingsEndPutBack'

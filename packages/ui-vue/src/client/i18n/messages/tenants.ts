@@ -201,6 +201,18 @@ export const tenantsMessages = defineMessages(
             subtitleWithRegister:
                 'Der aktuelle Stand je Mandant, wie die Anwendung ihn führt. Jeden abgeschlossenen Vertrag, auch früherer Vertragspartner und gelöschter Mandanten, zeigt die Seite „Verträge“.',
             columnEndsAt: 'Endet',
+            loadFailed: 'Die Abonnements konnten nicht geladen werden.',
+        },
+        // A tenant whose subscription is paid for and under no contract, on
+        // both lists (`SC-ADM-072`).
+        withoutContract: {
+            pill: 'Ohne Vertrag',
+            loadFailed: 'Welche Abonnements ohne Vertrag laufen, konnte nicht geladen werden.',
+            noticeOne: '{count} Abonnement läuft ohne Vertrag',
+            noticeMany: '{count} Abonnements laufen ohne Vertrag',
+            noticeBody:
+                'Ohne Vertrag wird nichts berechnet. Ein Vertrag entsteht, wenn der Vertragspartner einen Planwechsel oder ein Add-on bestätigt oder wenn die Anwendung ihn schreibt.',
+            onlyThese: 'Nur diese anzeigen',
         },
         draft: {
             planModules: '{count} Basis-Module',
@@ -396,6 +408,16 @@ export const tenantsMessages = defineMessages(
             subtitleWithRegister:
                 "The current state per tenant, as the application keeps it. Every contract concluded, former subscribers' and deleted tenants' included, is on the Contracts page.",
             columnEndsAt: 'Ends',
+            loadFailed: 'The subscriptions could not be loaded.',
+        },
+        withoutContract: {
+            pill: 'No contract',
+            loadFailed: 'Which subscriptions run without a contract could not be loaded.',
+            noticeOne: '{count} subscription runs without a contract',
+            noticeMany: '{count} subscriptions run without a contract',
+            noticeBody:
+                'Without a contract nothing is charged. One is written when the subscriber confirms a plan change or an add-on, or when the application writes it.',
+            onlyThese: 'Show only these',
         },
         draft: {
             planModules: '{count} base modules',

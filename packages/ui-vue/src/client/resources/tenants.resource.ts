@@ -1,5 +1,5 @@
-// The tenant list, one tenant, the two states an operator can put it in, and
-// who the tenant's contracts are concluded with.
+// The tenant list, one tenant, the two states an operator can put it in, who
+// the tenant's contracts are concluded with, and what the lists mark.
 //
 // The request pages; the controller does not. `AdminResourcesPort.listTenants`
 // takes `status`/`plan`/`search` and answers with a bare array — no `page`, no
@@ -19,7 +19,6 @@
 // tenant's page reads only its own.
 
 import {
-    SUBSCRIBER_ATTENTION_PAGE_SIZE,
     type AdminSubscriberAttention,
     type AdminTenantDeletion,
     type AdminTenantDeletionBegun,
@@ -47,14 +46,33 @@ function tenantUrl(ctx: ResourceContext, slug: string): string {
     return `${tenantsUrl(ctx)}/${encodeURIComponent(slug)}`;
 }
 
-/** The tenant ids in pages the server takes, each named once. */
-function attentionPages(tenantIds: readonly string[]): string[][] {
+/**
+ * How many tenants one question names. The server takes up to
+ * `SUBSCRIBER_ATTENTION_PAGE_SIZE`, but the ids travel in the address, and a
+ * proxy bounds that: nginx answers a request line above 8 KB with 414 unless
+ * it is configured otherwise. A hundred UUIDs stay well below it, two hundred
+ * do not.
+ */
+const TENANTS_PER_QUESTION = 100;
+
+/** Asks `url` about the tenants, each named once, in as many questions as their number takes. */
+async function askAboutTenants<TAnswer>(
+    http: Parameters<typeof requestJsonBody>[0],
+    url: string,
+    tenantIds: readonly string[],
+    withoutBody: string,
+): Promise<TAnswer[]> {
     const unique = [...new Set(tenantIds)];
-    const pages: string[][] = [];
-    for (let start = 0; start < unique.length; start += SUBSCRIBER_ATTENTION_PAGE_SIZE) {
-        pages.push(unique.slice(start, start + SUBSCRIBER_ATTENTION_PAGE_SIZE));
+    const questions: string[][] = [];
+    for (let start = 0; start < unique.length; start += TENANTS_PER_QUESTION) {
+        questions.push(unique.slice(start, start + TENANTS_PER_QUESTION));
     }
-    return pages;
+    return Promise.all(
+        questions.map((named) => {
+            const query = new URLSearchParams(named.map((id) => ['tenantId', id]));
+            return requestJsonBody<TAnswer>(http, `${url}?${query.toString()}`, withoutBody);
+        }),
+    );
 }
 
 export const tenantsResource = defineResource('tenants', {
@@ -144,25 +162,35 @@ export const tenantsResource = defineResource('tenants', {
 
     /**
      * Which of these tenants hold their subscriber back from its next
-     * contract, and why. Asked in pages the server takes; served only where
-     * the manifest announces `subscribers.attention`.
+     * contract, and why. Asked in parts where they are many; served only
+     * where the manifest announces `subscribers.attention`.
      */
     subscriberAttention: async (
         http,
         ctx,
         tenantIds: readonly string[],
     ): Promise<AdminSubscriberAttention[]> => {
-        const answers = await Promise.all(
-            attentionPages(tenantIds).map(async (page) => {
-                const query = new URLSearchParams(page.map((id) => ['tenantId', id]));
-                const answer = await requestJsonBody<{ attention: AdminSubscriberAttention[] }>(
-                    http,
-                    `${ctx.apiBase}/subscribers/attention?${query.toString()}`,
-                    'The attention returned no body',
-                );
-                return answer.attention;
-            }),
+        const answers = await askAboutTenants<{ attention: AdminSubscriberAttention[] }>(
+            http,
+            `${ctx.apiBase}/subscribers/attention`,
+            tenantIds,
+            'The attention returned no body',
         );
-        return answers.flat();
+        return answers.flatMap(({ attention }) => attention);
+    },
+
+    /**
+     * Those of these tenants whose subscription is paid for and under no
+     * contract, so that nobody charges it. Asked in parts where they are many;
+     * served only where the manifest announces `subscriptions.withoutContract`.
+     */
+    withoutContract: async (http, ctx, tenantIds: readonly string[]): Promise<string[]> => {
+        const answers = await askAboutTenants<{ tenantIds: string[] }>(
+            http,
+            `${ctx.apiBase}/subscriptions/without-contract`,
+            tenantIds,
+            'The subscriptions without a contract returned no body',
+        );
+        return answers.flatMap((answer) => answer.tenantIds);
     },
 });

@@ -14,20 +14,8 @@ import {
     Req,
     type Type,
 } from '@nestjs/common';
-import { Transform } from 'class-transformer';
+import { IsBoolean, IsIn, IsOptional, IsString, MaxLength, ValidateIf } from 'class-validator';
 import {
-    ArrayMaxSize,
-    IsArray,
-    IsBoolean,
-    IsIn,
-    IsOptional,
-    IsString,
-    MaxLength,
-    MinLength,
-    ValidateIf,
-} from 'class-validator';
-import {
-    SUBSCRIBER_ATTENTION_PAGE_SIZE,
     SUBSCRIBER_REASON_MAX_LENGTH,
     SUBSCRIBER_SEARCH_MAX_LENGTH,
     type AdminSubscriberAttention,
@@ -44,6 +32,7 @@ import {
 import { AdminResourcesService } from '../admin/admin-resources.module.js';
 import { RLS_BYPASS_PORT_TOKEN } from '../admin/admin.tokens.js';
 import { EnforceMfa } from '../admin/enforce-mfa.decorator.js';
+import { ListedTenantsQueryDto, tenantsNamedIn } from '../admin/listed-tenants.query.js';
 import { UseRouteGuards } from '../admin/use-route-guards.decorator.js';
 import { asProvider, type ProviderSpec } from '../core/di.js';
 import { WebAuditLogger } from '../core/web-audit.js';
@@ -55,17 +44,6 @@ import { SubscriberStandingService } from './subscriber-standing.service.js';
 import { SubscriberService } from './subscriber.service.js';
 import { SUBSCRIBER_ID_MAX_LENGTH } from './subscriber-limits.js';
 import { SUBSCRIBER_REPOSITORY_TOKEN } from './subscriber.tokens.js';
-
-/** `GET admin/subscribers/attention?tenantId=…&tenantId=…` — the tenants of the page shown. */
-export class SubscriberAttentionQueryDto {
-    // A query string carries one value as a string and several as a list.
-    @Transform(({ value }: { value: unknown }) => (Array.isArray(value) ? value : [value]))
-    @IsArray()
-    @ArrayMaxSize(SUBSCRIBER_ATTENTION_PAGE_SIZE)
-    @IsString({ each: true })
-    @MinLength(1, { each: true })
-    tenantId: string[] = [];
-}
 
 /** `GET admin/subscribers?q=…&withoutLiveTenant=true&after=…` — one page of the list. */
 export class SubscriberListQueryDto {
@@ -179,15 +157,10 @@ function buildSubscriberAdminController(guards: Array<Type<CanActivate>>): Type 
         /** Which tenants of the list hold their subscriber back from its next contract, and why. */
         @Get('subscribers/attention')
         attention(
-            @Query() query: SubscriberAttentionQueryDto,
+            @Query() query: ListedTenantsQueryDto,
         ): Promise<{ attention: AdminSubscriberAttention[] }> {
-            // The list the pipe built — or, where the application's
-            // `ValidationPipe` does not transform, the query as sent: one id as
-            // a string, none at all.
-            const sent: string | string[] | undefined = query.tenantId;
-            const tenantIds = sent === undefined ? [] : Array.isArray(sent) ? sent : [sent];
             return this.rlsBypass.runWithBypass(async () => ({
-                attention: await this.standing.attentionAmong(tenantIds),
+                attention: await this.standing.attentionAmong(tenantsNamedIn(query)),
             }));
         }
 

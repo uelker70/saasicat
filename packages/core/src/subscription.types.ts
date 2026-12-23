@@ -11,6 +11,14 @@ import type { CalendarDay } from './zoned-day.js';
 
 export type SubscriptionStatus = 'TRIAL' | 'ACTIVE' | 'PAST_DUE' | 'CANCELED' | 'PENDING_SALES';
 
+/**
+ * The manifest capability that announces which subscriptions run without a
+ * contract, so nobody charges them (`SC-ADM-072`). The platform sets it where
+ * it writes contracts and can read the subscriptions of a list in one go; the
+ * operator's lists ask only where it is set.
+ */
+export const SUBSCRIPTIONS_WITHOUT_CONTRACT_CAPABILITY = 'subscriptions.withoutContract';
+
 export interface Subscription {
     id: string;
     tenantId: string;

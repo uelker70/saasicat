@@ -2296,6 +2296,16 @@ export interface SubscriptionUsagePort {
      */
     listByIds?(subscriptionIds: readonly string[]): Promise<TenantSubscriptionUsage[]>;
     /**
+     * The subscription of each of `tenantIds`; a tenant without one is left
+     * out. The platform reads it inside the RLS bypass, for a list of tenants
+     * the operator looks at, in one go rather than tenant by tenant.
+     *
+     * Optional, so a port written before it keeps working: over a port without
+     * it the operator is not offered which subscriptions run without a contract
+     * (`SC-ADM-072`).
+     */
+    listForTenants?(tenantIds: readonly string[]): Promise<TenantSubscriptionUsage[]>;
+    /**
      * Every subscription, in every tenant, with a cancellation declared —
      * either date set —, whether it has landed or not. The platform reads it
      * inside the RLS bypass to find the subscriptions that ended, and decides

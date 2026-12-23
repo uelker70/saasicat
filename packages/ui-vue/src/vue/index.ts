@@ -94,6 +94,7 @@ export * from './use-deletion-hold-release.js';
 export * from './use-subscriber-deletions.js';
 export * from './use-subscriber-shrink.js';
 export * from './use-subscriber-attention.js';
+export * from './use-subscriptions-without-contract.js';
 export * from './use-subscriber-corrections.js';
 export * from './use-subscriber-join.js';
 export * from './use-platform-tenant-actions.js';

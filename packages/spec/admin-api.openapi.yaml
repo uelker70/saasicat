@@ -2232,6 +2232,45 @@ paths:
                                         monthlyNet: { type: string, nullable: true }
                                     additionalProperties: true
 
+    /subscriptions/without-contract:
+        get:
+            tags: [subscriptions]
+            summary: Which of these tenants use a paid subscription under no contract
+            description: >-
+                What a subscription costs stands in its contract, so one without
+                is charged nothing (`SC-ADM-072`). Named are the tenants whose
+                subscription runs and is paid for, and who have neither a
+                contract in force nor one that begins later; a pilot, a trial, a
+                subscription that waits for the sales team and one that ended
+                are left out. Served where the platform writes contracts; the
+                manifest announces it as `subscriptions.withoutContract`, and
+                does not where the application's own `SubscriptionUsagePort`
+                cannot read several tenants at once.
+            parameters:
+                - name: tenantId
+                  in: query
+                  description: The tenants of the page shown; repeat the parameter for each.
+                  schema:
+                      type: array
+                      maxItems: 200
+                      items: { type: string, minLength: 1 }
+                  style: form
+                  explode: true
+            responses:
+                '200':
+                    description: Those of the tenants nobody charges, each once
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                required: [tenantIds]
+                                properties:
+                                    tenantIds:
+                                        type: array
+                                        items: { type: string }
+                '400':
+                    description: More than 200 tenants, or an empty tenant id
+
     # ────────────────────────────────────────────────────────
     # Catalog V2 — Plan/Bundle/Marketing/Promotion + Discovery
     # (CatalogModule, packages/nest/src/catalog/*; DTO = SSOT for schemas)

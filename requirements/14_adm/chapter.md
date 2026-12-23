@@ -322,6 +322,7 @@ _Tested by:_
         - an unmapped app is unaffected in all three
 - `packages/adapter-prisma/tests/prisma-admin-resources.test.js`
     - PrismaAdminResourcesAdapter serves every standard Admin resource
+    - every subscription is listed, whatever bounds the other lists
 - `packages/cli/tests/manifest-cli-flow.test.js`
     - ManifestCliFlow.dump / hash / validate
         - dump returns the manifest 1:1
@@ -505,6 +506,16 @@ _Tested by:_
         - without a tax adapter it asks nothing and marks nobody
     - the subscription list
         - marks the tenant of each subscription held back, beside its name
+- `packages/ui-vue/tests/component/lists-mark-an-uncharged-subscription.test.ts`
+    - marks the tenant nobody charges, and asks once for the page
+    - where the platform writes no contracts it asks nothing and marks nobody
+    - says that the answer could not be read, and marks the tenant once it can
+    - the notice of the subscription list
+        - is not there where every subscription has its contract
+        - for %j says
+        - for %j says it in German:
+        - its switch shows only those, and all again
+        - says that the subscriptions could not be read rather than showing none
 - `packages/ui-vue/tests/component/maintenance-page-and-lock-banner.test.ts`
     - the lock strip in the administration’s shell
         - an installation that keeps no windows is not asked about them
@@ -713,6 +724,12 @@ _Tested by:_
         - where subscribers are served, the record is read for the subscriber on screen
         - with ${label}, nothing is asked
         - without a subscriber, nothing is asked
+- `packages/ui-vue/tests/use-subscriptions-without-contract.test.js`
+    - useSubscriptionsWithoutContract
+        - asks once for the tenants shown, and says of each whether nobody charges it
+        - with ${label}, nothing is asked and nobody is marked
+        - an empty list asks nothing
+        - a read that fails leaves an error and nobody marked, and asked again it answers
 - `packages/ui-vue/tests/use-tenant-deletion.test.js`
     - useTenantDeletion — on the tenant's page
         - where the manifest announces it, it is read for the tenant
@@ -3648,6 +3665,80 @@ _Tested by:_
         - a day still being typed is not asked for, and the last whole day stays
         - a later page is read on the day the first one was, across midnight too
         - a page for a standing left while it was on its way is dropped
+
+<!-- END proof -->
+
+### SC-ADM-072 — The operator is shown which paid subscriptions run without a contract
+
+🟢 💰 What a subscription costs stands in its contract, so one without is charged nothing while the
+tenant uses its package. The tenant list and the subscriptions page mark a tenant whose subscription
+runs and is paid for and that has neither a contract in force nor one that begins later. Both are
+judged at the moment of the question: a contract that ends today counts until it ends. A pilot, a
+trial, a subscription that waits for the sales team and one that ended are not marked. The
+subscriptions page lists each subscription of the installation, says how many run without a contract
+and can show just those; with none it says nothing, and where the answer cannot be read, both pages
+say so. It is offered where the platform writes the contracts, only to the platform administrator
+(`SC-ADM-001`), and reads past the tenants' row-level policy the way the administration does
+(`SC-SEC-022`).
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/adapter-prisma/tests/prisma-admin-resources.test.js`
+    - every subscription is listed, whatever bounds the other lists
+- `packages/nest/tests/a-subscription-without-a-contract-is-shown.test.js`
+    - without a contract, the operator is shown
+        - ${what}: ${shown ? 'yes' : 'no'}
+        - nobody who has no subscription
+    - an active subscription is under a contract
+        - ${what}: ${under ? 'yes' : 'no'}
+        - not under another tenant's
+    - the question of a list
+        - about nobody asks no store
+        - about two tenants names the one without a contract, and reads only its subscription
+        - about a tenant named twice names it once
+        - reads no subscription where everybody has a contract
+        - takes one read of each store, however many tenants it names
+        - answers for nobody it was not asked about, whatever a store returns
+        - over a port that cannot read several tenants at once says what is missing
+    - the route of the question
+        - on ${on.name} with ${pipe} answers the platform's administrator
+        - refuses ${who}, and reads nothing
+        - takes a page of tenants and refuses one more, and an empty id
+    - the question is offered
+        - where
+- `packages/ui-vue/tests/component/lists-mark-an-uncharged-subscription.test.ts`
+    - marks the tenant nobody charges, and asks once for the page
+    - where the platform writes no contracts it asks nothing and marks nobody
+    - says that the answer could not be read, and marks the tenant once it can
+    - the notice of the subscription list
+        - is not there where every subscription has its contract
+        - for %j says
+        - for %j says it in German:
+        - its switch shows only those, and all again
+        - says that the subscriptions could not be read rather than showing none
+- `packages/ui-vue/tests/tenant-subscriber-resource.test.js`
+    - tenantsResource.withoutContract
+        - names each tenant once, and answers those nobody charges
+        - no tenants, no request
+        - an answer with no body is an error, not a list where everybody is charged
+        - one part that fails fails the whole, so no list seems complete that is not
+    - a list of many tenants
+        - is asked in parts a proxy lets through, and answered whole: ${question}
+- `packages/ui-vue/tests/use-subscriptions-without-contract.test.js`
+    - useSubscriptionsWithoutContract
+        - asks once for the tenants shown, and says of each whether nobody charges it
+        - with ${label}, nothing is asked and nobody is marked
+        - an empty list asks nothing
+        - a read that fails leaves an error and nobody marked, and asked again it answers
+- `examples/notesapp/tests/integration/the-operator-sees-a-subscription-without-a-contract.integration.test.mjs`
+    - the operator of the notes app sees who nobody charges, on PostgreSQL
+        - the manifest announces it, and the operator is shown the one without a contract
+        - a tenant is refused, for its own subscription too
+        - once the application writes the contract, it is charged and shown no longer
 
 <!-- END proof -->
 

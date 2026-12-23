@@ -146,6 +146,7 @@ persistenceAdapterContract({
         'boundSubscriptions',
         'bundleVersionRetirements',
         'subscriptionsById',
+        'subscriptionsByTenant',
         'featureWithdrawals',
         'subscriptionsStartedAgain',
         'trialsConverted',

@@ -27,6 +27,7 @@ import {
     TENANT_DELETE_NOW_CAPABILITY,
     TENANT_DELETION_CAPABILITY,
     BUNDLE_VERSION_RETIREMENT_CAPABILITY,
+    SUBSCRIPTIONS_WITHOUT_CONTRACT_CAPABILITY,
     FEATURE_WITHDRAWAL_CAPABILITY,
     VERSION_RETIREMENT_CAPABILITY,
     type ManifestContribution,
@@ -71,6 +72,8 @@ export function buildStandardManifestContribution(
         subscriberCredits?: boolean;
         subscriberStanding?: boolean;
         subscriberAttention?: boolean;
+        /** Which subscriptions of a list run without a contract. */
+        subscriptionsWithoutContract?: boolean;
         /** Joining a returning customer's subscriber into the one it had, beside the record. */
         subscriberJoins?: boolean;
         /** Where a tenant's deletion stands, on its page and in its subscriber's record. */
@@ -143,6 +146,9 @@ export function buildStandardManifestContribution(
         capabilities[SUBSCRIBER_CORRECTION_CAPABILITY] = true;
     }
     if (served.subscriberAttention) capabilities[SUBSCRIBER_ATTENTION_CAPABILITY] = true;
+    if (served.subscriptionsWithoutContract) {
+        capabilities[SUBSCRIPTIONS_WITHOUT_CONTRACT_CAPABILITY] = true;
+    }
     if (served.subscriberJoins) capabilities[SUBSCRIBER_JOIN_CAPABILITY] = true;
     if (served.tenantDeletions) {
         // One module serves the view and the operator's own deletion beside it.

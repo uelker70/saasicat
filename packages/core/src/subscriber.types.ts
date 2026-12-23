@@ -316,8 +316,9 @@ export const SUBSCRIBER_STANDING_CAPABILITY = 'subscribers.read';
 export const SUBSCRIBER_ATTENTION_CAPABILITY = 'subscribers.attention';
 
 /**
- * How many tenants one question about attention may name: a page of a list,
- * not the whole of it. A list longer than this asks in pages.
+ * How many tenants one question of the operator's lists may name — whose
+ * subscriber is held back, whose subscription runs without a contract: a page
+ * of a list, not the whole of it. A list longer than this asks in pages.
  */
 export const SUBSCRIBER_ATTENTION_PAGE_SIZE = 200;
 

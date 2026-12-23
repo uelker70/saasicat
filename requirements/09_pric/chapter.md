@@ -5996,8 +5996,9 @@ _Tested by:_
         - an answer with no body is an error, not a tenant without a subscriber
     - tenantsResource.subscriberAttention
         - names each tenant once, and answers what the server holds back
-        - a list longer than the server takes is asked in pages of two hundred
         - no tenants, no request
+    - a list of many tenants
+        - is asked in parts a proxy lets through, and answered whole: ${question}
 - `packages/ui-vue/tests/use-subscriber-attention.test.js`
     - useSubscriberAttention
         - asks once for the tenants shown, and answers each by its id

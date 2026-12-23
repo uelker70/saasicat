@@ -191,6 +191,11 @@ export {
 } from './bundle-version-switch-run.service.js';
 export { BundleVersionNoticeService } from './bundle-version-notice.service.js';
 export { ContractsUnderRetirementService } from './contracts-under-retirement.service.js';
+export { SubscriptionsWithoutContractService } from './subscriptions-without-contract.service.js';
+export {
+    SubscriptionsWithoutContractModule,
+    type SubscriptionsWithoutContractModuleOptions,
+} from './subscriptions-without-contract.module.js';
 export { RetirementMoveService } from './retirement-move.service.js';
 export { RetirementReminderService } from './retirement-reminder.service.js';
 export { RetirementSwitchService, type OpenRetirementSwitch } from './retirement-switch.service.js';

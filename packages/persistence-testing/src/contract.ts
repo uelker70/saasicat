@@ -794,6 +794,10 @@ const CONTRACT_GAPS: Record<
         reason: 'adapter provides no SubscriptionUsagePort that reads subscriptions by id',
         present: ({ adapter }) => typeof adapter.subscriptionUsage?.listByIds === 'function',
     },
+    subscriptionsByTenant: {
+        reason: 'adapter provides no SubscriptionUsagePort that reads the subscriptions of several tenants',
+        present: ({ adapter }) => typeof adapter.subscriptionUsage?.listForTenants === 'function',
+    },
     featureWithdrawals: {
         reason: 'adapter provides no FeatureWithdrawalRepository',
         present: ({ adapter }) => Boolean(adapter.featureWithdrawals),
@@ -24172,6 +24176,70 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     'each read as the pilot it is or is not',
                 );
                 assert.deepEqual(await usage.listByIds([]), []);
+            });
+        });
+
+        // @requirement SC-ADM-072
+        describe('subscriptions read by tenant', () => {
+            test('are those of the tenants named, each on its version, and a tenant without one is left out', async (t) => {
+                const usage = harness.adapter.subscriptionUsage;
+                if (!usage?.listForTenants) {
+                    missing(t, 'subscriptionsByTenant');
+                    return;
+                }
+                const { seed } = harness;
+                const versionOf = (planKey: string) =>
+                    seed.createPlanVersion({
+                        planKey,
+                        version: 1,
+                        quotas: {},
+                        features: [],
+                        published: true,
+                    });
+                const one = await versionOf('BY_TENANT_ONE');
+                const other = await versionOf('BY_TENANT_OTHER');
+                await seed.createSubscription({
+                    tenantId: 'tenant-by-tenant-pilot',
+                    plan: 'BY_TENANT_ONE',
+                    planVersionId: one.planVersionId,
+                    isPilot: true,
+                });
+                await seed.createSubscription({
+                    tenantId: 'tenant-by-tenant-paid',
+                    plan: 'BY_TENANT_OTHER',
+                    planVersionId: other.planVersionId,
+                });
+                await seed.createSubscription({
+                    tenantId: 'tenant-by-tenant-unasked',
+                    plan: 'BY_TENANT_ONE',
+                    planVersionId: one.planVersionId,
+                });
+
+                const read = await usage.listForTenants([
+                    'tenant-by-tenant-pilot',
+                    'tenant-by-tenant-without-one',
+                    'tenant-by-tenant-paid',
+                ]);
+
+                assert.deepEqual(
+                    read
+                        .map(({ tenantId, subscription }) =>
+                            [
+                                tenantId,
+                                subscription.status,
+                                subscription.isPilot ? 'pilot' : 'paid',
+                                subscription.planVersion?.id === one.planVersionId
+                                    ? 'one'
+                                    : 'other',
+                            ].join('/'),
+                        )
+                        .sort(),
+                    [
+                        'tenant-by-tenant-paid/ACTIVE/paid/other',
+                        'tenant-by-tenant-pilot/ACTIVE/pilot/one',
+                    ],
+                );
+                assert.deepEqual(await usage.listForTenants([]), []);
             });
         });
 
