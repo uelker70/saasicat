@@ -769,6 +769,35 @@ _Source:_ #276
 
 _Tested by:_
 
+- `packages/nest/tests/a-late-renewal-charges-every-period.test.js`
+    - a renewal job that runs late
+        - on time, charges the one period that began
+        - on ${runs}, charges ${total}: each month of the plan and of the add-on, and both rows hold
+          the month that runs
+        - a millisecond before a boundary the running month stays, and from the boundary the next
+          one runs
+        - a second run on the same day changes no window and writes no charge
+        - late a second time, goes on from where the first late run left off
+        - beside a yearly plan, charges the year once and the monthly add-on for each month
+        - two years late, charges each year of a yearly plan and its yearly add-on
+        - a month charged before as part of one long window is not charged again
+    - the boundaries of the periods a late renewal charges
+        - on the 31st, they fall on the 31st or on the last day of a shorter month
+        - in Berlin, they keep their hour there over the change of the clocks
+        - a row of ${rhythm} plan that records no billing day, run on ${runs}: as many periods, each
+          once and whole
+    - what changed while the renewal job did not run
+        - a price that applies from a month in between is charged from that month
+        - an upgrade inside a month in between costs its difference for the rest of that month
+        - a discount for three months is taken off the first three, and no other
+        - a cancellation that lands later: every month up to its day, none from it
+    - an account the late renewal finds without a charge
+        - begins with the period that runs now, and holds no less than one period of each
+    - an add-on whose first renewal comes late
+        - stored without a window beside a yearly plan: each month from the start of the paid year
+        - stored without a window, the plan’s boundaries moved from half past two to three by the
+          clocks: no period of minutes
+        - booked inside a month: its share of that month, then whole months
 - `packages/nest/tests/a-subscriber-account-records-its-charges.test.js`
     - every period is charged, at the price in force when it starts
         - the first period is the activation, the next a renewal, each for its own period
@@ -804,6 +833,9 @@ _Source:_ #276 · #318
 
 _Tested by:_
 
+- `packages/nest/tests/a-late-renewal-charges-every-period.test.js`
+    - what changed while the renewal job did not run
+        - a cancellation that lands later: every month up to its day, none from it
 - `packages/nest/tests/a-subscriber-account-records-its-charges.test.js`
     - what is not charged
         - a trial
@@ -884,6 +916,9 @@ _Source:_ #276 · #318
 
 _Tested by:_
 
+- `packages/nest/tests/a-late-renewal-charges-every-period.test.js`
+    - an account the late renewal finds without a charge
+        - begins with the period that runs now, and holds no less than one period of each
 - `packages/nest/tests/a-subscriber-account-records-its-charges.test.js`
     - an account begins with the window its subscription is in
         - not with a contract concluded during the trial before it
@@ -1347,6 +1382,10 @@ _Source:_ #318 · #339
 
 _Tested by:_
 
+- `packages/nest/tests/a-late-renewal-charges-every-period.test.js`
+    - a plan change after a late renewal
+        - to ${cycle}: the preview and the account name the same amount, measured on the month that
+          runs
 - `packages/nest/tests/a-period-is-set-off-once.test.js`
     - an upgrade into a year sets off the rest of the month at what it cost, as its preview said
         - a month a code took 9.80 off: the preview and the account both set off 19.60, not 24.50

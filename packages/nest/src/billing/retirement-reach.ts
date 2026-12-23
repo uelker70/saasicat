@@ -36,6 +36,7 @@ import {
     withAnchorFrom,
     type BillingCalendar,
 } from './billing-period.js';
+import { resolvePlanCalendar } from './bundle-period.js';
 import { calendarOpenedAt, rhythmTheChangeLandsIn, windowOpenedBy } from './scheduled-change.js';
 
 /** Calendar months between a notice reaching the subscriber and the earliest effective date. */
@@ -213,7 +214,8 @@ export function effectiveDate(
 
 /**
  * The end of the period running now and the calendar of its window, its day
- * the stored anchor, else the day the window opened, else the day of that end.
+ * the stored anchor, else the one its window shows (`resolvePlanCalendar`), else
+ * the day of that end.
  */
 function runningTerms(
     sub: RetiringSubscription,
@@ -225,5 +227,8 @@ function runningTerms(
         sub.currentPeriodEnd ??
         (sub.startedAt ? periodEndAfter(sub.startedAt, cycle, earliest, calendar) : null);
     if (!first) return null;
-    return { first, calendar: withAnchorFrom(calendar, sub.currentPeriodStart ?? first) };
+    return {
+        first,
+        calendar: withAnchorFrom(resolvePlanCalendar({ ...sub, startedAt: null }), first),
+    };
 }

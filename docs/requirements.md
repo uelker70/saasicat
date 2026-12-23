@@ -2581,7 +2581,7 @@ _Tested by:_
         - a period still running is left alone
         - a booking billed with the plan is left alone
         - a booking made before its plan had a period gets one once the plan does
-        - a first window opened late lands after now, not months before it
+        - a first window opened late is the period that runs, not one over months ago
         - a first window opened promptly is the short one it should be
         - a booking still waiting keeps waiting while the plan has no period either
         - a first window is capped by the plan’s end like any other
@@ -2602,11 +2602,18 @@ _Tested by:_
         - a monthly booking beside a yearly plan keeps its own month
     - one answer for the plan’s billing day
         - a stored anchor is the answer
-        - without one, the day that opened the window — never the day that closed it
+        - without one, the day that opened the window — never the clamped day that closed it
+        - without one, a window that opened on a clamped day has the day it closes on
         - without a window either, the day the subscription started
         - with nothing at all it says so, rather than inventing a day
         - a value that cannot be a day of a month is treated as absent
         - the preview and the booking reach the same day for the same subscription
+- `packages/nest/tests/a-late-renewal-charges-every-period.test.js`
+    - an add-on whose first renewal comes late
+        - stored without a window beside a yearly plan: each month from the start of the paid year
+        - stored without a window, the plan’s boundaries moved from half past two to three by the
+          clocks: no period of minutes
+        - booked inside a month: its share of that month, then whole months
 - `packages/nest/tests/an-add-on-meets-the-boundary-its-plan-has.test.js`
     - an add-on counted from where its plan’s period began
         - ${name}, with the period’s start and without it
@@ -2650,6 +2657,9 @@ _Tested by:_
         - stepping back from January lands in December of the year before
         - a leap day retreats to the 28th, and forwards again to the 29th
         - the start it gives back is the boundary that leads to that end
+- `packages/nest/tests/a-late-renewal-charges-every-period.test.js`
+    - an add-on whose first renewal comes late
+        - booked inside a month: its share of that month, then whole months
 - `packages/nest/tests/a-subscriber-account-records-its-charges.test.js`
     - an add-on is charged its short first period, then whole ones
         - the first period for exactly that stretch of a whole month, the next in full
@@ -6907,7 +6917,7 @@ _Tested by:_
         - null when currentPeriodEnd is in the future
         - rolls MONTHLY period +1 month (daily cron, periodEnd 1 day before now)
         - rolls YEARLY period +1 year
-        - cron lag: with several missed periods, jumps to the next future period
+        - cron lag: with several missed periods, jumps to the period that runs now
 
 <!-- END proof -->
 
@@ -6939,6 +6949,10 @@ _Tested by:_
         - and without a stored anchor keeps the day it landed on
     - a yearly subscription billed on the 31st
         - stays on the 31st, because the month is the same one every year
+- `packages/nest/tests/a-billing-window-counts-in-its-own-calendar.test.js`
+    - a retirement told to a subscription counted in Berlin
+        - a window that opened on the last day of February, on a row without a day, keeps the 31st
+          it ends on
 - `packages/nest/tests/a-cancellation-lands-at-the-term-end.test.js`
     - a period boundary on a month end stays on a month end
         - 31 January plus a month is the end of February
@@ -6947,6 +6961,12 @@ _Tested by:_
         - 29 February plus a year is 28 February
         - a day that exists in both months is untouched
         - December rolls into the next year
+- `packages/nest/tests/a-late-renewal-charges-every-period.test.js`
+    - the boundaries of the periods a late renewal charges
+        - on the 31st, they fall on the 31st or on the last day of a shorter month
+        - in Berlin, they keep their hour there over the change of the clocks
+        - a row of ${rhythm} plan that records no billing day, run on ${runs}: as many periods, each
+          once and whole
 
 <!-- END proof -->
 
@@ -6987,7 +7007,7 @@ _Tested by:_
         - null when currentPeriodEnd is in the future
         - rolls MONTHLY period +1 month (daily cron, periodEnd 1 day before now)
         - rolls YEARLY period +1 year
-        - cron lag: with several missed periods, jumps to the next future period
+        - cron lag: with several missed periods, jumps to the period that runs now
 
 <!-- END proof -->
 
@@ -7077,6 +7097,12 @@ _Tested by:_
     - a retirement told to a subscription counted in Berlin
         - takes effect at a term end on the anchor, at half past midnight there
         - without a stored anchor, on the day the window opened in Berlin
+- `packages/nest/tests/a-late-renewal-charges-every-period.test.js`
+    - the boundaries of the periods a late renewal charges
+        - in Berlin, they keep their hour there over the change of the clocks
+    - an add-on whose first renewal comes late
+        - stored without a window, the plan’s boundaries moved from half past two to three by the
+          clocks: no period of minutes
 - `packages/nest/tests/a-window-opens-in-the-installations-zone.test.js`
     - a window opened in an installation in Berlin
         - by a change today is billed on the 31st there, and records Berlin
@@ -9253,6 +9279,9 @@ _Source:_ #212 · #318
 
 _Tested by:_
 
+- `packages/nest/tests/a-late-renewal-charges-every-period.test.js`
+    - what changed while the renewal job did not run
+        - an upgrade inside a month in between costs its difference for the rest of that month
 - `packages/nest/tests/an-upgrade-runs-inside-the-paid-period.test.js`
     - an immediate upgrade in the same rhythm
         - is charged the difference for what is left of the period
@@ -13921,6 +13950,35 @@ _Source:_ #276
 
 _Tested by:_
 
+- `packages/nest/tests/a-late-renewal-charges-every-period.test.js`
+    - a renewal job that runs late
+        - on time, charges the one period that began
+        - on ${runs}, charges ${total}: each month of the plan and of the add-on, and both rows hold
+          the month that runs
+        - a millisecond before a boundary the running month stays, and from the boundary the next
+          one runs
+        - a second run on the same day changes no window and writes no charge
+        - late a second time, goes on from where the first late run left off
+        - beside a yearly plan, charges the year once and the monthly add-on for each month
+        - two years late, charges each year of a yearly plan and its yearly add-on
+        - a month charged before as part of one long window is not charged again
+    - the boundaries of the periods a late renewal charges
+        - on the 31st, they fall on the 31st or on the last day of a shorter month
+        - in Berlin, they keep their hour there over the change of the clocks
+        - a row of ${rhythm} plan that records no billing day, run on ${runs}: as many periods, each
+          once and whole
+    - what changed while the renewal job did not run
+        - a price that applies from a month in between is charged from that month
+        - an upgrade inside a month in between costs its difference for the rest of that month
+        - a discount for three months is taken off the first three, and no other
+        - a cancellation that lands later: every month up to its day, none from it
+    - an account the late renewal finds without a charge
+        - begins with the period that runs now, and holds no less than one period of each
+    - an add-on whose first renewal comes late
+        - stored without a window beside a yearly plan: each month from the start of the paid year
+        - stored without a window, the plan’s boundaries moved from half past two to three by the
+          clocks: no period of minutes
+        - booked inside a month: its share of that month, then whole months
 - `packages/nest/tests/a-subscriber-account-records-its-charges.test.js`
     - every period is charged, at the price in force when it starts
         - the first period is the activation, the next a renewal, each for its own period
@@ -13956,6 +14014,9 @@ _Source:_ #276 · #318
 
 _Tested by:_
 
+- `packages/nest/tests/a-late-renewal-charges-every-period.test.js`
+    - what changed while the renewal job did not run
+        - a cancellation that lands later: every month up to its day, none from it
 - `packages/nest/tests/a-subscriber-account-records-its-charges.test.js`
     - what is not charged
         - a trial
@@ -14036,6 +14097,9 @@ _Source:_ #276 · #318
 
 _Tested by:_
 
+- `packages/nest/tests/a-late-renewal-charges-every-period.test.js`
+    - an account the late renewal finds without a charge
+        - begins with the period that runs now, and holds no less than one period of each
 - `packages/nest/tests/a-subscriber-account-records-its-charges.test.js`
     - an account begins with the window its subscription is in
         - not with a contract concluded during the trial before it
@@ -14499,6 +14563,10 @@ _Source:_ #318 · #339
 
 _Tested by:_
 
+- `packages/nest/tests/a-late-renewal-charges-every-period.test.js`
+    - a plan change after a late renewal
+        - to ${cycle}: the preview and the account name the same amount, measured on the month that
+          runs
 - `packages/nest/tests/a-period-is-set-off-once.test.js`
     - an upgrade into a year sets off the rest of the month at what it cost, as its preview said
         - a month a code took 9.80 off: the preview and the account both set off 19.60, not 24.50
@@ -37495,6 +37563,17 @@ _Tested by:_
 at today.
 
 _Source:_ `docs/guides/upgrade-to-1.0.md`
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-late-renewal-charges-every-period.test.js`
+    - the window a late renewal opens
+        - is the period of the plan that runs now, its commitment ending with it
+        - of an add-on that ends inside the period that runs, stops at that end
+
+<!-- END proof -->
 
 ### SC-OPS-009 — Periods advance when the operator's own job runs them, never behind their back
 

@@ -1461,6 +1461,12 @@ export class RenewalJob {
 }
 ```
 
+The windows to write are what `computeNextPeriod` answers for the subscription and
+`computeNextBundlePeriod` for each booking, both from `@saasicat/nest/billing`: the one period that
+holds the moment your job runs, one cycle long, also where the job did not run for months. The
+account charges the periods it skipped from where it left off, each at its own price. A window you
+work out yourself must be one period too: the account charges a window once, however long it is.
+
 Roll the window in the subscription's own row, in a statement or a short transaction of its own. A
 tenant that cancels in the same second then cancels what it is charged for: its cancellation is
 written under the lock on that row, and decided again where the window moved — the page that showed

@@ -520,6 +520,28 @@ describe('a retirement told to a subscription counted in Berlin', () => {
         }
     });
 
+    // @requirement SC-SUB-004 — A short month does not move the billing day
+    test('a window that opened on the last day of February, on a row without a day, keeps the 31st it ends on', () => {
+        // What a renewal in March opens for a window that ended on 31 January.
+        const sub = retiringSubscription({
+            billingAnchorDay: null,
+            currentPeriodStart: at(BOUNDARY.feb28),
+            currentPeriodEnd: at(BOUNDARY.mar31),
+        });
+        const booking = {
+            billingCycle: 'MONTHLY',
+            currentPeriodEnd: at(BOUNDARY.mar31),
+            canceledAt: null,
+            canceledEffectiveAt: null,
+            pendingVersionEffectiveAt: null,
+        };
+        assert.equal(isoOf(retirementReach(sub, toldAt, BERLIN).effectiveAt), BOUNDARY.may31);
+        assert.equal(
+            isoOf(bundleRetirementReach(booking, sub, toldAt, BERLIN, []).effectiveAt),
+            BOUNDARY.may31,
+        );
+    });
+
     // @requirement SC-SUB-052 — A billing window keeps the calendar it was opened in
     test('and one whose row records no zone keeps its UTC-stable term ends', () => {
         const reach = retirementReach(

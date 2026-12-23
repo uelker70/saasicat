@@ -59,7 +59,7 @@ _Tested by:_
         - null when currentPeriodEnd is in the future
         - rolls MONTHLY period +1 month (daily cron, periodEnd 1 day before now)
         - rolls YEARLY period +1 year
-        - cron lag: with several missed periods, jumps to the next future period
+        - cron lag: with several missed periods, jumps to the period that runs now
 
 <!-- END proof -->
 
@@ -91,6 +91,10 @@ _Tested by:_
         - and without a stored anchor keeps the day it landed on
     - a yearly subscription billed on the 31st
         - stays on the 31st, because the month is the same one every year
+- `packages/nest/tests/a-billing-window-counts-in-its-own-calendar.test.js`
+    - a retirement told to a subscription counted in Berlin
+        - a window that opened on the last day of February, on a row without a day, keeps the 31st
+          it ends on
 - `packages/nest/tests/a-cancellation-lands-at-the-term-end.test.js`
     - a period boundary on a month end stays on a month end
         - 31 January plus a month is the end of February
@@ -99,6 +103,12 @@ _Tested by:_
         - 29 February plus a year is 28 February
         - a day that exists in both months is untouched
         - December rolls into the next year
+- `packages/nest/tests/a-late-renewal-charges-every-period.test.js`
+    - the boundaries of the periods a late renewal charges
+        - on the 31st, they fall on the 31st or on the last day of a shorter month
+        - in Berlin, they keep their hour there over the change of the clocks
+        - a row of ${rhythm} plan that records no billing day, run on ${runs}: as many periods, each
+          once and whole
 
 <!-- END proof -->
 
@@ -139,7 +149,7 @@ _Tested by:_
         - null when currentPeriodEnd is in the future
         - rolls MONTHLY period +1 month (daily cron, periodEnd 1 day before now)
         - rolls YEARLY period +1 year
-        - cron lag: with several missed periods, jumps to the next future period
+        - cron lag: with several missed periods, jumps to the period that runs now
 
 <!-- END proof -->
 
@@ -229,6 +239,12 @@ _Tested by:_
     - a retirement told to a subscription counted in Berlin
         - takes effect at a term end on the anchor, at half past midnight there
         - without a stored anchor, on the day the window opened in Berlin
+- `packages/nest/tests/a-late-renewal-charges-every-period.test.js`
+    - the boundaries of the periods a late renewal charges
+        - in Berlin, they keep their hour there over the change of the clocks
+    - an add-on whose first renewal comes late
+        - stored without a window, the plan’s boundaries moved from half past two to three by the
+          clocks: no period of minutes
 - `packages/nest/tests/a-window-opens-in-the-installations-zone.test.js`
     - a window opened in an installation in Berlin
         - by a change today is billed on the 31st there, and records Berlin

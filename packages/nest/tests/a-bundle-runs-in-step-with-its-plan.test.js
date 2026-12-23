@@ -625,7 +625,7 @@ describe('rolling a booking on, period after period', () => {
         assert.equal(iso(opened.currentPeriodEnd), '2026-02-28');
     });
 
-    test('a first window opened late lands after now, not months before it', () => {
+    test('a first window opened late is the period that runs, not one over months ago', () => {
         // Booked during a trial in December; the yearly paid period opened on
         // 1 January; nothing ran until April. January to February is a window
         // already over, and the integration writes once per booking per run —
@@ -640,7 +640,7 @@ describe('rolling a booking on, period after period', () => {
             },
             at('2026-04-10'),
         );
-        assert.equal(iso(opened.currentPeriodStart), '2026-01-01');
+        assert.equal(iso(opened.currentPeriodStart), '2026-04-01');
         assert.equal(iso(opened.currentPeriodEnd), '2026-05-01');
         assert.ok(opened.currentPeriodEnd > at('2026-04-10'), 'the end must be ahead of now');
     });
@@ -739,7 +739,9 @@ describe('rolling a booking on, period after period', () => {
         // has always jumped; a bundle that did not would drift away from the
         // plan it runs in step with.
         const next = roll({ currentPeriodEnd: at('2026-02-28') }, {}, at('2026-06-05'));
-        assert.equal(iso(next.currentPeriodStart), '2026-02-28');
+        // One period, as every window is: the months between are the account's
+        // to charge, one by one.
+        assert.equal(iso(next.currentPeriodStart), '2026-05-31');
         assert.equal(iso(next.currentPeriodEnd), '2026-06-30');
         assert.ok(next.currentPeriodEnd > at('2026-06-05'), 'the new end must be in the future');
     });
@@ -748,6 +750,7 @@ describe('rolling a booking on, period after period', () => {
         // Anchor 31, four months missed across a February: the boundary it
         // lands on is the 31st, not the 28th a clamped step would carry on.
         const next = roll({ currentPeriodEnd: at('2026-01-31') }, {}, at('2026-05-10'));
+        assert.equal(iso(next.currentPeriodStart), '2026-04-30');
         assert.equal(iso(next.currentPeriodEnd), '2026-05-31');
     });
 
@@ -1000,11 +1003,25 @@ describe('one answer for the plan’s billing day', () => {
         );
     });
 
-    test('without one, the day that opened the window — never the day that closed it', () => {
+    test('without one, the day that opened the window — never the clamped day that closed it', () => {
         assert.equal(
             resolvePlanCalendar({
                 billingAnchorDay: null,
                 currentPeriodStart: at('2026-01-31'),
+                currentPeriodEnd: at('2026-02-28'),
+                startedAt: at('2025-06-08'),
+            }).anchorDay,
+            31,
+        );
+    });
+
+    test('without one, a window that opened on a clamped day has the day it closes on', () => {
+        // What a renewal in March opens for a subscription billed on the 31st.
+        assert.equal(
+            resolvePlanCalendar({
+                billingAnchorDay: null,
+                currentPeriodStart: at('2026-02-28'),
+                currentPeriodEnd: at('2026-03-31'),
                 startedAt: at('2025-06-08'),
             }).anchorDay,
             31,

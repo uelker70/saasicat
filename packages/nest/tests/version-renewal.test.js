@@ -22,8 +22,9 @@ describe('computeNextPeriod', () => {
             },
             NOW,
         );
-        assert.notEqual(next, null);
-        assert.deepEqual(next.currentPeriodStart, new Date('2026-04-01'));
+        // On 8 May the period that runs is May's; the cancellation lands in June.
+        assert.deepEqual(next.currentPeriodStart, new Date('2026-05-01'));
+        assert.deepEqual(next.currentPeriodEnd, new Date('2026-06-01'));
     });
 
     test('a landed cancellation does', () => {
@@ -118,11 +119,12 @@ describe('computeNextPeriod', () => {
         assert.equal(result.currentPeriodEnd.toISOString(), '2027-05-07T12:00:00.000Z');
     });
 
-    test('cron lag: with several missed periods, jumps to the next future period', () => {
+    test('cron lag: with several missed periods, jumps to the period that runs now', () => {
         // If the cron was down for a while and periodEnd is already 2
         // months old, the function should jump directly to the period
-        // after next (>= now). Otherwise the next cron run on the
-        // following day would roll again.
+        // that holds now. Otherwise the next cron run on the following day
+        // would roll again. The window is one period and not the whole gap:
+        // the account charges a window once.
         const result = computeNextPeriod(
             {
                 currentPeriodEnd: new Date('2026-03-01T00:00:00Z'),
@@ -131,7 +133,10 @@ describe('computeNextPeriod', () => {
             },
             NOW,
         );
-        assert.notEqual(result, null);
-        assert.ok(result.currentPeriodEnd > NOW);
+        assert.deepEqual(result, {
+            currentPeriodStart: new Date('2026-05-01T00:00:00Z'),
+            currentPeriodEnd: new Date('2026-06-01T00:00:00Z'),
+            minimumTermUntil: new Date('2026-06-01T00:00:00Z'),
+        });
     });
 });
