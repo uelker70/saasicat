@@ -135,19 +135,51 @@ export class ContractAheadService {
      */
     async ahead(tenantId: string, at: Date): Promise<ContractAhead | null> {
         const contract = await this.find(tenantId, at);
-        if (!contract) return null;
-        const { billingCycle } = planOfTheContract(contract);
-        const { effectiveFrom, effectiveUntil } = contract;
+        return contract && { contract, taxRate: await this.rateFrom(contract) };
+    }
+
+    /**
+     * `contract` as it reads once `continued`, from `from` on — its own start,
+     * or a later moment it is succeeded at — composed and not written, with
+     * everything that could refuse it asked as `ahead` asks it. For a caller
+     * that writes it on a transaction of its own.
+     */
+    async composeContinued(
+        contract: SubscriptionContractRecord,
+        continued: ContractContinued,
+        from: Date,
+    ): Promise<CreateSubscriptionContractData> {
+        const taxRate = await this.rateFrom(contract, from);
+        return { ...this.successorOf(contract, continued, taxRate), effectiveFrom: from };
+    }
+
+    /**
+     * The rate `contract` is written again at from `from`, its party and the
+     * tax over the first period from there asked. Where no tax adapter decides,
+     * a contract written again from its own start takes the file's rate, as a
+     * new one does, and one that was in force before keeps the rate it agreed.
+     */
+    private async rateFrom(
+        contract: SubscriptionContractRecord,
+        from = contract.effectiveFrom,
+    ): Promise<number> {
+        const { tenantId } = contract;
         await this.contracts.assertPartyFor(tenantId, {
-            effectiveFrom,
-            cycle: billingCycle,
-            endsAt: effectiveUntil,
+            effectiveFrom: from,
+            cycle: planOfTheContract(contract).billingCycle,
+            endsAt: contract.effectiveUntil,
         });
+        const undecided = async () =>
+            from > contract.effectiveFrom
+                ? contract.priceSnapshot.vatRate
+                : rateOfTheFile(await this.catalogs.current()).rate;
         const taxRate =
-            (await this.contracts.contractTaxRateFor({ tenantId }, this.taxPeriodOf(contract))) ??
-            rateOfTheFile(await this.catalogs.current()).rate;
+            (await this.contracts.contractTaxRateFor(
+                { tenantId },
+                this.taxPeriodOf(contract, from),
+            )) ?? (await undecided());
         assertTaxRatePercent('catalog.vatRate', taxRate);
-        return { contract, taxRate };
+        return taxRate;
     }
 
     /** The first period of `contract` from `from`, which its tax is decided over. */

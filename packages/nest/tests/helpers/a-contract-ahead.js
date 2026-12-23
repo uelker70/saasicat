@@ -68,8 +68,8 @@ const STANDARD = {
     features: PLAN_VERSION.features,
 };
 
-/** Each run undone where it throws, the contracts with the account (`transactionsOver`). */
-function transactionsWithContracts(account) {
+/** Each run undone where it throws, the contracts and the journal with the account (`transactionsOver`). */
+export function transactionsWithContracts(account) {
     const overTheAccount = transactionsOver(account);
     return {
         get rolledBack() {
@@ -77,11 +77,13 @@ function transactionsWithContracts(account) {
         },
         async run(work) {
             const before = new Map(account.contracts.byId);
+            const charged = account.ledger.rows.length;
             try {
                 return await overTheAccount.run(work);
             } catch (error) {
                 account.contracts.byId.clear();
                 for (const [id, contract] of before) account.contracts.byId.set(id, contract);
+                account.ledger.rows.splice(charged);
                 throw error;
             }
         },

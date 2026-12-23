@@ -8,6 +8,7 @@ import { ConflictException } from '@nestjs/common';
 import {
     CONTRACT_ERROR_CODES,
     bookingIsStillOn,
+    cancellationStandsAsRead,
     subscriptionBundleAlreadyCancelled,
     subscriptionBundleGone,
     subscriptionBundleMovedMeanwhile,
@@ -151,8 +152,8 @@ export const pricedLine = (version, cycle = 'monthly') => ({
  * `cancel` claims only a booking that is there and uncancelled, and refuses
  * any other as the adapters do. `add` books, and `reactivate` undoes a
  * cancellation, as an adapter writes them; each write calls `tick`, as the
- * clock moves on between two statements. `writes` lists every cancellation
- * and end written, in order.
+ * clock moves on between two statements. `writes` lists every cancellation,
+ * end and first period written, in order.
  */
 export function bookingStore(
     account,
@@ -199,6 +200,25 @@ export function bookingStore(
             Object.assign(find(id), { canceledAt: null, canceledEffectiveAt: null });
             tick();
             return find(id);
+        },
+        // Opened only while the booking has no period and stands as it was
+        // read, as the adapters claim it.
+        async openFirstPeriod(id, { subscriptionId, whileCancellation, periodStart, periodEnd }) {
+            const booking = find(id);
+            if (
+                booking?.subscriptionId !== subscriptionId ||
+                booking.currentPeriodStart !== null ||
+                booking.currentPeriodEnd !== null ||
+                !cancellationStandsAsRead(booking, whileCancellation)
+            ) {
+                return null;
+            }
+            Object.assign(booking, {
+                currentPeriodStart: periodStart,
+                currentPeriodEnd: periodEnd,
+            });
+            writes.push(['openFirstPeriod', id, periodStart, periodEnd]);
+            return { ...booking };
         },
     };
     if (endNow) {

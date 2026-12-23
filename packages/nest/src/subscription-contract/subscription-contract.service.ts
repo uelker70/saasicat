@@ -688,6 +688,39 @@ export class SubscriptionContractService implements OnModuleInit {
     }
 
     /**
+     * Writes `next` on `tx`, the transaction a trial converts into a paid
+     * subscription on: the tenant's first contract, or in place of `previous`,
+     * which ends as `next` begins. That may be the start of `previous` itself,
+     * also where it has passed: nothing is charged out of a trial, so it was in
+     * force for nobody (`neverInForce`). The caller has claimed the trial on
+     * `tx` before, which is what makes that true.
+     *
+     * Refused with `SUBSCRIPTION_CONTRACT_CHANGED` where `previous` moved since
+     * it was read, or a contract runs that `next` would stand beside.
+     */
+    async writeForAConversion(
+        previous: SubscriptionContractRecord | null,
+        next: CreateSubscriptionContractData,
+        tx: TransactionContext,
+        options: Pick<SuccessorOptions, 'agreement'> = {},
+    ): Promise<SubscriptionContractRecord> {
+        const at = next.effectiveFrom;
+        this.assertCreateData(next);
+        if (previous) {
+            if (previous.tenantId !== next.tenantId || at < previous.effectiveFrom) {
+                throw new Error(
+                    `Contract '${previous.id}' is replaced at a conversion by one of the same ` +
+                        'tenant only, and from its own start at the earliest.',
+                );
+            }
+            assertOpen(previous);
+        }
+        const written = await this.succeed(previous, next, at, options, tx);
+        if (!written) throw contractChanged(next.tenantId);
+        return written;
+    }
+
+    /**
      * Ends `previous` at `at` and writes `next` in its place, on `tx` where one
      * is given; `null`, with nothing written, where `previous` moved since it
      * was read. What can refuse `next` is asked before either write.

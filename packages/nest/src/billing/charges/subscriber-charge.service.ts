@@ -238,11 +238,16 @@ export class SubscriberChargeService {
      * Writes on `tx`, whose caller holds the account (`holdAccountOf`), what a
      * run at `now` would charge of the records as `tx` reads them, the caller's
      * own writes included. A contract that misses something is not written
-     * first, as `recordDueCharges` does: that is the next run's.
+     * first, as `recordDueCharges` does: that is the next run's. Answers what
+     * this call wrote.
      */
-    async recordDueChargesOn(tenantId: string, now: Date, tx: TransactionContext): Promise<void> {
+    async recordDueChargesOn(
+        tenantId: string,
+        now: Date,
+        tx: TransactionContext,
+    ): Promise<SubscriberChargeRecord[]> {
         const input = await this.inputAsItStands(tenantId, now, { tx });
-        if (input) await this.ledger.recordCharges(deriveDueCharges(input), tx);
+        return input ? this.ledger.recordCharges(deriveDueCharges(input), tx) : [];
     }
 
     /**

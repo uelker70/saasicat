@@ -60,7 +60,8 @@ import { calendarOpenedAt, rhythmTheChangeLandsIn } from './scheduled-change.js'
 
 /** A plan version as the conversion weighs it: what it holds, and the name a subscriber knows its plan by. */
 export interface PlanVersionToConvertTo {
-    readonly id: string;
+    /** Null where the installation reads no plan versions, and so binds none. */
+    readonly id: string | null;
     readonly name: string;
     readonly features: readonly string[];
 }
@@ -81,16 +82,16 @@ export interface TrialToConvert {
     readonly planName: string;
     /**
      * The version the scheduled change binds when it lands
-     * (`featuresTheChangeBinds`). Null where none is scheduled, or it moves
+     * (`versionTheChangeBinds`). Null where none is scheduled, or it moves
      * the rhythm alone and keeps the version bound.
      */
     readonly changeBinds: PlanVersionToConvertTo | null;
     /** Every contract of the tenant, whatever its status; null where the installation keeps none. */
     readonly contracts: readonly SubscriptionContractRecord[] | null;
     /**
-     * Every booking of the subscription that ran past the trial's end, also
-     * one that ended since: it is paid for until then. One that ended before
-     * changes nothing here.
+     * Every booking of the subscription, ended ones included: one that ended
+     * after the trial is paid for until then, and one that ended before takes
+     * its line out of a contract that still names it.
      */
     readonly bookings: readonly BookingToConvert[];
     /** Whether the store binds plan versions (`TenantSubscriptionWritePort.bindsPlanVersion`). */

@@ -1,5 +1,5 @@
-// The features of the plan version a subscription's scheduled change binds
-// when it lands, read the way the change binds it. Apart from `PlansAhead`,
+// The plan version a subscription's scheduled change binds when it lands, and
+// its features, read the way the change binds it. Apart from `PlansAhead`,
 // which also reads the retirements a subscription was told, so that a reader
 // of the scheduled change alone does not depend on them.
 
@@ -30,38 +30,52 @@ export function scheduledChangeKeepsTheVersion(
     );
 }
 
+/** A plan version a scheduled change binds. */
+export interface VersionBoundByAChange {
+    /** Null where nothing reads versions, and the catalogue's plan says what it holds. */
+    readonly id: string | null;
+    readonly features: readonly string[];
+}
+
+/** The features of the version `versionTheChangeBinds` answers; null where no change is scheduled. */
+export async function featuresTheChangeBinds(
+    subscription: PlansAheadSubject,
+    sources: ScheduledChangeSources,
+): Promise<readonly string[] | null> {
+    return (await versionTheChangeBinds(subscription, sources))?.features ?? null;
+}
+
 /**
- * The features of the plan version `subscription`'s scheduled change binds
- * when it lands, read the way the change binds it: the version it names; where
- * it names none, the version bound, which a change that keeps the plan leaves
- * as it is, or the version of the other plan on sale on the day it lands — the
- * catalogue's plan where nothing reads versions. Null where no change is
- * scheduled.
+ * The plan version `subscription`'s scheduled change binds when it lands, read
+ * the way the change binds it: the version it names; where it names none, the
+ * version bound, which a change that keeps the plan leaves as it is, or the
+ * version of the other plan on sale on the day it lands — the catalogue's plan
+ * where nothing reads versions. Null where no change is scheduled.
  *
  * Thrown rather than answered empty where the version cannot be read: an empty
  * plan would hold nothing, and every add-on would look as if nothing else held
  * its features.
  */
-export async function featuresTheChangeBinds(
+export async function versionTheChangeBinds(
     subscription: PlansAheadSubject,
     sources: ScheduledChangeSources,
-): Promise<readonly string[] | null> {
+): Promise<VersionBoundByAChange | null> {
     const { pendingPlan, pendingEffectiveAt } = subscription;
     if (!pendingPlan || !pendingEffectiveAt) return null;
     const named = subscription.pendingChangeVersionId ?? null;
-    if (scheduledChangeKeepsTheVersion(subscription)) return subscription.planVersion.features;
-    const features =
+    if (scheduledChangeKeepsTheVersion(subscription)) return subscription.planVersion;
+    const version =
         named !== null
-            ? (await sources.plans?.findVersionById?.(named))?.features
-            : await featuresOnSale(pendingPlan, pendingEffectiveAt, sources);
-    if (features === undefined) {
+            ? await sources.plans?.findVersionById?.(named)
+            : await versionOfThePlanOnSale(pendingPlan, pendingEffectiveAt, sources);
+    if (!version) {
         throw new Error(
             `The change scheduled for subscription ${subscription.id ?? '(without an id)'} to ` +
                 `plan '${pendingPlan}' binds ${named === null ? 'the version on sale' : `version '${named}'`}, ` +
                 `and what that version holds cannot be read: ${whatIsMissing(pendingPlan, named, pendingEffectiveAt, sources)}.`,
         );
     }
-    return features;
+    return { id: version.id, features: version.features };
 }
 
 /** Why the version a scheduled change binds could not be read, as the end of a sentence. */
@@ -86,13 +100,14 @@ function whatIsMissing(
     return `${onSale}, and ${catalogue}`;
 }
 
-async function featuresOnSale(
+async function versionOfThePlanOnSale(
     planKey: string,
     asOf: Date,
     sources: ScheduledChangeSources,
-): Promise<readonly string[] | undefined> {
+): Promise<VersionBoundByAChange | null> {
     const onSale = sources.plans ? await versionOnSale(sources.plans, planKey, asOf) : null;
-    if (onSale) return onSale.features;
+    if (onSale) return onSale;
     const catalog = await sources.catalogs?.current();
-    return catalog ? findPlan(catalog, planKey)?.features : undefined;
+    const plan = catalog && findPlan(catalog, planKey);
+    return plan ? { id: null, features: plan.features } : null;
 }

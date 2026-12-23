@@ -163,19 +163,12 @@ export {
 } from './subscription-cancellation.service.js';
 export { TrialEndService } from './trial-end.service.js';
 export {
-    decideTrialConversion,
-    type BookingToConvert,
-    type ContractOfTheConversion,
-    type ContractToCompose,
-    type ConversionAsked,
-    type FirstPeriodToOpen,
-    type PlanVersionToConvertTo,
-    type TrialConversionDecision,
-    type TrialConversionPlan,
-    type TrialConversionRefused,
-    type TrialConvertedBefore,
-    type TrialToConvert,
-} from './trial-conversion.js';
+    TrialConversionService,
+    type AddOnEndedByAConversion,
+    type ContractOfAConvertedTrial,
+    type TrialConversionOptions,
+    type TrialConverted,
+} from './trial-conversion.service.js';
 export { VersionNoticeCron } from './version-notice.cron.js';
 export {
     VersionRetirementService,
