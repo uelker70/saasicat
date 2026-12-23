@@ -394,6 +394,14 @@ _Tested by:_
         - a monthly line does not take a share of the yearly line before it
         - the door holds such a contract to the weighted total, not to the lines counted once
         - names what the lines add up to and what the contract states as amounts of its currency
+- `packages/nest/tests/a-discount-that-ran-out-leaves-the-contract.test.js`
+    - a contract written while a discount runs out
+        - ${what}: ${costs}
+        - without a charge journal it counts from the contract, as it was agreed
+        - keeps on its line what was agreed, and the account books nothing twice
+    - a contract that follows the bookings
+        - states no discount that is over where a booking moved on
+        - states none either where an add-on is booked
 - `packages/nest/tests/subscription-contract-freeze-service.test.js`
     - a yearly contract holding a monthly add-on
         - counts the add-on as often as it falls due

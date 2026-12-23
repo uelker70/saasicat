@@ -30,6 +30,11 @@ import {
     partsByItem,
     type DiscountTerms,
 } from './charges/discount-terms.js';
+import {
+    discountOffPlan,
+    type DiscountRun,
+    type DiscountsCounted,
+} from './charges/running-discounts.js';
 import { withdrawalReductionOf } from './feature-withdrawal-lines.js';
 
 type Cycle = PricedContractLineItem['billingCycle'];
@@ -96,6 +101,8 @@ export interface ContractPriced {
     readonly cycle: Cycle;
     readonly from: Date;
     readonly timeZone: string;
+    /** How the account counts its discounts, where it is written while they run (`discountsCounted`). */
+    readonly counted?: DiscountsCounted | null;
 }
 
 /**
@@ -107,7 +114,7 @@ export interface ContractPriced {
  * the discounts before it leave of the plan.
  *
  * Each counts as often as the account takes it off in one period of the
- * contract, from its beginning: for as long as it was agreed for, in the rhythm
+ * contract, the first it prices: for as long as it was agreed for, in the rhythm
  * of what it is on, and whole at once where that is charged in another rhythm
  * than the discount (`SC-PRIC-060`). The line keeps the amount agreed for a
  * period of its own rhythm, and records what comes off where that differs
@@ -213,9 +220,9 @@ function comingOff(
     priced: readonly PricedLine[],
     contract: ContractPriced,
 ): ComingOff[] {
-    const { from, timeZone } = contract;
-    const calendar = { timeZone, anchorDay: dayOfMonthInZone(from, timeZone) };
-    const cycle = discount.billingCycle === 'yearly' ? 'YEARLY' : 'MONTHLY';
+    const { counted, timeZone } = contract;
+    const from = counted?.from ?? contract.from;
+    const calendar = counted?.calendar ?? { timeZone, anchorDay: dayOfMonthInZone(from, timeZone) };
     const startsOf = (charges: Cycle): Date[] => {
         const starts = [from];
         while (starts.length < timesDueInOnePeriod(contract.cycle, charges)) {
@@ -248,30 +255,35 @@ function comingOff(
         return derivedFrom(reduced, amountNet);
     }
 
-    const { onPlan, onAddOns } = partsByItem(discount, priced);
-    // What was agreed, no more than `priceBefore` for each period of the
-    // discount's rhythm where it comes off a charge of the other one.
-    const agreed = (
-        on: PricedAs,
-        part: DiscountTerms,
-        charges: Cycle,
-        priceBefore: number,
-    ): ComingOff => {
-        const inPeriod = on === PLAN ? discountInPeriod : discountInAddOnPeriod;
-        const inOnePeriod = inPeriod(part, from, from, cycle, calendar);
-        const amounts =
-            charges === discount.billingCycle
-                ? startsOf(charges).map((start) => inPeriod(part, from, start, cycle, calendar))
-                : [discountLeftAt(part, from, from, cycle, calendar, priceBefore)];
-        return {
-            on,
-            amounts: amounts.map(toCents),
-            perPeriod: toCents(Math.min(inOnePeriod, priceBefore)),
-        };
+    const running = counted?.running.find(({ line }) => line.sourceKey === discount.sourceKey);
+    const run: DiscountRun = running ?? {
+        ...partsByItem(discount, priced),
+        first: from,
+        cycle: discount.billingCycle === 'yearly' ? 'YEARLY' : 'MONTHLY',
+        calendar,
+        rhythmChangedAt: discount.billingCycle === contract.cycle ? null : from,
     };
+    const { first, cycle } = run;
+    const onAddOn = (key: string, part: DiscountTerms, charges: Cycle, price: number): number[] => {
+        if (running && counted?.isRestTaken(running, key)) return [];
+        return charges === discount.billingCycle
+            ? startsOf(charges).map((at) =>
+                  discountInAddOnPeriod(part, first, at, cycle, run.calendar),
+              )
+            : [discountLeftAt(part, first, from, cycle, run.calendar, price)];
+    };
+    const agreed = (on: PricedAs, amounts: readonly number[], perPeriod: number): ComingOff => ({
+        on,
+        amounts: amounts.map(toCents),
+        perPeriod: toCents(perPeriod),
+    });
     return [
-        agreed(PLAN, onPlan, contract.cycle, Infinity),
-        ...onAddOns.flatMap(({ key, part }) => {
+        agreed(
+            PLAN,
+            [discountOffPlan(run, from)],
+            discountInPeriod(run.onPlan, first, first, cycle, run.calendar),
+        ),
+        ...run.onAddOns.flatMap(({ key, part }) => {
             const line = lines.find((one) => one.kind === 'bundle' && one.sourceKey === key);
             if (!line) return [];
             const before = priced.find(
@@ -280,7 +292,17 @@ function comingOff(
                     one.sourceKey === key &&
                     one.billingCycle === discount.billingCycle,
             );
-            return [agreed(key, part, line.billingCycle, before?.priceNet ?? Infinity)];
+            // No more than it costs for each period of the discount's rhythm
+            // where the discount comes off a charge of the other one.
+            const price = before?.priceNet ?? Infinity;
+            const inOnePeriod = discountInAddOnPeriod(part, first, first, cycle, run.calendar);
+            return [
+                agreed(
+                    key,
+                    onAddOn(key, part, line.billingCycle, price),
+                    Math.min(inOnePeriod, price),
+                ),
+            ];
         }),
     ];
 }

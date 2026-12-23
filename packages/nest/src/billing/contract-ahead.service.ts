@@ -56,8 +56,9 @@ import {
 } from './contract-ahead.js';
 import { names } from './contract-grant.js';
 import type { AddOnSwitchContractTerms } from './contract-freeze.tokens.js';
+import { SUBSCRIBER_LEDGER_REPOSITORY_TOKEN } from './charges/subscriber-charge.tokens.js';
 import { coveredAddOnEndsOf, coveredAddOnLines } from './covered-add-on-lines.js';
-import { withDiscountsBeside } from './discounts-carried.js';
+import { withDiscountsAsCharged, type AccountRead } from './discounts-as-charged.js';
 import { PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
 import type { PlanCatalogSource } from './plan-catalog-source.js';
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from './subscription-bundles.tokens.js';
@@ -117,6 +118,10 @@ export class ContractAheadService {
         @Optional()
         @Inject(SUBSCRIPTION_NOTICE_REPOSITORY_TOKEN)
         private readonly notices: SubscriptionNoticeRepository | null = null,
+        // Optional: without a charge journal no discount has begun to run out.
+        @Optional()
+        @Inject(SUBSCRIBER_LEDGER_REPOSITORY_TOKEN)
+        private readonly account: AccountRead = null,
     ) {}
 
     /**
@@ -262,7 +267,9 @@ export class ContractAheadService {
         const data = this.contracts.dataOf(contract);
         const { currency, billingCycle } = contract.priceSnapshot;
         const lineItems = recordContractLinesMoney(
-            await this.withItsDiscounts(contract, lines, from, tx),
+            // A promotion on an add-on that went takes nothing, and all of
+            // itself again where the add-on came back.
+            await withDiscountsAsCharged(this.contracts, this.account, contract, lines, from, tx),
             { currency, taxRate },
         );
         return {
@@ -277,31 +284,6 @@ export class ContractAheadService {
                 vatRate: taxRate,
             },
         };
-    }
-
-    /**
-     * `lines` with the discounts of `contract` taking what they are on costs
-     * there: a promotion on an add-on that went takes nothing, and all of itself
-     * again where the add-on came back.
-     */
-    private async withItsDiscounts(
-        contract: SubscriptionContractRecord,
-        lines: readonly PricedContractLineItem[],
-        from: Date,
-        tx?: TransactionContext,
-    ): Promise<readonly PricedContractLineItem[]> {
-        if (!lines.some((line) => line.kind === 'discount')) return lines;
-        const { tenantId, priceSnapshot } = contract;
-        const contracts = await this.contracts.list({ tenantId }, tx);
-        return withDiscountsBeside(
-            lines,
-            [contract, ...contracts].flatMap(({ lineItems }) => lineItems),
-            {
-                cycle: priceSnapshot.billingCycle,
-                from,
-                timeZone: this.contracts.installationZone,
-            },
-        );
     }
 
     /**

@@ -232,6 +232,10 @@ _Tested by:_
         - one contract refused or moved makes the exit code 6, after the others were written
         - the command runs the preview without --apply and the write with it, and sets the exit code
         - --contract repeats, and --output json prints the results as they are
+- `packages/nest/tests/a-discount-that-ran-out-leaves-the-contract.test.js`
+    - a refresh of a contract whose discount ran out
+        - says that the price it states changes
+        - writes nothing where the features are the same
 - `packages/nest/tests/a-successor-replaces-the-contract-in-force.test.js`
     - a successor that copies its lines as they stand
         - gives rise to no charge of its own, in its first period or after

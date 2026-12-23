@@ -328,6 +328,7 @@ async function reduced({ plan = 49, lines = [], reductions }) {
         contracts,
         { invalidateTenant() {} },
         { listBySubscription: async () => account.bookings },
+        account.ledger,
     );
     assert.equal(await announcement.recordReductions('t1', ANNOUNCED), 'written');
     await account.renew(NOVEMBER);

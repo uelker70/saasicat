@@ -13818,6 +13818,14 @@ _Tested by:_
         - a monthly line does not take a share of the yearly line before it
         - the door holds such a contract to the weighted total, not to the lines counted once
         - names what the lines add up to and what the contract states as amounts of its currency
+- `packages/nest/tests/a-discount-that-ran-out-leaves-the-contract.test.js`
+    - a contract written while a discount runs out
+        - ${what}: ${costs}
+        - without a charge journal it counts from the contract, as it was agreed
+        - keeps on its line what was agreed, and the account books nothing twice
+    - a contract that follows the bookings
+        - states no discount that is over where a booking moved on
+        - states none either where an add-on is booked
 - `packages/nest/tests/subscription-contract-freeze-service.test.js`
     - a yearly contract holding a monthly add-on
         - counts the add-on as often as it falls due
@@ -20361,6 +20369,10 @@ _Tested by:_
         - one contract refused or moved makes the exit code 6, after the others were written
         - the command runs the preview without --apply and the write with it, and sets the exit code
         - --contract repeats, and --output json prints the results as they are
+- `packages/nest/tests/a-discount-that-ran-out-leaves-the-contract.test.js`
+    - a refresh of a contract whose discount ran out
+        - says that the price it states changes
+        - writes nothing where the features are the same
 - `packages/nest/tests/a-successor-replaces-the-contract-in-force.test.js`
     - a successor that copies its lines as they stand
         - gives rise to no charge of its own, in its first period or after
