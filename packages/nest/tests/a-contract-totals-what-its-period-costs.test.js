@@ -23,6 +23,12 @@ import {
 import { FakeSubscriptionContractRepository } from '../dist/testing/index.js';
 
 import {
+    STANDARD_YEARLY,
+    aChargedTenant,
+    comesBack,
+    endedAtOnce,
+} from './helpers/a-return-over-its-account.js';
+import {
     PLANS,
     TRIAL_ENDED,
     aTrial,
@@ -35,6 +41,13 @@ import {
 import { anAccount, discountLine, line, utc } from './helpers/charge-journal.js';
 import { addOn } from './helpers/covered-add-ons.js';
 import { subscribersFor } from './helpers/subscribers.js';
+import {
+    RETURN_AT,
+    STANDARD_MONTHLY,
+    SUBSCRIPTION,
+    TENANT,
+    aTenantThatEnded,
+} from './helpers/subscription-return.js';
 
 const { standard } = PLANS;
 const calendar = addOn('bv-calendar-1', 'Calendar', ['CALENDAR'], 10, { yearlyNet: '100.00' });
@@ -434,6 +447,83 @@ describe('a reduction beside the discounts of the contract in force', () => {
 });
 
 // @requirement SC-PRIC-134 — A contract counts each discount it names as often as its account takes it off
+describe('a contract a change writes in place of the one in force', () => {
+    test('counts a price held for three months of an add-on beside a year: 601', async () => {
+        const at = new Date('2026-10-20T08:00:00.000Z');
+        const { bookings, contracts, freeze } = await aTenantThatEnded({
+            ended: false,
+            row: { canceledAt: null, canceledEffectiveAt: null },
+        });
+        const { id, bundleVersionId } = await bookings.add({
+            subscriptionId: SUBSCRIPTION,
+            bundleVersionId: 'bv-archive-1',
+            startedAt: at,
+        });
+
+        await freeze.freezeOnPlanChange(TENANT, 'STANDARD', 'YEARLY', at, null, {
+            retirementId: 'r-1',
+            addOn: { bundleVersionId, subscriptionBundleId: id },
+            priceHold: {
+                amountNet: 3,
+                until: new Date('2027-01-20T08:00:00.000Z'),
+                lastDay: '2027-01-19',
+            },
+        });
+
+        const [contract] = await contracts.list({ tenantId: TENANT });
+        const { subtotalNet, discountNet, totalNet } = contract.priceSnapshot;
+        assert.deepEqual([subtotalNet, discountNet, totalNet], [490 + 12 * 10, 9, 601]);
+    });
+});
+
+// @requirement SC-PRIC-134 — A contract counts each discount it names as often as its account takes it off
+describe('the contract of a return beside a reduction that ends within its first period', () => {
+    const LIFTED = new Date('2026-11-05T00:00:00.000Z');
+    for (const { choice, reductionNet, stated } of [
+        { choice: STANDARD_MONTHLY, reductionNet: 5, stated: [59, 5, 54] },
+        { choice: STANDARD_YEARLY, reductionNet: 60, stated: [590, 60, 530] },
+    ]) {
+        const { billingCycle } = choice;
+        test(`${billingCycle}: is written, with the reduction at its price and nothing recorded`, async (t) => {
+            const withdrawal = {
+                id: 'fw-1',
+                featureKey: 'REPORTS',
+                effectiveFrom: new Date('2026-09-01T00:00:00.000Z'),
+                liftedFrom: LIFTED,
+                liftedAt: new Date('2026-10-01T00:00:00.000Z'),
+            };
+            const reduced = {
+                line: 'plan',
+                key: 'STANDARD',
+                label: 'Standard',
+                subscriptionBundleId: null,
+                billingCycle,
+                reductionNet,
+            };
+            const notice = {
+                kind: 'feature-withdrawn',
+                subject: 'fw-1',
+                subscriptionId: SUBSCRIPTION,
+                delivery: null,
+                content: { withdrawalId: 'fw-1', featureLabel: 'Reports', lines: [reduced] },
+            };
+            const world = await aChargedTenant({
+                reductions: { withdrawals: [withdrawal], told: [notice] },
+            });
+            await endedAtOnce(world, new Date('2026-10-10T08:00:00.000Z'));
+
+            const { returned } = await comesBack(t, world, RETURN_AT, choice);
+
+            const { subtotalNet, discountNet, totalNet } = returned.priceSnapshot;
+            assert.deepEqual([subtotalNet, discountNet, totalNet], stated);
+            const [reduction] = discountsOf(returned);
+            assert.equal(reduction.priceNet, -reductionNet);
+            assert.equal('takenOffInContractPeriod' in reduction.metadata, false);
+        });
+    }
+});
+
+// @requirement SC-PRIC-134 — A contract counts each discount it names as often as its account takes it off
 describe('a record of what a discount takes off that no platform wrote', () => {
     const plan = line('plan', 'STANDARD', 490, { billingCycle: 'yearly' });
     for (const [what, takenOffInContractPeriod] of [
@@ -517,6 +607,25 @@ describe('a discount line an application takes over from a contract of the platf
                 await contracts.create({ ...data, effectiveFrom: TRIAL_ENDED });
                 return (await contracts.replaceActiveContract('t1', data, NEXT_YEAR)).next;
             },
+        ],
+        [
+            'as a successor it writes itself',
+            async (contracts, lines) => {
+                const data = statedAs(lines, COUNTED);
+                const previous = await contracts.create({ ...data, effectiveFrom: TRIAL_ENDED });
+                return contracts.writeSuccessor(previous, data, NEXT_YEAR);
+            },
+        ],
+        [
+            'in place of a contract that has not begun',
+            async (contracts, lines) => {
+                const data = statedAs(lines, COUNTED);
+                return contracts.replaceBeforeItBegins(await contracts.create(data), data);
+            },
+        ],
+        [
+            'where it converts a trial',
+            (contracts, lines) => contracts.writeForAConversion(null, statedAs(lines, COUNTED)),
         ],
         [
             'on an offer of its own',

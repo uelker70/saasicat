@@ -412,6 +412,7 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
             const written = await this.contracts.writeSuccessor(previous, data, effectiveFrom, {
                 agreement: agreementOfChange(terms),
                 onlyAsSuccessor: terms?.onlyAsSuccessor === true,
+                composed: true,
             });
             if (written) {
                 // The next read uses the new contract snapshot.

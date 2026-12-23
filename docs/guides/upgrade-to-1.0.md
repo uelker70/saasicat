@@ -8314,10 +8314,10 @@ line of its own (`SC-PRIC-135`).
 5. **Where you write a discount line by the month into a contract by the year**, through
    `SubscriptionContractService`, its total still counts the line twelve times, while the account
    takes it off once. Write it by the year, at what it takes off the year. That holds for a line you
-   take over from a contract the platform wrote as well: `create` and `replaceActiveContract` drop
-   its `takenOffInContractPeriod`, which is about that contract's period, and so does
-   `recordContractLinesMoney`. Take the totals with `contractTotalsOf` from the lines that function
-   returns. The totals of the platform's contract, or of its lines as they stand, are refused with
+   take over from a contract the platform wrote as well: its `takenOffInContractPeriod` is about
+   that contract's period, so whatever you write through the service goes without it. Take the
+   totals with `contractTotalsOf` from the lines `recordContractLinesMoney` returns, which drops it
+   too. The totals of the platform's contract, or of its lines as they stand, are refused with
    `SUBSCRIPTION_CONTRACT_LINES_DO_NOT_ADD_UP`.
 6. **Where you read the charge journal**, match an add-on's promotion by the part of `sourceRef`
    before the last `@`, and expect `reductionTakenBack` on a `discount` whose `sourceRef` names the

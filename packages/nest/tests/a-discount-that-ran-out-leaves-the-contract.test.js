@@ -480,6 +480,14 @@ describe('a contract that follows the bookings', () => {
     const ofPeriod = ({ account }, start) =>
         sumOf(account.ledger.rows.filter((row) => row.periodStart.getTime() === start.getTime()));
 
+    /** The contract that stands names `discount` as well, as if it had been agreed with the rest. */
+    async function alsoAgreed(tenant, discount) {
+        const contract = await tenant.standing();
+        const off = { ...contract.lineItems[0], ...agreed(discount), id: 'line-off' };
+        const lineItems = [...contract.lineItems, off];
+        tenant.account.contracts.byId.set(contract.id, { ...contract, lineItems });
+    }
+
     /** Three free months are over, and the fourth is paid for. */
     async function inTheFourthMonth(t, { booked = null } = {}) {
         const versions = [...Object.values(ADD_ONS), LATER_VERSIONS.dms2];
@@ -509,6 +517,28 @@ describe('a contract that follows the bookings', () => {
         assert.equal(contract.priceSnapshot.totalNet, 49 + version.priceNet);
     });
 
+    test('counts the two months left of fourteen where a booking of a year moved on', async (t) => {
+        const tenant = await aTenantWithAContractAhead(t, {
+            offer: { billingCycle: 'yearly' },
+            trial: { billingCycle: 'YEARLY' },
+            versions: [...Object.values(ADD_ONS), LATER_VERSIONS.dms2],
+        });
+        const booking = await tenant.book(ADD_ONS.dms, { billingCycle: 'MONTHLY' });
+        await alsoAgreed(tenant, onDms(5, 14));
+        await tenant.startsPaying(START, utc('2027-11-16'));
+        const now = utc('2027-02-20');
+        tenant.at(now);
+        tenant.account.bookings.find(({ id }) => id === booking.id).bundleVersionId =
+            LATER_VERSIONS.dms2.id;
+
+        await tenant.contractsAhead.keepInStep('t1', 'sub-1', now);
+
+        const contract = await tenant.contracts.findActiveByTenantId('t1', now);
+        assert.deepEqual(contract.effectiveFrom, now);
+        const { subtotalNet, discountNet, totalNet } = contract.priceSnapshot;
+        assert.deepEqual([subtotalNet, discountNet, totalNet], [490 + 12 * 15, 10, 660]);
+    });
+
     test('states none either where an add-on is booked', async (t) => {
         const { tenant } = await inTheFourthMonth(t);
         const now = utc('2027-02-20');
@@ -535,12 +565,7 @@ describe('a contract that follows the bookings', () => {
             offer: { billingCycle: 'yearly' },
             trial: { billingCycle: 'YEARLY' },
         });
-        const contract = await tenant.standing();
-        const twentyOff = { ...contract.lineItems[0], ...agreed(onPlan(20, 2)), id: 'twenty-off' };
-        tenant.account.contracts.byId.set(contract.id, {
-            ...contract,
-            lineItems: [...contract.lineItems, twentyOff],
-        });
+        await alsoAgreed(tenant, onPlan(20, 2));
 
         await tenant.book(ADD_ONS.dms, { billingCycle: 'MONTHLY' });
 

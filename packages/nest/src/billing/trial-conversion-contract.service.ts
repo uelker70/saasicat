@@ -81,7 +81,10 @@ export class TrialConversionContractService {
         { previous, next, agreement }: ContractOfAConversion,
         tx: TransactionContext,
     ): Promise<SubscriptionContractRecord> {
-        return this.contracts.writeForAConversion(previous, next, tx, { agreement });
+        return this.contracts.writeForAConversion(previous, next, tx, {
+            agreement,
+            composed: true,
+        });
     }
 
     private async composed(

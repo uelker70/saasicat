@@ -1520,10 +1520,10 @@ A discount line you write into a contract of your own counts in its totals as of
 falls due: one by the month counts twelve times in a contract by the year. The account takes it off
 once, in the first period, since a line without a promotion or a code states no duration. Write such
 a line in the rhythm of the contract, at what it takes off one period. A line you take over from a
-contract the platform wrote counts the same way: `create`, `replaceActiveContract` and
-`recordContractLinesMoney` drop its `takenOffInContractPeriod`, which is about the period of that
-contract. Take your totals with `contractTotalsOf` from the lines `recordContractLinesMoney`
-returns.
+contract the platform wrote counts the same way: `takenOffInContractPeriod` is about the period of
+that contract, so whatever you write through `SubscriptionContractService` goes without it. Take
+your totals with `contractTotalsOf` from the lines `recordContractLinesMoney` returns, which drops
+it too.
 
 An account with no charge yet begins with the window its subscription is in. Where the paid periods
 began is recorded nowhere a charge could be derived from — a contract may be concluded during a

@@ -230,7 +230,10 @@ export class ContractAheadService {
             tx,
         );
         const options = change.unasked ? continuedUnasked(continued, bookings) : {};
-        return this.contracts.replaceBeforeItBegins(contract, next, tx, options);
+        return this.contracts.replaceBeforeItBegins(contract, next, tx, {
+            ...options,
+            composed: true,
+        });
     }
 
     /**
@@ -346,12 +349,10 @@ export class ContractAheadService {
                     this.taxPeriodOf(contract, now),
                 )) ?? contract.priceSnapshot.vatRate;
             const next = await this.successorOf(contract, continued, taxRate, now);
-            const written = await this.contracts.writeSuccessor(
-                contract,
-                next,
-                now,
-                continuedUnasked(continued, bookings),
-            );
+            const written = await this.contracts.writeSuccessor(contract, next, now, {
+                ...continuedUnasked(continued, bookings),
+                composed: true,
+            });
             if (written) {
                 this.entitlements.invalidateTenant(tenantId);
                 return;

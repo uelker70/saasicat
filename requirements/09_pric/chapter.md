@@ -468,6 +468,10 @@ _Tested by:_
     - a reduction beside the discounts of the contract in force
         - ${what}: the month costs ${costs}
         - is on its line what it takes off, and in its mark what was named
+    - a contract a change writes in place of the one in force
+        - counts a price held for three months of an add-on beside a year: 601
+    - the contract of a return beside a reduction that ends within its first period
+        - ${billingCycle}: is written, with the reduction at its price and nothing recorded
     - a record of what a discount takes off that no platform wrote
         - ${what} is not read: the line counts as often as it falls due
     - a discount line an application takes over from a contract of the platform
@@ -484,6 +488,7 @@ _Tested by:_
         - keeps on its line what was agreed, and the account books nothing twice
     - a contract that follows the bookings
         - states no discount that is over where a booking moved on
+        - counts the two months left of fourteen where a booking of a year moved on
         - states none either where an add-on is booked
         - begins with all of it where it begins with the first paid month
         - counts two months of a year where an add-on is booked before it begins

@@ -115,6 +115,7 @@ export class FeatureWithdrawalContractService {
             const written = await this.contracts.writeSuccessor(inForce, successor, now, {
                 keepParties: true,
                 agreement: 'kept',
+                composed: true,
             });
             if (written) {
                 this.entitlements.invalidateTenant(tenantId);

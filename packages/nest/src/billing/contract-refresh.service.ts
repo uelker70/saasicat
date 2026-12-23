@@ -250,6 +250,7 @@ export class ContractRefreshService {
             written = await this.contracts.writeSuccessor(target.contract, successor, asOf, {
                 keepParties: mode === 'features',
                 agreement: 'kept',
+                composed: true,
             });
         } catch (error) {
             return { ...unwritten, refusal: { code: 'REFUSED', reason: messageOf(error) } };

@@ -50,7 +50,9 @@ export const WELCOME = () =>
 /**
  * The tenant in `period` on `row`, under a contract of `lines` with the add-on
  * booked where `addOn` says so, charged for the period by the real journal
- * unless `charged` is false. The return service is wired to that journal, and
+ * unless `charged` is false. `reductions` are the features withdrawn before and
+ * what the subscription was told of them, as its contracts and its account read
+ * them. The return service is wired to that journal, and
  * `services` are what else `aTenantThatEnded` takes.
  */
 export async function aChargedTenant({
@@ -60,10 +62,12 @@ export async function aChargedTenant({
     lines = [STANDARD_AT_49()],
     addOn = false,
     charged = true,
+    reductions = { withdrawals: [], told: [] },
     ...services
 } = {}) {
     const tenant = await aTenantThatEnded({
         ...services,
+        ...reductions,
         ended: false,
         row: {
             billingCycle: cycle,
@@ -76,8 +80,8 @@ export async function aChargedTenant({
     });
     const ledger = aJournal();
     // What the subscription was told, and the feature withdrawals on record.
-    const told = [];
-    const withdrawals = [];
+    const told = [...reductions.told];
+    const withdrawals = [...reductions.withdrawals];
     const journal = new ChargesWrittenAtTheirRun(
         ledger,
         tenant.contracts,
