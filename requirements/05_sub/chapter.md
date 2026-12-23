@@ -1749,6 +1749,10 @@ _Tested by:_
           so
         - a code redeemed beside a promotion agreed leaves the promotion the rest of the plan
         - a promotion on an add-on that went takes nothing off the plan, where ${what} names it
+        - what was derived from a line of the contract it takes the place of › ${what} is
+          ${isRepeated ? '' : 'not '}repeated
+        - what was derived from a line of the contract it takes the place of › a price held on an
+          add-on is charged, and comes off the add-on beside a plan that costs nothing
         - a yearly discount takes no more than the month its trial converts into
         - a contract in force since the sign-up is succeeded at the start of paid time
         - a contract for another version of the plan is succeeded too
