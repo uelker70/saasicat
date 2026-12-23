@@ -958,7 +958,8 @@ function promotionsAsCharged(
                         const isOfItsRhythm = priced?.billingCycle === line.billingCycle;
                         return isOfItsRhythm ? [{ charge, priceNet: priced.priceNet }] : [];
                     }),
-                    lines.at(-1)?.priceNet,
+                    // A price of the other rhythm says nothing of this period.
+                    lines.filter((one) => one.billingCycle === line.billingCycle).at(-1)?.priceNet,
                 );
                 return { ...snapshot, resolvedAmountNet };
             }),
@@ -976,8 +977,9 @@ function promotionsAsCharged(
  * Without a charge — the period is still to come, or no booking is known and
  * the contract alone names the add-on — it takes the days up to the end the
  * bookings have, off `priceNet`. Only one that runs as the period begins
- * counts: a booking made later in it found the period's discount already
- * taken.
+ * counts, since the period's discount is taken then: one made later in it
+ * changes nothing, and where it is the first, the contract alone named the
+ * add-on. An account that runs late says the same as one that ran on the day.
  */
 function promotionOnAddOn(
     amountNet: number,

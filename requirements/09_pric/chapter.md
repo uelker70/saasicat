@@ -926,7 +926,9 @@ for 20 takes 19 off a plan at 19, what is left over is lost, and beside a plan t
 again it takes its 20. A promotion on an add-on takes no more than the add-on is charged for the
 period: its share where the add-on is charged for some of the days, and nothing once it has ended.
 An add-on booked again keeps what is left of its promotion, from the next period that begins with it
-running, and so does one its operator moves to a replacement.
+running, and so does one its operator moves to a replacement. One the contract names and nobody has
+booked as a period begins keeps the promotion of that period whole. Where the plan changes between
+monthly and yearly, what is left comes off the plan (`SC-PRIC-060`), worked out for each period left.
 
 _Source:_ #339
 
@@ -956,9 +958,13 @@ _Tested by:_
         - is whole in a month the add-on ends with
         - runs on where the add-on is booked again
         - runs with the contract that names the add-on, where no booking of it is known
+        - is whole in a month the add-on is first booked in, run ${daysLate} days in
         - on the plan, runs on when an add-on ends
     - what is left of a discount as the plan turns yearly
         - beside ${what}: ${off}
+    - what is left of a yearly promotion on an add-on as the plan turns monthly
+        - in the trial: the plan’s price off the first month
+        - after a year of two, beside ${what}
 - `packages/nest/tests/a-subscriber-account-records-its-charges.test.js`
     - a discount is charged for the periods it was concluded for
         - a code for three months, in months one to three
