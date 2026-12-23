@@ -26,7 +26,10 @@ const DMS_LINE = ['bundle', 'DMS', 15];
 /** Version 2 of DMS, at 12 a month where version 1 costs 15. */
 const DMS_2 = LATER_VERSIONS.dms2AtTwelve;
 const DMS_2_LINE = ['bundle', 'DMS', 12];
-const VERSIONS = [...Object.values(ADD_ONS), DMS_2];
+/** Version 2 of Calendar, at 12 a month where version 1 costs 10. */
+const CALENDAR_2 = { ...ADD_ONS.calendar, id: 'bv-calendar-2', version: 2, monthlyNet: '12.00' };
+const CALENDAR_2_LINE = ['bundle', 'CALENDAR', 12];
+const VERSIONS = [...Object.values(ADD_ONS), DMS_2, CALENDAR_2];
 const ON_ITS_DATE = utc('2026-11-14');
 /** The first moment the journal finds a contract that began without what runs. */
 const LATE = utc('2026-11-20');
@@ -494,6 +497,7 @@ describe('a contract that names an add-on whose earlier booking was cancelled', 
     const besideCalendarCancelledFor = (t, ends, offer = {}) =>
         aTenantWithAContractAhead(t, {
             offer,
+            versions: VERSIONS,
             beforeTheOffer: ({ account }) =>
                 account.book({
                     bundleVersionId: ADD_ONS.calendar.id,
@@ -549,6 +553,65 @@ describe('a contract that names an add-on whose earlier booking was cancelled', 
             ['bundle', '2026-12-16', 10],
         ]);
     });
+
+    test('keeps it as agreed, in the version a retirement moves that booking to, before and after that ends', async (t) => {
+        const tenant = await besideCalendarCancelledFor(t, DECEMBER, NAMES_CALENDAR);
+
+        await tenant.retireOnItsDate(tenant.account.bookings[0], CALENDAR_2, ON_ITS_DATE);
+
+        const ahead = await tenant.standing();
+        assert.deepEqual(linesOf(ahead), [PLAN_LINE, CALENDAR_2_LINE]);
+        assert.deepEqual(ahead.originalBundleVersionIds, [CALENDAR_2.id]);
+        assert.deepEqual(ahead.entitlementSnapshot.features, ['DASHBOARD', 'CALENDAR']);
+        assert.equal(ahead.entitlementSnapshot.leftOutBundleVersionIds, undefined);
+        await tenant.startsPaying();
+        assert.deepEqual(chargedTo(tenant), [
+            ['plan', '2026-11-16', 49],
+            ['bundle', '2026-11-16', 12],
+        ]);
+
+        // DMS, whose booking missed the contract, has it written again as that booking ends.
+        tenant.account.book({ bundleVersionId: ADD_ONS.dms.id, startedAt: BOOKED });
+        await tenant.pays(DECEMBER, JANUARY);
+
+        const after = await contractInForce(tenant);
+        assert.deepEqual(linesOf(after), [PLAN_LINE, CALENDAR_2_LINE, DMS_LINE]);
+        assert.deepEqual(after.entitlementSnapshot.features, ['DASHBOARD', 'CALENDAR', 'DMS']);
+    });
+
+    for (const [what, earlier] of [
+        ['', []],
+        [', beside one that ended before', [utc('2026-11-05')]],
+    ]) {
+        for (const [missed, cancelled] of [
+            ['the move', (tenant, cancel) => cancel()],
+            ['the move and the cancellation', whileContractsFail],
+        ]) {
+            test(`loses it with a booking moved to another version and cancelled, though ${missed} missed the contract${what}`, async (t) => {
+                const tenant = await aTenantWithAContractAhead(t, { versions: VERSIONS });
+                for (const over of earlier) {
+                    tenant.account.book({
+                        bundleVersionId: ADD_ONS.calendar.id,
+                        startedAt: utc('2026-11-02'),
+                        canceledAt: over,
+                        canceledEffectiveAt: over,
+                    });
+                }
+                const { id } = await tenant.book(ADD_ONS.calendar);
+                const booking = tenant.account.bookings.find((one) => one.id === id);
+                await whileContractsFail(tenant, () =>
+                    tenant.retireOnItsDate(booking, CALENDAR_2, ON_ITS_DATE),
+                );
+                tenant.at(utc('2026-11-15'));
+                await cancelled(tenant, () => tenant.cancel(booking));
+
+                await tenant.account.charge(new Date('2026-11-15T12:00:00Z'));
+
+                assert.equal(booking.bundleVersionId, CALENDAR_2.id);
+                assert.deepEqual(linesOf(await tenant.standing()), [PLAN_LINE]);
+            });
+        }
+    }
 
     // As an earlier release concluded it, and as one is that a cancellation declared a moment
     // before was written after.

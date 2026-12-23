@@ -4141,6 +4141,10 @@ _Tested by:_
           that ends
         - stands as concluded where the application books it anew, which is charged past the end of
           the other
+        - keeps it as agreed, in the version a retirement moves that booking to, before and after
+          that ends
+        - loses it with a booking moved to another version and cancelled, though ${missed} missed
+          the contract${what}
         - learns of the end where only a line names it, ${since}, and the booking ends ${what}
         - ${what}, where no offer says so
 - `packages/nest/tests/a-contract-is-confirmed.test.js`
