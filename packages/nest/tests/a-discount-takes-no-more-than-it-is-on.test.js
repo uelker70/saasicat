@@ -348,6 +348,54 @@ describe('what is left of a discount as the plan turns yearly', () => {
 });
 
 // @requirement SC-PRIC-130 — A discount runs as concluded, and takes no more than what it is on costs
+describe('what is left of a promotion on an add-on whose price changes later', () => {
+    const [FROM_MARCH, FROM_APRIL] = [MARCH, utc('2026-04-01')];
+    // Free for January to March at 10 a month, and the plan turns yearly in
+    // February: what is left are February and March, as each of them costs.
+    for (const { what, from, end, off } of [
+        { what: 'to 4 after its last month', from: FROM_APRIL, end: null, off: -20 },
+        { what: 'to 4 for its last month', from: FROM_MARCH, end: null, off: -14 },
+        { what: 'to 4, withdrawn before it began', from: FROM_MARCH, end: FROM_MARCH, off: -20 },
+    ]) {
+        test(`${what}: ${off}`, async () => {
+            const account = anAccount();
+            const booking = {
+                ...booked(null),
+                currentPeriodStart: JANUARY,
+                currentPeriodEnd: FEBRUARY,
+            };
+            account.bookings.push(booking);
+            const free = discountLine(10, { promotions: [promotion(10, 'ARCHIVE')] });
+            await account.contract({
+                effectiveFrom: JANUARY,
+                lineItems: [STANDARD(), ARCHIVE(), free],
+            });
+            await account.charge(JANUARY);
+
+            await account.supersede(FEBRUARY);
+            const year = line('plan', 'STANDARD', 490, { billingCycle: 'yearly' });
+            await account.contract({ effectiveFrom: FEBRUARY, lineItems: [year, ARCHIVE()] });
+            const cheaper = { ...ARCHIVE(), priceNet: 4 };
+            await account.contract({
+                effectiveFrom: from,
+                until: end,
+                lineItems: [year, cheaper],
+            });
+            Object.assign(account.subscription, { billingCycle: 'YEARLY' });
+            account.roll(FEBRUARY, utc('2027-02-01'));
+            Object.assign(booking, { currentPeriodStart: FEBRUARY, currentPeriodEnd: MARCH });
+            await account.charge(FEBRUARY);
+
+            const ofFebruary = account.entries().filter(([start]) => start === '2026-02-01');
+            assert.deepEqual(
+                Object.fromEntries(ofFebruary.map(([, source, , amount]) => [source, amount])),
+                { bundle: 10, plan: 490, discount: off },
+            );
+        });
+    }
+});
+
+// @requirement SC-PRIC-130 — A discount runs as concluded, and takes no more than what it is on costs
 describe('what is left of a yearly promotion on an add-on as the plan turns monthly', () => {
     const [NEXT_JANUARY, NEXT_FEBRUARY] = [utc('2027-01-01'), utc('2027-02-01')];
     const yearly = (kind, key, net, rest) =>

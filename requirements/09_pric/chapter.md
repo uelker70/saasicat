@@ -963,6 +963,8 @@ _Tested by:_
         - on the plan, runs on when an add-on ends
     - what is left of a discount as the plan turns yearly
         - beside ${what}: ${off}
+    - what is left of a promotion on an add-on whose price changes later
+        - ${what}: ${off}
     - what is left of a yearly promotion on an add-on as the plan turns monthly
         - in the trial: the plan’s price off the first month
         - after a year of two, beside ${what}

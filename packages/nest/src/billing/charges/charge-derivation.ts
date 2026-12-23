@@ -952,13 +952,40 @@ function promotionsAsCharged(
                         const isOfItsRhythm = priced?.billingCycle === line.billingCycle;
                         return isOfItsRhythm ? [{ charge, priceNet: priced.priceNet }] : [];
                     }),
-                    // A price of the other rhythm says nothing of this period.
-                    lines.filter((one) => one.billingCycle === line.billingCycle).at(-1)?.priceNet,
+                    addOnPriceAt(period.start, key, line.billingCycle, input.contracts),
                 );
                 return { ...snapshot, resolvedAmountNet };
             }),
         },
     };
+}
+
+/**
+ * What the add-on `key` costs a period of `cycle` at `at`: the price of the
+ * newest contract begun by then that names one in that rhythm, though it may
+ * have ended since. One still to begin, or withdrawn before it began, says
+ * nothing of `at`, and neither does a price of the other rhythm.
+ */
+function addOnPriceAt(
+    at: Date,
+    key: string,
+    cycle: ContractLineItemRecord['billingCycle'],
+    contracts: readonly ContractCharged[],
+): number | undefined {
+    return contracts
+        .filter(
+            ({ status, effectiveFrom, effectiveUntil }) =>
+                status !== 'scheduled' &&
+                effectiveFrom <= at &&
+                (effectiveUntil === null || effectiveFrom < effectiveUntil),
+        )
+        .sort(byEffectiveFrom)
+        .flatMap(({ lineItems }) => lineItems)
+        .filter(
+            (line) =>
+                line.kind === 'bundle' && line.sourceKey === key && line.billingCycle === cycle,
+        )
+        .at(-1)?.priceNet;
 }
 
 /**
