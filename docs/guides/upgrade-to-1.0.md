@@ -3308,10 +3308,11 @@ contract concluded from an offer.
 
 - **Nothing to change** where `contractFreeze` writes your contracts and `PromoCodesModule` is
   visible to `TenantBillingModule` — the same condition under which onboarding redeems a code.
-- **Activation after a trial is yours to write.** The platform writes no contract when a trial
-  ends; your application does, through `ContractFreezePort.freezeOnPlanChange`, and that contract
-  records the code. Without it, the code goes into whichever contract is written first after the
-  redemption, however much later that is.
+- **Activation after a trial is yours to call.** The platform converts no trial by itself; your
+  application calls `TrialConversionService.convert`
+  ([A trial is converted in one call](#a-trial-is-converted-in-one-call)), and the contract that
+  writes records the code. Without it, the code goes into whichever contract is written first after
+  the redemption, however much later that is.
 - **With `@saasicat/adapter-drizzle`**, the moments the database used to fill — `createdAt`,
   `redeemedAt` and the others — are written on the application's clock. Left to the database, a
   session outside UTC stored them hours off, because the canonical columns carry no time zone. A
@@ -8161,6 +8162,49 @@ Composed through `SaaSiCatModule.forRoot` with the shipped adapters, there is no
 - **Requirement identifiers** you wrote down: `SC-BUN-094` is new, `SC-BUN-093` supersedes
   `SC-BUN-089`, and `SC-BUN-095` supersedes `SC-BUN-079`.
 - **No codemod step**: what your stores write is yours to write.
+
+### A trial is converted in one call
+
+An application that turned a trial into a paid subscription did it in steps: write the subscription
+active, open the billing window, have the contract written, give each add-on booked in the trial its
+first period, and bring the account up to date. A step left out went unnoticed: an add-on without a
+first period runs and is never charged. Now one call does all of it, whole or not at all
+(`SC-SUB-056`): `TrialConversionService.convert(tenantId)` from `@saasicat/nest/billing`. It is
+paid from the day the trial ended, however late the call comes (`SC-SUB-057`), on the plan the
+subscription is on (`SC-SUB-058`).
+
+| before                                                                                     | after                                                                                                                                                             |
+| ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| the application writes the subscription, its window, the contract and each add-on's period | `TrialConversionService.convert(tenantId, { from?, by? })`                                                                                                        |
+| `TenantSubscriptionWritePort`                                                              | `+ convertTrial?(tenantId, input, tx?)`                                                                                                                           |
+| `SubscriptionBundleRepository`                                                             | `+ openFirstPeriod?(subscriptionBundleId, input, tx?)`                                                                                                            |
+| `ContractGap` of `@saasicat/persistence-testing`                                           | `+ 'trialsConverted'`, `+ 'bookingsFirstPeriodOpened'`                                                                                                            |
+| `PlatformErrorCode`                                                                        | `+ TRIAL_STILL_RUNNING`, `TRIAL_CANCELLED`, `SUBSCRIPTION_IS_NO_TRIAL`, `TRIAL_CONVERSION_START_OUT_OF_RANGE`, `TRIAL_CONTRACT_NOT_BEGUN`, `TRIAL_CONTRACT_ENDED` |
+| the contract that takes the place of one with a discount, before it began                  | repeats the discount and takes no more off than what it is on costs, so its total is not below zero                                                               |
+
+Nothing converts a trial unless you call it: an application that keeps its own steps runs as before.
+
+1. **Where your application converts a trial**, replace the steps by the call. Whether the tenant
+   pays, such as whether it has a payment method, you ask before it.
+   [Wire the backend](wire-the-backend.md#a-trial-becomes-a-paid-subscription) has the job, and what
+   to do about each code it is refused with.
+2. **Where you conclude an offer in a trial**, move the subscription to the offer's plan, version and
+   rhythm in `within`
+   ([with an example](wire-the-backend.md#an-offer-concluded-in-a-trial)). Otherwise the trial
+   converts into the plan it was on, and the contract concluded is replaced.
+3. **Where you implement `TenantSubscriptionWritePort` yourself**, add `convertTrial`: one
+   conditional statement on the transaction given, which takes the row only while it is still the
+   trial read. Without it, `convert` ends in an error that names it, and writes nothing.
+4. **Where you implement `SubscriptionBundleRepository` yourself**, add `openFirstPeriod`, a
+   conditional statement of the same kind. Without it, a trial with an add-on is not converted.
+5. **Where you run the persistence contract** (`@saasicat/persistence-testing`) over adapters of your
+   own, it checks 3 and 4. A harness without one of them fails until it declares the gap:
+   `gaps: ['trialsConverted', 'bookingsFirstPeriodOpened']`.
+
+- **Subscriptions you converted before** stay as they are: a call for one writes nothing and answers
+  what stands. An add-on that was given no first period then is not given one by it.
+- **Requirement identifiers** you wrote down: `SC-SUB-056`, `SC-SUB-057` and `SC-SUB-058` are new.
+- **No codemod step**: when a trial is paid for is your application's rule.
 
 ## What the codemod leaves to you
 

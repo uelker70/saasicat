@@ -1442,8 +1442,9 @@ tenantBilling: {
 
 The platform brings an account up to date where it writes a change itself: after onboarding, a plan
 change — made at once, or on its date by `materializeDuePlanChanges` (`SC-PRIC-113`) —, a switch or
-a move to another version, an add-on booking and a return. Your application calls it where it writes
-one — when it activates a subscription, and from the job that renews billing periods:
+a move to another version, an add-on booking, a return and the
+[conversion of a trial](#a-trial-becomes-a-paid-subscription). Your application calls it where it
+writes one, and from the job that renews billing periods:
 
 ```ts
 import { SubscriberChargeService } from '@saasicat/nest/billing';
@@ -1496,9 +1497,8 @@ code redeemed at onboarding was recorded in the first contract after it. Each di
 the earliest contract that records it, so one your application copies into contracts it writes
 itself does not start again. A window an earlier contract prices — one written during a trial
 before the code was redeemed — is that contract's, and the discount starts with the next period. A
-code redeemed at onboarding during a trial is recorded by the contract your application writes when
-it activates the subscription, through `ContractFreezePort.freezeOnPlanChange`: the platform writes
-none when a trial ends.
+code redeemed at onboarding during a trial is recorded by the contract the conversion of that trial
+writes.
 
 An account with no charge yet begins with the window its subscription is in. Where the paid periods
 began is recorded nowhere a charge could be derived from — a contract may be concluded during a
@@ -1844,6 +1844,10 @@ tenant, a subscription or an offer you created there before the call is seen, an
 refuses a query beside an open transaction refuses none of it (`SC-COMP-025`). Two records are
 written beside it and stay where you roll back: the attempt at the offer's promo code, and the audit
 entry `SUBSCRIPTION_RETURNED` where the conclusion took a tenant back whose subscription had ended.
+
+**An offer concluded in a trial** moves the subscription to the offer's plan in `within`, or the
+trial converts into the plan it was on:
+[An offer concluded in a trial](#an-offer-concluded-in-a-trial).
 
 **An add-on booked after the conclusion.** An offer concluded for the day the trial ends is a
 contract that has not begun, and an add-on booked, cancelled or switched before that day is written
@@ -3058,6 +3062,123 @@ makes the tenant read-only in that run.
   platform's tables, bind one that lifts it — the Prisma bundle's `rlsIntegration: true` — or the
   policy has to let the platform's reads through.
 
+### A trial becomes a paid subscription
+
+A trial that reached its end is paid for, or it ends. SaaSiCat does neither by itself: which of the
+two is your application's rule, such as "whoever entered a payment method goes on". Your application
+asks once the trial has run out, and calls one of two services from `@saasicat/nest/billing`:
+`TrialConversionService.convert(tenantId)`, or `TrialEndService.endRanOut(tenantId)`, described
+under [A subscription that ended](#a-subscription-that-ended). The notes app does both in one hourly
+job,
+[`examples/notesapp/src/saas/notes-trial-end.job.ts`](../../examples/notesapp/src/saas/notes-trial-end.job.ts):
+
+```ts
+@Injectable()
+export class TrialEndJob {
+    constructor(
+        private readonly paymentMethods: SubscriberPaymentMethodService, // @saasicat/nest/payments
+        private readonly conversions: TrialConversionService, // @saasicat/nest/billing
+        private readonly ends: TrialEndService,
+    ) {}
+
+    /** For each tenant whose subscription is an uncancelled `TRIAL` with `trialEndsAt` over. */
+    async decide(tenantId: string): Promise<void> {
+        if (await this.paymentMethods.current(tenantId)) {
+            await this.conversions.convert(tenantId);
+        } else {
+            await this.ends.endRanOut(tenantId);
+        }
+    }
+}
+```
+
+**What only your application knows, it checks before it calls.** `convert` does not ask whether the
+tenant has a payment method: one that pays by bank transfer has none, and is converted all the same.
+
+**What a conversion writes** belongs together, so it is written whole or not at all (`SC-SUB-056`):
+the subscription, active on its plan with its first period; the contract; the first period of each
+add-on; and the first charges. A tenant whose trial ended on 16 November, on STANDARD at 49 with
+Calendar at 10 booked in the trial, is charged 49 and 10 for 16 November to 16 December, on one
+invoice. You write none of these yourself, and you do not call `recordDueCharges` after it.
+
+- **On which plan** (`SC-SUB-058`): the one the subscription's row names, or the one a change
+  scheduled for the trial's end names. A contract that names that plan stays as it was agreed. One
+  that names another is followed by one for the plan paid for, which is why
+  [an offer concluded in a trial](#an-offer-concluded-in-a-trial) moves the row with it.
+- **From when** (`SC-SUB-057`): the moment the trial ended, however late the call comes. To give days
+  away, name a later start, up to now: `convert(tenantId, { from })`.
+- **Who did it**: `by` is the actor in the audit entry `CONVERT_TRIAL`, `job:platform:trials-converted`
+  where you name nobody. Pass `web:<email>:<context>` where a person converts the trial.
+- **Add-ons**: one the plan includes whole ends as paid time begins and is not charged. One cancelled
+  in the trial for a later day is charged until that day.
+
+The answer says what was done: `converted`, the `period`, the `contract` with its `outcome` (`kept`,
+`replaced`, `first` or `none`), the `charges` and the add-ons in `addOnsEnded`. Call it as often as
+you like: a trial converted before answers `converted: false` with what stands, and writes nothing.
+
+**A refusal writes nothing**, and the trial stays as it was. What to do about each code:
+
+| code                                  | status | what it says                                                                   | what to do                                                                                                                               |
+| ------------------------------------- | ------ | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `TRIAL_STILL_RUNNING`                 | 409    | the trial ends at `trialEndsAt`                                                | call again once it has ended                                                                                                             |
+| `TRIAL_CANCELLED`                     | 409    | the tenant cancelled it                                                        | nothing: the platform records its end                                                                                                    |
+| `SUBSCRIPTION_IS_NO_TRIAL`            | 409    | the subscription never was a trial                                             | nothing: ask for trials only                                                                                                             |
+| `SUBSCRIPTION_ENDED`                  | 409    | the subscription has ended                                                     | nothing: its administrator can [subscribe again](#a-tenant-comes-back)                                                                   |
+| `SUBSCRIPTION_NOT_FOUND`              | 404    | the tenant has no subscription                                                 | nothing to convert; look at how the tenant was created                                                                                   |
+| `TRIAL_CONVERSION_START_OUT_OF_RANGE` | 409    | `from` lies before the trial's end or in the future                            | name a moment from `earliest` to `latest`, or leave `from` out                                                                           |
+| `TRIAL_CONTRACT_NOT_BEGUN`            | 409    | the contract concluded begins later, at `effectiveFrom`                        | call again from that day on; it is paid from then                                                                                        |
+| `TRIAL_CONTRACT_ENDED`                | 409    | the contract ended at `effectiveUntil`, after the trial did, and none runs now | nobody agreed to a price after it: where the tenant goes on, call `convert(tenantId, { from })` with that moment                         |
+| `SUBSCRIPTION_CHANGED`                | 409    | the subscription moved each time the conversion was decided                    | call again; the next run of a job does                                                                                                   |
+| `SUBSCRIBER_REQUIRED`                 | 409    | the tenant has no subscriber to conclude a contract with                       | create the subscriber, then call again                                                                                                   |
+| `PLAN_NOT_SOLD_IN_CYCLE`              | 422    | the plan has no price in the subscription's rhythm                             | move the subscription to a rhythm the plan is sold in, then call again                                                                   |
+| `BUNDLE_INCOMPATIBLE_WITH_PLAN`       | 422    | an add-on does not run beside the plan                                         | end its booking or change the plan, then call again; the same goes for `BUNDLE_NOT_PRICED_FOR_THIS_PLAN` and `BUNDLE_CYCLE_EXCEEDS_PLAN` |
+
+A refusal of the [tax adapter](#the-tax-adapter) comes through with its own code: complete what it
+names, then call again. A job that runs over many tenants catches a refusal for each of them, so one
+that waits holds up no other.
+
+A `TenantSubscriptionWritePort` of your own adds `convertTrial`, and a `SubscriptionBundleRepository`
+of your own adds `openFirstPeriod`; both shipped adapters have them. Without the first, a call ends
+in an error that names it, and without the second a call for a tenant with an add-on does. Neither
+writes anything.
+
+#### An offer concluded in a trial
+
+An offer agrees to a plan, and the subscription's row says which plan the tenant is on. Write the
+offer's plan, its version and its rhythm into the row in `within`, and empty a change the row
+schedules: what the trial converts into is read from there. Take a trial on BASIC at 19 and an offer
+for STANDARD at 49. With the row moved, the trial converts into STANDARD under the contract
+concluded. With the row left on BASIC, the tenant is charged 19 for BASIC, and a contract for BASIC
+takes the place of the one it concluded (`SC-PRIC-105`):
+
+```ts
+import { NO_SCHEDULED_CHANGE } from '@saasicat/core';
+
+// Concluded while the trial runs, for the moment it ends.
+await checkoutOffers.conclude(
+    offerId,
+    { tenantId, effectiveFrom: trialEndsAt },
+    async (tx, { offer }) => {
+        if (!offer.planVersionId) throw new Error(`Offer ${offer.id} names no plan version.`);
+        // SAFETY: with the Prisma bundle, the conclusion's transaction is a Prisma client.
+        const client = tx as Prisma.TransactionClient;
+        // The status and the trial's end stay: the trial runs on until it is converted.
+        await client.subscription.update({
+            where: { tenantId },
+            data: {
+                plan: offer.planKey,
+                planVersionId: offer.planVersionId,
+                billingCycle: offer.billingCycle === 'yearly' ? 'YEARLY' : 'MONTHLY',
+                ...NO_SCHEDULED_CHANGE,
+            },
+        });
+    },
+);
+```
+
+A plan the tenant changes to afterwards, still in its trial, is again the one the row names, and the
+one it is charged for.
+
 ### A subscription that ended
 
 A subscription ends when its cancellation lands — the tenant's own, or one your application
@@ -3188,8 +3309,9 @@ unrecorded, and the run names the booking.
   tenant whose subscription it cannot read — a row your application deleted before the deletion
   day included, which the server log then names on `error`, once a day. Keep the row of an ended
   subscription until its tenant is deleted. The start refuses a port without `listByIds` as well.
-- **A trial that ran out unbought** is yours to end: whether one converts is your application's
-  rule, and SaaSiCat does not end a trial by itself. Once your run has decided that one ends, call
+- **A trial that ran out unbought** is yours to end: whether one
+  [converts](#a-trial-becomes-a-paid-subscription) is your application's rule, and SaaSiCat does not
+  end a trial by itself. Once your run has decided that one ends, call
   `TrialEndService.endRanOut(tenantId, actor)`. It lands the trial's cancellation at the moment the
   trial ran out, records the end at once — the tenant is read-only from then, and its deletion day
   is fixed — and answers that end. It refuses with `TRIAL_NOT_RUN_OUT` where there is no trial that
