@@ -540,6 +540,7 @@ export type ContractGap =
     | 'featureWithdrawals'
     | 'bookingsEndedNow'
     | 'bookingsEndPutBack'
+    | 'bookingsFirstPeriodOpened'
     | 'subscriptionsEndedNow'
     | 'subscriptionsStartedAgain'
     | 'trialsEnded'

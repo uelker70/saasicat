@@ -533,6 +533,41 @@ export interface SubscriptionBundleRepository {
         subscriptionBundleId: string,
         input: RestoreCancellationInput,
     ): Promise<SubscriptionBundleRecord | null>;
+    /**
+     * Writes the first period of the booking `subscriptionBundleId`, one made
+     * while its plan had none — in a trial — and answers it as it now stands.
+     * Null, writing nothing, where it has either end of a period by now, a
+     * cancellation of it was declared, for whichever day, it is not a booking
+     * of `input.subscriptionId`, or it is gone. Nothing else of it changes. One
+     * conditional statement, so of two callers one opens the period, and a
+     * booking cancelled meanwhile gets none.
+     *
+     * Where `tx` is given, the write and the read it answers from go on it, as
+     * `cancel`'s do: the caller opens the plan's first period and writes the
+     * charges beside it, so they stand or fall together, and a null leaves the
+     * transaction usable. A store that ignores `tx` keeps the period where the
+     * caller rolls back.
+     *
+     * Optional, so a repository written before it keeps working. Without it, a
+     * booking made in a trial cannot be given a period, and one without a
+     * period is never charged.
+     */
+    openFirstPeriod?(
+        subscriptionBundleId: string,
+        input: OpenFirstPeriodInput,
+        tx?: TransactionContext,
+    ): Promise<SubscriptionBundleRecord | null>;
+}
+
+/** What opening the first period of a booking made without one is told to write. */
+export interface OpenFirstPeriodInput {
+    /**
+     * The subscription the caller decided for: the write is conditional on the
+     * booking being one of it, so none of another tenant's is ever billed.
+     */
+    readonly subscriptionId: string;
+    readonly periodStart: Date;
+    readonly periodEnd: Date;
 }
 
 /** What putting back a booking ended at once is told to write. */

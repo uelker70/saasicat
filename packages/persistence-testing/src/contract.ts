@@ -13,12 +13,14 @@ import { after, afterEach, before, beforeEach, describe, test, type TestContext 
 import type {
     BookingCancellationRead,
     BookingVersionRead,
+    CancelSubscriptionBundleData,
     ContractAgreement,
     NewSubscriberCharge,
     AppliedSettingsValues,
     ConfirmedPaymentMethod,
     ConvertTrialInput,
     CreateCheckoutOfferData,
+    CreateSubscriptionBundleData,
     InstallationMark,
     NewMaintenanceWindow,
     NewTenantAccessHold,
@@ -809,6 +811,14 @@ const CONTRACT_GAPS: Record<
         present: ({ adapter, seed }) =>
             Boolean(
                 adapter.subscriptionBundleRepository?.restoreCancellation &&
+                typeof seed.createBundleVersion === 'function',
+            ),
+    },
+    bookingsFirstPeriodOpened: {
+        reason: 'adapter provides no SubscriptionBundleRepository that opens the first period of a booking made without one',
+        present: ({ adapter, seed }) =>
+            Boolean(
+                adapter.subscriptionBundleRepository?.openFirstPeriod &&
                 typeof seed.createBundleVersion === 'function',
             ),
     },
@@ -22262,6 +22272,296 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
 
                     assert.deepEqual(cancellationOf(await booking.read()), ENDED);
                 });
+            });
+
+            describe('the first period of a booking made without one', () => {
+                const PERIOD = {
+                    periodStart: new Date('2026-11-16T00:00:00.000Z'),
+                    periodEnd: new Date('2026-12-16T00:00:00.000Z'),
+                };
+                const CANCELLED = {
+                    canceledAt: new Date('2026-11-10T09:00:00.000Z'),
+                    canceledEffectiveAt: new Date('2099-01-01T00:00:00.000Z'),
+                };
+
+                /**
+                 * A booking of `tenantId` committed with `written` and no
+                 * period unless that names one, how it stands, and what opens
+                 * its first one; undefined where the store cannot run it.
+                 */
+                async function booked(
+                    t: TestContext,
+                    tenantId: string,
+                    {
+                        locking = false,
+                        written = {},
+                    }: {
+                        locking?: boolean;
+                        written?: Partial<CreateSubscriptionBundleData>;
+                    } = {},
+                ) {
+                    const scenario = await bookable(t, { locking });
+                    if (!scenario) return undefined;
+                    const { repository, subscribe, bookingOn } = scenario;
+                    const openFirstPeriod = repository.openFirstPeriod?.bind(repository);
+                    if (!openFirstPeriod) {
+                        missing(t, 'bookingsFirstPeriodOpened');
+                        return undefined;
+                    }
+                    const subscriptionId = await subscribe(tenantId);
+                    const { id } = await repository.add({
+                        ...bookingOn(subscriptionId),
+                        billingCycle: 'MONTHLY',
+                        ...written,
+                    });
+                    const read = async () => {
+                        const found = await repository.findById(id);
+                        assert.ok(found, 'the booking is there');
+                        return found;
+                    };
+                    return {
+                        ...scenario,
+                        id,
+                        subscriptionId,
+                        read,
+                        before: await read(),
+                        open: (tx?: TransactionContext, period = PERIOD) =>
+                            openFirstPeriod(id, { subscriptionId, ...period }, tx),
+                        openFirstPeriod,
+                    };
+                }
+
+                /** Both ends of the period a booking is billed for. */
+                const periodOf = (record: SubscriptionBundleRecord | null) =>
+                    record && [record.currentPeriodStart, record.currentPeriodEnd];
+
+                test('is opened and answered, and nothing else of the booking changes', async (t) => {
+                    const booking = await booked(t, 'tenant-first-period');
+                    if (!booking) return;
+
+                    const opened = await booking.open();
+
+                    assert.ok(opened, 'the period is opened');
+                    const { updatedAt, ...standing } = opened;
+                    const { updatedAt: _before, ...before } = booking.before;
+                    assert.deepEqual(standing, {
+                        ...before,
+                        currentPeriodStart: PERIOD.periodStart,
+                        currentPeriodEnd: PERIOD.periodEnd,
+                    });
+                    assert.deepEqual(
+                        await booking.read(),
+                        { ...standing, updatedAt },
+                        'and read so afterwards',
+                    );
+                });
+
+                test('is opened for a booking whose cancellation was taken back', async (t) => {
+                    const booking = await booked(t, 'tenant-first-period-reinstated');
+                    if (!booking) return;
+                    await booking.repository.cancel(booking.id, CANCELLED);
+                    await booking.repository.reactivate(booking.id);
+
+                    assert.deepEqual(periodOf(await booking.open()), [
+                        PERIOD.periodStart,
+                        PERIOD.periodEnd,
+                    ]);
+                });
+
+                const EARLIER = new Date('2026-10-16T00:00:00.000Z');
+                const LATER = new Date('2027-01-16T00:00:00.000Z');
+                const LEFT: ReadonlyArray<{
+                    what: string;
+                    key: string;
+                    written?: Partial<CreateSubscriptionBundleData>;
+                    cancelled?: CancelSubscriptionBundleData;
+                }> = [
+                    {
+                        what: 'has a period',
+                        key: 'billed',
+                        written: { currentPeriodStart: EARLIER, currentPeriodEnd: LATER },
+                    },
+                    {
+                        what: 'has the start of a period alone',
+                        key: 'started',
+                        written: { currentPeriodStart: EARLIER },
+                    },
+                    {
+                        what: 'has the end of a period alone',
+                        key: 'ending',
+                        written: { currentPeriodEnd: LATER },
+                    },
+                    {
+                        what: 'is cancelled for a later day',
+                        key: 'cancelled',
+                        cancelled: CANCELLED,
+                    },
+                    {
+                        what: 'has ended',
+                        key: 'ended',
+                        cancelled: { ...CANCELLED, canceledEffectiveAt: CANCELLED.canceledAt },
+                    },
+                ];
+                for (const { what, key, written, cancelled } of LEFT) {
+                    test(`is not opened for a booking that ${what}, which stays as it is`, async (t) => {
+                        const booking = await booked(t, `tenant-first-period-${key}`, { written });
+                        if (!booking) return;
+                        if (cancelled) await booking.repository.cancel(booking.id, cancelled);
+                        const standing = await booking.read();
+
+                        assert.equal(await booking.open(), null);
+                        assert.deepEqual(await booking.read(), standing);
+                    });
+                }
+
+                test('is not opened for a booking of another tenant, nor for one that is not there', async (t) => {
+                    const booking = await booked(t, 'tenant-first-period-untouched');
+                    if (!booking) return;
+                    const another = await booking.subscribe('tenant-first-period-asking');
+
+                    assert.equal(
+                        await booking.openFirstPeriod(booking.id, {
+                            subscriptionId: another,
+                            ...PERIOD,
+                        }),
+                        null,
+                    );
+                    assert.deepEqual(await booking.read(), booking.before);
+                    assert.equal(
+                        await booking.openFirstPeriod(NO_SUCH_BOOKING, {
+                            subscriptionId: booking.subscriptionId,
+                            ...PERIOD,
+                        }),
+                        null,
+                    );
+                });
+
+                test('is opened once, however many open it at once', async (t) => {
+                    const booking = await booked(t, 'tenant-first-period-raced');
+                    if (!booking) return;
+                    const ends = ['2026-12-16', '2027-01-16', '2027-02-16'];
+
+                    const answers = await Promise.all(
+                        ends.map((end) =>
+                            booking.open(undefined, { ...PERIOD, periodEnd: new Date(end) }),
+                        ),
+                    );
+
+                    const opened = answers.filter((answer) => answer !== null);
+                    assert.equal(opened.length, 1);
+                    assert.deepEqual(
+                        await booking.read(),
+                        opened[0],
+                        'the period answered is the one that stands',
+                    );
+                });
+
+                test('written on a transaction that rolls back is not written', async (t) => {
+                    const booking = await booked(t, 'tenant-first-period-rolled-back');
+                    if (!booking) return;
+                    const givenUp = new Error('the caller gives up after opening the period');
+
+                    await assert.rejects(
+                        booking.run(async (tx) => {
+                            assert.ok(await booking.open(tx), 'premise: the period is opened');
+                            throw givenUp;
+                        }),
+                        (error) => error === givenUp,
+                    );
+
+                    assert.deepEqual(await booking.read(), booking.before);
+                });
+
+                test('written on a transaction is answered and seen on it, and elsewhere only once it commits', async (t) => {
+                    const booking = await booked(t, 'tenant-first-period-on-its-transaction');
+                    if (!booking) return;
+                    const { repository, id } = booking;
+
+                    const { answered, onIt, elsewhere } = await booking.run(async (tx) => ({
+                        answered: await booking.open(tx),
+                        onIt: await repository.findById(id, tx),
+                        elsewhere: await repository.findById(id),
+                    }));
+
+                    const opened = [PERIOD.periodStart, PERIOD.periodEnd];
+                    assert.deepEqual(periodOf(answered), opened, 'answered as it now stands');
+                    assert.deepEqual(periodOf(onIt), opened, 'seen on the transaction');
+                    assert.deepEqual(
+                        elsewhere,
+                        booking.before,
+                        'another connection saw the period before the commit',
+                    );
+                    assert.deepEqual(periodOf(await booking.read()), opened, 'and sees it after');
+                });
+
+                test('not opened on a transaction leaves it to write on and commit', async (t) => {
+                    const booking = await booked(t, 'tenant-first-period-refused', {
+                        written: { currentPeriodStart: EARLIER, currentPeriodEnd: LATER },
+                    });
+                    if (!booking) return;
+                    const { repository, subscriptionId, bookingOn } = booking;
+
+                    const second = await booking.run(async (tx) => {
+                        assert.equal(await booking.open(tx), null);
+                        return repository.add(bookingOn(subscriptionId), tx);
+                    });
+
+                    assert.ok(await repository.findById(second.id), 'the booking after it stands');
+                });
+
+                /** What a transaction still open wrote to the booking when its period is opened beside it. */
+                const HELD: ReadonlyArray<{
+                    what: string;
+                    key: string;
+                    write: (
+                        booking: NonNullable<Awaited<ReturnType<typeof booked>>>,
+                        tx: TransactionContext,
+                    ) => Promise<unknown>;
+                }> = [
+                    {
+                        what: 'opened it',
+                        key: 'opened',
+                        write: (booking, tx) =>
+                            booking.open(tx, { periodStart: EARLIER, periodEnd: LATER }),
+                    },
+                    {
+                        what: 'cancelled the booking',
+                        key: 'cancelled',
+                        write: (booking, tx) =>
+                            booking.repository.cancel(booking.id, CANCELLED, tx),
+                    },
+                ];
+                for (const { what, key, write } of HELD) {
+                    test(`is not opened beside a transaction that ${what} and commits first`, async (t) => {
+                        const booking = await booked(t, `tenant-first-period-beside-${key}`, {
+                            locking: true,
+                        });
+                        if (!booking) return;
+
+                        const written = signal();
+                        const first = booking.run(async (tx) => {
+                            await write(booking, tx);
+                            written.reach();
+                            await sleep(LOCK_HOLD_MS);
+                            return {
+                                standing: await booking.repository.findById(booking.id, tx),
+                                exit: Date.now(),
+                            };
+                        });
+                        // A failing first transaction rejects here rather than leave the wait open.
+                        await Promise.race([written.reached, first]);
+                        const asked = Date.now();
+                        const beside = await booking.open();
+                        const { standing, exit } = await first;
+
+                        assert.ok(
+                            asked < exit,
+                            'premise: it was asked for while the first was open',
+                        );
+                        assert.equal(beside, null);
+                        assert.deepEqual(await booking.read(), standing);
+                    });
+                }
             });
 
             // @requirement SC-BUN-093

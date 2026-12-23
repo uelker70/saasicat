@@ -13,6 +13,7 @@ import {
     type ContractAgreement,
     type CreateSubscriptionBundleData,
     type EndNowInput,
+    type OpenFirstPeriodInput,
     type RestoreCancellationInput,
     type SubscriptionBundleRecord,
     type SubscriptionBundleRepository,
@@ -155,10 +156,42 @@ export class PrismaSubscriptionBundleRepository implements SubscriptionBundleRep
             },
             data: { canceledAt: input.at, canceledEffectiveAt: input.at },
         });
-        if (count === 0) return null;
-        // On the write's own client, and not through `findById`: a store that
-        // overrides that read for its own requests may answer from beside the
-        // transaction, with the row as it stood before this end.
+        return count === 0 ? null : this.asWritten(subscriptionBundleId, tx);
+    }
+
+    /**
+     * One guarded `UPDATE`: that the booking has no period and no cancellation
+     * is in the `WHERE`, so one opened or cancelled between the caller's read
+     * and the write leaves the count at zero.
+     */
+    async openFirstPeriod(
+        subscriptionBundleId: string,
+        input: OpenFirstPeriodInput,
+        tx?: TransactionContext,
+    ): Promise<SubscriptionBundleRecord | null> {
+        const { count } = await this.db(tx).subscriptionBundle.updateMany({
+            where: {
+                id: subscriptionBundleId,
+                subscriptionId: input.subscriptionId,
+                currentPeriodStart: null,
+                currentPeriodEnd: null,
+                canceledAt: null,
+            },
+            data: { currentPeriodStart: input.periodStart, currentPeriodEnd: input.periodEnd },
+        });
+        return count === 0 ? null : this.asWritten(subscriptionBundleId, tx);
+    }
+
+    /**
+     * The booking as a write on `tx` left it. On the write's own client, and
+     * not through `findById`: a store that overrides that read for its own
+     * requests may answer from beside the transaction, with the row as it
+     * stood before the write.
+     */
+    private async asWritten(
+        subscriptionBundleId: string,
+        tx?: TransactionContext,
+    ): Promise<SubscriptionBundleRecord | null> {
         const row = await this.db(tx).subscriptionBundle.findUnique({
             where: { id: subscriptionBundleId },
         });
