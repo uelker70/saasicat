@@ -264,6 +264,28 @@ describe('a promotion on an add-on', () => {
         });
     }
 
+    // An offer for the trial's end, whose contract is written again without the
+    // add-on before it begins: the discount is repeated, the add-on is not.
+    for (const [what, bookings] of [
+        ['cancelled', [booked(utc('2025-12-20'), 'booking-1', utc('2025-12-10'))]],
+        ['taken out with its booking', []],
+    ]) {
+        test(`takes nothing off the plan where the add-on was ${what} before its contract began`, async () => {
+            const account = anAccount();
+            account.bookings.push(...bookings);
+            await account.contract({ effectiveFrom: JANUARY, offer: 'offer-1', lineItems });
+            await account.supersede(JANUARY);
+            const without = [STANDARD(), { ...free }];
+            await account.contract({
+                effectiveFrom: JANUARY,
+                offer: 'offer-1',
+                lineItems: without,
+            });
+            await account.charge(JANUARY);
+            assert.deepEqual(account.entries(), [['2026-01-01', 'plan', 'activation', 49]]);
+        });
+    }
+
     test('on the plan, runs on when an add-on ends', async () => {
         const onThePlan = discountLine(15, { promotions: [promotion(15, 'STANDARD')] });
         const months = await chargedByMonth({

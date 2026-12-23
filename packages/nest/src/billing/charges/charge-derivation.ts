@@ -883,7 +883,7 @@ function deriveDiscountCharges(
                 const inPeriod = (part: ContractLineItemRecord) =>
                     toCents(discountInPeriod(part, first, start, cycle, calendar));
                 takenOff = inPeriod(line);
-                onAddOns = inPeriod(partOnAddOns(line, contract));
+                onAddOns = inPeriod(partOnAddOns(line, contract, input.contracts));
             } else if (sameInstant(start, endedAt)) {
                 // What is left of a discount as the rhythm changes comes off
                 // the plan's new period whole, an add-on's part of it too.
@@ -931,24 +931,18 @@ function promotionsAsCharged(
         metadata: {
             ...metadata,
             promotionSnapshots: metadata.promotionSnapshots.map((snapshot) => {
-                const key = addOnOfPromotion(snapshot, contract);
+                const key = addOnOfPromotion(snapshot, contract, input.contracts);
                 if (key === null || !isRecord(snapshot)) return snapshot;
                 const lines = [...input.contracts]
                     .sort(byEffectiveFrom)
                     .flatMap((one) => one.lineItems)
                     .filter((item) => item.kind === 'bundle' && item.sourceKey === key);
-                // A booking moved to a replacement is the same one, though its
-                // row names a version no line of the add-on does: what it was
-                // charged says what it was booked as.
-                const bookings = input.bookings.filter(
-                    (booking) =>
-                        lines.some((one) => one.sourceVersionId === booking.bundleVersionId) ||
-                        charges.some(
-                            (charge) =>
-                                charge.sourceRef === booking.id &&
-                                lines.some((one) => one.id === charge.contractLineItemId),
-                        ),
+                const bookings = bookingsPricedBy(lines, charges, input.bookings);
+                const isNamed = contractInForce(input.contracts, period.start)?.lineItems.some(
+                    (item) => item.kind === 'bundle' && item.sourceKey === key,
                 );
+                // Neither booked nor in the contract: it went, and its booking with it.
+                if (bookings.length === 0 && !isNamed) return { ...snapshot, resolvedAmountNet: 0 };
                 const resolvedAmountNet = promotionOnAddOn(
                     numberOr0(snapshot.resolvedAmountNet),
                     period,
@@ -965,6 +959,27 @@ function promotionsAsCharged(
             }),
         },
     };
+}
+
+/**
+ * The bookings of the add-on `lines` are of. One moved to a replacement is the
+ * same booking, though its row names a version no line of the add-on does:
+ * what it was charged says what it was booked as.
+ */
+function bookingsPricedBy(
+    lines: readonly ContractLineItemRecord[],
+    charges: readonly NewSubscriberCharge[],
+    bookings: readonly SubscriptionBundleRecord[],
+): SubscriptionBundleRecord[] {
+    return bookings.filter(
+        ({ id, bundleVersionId }) =>
+            lines.some((line) => line.sourceVersionId === bundleVersionId) ||
+            charges.some(
+                (charge) =>
+                    charge.sourceRef === id &&
+                    lines.some((line) => line.id === charge.contractLineItemId),
+            ),
+    );
 }
 
 /**
@@ -1009,25 +1024,33 @@ function promotionOnAddOn(
     return prorate(perPeriod, periodDays({ start, end: until }), periodDays({ start, end }));
 }
 
-/** The add-on of `contract` a promotion was resolved for, by its key; null for one on the plan. */
-function addOnOfPromotion(snapshot: unknown, contract: ContractCharged): string | null {
+/**
+ * The add-on a promotion agreed in `contract` was resolved for, by its key;
+ * null for one on the plan. One that went before that contract began is named
+ * only by the contract it took the place of.
+ */
+function addOnOfPromotion(
+    snapshot: unknown,
+    contract: ContractCharged,
+    contracts: readonly ContractCharged[],
+): string | null {
     const appliesTo = isRecord(snapshot) ? snapshot.appliesTo : null;
     if (!Array.isArray(appliesTo)) return null;
-    return (
-        contract.lineItems.find(
-            (item) => item.kind === 'bundle' && appliesTo.includes(item.sourceKey),
-        )?.sourceKey ?? null
-    );
+    const named = [contract, ...contracts]
+        .flatMap(({ lineItems }) => lineItems)
+        .find(({ kind, sourceKey }) => kind !== 'discount' && appliesTo.includes(sourceKey));
+    return named?.kind === 'bundle' ? named.sourceKey : null;
 }
 
 /**
- * The part of the discount `line` that comes off the add-ons of `contract`,
+ * The part of the discount `line`, agreed in `contract`, that comes off add-ons,
  * as a line of its own: the promotions on them. A code is measured against
  * the plan's price alone (`SC-PROMO-029`), and a price held is the plan's.
  */
 function partOnAddOns(
     line: ContractLineItemRecord,
     contract: ContractCharged,
+    contracts: readonly ContractCharged[],
 ): ContractLineItemRecord {
     const { metadata } = line;
     const promotions =
@@ -1039,7 +1062,7 @@ function partOnAddOns(
         metadata: {
             generated: true,
             promotionSnapshots: promotions.filter(
-                (snapshot) => addOnOfPromotion(snapshot, contract) !== null,
+                (snapshot) => addOnOfPromotion(snapshot, contract, contracts) !== null,
             ),
         },
     };

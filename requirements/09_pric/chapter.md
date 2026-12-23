@@ -959,6 +959,7 @@ _Tested by:_
         - runs on where the add-on is booked again
         - runs with the contract that names the add-on, where no booking of it is known
         - is whole in a month the add-on is first booked in, run ${daysLate} days in
+        - takes nothing off the plan where the add-on was ${what} before its contract began
         - on the plan, runs on when an add-on ends
     - what is left of a discount as the plan turns yearly
         - beside ${what}: ${off}
