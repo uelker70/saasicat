@@ -1148,7 +1148,9 @@ function promotionMonths(value: unknown): number | null {
  * A window a renewal skipped ahead of is walked cycle by cycle. A walk that
  * does not land on the window's start — the window was opened afresh, as a
  * plan change into a longer rhythm does — stops short rather than inventing a
- * period of a length nobody agreed to.
+ * period of a length nobody agreed to. Landing on the window's day is landing
+ * on it: where the clocks skip the hour of a boundary, the walk goes on from
+ * the later hour shown there, and the window may keep the earlier one.
  */
 function periodsToCharge(args: {
     window: ChargePeriod;
@@ -1159,10 +1161,14 @@ function periodsToCharge(args: {
     endsAt: Date | null;
 }): ChargePeriod[] {
     const { window, from, cycle, calendar, input, endsAt } = args;
+    const isSameDay = (a: Date, b: Date) =>
+        dayInZone(a, calendar.timeZone) === dayInZone(b, calendar.timeZone);
     const periods: ChargePeriod[] = [];
     let start = from;
     for (let step = 0; step < MAX_CYCLES && start < window.start; step++) {
-        const end = advanceOneCycle(start, cycle, calendar);
+        const next = advanceOneCycle(start, cycle, calendar);
+        const lands = next > window.start && isSameDay(next, window.start);
+        const end = lands ? window.start : next;
         if (end > window.start) break;
         periods.push({ start, end });
         start = end;

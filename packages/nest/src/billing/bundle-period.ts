@@ -9,6 +9,7 @@ import {
     withAnchorFrom,
     type BillingCalendar,
 } from './billing-period.js';
+import { momentToRollUpTo } from './roll-up-to-an-end.js';
 
 // When a bundle's periods begin and end.
 //
@@ -285,6 +286,14 @@ export interface BundlePlanContext {
     /** When the plan ends, or null while it runs on. */
     endsAt: Date | null;
     /**
+     * When the plan's end was declared, and when a scheduled plan change is due
+     * or null for none: the subscription's columns of the same names. Read only
+     * once an end is over, to roll a booking still before it up to that end.
+     * Left out, such a booking stays where it is.
+     */
+    canceledAt?: Date | null;
+    pendingEffectiveAt?: Date | null;
+    /**
      * The plan's own window, which a booking still waiting for one joins.
      *
      * Null while the plan has no paid period either — then there is nothing to
@@ -326,7 +335,10 @@ export interface BundlePeriodWindow {
  * - **The plan has no paid period yet**, so there is still nothing to align to.
  * - **The period is still running.** The job's filter should not have offered it.
  * - **The booking's own cancellation has landed.** A declared one changes
- *   nothing, exactly as for a subscription.
+ *   nothing, exactly as for a subscription. Nor does a landed one, or an ended
+ *   plan, stop the last roll of a booking still before that end because no job
+ *   ran in between: it gets the last period up to the end, on the terms of
+ *   `momentToRollUpTo`, and nothing from the next call on.
  * - **The plan has ended, or ends before the new period could open.** This is
  *   the rule the alignment exists for: the bundle ends with the plan, without a
  *   cancellation of its own.
@@ -347,13 +359,23 @@ export function computeNextBundlePeriod(
     // term lands on a date measured from the booking, while periods land on the
     // plan's anchor, so the two rarely coincide and a renewal opened a whole
     // cycle past the date the cancel API had promised.
-    const endsAt = earliest(plan.endsAt, booking.canceledEffectiveAt ?? booking.canceledAt);
-    if (endsAt !== null && endsAt <= now) return null;
+    const ownEnd = booking.canceledEffectiveAt ?? booking.canceledAt;
+    const endsAt = earliest(plan.endsAt, ownEnd);
+    const at =
+        endsAt !== null && endsAt <= now
+            ? momentToRollUpTo({
+                  endsAt,
+                  declaredAt: endsAt === ownEnd ? booking.canceledAt : plan.canceledAt,
+                  windowEnd: booking.currentPeriodEnd,
+                  pendingEffectiveAt: plan.pendingEffectiveAt,
+              })
+            : now;
+    if (at === null) return null;
 
     const window =
         booking.currentPeriodEnd === null
-            ? openFirstWindow(booking, plan, now)
-            : rollNextWindow(booking, plan, now);
+            ? openFirstWindow(booking, plan, at)
+            : rollNextWindow(booking, plan, at);
     if (window === null) return null;
     // However the window was arrived at, it stops where the booking does.
     if (endsAt !== null && endsAt <= window.currentPeriodStart) return null;

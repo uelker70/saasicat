@@ -763,6 +763,13 @@ _Tested by:_
 a cycle at a time, from where the account left off. A price a later contract states applies to the
 periods that start under it, and never to one already charged.
 
+Where it stops: a period the renewal job skipped stays uncharged
+
+- where the subscription or the add-on ended in the gap, and that end was declared only after the
+  last period the job wrote was over, or a plan change was due before it that nobody made;
+- of an add-on that ended before it had a period of its own;
+- where a change into another rhythm was made in the gap, or a plan change that ended the add-on.
+
 _Source:_ #276
 
 <!-- BEGIN proof -->
@@ -798,6 +805,24 @@ _Tested by:_
         - stored without a window, the plan’s boundaries moved from half past two to three by the
           clocks: no period of minutes
         - booked inside a month: its share of that month, then whole months
+- `packages/nest/tests/a-late-run-writes-what-a-daily-run-wrote.test.js`
+    - an end declared before the renewal job stood still, taking effect while it does
+        - of the subscription, on a boundary: both months of the plan and of the add-on that ends
+          with it
+        - of the subscription, ${beside}: the plan’s months that began before it
+        - of the add-on alone: its months up to the end, and the plan’s on to today
+        - of an add-on a few days after a boundary, the run two days late: its share of the month
+        - of the subscription inside a month: that month of the plan whole, the add-on’s share up to
+          the end
+        - of a yearly plan and its monthly add-on: the add-on’s months up to the end
+        - is charged once, however often the job runs afterwards
+        - on an account nothing was charged to yet: from the window of its row to the end
+    - what a late run leaves uncharged once the end is over
+        - an end at once ${what}, after the row’s window was over: no month and no credit
+        - an end declared after the row’s window was over
+        - an end recorded as its date alone, as older rows hold it
+        - a plan change due before the end that no run made: neither price from its moment on
+        - an application that moves no window: the window of the row, and no more
 - `packages/nest/tests/a-subscriber-account-records-its-charges.test.js`
     - every period is charged, at the price in force when it starts
         - the first period is the activation, the next a renewal, each for its own period
@@ -1019,6 +1044,10 @@ _Tested by:_
     - a return charges what the subscription that ended still owes
         - before it opens its own window, and that one afterwards
         - where the journal fails the tenant stays ended, and nothing is written
+- `packages/nest/tests/a-late-run-writes-what-a-daily-run-wrote.test.js`
+    - a return after an end that took effect while the job stood still
+        - ${ran ? 'after' : 'without'} the late run: no month twice, and the return’s own alone on
+          its invoice
 - `packages/nest/tests/a-scheduled-change-is-charged-when-it-is-made.test.js`
     - the run charges the window it ends before it moves it
         - a window nobody charged is charged at its own price, beside the period the change opens

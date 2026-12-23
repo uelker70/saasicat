@@ -842,6 +842,68 @@ describe('rolling a booking on, period after period', () => {
         assert.equal(roll({}, { endsAt: at('2026-02-28') }, at('2026-03-01')), null);
     });
 
+    describe('an end that is over while the window of the booking stands before it', () => {
+        const NOW = at('2026-07-20');
+        const planEnds = {
+            canceledAt: at('2026-02-10'),
+            endsAt: at('2026-05-10'),
+            pendingEffectiveAt: null,
+        };
+        const running = { canceledAt: null, endsAt: null, pendingEffectiveAt: null };
+        const cancelled = {
+            canceledAt: at('2026-02-10'),
+            canceledEffectiveAt: at('2026-05-10'),
+        };
+        const days = (window) =>
+            window && [iso(window.currentPeriodStart), iso(window.currentPeriodEnd)];
+
+        for (const [whose, booking, planCtx] of [
+            ['the plan’s', {}, planEnds],
+            ['the booking’s own', cancelled, running],
+        ]) {
+            test(`${whose}: the last period, cut at the end, and once`, () => {
+                const last = roll(booking, planCtx, NOW);
+                assert.deepEqual(days(last), ['2026-04-30', '2026-05-10']);
+                assert.equal(roll({ ...booking, ...last }, planCtx, NOW), null);
+            });
+        }
+
+        const LATE = at('2026-03-10');
+        for (const [what, booking, planCtx] of [
+            ['the plan’s, declared later', {}, { ...planEnds, canceledAt: LATE }],
+            ['the plan’s, with no word of when', {}, { endsAt: at('2026-05-10') }],
+            ['its own, declared later', { ...cancelled, canceledAt: LATE }, running],
+            [
+                'the plan’s, ahead of its own declared in time',
+                { ...cancelled, canceledEffectiveAt: at('2026-06-10') },
+                { ...planEnds, canceledAt: LATE },
+            ],
+            [
+                'its own, ahead of the plan’s declared in time',
+                { canceledAt: LATE, canceledEffectiveAt: at('2026-04-10') },
+                planEnds,
+            ],
+            [
+                'the plan’s, with a plan change due before it',
+                {},
+                { ...planEnds, pendingEffectiveAt: at('2026-04-30') },
+            ],
+            [
+                'of a booking that never had a window',
+                { ...cancelled, currentPeriodEnd: null },
+                {
+                    ...running,
+                    currentPeriodStart: at('2026-01-31'),
+                    currentPeriodEnd: at('2027-01-31'),
+                },
+            ],
+        ]) {
+            test(`${what}: the booking stays`, () => {
+                assert.equal(roll(booking, planCtx, NOW), null);
+            });
+        }
+    });
+
     test('a plan ending inside the new period cuts it back rather than outliving it', () => {
         // Only reachable when someone ends the plan off-anchor — the alignment
         // exists so the plan's end is normally a boundary already.

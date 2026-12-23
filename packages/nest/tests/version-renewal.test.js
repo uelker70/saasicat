@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { computeNextPeriod } from '../dist/billing/index.js';
 
 const NOW = new Date('2026-05-08T12:00:00Z');
+const justBefore = (day, month = 3) => new Date(Date.UTC(2026, month - 1, day) - 1);
 
 // @requirement SC-SUB-005 — The billing day is fixed when a period opens and is never rewritten by a renewal
 // @requirement SC-SUB-003 — A term renews by itself unless it was cancelled first
@@ -40,6 +41,64 @@ describe('computeNextPeriod', () => {
             ),
             null,
         );
+    });
+
+    describe('a cancellation that landed while the window stands before it', () => {
+        const left = {
+            currentPeriodEnd: new Date('2026-03-16'),
+            billingCycle: 'MONTHLY',
+            billingAnchorDay: 16,
+            billingTimeZone: null,
+            canceledAt: new Date('2026-03-01'),
+            canceledEffectiveAt: new Date('2026-04-26'),
+            pendingEffectiveAt: null,
+        };
+        const roll = (overrides) => computeNextPeriod({ ...left, ...overrides }, NOW);
+
+        test('rolls to the period its last moment lies in, whole, and once', () => {
+            const last = roll({});
+            assert.deepEqual(last.currentPeriodStart, new Date('2026-04-16'));
+            assert.deepEqual(last.currentPeriodEnd, new Date('2026-05-16'));
+            assert.equal(roll(last), null);
+        });
+
+        test('on a boundary, to the period that ends there, and once', () => {
+            const onTheDay = { canceledEffectiveAt: new Date('2026-04-16') };
+            const last = roll(onTheDay);
+            assert.deepEqual(last.currentPeriodStart, new Date('2026-03-16'));
+            assert.deepEqual(last.currentPeriodEnd, new Date('2026-04-16'));
+            assert.equal(roll({ ...onTheDay, ...last }), null);
+        });
+
+        for (const [what, overrides, moves] of [
+            ['declared just before the window ended', { canceledAt: justBefore(16) }, true],
+            ['declared as the window ended', { canceledAt: new Date('2026-03-16') }, false],
+            ['with no declaration on the row', { canceledAt: null }, false],
+            [
+                'on a row that holds the end as the declaration',
+                { canceledAt: new Date('2026-04-26'), canceledEffectiveAt: null },
+                false,
+            ],
+            [
+                'beside a plan change due just before it',
+                { pendingEffectiveAt: justBefore(26, 4) },
+                false,
+            ],
+            [
+                'beside a plan change due at it',
+                { pendingEffectiveAt: new Date('2026-04-26') },
+                true,
+            ],
+            [
+                'where the row does not say whether a plan change is scheduled',
+                { pendingEffectiveAt: undefined },
+                false,
+            ],
+        ]) {
+            test(`${what}: ${moves ? 'rolls' : 'stays'}`, () => {
+                assert.equal(roll(overrides) !== null, moves);
+            });
+        }
     });
 
     test('the renewed period is also the renewed commitment', () => {

@@ -78,6 +78,10 @@ _Tested by:_
         - a cancelled booking is not given a first window either
         - a landed cancellation of the booking stops it; a declared one does not
         - a plan that has ended takes the booking with it, without a cancellation
+        - an end that is over while the window of the booking stands before it › ${whose}: the last
+          period, cut at the end, and once
+        - an end that is over while the window of the booking stands before it › ${what}: the
+          booking stays
         - a plan ending inside the new period cuts it back rather than outliving it
         - a plan ending exactly on the boundary gives the booking that period
         - a booking with no rhythm of its own follows the plan’s
@@ -142,6 +146,9 @@ _Tested by:_
 - `packages/nest/tests/a-late-renewal-charges-every-period.test.js`
     - an add-on whose first renewal comes late
         - booked inside a month: its share of that month, then whole months
+- `packages/nest/tests/a-late-run-writes-what-a-daily-run-wrote.test.js`
+    - an end declared before the renewal job stood still, taking effect while it does
+        - of an add-on a few days after a boundary, the run two days late: its share of the month
 - `packages/nest/tests/a-subscriber-account-records-its-charges.test.js`
     - an add-on is charged its short first period, then whole ones
         - the first period for exactly that stretch of a whole month, the next in full

@@ -1467,6 +1467,14 @@ holds the moment your job runs, one cycle long, also where the job did not run f
 account charges the periods it skipped from where it left off, each at its own price. A window you
 work out yourself must be one period too: the account charges a window once, however long it is.
 
+Ask for every row whose `currentPeriodEnd` is over, the ended subscriptions and bookings included.
+Where an end took effect while your job did not run, the two functions answer once with the last
+period before it, which lets the account charge the months up to the end, and with `null` from then
+on. Pass the subscription's `canceledAt`, `canceledEffectiveAt` and `pendingEffectiveAt` to the
+first, and `canceledAt`, `pendingEffectiveAt` and `endsAt` in the plan's context to the second. A
+row stays where it is, and the months are not charged, where a field is missing, where the end was
+declared only after the row's window was over, and where a plan change was due before the end.
+
 Roll the window in the subscription's own row, in a statement or a short transaction of its own. A
 tenant that cancels in the same second then cancels what it is charged for: its cancellation is
 written under the lock on that row, and decided again where the window moved — the page that showed

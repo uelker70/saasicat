@@ -54,6 +54,12 @@ _Tested by:_
     - computeNextPeriod
         - a declared cancellation does not stop the period from rolling
         - a landed cancellation does
+        - a cancellation that landed while the window stands before it › rolls to the period its
+          last moment lies in, whole, and once
+        - a cancellation that landed while the window stands before it › on a boundary, to the
+          period that ends there, and once
+        - a cancellation that landed while the window stands before it › ${what}: ${moves ? 'rolls'
+          : 'stays'}
         - the renewed period is also the renewed commitment
         - null when currentPeriodEnd null (Trial)
         - null when currentPeriodEnd is in the future
@@ -144,6 +150,12 @@ _Tested by:_
     - computeNextPeriod
         - a declared cancellation does not stop the period from rolling
         - a landed cancellation does
+        - a cancellation that landed while the window stands before it › rolls to the period its
+          last moment lies in, whole, and once
+        - a cancellation that landed while the window stands before it › on a boundary, to the
+          period that ends there, and once
+        - a cancellation that landed while the window stands before it › ${what}: ${moves ? 'rolls'
+          : 'stays'}
         - the renewed period is also the renewed commitment
         - null when currentPeriodEnd null (Trial)
         - null when currentPeriodEnd is in the future
@@ -245,6 +257,9 @@ _Tested by:_
     - an add-on whose first renewal comes late
         - stored without a window, the plan’s boundaries moved from half past two to three by the
           clocks: no period of minutes
+- `packages/nest/tests/a-late-run-writes-what-a-daily-run-wrote.test.js`
+    - a boundary the clocks move by half an hour
+        - costs an add-on without a window no month beside a plan renewed a year late
 - `packages/nest/tests/a-window-opens-in-the-installations-zone.test.js`
     - a window opened in an installation in Berlin
         - by a change today is billed on the 31st there, and records Berlin
