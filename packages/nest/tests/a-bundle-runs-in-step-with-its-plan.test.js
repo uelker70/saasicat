@@ -1150,39 +1150,90 @@ describe('one answer for the plan’s billing day', () => {
 
 // @requirement SC-PRIC-002 — A part-period is charged by days
 describe('the whole cycle a period is charged as a share of', () => {
-    // [rhythm, from, until, the days of the period, the days of the whole cycle], the plan's day the 16th.
-    const periods = [
-        ['a whole month', 'MONTHLY', '2026-11-16', '2026-12-16', 30, 30],
-        ['a month begun late', 'MONTHLY', '2026-12-01', '2026-12-16', 15, 30],
-        ['a month cut after the plan’s day', 'MONTHLY', '2026-11-16', '2026-11-26', 10, 30],
-        ['a month cut before the plan’s day', 'MONTHLY', '2026-11-16', '2026-12-10', 24, 30],
-        ['a month cut a day before it is whole', 'MONTHLY', '2026-11-16', '2026-12-15', 29, 30],
-        ['a month begun late and cut', 'MONTHLY', '2026-12-05', '2026-12-10', 5, 30],
-        ['a whole year', 'YEARLY', '2026-11-16', '2027-11-16', 365, 365],
-        ['a year cut', 'YEARLY', '2026-11-16', '2026-11-26', 10, 365],
-        ['a year cut on the plan’s day', 'YEARLY', '2026-11-16', '2027-01-16', 61, 365],
-    ];
     const DAY = 24 * 60 * 60 * 1000;
-    for (const [what, cycle, from, until, days, ofDays] of periods) {
+    /** The plan's cycles, a window of which ends on `end`, on the 16th or on `anchorDay`. */
+    const plan = (end, anchorDay = 16) => ({
+        calendar: utc(anchorDay),
+        currentPeriodEnd: at(end),
+    });
+    // [what, rhythm, from, until, a window end of the plan, the days of the period, the days of the whole cycle]
+    const periods = [
+        ['a whole month', 'MONTHLY', '2026-11-16', '2026-12-16', '2026-12-16', 30, 30],
+        ['a month begun late', 'MONTHLY', '2026-12-01', '2026-12-16', '2026-12-16', 15, 30],
+        ['a month cut early', 'MONTHLY', '2026-11-16', '2026-11-26', '2026-12-16', 10, 30],
+        ['a month cut late', 'MONTHLY', '2026-11-16', '2026-12-10', '2026-12-16', 24, 30],
+        ['a month but its last day', 'MONTHLY', '2026-11-16', '2026-12-15', '2026-12-16', 29, 30],
+        ['a month begun late and cut', 'MONTHLY', '2026-12-05', '2026-12-10', '2026-12-16', 5, 30],
+        ['a whole year', 'YEARLY', '2026-11-16', '2027-11-16', '2026-11-16', 365, 365],
+        ['a leap year begun late', 'YEARLY', '2028-03-01', '2028-11-16', '2028-11-16', 260, 366],
+        ['a year cut', 'YEARLY', '2026-11-16', '2026-11-26', '2027-11-16', 10, 365],
+        [
+            'a leap year cut on the 16th of another month',
+            'YEARLY',
+            '2027-11-16',
+            '2028-01-16',
+            '2028-11-16',
+            61,
+            366,
+        ],
+        [
+            'a leap year begun late and cut',
+            'YEARLY',
+            '2028-03-01',
+            '2028-06-16',
+            '2028-11-16',
+            107,
+            366,
+        ],
+    ];
+    for (const [what, cycle, from, until, windowEnd, days, ofDays] of periods) {
         test(`${what}: ${days} of ${ofDays} days`, () => {
             const period = { start: at(from), end: at(until) };
-            const whole = period.end - wholeCycleStart(period, cycle, utc(16));
+            const whole = period.end - wholeCycleStart(period, cycle, plan(windowEnd));
             assert.deepEqual([(period.end - period.start) / DAY, whole / DAY], [days, ofDays]);
         });
     }
 
-    test('a plan’s day the month does not have is met on its last', () => {
-        const period = { start: at('2026-01-31'), end: at('2026-02-28') };
-        assert.equal(iso(wholeCycleStart(period, 'MONTHLY', utc(31))), '2026-01-31');
+    // [what, from, until, the days of the whole month], billed on the 31st.
+    for (const [what, from, until, ofDays] of [
+        ['a month that ends on its last day is whole', '2026-01-31', '2026-02-28', 28],
+        ['a day before that, it is cut', '2026-01-31', '2026-02-27', 28],
+        ['one from that last day is cut on the 28th of the next', '2026-02-28', '2026-03-28', 31],
+    ]) {
+        test(`where the plan is billed on the 31st, ${what}`, () => {
+            const period = { start: at(from), end: at(until) };
+            const whole = period.end - wholeCycleStart(period, 'MONTHLY', plan('2026-05-31', 31));
+            assert.equal(whole / DAY, ofDays);
+        });
+    }
+
+    // Charged while the plan was billed on the 3rd. The month around the start,
+    // from the 16th to the 16th, has more days than the first and fewer than the second.
+    for (const [from, until, days] of [
+        ['2026-04-03', '2026-05-03', 30],
+        ['2026-03-03', '2026-04-03', 31],
+    ]) {
+        test(`a month charged before the plan’s day moved is whole still: ${days} days`, () => {
+            const period = { start: at(from), end: at(until) };
+            const whole = period.end - wholeCycleStart(period, 'MONTHLY', plan('2026-05-16'));
+            assert.equal(whole / DAY, days);
+        });
+    }
+
+    test('a year charged before the plan’s day moved is whole still', () => {
+        const period = { start: at('2027-02-03'), end: at('2028-02-03') };
+        assert.equal(iso(wholeCycleStart(period, 'YEARLY', plan('2028-11-16'))), '2027-02-03');
     });
 
-    test('a day before that last one, the month is cut', () => {
-        const period = { start: at('2026-01-31'), end: at('2026-02-27') };
-        assert.equal(iso(wholeCycleStart(period, 'MONTHLY', utc(31))), '2026-01-30');
+    test('where neither the plan’s day nor its window is recorded, a period ends a whole cycle', () => {
+        const period = { start: at('2027-12-01'), end: at('2028-01-16') };
+        const nothingRecorded = { calendar: utc(), currentPeriodEnd: null };
+        assert.equal(iso(wholeCycleStart(period, 'YEARLY', nothingRecorded)), '2027-01-16');
     });
 
-    test('a month charged before the plan’s day moved is whole still', () => {
-        const period = { start: at('2026-03-03'), end: at('2026-04-03') };
-        assert.equal(iso(wholeCycleStart(period, 'MONTHLY', utc(16))), '2026-03-03');
+    test('a first month begun late never counts as more than the month around it', () => {
+        // Aligned to the 3rd, thirty days, where the month from 16 February has 28.
+        const period = { start: at('2026-03-04'), end: at('2026-04-03') };
+        assert.equal(iso(wholeCycleStart(period, 'MONTHLY', plan('2026-05-16'))), '2026-03-04');
     });
 });

@@ -36,9 +36,11 @@ _Tested by:_
         - the start it gives back is the boundary that leads to that end
     - the whole cycle a period is charged as a share of
         - ${what}: ${days} of ${ofDays} days
-        - a plan’s day the month does not have is met on its last
-        - a day before that last one, the month is cut
-        - a month charged before the plan’s day moved is whole still
+        - where the plan is billed on the 31st, ${what}
+        - a month charged before the plan’s day moved is whole still: ${days} days
+        - a year charged before the plan’s day moved is whole still
+        - where neither the plan’s day nor its window is recorded, a period ends a whole cycle
+        - a first month begun late never counts as more than the month around it
 - `packages/nest/tests/a-subscriber-account-records-its-charges.test.js`
     - an add-on is charged its short first period, then whole ones
         - the first period for exactly that stretch of a whole month, the next in full

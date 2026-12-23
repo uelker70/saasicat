@@ -138,10 +138,7 @@ export function bookingPeriods(
     return chargedBookingPeriods(subscriptionBundleId, entries).map((period) => ({
         ...period,
         due: dueSet.has(period.charge),
-        cycleDays: daysBetween(
-            wholeCycleStart(period, cycle, input.subscription.calendar),
-            period.end,
-        ),
+        cycleDays: daysBetween(wholeCycleStart(period, cycle, input.subscription), period.end),
     }));
 }
 
