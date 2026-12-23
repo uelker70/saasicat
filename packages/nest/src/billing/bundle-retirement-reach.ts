@@ -26,12 +26,8 @@ import {
 
 import { cancellationLandsAt } from '../entitlement/landed-cancellation.js';
 import type { PlanInRhythm, PlanInRhythmAhead } from './add-on-fits-plan.js';
-import {
-    advanceOneCycle,
-    billingCalendarOf,
-    withAnchorFrom,
-    type BillingCalendar,
-} from './billing-period.js';
+import { advanceOneCycle, withAnchorFrom, type BillingCalendar } from './billing-period.js';
+import { resolvePlanCalendar } from './bundle-period.js';
 import {
     RETIREMENT_LEAD_MONTHS,
     effectiveDate,
@@ -176,8 +172,8 @@ export function bookingPeriodEndOf(
     }
     // In the calendar of the plan's window, which the booking's periods share.
     let calendar: BillingCalendar = withAnchorFrom(
-        billingCalendarOf(sub),
-        sub.currentPeriodStart ?? booking.currentPeriodEnd,
+        resolvePlanCalendar({ ...sub, startedAt: null }),
+        booking.currentPeriodEnd,
     );
     // From its first end at or after the day a scheduled change opens the plan
     // a new window, in that window's calendar: the booking is rolled on with

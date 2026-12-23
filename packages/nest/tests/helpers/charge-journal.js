@@ -14,7 +14,12 @@ import {
     subscriberChargeColumns,
     toCents,
 } from '@saasicat/core';
-import { SubscriberAccountService, SubscriberChargeService } from '../../dist/billing/index.js';
+import {
+    SubscriberAccountService,
+    SubscriberChargeService,
+    computeNextBundlePeriod,
+    computeNextPeriod,
+} from '../../dist/billing/index.js';
 import { FakeSubscriptionContractRepository } from '../../dist/testing/index.js';
 
 export const PARTIES = {
@@ -527,6 +532,24 @@ export function anAccount({
         roll(start, end) {
             subscription.currentPeriodStart = start;
             subscription.currentPeriodEnd = end;
+        },
+        /**
+         * The application's renewal job at `now`, as the guide writes it: what
+         * the ending windows owe is charged, the plan's window and then each
+         * booking's are moved to what the platform answers, and what they open
+         * is charged.
+         */
+        async renew(now) {
+            await service.recordDueCharges('t1', now);
+            Object.assign(subscription, computeNextPeriod(subscription, now));
+            const endsAt = subscription.canceledEffectiveAt ?? subscription.canceledAt;
+            for (const booking of bookings) {
+                Object.assign(
+                    booking,
+                    computeNextBundlePeriod(booking, { ...subscription, endsAt }, now),
+                );
+            }
+            return service.recordDueCharges('t1', now);
         },
         /** Books an add-on, by default on 21 January for the rest of the month. */
         book(overrides = {}) {

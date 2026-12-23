@@ -63,7 +63,7 @@ _Tested by:_
         - a period still running is left alone
         - a booking billed with the plan is left alone
         - a booking made before its plan had a period gets one once the plan does
-        - a first window opened late lands after now, not months before it
+        - a first window opened late is the period that runs, not one over months ago
         - a first window opened promptly is the short one it should be
         - a booking still waiting keeps waiting while the plan has no period either
         - a first window is capped by the plan’s end like any other
@@ -78,17 +78,28 @@ _Tested by:_
         - a cancelled booking is not given a first window either
         - a landed cancellation of the booking stops it; a declared one does not
         - a plan that has ended takes the booking with it, without a cancellation
+        - an end that is over while the window of the booking stands before it › ${whose}: the last
+          period, cut at the end, and once
+        - an end that is over while the window of the booking stands before it › ${what}: the
+          booking stays
         - a plan ending inside the new period cuts it back rather than outliving it
         - a plan ending exactly on the boundary gives the booking that period
         - a booking with no rhythm of its own follows the plan’s
         - a monthly booking beside a yearly plan keeps its own month
     - one answer for the plan’s billing day
         - a stored anchor is the answer
-        - without one, the day that opened the window — never the day that closed it
+        - without one, the day that opened the window — never the clamped day that closed it
+        - without one, a window that opened on a clamped day has the day it closes on
         - without a window either, the day the subscription started
         - with nothing at all it says so, rather than inventing a day
         - a value that cannot be a day of a month is treated as absent
         - the preview and the booking reach the same day for the same subscription
+- `packages/nest/tests/a-late-renewal-charges-every-period.test.js`
+    - an add-on whose first renewal comes late
+        - stored without a window beside a yearly plan: each month from the start of the paid year
+        - stored without a window, the plan’s boundaries moved from half past two to three by the
+          clocks: no period of minutes
+        - booked inside a month: its share of that month, then whole months
 - `packages/nest/tests/an-add-on-meets-the-boundary-its-plan-has.test.js`
     - an add-on counted from where its plan’s period began
         - ${name}, with the period’s start and without it
@@ -132,6 +143,12 @@ _Tested by:_
         - stepping back from January lands in December of the year before
         - a leap day retreats to the 28th, and forwards again to the 29th
         - the start it gives back is the boundary that leads to that end
+- `packages/nest/tests/a-late-renewal-charges-every-period.test.js`
+    - an add-on whose first renewal comes late
+        - booked inside a month: its share of that month, then whole months
+- `packages/nest/tests/a-late-run-writes-what-a-daily-run-wrote.test.js`
+    - an end declared before the renewal job stood still, taking effect while it does
+        - of an add-on a few days after a boundary, the run two days late: its share of the month
 - `packages/nest/tests/a-subscriber-account-records-its-charges.test.js`
     - an add-on is charged its short first period, then whole ones
         - the first period for exactly that stretch of a whole month, the next in full
@@ -3594,6 +3611,9 @@ _Source:_ #357 · #539
 
 _Tested by:_
 
+- `packages/nest/tests/a-late-run-writes-what-a-daily-run-wrote.test.js`
+    - an add-on that ended before the run that makes switches made the one it had scheduled
+        - ${first} back first: a renewal charges the version it ran on, on time or late
 - `packages/nest/tests/a-switch-taken-for-a-term-end-is-made.test.js`
     - a switch whose moment has come
         - moves the booking, writes the contract that marks it, clears the schedule and records it

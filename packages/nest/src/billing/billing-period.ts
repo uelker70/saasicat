@@ -159,20 +159,37 @@ export function periodEndAfter(
     calendar: BillingCalendar,
 ): Date {
     const start = new Date(startedAt ?? after);
+    // A subscription that starts in the future: the first period boundary is
+    // the start itself.
+    if (start > after) return start;
+    return periodRunningAt(start, cycle, after, calendar).end;
+}
+
+/**
+ * The period that holds `at` on the chain of periods running on from
+ * `boundary`, which lies at or before `at`: one cycle, however many of them
+ * lie between the two.
+ */
+export function periodRunningAt(
+    boundary: Date,
+    cycle: BillingCycle,
+    at: Date,
+    calendar: BillingCalendar,
+): { start: Date; end: Date } {
     // Every step measures from the anchor rather than from the step before it:
     // a step without one reads the day of the boundary before, which a short
     // month has already clamped, and every later boundary carries the loss.
     // Resolved once, here, rather than inside every step, where each would fall
     // back to its own candidate's day. An anchor that cannot be a day is
     // absent, and absent means the day the window opened, read in its zone.
-    const anchored = withAnchorFrom(calendar, start);
-    let candidate = start;
-    // If `startedAt > after` (subscription starts in the future), the first
-    // period boundary is startedAt itself — after that we iterate upward.
-    while (candidate <= after) {
-        candidate = advanceOneCycle(candidate, cycle, anchored);
+    const anchored = withAnchorFrom(calendar, boundary);
+    let start = boundary;
+    let end = advanceOneCycle(start, cycle, anchored);
+    while (end <= at) {
+        start = end;
+        end = advanceOneCycle(start, cycle, anchored);
     }
-    return candidate;
+    return { start, end };
 }
 
 /**

@@ -6,7 +6,8 @@
 // invalidate) — the platform provides the decision defined here.
 
 import type { BillingCycle } from '@saasicat/core';
-import { billingCalendarOf, periodEndAfter } from './billing-period.js';
+import { billingCalendarOf, periodRunningAt } from './billing-period.js';
+import { momentToRollUpTo } from './roll-up-to-an-end.js';
 
 /** Input shape for `computeNextPeriod`. */
 export interface PeriodRollInput {
@@ -49,6 +50,12 @@ export interface PeriodRollInput {
      * FOLLOWING period, and that period has to exist to end.
      */
     canceledEffectiveAt: Date | null;
+    /**
+     * When a scheduled plan change is due, or null for none. Read only once a
+     * cancellation has landed: a row still before that end is rolled up to it
+     * unless a change was due first. Left out, such a row stays where it is.
+     */
+    pendingEffectiveAt?: Date | null;
 }
 
 /** Result: the next period window or `null` (skip). */
@@ -67,17 +74,27 @@ export interface NextPeriodWindow {
 }
 
 /**
- * Computes the next period window. `null` means: no action
- * (either the period hasn't been reached yet, canceled, or NULL period).
+ * The window the subscription should hold at `now`, or `null` for nothing to
+ * do.
  *
- * Logic (spec: SUPERADMIN_PLANS_DASHBOARD_TODO §2.2):
- *   - If a cancellation has LANDED → SKIP. A declared one has not, unless the
- *     row predates the split and carries its effective date in `canceledAt`.
- *   - If `currentPeriodEnd === null` → SKIP (trial / PENDING_SALES).
- *   - If `currentPeriodEnd > now` → SKIP (period still active).
- *   - If a cancellation has LANDED → SKIP. A declared one has not.
- *   - Otherwise → start := old `currentPeriodEnd`, end := periodEndAfter(start),
- *     and the minimum term renews with it.
+ * - `currentPeriodEnd === null` → `null`: a trial, or a subscription awaiting
+ *   sales.
+ * - `currentPeriodEnd > now` → `null`: the period still runs.
+ * - A cancellation that has LANDED → `null`. A declared one has not, unless the
+ *   row predates the split and carries its effective date in `canceledAt`.
+ * - Unless the row still stands before that end, because no job ran in between:
+ *   then the last period before it, whole, as a job on time would have written
+ *   it, and `null` from the next call on. Only where the cancellation was
+ *   declared while the window of the row still ran and no plan change was due
+ *   before the end (`momentToRollUpTo`).
+ * - Otherwise the period that holds `now`, one cycle long, and the minimum term
+ *   renews with it.
+ *
+ * It begins at the old end where the job runs on time. After a job that did not
+ * run for longer than a period it begins at the last boundary before `now`: a
+ * window is one period, which the row states as the running one and the account
+ * charges once. The periods in between are written nowhere on the row — the
+ * account charges each of them from where it left off (`SC-PRIC-054`).
  */
 export function computeNextPeriod(sub: PeriodRollInput, now: Date): NextPeriodWindow | null {
     if (sub.currentPeriodEnd === null) return null;
@@ -90,16 +107,25 @@ export function computeNextPeriod(sub: PeriodRollInput, now: Date): NextPeriodWi
     // depend on every consumer having run it — an unbilled subscription that
     // keeps renewing is not a defect anybody notices from the inside.
     const landedAt = sub.canceledEffectiveAt ?? sub.canceledAt;
-    if (landedAt !== null && landedAt <= now) return null;
-    const newStart = sub.currentPeriodEnd;
-    // The anchor, not the day of `newStart` — `newStart` is the previous period
-    // end, and that has already been through a clamp. Reading the day from it
-    // is how a subscription billed on the 31st ended up billed on the 28th for
-    // the rest of its life after one February.
-    const newEnd = periodEndAfter(newStart, sub.billingCycle, now, billingCalendarOf(sub));
-    return {
-        currentPeriodStart: newStart,
-        currentPeriodEnd: newEnd,
-        minimumTermUntil: newEnd,
-    };
+    const at =
+        landedAt !== null && landedAt <= now
+            ? momentToRollUpTo({
+                  endsAt: landedAt,
+                  declaredAt: sub.canceledAt,
+                  windowEnd: sub.currentPeriodEnd,
+                  pendingEffectiveAt: sub.pendingEffectiveAt,
+              })
+            : now;
+    if (at === null || sub.currentPeriodEnd > at) return null;
+    // Counted on from the old end with the anchor, not the day of that end — it
+    // has already been through a clamp. Reading the day from it is how a
+    // subscription billed on the 31st ended up billed on the 28th for the rest
+    // of its life after one February.
+    const { start, end } = periodRunningAt(
+        sub.currentPeriodEnd,
+        sub.billingCycle,
+        at,
+        billingCalendarOf(sub),
+    );
+    return { currentPeriodStart: start, currentPeriodEnd: end, minimumTermUntil: end };
 }

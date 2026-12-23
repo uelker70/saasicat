@@ -4,10 +4,12 @@ import {
     advanceOneCycle,
     billingCalendarOf,
     periodEndAfter,
+    periodRunningAt,
     retreatOneCycle,
     withAnchorFrom,
     type BillingCalendar,
 } from './billing-period.js';
+import { momentToRollUpTo } from './roll-up-to-an-end.js';
 
 // When a bundle's periods begin and end.
 //
@@ -76,8 +78,9 @@ export interface PlanCalendarSource {
     billingAnchorDay?: number | null;
     /** The zone the plan's window counts its periods in, or null for UTC. */
     billingTimeZone: string | null;
-    /** The date that opened the current run of periods. */
+    /** When the plan's current period began, and when it ends. */
     currentPeriodStart?: Date | null;
+    currentPeriodEnd?: Date | null;
     /** What opened it before the first window was written. */
     startedAt?: Date | null;
 }
@@ -95,19 +98,26 @@ export interface PlanCalendarSource {
  * on different days forever.
  *
  * The order is authority, not convenience. The stored anchor is the answer
- * where it exists. Failing that, the day that OPENED the current window, in
- * the window's zone — never the day that closed it, because a closing day has
- * already been through a clamp and reading it is how a subscription billed on
- * the 31st ends up billed on the 28th for the rest of its life. Null where
- * neither is known.
+ * where it exists. Failing that, the later of the days the window begins and
+ * ends on, in the window's zone: either can have been through the clamp of a
+ * short month, which only ever moves a day back, and of two months in a row
+ * one is always long enough. Reading a clamped day is how a subscription billed
+ * on the 31st ends up billed on the 28th for the rest of its life. A year from
+ * 28 February to 28 February shows no other day, and is billed on the 28th.
+ * Without a window, the day the subscription started; null where nothing is
+ * known.
  */
 export function resolvePlanCalendar(source: PlanCalendarSource): BillingCalendar {
     const calendar = billingCalendarOf(source);
     if (calendar.anchorDay !== null) return calendar;
-    const windowStart = source.currentPeriodStart ?? source.startedAt;
+    const { timeZone } = calendar;
+    const opened = source.currentPeriodStart ?? source.startedAt;
+    if (!opened) return calendar;
+    const openedOn = dayOfMonthInZone(opened, timeZone);
+    const ends = source.currentPeriodStart ? source.currentPeriodEnd : null;
     return {
-        timeZone: calendar.timeZone,
-        anchorDay: windowStart ? dayOfMonthInZone(windowStart, calendar.timeZone) : null,
+        timeZone,
+        anchorDay: ends ? Math.max(openedOn, dayOfMonthInZone(ends, timeZone)) : openedOn,
     };
 }
 
@@ -276,6 +286,14 @@ export interface BundlePlanContext {
     /** When the plan ends, or null while it runs on. */
     endsAt: Date | null;
     /**
+     * When the plan's end was declared, and when a scheduled plan change is due
+     * or null for none: the subscription's columns of the same names. Read only
+     * once an end is over, to roll a booking still before it up to that end.
+     * Left out, such a booking stays where it is.
+     */
+    canceledAt?: Date | null;
+    pendingEffectiveAt?: Date | null;
+    /**
      * The plan's own window, which a booking still waiting for one joins.
      *
      * Null while the plan has no paid period either — then there is nothing to
@@ -317,7 +335,10 @@ export interface BundlePeriodWindow {
  * - **The plan has no paid period yet**, so there is still nothing to align to.
  * - **The period is still running.** The job's filter should not have offered it.
  * - **The booking's own cancellation has landed.** A declared one changes
- *   nothing, exactly as for a subscription.
+ *   nothing, exactly as for a subscription. Nor does a landed one, or an ended
+ *   plan, stop the last roll of a booking still before that end because no job
+ *   ran in between: it gets the last period up to the end, on the terms of
+ *   `momentToRollUpTo`, and nothing from the next call on.
  * - **The plan has ended, or ends before the new period could open.** This is
  *   the rule the alignment exists for: the bundle ends with the plan, without a
  *   cancellation of its own.
@@ -338,13 +359,23 @@ export function computeNextBundlePeriod(
     // term lands on a date measured from the booking, while periods land on the
     // plan's anchor, so the two rarely coincide and a renewal opened a whole
     // cycle past the date the cancel API had promised.
-    const endsAt = earliest(plan.endsAt, booking.canceledEffectiveAt ?? booking.canceledAt);
-    if (endsAt !== null && endsAt <= now) return null;
+    const ownEnd = booking.canceledEffectiveAt ?? booking.canceledAt;
+    const endsAt = earliest(plan.endsAt, ownEnd);
+    const at =
+        endsAt !== null && endsAt <= now
+            ? momentToRollUpTo({
+                  endsAt,
+                  declaredAt: endsAt === ownEnd ? booking.canceledAt : plan.canceledAt,
+                  windowEnd: booking.currentPeriodEnd,
+                  pendingEffectiveAt: plan.pendingEffectiveAt,
+              })
+            : now;
+    if (at === null) return null;
 
     const window =
         booking.currentPeriodEnd === null
-            ? openFirstWindow(booking, plan, now)
-            : rollNextWindow(booking, plan, now);
+            ? openFirstWindow(booking, plan, at)
+            : rollNextWindow(booking, plan, at);
     if (window === null) return null;
     // However the window was arrived at, it stops where the booking does.
     if (endsAt !== null && endsAt <= window.currentPeriodStart) return null;
@@ -372,49 +403,51 @@ function openFirstWindow(
     const planPeriodEnd = plan.currentPeriodEnd ?? null;
     if (planPeriodEnd === null) return null;
 
-    const currentPeriodStart = plan.currentPeriodStart ?? now;
+    const planPeriodStart = plan.currentPeriodStart ?? now;
     const firstEnd = bundleFirstPeriodEnd({
-        startedAt: currentPeriodStart,
+        startedAt: planPeriodStart,
         cycle: booking.billingCycle,
         planPeriodStart: plan.currentPeriodStart ?? null,
         planPeriodEnd,
-        planCalendar: billingCalendarOf(plan),
+        planCalendar: resolvePlanCalendar(plan),
     });
     if (firstEnd === null) return null;
-    // To a boundary AFTER now, exactly as the roll does. The plan's window may
-    // have opened months ago while nothing was here to notice — a bundle booked
-    // during a trial, a yearly period that began in January, a job that first
-    // runs in April. Handing back January to February would be a window already
-    // over, and the documented integration writes once per booking per run, so
-    // the booking would stay unbillable for as many runs as were missed.
-    const currentPeriodEnd =
-        firstEnd > now
-            ? firstEnd
-            : periodEndAfter(firstEnd, booking.billingCycle, now, billingCalendarOf(plan));
-    return { currentPeriodStart, currentPeriodEnd };
+    // The plan's window may have opened months ago while nothing was here to
+    // notice — a bundle booked during a trial, a yearly period that began in
+    // January, a job that first runs in April. January to February would be a
+    // window already over, and the documented integration writes once per
+    // booking per run, so the booking joins in the period that runs now.
+    if (firstEnd > now) return { currentPeriodStart: planPeriodStart, currentPeriodEnd: firstEnd };
+    return windowRunningAt(firstEnd, booking.billingCycle, plan, now);
 }
 
 /**
  * The ordinary case: the period is over, the next one runs anchor to anchor.
  *
- * To the first boundary **after now**, not one cycle on. A job that has not run
- * for three months would otherwise hand back a window that ended two months
- * ago, and the integration in the guide writes once per booking per run — so
- * catching up would take as many runs as were missed. `computeNextPeriod` has
- * always jumped for the plan; a bundle that did not would drift away from the
- * plan it is supposed to run in step with, which is the one thing it must not
- * do.
+ * To the period that holds `now`, not one cycle on. A job that has not run for
+ * three months would otherwise hand back a window that ended two months ago,
+ * and the integration in the guide writes once per booking per run — so
+ * catching up would take as many runs as were missed, and the booking would
+ * drift away from the plan it runs in step with, which `computeNextPeriod`
+ * moves to the same period.
  */
 function rollNextWindow(
     booking: BundlePeriodRollInput,
     plan: BundlePlanContext,
     now: Date,
 ): BundlePeriodWindow | null {
-    const currentPeriodStart = booking.currentPeriodEnd;
-    if (currentPeriodStart === null || currentPeriodStart > now) return null;
-    const cycle = booking.billingCycle ?? plan.billingCycle;
-    return {
-        currentPeriodStart,
-        currentPeriodEnd: periodEndAfter(currentPeriodStart, cycle, now, billingCalendarOf(plan)),
-    };
+    const { currentPeriodEnd } = booking;
+    if (currentPeriodEnd === null || currentPeriodEnd > now) return null;
+    return windowRunningAt(currentPeriodEnd, booking.billingCycle ?? plan.billingCycle, plan, now);
+}
+
+/** The period that holds `now`, in the plan's calendar, on the chain on from `boundary`. */
+function windowRunningAt(
+    boundary: Date,
+    cycle: BillingCycle,
+    plan: BundlePlanContext,
+    now: Date,
+): BundlePeriodWindow {
+    const { start, end } = periodRunningAt(boundary, cycle, now, resolvePlanCalendar(plan));
+    return { currentPeriodStart: start, currentPeriodEnd: end };
 }

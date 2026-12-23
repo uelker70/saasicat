@@ -763,12 +763,66 @@ _Tested by:_
 a cycle at a time, from where the account left off. A price a later contract states applies to the
 periods that start under it, and never to one already charged.
 
+Where it stops: a period the renewal job skipped stays uncharged
+
+- where the subscription or the add-on ended in the gap, and that end was declared only after the
+  last period the job wrote was over, or a plan change was due before it that nobody made;
+- of an add-on that ended before it had a period of its own;
+- where a change into another rhythm was made in the gap, or a plan change that ended the add-on.
+
 _Source:_ #276
 
 <!-- BEGIN proof -->
 
 _Tested by:_
 
+- `packages/nest/tests/a-late-renewal-charges-every-period.test.js`
+    - a renewal job that runs late
+        - on time, charges the one period that began
+        - on ${runs}, charges ${total}: each month of the plan and of the add-on, and both rows hold
+          the month that runs
+        - a millisecond before a boundary the running month stays, and from the boundary the next
+          one runs
+        - a second run on the same day changes no window and writes no charge
+        - late a second time, goes on from where the first late run left off
+        - beside a yearly plan, charges the year once and the monthly add-on for each month
+        - two years late, charges each year of a yearly plan and its yearly add-on
+        - a month charged before as part of one long window is not charged again
+    - the boundaries of the periods a late renewal charges
+        - on the 31st, they fall on the 31st or on the last day of a shorter month
+        - in Berlin, they keep their hour there over the change of the clocks
+        - a row of ${rhythm} plan that records no billing day, run on ${runs}: as many periods, each
+          once and whole
+    - what changed while the renewal job did not run
+        - a price that applies from a month in between is charged from that month
+        - an upgrade inside a month in between costs its difference for the rest of that month
+        - a discount for three months is taken off the first three, and no other
+        - a cancellation that lands later: every month up to its day, none from it
+    - an account the late renewal finds without a charge
+        - begins with the period that runs now, and holds no less than one period of each
+    - an add-on whose first renewal comes late
+        - stored without a window beside a yearly plan: each month from the start of the paid year
+        - stored without a window, the plan’s boundaries moved from half past two to three by the
+          clocks: no period of minutes
+        - booked inside a month: its share of that month, then whole months
+- `packages/nest/tests/a-late-run-writes-what-a-daily-run-wrote.test.js`
+    - an end declared before the renewal job stood still, taking effect while it does
+        - of the subscription, on a boundary: both months of the plan and of the add-on that ends
+          with it
+        - of the subscription, ${beside}: the plan’s months that began before it
+        - of the add-on alone: its months up to the end, and the plan’s on to today
+        - of an add-on a few days after a boundary, the run two days late: its share of the month
+        - of the subscription inside a month: that month of the plan whole, the add-on’s share up to
+          the end
+        - of a yearly plan and its monthly add-on: the add-on’s months up to the end
+        - is charged once, however often the job runs afterwards
+        - on an account nothing was charged to yet: from the window of its row to the end
+    - what a late run leaves uncharged once the end is over
+        - an end at once ${what}, after the row’s window was over: no month and no credit
+        - an end declared after the row’s window was over
+        - an end recorded as its date alone, as older rows hold it
+        - a plan change due before the end that no run made: neither price from its moment on
+        - an application that moves no window: the window of the row, and no more
 - `packages/nest/tests/a-subscriber-account-records-its-charges.test.js`
     - every period is charged, at the price in force when it starts
         - the first period is the activation, the next a renewal, each for its own period
@@ -804,6 +858,9 @@ _Source:_ #276 · #318
 
 _Tested by:_
 
+- `packages/nest/tests/a-late-renewal-charges-every-period.test.js`
+    - what changed while the renewal job did not run
+        - a cancellation that lands later: every month up to its day, none from it
 - `packages/nest/tests/a-subscriber-account-records-its-charges.test.js`
     - what is not charged
         - a trial
@@ -884,6 +941,9 @@ _Source:_ #276 · #318
 
 _Tested by:_
 
+- `packages/nest/tests/a-late-renewal-charges-every-period.test.js`
+    - an account the late renewal finds without a charge
+        - begins with the period that runs now, and holds no less than one period of each
 - `packages/nest/tests/a-subscriber-account-records-its-charges.test.js`
     - an account begins with the window its subscription is in
         - not with a contract concluded during the trial before it
@@ -984,6 +1044,10 @@ _Tested by:_
     - a return charges what the subscription that ended still owes
         - before it opens its own window, and that one afterwards
         - where the journal fails the tenant stays ended, and nothing is written
+- `packages/nest/tests/a-late-run-writes-what-a-daily-run-wrote.test.js`
+    - a return after an end that took effect while the job stood still
+        - ${ran ? 'after' : 'without'} the late run: no month twice, and the return’s own alone on
+          its invoice
 - `packages/nest/tests/a-scheduled-change-is-charged-when-it-is-made.test.js`
     - the run charges the window it ends before it moves it
         - a window nobody charged is charged at its own price, beside the period the change opens
@@ -1347,6 +1411,10 @@ _Source:_ #318 · #339
 
 _Tested by:_
 
+- `packages/nest/tests/a-late-renewal-charges-every-period.test.js`
+    - a plan change after a late renewal
+        - to ${cycle}: the preview and the account name the same amount, measured on the month that
+          runs
 - `packages/nest/tests/a-period-is-set-off-once.test.js`
     - an upgrade into a year sets off the rest of the month at what it cost, as its preview said
         - a month a code took 9.80 off: the preview and the account both set off 19.60, not 24.50
@@ -4600,6 +4668,8 @@ _Tested by:_
         - waits for a contract naming the version bound that takes effect a moment after now
         - is charged where that contract takes effect at the very moment
     - the contract the journal writes for the version bound
+        - takes effect then also where the renewal comes months late, for it charges before it moves
+          the window
         - takes effect when the window the change opened began, and its period is charged at its
           price
         - takes effect now where the window began before the contract in force
