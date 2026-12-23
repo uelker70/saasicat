@@ -13926,11 +13926,13 @@ _Tested by:_
     - a discount line an application takes over from a contract of the platform
         - counts as often as its rhythm falls due, ${what}
         - is refused at the total of the contract it comes from, which counted two months
+        - has no way in the package to keep the record
 - `packages/nest/tests/a-discount-that-ran-out-is-read-where-the-platform-is-composed.test.js`
     - with a charge journal, everything that repeats a discount reads it
 - `packages/nest/tests/a-discount-that-ran-out-leaves-the-contract.test.js`
     - a contract written while a discount runs out
         - ${what}: ${costs}
+        - the invoice of the period that runs cancelled, ${what}: ${costs}
         - agreed in ${form} and again in two, ${what}: ${costs}
         - agreed again in two lines, the rest a year took off an add-on stays taken
         - without a charge journal it counts from the contract, as it was agreed

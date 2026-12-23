@@ -15,11 +15,7 @@ import assert from 'node:assert/strict';
 import { toCents } from '@saasicat/core';
 
 import { FeatureWithdrawalContractService } from '../dist/billing/index.js';
-import {
-    contractTotalsOf,
-    recordContractLinesMoney,
-    SubscriptionContractService,
-} from '../dist/subscription-contract/index.js';
+import * as contractsEntry from '../dist/subscription-contract/index.js';
 import { FakeSubscriptionContractRepository } from '../dist/testing/index.js';
 
 import {
@@ -48,6 +44,8 @@ import {
     TENANT,
     aTenantThatEnded,
 } from './helpers/subscription-return.js';
+
+const { contractTotalsOf, recordContractLinesMoney, SubscriptionContractService } = contractsEntry;
 
 const { standard } = PLANS;
 const calendar = addOn('bv-calendar-1', 'Calendar', ['CALENDAR'], 10, { yearlyNet: '100.00' });
@@ -662,5 +660,11 @@ describe('a discount line an application takes over from a contract of the platf
             return true;
         });
         assert.deepEqual(await repository.list({ tenantId: 't1' }), []);
+    });
+
+    test('has no way in the package to keep the record', () => {
+        for (const inner of ['withComposedLines', 'recordComposedLinesMoney', 'withTakenOff']) {
+            assert.equal(inner in contractsEntry, false, inner);
+        }
     });
 });

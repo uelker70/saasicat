@@ -28,6 +28,7 @@ import {
     SUCCESSOR_ATTEMPTS,
     SubscriptionContractService,
     type IntendedContract,
+    withComposedLines,
 } from '../subscription-contract/subscription-contract.service.js';
 import type { SuccessorAgreement } from '../subscription-contract/contract-agreement.js';
 import { PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
@@ -409,11 +410,15 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
                 await this.endToWriteOver(previous, tenantId, endsAt),
                 terms,
             );
-            const written = await this.contracts.writeSuccessor(previous, data, effectiveFrom, {
-                agreement: agreementOfChange(terms),
-                onlyAsSuccessor: terms?.onlyAsSuccessor === true,
-                composed: true,
-            });
+            const written = await this.contracts.writeSuccessor(
+                previous,
+                data,
+                effectiveFrom,
+                withComposedLines({
+                    agreement: agreementOfChange(terms),
+                    onlyAsSuccessor: terms?.onlyAsSuccessor === true,
+                }),
+            );
             if (written) {
                 // The next read uses the new contract snapshot.
                 this.entitlements.invalidateTenant(tenantId);

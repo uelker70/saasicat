@@ -22,7 +22,7 @@ import {
     FEBRUARY,
     aTenantWithAContractAhead,
 } from './helpers/a-contract-ahead.js';
-import { anAccount, discountLine, line, utc } from './helpers/charge-journal.js';
+import { anAccount, cancelledOwing, discountLine, line, utc } from './helpers/charge-journal.js';
 import { promotion as offered } from './helpers/checkout-catalogue.js';
 import { ADD_ONS, LATER_VERSIONS } from './helpers/covered-add-ons.js';
 import { NOTHING_CACHED } from './helpers/subscription-bundle-routes.js';
@@ -145,7 +145,9 @@ async function refreshed(account, { at, ledger, renamed = 'EXPORT_ALL' }) {
  * A subscription paid since `starts`, its contract concluded with `lines`,
  * charged month by month until `at`, when `by` writes the contract again: that
  * contract, and what the account asks for the first period it prices. With
- * `again`, an offer with those discounts was concluded a fortnight in.
+ * `again`, an offer with those discounts was concluded a fortnight in. With
+ * `owing`, the invoice of the period that runs was cancelled on its first day,
+ * and the plan is owed at that much of its price.
  */
 async function writtenAgain({
     at,
@@ -156,6 +158,7 @@ async function writtenAgain({
     dms = null,
     lines = [],
     again = null,
+    owing = null,
     reduction = 0,
     keepsAnAccount = true,
 }) {
@@ -217,6 +220,13 @@ async function writtenAgain({
     for (let period = 1; opens < at; period++) opens = monthsAfter(paidFrom, period * months);
     const closes = monthsAfter(opens, months);
     await chargedUntil(at);
+    if (owing !== null) {
+        const [runs] = account.ledger.rows
+            .filter(({ source }) => source === 'plan')
+            .map(({ periodStart }) => periodStart)
+            .sort((a, b) => b - a);
+        await cancelledOwing(account.ledger, runs, owing);
+    }
 
     const ledger = keepsAnAccount ? account.ledger : null;
     const outcome =
@@ -382,6 +392,26 @@ describe('a contract written while a discount runs out', () => {
     for (const [what, { at, ...world }, costs] of cases) {
         test(`${what}: ${costs}`, async () => {
             const { contract, asked } = await writtenAgain({ ...world, at: utc(at) });
+            assert.equal(asked, costs, 'what the account asks');
+            assert.equal(contract.priceSnapshot.totalNet, costs, 'what the contract states');
+        });
+    }
+
+    // The cancellation's counter-entry is the last thing the plan was charged.
+    const afterACancellation = [
+        ['refreshed once it is over', { lines: FREE, at: '2026-05-15' }, 49],
+        ['reduced once it is over', { lines: FREE, reduction: 10, at: '2026-05-15' }, 39],
+        ['refreshed while it runs', { lines: [agreed(onPlan(20, 6))], at: '2026-05-15' }, 29],
+        [
+            'by the year, reduced once it is over',
+            { cycle: 'yearly', lines: [agreed(onPlan(20, 2))], reduction: 100, at: '2026-06-15' },
+            390,
+        ],
+    ];
+    for (const [what, { at, ...world }, costs] of afterACancellation) {
+        test(`the invoice of the period that runs cancelled, ${what}: ${costs}`, async () => {
+            const given = { ...world, owing: 25, at: utc(at) };
+            const { contract, asked } = await writtenAgain(given);
             assert.equal(asked, costs, 'what the account asks');
             assert.equal(contract.priceSnapshot.totalNet, costs, 'what the contract states');
         });

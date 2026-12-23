@@ -124,19 +124,32 @@ function lineDataOf(line: ContractLineItemRecord): NewContractLineItemData {
     return data;
 }
 
+const COMPOSED = Symbol('composed');
+
+/**
+ * `options` for a contract whose lines the platform composed for that very
+ * contract, so what its discounts record of the contract's period stands
+ * (`asHandedOver`). Not exported from the package: a line an application takes
+ * over from another contract would count by the period of that one.
+ */
+export function withComposedLines<Options extends SuccessorOptions>(options: Options): Options {
+    return { ...options, [COMPOSED]: true };
+}
+
 /**
  * `data` as every public way to write a contract takes it. What a discount line
  * taken over from a contract of the platform records of that contract's period
  * is left out, so the line counts as often as its rhythm falls due
- * (`withoutTakenOff`). Only lines the platform `composed` for this very
- * contract keep it. An offer and a return after an end go without: neither
- * composes a line with such a record.
+ * (`withoutTakenOff`). Only lines the platform composed for this very contract
+ * keep it (`withComposedLines`). An offer and a return after an end go without:
+ * neither composes a line with such a record.
  */
 function asHandedOver(
     data: CreateSubscriptionContractData,
-    { composed = false }: Pick<SuccessorOptions, 'composed'> = {},
+    options: SuccessorOptions = {},
 ): CreateSubscriptionContractData {
-    return composed ? data : { ...data, lineItems: data.lineItems.map(withoutTakenOff) };
+    if (COMPOSED in options) return data;
+    return { ...data, lineItems: data.lineItems.map(withoutTakenOff) };
 }
 
 function partiesOf(contract: SubscriptionContractRecord): SubscriptionContractParties {
@@ -181,15 +194,6 @@ export interface SuccessorOptions {
      * left out, a first contract is written where none runs from `at` on.
      */
     onlyAsSuccessor?: boolean;
-    /**
-     * The platform composed the lines for this very contract, so what its
-     * discounts record of the contract's period stands (`asHandedOver`). Not
-     * for an application: a line it takes over from another contract would
-     * count by the period of that one.
-     *
-     * @internal
-     */
-    composed?: boolean;
 }
 
 /**
@@ -700,7 +704,7 @@ export class SubscriptionContractService implements OnModuleInit {
         contract: SubscriptionContractRecord,
         handedOver: CreateSubscriptionContractData,
         tx: TransactionContext,
-        options: Pick<SuccessorOptions, 'keepParties' | 'agreement' | 'composed'> = {},
+        options: Pick<SuccessorOptions, 'keepParties' | 'agreement'> = {},
     ): Promise<SubscriptionContractRecord> {
         const next = asHandedOver(handedOver, options);
         const at = contract.effectiveFrom;
@@ -734,7 +738,7 @@ export class SubscriptionContractService implements OnModuleInit {
         previous: SubscriptionContractRecord | null,
         handedOver: CreateSubscriptionContractData,
         tx: TransactionContext,
-        options: Pick<SuccessorOptions, 'agreement' | 'composed'> = {},
+        options: Pick<SuccessorOptions, 'agreement'> = {},
     ): Promise<SubscriptionContractRecord> {
         const next = asHandedOver(handedOver, options);
         const at = next.effectiveFrom;

@@ -8313,11 +8313,13 @@ line of its own (`SC-PRIC-135`).
    amount of `monthlyNet`. `contractTotalsOf` from `@saasicat/nest/subscription-contract` does.
 5. **Where you write a discount line by the month into a contract by the year**, through
    `SubscriptionContractService`, its total still counts the line twelve times, while the account
-   takes it off once. Write it by the year, at what it takes off the year. That holds for a line you
-   take over from a contract the platform wrote as well: its `takenOffInContractPeriod` is about
-   that contract's period, so whatever you write through the service goes without it. Take the
-   totals with `contractTotalsOf` from the lines `recordContractLinesMoney` returns, which drops it
-   too. The totals of the platform's contract, or of its lines as they stand, are refused with
+   takes it off once. Write it by the year, at what it takes off the year. A line you take over from
+   a contract the platform wrote counts the same way in your totals: its `takenOffInContractPeriod`
+   is about that contract's period, so whatever you write through the service goes without it. The
+   account takes such a line off for as long as the promotion or the code on it runs, so write it at
+   what it still takes off, and leave it out once it is over. Take the totals with
+   `contractTotalsOf` from the lines `recordContractLinesMoney` returns, which drops the record too.
+   The totals of the platform's contract, or of its lines as they stand, are refused with
    `SUBSCRIPTION_CONTRACT_LINES_DO_NOT_ADD_UP`.
 6. **Where you read the charge journal**, match an add-on's promotion by the part of `sourceRef`
    before the last `@`, and expect `reductionTakenBack` on a `discount` whose `sourceRef` names the

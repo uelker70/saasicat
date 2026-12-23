@@ -196,8 +196,7 @@ export function discountsCounted(
     { cycle, from, timeZone }: { cycle: Rhythm; from: Date; timeZone: string },
 ): DiscountsCounted | null {
     const own = written.filter(({ contractId }) => contracts.some(({ id }) => id === contractId));
-    // The plan's charges name the subscription they are for.
-    const subscriptionId = own.filter(({ source }) => source === 'plan').at(-1)?.sourceRef;
+    const subscriptionId = own.at(-1)?.subscriptionId;
     if (subscriptionId === undefined) return null;
     const periods = writtenPlanPeriods(own, contracts, subscriptionId);
     const last = periods.at(-1);

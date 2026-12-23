@@ -41,6 +41,7 @@ import {
     SUCCESSOR_ATTEMPTS,
     SubscriptionContractService,
     type SuccessorOptions,
+    withComposedLines,
 } from '../subscription-contract/subscription-contract.service.js';
 import { contractTaxPeriod, rateOfTheFile, type TaxPeriod } from '../tax/tax-treatments.js';
 import { BookingLock } from './booking-lock.js';
@@ -230,10 +231,7 @@ export class ContractAheadService {
             tx,
         );
         const options = change.unasked ? continuedUnasked(continued, bookings) : {};
-        return this.contracts.replaceBeforeItBegins(contract, next, tx, {
-            ...options,
-            composed: true,
-        });
+        return this.contracts.replaceBeforeItBegins(contract, next, tx, withComposedLines(options));
     }
 
     /**
@@ -349,10 +347,12 @@ export class ContractAheadService {
                     this.taxPeriodOf(contract, now),
                 )) ?? contract.priceSnapshot.vatRate;
             const next = await this.successorOf(contract, continued, taxRate, now);
-            const written = await this.contracts.writeSuccessor(contract, next, now, {
-                ...continuedUnasked(continued, bookings),
-                composed: true,
-            });
+            const written = await this.contracts.writeSuccessor(
+                contract,
+                next,
+                now,
+                withComposedLines(continuedUnasked(continued, bookings)),
+            );
             if (written) {
                 this.entitlements.invalidateTenant(tenantId);
                 return;

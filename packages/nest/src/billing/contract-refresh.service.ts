@@ -24,7 +24,10 @@ import {
     recordComposedLinesMoney,
     withoutMoney,
 } from '../subscription-contract/contract-line-item-money.js';
-import { SubscriptionContractService } from '../subscription-contract/subscription-contract.service.js';
+import {
+    SubscriptionContractService,
+    withComposedLines,
+} from '../subscription-contract/subscription-contract.service.js';
 import { SUBSCRIBER_LEDGER_REPOSITORY_TOKEN } from './charges/subscriber-charge.tokens.js';
 import {
     featureChangeOf,
@@ -247,11 +250,15 @@ export class ContractRefreshService {
         }
         let written: SubscriptionContractRecord | null;
         try {
-            written = await this.contracts.writeSuccessor(target.contract, successor, asOf, {
-                keepParties: mode === 'features',
-                agreement: 'kept',
-                composed: true,
-            });
+            written = await this.contracts.writeSuccessor(
+                target.contract,
+                successor,
+                asOf,
+                withComposedLines({
+                    keepParties: mode === 'features',
+                    agreement: 'kept',
+                }),
+            );
         } catch (error) {
             return { ...unwritten, refusal: { code: 'REFUSED', reason: messageOf(error) } };
         }

@@ -31,6 +31,7 @@ import {
 import {
     SUCCESSOR_ATTEMPTS,
     SubscriptionContractService,
+    withComposedLines,
 } from '../subscription-contract/subscription-contract.service.js';
 import { contractTaxPeriod } from '../tax/tax-treatments.js';
 import { SUBSCRIBER_LEDGER_REPOSITORY_TOKEN } from './charges/subscriber-charge.tokens.js';
@@ -112,11 +113,15 @@ export class FeatureWithdrawalContractService {
             const added = await this.linesFor(tenantId, inForce.lineItems);
             if (added.length === 0) return 'nothing';
             const successor = await this.successorOf(inForce, added, now);
-            const written = await this.contracts.writeSuccessor(inForce, successor, now, {
-                keepParties: true,
-                agreement: 'kept',
-                composed: true,
-            });
+            const written = await this.contracts.writeSuccessor(
+                inForce,
+                successor,
+                now,
+                withComposedLines({
+                    keepParties: true,
+                    agreement: 'kept',
+                }),
+            );
             if (written) {
                 this.entitlements.invalidateTenant(tenantId);
                 return 'written';

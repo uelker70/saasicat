@@ -13,7 +13,10 @@ import {
 } from '@saasicat/core';
 
 import type { SuccessorAgreement } from '../subscription-contract/contract-agreement.js';
-import { SubscriptionContractService } from '../subscription-contract/subscription-contract.service.js';
+import {
+    SubscriptionContractService,
+    withComposedLines,
+} from '../subscription-contract/subscription-contract.service.js';
 import { ContractAheadService } from './contract-ahead.service.js';
 import {
     SubscriptionContractFreezeService,
@@ -81,10 +84,12 @@ export class TrialConversionContractService {
         { previous, next, agreement }: ContractOfAConversion,
         tx: TransactionContext,
     ): Promise<SubscriptionContractRecord> {
-        return this.contracts.writeForAConversion(previous, next, tx, {
-            agreement,
-            composed: true,
-        });
+        return this.contracts.writeForAConversion(
+            previous,
+            next,
+            tx,
+            withComposedLines({ agreement }),
+        );
     }
 
     private async composed(
