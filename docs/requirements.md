@@ -13837,6 +13837,7 @@ _Tested by:_
         - ${what}: the year costs ${costs}
         - stays on its line as it was agreed, and the account reads all of it
         - takes its tax off with the charge it comes off
+        - one that ends within the year, ${what}: ${gross} with the tax
 - `packages/nest/tests/a-contracts-lines-add-up-to-its-totals.test.js`
     - a contract mixing rhythms
         - each rhythm pays its tax on its own net, and the total is what the charges come to
@@ -13910,6 +13911,7 @@ _Tested by:_
         - ${what}: the year costs ${costs}
         - stays on its line as it was agreed, and the account reads all of it
         - takes its tax off with the charge it comes off
+        - one that ends within the year, ${what}: ${gross} with the tax
     - a discount by the year in a contract by the month
         - ${what}: the month costs ${costs}
     - a reduction beside the discounts of the contract in force
@@ -13917,6 +13919,9 @@ _Tested by:_
         - is on its line what it takes off, and in its mark what was named
     - a record of what a discount takes off that no platform wrote
         - ${what} is not read: the line counts as often as it falls due
+    - a discount line an application takes over from a contract of the platform
+        - counts as often as its rhythm falls due, ${what}
+        - is refused at the total of the contract it comes from, which counted two months
 - `packages/nest/tests/a-discount-that-ran-out-is-read-where-the-platform-is-composed.test.js`
     - with a charge journal, everything that repeats a discount reads it
 - `packages/nest/tests/a-discount-that-ran-out-leaves-the-contract.test.js`
@@ -13930,6 +13935,7 @@ _Tested by:_
         - states no discount that is over where a booking moved on
         - states none either where an add-on is booked
         - begins with all of it where it begins with the first paid month
+        - counts two months of a year where an add-on is booked before it begins
 
 <!-- END proof -->
 
@@ -15808,6 +15814,7 @@ _Tested by:_
     - a discount on another invoice than the charge it is on
         - ${what}: the month asks ${asks}
         - cancelled twice: each cancellation moves the discount from where it stands
+        - a price held: the rest is what is left of it, and is taken back with it
         - is taken back under the contract it stands on, and the operator is shown it before
         - what was left of it as the plan turned yearly follows the year
         - stays where only the difference of an upgrade is not owed: it was on the old price
@@ -16374,6 +16381,9 @@ _Tested by:_
         - a minute later it is the same preview; ended in between, it is refused with the new one
         - a minute later the digest of a preview that moves the account holds
         - the audit log names each entry
+- `packages/nest/tests/a-discount-on-another-invoice-follows-its-charge.test.js`
+    - a discount on another invoice than the charge it is on
+        - a price held: the rest is what is left of it, and is taken back with it
 - `packages/ui-vue/tests/component/an-operator-cancels-an-invoice.test.ts`
     - what else of the account an invoice cancelled from the subscriber’s record moves
         - is shown before the second factor, each with its amount, why and its days

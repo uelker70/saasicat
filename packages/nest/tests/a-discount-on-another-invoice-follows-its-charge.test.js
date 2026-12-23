@@ -20,7 +20,7 @@ import {
     on,
     standard,
 } from './helpers/an-invoiced-account.js';
-import { discountLine } from './helpers/charge-journal.js';
+import { discountLine, line } from './helpers/charge-journal.js';
 
 const UPGRADE = on('04-10');
 const JUNE = on('06-01');
@@ -38,6 +38,27 @@ const promotion = (key, net) => ({
 const ON_PLAN = { net: 20, promotions: [promotion('STANDARD', 20)] };
 const ON_ADD_ON = { net: 10, promotions: [promotion('ARCHIVE', 10)] };
 const ON_BOTH = { net: 30, promotions: [...ON_PLAN.promotions, ...ON_ADD_ON.promotions] };
+/** The add-on's price held 2 a month lower over a switch, until September. */
+const HELD = { held: 2 };
+
+const agreedLines = ({ net = 0, promotions = [], held = 0 }) => [
+    ...(net ? [discountLine(net, { promotions })] : []),
+    ...(held ? [priceHeld(held)] : []),
+];
+const priceHeld = (net) =>
+    line('discount', 'retirement-hold:r-1', -net, {
+        metadata: {
+            generated: true,
+            source: 'retirement',
+            priceHold: {
+                retirementId: 'r-1',
+                subscriptionBundleId: 'booking-1',
+                bundleVersionId: 'bv-archive',
+                until: on('09-01').toISOString(),
+                resolvedAmountNet: net,
+            },
+        },
+    });
 
 /** The larger plan at 99, from another version. */
 const larger = () => standard(99, { sourceVersionId: 'pv-larger' });
@@ -49,12 +70,13 @@ async function endedAtOnce(world, at) {
 }
 
 /**
- * April with `net` off, the upgrade on the 10th, and May: the account, and the
- * invoice May's plan and add-on stand on. The discount stands on another.
+ * April with the discounts `agreed`, the upgrade on the 10th, and May: the
+ * account, and the invoice May's plan and add-on stand on. The discounts stand
+ * on another.
  */
-async function mayAfterAnUpgrade({ net, promotions }) {
+async function mayAfterAnUpgrade(agreed) {
     const world = await anAprilInvoiced({
-        lines: [standard(), archive(), discountLine(net, { promotions })],
+        lines: [standard(), archive(), ...agreedLines(agreed)],
         withdrawnFrom: null,
     });
     const { account } = world;
@@ -103,6 +125,8 @@ describe('a discount on another invoice than the charge it is on', () => {
             owed: { plan: 49.5, bundle: 0 },
             asks: 39.5,
         },
+        { what: 'a price held, owed in part', agreed: HELD, owed: { bundle: 5 }, asks: 103 },
+        { what: 'a price held, not owed', agreed: HELD, owed: { bundle: 0 }, asks: 99 },
     ]) {
         test(`${what}: the month asks ${asks}`, async () => {
             const { world, may, mayAsks } = await mayAfterAnUpgrade(agreed);
@@ -125,6 +149,26 @@ describe('a discount on another invoice than the charge it is on', () => {
             ['discount', '2026-05-01', 5],
             ['discount', '2026-05-01', 10],
             ['discount', '2026-05-01', 5],
+        ]);
+    });
+
+    // @requirement SC-PRIC-136 — A cancellation takes back what it leaves a rest credited or set off too high
+    test('a price held: the rest is what is left of it, and is taken back with it', async () => {
+        const { world, may, mayAsks } = await mayAfterAnUpgrade(HELD);
+        const { replacement } = await world.cancel(may, { bundle: 5 }, CANCELLED);
+        // 5 less the 1 still held is 4, of which 16 of the 31 days are left: 2.06, and a cent
+        // more with each entry rounded for itself.
+        world.account.toldOfWithdrawal({ ...EXPORT_WITHDRAWN, effectiveFrom: on('05-16') });
+        world.account.endAtOnce(on('05-16'), 'booking-1');
+        await world.run(on('05-16'));
+        assert.deepEqual(world.of('credit'), [['bundle', '2026-05-16', -2.07]]);
+        assert.equal(mayAsks(), cents(99 + 4 - 2.07));
+
+        await world.cancel(replacement, { bundle: 0 }, on('05-20'));
+        assert.equal(mayAsks(), 99);
+        assert.deepEqual(world.of('reductionTakenBack'), [
+            ['discount', '2026-05-01', 1],
+            ['discount', '2026-05-01', 1],
         ]);
     });
 
@@ -213,40 +257,47 @@ describe('a discount on another invoice than the charge it is on', () => {
             [{ plan: 49.5 }, { plan: 0 }],
             [{ bundle: 5 }, { plan: 49.5, bundle: 0 }],
         ];
-        for (const onPlan of [0, 20, 99])
-            for (const onAddOn of [0, 5, 10])
-                for (const steps of owedAt)
-                    for (const ends of ['not', 'before', 'after']) {
-                        if (onPlan + onAddOn === 0) continue;
-                        const promotions = [
+        const discounts = [
+            ...[0, 20, 99].flatMap((onPlan) =>
+                [0, 5, 10].map((onAddOn) => ({ onPlan, onAddOn, held: 0 })),
+            ),
+            { onPlan: 0, onAddOn: 0, held: 2 },
+            { onPlan: 20, onAddOn: 5, held: 2 },
+        ].filter(({ onPlan, onAddOn, held }) => onPlan + onAddOn + held > 0);
+        for (const { onPlan, onAddOn, held } of discounts)
+            for (const steps of owedAt)
+                for (const ends of ['not', 'before', 'between', 'after']) {
+                    if (ends === 'between' && steps.length === 1) continue;
+                    const { world, may, mayAsks } = await mayAfterAnUpgrade({
+                        net: onPlan + onAddOn,
+                        promotions: [
                             ...(onPlan ? [promotion('STANDARD', onPlan)] : []),
                             ...(onAddOn ? [promotion('ARCHIVE', onAddOn)] : []),
-                        ];
-                        const net = onPlan + onAddOn;
-                        const { world, may, mayAsks } = await mayAfterAnUpgrade({
-                            net,
-                            promotions,
-                        });
-                        if (ends === 'before') await endedAtOnce(world, half);
-                        let invoice = may;
-                        const owed = { plan: 99, bundle: 10 };
-                        for (const [index, step] of steps.entries()) {
-                            Object.assign(owed, step);
-                            const at = ends === 'before' ? on(`05-2${index}`) : on(`05-1${index}`);
-                            const { replacement } = await world.cancel(invoice, step, at);
-                            invoice = replacement;
-                        }
-                        if (ends === 'after') await endedAtOnce(world, half);
-                        // Fifteen of the 31 days were used where it ended.
-                        const used = ends === 'not' ? 1 : 15 / 31;
-                        const plan = Math.max(0, 99 - onPlan) * (owed.plan / 99);
-                        const addOn = Math.max(0, 10 - onAddOn) * (owed.bundle / 10);
-                        const want = (plan + addOn) * used;
-                        // Each entry is rounded to the cent of its own.
-                        if (Math.abs(mayAsks() - want) <= 0.03) continue;
-                        const given = { onPlan, onAddOn, steps, ends };
-                        off.push(`${JSON.stringify(given)}: ${mayAsks()} for ${cents(want)}`);
+                        ],
+                        held,
+                    });
+                    if (ends === 'before') await endedAtOnce(world, half);
+                    let invoice = may;
+                    const owed = { plan: 99, bundle: 10 };
+                    for (const [index, step] of steps.entries()) {
+                        Object.assign(owed, step);
+                        const isAfterTheEnd = ends === 'before' || (ends === 'between' && index);
+                        const at = isAfterTheEnd ? on(`05-2${index}`) : on(`05-1${index}`);
+                        const { replacement } = await world.cancel(invoice, step, at);
+                        invoice = replacement;
+                        if (ends === 'between' && !index) await endedAtOnce(world, half);
                     }
+                    if (ends === 'after') await endedAtOnce(world, half);
+                    // Fifteen of the 31 days were used where it ended.
+                    const used = ends === 'not' ? 1 : 15 / 31;
+                    const plan = Math.max(0, 99 - onPlan) * (owed.plan / 99);
+                    const addOn = Math.max(0, 10 - onAddOn - held) * (owed.bundle / 10);
+                    const want = (plan + addOn) * used;
+                    // Each entry is rounded to the cent of its own.
+                    if (Math.abs(mayAsks() - want) <= 0.03) continue;
+                    const given = { onPlan, onAddOn, held, steps, ends };
+                    off.push(`${JSON.stringify(given)}: ${mayAsks()} for ${cents(want)}`);
+                }
         assert.deepEqual(off, []);
     });
 });

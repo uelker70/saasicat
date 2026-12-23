@@ -61,7 +61,7 @@ import {
 import {
     contractTotalsOf,
     type PricedContractLineItem,
-    recordContractLinesMoney,
+    recordComposedLinesMoney,
     withoutMoney,
 } from '../subscription-contract/contract-line-item-money.js';
 import {
@@ -616,7 +616,7 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
                   )
                 : priceHoldLine(cycle, retirement.retirementId, bound.id, retirement.priceHold)
             : null;
-        const lineItems = recordContractLinesMoney(
+        const lineItems = recordComposedLinesMoney(
             [
                 planLineItem,
                 ...bundles.lineItems.map((line) =>

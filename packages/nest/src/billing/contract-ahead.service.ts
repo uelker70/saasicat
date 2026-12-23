@@ -33,7 +33,7 @@ import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js'
 import { latestAgreementOf } from '../subscription-contract/contract-agreement.js';
 import {
     contractTotalsOf,
-    recordContractLinesMoney,
+    recordComposedLinesMoney,
     type PricedContractLineItem,
 } from '../subscription-contract/contract-line-item-money.js';
 import { assertTaxRatePercent } from '../subscription-contract/contract-refusals.js';
@@ -266,7 +266,7 @@ export class ContractAheadService {
     ): Promise<CreateSubscriptionContractData> {
         const data = this.contracts.dataOf(contract);
         const { currency, billingCycle } = contract.priceSnapshot;
-        const lineItems = recordContractLinesMoney(
+        const lineItems = recordComposedLinesMoney(
             // A promotion on an add-on that went takes nothing, and all of
             // itself again where the add-on came back.
             await withDiscountsAsCharged(this.contracts, this.account, contract, lines, from, tx),

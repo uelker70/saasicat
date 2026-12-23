@@ -41,6 +41,7 @@ import {
     type PricedContractLineItem,
     contractTotalsOf,
     recordContractLinesMoney,
+    withoutTakenOff,
 } from './contract-line-item-money.js';
 import {
     CONTRACT_TRANSACTION_RUNNER_TOKEN,
@@ -121,6 +122,17 @@ export function isNoneToSucceed(error: unknown): boolean {
 function lineDataOf(line: ContractLineItemRecord): NewContractLineItemData {
     const { id: _id, contractId: _contractId, createdAt: _createdAt, ...data } = line;
     return data;
+}
+
+/**
+ * `data` as an application's own contract. What a discount line taken over from
+ * a contract of the platform records of that contract's period is left out, so
+ * the line counts as often as its rhythm falls due (`withoutTakenOff`). An offer
+ * and a return after an end are written this way as well: neither composes a
+ * line with such a record.
+ */
+function ownLinesOf(data: CreateSubscriptionContractData): CreateSubscriptionContractData {
+    return { ...data, lineItems: data.lineItems.map(withoutTakenOff) };
 }
 
 function partiesOf(contract: SubscriptionContractRecord): SubscriptionContractParties {
@@ -320,11 +332,14 @@ export class SubscriptionContractService implements OnModuleInit {
      *
      * Refused with `SUBSCRIBER_REQUIRED` for a tenant without a subscriber:
      * nothing is agreed without the party to it.
+     *
+     * A discount line counts as often as its rhythm falls due (`ownLinesOf`).
      */
     async create(
-        data: CreateSubscriptionContractData,
+        handedOver: CreateSubscriptionContractData,
         tx?: TransactionContext,
     ): Promise<SubscriptionContractRecord> {
+        const data = ownLinesOf(handedOver);
         this.assertCreateData(data);
         const { parties, decided } = await this.partyAndTaxFor(data, tx);
         return this.repo.create(
@@ -594,7 +609,8 @@ export class SubscriptionContractService implements OnModuleInit {
      * nothing written, where that contract moved between this method's read of
      * it and its write. It does not try again by itself: what `data` states was
      * composed by the caller, who knows whether it still holds beside the
-     * contract another writer put in force.
+     * contract another writer put in force. A discount line counts as often as
+     * its rhythm falls due (`ownLinesOf`).
      */
     async replaceActiveContract(
         tenantId: string,
@@ -604,7 +620,7 @@ export class SubscriptionContractService implements OnModuleInit {
         const previous = await this.repo.findActiveByTenantId(tenantId, terminateAt);
         const next = await this.writeSuccessor(
             previous,
-            { ...data, tenantId, effectiveFrom: data.effectiveFrom ?? terminateAt },
+            { ...ownLinesOf(data), tenantId, effectiveFrom: data.effectiveFrom ?? terminateAt },
             terminateAt,
         );
         if (!next) throw contractChanged(tenantId);

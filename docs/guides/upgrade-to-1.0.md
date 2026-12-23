@@ -8308,12 +8308,17 @@ line of its own (`SC-PRIC-135`).
    title on all of them leaves the customer with lines nobody can tell apart.
 3. **Where you find a line by its promotion's id**, compare `metadata.promotionSnapshots`: the
    `sourceKey` of an add-on's line carries the add-on as well.
-4. **Where you add up a contract's lines yourself**, take `metadata.takenOffInContractPeriod` where
-   a discount line has it: `atOnceNet` once, and each amount of `monthlyNet`. `contractTotalsOf`
-   from `@saasicat/nest/subscription-contract` does.
+4. **Where you add up the lines of a contract the platform wrote**, take
+   `metadata.takenOffInContractPeriod` where a discount line has it: `atOnceNet` once, and each
+   amount of `monthlyNet`. `contractTotalsOf` from `@saasicat/nest/subscription-contract` does.
 5. **Where you write a discount line by the month into a contract by the year**, through
    `SubscriptionContractService`, its total still counts the line twelve times, while the account
-   takes it off once. Write it by the year, at what it takes off the year.
+   takes it off once. Write it by the year, at what it takes off the year. That holds for a line you
+   take over from a contract the platform wrote as well: `create` and `replaceActiveContract` drop
+   its `takenOffInContractPeriod`, which is about that contract's period, and so does
+   `recordContractLinesMoney`. Take the totals with `contractTotalsOf` from the lines that function
+   returns. The totals of the platform's contract, or of its lines as they stand, are refused with
+   `SUBSCRIPTION_CONTRACT_LINES_DO_NOT_ADD_UP`.
 6. **Where you read the charge journal**, match an add-on's promotion by the part of `sourceRef`
    before the last `@`, and expect `reductionTakenBack` on a `discount` whose `sourceRef` names the
    cancelled invoice and the entry.
@@ -8329,7 +8334,10 @@ line of its own (`SC-PRIC-135`).
 - **Periods charged before** stay as they are, and a second run writes nothing to them. A discount
   that was taken off the plan for an add-on counts with the plan until that period ends: where the
   plan is replaced or ends before then, its rest is still the smaller one. The add-on is not given
-  those months again, and a rest taken off a plan's year is not taken off the add-on as well.
+  those months again, and a rest taken off a plan's year is not taken off the add-on as well. Where
+  you cancel only the add-on's charge of such a period, the discount stays on the plan, so say that
+  the add-on is still owed at what its promotion takes off, not at nothing, and leave the charge of
+  one that was free as it stands.
 - **What does not change**: where no add-on has a promotion or a held price, the account books what
   it did, except for a discount on a cancelled period whose invoice is another. A contract an add-on
   booking or a change of plan composes does not name the discounts that run on; the account takes

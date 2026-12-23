@@ -318,6 +318,11 @@ describe('a contract written while a discount runs out', () => {
             560,
         ],
         [
+            'the same, refreshed',
+            { cycle: 'yearly', dms: DMS, lines: [agreed(onDms(5, 14))], at: '2026-06-15' },
+            660,
+        ],
+        [
             'fourteen months off an add-on by the year, which took them at once',
             {
                 cycle: 'yearly',
@@ -523,5 +528,23 @@ describe('a contract that follows the bookings', () => {
         assert.equal((await tenant.standing()).priceSnapshot.totalNet, 15);
         await tenant.startsPaying();
         assert.equal(ofPeriod(tenant, START), 15);
+    });
+
+    test('counts two months of a year where an add-on is booked before it begins', async (t) => {
+        const tenant = await aTenantWithAContractAhead(t, {
+            offer: { billingCycle: 'yearly' },
+            trial: { billingCycle: 'YEARLY' },
+        });
+        const contract = await tenant.standing();
+        const twentyOff = { ...contract.lineItems[0], ...agreed(onPlan(20, 2)), id: 'twenty-off' };
+        tenant.account.contracts.byId.set(contract.id, {
+            ...contract,
+            lineItems: [...contract.lineItems, twentyOff],
+        });
+
+        await tenant.book(ADD_ONS.dms, { billingCycle: 'MONTHLY' });
+
+        const { subtotalNet, discountNet, totalNet } = (await tenant.standing()).priceSnapshot;
+        assert.deepEqual([subtotalNet, discountNet, totalNet], [490 + 12 * 15, 40, 630]);
     });
 });

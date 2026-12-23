@@ -17,8 +17,10 @@ import { toCents } from '@saasicat/core';
 import { FeatureWithdrawalContractService } from '../dist/billing/index.js';
 import {
     contractTotalsOf,
+    recordContractLinesMoney,
     SubscriptionContractService,
 } from '../dist/subscription-contract/index.js';
+import { FakeSubscriptionContractRepository } from '../dist/testing/index.js';
 
 import {
     PLANS,
@@ -43,6 +45,16 @@ const MONTHS_A_YEAR = 12;
 
 const sumOf = (charges) =>
     charges.reduce((cents, charge) => cents + toCents(charge.amountNet), 0) / 100;
+/** What `entries` come to with 19 % on the net of each period charged, rounded for each. */
+const grossOf = (entries) => {
+    const periods = Map.groupBy(entries, ({ periodStart, periodEnd }) =>
+        [periodStart.getTime(), periodEnd.getTime()].join(),
+    );
+    const gross = [...periods.values()].map((charges) =>
+        Math.round((toCents(sumOf(charges)) * 119) / 100),
+    );
+    return gross.reduce((cents, one) => cents + one, 0) / 100;
+};
 
 const promotion = (on, net, value, type = 'intro') => ({
     id: `promotion-${on}`,
@@ -223,6 +235,10 @@ describe('a discount by the month in a contract by the year', () => {
         const [discount] = discountsOf(contract);
         assert.deepEqual([discount.priceNet, discount.billingCycle], [-20, 'monthly']);
         assert.deepEqual(discount.metadata.promotionSnapshots, [onPlan(20, 2)]);
+        assert.deepEqual(discount.metadata.takenOffInContractPeriod, {
+            atOnceNet: 40,
+            monthlyNet: [],
+        });
         assert.deepEqual(
             account.entries().filter(([, source]) => source === 'discount'),
             [['2026-11-16', 'discount', 'activation', -40]],
@@ -239,6 +255,29 @@ describe('a discount by the month in a contract by the year', () => {
             [413.53, 492.11],
         );
     });
+
+    // The year is 583.10. The add-on's first month is 10 − 3.01 − 1.02 = 5.97, so 7.10, and each
+    // of the other eleven 10 − 1.02 = 8.98, so 10.69.
+    const INTRO = agreed(onCalendar(3.01, 1));
+    const HELD = calendarHeld(1.02, '2028-01-01T00:00:00.000Z');
+    // A third takes 2.37 off four of the months: 3.60 in the first, so 4.28, and 6.61, so 7.87.
+    const CODE = { ...agreed(onCalendar(2.37, 4)), sourceKey: 'promotion-other' };
+    for (const [what, lines, gross] of [
+        ['before the one that counts in every month', [INTRO, HELD], 707.79],
+        ['after the one that counts in every month', [HELD, INTRO], 707.79],
+        ['twice, around the one that counts in every month', [INTRO, HELD, CODE], 696.51],
+        ['twice, before the one that counts in every month', [CODE, INTRO, HELD], 696.51],
+        ['twice, after the one that counts in every month', [HELD, CODE, INTRO], 696.51],
+    ]) {
+        test(`one that ends within the year, ${what}: ${gross} with the tax`, async (t) => {
+            const { contract, account } = await converted(t, {
+                lines,
+                calendarBilled: BY_THE_MONTH,
+            });
+            assert.equal(grossOf(account.ledger.rows), gross, 'what the account asks');
+            assert.equal(contract.priceSnapshot.totalGross, gross, 'what the contract states');
+        });
+    }
 });
 
 // @requirement SC-PRIC-132 — A discount keeps to its rhythm, and what is left of it stays with what it is on
@@ -408,4 +447,111 @@ describe('a record of what a discount takes off that no platform wrote', () => {
             assert.equal(contractTotalsOf([plan, own], 'yearly').totalNet, 250);
         });
     }
+});
+
+// @requirement SC-PRIC-134 — A contract counts each discount it names as often as its account takes it off
+describe('a discount line an application takes over from a contract of the platform', () => {
+    const NEXT_YEAR = new Date('2027-11-16T00:00:00.000Z');
+    const MONEY = { currency: 'EUR', taxRate: 19 };
+    // 490 less twelve times 20, with 19 % on the year and on each month.
+    const COUNTED = { subtotalNet: 490, discountNet: 240, totalNet: 250, totalGross: 297.5 };
+
+    /** The lines of a year at 490 with 20 off for two months, which the platform totals at 450. */
+    async function platformsLines(t) {
+        const { contract } = await converted(t, { lines: [agreed(onPlan(20, 2))] });
+        assert.equal(contract.priceSnapshot.totalNet, 450);
+        return contract.lineItems.map(
+            ({ id: _id, contractId: _contract, createdAt: _at, ...line }) => line,
+        );
+    }
+    const statedAs = (lineItems, totals) => ({
+        tenantId: 't1',
+        status: 'active',
+        effectiveFrom: NEXT_YEAR,
+        effectiveUntil: null,
+        priceSnapshot: { currency: 'EUR', billingCycle: 'yearly', vatRate: 19, ...totals },
+        lineItems,
+    });
+    async function anApplication() {
+        const repository = new FakeSubscriptionContractRepository();
+        const { service: subscribers } = await subscribersFor(['t1']);
+        return { repository, contracts: new SubscriptionContractService(repository, subscribers) };
+    }
+    /** The offer an application made of `lines` as its own, at the totals it counted. */
+    const offerOf = (lines) => ({
+        id: 'offer-1',
+        status: 'consumed',
+        planVersionId: 'pv-standard-1',
+        bundleVersionIds: [],
+        billingCycle: 'yearly',
+        lineItems: lines.map((one) => ({
+            ...one,
+            metadata: one.metadata && { ...one.metadata, generated: false },
+        })),
+        priceBreakdown: {
+            currency: 'EUR',
+            billingCycle: 'yearly',
+            vatRate: 19,
+            regularNet: COUNTED.subtotalNet,
+            effectiveNet: COUNTED.totalNet,
+            effectiveGross: COUNTED.totalGross,
+        },
+    });
+
+    for (const [what, write] of [
+        [
+            'at the totals it counted',
+            (contracts, lines) => contracts.create(statedAs(lines, COUNTED)),
+        ],
+        [
+            'at the totals of the lines it recorded',
+            (contracts, lines) => {
+                const recorded = recordContractLinesMoney(lines, MONEY);
+                return contracts.create(statedAs(recorded, contractTotalsOf(recorded, 'yearly')));
+            },
+        ],
+        [
+            'in place of the contract in force',
+            async (contracts, lines) => {
+                const data = statedAs(lines, COUNTED);
+                await contracts.create({ ...data, effectiveFrom: TRIAL_ENDED });
+                return (await contracts.replaceActiveContract('t1', data, NEXT_YEAR)).next;
+            },
+        ],
+        [
+            'on an offer of its own',
+            (contracts, lines) =>
+                contracts.createFromOffer(offerOf(lines), {
+                    tenantId: 't1',
+                    effectiveFrom: NEXT_YEAR,
+                }),
+        ],
+    ]) {
+        test(`counts as often as its rhythm falls due, ${what}`, async (t) => {
+            const lines = await platformsLines(t);
+            const { contracts } = await anApplication();
+            const { priceSnapshot, lineItems } = await write(contracts, lines);
+            const { subtotalNet, discountNet, totalNet, totalGross } = priceSnapshot;
+            assert.deepEqual({ subtotalNet, discountNet, totalNet, totalGross }, COUNTED);
+            const [discount] = discountsOf({ lineItems });
+            assert.equal('takenOffInContractPeriod' in discount.metadata, false);
+            assert.deepEqual(discount.metadata.promotionSnapshots, [onPlan(20, 2)]);
+        });
+    }
+
+    test('is refused at the total of the contract it comes from, which counted two months', async (t) => {
+        const lines = await platformsLines(t);
+        const { contracts, repository } = await anApplication();
+        const platforms = { ...COUNTED, discountNet: 40, totalNet: 450, totalGross: 535.5 };
+        await assert.rejects(contracts.create(statedAs(lines, platforms)), (error) => {
+            const { code, params } = error.getResponse();
+            assert.equal(code, 'SUBSCRIPTION_CONTRACT_LINES_DO_NOT_ADD_UP');
+            assert.deepEqual(
+                [params.field, params.lines, params.stated],
+                ['priceSnapshot.discountNet', 240, 40],
+            );
+            return true;
+        });
+        assert.deepEqual(await repository.list({ tenantId: 't1' }), []);
+    });
 });

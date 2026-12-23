@@ -24,7 +24,7 @@ import { EntitlementService } from '../entitlement/entitlement.service.js';
 import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
 import {
     contractTotalsOf,
-    recordContractLinesMoney,
+    recordComposedLinesMoney,
     withoutMoney,
     type PricedContractLineItem,
 } from '../subscription-contract/contract-line-item-money.js';
@@ -176,7 +176,7 @@ export class FeatureWithdrawalContractService {
                     this.contracts.installationZone,
                 ),
             )) ?? inForce.priceSnapshot.vatRate;
-        const lineItems = recordContractLinesMoney(
+        const lineItems = recordComposedLinesMoney(
             await withDiscountsAsCharged(
                 this.contracts,
                 this.account,

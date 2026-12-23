@@ -178,7 +178,9 @@ export function othersOf(
                     entry.periodStart > period.start)
             );
         }
-        if (entry.source !== 'discount') return false;
+        // What a cancellation took back of a discount stands on the discount's
+        // line and in its period; it is `correctionsOf` that discount.
+        if (entry.source !== 'discount' || entry.origin === 'reductionTakenBack') return false;
         const line = discountLineOf(entry, input);
         if (!line || withdrawalReductionOf(line)) return false;
         return comesOff(entry, line, period.charge);

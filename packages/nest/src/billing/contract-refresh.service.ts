@@ -21,7 +21,7 @@ import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js'
 import type { EffectiveLimits } from '../entitlement/entitlement.types.js';
 import {
     contractTotalsOf,
-    recordContractLinesMoney,
+    recordComposedLinesMoney,
     withoutMoney,
 } from '../subscription-contract/contract-line-item-money.js';
 import { SubscriptionContractService } from '../subscription-contract/subscription-contract.service.js';
@@ -379,7 +379,7 @@ export class ContractRefreshService {
         if (!copied.some((line) => line.kind === 'discount')) {
             return { lineItems: copied, priceSnapshot };
         }
-        const lineItems = recordContractLinesMoney(
+        const lineItems = recordComposedLinesMoney(
             await withDiscountsAsCharged(
                 this.contracts,
                 this.account,
