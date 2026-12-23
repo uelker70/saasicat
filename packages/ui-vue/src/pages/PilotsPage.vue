@@ -41,7 +41,7 @@
                 <AdminTable
                     :rows="filteredRows"
                     :columns="effectiveColumns"
-                    :loading="loading"
+                    :loading="loading || release.reading.value"
                     storage-key="pilots"
                 >
                     <template #row-actions="{ row }">
@@ -107,9 +107,12 @@ import { useResource } from '../vue/resource-registry.js';
 import type { ResourceOverride } from '../vue/resource-registry.js';
 import type { pilotsResource } from '../client/resources/pilots.resource.js';
 import type { plansResource } from '../client/resources/plans.resource.js';
+import type { tenantsResource } from '../client/resources/tenants.resource.js';
 import AdminBanner from '../ui/feedback/AdminBanner.vue';
 import { computed, onMounted, ref } from 'vue';
 import { useMfaPrompt } from '../vue/use-mfa-prompt.js';
+import { useDeletionHoldRelease } from '../vue/use-deletion-hold-release.js';
+import { useSuperAdminManifest } from '../vue/use-super-admin-context.js';
 import { formatMessage, formatShortDay } from '../client/i18n/format.js';
 import { useInstallationDays } from '../vue/use-installation-days.js';
 import {
@@ -192,12 +195,13 @@ const DEFAULT_PILOT_ACTIONS: readonly PilotDefaultActionId[] = ['edit', 'extend'
 
 const props = defineProps<{
     /**
-     * Override the pilots or plans resource for this page only. Layered
-     * over the app's own override; see AP3 §3.2.
+     * Override the pilots, plans or tenants resource for this page only.
+     * Layered over the app's own override; see AP3 §3.2.
      */
     resources?: {
         pilots?: ResourceOverride<(typeof pilotsResource)['ops']>;
         plans?: ResourceOverride<(typeof plansResource)['ops']>;
+        tenants?: ResourceOverride<(typeof tenantsResource)['ops']>;
     };
     /** Presentation and capability. Never data, never a callback. */
     options?: PilotsPageOptions;
@@ -219,6 +223,12 @@ const askConfirm = useSuperAdminConfirm();
 // calls, so the page needs none of the seven callbacks it used to take.
 const pilots = useResource('pilots', props.resources?.pilots);
 const plansOps = useResource('plans', props.resources?.plans);
+const tenants = useResource('tenants', props.resources?.tenants);
+const shellManifest = useSuperAdminManifest();
+const release = useDeletionHoldRelease(
+    computed(() => shellManifest),
+    tenants,
+);
 const rows = ref<PilotRow[]>([]);
 const reviewSoon = ref<PilotRow[]>([]);
 const loading = ref(false);
@@ -499,9 +509,13 @@ async function onExtendClick(row: PilotRow): Promise<void> {
 }
 
 async function onRevokeClick(row: PilotRow): Promise<void> {
+    const notice = await release.read(row.tenant.slug, 'pilot');
+    if (!notice) return;
     const { ok } = await askConfirm({
         title: formatMessage(msg.value.list.revokeTitle, { slug: row.tenant.slug }),
-        message: msg.value.list.revokeMessage,
+        message: notice.sentence
+            ? `${msg.value.list.revokeLead} ${notice.sentence}`
+            : msg.value.list.revokeMessage,
         confirmLabel: msg.value.list.actionRevoke,
         cancelLabel: common.value.cancel,
         tone: 'negative',

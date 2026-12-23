@@ -3168,6 +3168,12 @@ export function createMemoryHarness() {
                 .sort((a, b) => (a.id < b.id ? -1 : 1))
                 .map((row) => ({ tenantId: row.tenantId, subscription: usageOf(row) }));
         },
+        async listForTenants(tenantIds) {
+            return state.subscriptions
+                .filter((row) => tenantIds.includes(row.tenantId))
+                .sort((a, b) => (a.id < b.id ? -1 : 1))
+                .map((row) => ({ tenantId: row.tenantId, subscription: usageOf(row) }));
+        },
         async listCancelled() {
             return state.subscriptions
                 .filter((row) => row.canceledAt || row.canceledEffectiveAt)

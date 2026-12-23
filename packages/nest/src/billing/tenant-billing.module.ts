@@ -98,6 +98,7 @@ import { VersionSwitchService } from './version-switch.service.js';
 import { SubscriptionCancellationService } from './subscription-cancellation.service.js';
 import { VersionNoticeCron } from './version-notice.cron.js';
 import { ContractsUnderRetirementService } from './contracts-under-retirement.service.js';
+import { SubscriptionsWithoutContractService } from './subscriptions-without-contract.service.js';
 import { RetirementMoveService } from './retirement-move.service.js';
 import { RetirementReminderService } from './retirement-reminder.service.js';
 import { RetirementSwitchService } from './retirement-switch.service.js';
@@ -1036,6 +1037,7 @@ export class TenantBillingModule {
                     useExisting: SubscriptionContractFreezeService,
                 },
                 ContractRefreshService,
+                SubscriptionsWithoutContractService,
                 TrialConversionContractService,
                 // A contract that has not begun follows the add-ons booked
                 // beside it, so only where there are bookings.
@@ -1400,7 +1402,13 @@ export class TenantBillingModule {
                 USAGE_SNAPSHOT_PORT_TOKEN,
                 SUBSCRIPTION_WRITE_PORT_TOKEN,
                 ...(hasPendingPlanQueryPort ? [PendingPlanMaterializationService] : []),
-                ...(hasContractFreeze ? [CONTRACT_FREEZE_PORT_TOKEN, ContractRefreshService] : []),
+                ...(hasContractFreeze
+                    ? [
+                          CONTRACT_FREEZE_PORT_TOKEN,
+                          ContractRefreshService,
+                          SubscriptionsWithoutContractService,
+                      ]
+                    : []),
                 ...(hasContractFreeze && hasBookings ? [ContractAheadService] : []),
                 ...(hasChargeJournal ? [SubscriberChargeService, SubscriberAccountService] : []),
                 ...(invoices

@@ -783,7 +783,7 @@ const COVERED_BY_THE_OLDER_COMPARISONS = {
     reconciliation: Object.keys(reconciliationResource.ops),
     plans: Object.keys(plansResource.ops),
     planVersions: Object.keys(planVersionsResource.ops),
-    // The tenant's subscriber, the tenants a list holds back and where the
+    // The tenant's subscriber, what the lists mark and where the
     // tenant's deletion stands are platform-served with no admin-client twin,
     // like the settings: their requests are pinned in
     // `tests/tenant-subscriber-resource.test.js`, and the operator's own
@@ -792,6 +792,7 @@ const COVERED_BY_THE_OLDER_COMPARISONS = {
         LIST_OP,
         'subscriber',
         'subscriberAttention',
+        'withoutContract',
         'deletion',
         'previewDeletion',
         'deleteNow',

@@ -32,7 +32,7 @@ import {
     type SubscriptionUsageRecord,
 } from '@saasicat/core';
 
-import { cancellationLandsAt } from '../entitlement/landed-cancellation.js';
+import { cancellationLandsAt, subscriptionHasEnded } from '../entitlement/landed-cancellation.js';
 import { codedError } from '../errors/coded-error.js';
 import {
     latestAgreementOf,
@@ -267,12 +267,10 @@ function refusalOfNoTrial(
     subscription: SubscriptionUsageRecord,
     now: Date,
 ): TrialConversionRefused | null {
-    const landsAt = cancellationLandsAt(subscription);
-    const ended = landsAt === null ? subscription.status === 'CANCELED' : landsAt <= now;
-    if (ended) {
+    if (subscriptionHasEnded(subscription, now)) {
         return conflict(
             codedError(BILLING_ERROR_CODES.SUBSCRIPTION_ENDED, {
-                canceledEffectiveAt: landsAt?.toISOString() ?? null,
+                canceledEffectiveAt: cancellationLandsAt(subscription)?.toISOString() ?? null,
             }),
         );
     }

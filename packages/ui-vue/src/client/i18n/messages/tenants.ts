@@ -179,6 +179,21 @@ export const tenantsMessages = defineMessages(
             reasonError: 'Bitte einen Grund mit mindestens 5 Zeichen angeben.',
             mfaDescription: '{action} — Tenant „{tenant}". TOTP-Code aus Authenticator eingeben.',
             successNotify: '{action}: erfolgreich.',
+            // Before a suspension is lifted, where a deletion of the tenant is to
+            // come, has begun or could not be read.
+            reactivateWithDeletion: {
+                onItsDay:
+                    'Die Löschung des Mandanten ist für den {day} vorgesehen. Ohne die Sperre werden seine Daten an diesem Tag endgültig gelöscht, sofern nichts anderes die Löschung anhält.',
+                nextRun:
+                    'Die Löschung des Mandanten ist seit {day} fällig: Nach dem Aufheben der Sperre löscht der nächste Lauf seine Daten endgültig, ohne weitere Erinnerung.',
+                stillHeld:
+                    'Die Löschung des Mandanten ist seit {day} fällig und bleibt auch nach dem Aufheben der Sperre angehalten: {reasons}',
+                begun: 'Die Löschung des Mandanten hat bereits begonnen; das Aufheben der Sperre ändert daran nichts.',
+                deleted:
+                    'Die Daten des Mandanten sind bereits gelöscht; das Aufheben der Sperre ändert daran nichts.',
+                unreadable:
+                    'Ob durch das Aufheben der Sperre die Löschung des Mandanten weitergeht, konnte nicht geladen werden. Ist sein Abonnement beendet und der Löschtag erreicht, löscht der nächste Lauf danach seine Daten endgültig.',
+            },
         },
         subscriptions: {
             title: 'Abonnements',
@@ -186,6 +201,18 @@ export const tenantsMessages = defineMessages(
             subtitleWithRegister:
                 'Der aktuelle Stand je Mandant, wie die Anwendung ihn führt. Jeden abgeschlossenen Vertrag, auch früherer Vertragspartner und gelöschter Mandanten, zeigt die Seite „Verträge“.',
             columnEndsAt: 'Endet',
+            loadFailed: 'Die Abonnements konnten nicht geladen werden.',
+        },
+        // A tenant whose subscription is paid for and under no contract, on
+        // both lists (`SC-ADM-073`).
+        withoutContract: {
+            pill: 'Ohne Vertrag',
+            loadFailed: 'Welche Abonnements ohne Vertrag laufen, konnte nicht geladen werden.',
+            noticeOne: '{count} Abonnement läuft ohne Vertrag',
+            noticeMany: '{count} Abonnements laufen ohne Vertrag',
+            noticeBody:
+                'Ohne Vertrag wird nichts berechnet. Ein Vertrag entsteht, wenn der Vertragspartner einen Planwechsel oder ein Add-on bestätigt oder wenn die Anwendung ihn schreibt.',
+            onlyThese: 'Nur diese anzeigen',
         },
         draft: {
             planModules: '{count} Basis-Module',
@@ -361,6 +388,19 @@ export const tenantsMessages = defineMessages(
             mfaDescription:
                 '{action} — tenant “{tenant}”. Enter the TOTP code from your authenticator.',
             successNotify: '{action}: succeeded.',
+            reactivateWithDeletion: {
+                onItsDay:
+                    "The tenant's deletion is planned for {day}. Without the suspension its data is deleted for good on that day, unless something else holds the deletion.",
+                nextRun:
+                    "The tenant's deletion has been due since {day}: once the suspension is lifted, the next run deletes its data for good, without another reminder.",
+                stillHeld:
+                    "The tenant's deletion has been due since {day} and stays halted once the suspension is lifted: {reasons}",
+                begun: "The tenant's deletion has already begun; lifting the suspension changes nothing about it.",
+                deleted:
+                    "The tenant's data is already deleted; lifting the suspension changes nothing about it.",
+                unreadable:
+                    "Whether lifting the suspension lets the tenant's deletion go on could not be loaded. If its subscription has ended and the deletion day has come, the next run after that deletes its data for good.",
+            },
         },
         subscriptions: {
             title: 'Subscriptions',
@@ -368,6 +408,16 @@ export const tenantsMessages = defineMessages(
             subtitleWithRegister:
                 "The current state per tenant, as the application keeps it. Every contract concluded, former subscribers' and deleted tenants' included, is on the Contracts page.",
             columnEndsAt: 'Ends',
+            loadFailed: 'The subscriptions could not be loaded.',
+        },
+        withoutContract: {
+            pill: 'No contract',
+            loadFailed: 'Which subscriptions run without a contract could not be loaded.',
+            noticeOne: '{count} subscription runs without a contract',
+            noticeMany: '{count} subscriptions run without a contract',
+            noticeBody:
+                'Without a contract nothing is charged. One is written when the subscriber confirms a plan change or an add-on, or when the application writes it.',
+            onlyThese: 'Show only these',
         },
         draft: {
             planModules: '{count} base modules',

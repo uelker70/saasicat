@@ -105,28 +105,21 @@ export class PrismaSubscriptionUsageAdapter implements SubscriptionUsagePort {
     /** Two reads whatever the number of subscriptions: the subscriptions, and their versions. */
     async listByIds(subscriptionIds: readonly string[]): Promise<TenantSubscriptionUsage[]> {
         if (subscriptionIds.length === 0) return [];
-        const subscriptions = await this.subscriptions().findMany({
-            where: { id: { in: [...subscriptionIds] } },
-            orderBy: { id: 'asc' },
-        });
-        const versionIds = [...new Set(subscriptions.map((row) => row.planVersionId))];
-        const versions = new Map(
-            (await this.planVersions().findMany({ where: { id: { in: versionIds } } })).map(
-                (row) => [row.id, row],
-            ),
+        return this.withTheirVersions(
+            await this.subscriptions().findMany({
+                where: { id: { in: [...subscriptionIds] } },
+                orderBy: { id: 'asc' },
+            }),
         );
-        return Promise.all(
-            subscriptions.map(async (subscription) => {
-                const planVersion = versions.get(subscription.planVersionId);
-                if (!planVersion) {
-                    throw new Error(
-                        `Subscription ${subscription.id} references missing PlanVersion ${subscription.planVersionId}.`,
-                    );
-                }
-                return {
-                    tenantId: subscription.tenantId,
-                    subscription: await this.toRecord(subscription, planVersion),
-                };
+    }
+
+    /** Two reads whatever the number of tenants: their subscriptions, and the versions of those. */
+    async listForTenants(tenantIds: readonly string[]): Promise<TenantSubscriptionUsage[]> {
+        if (tenantIds.length === 0) return [];
+        return this.withTheirVersions(
+            await this.subscriptions().findMany({
+                where: { tenantId: { in: [...tenantIds] } },
+                orderBy: { id: 'asc' },
             }),
         );
     }
@@ -159,6 +152,32 @@ export class PrismaSubscriptionUsageAdapter implements SubscriptionUsagePort {
             canceledAt: subscription.canceledAt ?? null,
             canceledEffectiveAt: subscription.canceledEffectiveAt ?? null,
         }));
+    }
+
+    /** The subscriptions read, each with the version it is on: one more read for all of them. */
+    private async withTheirVersions(
+        subscriptions: readonly SubscriptionRowLike[],
+    ): Promise<TenantSubscriptionUsage[]> {
+        const versionIds = [...new Set(subscriptions.map((row) => row.planVersionId))];
+        const versions = new Map(
+            (await this.planVersions().findMany({ where: { id: { in: versionIds } } })).map(
+                (row) => [row.id, row],
+            ),
+        );
+        return Promise.all(
+            subscriptions.map(async (subscription) => {
+                const planVersion = versions.get(subscription.planVersionId);
+                if (!planVersion) {
+                    throw new Error(
+                        `Subscription ${subscription.id} references missing PlanVersion ${subscription.planVersionId}.`,
+                    );
+                }
+                return {
+                    tenantId: subscription.tenantId,
+                    subscription: await this.toRecord(subscription, planVersion),
+                };
+            }),
+        );
     }
 
     private async toRecord(

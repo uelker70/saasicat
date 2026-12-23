@@ -4,6 +4,11 @@
 
         <AdminBody>
             <AdminErrorBanner :error="error" />
+            <AdminErrorBanner
+                :error="withoutContract.error.value"
+                :title="msg.withoutContract.loadFailed"
+                :retry="withoutContract.reload"
+            />
 
             <AdminSection class="sa-tenants__card">
                 <AdminFilters class="q-mb-lg">
@@ -96,7 +101,7 @@
                                 <!-- Beside the app's pills, not among them: a slot that
                                      replaces the status pills does not hide it. -->
                                 <AdminStatusPill
-                                    v-for="pill in heldBackOf(row)"
+                                    v-for="pill in marksOf(row)"
                                     :key="pill.label"
                                     :label="pill.label"
                                     :icon="pill.icon"
@@ -159,6 +164,7 @@
                 v-model="manifestFlow.confirmDialog.value.show"
                 :def="manifestFlow.confirmDialog.value.def"
                 :row="manifestFlow.confirmDialog.value.row"
+                :release="release"
                 @update:model-value="manifestFlow.onConfirmDialogVisibility"
                 @submit="manifestFlow.onConfirmSubmit"
                 @cancel="manifestFlow.onConfirmCancel"
@@ -186,6 +192,7 @@ import type { AdminManifest, TenantDto, TenantListFilter } from '@saasicat/core'
 import { formatShortDay } from '../client/i18n/format.js';
 import { useInstallationDays } from '../vue/use-installation-days.js';
 import { useSaMessages, useSuperAdminI18n } from '../vue/use-super-admin-i18n.js';
+import { useDeletionHoldRelease } from '../vue/use-deletion-hold-release.js';
 import { usePlatformTenantActions } from '../vue/use-platform-tenant-actions.js';
 import MfaPromptDialog from '../ui/overlay/MfaPromptDialog.vue';
 import TenantActionConfirmDialog from '../features/tenant/TenantActionConfirmDialog.vue';
@@ -193,8 +200,10 @@ import AdminStatusPill from '../ui/data/AdminStatusPill.vue';
 import type { PillTone } from '../vue/status.js';
 import { identityChipStyle } from '../client/identity-accents.js';
 import { planAccent, tenantInitials } from '../internal/tenants/format.js';
-import { heldBackPill, type HeldBackPill } from '../internal/tenants/held-back.js';
+import type { HeldBackPill } from '../internal/tenants/held-back.js';
+import { tenantListPills } from '../internal/tenants/list-pills.js';
 import { useSubscriberAttention } from '../vue/use-subscriber-attention.js';
+import { useSubscriptionsWithoutContract } from '../vue/use-subscriptions-without-contract.js';
 import { useSuperAdminManifest } from '../vue/use-super-admin-context.js';
 
 // Platform standard page: tenant list.
@@ -386,19 +395,27 @@ setPageSize(props.options?.pageSize ?? LIST_PAGE_SIZE_DEFAULT);
 // declare. The resource answers with the DTO; this is where the two meet.
 const rows = computed<TenantRow[]>(() => items.value as TenantRow[]);
 
-// Which tenants of the page shown hold their subscriber back, asked once per
-// page and only where the manifest says a tax adapter decides.
+// Which tenants of the page shown hold their subscriber back, and which use a
+// subscription nobody charges: each asked once per page, and only where the
+// manifest announces it.
 const shellManifest = useSuperAdminManifest();
-const attention = useSubscriberAttention(
-    computed(() => rows.value.map((row) => row.id)),
-    computed(() => props.options?.manifest ?? shellManifest),
-    useResource('tenants', props.resources),
-);
+const servedBy = computed(() => props.options?.manifest ?? shellManifest);
+const tenants = useResource('tenants', props.resources);
+const shownTenants = computed(() => rows.value.map((row) => row.id));
+const attention = useSubscriberAttention(shownTenants, servedBy, tenants);
+const withoutContract = useSubscriptionsWithoutContract(shownTenants, servedBy, tenants);
+const release = useDeletionHoldRelease(servedBy, tenants);
 
-/** The pill for a tenant whose subscriber is held back: one, or none. */
-function heldBackOf(row: TenantRow): HeldBackPill[] {
-    const pill = heldBackPill(attention.of(row.id), subscriberMsg.value.subscriber);
-    return pill ? [pill] : [];
+/** What the list marks beside the tenant's status. */
+function marksOf(row: TenantRow): HeldBackPill[] {
+    return tenantListPills(
+        row.id,
+        { attention, withoutContract },
+        {
+            heldBack: subscriberMsg.value.subscriber,
+            withoutContract: msg.value.withoutContract.pill,
+        },
+    );
 }
 
 const tenantColumns = computed<QTableColumn[]>(() => {

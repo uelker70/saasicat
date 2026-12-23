@@ -689,6 +689,16 @@ naming the empty fields, before the adapter is asked (`SC-SUB-048`) — the refu
 would meet later. Where your `ValidationPipe` sets `forbidNonWhitelisted`, declare `subscriber` in the
 route's DTO, or a pilot created with an address is refused with `400`.
 
+Revoking a pilot can delete its tenant: a pilot holds the deletion of a tenant whose subscription
+has ended, and once its day has come, the next run after the revocation deletes it without another
+reminder (`SC-PRIV-030`). Where the manifest announces `deletions.read`, the page reads where the
+deletion stands before it asks for the confirmation, and the dialog says what the revocation does to
+it (`SC-ADM-071`). The tenant pages do the same for `tenants.reactivate`, because a suspension holds
+the deletion as well, and for `pilots.revoke` in the tenant list. A dialog of your own reads it with
+`useDeletionHoldRelease`: `read(slug, 'pilot')` or `read(slug, 'suspended')` answers with the
+`sentence` to show, `null` where there is nothing to say, or with `null` in place of an answer where
+another tenant was asked about since.
+
 The dialogs show what the route answered: a refusal with a platform code reads as the catalogue's
 sentence in the interface's language, a refusal of your own as its `message`, and anything else by
 its status. A `401` refusing the code keeps the prompt for the second factor open; one saying

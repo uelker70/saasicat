@@ -1753,6 +1753,14 @@ _Source:_ #212
 
 _Tested by:_
 
+- `packages/ui-vue/tests/a-hold-is-released-knowing-what-is-deleted.test.js`
+    - one answer is given at a time
+        - a second one asked for meanwhile takes the place of the first
+        - one whose page was left meanwhile is not given
+- `packages/ui-vue/tests/component/a-tenant-action-says-what-it-lets-be-deleted.test.ts`
+    - a dialog closed before the deletion was read
+        - says of the next tenant what is so for that one
+        - says nothing in the dialog of an action that takes no hold away
 - `packages/ui-vue/tests/component/ui-confirm-port.test.ts`
     - quasarConfirmOptions
         - carries the wording the page wrote, not a generic "are you sure"

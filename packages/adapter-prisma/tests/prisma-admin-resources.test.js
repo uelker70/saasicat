@@ -169,3 +169,31 @@ test('PrismaAdminResourcesAdapter serves every standard Admin resource', async (
     assert.deepEqual(calls.tenantUpdates, []);
     assert.deepEqual(calls.subscriptionUpdates, []);
 });
+
+// The page counts what it is given and says how many of it run without a
+// contract, so a list cut short would say less than is true.
+// @requirement SC-ADM-073 — The operator is shown which subscriptions to be paid for run without a contract
+test('every subscription is listed, whatever bounds the other lists', async () => {
+    const rows = Array.from({ length: 201 }, (_, index) => ({
+        id: `subscription-${index}`,
+        tenantId: `tenant-${index}`,
+        tenant: { slug: `tenant-${index}`, name: `Tenant ${index}` },
+        plan: 'PRO',
+        status: 'ACTIVE',
+        billingCycle: 'MONTHLY',
+        currentPeriodEnd: null,
+        planVersion: null,
+    }));
+    const delegate = { findMany: async ({ take = rows.length }) => rows.slice(0, take) };
+    const client = {
+        tenant: delegate,
+        user: delegate,
+        subscription: delegate,
+        auditLog: delegate,
+    };
+
+    for (const options of [{}, { listLimit: 10 }]) {
+        const adapter = new PrismaAdminResourcesAdapter(client, options);
+        assert.equal((await adapter.listSubscriptions()).length, rows.length);
+    }
+});
