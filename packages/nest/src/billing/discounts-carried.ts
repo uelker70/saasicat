@@ -8,13 +8,14 @@
 // as it was: the account reads the discount of each period from there, and
 // beside a plan that costs enough again it takes all of itself.
 
-import { toCents } from '@saasicat/core';
+import { toCents, type BillingCycle, type SubscriptionBundleRecord } from '@saasicat/core';
 
 import {
     timesDueInOnePeriod,
     type PricedContractLineItem,
 } from '../subscription-contract/contract-line-item-money.js';
-import { isRecord, numberOr0 } from './charges/charge-entries.js';
+import { addOnHoldOf, isRecord, numberOr0 } from './charges/charge-entries.js';
+import { withdrawalReductionOf } from './feature-withdrawal-lines.js';
 import { addOnOfPromotion } from './promotion-target.js';
 
 type Cycle = PricedContractLineItem['billingCycle'];
@@ -30,13 +31,62 @@ export function isAgreedDiscount(line: PricedContractLineItem): boolean {
     return line.kind === 'discount' && agreedParts(line).length > 0;
 }
 
+/** The plan a contract is written for, as a discount beside it is asked about. */
+export interface PlanBeside {
+    readonly planKey: string;
+    /** Null where the installation binds no version. */
+    readonly planVersionId: string | null;
+    readonly billingCycle: BillingCycle;
+}
+
+/**
+ * Whether the discount `line` of a contract that was in force on no day is due
+ * in the one that takes its place as well, for `plan` beside `bookings`. What
+ * was agreed is, and so is a line that names nothing it was derived from. What
+ * the platform derived is due where the line it was derived from runs on, as
+ * the account reads it: a price held, on the version it is held on, and a
+ * reduction for a feature withdrawn, on the plan or the booking in its rhythm.
+ */
+export function isDueBeside(
+    line: PricedContractLineItem,
+    plan: PlanBeside,
+    bookings: readonly SubscriptionBundleRecord[],
+): boolean {
+    const isInRhythmOf = (cycle: BillingCycle) =>
+        line.billingCycle === (cycle === 'YEARLY' ? 'yearly' : 'monthly');
+    const bookingInRhythm = (id: string) =>
+        bookings.find(
+            (booking) =>
+                booking.id === id && isInRhythmOf(booking.billingCycle ?? plan.billingCycle),
+        );
+    const hold = addOnHoldOf(line);
+    if (hold) {
+        const booking = bookingInRhythm(hold.subscriptionBundleId);
+        return booking?.bundleVersionId === hold.bundleVersionId;
+    }
+    const heldOn = planVersionHeldBy(line);
+    if (heldOn !== null) return heldOn === plan.planVersionId;
+    const reduction = withdrawalReductionOf(line);
+    if (!reduction) return true;
+    return reduction.subscriptionBundleId === null
+        ? reduction.key === plan.planKey && isInRhythmOf(plan.billingCycle)
+        : bookingInRhythm(reduction.subscriptionBundleId) !== undefined;
+}
+
+/** The plan version a retirement's switch holds the price of on `line`; null for any other line. */
+function planVersionHeldBy({ metadata }: PricedContractLineItem): string | null {
+    const hold = isRecord(metadata) ? metadata.priceHold : null;
+    return isRecord(hold) && typeof hold.planVersionId === 'string' ? hold.planVersionId : null;
+}
+
 /**
  * `discounts` as a contract in `contractCycle` repeats them beside `lines`: its
- * plan, its add-ons, and a code it takes off the plan before them. A promotion
- * on an add-on takes no more than that add-on costs, and nothing where `lines`
- * no longer name it; everything else takes no more than what the discounts
- * before it leave of the plan. The two are told apart by the lines the discounts
- * were agreed beside, and then by `lines` (`addOnOfPromotion`).
+ * plan, its add-ons, and a code it takes off the plan before them. What is on
+ * an add-on, a promotion or what was derived from its line, takes no more than
+ * that add-on costs, and nothing where `lines` no longer name it; everything
+ * else takes no more than what the discounts before it leave of the plan. The
+ * promotions are told apart by the lines the discounts were agreed beside, and
+ * then by `lines` (`addOnOfPromotion`).
  */
 export function discountsBeside(
     discounts: readonly PricedContractLineItem[],
@@ -51,7 +101,8 @@ export function discountsBeside(
         const times = timesDueInOnePeriod(contractCycle, line.billingCycle);
         left.set(on, (left.get(on) ?? 0) + times * toCents(line.priceNet));
     }
-    const take = (on: PricedAs, cents: number): number => {
+    const take = (on: PricedAs | undefined, cents: number): number => {
+        if (on === undefined) return 0;
         const room = Math.max(0, left.get(on) ?? 0);
         const taken = Math.min(cents, room);
         left.set(on, room - taken);
@@ -66,10 +117,31 @@ export function discountsBeside(
             const on = addOnOfPromotion(snapshot, priced) ?? PLAN;
             taken += take(on, times * toCents(amountNet));
         }
-        // One nothing says more about than its amount.
-        if (parts.length === 0) taken = take(PLAN, -times * toCents(discount.priceNet));
+        if (parts.length === 0) {
+            const { on, amountNet } = derivedPart(discount, lines);
+            taken = take(on, times * toCents(amountNet));
+        }
         return takingOff(discount, Math.floor(taken / times) / CENTS);
     });
+}
+
+/**
+ * What a line nobody agreed to takes off, and off which line: one derived from
+ * an add-on, off that add-on, where `lines` name it; any other off the plan.
+ */
+function derivedPart(
+    discount: PricedContractLineItem,
+    lines: readonly PricedContractLineItem[],
+): { on: PricedAs | undefined; amountNet: number } {
+    const hold = addOnHoldOf(discount);
+    if (hold) {
+        const held = lines.find(({ sourceVersionId }) => sourceVersionId === hold.bundleVersionId);
+        return { on: held?.sourceKey, amountNet: hold.amountNet };
+    }
+    const reduction = withdrawalReductionOf(discount);
+    if (!reduction) return { on: PLAN, amountNet: -discount.priceNet };
+    const { line, key, amountNet } = reduction;
+    return { on: line === 'bundle' ? key : PLAN, amountNet };
 }
 
 /**

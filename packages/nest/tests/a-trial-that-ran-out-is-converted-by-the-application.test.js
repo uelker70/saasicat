@@ -634,6 +634,179 @@ describe('the plan a converted trial is paid on', () => {
         });
     }
 
+    describe('what was derived from a line of the contract it takes the place of', () => {
+        const derived = (sourceKey, net, metadata, overrides = {}) =>
+            line('discount', sourceKey, -net, {
+                metadata: { generated: true, ...metadata },
+                ...overrides,
+            });
+        const held = (net, heldFor) =>
+            derived('retirement-hold:r-1', net, {
+                source: 'retirement',
+                priceHold: {
+                    retirementId: 'r-1',
+                    until: NEXT_YEAR.toISOString(),
+                    resolvedAmountNet: net,
+                    ...heldFor,
+                },
+            });
+        const reduced = (net, key, booking = null, overrides = {}) =>
+            derived(
+                `feature-withdrawal:w-1:${booking ?? `plan:${key}`}`,
+                net,
+                {
+                    source: 'feature-withdrawal',
+                    reduction: {
+                        withdrawalId: 'w-1',
+                        line: booking ? 'bundle' : 'plan',
+                        key,
+                        subscriptionBundleId: booking,
+                        amountNet: net,
+                    },
+                },
+                overrides,
+            );
+        const onCalendar = {
+            subscriptionBundleId: `booking-${calendar.id}`,
+            bundleVersionId: calendar.id,
+        };
+        const onDms = { ...onCalendar, bundleVersionId: dms.id };
+        const earlier = { ...standard, id: 'pv-standard-0' };
+        const standardYearly = {
+            pendingPlan: 'STANDARD',
+            pendingBillingCycle: 'YEARLY',
+            pendingEffectiveAt: TRIAL_ENDED,
+        };
+        const running = [booked(calendar)];
+        const over = [
+            booked(calendar, { canceledAt: IN_THE_TRIAL, canceledEffectiveAt: IN_THE_TRIAL }),
+        ];
+        const ofTheCalendar = reduced(4, calendar.bundleKey, onCalendar.subscriptionBundleId);
+
+        // [what, the line, the plan of the contract, the trial, its bookings, whether it is repeated]
+        const cases = [
+            [
+                'a reduction of the plan left',
+                reduced(5, 'STANDARD'),
+                standard,
+                trialOn(basic),
+                [],
+                false,
+            ],
+            [
+                'a reduction of the plan, on its next version',
+                reduced(5, 'STANDARD'),
+                earlier,
+                trialOn(),
+                [],
+                true,
+            ],
+            [
+                'a reduction of the plan by the month, now paid by the year',
+                reduced(5, 'STANDARD'),
+                standard,
+                trialOn(standard, standardYearly),
+                [],
+                false,
+            ],
+            [
+                'a price held on the plan left',
+                held(9, { planVersionId: standard.id }),
+                standard,
+                trialOn(basic),
+                [],
+                false,
+            ],
+            [
+                'a price held on the version left',
+                held(9, { planVersionId: earlier.id }),
+                earlier,
+                trialOn(),
+                [],
+                false,
+            ],
+            [
+                'a price held on the version paid for, in another rhythm',
+                held(9, { planVersionId: standard.id }),
+                standard,
+                trialOn(standard, standardYearly),
+                [],
+                true,
+            ],
+            [
+                'a price held on an add-on that runs',
+                held(3, onCalendar),
+                standard,
+                trialOn(basic),
+                running,
+                true,
+            ],
+            [
+                'a price held on an add-on that ended',
+                held(3, onCalendar),
+                standard,
+                trialOn(basic),
+                over,
+                false,
+            ],
+            [
+                'a price held on another version of an add-on',
+                held(3, onDms),
+                standard,
+                trialOn(basic),
+                running,
+                false,
+            ],
+            [
+                'a reduction of an add-on that runs',
+                ofTheCalendar,
+                standard,
+                trialOn(basic),
+                running,
+                true,
+            ],
+            [
+                'a reduction of an add-on that ended',
+                ofTheCalendar,
+                standard,
+                trialOn(basic),
+                over,
+                false,
+            ],
+        ];
+        for (const [what, given, plan, subscription, bookings, isRepeated] of cases) {
+            test(`${what} is ${isRepeated ? '' : 'not '}repeated`, async (t) => {
+                const contracts = [contractOn(plan, { lines: [given] })];
+                const { contract } = await converted(t, { subscription, contracts, bookings });
+                assert.deepEqual(
+                    contract.lineItems
+                        .filter((one) => one.kind === 'discount')
+                        .map((one) => [one.sourceKey, one.priceNet]),
+                    isRepeated ? [[given.sourceKey, given.priceNet]] : [],
+                );
+            });
+        }
+
+        test('a price held on an add-on is charged, and comes off the add-on beside a plan that costs nothing', async (t) => {
+            const { contract, charged } = await converted(t, {
+                subscription: trialOn(basic),
+                contracts: [
+                    contractOn(standard, {
+                        addOns: [calendar],
+                        lines: [
+                            discountLine(19, { promotions: [promotion(19)] }),
+                            held(3, onCalendar),
+                        ],
+                    }),
+                ],
+                bookings: running,
+            });
+            const { discountNet, totalNet } = contract.priceSnapshot;
+            assert.deepEqual([discountNet, totalNet], [22, 7]);
+            assert.deepEqual(nets(charged()), [-19, -3, 10, 19]);
+        });
+    });
+
     test('a yearly discount takes no more than the month its trial converts into', async (t) => {
         const yearly = {
             ...discountLine(100, { promotions: [promotion(100)] }),
