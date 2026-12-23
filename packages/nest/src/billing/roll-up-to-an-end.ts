@@ -25,6 +25,11 @@ export interface EndToRollUpTo {
  *
  * Where nobody says, it stays: a late job may charge less than one on time, and
  * never more.
+ *
+ * An add-on's own move to another version is no such reason. Where the run that
+ * makes it did not come before the end either, the booking is charged at the
+ * version it ran on by a job on time as well (`SC-BUN-050`, `SC-BUN-081`), and
+ * that run clears what was scheduled, so the row could not say it for long.
  */
 export function momentToRollUpTo({
     endsAt,

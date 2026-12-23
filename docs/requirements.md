@@ -6129,6 +6129,9 @@ _Source:_ #357 · #539
 
 _Tested by:_
 
+- `packages/nest/tests/a-late-run-writes-what-a-daily-run-wrote.test.js`
+    - an add-on that ended before the run that makes switches made the one it had scheduled
+        - ${first} back first: a renewal charges the version it ran on, on time or late
 - `packages/nest/tests/a-switch-taken-for-a-term-end-is-made.test.js`
     - a switch whose moment has come
         - moves the booking, writes the contract that marks it, clears the schedule and records it
@@ -17871,6 +17874,8 @@ _Tested by:_
         - waits for a contract naming the version bound that takes effect a moment after now
         - is charged where that contract takes effect at the very moment
     - the contract the journal writes for the version bound
+        - takes effect then also where the renewal comes months late, for it charges before it moves
+          the window
         - takes effect when the window the change opened began, and its period is charged at its
           price
         - takes effect now where the window began before the contract in force

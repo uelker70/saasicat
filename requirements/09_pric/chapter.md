@@ -4668,6 +4668,8 @@ _Tested by:_
         - waits for a contract naming the version bound that takes effect a moment after now
         - is charged where that contract takes effect at the very moment
     - the contract the journal writes for the version bound
+        - takes effect then also where the renewal comes months late, for it charges before it moves
+          the window
         - takes effect when the window the change opened began, and its period is charged at its
           price
         - takes effect now where the window began before the contract in force

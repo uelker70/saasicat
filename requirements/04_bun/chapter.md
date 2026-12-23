@@ -3611,6 +3611,9 @@ _Source:_ #357 · #539
 
 _Tested by:_
 
+- `packages/nest/tests/a-late-run-writes-what-a-daily-run-wrote.test.js`
+    - an add-on that ended before the run that makes switches made the one it had scheduled
+        - ${first} back first: a renewal charges the version it ran on, on time or late
 - `packages/nest/tests/a-switch-taken-for-a-term-end-is-made.test.js`
     - a switch whose moment has come
         - moves the booking, writes the contract that marks it, clears the schedule and records it

@@ -96,7 +96,7 @@ async function bothWays({ rows, happens = () => {}, on = NOVEMBER, runs = FEBRUA
         let happened = false;
         for (let now = NOVEMBER; now <= runs; now = new Date(now.getTime() + DAY_MS)) {
             if (!happened && now >= on) {
-                happens(account);
+                await happens(account);
                 happened = true;
             }
             if (daily || now.getTime() === runs.getTime()) await account.renew(now);
@@ -221,6 +221,42 @@ describe('an end declared before the renewal job stood still, taking effect whil
 
         assert.equal(totalOf(account), 118);
     });
+});
+
+// @requirement SC-BUN-081 — A switch taken for the end of a booking's term is made at that moment
+describe('an add-on that ended before the run that makes switches made the one it had scheduled', () => {
+    /** What that run does with a booking that is over: it charges what it ran on, and clears the switch. */
+    const lapses = async (account) => {
+        await account.charge(FEBRUARY_20);
+        Object.assign(account.bookings[0], {
+            pendingBundleVersionId: null,
+            pendingVersionEffectiveAt: null,
+        });
+    };
+    const rows = {
+        booking: {
+            ...cancelled('2027-02-16'),
+            pendingBundleVersionId: 'bv-archive-2',
+            pendingVersionEffectiveAt: DECEMBER,
+        },
+    };
+
+    for (const [first, happens] of [
+        ['that run', lapses],
+        ['the renewal', () => {}],
+    ]) {
+        test(`${first} back first: a renewal charges the version it ran on, on time or late`, async () => {
+            const accounts = await bothWays({ rows, happens, on: FEBRUARY_20 });
+            for (const account of accounts) {
+                await lapses(account);
+                await account.renew(utc('2027-02-21'));
+            }
+
+            const [daily, late] = accounts;
+            assert.deepEqual(entriesOf(late), entriesOf(daily));
+            assert.deepEqual(amountsOf(late, 'bundle'), [10, 10, 10]);
+        });
+    }
 });
 
 // @requirement SC-PRIC-054 — Every period of a subscription is charged, at the price in force when it starts

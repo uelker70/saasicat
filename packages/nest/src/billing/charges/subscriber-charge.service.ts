@@ -666,7 +666,9 @@ export class SubscriberChargeService {
  * records tell: the window it opened, where that began after the contract —
  * onboarding and a scheduled change open one at the moment they are written —
  * and otherwise now. The contract written for it then prices the window the
- * change opened, at the version it bound, and not the one it left.
+ * change opened, at the version it bound, and not the one it left. The row still
+ * holds that window at a renewal that comes late, because a renewal charges
+ * before it moves the window.
  */
 function changeMissedFrom(
     stale: Pick<SubscriptionContractRecord, 'effectiveFrom'>,
