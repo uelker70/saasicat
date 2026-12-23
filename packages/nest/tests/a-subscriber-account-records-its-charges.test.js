@@ -355,6 +355,7 @@ describe('a written charge is never edited', () => {
 });
 
 // @requirement SC-BUN-003 — The first period of a booking is short, and charged for exactly that stretch
+// @requirement SC-PRIC-002 — A part-period is charged by days
 describe('an add-on is charged its short first period, then whole ones', () => {
     test('the first period for exactly that stretch of a whole month, the next in full', async () => {
         const account = anAccount();
@@ -398,6 +399,47 @@ describe('an add-on is charged its short first period, then whole ones', () => {
         await account.charge(utc('2026-01-22'));
         assert.equal(account.entries().filter(([, source]) => source === 'bundle').length, 1);
     });
+
+    // [when it ends, the rhythm, the end, what its last period costs], at 10 a cycle, the plan's day the 1st.
+    for (const [name, billingCycle, endsAt, amount] of [
+        ['a day into a month: one of its 28 days', 'MONTHLY', '2026-02-02', 0.36],
+        ['early in a month: ten of its 28 days', 'MONTHLY', '2026-02-11', 3.57],
+        ['a day before a month is over: 27 of its 28', 'MONTHLY', '2026-02-28', 9.64],
+        ['with a month: the whole of it', 'MONTHLY', '2026-03-01', 10],
+        ['early in a year: 41 of its 365 days', 'YEARLY', '2027-02-11', 1.12],
+    ]) {
+        test(`one cancelled to end ${name}`, async () => {
+            const next = utc(billingCycle === 'YEARLY' ? '2027-01-01' : '2026-02-01');
+            const first = {
+                billingCycle,
+                currentPeriodStart: utc('2026-01-01'),
+                currentPeriodEnd: next,
+            };
+            const inItsRhythm = { billingCycle: billingCycle.toLowerCase() };
+            const account = anAccount({ subscription: first });
+            await account.contract({
+                lineItems: [
+                    { ...STANDARD(), ...inItsRhythm },
+                    { ...ARCHIVE(), ...inItsRhythm },
+                ],
+            });
+            account.book({
+                ...first,
+                startedAt: utc('2026-01-01'),
+                canceledAt: utc('2026-01-05'),
+                canceledEffectiveAt: utc(endsAt),
+            });
+
+            await account.renew(utc('2026-01-10'));
+            await account.renew(next);
+
+            const charged = account.entries().filter(([, source]) => source === 'bundle');
+            assert.deepEqual(
+                charged.map(([, , , amountNet]) => amountNet),
+                [10, amount],
+            );
+        });
+    }
 
     test('a cancelled add-on is not charged from its effective date on', async () => {
         const account = anAccount();

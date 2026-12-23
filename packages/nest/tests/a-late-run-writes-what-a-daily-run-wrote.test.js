@@ -168,10 +168,10 @@ describe('an end declared before the renewal job stood still, taking effect whil
             runs: utc('2026-12-22'),
         });
 
-        // Four of the 34 days from the plan's day in November to 20 December.
+        // Four of the 31 days from the plan's day in December to the one in January.
         assert.deepEqual(chargedOf(account, 'bundle'), [
             ['2026-11-16', '2026-12-16', 10],
-            ['2026-12-16', '2026-12-20', 1.18],
+            ['2026-12-16', '2026-12-20', 1.29],
         ]);
     });
 

@@ -10,6 +10,7 @@ import {
     computeNextBundlePeriod,
     resolvePlanCalendar,
     retreatOneCycle,
+    wholeCycleStart,
 } from '../dist/billing/index.js';
 
 // A bundle ends on the day its plan does.
@@ -1144,5 +1145,44 @@ describe('one answer for the plan’s billing day', () => {
             iso(bundleNextPeriodEnd(at('2026-02-28'), 'MONTHLY', utc(anchor))),
             '2026-03-31',
         );
+    });
+});
+
+// @requirement SC-PRIC-002 — A part-period is charged by days
+describe('the whole cycle a period is charged as a share of', () => {
+    // [rhythm, from, until, the days of the period, the days of the whole cycle], the plan's day the 16th.
+    const periods = [
+        ['a whole month', 'MONTHLY', '2026-11-16', '2026-12-16', 30, 30],
+        ['a month begun late', 'MONTHLY', '2026-12-01', '2026-12-16', 15, 30],
+        ['a month cut after the plan’s day', 'MONTHLY', '2026-11-16', '2026-11-26', 10, 30],
+        ['a month cut before the plan’s day', 'MONTHLY', '2026-11-16', '2026-12-10', 24, 30],
+        ['a month cut a day before it is whole', 'MONTHLY', '2026-11-16', '2026-12-15', 29, 30],
+        ['a month begun late and cut', 'MONTHLY', '2026-12-05', '2026-12-10', 5, 30],
+        ['a whole year', 'YEARLY', '2026-11-16', '2027-11-16', 365, 365],
+        ['a year cut', 'YEARLY', '2026-11-16', '2026-11-26', 10, 365],
+        ['a year cut on the plan’s day', 'YEARLY', '2026-11-16', '2027-01-16', 61, 365],
+    ];
+    const DAY = 24 * 60 * 60 * 1000;
+    for (const [what, cycle, from, until, days, ofDays] of periods) {
+        test(`${what}: ${days} of ${ofDays} days`, () => {
+            const period = { start: at(from), end: at(until) };
+            const whole = period.end - wholeCycleStart(period, cycle, utc(16));
+            assert.deepEqual([(period.end - period.start) / DAY, whole / DAY], [days, ofDays]);
+        });
+    }
+
+    test('a plan’s day the month does not have is met on its last', () => {
+        const period = { start: at('2026-01-31'), end: at('2026-02-28') };
+        assert.equal(iso(wholeCycleStart(period, 'MONTHLY', utc(31))), '2026-01-31');
+    });
+
+    test('a day before that last one, the month is cut', () => {
+        const period = { start: at('2026-01-31'), end: at('2026-02-27') };
+        assert.equal(iso(wholeCycleStart(period, 'MONTHLY', utc(31))), '2026-01-30');
+    });
+
+    test('a month charged before the plan’s day moved is whole still', () => {
+        const period = { start: at('2026-03-03'), end: at('2026-04-03') };
+        assert.equal(iso(wholeCycleStart(period, 'MONTHLY', utc(16))), '2026-03-03');
     });
 });

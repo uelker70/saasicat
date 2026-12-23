@@ -62,6 +62,24 @@ function onDayOfMonth(reference: Date, day: number, timeOfDay: Date, timeZone: s
     return monthsAfterInZone(timeOfDay, months, day, timeZone);
 }
 
+/** Where the plan's cycle around `at` ends, in the rhythm `cycle`. */
+function endOfTheCycleAround(at: Date, cycle: BillingCycle, planCalendar: BillingCalendar): Date {
+    // The plan's day does not say in which month a year ends, and a year is as
+    // long from any of its days.
+    if (cycle === 'YEARLY') return advanceOneCycle(at, 'YEARLY', planCalendar);
+    return nextPlanDayAfter(at, at, withAnchorFrom(planCalendar, at));
+}
+
+/** The first of the plan's days after `at`, at the time of day `timeOfDay` shows. */
+function nextPlanDayAfter(
+    at: Date,
+    timeOfDay: Date,
+    calendar: ReturnType<typeof withAnchorFrom>,
+): Date {
+    const thisMonth = onDayOfMonth(at, calendar.anchorDay, timeOfDay, calendar.timeZone);
+    return thisMonth > at ? thisMonth : advanceOneCycle(thisMonth, 'MONTHLY', calendar);
+}
+
 /** Months since the year 0 to the month `at` falls in, in `timeZone`. */
 function monthIndexInZone(at: Date, timeZone: string): number {
     const day = dayInZone(at, timeZone);
@@ -184,9 +202,7 @@ export function bundleFirstPeriodEnd(input: BundleFirstPeriodInput): Date | null
     // Booked outside the period the plan is in, or without its start: the
     // plan's day in the month of the booking, at the time of day its period
     // ends.
-    const thisMonth = onDayOfMonth(startedAt, calendar.anchorDay, planPeriodEnd, calendar.timeZone);
-    if (thisMonth > startedAt) return thisMonth;
-    return advanceOneCycle(thisMonth, 'MONTHLY', calendar);
+    return nextPlanDayAfter(startedAt, planPeriodEnd, calendar);
 }
 
 /**
@@ -210,6 +226,38 @@ export function bundleFirstPeriodStart(
     planCalendar: BillingCalendar,
 ): Date {
     return retreatOneCycle(firstPeriodEnd, cycle, planCalendar);
+}
+
+/**
+ * From when a whole cycle ending with `period` counts, so that the period's
+ * days are their share of it: what a period of an add-on is charged against.
+ *
+ * A period that ends on the plan's day ends a whole cycle, however late it
+ * began (`bundleFirstPeriodStart`). One that ends on another day was cut by the
+ * end of the booking or of its plan. It ends no cycle, so it is measured by the
+ * length of the cycle it lies in: ten days from the 16th are ten of the thirty
+ * to the next 16th, not of the forty-one since the 16th before.
+ *
+ * No period is longer than its cycle. One charged before the plan's day moved
+ * ends on the day of then, and is a whole cycle and not a cut one, whatever the
+ * cycle around it counts on the day of now.
+ */
+export function wholeCycleStart(
+    period: { readonly start: Date; readonly end: Date },
+    cycle: BillingCycle,
+    planCalendar: BillingCalendar,
+): Date {
+    const { start, end } = period;
+    const { timeZone } = planCalendar;
+    const endingHere = bundleFirstPeriodStart(end, cycle, planCalendar);
+    // Compared by the day: the clock a boundary shows moves where the hour is skipped.
+    const boundary = advanceOneCycle(endingHere, cycle, planCalendar);
+    if (dayOfMonthInZone(boundary, timeZone) === dayOfMonthInZone(end, timeZone)) {
+        return endingHere;
+    }
+    const next = endOfTheCycleAround(start, cycle, planCalendar);
+    const length = next.getTime() - retreatOneCycle(next, cycle, planCalendar).getTime();
+    return new Date(Math.min(start.getTime(), end.getTime() - length));
 }
 
 /**
