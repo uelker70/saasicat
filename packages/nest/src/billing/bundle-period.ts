@@ -228,11 +228,12 @@ export interface PlanCycles {
  * the length of the cycle it lies in: ten days from the 16th are ten of the
  * thirty to the next 16th, not of the forty-one since the 16th before.
  *
- * One charged before the plan's day moved ends on the day of then. A whole
- * cycle is told by its length and stays one. Of a short first one nothing
- * records the day it was aligned to, so it is measured by the cycle around it,
- * which has at most three days more or fewer, and never counts as longer than
- * that cycle.
+ * One charged before the plan's day moved ends on the day of then. Where that is
+ * no day of the plan's now, a whole cycle is told by its length and stays one.
+ * Nothing records the day of then, so two are measured by a cycle of up to
+ * three days more or fewer: a short first one, by the cycle around it, and never
+ * as longer than that; and a whole one that ends on a day of the plan's now, 31
+ * May to 30 June where the 31st became the 30th, which reads as begun a day late.
  */
 export function wholeCycleStart(
     period: { readonly start: Date; readonly end: Date },
