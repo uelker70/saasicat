@@ -89,7 +89,7 @@ async function paidFromNovember(rows) {
  * on every day before, then the one with that run alone. `happens` is what falls into the gap,
  * done `on` its day before the job of that day.
  */
-async function bothWays({ rows, happens = () => {}, on = NOVEMBER, runs = FEBRUARY_20 }) {
+async function bothWays({ rows, happens = async () => {}, on = NOVEMBER, runs = FEBRUARY_20 }) {
     const accounts = [];
     for (const daily of [true, false]) {
         const account = await paidFromNovember(rows);
