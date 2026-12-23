@@ -115,6 +115,7 @@ import { EndAtOnceService } from './end-at-once.service.js';
 import { CoveredAddOnEndService } from './end-covered-add-ons.js';
 import { AddOnsBesideAChangeService } from './add-ons-beside-a-change.service.js';
 import { BookingLock } from './booking-lock.js';
+import { ContractAheadService } from './contract-ahead.service.js';
 import { OnboardingAddOnsService } from './onboarding-add-ons.service.js';
 import { FeatureWithdrawalTenantController } from './feature-withdrawal-tenant.controller.js';
 import type { AddOnsAhead } from './add-on-fits-plan.js';
@@ -1028,6 +1029,9 @@ export class TenantBillingModule {
                     useExisting: SubscriptionContractFreezeService,
                 },
                 ContractRefreshService,
+                // A contract that has not begun follows the add-ons booked
+                // beside it, so only where there are bookings.
+                ...(hasBookings ? [ContractAheadService] : []),
             );
             if (options.contractFreeze.transactionRunner) {
                 providers.push(
@@ -1388,6 +1392,7 @@ export class TenantBillingModule {
                 SUBSCRIPTION_WRITE_PORT_TOKEN,
                 ...(hasPendingPlanQueryPort ? [PendingPlanMaterializationService] : []),
                 ...(hasContractFreeze ? [CONTRACT_FREEZE_PORT_TOKEN, ContractRefreshService] : []),
+                ...(hasContractFreeze && hasBookings ? [ContractAheadService] : []),
                 ...(hasChargeJournal ? [SubscriberChargeService, SubscriberAccountService] : []),
                 ...(invoices
                     ? [

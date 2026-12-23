@@ -732,6 +732,9 @@ _Tested by:_
         - stores a file by one insert, and compares one stored before by its checksum
         - reads a file back as it was archived, and nothing where none is
         - says what would let a kept confirmation change, from the enabled triggers
+    - a contract superseded, as Drizzle writes whether it stays due a confirmation
+        - replaced before it begins, it is due none any more
+        - after it ran, what it was written with is left alone
 - `packages/adapter-drizzle/tests/a-join-takes-its-locks-in-turn.test.js`
     - a join holds
         - both subscribers, the chains, the credits and the contracts, then both subscribers again,
@@ -931,6 +934,8 @@ _Tested by:_
         - stores a file once, and compares one stored before by its checksum
         - reads a file back as bytes of its own, and nothing where none is kept
         - says what would let a kept confirmation change, from the enabled triggers of its table
+    - a contract superseded, as the Prisma adapter writes whether it stays due a confirmation
+        - what
 - `packages/adapter-prisma/tests/prisma-installation-mark.repository.test.js`
     - PrismaInstallationMarkRepository
         - the mark is the one row under its fixed id, read column by column
@@ -1511,7 +1516,7 @@ _Tested by:_
 
 🟢 The shipped stores lock a tenant's subscription (`findByTenantIdLocked`) so that two holders for
 the same tenant exclude each other — a limit enforced (`SC-ENTL-007`), an add-on booked or a
-checkout offer concluded (`SC-BUN-089`) — and a write of the subscription's own row waits until the
+checkout offer concluded (`SC-BUN-093`) — and a write of the subscription's own row waits until the
 lock is let go. A write on another connection that only refers to the subscription, such as an
 add-on booking stored without the lock or a promo code redemption, does not wait for it. A
 conclusion that holds the lock and then locks its promo code therefore does not deadlock with a
@@ -1542,7 +1547,7 @@ _Source:_ #339
 ### SC-COMP-024 — An installation that bills its tenants does not start on a store that cannot lock
 
 🟢 A change of plan or plan version a tenant asks for, the activation at onboarding and an add-on
-booking are written under a lock on the tenant's subscription, on a transaction (`SC-BUN-089`). An
+booking are written under a lock on the tenant's subscription, on a transaction (`SC-BUN-093`). An
 installation with tenant billing, whose persistence bundle says it cannot run a transaction or lock
 a row, is told so at start-up — whether or not it books add-ons or enforces a limit itself — and the
 refusal names what is written under the lock, rather than a change landing beside an add-on its

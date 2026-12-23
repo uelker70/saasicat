@@ -721,6 +721,26 @@ describe("the subscriber's record shows its contracts", () => {
         expect(dossierIn(wrapper).find('button[aria-label^="Download"]').exists()).toBe(false);
     });
 
+    test('a contract superseded before it began and before it was confirmed points to its successor for the confirmation', async () => {
+        const replaced = contract('c-9', 'not-due', {
+            status: 'superseded',
+            firstDay: '2026-04-01',
+            neverInForce: true,
+            change: { ...UNCHANGED, plan: 'upgraded' },
+        });
+        const { wrapper } = await mountPage({
+            contracts: { contracts: [replaced] },
+            dossier: async () => dossierOf(replaced, { integrity: 'not-due' }),
+        });
+
+        await openContract(wrapper, 'Plan upgraded');
+
+        expect(dossierIn(wrapper).text()).toContain(
+            'No confirmation of its own — the contract that superseded it before it began is confirmed',
+        );
+        expect(dossierIn(wrapper).text()).not.toContain('Concluded before confirmations');
+    });
+
     test('downloads an intact confirmation under the name it was archived with', async () => {
         const { wrapper, asked } = await mountPage();
         await openContract(wrapper, 'Plan upgraded');

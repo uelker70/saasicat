@@ -20,6 +20,7 @@ import {
 import {
     PrismaContractConfirmationArchive,
     PrismaContractConfirmationRepository,
+    PrismaSubscriptionContractRepository,
 } from '../dist/index.js';
 
 const CONTRACT = 'contract-1';
@@ -267,6 +268,7 @@ describe('where a contract’s confirmation stands, as the Prisma adapter writes
                 {
                     where: {
                         contractId: { gt: CONTRACT },
+                        contract: { confirmationDue: true },
                         archivedAt: { not: null },
                         deliveredAt: null,
                     },
@@ -395,4 +397,32 @@ describe('the Prisma archive of the confirmations', () => {
         const [, query] = theOneCall(guarded);
         assert.ok(query.includes("to_regclass('contract_confirmation_archive')"), query);
     });
+});
+
+describe('a contract superseded, as the Prisma adapter writes whether it stays due a confirmation', () => {
+    const END = new Date('2026-11-16T00:00:00.000Z');
+
+    for (const [what, given, written] of [
+        ['replaced before it begins, it is due none any more', { confirmationDue: false }, false],
+        ['after it ran, what it was written with is left alone', {}, undefined],
+    ]) {
+        test(what, async () => {
+            const client = clientAnswering({ updateMany: { count: 0 } });
+
+            await new PrismaSubscriptionContractRepository(client).supersede(CONTRACT, {
+                tenantId: 't1',
+                at: END,
+                readEffectiveUntil: null,
+                ...given,
+            });
+
+            const [call, { data }] = theOneCall(client);
+            assert.equal(call, 'contract.updateMany');
+            assert.deepEqual(data, {
+                effectiveUntil: END,
+                status: 'superseded',
+                confirmationDue: written,
+            });
+        });
+    }
 });

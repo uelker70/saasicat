@@ -310,6 +310,7 @@ describe('an add-on running beside an offer that neither names nor holds it', ()
         );
     });
 
+    // @requirement SC-BUN-094 — An add-on booked before a contract begins is in that contract from its first day
     test('cancelled for a later day, is named, and runs to that day', async (t) => {
         const { conclude } = await aTenantInItsTrial(t, {
             cancelled: {
@@ -323,6 +324,41 @@ describe('an add-on running beside an offer that neither names nor holds it', ()
         const { contract } = await conclude([]);
 
         assert.deepEqual(addOnLinesOf(contract), [[ADD_ONS.calendar.id, 10]]);
+        // Granted by its booking until then, and by nothing after.
+        assert.deepEqual(contract.entitlementSnapshot, {
+            plan: 'STANDARD',
+            quotas: PLAN_VERSION.quotas,
+            features: ['DASHBOARD'],
+            leftOutBundleVersionIds: [ADD_ONS.calendar.id],
+        });
+    });
+
+    // @requirement SC-BUN-094 — An add-on booked before a contract begins is in that contract from its first day
+    test('cancelled for a later day, is taken out of what the application says the contract grants', async (t) => {
+        const { conclude } = await aTenantInItsTrial(t, {
+            running: [ADD_ONS.storage, ADD_ONS.calendar],
+            cancelled: {
+                [ADD_ONS.storage.id]: {
+                    canceledAt: utc('2026-11-10'),
+                    canceledEffectiveAt: MONTH_END,
+                },
+            },
+        });
+
+        const { contract } = await conclude([], {
+            entitlementSnapshot: {
+                plan: 'STANDARD',
+                quotas: { users: 7, storageGb: 60 },
+                features: ['DASHBOARD', 'BETA', 'CALENDAR'],
+            },
+        });
+
+        assert.deepEqual(contract.entitlementSnapshot, {
+            plan: 'STANDARD',
+            quotas: { users: 7, storageGb: 10 },
+            features: ['DASHBOARD', 'BETA', 'CALENDAR'],
+            leftOutBundleVersionIds: [ADD_ONS.storage.id],
+        });
     });
 
     test('that adds to a quota alone is named, as nothing holds a quota', async (t) => {
@@ -917,6 +953,35 @@ describe('an add-on a conclusion includes, moved since the conclusion weighed it
 describe('concluding an offer whose contract takes effect later', () => {
     const LATER = MONTH_END;
 
+    for (const [what, canceledEffectiveAt, addOns] of [
+        ['before that day', utc('2026-12-01'), []],
+        ['as that day begins', LATER, []],
+        ['a moment after', new Date(LATER.getTime() + 1), [[ADD_ONS.calendar.id, 10]]],
+    ]) {
+        const verb = addOns.length > 0 ? 'names' : 'does not name';
+        // @requirement SC-BUN-094 — An add-on booked before a contract begins is in that contract from its first day
+        test(`${verb} a cancelled add-on that ends ${what}, and says so before`, async (t) => {
+            const { service, conclude, anOffer } = await aTenantInItsTrial(t, {
+                cancelled: {
+                    [ADD_ONS.calendar.id]: {
+                        canceledAt: utc('2026-11-10'),
+                        canceledEffectiveAt,
+                    },
+                },
+            });
+            const total = addOns.length > 0 ? 59 : 49;
+
+            const read = await service.addOnsBesideFor((await anOffer()).id, 't1', {
+                effectiveFrom: LATER,
+            });
+            const { contract } = await conclude([], { effectiveFrom: LATER });
+
+            assert.deepEqual([read.addOnsRunningOn.length, read.dueNet], [addOns.length, total]);
+            assert.deepEqual(addOnLinesOf(contract), addOns);
+            assert.equal(contract.priceSnapshot.totalNet, total);
+        });
+    }
+
     test('cancels a running add-on it includes for that day, so nothing is lost until then', async (t) => {
         const { account, conclude } = await aTenantInItsTrial(t, DMS_BESIDE_PREMIUM);
 
@@ -1215,6 +1280,26 @@ describe('the add-ons running, changed while an offer is concluded', () => {
         const { contract } = await conclude();
 
         assert.deepEqual(addOnLinesOf(contract), [[ADD_ONS.calendar.id, 10]]);
+        assert.deepEqual(contract.entitlementSnapshot.leftOutBundleVersionIds, [
+            ADD_ONS.calendar.id,
+        ]);
+    });
+
+    // @requirement SC-BUN-094 — An add-on booked before a contract begins is in that contract from its first day
+    test('one cancelled meanwhile for the day the contract takes effect refuses the conclusion, whose price counted it', async (t) => {
+        const { account, store, conclude } = await aTenantInItsTrial(t);
+        meanwhile(store, () => {
+            Object.assign(bookingOf(account, ADD_ONS.calendar), {
+                canceledAt: CONCLUDED,
+                canceledEffectiveAt: MONTH_END,
+            });
+        });
+
+        await assert.rejects(
+            conclude([], { effectiveFrom: MONTH_END }),
+            refusedWith('CHECKOUT_OFFER_CHANGED'),
+        );
+        assert.deepEqual(await account.contracts.list({ tenantId: 't1' }), []);
     });
 });
 

@@ -130,6 +130,39 @@ describe('a contract written is confirmed', () => {
     });
 });
 
+// @requirement SC-BUN-094 — An add-on booked before a contract begins is in that contract from its first day
+describe('a contract replaced before it began', () => {
+    test('once its confirmation was archived is not mailed any more, and is said to be due none', async () => {
+        const installation = aConfirmingInstallation();
+        const { id, subscriberId } = await installation.aConfirmableContract('t1');
+        await installation.confirmations.archiveDue(AT);
+        installation.record.replaced.add(id);
+
+        assert.deepEqual(await installation.confirmations.deliverDue(), {
+            delivered: 0,
+            held: 0,
+            failed: 0,
+        });
+
+        assert.deepEqual(installation.mail.confirmed, []);
+        const dossier = await installation.confirmations.dossierOf(subscriberId, id, null);
+        assert.equal(dossier.contract.confirmation.state, 'not-due');
+        assert.equal(dossier.integrity, 'not-due');
+    });
+
+    test('keeps the confirmation it was sent before, which stays offered', async () => {
+        const installation = aConfirmingInstallation();
+        const { id, subscriberId } = await installation.aConfirmableContract('t1');
+        await installation.confirmations.archiveDue(AT);
+        await installation.confirmations.deliverDue();
+        installation.record.replaced.add(id);
+
+        const dossier = await installation.confirmations.dossierOf(subscriberId, id, null);
+        assert.equal(dossier.contract.confirmation.state, 'sent');
+        assert.equal(dossier.integrity, 'intact');
+    });
+});
+
 describe('a confirmation that cannot be made yet is held, and said once', () => {
     test('for a contract whose parties a migration copied, or that names no issuer', async () => {
         quietLog();

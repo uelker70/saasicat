@@ -41,6 +41,7 @@ import type {
     CatalogEntryRepository,
     PlanCatalogSettings,
     SubscriptionBundleRepository,
+    SubscriptionContractRecord,
 } from '@saasicat/core';
 import {
     BILLING_ERROR_CODES,
@@ -81,9 +82,10 @@ import { PLAN_CATALOG_SETTINGS_TOKEN, PLAN_CATALOG_SOURCE_TOKEN } from './plan-c
 import type { PlanCatalogSource } from './plan-catalog-source.js';
 import { computeProration, type ProrationDto } from './proration.js';
 import { noAddOnsOf, type AddOnsOfAPlanChange } from './add-ons-a-plan-change-ends.js';
+import { refusalBesideTheContract } from './contract-ahead.js';
 import { AddOnsBesideAChangeService } from './add-ons-beside-a-change.service.js';
 import { SubscriberService } from '../subscriber/subscriber.service.js';
-import { shownTaxPeriod } from '../tax/tax-treatments.js';
+import { contractTaxPeriod, shownTaxPeriod } from '../tax/tax-treatments.js';
 import {
     SELF_SERVICE_BLOCKED_BUNDLES_TOKEN,
     type SelfServiceBlockedBundles,
@@ -145,6 +147,12 @@ export interface SubscriptionBundlePreviewContext {
      * way. Left out, it does outside a trial.
      */
     writesAContract?: boolean;
+    /**
+     * The contract that has not begun and that the booking is written into,
+     * where there is one: the add-on has to run beside its plan too, and the
+     * tax adapter is asked over its first period.
+     */
+    contractAhead?: SubscriptionContractRecord | null;
     startedAt: Date | null;
     currentPeriodStart: Date | null;
     currentPeriodEnd: Date | null;
@@ -390,6 +398,13 @@ export class SubscriptionBundlePreviewService {
             bundleVersion,
         );
         if (alreadyBooked) blockers.push(alreadyBooked);
+        // Said once, where the plan it runs beside now refuses it for the same reason.
+        const beside =
+            ctx.contractAhead &&
+            refusalBesideTheContract(ctx.contractAhead, bundleVersion, billingCycle);
+        if (beside && !blockers.some((blocker) => blocker.code === beside.code)) {
+            blockers.push(beside);
+        }
 
         const missingRequires = await this.collectMissingRequires(
             bundleVersion,
@@ -436,8 +451,13 @@ export class SubscriptionBundlePreviewService {
             planPeriodEnd,
             planCalendar,
         });
+        // With no contract in force until a later one begins, a first period
+        // over by then is under none, and nothing is charged without one.
+        const underAContract =
+            !ctx.contractAhead ||
+            (firstPeriodEnd !== null && firstPeriodEnd > ctx.contractAhead.effectiveFrom);
         const proration =
-            ctx.status !== 'TRIAL' && priceNet !== null && firstPeriodEnd !== null
+            ctx.status !== 'TRIAL' && priceNet !== null && firstPeriodEnd !== null && underAContract
                 ? computeProration({
                       periodStart: bundleFirstPeriodStart(
                           firstPeriodEnd,
@@ -462,10 +482,30 @@ export class SubscriptionBundlePreviewService {
                       { tenantId: ctx.tenantId },
                       proration
                           ? { from: now, until: proration.periodEnd }
-                          : shownTaxPeriod(ctx.trialEndsAt ?? now, billingCycle, zone),
+                          : shownTaxPeriod(
+                                ctx.contractAhead?.effectiveFrom ?? ctx.trialEndsAt ?? now,
+                                billingCycle,
+                                zone,
+                            ),
                   );
         const writesAContract = ctx.writesAContract ?? ctx.status !== 'TRIAL';
-        const refusal = tax && writesAContract ? this.subscribers!.refusalOfQuoted(tax) : null;
+        const taxOfTheContract =
+            tax && ctx.tenantId !== undefined && ctx.contractAhead
+                ? await this.subscribers?.quotedTaxFor(
+                      { tenantId: ctx.tenantId },
+                      contractTaxPeriod(
+                          {
+                              ...ctx.contractAhead,
+                              billingCycle: ctx.contractAhead.priceSnapshot.billingCycle,
+                          },
+                          zone,
+                      ),
+                  )
+                : tax;
+        const refusal =
+            taxOfTheContract && writesAContract
+                ? this.subscribers!.refusalOfQuoted(taxOfTheContract)
+                : null;
         if (refusal) blockers.push(refusal);
 
         // What the booking charges now, less what the add-ons it holds whole

@@ -395,7 +395,11 @@ export class PrismaSubscriptionContractRepository implements SubscriptionContrac
                 status: { in: [...ACTIVE_SUBSCRIPTION_CONTRACT_STATUSES] },
                 effectiveUntil: data.readEffectiveUntil,
             },
-            data: { effectiveUntil: data.at, status: 'superseded' },
+            data: {
+                effectiveUntil: data.at,
+                status: 'superseded',
+                confirmationDue: data.confirmationDue,
+            },
         });
         if (count === 0) return null;
         const row = await db.subscriptionContract.findUnique({

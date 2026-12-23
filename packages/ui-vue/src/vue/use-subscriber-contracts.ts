@@ -20,8 +20,8 @@ import { useAsyncData, type AsyncData } from './use-async-data.js';
 /**
  * Tone per state of a contract's confirmation. `being-made` is `warning`: it
  * is where a held confirmation waits, which the operator may have to act on;
- * `not-due` is `muted`, a contract written before confirmations that never
- * gets one.
+ * `not-due` is `muted`, a contract written before confirmations or replaced
+ * before it began, which never gets one.
  */
 export const CONFIRMATION_STATE_TONE: Readonly<Record<AdminContractConfirmationState, PillTone>> = {
     'not-due': 'muted',

@@ -2,11 +2,11 @@
 // not name them — booked in a trial, before any contract. Those the offer's
 // plan and add-ons, with the add-ons that stay, hold whole are held by the
 // offer (`addOnsAnOfferEnds`) and end with its conclusion; every other one
-// runs on and is a line of the contract the offer concludes. Nothing else names it: the journal writes a
-// contract again only for a booking that began after the contract in force,
-// so a booking left off this one would run uncharged until the next change.
+// runs on and is a line of the contract the offer concludes, so that what the
+// customer agrees to names everything they are charged for. The journal would
+// have a booking left off this contract written into it later
+// (`isOutOfStep`), after the customer had agreed to less.
 
-import { UnprocessableEntityException } from '@nestjs/common';
 import {
     addOnsAnOfferEnds,
     daysAround,
@@ -21,9 +21,9 @@ import {
 } from '@saasicat/core';
 
 import { holdersNamed } from '../billing/add-on-covered.js';
-import { addOnMisfits, misfitRefusal } from '../billing/add-on-fits-plan.js';
 import { canBringForward, declaredEndOf } from '../billing/end-a-booking.js';
 import { sameAddOn } from '../billing/add-on-already-booked.js';
+import { contractLineOfABooking } from '../billing/booked-add-on-line.js';
 import { resolveBundlePriceNet } from '../billing/bundle-price.js';
 import type { PricedContractLineItem } from '../subscription-contract/contract-line-item-money.js';
 import type { HeldByAnOffer } from './checkout-offer-pricing.js';
@@ -44,8 +44,10 @@ interface Weighed extends RunningAddOn, BookedAddOn {
 export interface AddOnsBesideAnOffer {
     /** Those the offer holds whole, in the order they are weighed, with what holds each. */
     readonly held: readonly AddOnEnding<Weighed, Weighed | BundleVersionRow>[];
-    /** Those that run on, each as the line the offer's contract names it with. */
+    /** Those that run on under the offer's contract, each as the line it names it with. */
     readonly lines: readonly PricedContractLineItem[];
+    /** The versions on `lines` whose end is declared: billed until it, and granted by the booking. */
+    readonly leftOut: readonly string[];
 }
 
 /** A running add-on a conclusion ends, and what includes it, by name. */
@@ -108,8 +110,10 @@ export function addOnsAnOfferEndsAt(
 
 /**
  * Which of the add-ons `running` the offer holds whole, and the contract
- * lines of those it does not. A booking of an add-on the offer names is the
- * offer's own and neither. Throws the refusal a booking gets where one that
+ * lines of those it does not and that run on once the contract is in effect,
+ * at `at`: one cancelled for a day no later than that is never under it. A
+ * booking of an add-on the offer names is the offer's own and neither. Throws
+ * the refusal a booking gets where one that
  * runs on cannot run beside the offer's plan — not allowed beside it, no
  * price for it in the booking's rhythm, or a longer rhythm than the plan's —
  * since its contract could not say what it costs.
@@ -118,15 +122,24 @@ export function addOnsBesideAnOffer(
     offer: Pick<CheckoutOfferRow, 'planKey' | 'billingCycle'>,
     holds: HeldByAnOffer,
     running: readonly BookedAddOn[],
+    at: Date,
 ): AddOnsBesideAnOffer {
     const planCycle = wireCycle(offer.billingCycle);
     const beside = besideTheOffer(offer, holds, running);
     const held = addOnsAnOfferEnds({ plan: holds.plan, offered: holds.offered, running: beside });
     const ending = new Set(held.map(({ addOn }) => addOn));
-    const lines = beside
-        .filter((addOn) => !ending.has(addOn))
-        .map((addOn) => lineOf(addOn, offer.planKey, planCycle));
-    return { held, lines };
+    const runningOn = beside.filter((addOn) => {
+        const declared = declaredEndOf(addOn.booking);
+        return !ending.has(addOn) && (declared === null || declared > at);
+    });
+    const lines = runningOn.map(({ booking, version }) =>
+        contractLineOfABooking(booking, version, {
+            planKey: offer.planKey,
+            billingCycle: planCycle,
+        }),
+    );
+    const leftOut = runningOn.filter(({ cancelled }) => cancelled).map(({ version }) => version.id);
+    return { held, lines, leftOut };
 }
 
 /**
@@ -175,31 +188,5 @@ function weighed(
         billingCycle,
         startedAt: booking.startedAt,
         cancelled: booking.canceledAt !== null,
-    };
-}
-
-/** The line an add-on running beside the offer has in its contract, as a contract freeze writes it. */
-function lineOf(addOn: Weighed, planKey: string, planCycle: BillingCycle): PricedContractLineItem {
-    const { booking, version, billingCycle } = addOn;
-    const plan = { planKey, billingCycle: planCycle };
-    const [misfit] = addOnMisfits(version, plan, billingCycle);
-    if (misfit) {
-        throw new UnprocessableEntityException(misfitRefusal(misfit, version, plan, billingCycle));
-    }
-    return {
-        kind: 'bundle',
-        sourceKey: version.bundleKey,
-        // The charge journal finds the booking's line by it.
-        sourceVersionId: version.id,
-        titleSnapshot: version.label,
-        descriptionSnapshot: null,
-        quantity: 1,
-        unit: null,
-        priceNet: resolveBundlePriceNet(version, planKey, billingCycle) ?? 0,
-        billingCycle: billingCycle === 'YEARLY' ? 'yearly' : 'monthly',
-        minimumTermUntil: booking.minimumTermEndsAt,
-        featuresSnapshot: [...version.features],
-        quotaEffectsSnapshot: { ...version.quotas },
-        metadata: null,
     };
 }

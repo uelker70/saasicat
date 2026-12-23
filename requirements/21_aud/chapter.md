@@ -533,6 +533,9 @@ _Tested by:_
         - a contract that records no terms is mailed with its confirmation alone
         - a contract that names another entity than the file is confirmed without the file’s footer
         - a contract written before confirmations is due none
+    - a contract replaced before it began
+        - once its confirmation was archived is not mailed any more, and is said to be due none
+        - keeps the confirmation it was sent before, which stays offered
     - a confirmation that cannot be made yet is held, and said once
         - for a contract whose parties a migration copied, or that names no issuer
         - for a contract whose terms the archive does not hold, until it does
@@ -622,6 +625,8 @@ _Tested by:_
         - a confirmation that no longer matches its checksum is said at the contract, and not
           offered
         - a confirmation not archived yet, or not due, is said and not offered
+        - a contract superseded before it began and before it was confirmed points to its successor
+          for the confirmation
         - downloads an intact confirmation under the name it was archived with
         - a confirmation and an invoice made in a test operation are named a test, and live ones as
           before

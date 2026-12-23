@@ -177,7 +177,7 @@ describe('a switch whose moment has come', () => {
         assert.deepEqual(world.frozen[0][4], ends);
     });
 
-    test('in a trial moves the booking, and nothing is frozen or charged', async () => {
+    test('in a trial moves the booking, freezes nothing, and has the journal look at a contract that begins later', async () => {
         const world = scheduled({
             subscriptions: [
                 subscriptionOf('t1', {
@@ -192,7 +192,8 @@ describe('a switch whose moment has come', () => {
         assert.deepEqual(run, { switched: 1, failed: 0 });
         assert.equal(bookingIn(world, 'sb-t1').bundleVersionId, TAKES_AWAY.id);
         assert.deepEqual(world.frozen, []);
-        assert.deepEqual(world.recorded, []);
+        // Which charges nothing in a trial.
+        assert.deepEqual(world.recorded, ['t1']);
     });
 
     test('carries along a booking a retirement moved meanwhile, from the version it is on', async () => {

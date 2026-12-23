@@ -160,10 +160,13 @@ export function aConfirmationArchive({ problem = null } = {}) {
 /**
  * Where each contract's confirmation stands, in memory, as the persistence
  * contract holds both adapters to keep it: over the contracts `contractIds`
- * names, less the ones written before confirmations.
+ * names, less the ones due none: written before confirmations (`writtenBefore`),
+ * or replaced before they began (`replaced`, which a test adds to).
  */
 export function aConfirmationRecord(contractIds, { writtenBefore = [] } = {}) {
     const states = new Map();
+    const replaced = new Set();
+    const isDue = (contractId) => !writtenBefore.includes(contractId) && !replaced.has(contractId);
     const stateOf = (contractId) => states.get(contractId);
     const page = (ids, { limit, after }) =>
         ids
@@ -172,6 +175,7 @@ export function aConfirmationRecord(contractIds, { writtenBefore = [] } = {}) {
             .slice(0, limit);
     return {
         states,
+        replaced,
         async recordRendering(contractId, rendering) {
             const kept = stateOf(contractId);
             if (kept && kept.checksum !== rendering.checksum) {
@@ -229,7 +233,7 @@ export function aConfirmationRecord(contractIds, { writtenBefore = [] } = {}) {
             return documentOperationsOf([...states.values()].map((kept) => kept.testOperation));
         },
         async listAwaitingConfirmation(at) {
-            const due = contractIds().filter((id) => !writtenBefore.includes(id));
+            const due = contractIds().filter(isDue);
             return page(
                 due.filter((id) => !stateOf(id)?.archivedAt),
                 at,
@@ -242,13 +246,13 @@ export function aConfirmationRecord(contractIds, { writtenBefore = [] } = {}) {
                 .sort()
                 .map((contractId) => ({
                     contractId,
-                    due: !writtenBefore.includes(contractId),
+                    due: isDue(contractId),
                     confirmation: structuredClone(stateOf(contractId) ?? null),
                 }));
         },
         async listAwaitingDelivery(at) {
             const waiting = [...states.values()].filter(
-                (kept) => kept.archivedAt && !kept.deliveredAt,
+                (kept) => isDue(kept.contractId) && kept.archivedAt && !kept.deliveredAt,
             );
             return page(
                 waiting.map((kept) => kept.contractId),

@@ -201,8 +201,13 @@ export class DrizzleContractConfirmationRepository implements ContractConfirmati
         const rows = await resolveDb(this.db, tx)
             .select({ contractId: contractConfirmations.contractId })
             .from(contractConfirmations)
+            .innerJoin(
+                subscriptionContracts,
+                eq(contractConfirmations.contractId, subscriptionContracts.id),
+            )
             .where(
                 and(
+                    eq(subscriptionContracts.confirmationDue, true),
                     isNotNull(contractConfirmations.archivedAt),
                     isNull(contractConfirmations.deliveredAt),
                     page.after === undefined

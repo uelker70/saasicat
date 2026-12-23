@@ -21,7 +21,7 @@
 // from the rate a second time would round a second time, and a line whose tax
 // does not close its own gap is a row that disagrees with itself.
 
-import type { NewContractLineItemData } from '@saasicat/core';
+import type { ContractLineItemRecord, NewContractLineItemData } from '@saasicat/core';
 
 import { toCents } from '@saasicat/core';
 import { grossFromNet } from '../promo/math.js';
@@ -80,6 +80,24 @@ export function recordContractLinesMoney(
             taxAmount: fromCents(toCents(priceGross) - toCents(line.priceNet)),
         };
     });
+}
+
+/**
+ * A recorded line as its source handed it over, before the installation's
+ * money was put on it: what a successor that keeps the line records again.
+ */
+export function withoutMoney(line: ContractLineItemRecord): PricedContractLineItem {
+    const {
+        id: _id,
+        contractId: _contractId,
+        createdAt: _createdAt,
+        priceGross: _gross,
+        currency: _currency,
+        taxRate: _rate,
+        taxAmount: _tax,
+        ...rest
+    } = line;
+    return rest;
 }
 
 /**

@@ -8103,6 +8103,60 @@ date (`SC-SUB-055`, `SC-BUN-092`).
 - **Requirement identifiers** you wrote down: `SC-SUB-055` and `SC-BUN-092` are new.
 - **No codemod step**: on which transaction a store of yours writes is yours to write.
 
+### An add-on booked before a contract begins is in it
+
+A tenant concluded an offer in its trial — 49 a month from the day the trial ends — and booked an
+add-on at 15 two days later. The add-on stood in no contract and ran for nothing, until something
+else wrote the contract anew from the catalogue, which could lose the discount the offer was
+concluded with. Now the booking is written into the contract that begins later: the tenant pays 64
+from its first day, the discount runs as agreed, and nothing is charged before (`SC-BUN-094`).
+Cancelling the add-on, taking the cancellation back and taking a newer version are written into it
+too.
+
+| before                                                                                                       | after                                                                                                                                                                                                                                             |
+| ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| an add-on booked, cancelled or switched while the tenant's contract begins later                             | that contract is replaced by one with the same start, end and lines and the add-on's; the one replaced is `superseded`, ends as it begins (`neverInForce`) and prices nothing                                                                     |
+| `SupersedeSubscriptionContractData`                                                                          | `+ confirmationDue?: false`: the contract replaced before it began is due no confirmation any more                                                                                                                                                |
+| `ContractConfirmationRepository.listAwaitingDelivery`                                                        | only contracts that are due a confirmation                                                                                                                                                                                                        |
+| a confirmation state (`confirmationStateOf`, the subscriber's record) of a contract replaced before it began | `not-due`, whatever was rendered or archived for it, unless it was sent                                                                                                                                                                           |
+| `SubscriberChargeService.recordDueCharges` where a booking and the contract do not name the same version     | writes the contract first, line for line from the one that stands; also in a trial, where it charges nothing                                                                                                                                      |
+| `SubscriptionContractService`                                                                                | `+ replaceBeforeItBegins(contract, next, tx, options?)`; `list` takes the transaction as its second argument                                                                                                                                      |
+| the preview of an add-on whose first period is over when the contract begins                                 | `proration` is `null`, since no contract charges that period                                                                                                                                                                                      |
+| an offer concluded beside an add-on that is cancelled                                                        | one that ends by the contract's first day gets no line and is not in its price; one that ends later gets one, and the contract's `entitlementSnapshot` leaves it out and names it in `leftOutBundleVersionIds`, so nothing grants it past its end |
+
+Composed through `SaaSiCatModule.forRoot` with the shipped adapters, there is nothing to do.
+
+1. **Where you implement `SubscriptionContractRepository` yourself**, write `confirmationDue` false
+   in `supersede` where the data carries `confirmationDue: false`, in the same statement as the end,
+   and leave the column as it is otherwise. Without it, the subscriber is mailed a confirmation of a
+   contract that never ran. Where you override `list`, hand its second argument, the transaction,
+   on.
+2. **Where you implement `ContractConfirmationRepository` yourself**, let `listAwaitingDelivery`
+   list only contracts whose `confirmationDue` is set, as `listAwaitingConfirmation` does.
+3. **Where you construct `SubscriberChargeService` or `BundleVersionSwitchService` by hand**, pass a
+   `ContractAheadService` last. Without it neither writes the contract that begins later. Nest
+   injects it.
+4. **Check what your freeze source leaves out.** A booking that ran before the contract in force
+   began, and that no line of that contract names, is now taken in at the catalogue's price and
+   charged from the period it is in, on the next `recordDueCharges`. Where you left an add-on out on
+   purpose, end its booking, or give its line at 0 with its `sourceVersionId`. A contract with an
+   add-on line without `sourceVersionId` is left as it is, and a booking it does not name is not
+   charged: name the version.
+5. **Where you show a price beside the offer's own**, read the add-ons the contract will name from
+   `addOnsBesideFor(...).addOnsRunningOn`, with the `effectiveFrom` you conclude with. A conclusion
+   whose tenant cancels an add-on for that day in between is refused with `CHECKOUT_OFFER_CHANGED`.
+
+- **Contracts you concluded before**: one concluded beside an add-on cancelled already is written
+  again on the next `recordDueCharges`, line for line, and no longer grants the add-on past its end.
+- **What does not change**: a booking beside a contract in force is written into its successor from
+  that moment, and a trial with no contract concluded writes none.
+- **The persistence contract** (`@saasicat/persistence-testing`) checks 1 and 2 in "a contract
+  superseded before it begins is due no confirmation any more, nor its mail once archived, and one
+  superseded after it ran stays due its own".
+- **Requirement identifiers** you wrote down: `SC-BUN-094` is new, `SC-BUN-093` supersedes
+  `SC-BUN-089`, and `SC-BUN-095` supersedes `SC-BUN-079`.
+- **No codemod step**: what your stores write is yours to write.
+
 ## What the codemod leaves to you
 
 1. **`FEATURE_UI_REGISTRY_TOKEN` imported from `@saasicat/nest`** — pick the entry you mean.

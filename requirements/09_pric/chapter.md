@@ -109,6 +109,14 @@ _Tested by:_
         - ended with the subscription, the add-on owed at nothing: its 3.67, and the plan’s rest
           stays
         - ended by a change that holds it whole: taken back under the contract that credited it
+- `packages/nest/tests/a-contract-replaced-before-it-begins-prices-nothing.test.js`
+    - a contract replaced before it began, contracts listed ${order}
+        - two months are charged under the contract that replaced it, each line once
+        - a period that opens before the contract does is priced by the contract that replaced it
+        - a discount both name runs its two months, counted from a period charged before the
+          replacement
+        - a discount both name runs its two months from the first period paid
+        - an upgrade both name is charged once, under the contract that replaced it
 - `packages/nest/tests/a-covered-add-on-is-credited-its-rest.test.js`
     - an add-on a change ends is credited its rest on the invoice of the change
         - day 15 of 30: 7.50 of DMS is set off against the 25.00 the upgrade costs (Example A)
@@ -1480,6 +1488,8 @@ _Tested by:_
         - an offer concluded while the subscription runs: the code runs on beside it
         - an end taken back before its day: the code runs on
         - a year begun before an end that is already set: what is left of the code is taken off it
+    - a plan changed in the middle of the month leaves a discount the months agreed
+        - ${what}: November, December and January, and none after
 - `packages/nest/tests/an-offer-names-what-it-sets-off.test.js`
     - an offer of a tenant whose contract ended with months of its code left
         - ${what}: 59, and 59 at each renewal, none of the old code
@@ -6157,6 +6167,8 @@ _Tested by:_
         - for a subscriber ${subscriber}: the switch, the offer and the undoing
         - an offer taken now in a trial ends in no contract: the refusal is stated and blocks
           nothing
+        - in a trial with a contract concluded that has not begun, both an offer and the undoing end
+          in it: the refusal blocks them
         - each tenant reads the tax of its own subscriber, never another’s
     - where no tax can be stated, the list still answers
         - an adapter that fails leaves each confirmation without its tax, and logs it

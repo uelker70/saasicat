@@ -100,7 +100,10 @@
                 :disable="downloads.downloading.value !== null"
                 @click="downloads.download(contract.id)"
             />
-            <p v-else-if="read.integrity !== 'mismatch'" class="sa-contract-dossier__note">
+            <p
+                v-else-if="read.integrity !== 'mismatch' && !confirmedByItsSuccessor"
+                class="sa-contract-dossier__note"
+            >
                 {{ msg.contracts.dossier.integrity[read.integrity] }}
             </p>
         </template>
@@ -166,9 +169,16 @@ const confirmationDownloadLabel = computed(() => {
     );
 });
 
+/** Superseded before it began, and before its confirmation was sent: it is due none. */
+const confirmedByItsSuccessor = computed(() => {
+    const { confirmation, neverInForce, status } = props.contract;
+    return confirmation.state === 'not-due' && neverInForce && status === 'superseded';
+});
+
 /** Where the confirmation stands, with the day and address it was sent to once it was. */
 const confirmationState = computed(() => {
     const { confirmation } = props.contract;
+    if (confirmedByItsSuccessor.value) return msg.value.contracts.confirmedByItsSuccessor;
     const label = msg.value.contracts.states[confirmation.state];
     if (confirmation.state !== 'sent') return label;
     return formatMessage(label, {

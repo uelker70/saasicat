@@ -7,9 +7,11 @@ import assert from 'node:assert/strict';
 import { eq } from 'drizzle-orm';
 
 import {
+    DrizzleBundleRepository,
     DrizzleInstallationMarkRepository,
     DrizzleSubscriberLedgerRepository,
     DrizzleSubscriberRepository,
+    DrizzleSubscriptionBundleRepository,
     DrizzleSubscriptionContractRepository,
     DrizzleSubscriptionEndRepository,
     DrizzleSubscriptionNoticeRepository,
@@ -67,6 +69,8 @@ export async function anInstallation(db, subscription = THE_PILOTS_SUBSCRIPTION)
             subscriptions: new DrizzleSubscriptionUsageAdapter(db),
             ledger: new DrizzleSubscriberLedgerRepository(db),
             lockedSubscriptions: new DrizzleSubscriptionRepository(db),
+            bookings: new DrizzleSubscriptionBundleRepository(db),
+            bundles: new DrizzleBundleRepository(db),
         },
     };
 }

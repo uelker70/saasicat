@@ -22,6 +22,7 @@ import {
 import {
     DrizzleContractConfirmationArchive,
     DrizzleContractConfirmationRepository,
+    DrizzleSubscriptionContractRepository,
 } from '../dist/index.js';
 
 const CONTRACT = 'contract-7';
@@ -199,6 +200,7 @@ describe('where a confirmation stands, as Drizzle writes it', () => {
         );
         assert.match(statements[0].sql, /"confirmationDue" = \$\d+/);
         assert.match(statements[0].sql, /"subscription_contracts"\."id" > \$\d+/);
+        assert.match(statements[1].sql, /"confirmationDue" = \$\d+/);
         assert.match(
             statements[1].sql,
             /"archivedAt" is not null and "contract_confirmations"\."deliveredAt" is null/,
@@ -310,5 +312,32 @@ describe('the Drizzle archive of the confirmations', () => {
         assert.match(guarded.statements[0].sql, /to_regclass\('contract_confirmation_archive'\)/);
         const problem = await new DrizzleContractConfirmationArchive(bare.db).protectionProblem();
         assert.ok(problem.includes(`lacks ${CONFIRMATION_ARCHIVE_TRIGGERS.join(' and ')},`));
+    });
+});
+
+describe('a contract superseded, as Drizzle writes whether it stays due a confirmation', () => {
+    const supersedeWith = async (given) => {
+        const { db, statements } = recording([]);
+        await new DrizzleSubscriptionContractRepository(db).supersede(CONTRACT, {
+            tenantId: 't1',
+            at: AT,
+            readEffectiveUntil: null,
+            ...given,
+        });
+        return statements[0];
+    };
+
+    test('replaced before it begins, it is due none any more', async () => {
+        const { sql, params } = await supersedeWith({ confirmationDue: false });
+
+        assert.match(sql, /"confirmationDue" = \$\d/);
+        assert.ok(params.includes(false));
+    });
+
+    test('after it ran, what it was written with is left alone', async () => {
+        const { sql } = await supersedeWith({});
+
+        assert.match(sql, /^update "subscription_contracts" set/);
+        assert.doesNotMatch(sql, /"confirmationDue" =/);
     });
 });

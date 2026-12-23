@@ -495,7 +495,7 @@ export const BILLING_ERROR_CODES = {
      * stay, holds every feature of the replacement already, so switching to
      * it early would mean paying for them twice. Nothing is for the subscriber
      * to do: the date asks again, and the add-on ends then instead of moving
-     * where the plan and the other add-ons still hold it (`SC-BUN-079`); it
+     * where the plan and the other add-ons still hold it (`SC-BUN-095`); it
      * may be cancelled sooner. Carries the add-on's name, what holds it — the
      * plan first, then each add-on — and the date (a day).
      */
