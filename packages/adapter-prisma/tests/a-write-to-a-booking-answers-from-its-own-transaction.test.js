@@ -100,7 +100,12 @@ test('a first period opened on a transaction answers the booking with it, whatev
 
     const opened = await store.openFirstPeriod(
         BOOKING.id,
-        { subscriptionId: BOOKING.subscriptionId, periodStart: NOW, periodEnd: DECLARED },
+        {
+            subscriptionId: BOOKING.subscriptionId,
+            whileCancellation: unbilled,
+            periodStart: NOW,
+            periodEnd: DECLARED,
+        },
         clientOver({ ...unbilled }),
     );
 

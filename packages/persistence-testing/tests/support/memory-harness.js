@@ -1153,19 +1153,19 @@ export function createMemoryHarness() {
             row.canceledEffectiveAt = canceledEffectiveAt;
             return toSubscriptionBundleRecord(row);
         },
-        async openFirstPeriod(id, { subscriptionId, periodStart, periodEnd }, tx) {
+        async openFirstPeriod(id, input, tx) {
             const row = bookingsSeenOn(tx).find((candidate) => candidate.id === id);
             if (
-                row?.subscriptionId !== subscriptionId ||
+                row?.subscriptionId !== input.subscriptionId ||
                 row.currentPeriodStart !== null ||
                 row.currentPeriodEnd !== null ||
-                row.canceledAt !== null
+                !cancellationStandsAsRead(row, input.whileCancellation)
             ) {
                 return null;
             }
             return writeBooking(
                 row,
-                { currentPeriodStart: periodStart, currentPeriodEnd: periodEnd },
+                { currentPeriodStart: input.periodStart, currentPeriodEnd: input.periodEnd },
                 tx,
             );
         },

@@ -268,9 +268,9 @@ export class DrizzleSubscriptionBundleRepository implements SubscriptionBundleRe
     }
 
     /**
-     * One guarded `UPDATE`: that the booking has no period and no cancellation
-     * is in the `WHERE`, so one opened or cancelled between the caller's read
-     * and the write returns no row.
+     * One guarded `UPDATE`: that the booking has no period and the
+     * cancellation the caller read are in the `WHERE`, so one opened, cancelled
+     * or reinstated between the read and the write returns no row.
      */
     async openFirstPeriod(
         subscriptionBundleId: string,
@@ -290,7 +290,7 @@ export class DrizzleSubscriptionBundleRepository implements SubscriptionBundleRe
                     eq(subscriptionBundles.subscriptionId, input.subscriptionId),
                     isNull(subscriptionBundles.currentPeriodStart),
                     isNull(subscriptionBundles.currentPeriodEnd),
-                    isNull(subscriptionBundles.canceledAt),
+                    ...cancelledAs(input.whileCancellation),
                 ),
             )
             .returning();

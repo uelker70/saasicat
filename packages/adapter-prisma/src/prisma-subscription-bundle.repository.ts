@@ -160,9 +160,9 @@ export class PrismaSubscriptionBundleRepository implements SubscriptionBundleRep
     }
 
     /**
-     * One guarded `UPDATE`: that the booking has no period and no cancellation
-     * is in the `WHERE`, so one opened or cancelled between the caller's read
-     * and the write leaves the count at zero.
+     * One guarded `UPDATE`: that the booking has no period and the
+     * cancellation the caller read are in the `WHERE`, so one opened, cancelled
+     * or reinstated between the read and the write leaves the count at zero.
      */
     async openFirstPeriod(
         subscriptionBundleId: string,
@@ -175,7 +175,7 @@ export class PrismaSubscriptionBundleRepository implements SubscriptionBundleRep
                 subscriptionId: input.subscriptionId,
                 currentPeriodStart: null,
                 currentPeriodEnd: null,
-                canceledAt: null,
+                ...cancelledAs(input.whileCancellation),
             },
             data: { currentPeriodStart: input.periodStart, currentPeriodEnd: input.periodEnd },
         });

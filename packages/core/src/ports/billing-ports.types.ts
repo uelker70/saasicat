@@ -536,11 +536,17 @@ export interface SubscriptionBundleRepository {
     /**
      * Writes the first period of the booking `subscriptionBundleId`, one made
      * while its plan had none — in a trial — and answers it as it now stands.
-     * Null, writing nothing, where it has either end of a period by now, a
-     * cancellation of it was declared, for whichever day, it is not a booking
-     * of `input.subscriptionId`, or it is gone. Nothing else of it changes. One
-     * conditional statement, so of two callers one opens the period, and a
-     * booking cancelled meanwhile gets none.
+     * Null, writing nothing, where it has either end of a period by now, its
+     * cancellation does not stand as `input.whileCancellation` says it was
+     * read, it is not a booking of `input.subscriptionId`, or it is gone.
+     * Nothing else of it changes. One conditional statement, so of two callers
+     * one opens the period.
+     *
+     * A booking read as cancelled for a later day, and still so, gets its
+     * period and keeps its cancellation: it runs until then and is charged
+     * until then. Whether a booking still runs when the period begins, and
+     * where its end cuts the period short, the caller decides from the
+     * cancellation it hands in; a store does not judge either.
      *
      * Where `tx` is given, the write and the read it answers from go on it, as
      * `cancel`'s do: the caller opens the plan's first period and writes the
@@ -566,6 +572,13 @@ export interface OpenFirstPeriodInput {
      * booking being one of it, so none of another tenant's is ever billed.
      */
     readonly subscriptionId: string;
+    /**
+     * The cancellation the caller read the booking with: the write is
+     * conditional on it, as `moveToVersion`'s is. Required, since the period
+     * is decided from it — a store told nothing would bill a booking past an
+     * end declared meanwhile.
+     */
+    readonly whileCancellation: BookingCancellationRead;
     readonly periodStart: Date;
     readonly periodEnd: Date;
 }

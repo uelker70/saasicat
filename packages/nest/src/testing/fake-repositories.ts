@@ -120,6 +120,7 @@ import {
     marketingProjectionTaken,
     planKeyTaken,
     bookingIsStillOn,
+    cancellationStandsAsRead,
     subscriptionBundleAlreadyCancelled,
     subscriptionBundleGone,
     subscriptionBundleMovedMeanwhile,
@@ -334,7 +335,7 @@ export class FakeSubscriptionBundleRepository implements SubscriptionBundleRepos
             existing?.subscriptionId !== input.subscriptionId ||
             existing.currentPeriodStart !== null ||
             existing.currentPeriodEnd !== null ||
-            existing.canceledAt !== null
+            !cancellationStandsAsRead(existing, input.whileCancellation)
         ) {
             return null;
         }
