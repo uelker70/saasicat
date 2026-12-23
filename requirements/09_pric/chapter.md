@@ -953,8 +953,21 @@ _Tested by:_
         - ends with the agreement: the add-on booked after it is owed whole
         - is not lost where the add-on is charged while the plan waits for its contract
         - is not the plan’s part of what a period opened costs
+    - what is left of a promotion on an add-on, the rhythm changed
+        - stays with an add-on that keeps its months beside a year of the plan
+        - ends with an add-on that ends: nothing was paid ahead for it
+        - comes off the first year of an add-on that follows the plan, and comes back with it
+        - is what each month left costs, where the promotion is worth more than the add-on
+        - is what each month left costs, where the add-on costs less by then
+        - is taken once: the add-on ended after it, and booked again
+        - is taken once: the add-on turns yearly beside the plan’s months, and back
+        - runs its months out where the plan turns yearly and back, whose own is over
+        - is there for an add-on booked after the plan turned yearly
     - an entry that took a promotion on an add-on off the plan
         - beside ${onPlan} off the plan: the add-on booked after it gets the month’s promotion once
+        - the rest taken ${what}: the add-on’s next period is charged ${dms}
+        - the rest taken whole, and a promotion that runs into the plan’s second year
+        - the rest taken whole, and the plan back to monthly while the promotion still runs
     - whatever is discounted, held, reduced and ended, the account asks what is owed of each item
 - `packages/nest/tests/a-discount-takes-no-more-than-it-is-on.test.js`
     - a discount beside a plan that costs less than the one it was agreed with
@@ -982,11 +995,9 @@ _Tested by:_
         - takes nothing off the plan where the add-on was ${what} before its contract began
         - on the plan, runs on when an add-on ends
     - what is left of a discount as the plan turns yearly
-        - beside ${what}: ${off}
-    - what is left of a promotion on an add-on whose price changes later
-        - ${what}: ${off}
+        - beside ${what}: the plan’s own off its year
     - what is left of a yearly promotion on an add-on as the plan turns monthly
-        - in the trial: the plan’s price off the first month
+        - in the trial: the add-on’s first month is free
         - after a year of two, beside ${what}
 - `packages/nest/tests/a-subscriber-account-records-its-charges.test.js`
     - a discount is charged for the periods it was concluded for

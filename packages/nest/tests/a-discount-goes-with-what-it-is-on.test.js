@@ -24,6 +24,7 @@ const NOVEMBER = utc('2026-11-01');
 const HALF = utc('2026-11-16');
 const DECEMBER = utc('2026-12-01');
 const JANUARY = utc('2027-01-01');
+const FEBRUARY_16 = utc('2027-02-16');
 const DMS = 'booking-1';
 
 const PLANS = {
@@ -31,6 +32,7 @@ const PLANS = {
     BUSINESS: { monthly: 99, yearly: 990 },
 };
 const DMS_NET = 15;
+const DMS_PRICES = { monthly: DMS_NET, yearly: 150 };
 
 const daysBetween = (from, to) => Math.round((to - from) / DAY_MS);
 
@@ -74,8 +76,9 @@ const planLine = (key, billingCycle = 'monthly') =>
         sourceVersionId: `pv-${key.toLowerCase()}-${billingCycle}`,
         featuresSnapshot: ['EXPORT'],
     });
-const dmsLine = () =>
-    line('bundle', 'DMS', DMS_NET, {
+const dmsLine = (billingCycle = 'monthly') =>
+    line('bundle', 'DMS', DMS_PRICES[billingCycle], {
+        billingCycle,
         sourceVersionId: 'bv-dms',
         featuresSnapshot: ['EXPORT'],
     });
@@ -114,13 +117,14 @@ const IN_NOVEMBER = {
     currentPeriodStart: NOVEMBER,
     currentPeriodEnd: DECEMBER,
 };
-const bookDms = (account, at = NOVEMBER) =>
+const bookDms = (account, at = NOVEMBER, rest = {}) =>
     account.book({
         bundleVersionId: 'bv-dms',
         startedAt: at,
         currentPeriodStart: at,
         currentPeriodEnd: DECEMBER,
         createdAt: at,
+        ...rest,
     });
 
 /**
@@ -173,22 +177,26 @@ const coveredLine = (at) =>
         endedAt: at.toISOString(),
     });
 
-/** Something comes to hold DMS whole at `at`, which ends it; the plan runs on. */
-async function dmsCovered(account, at) {
+/** Something comes to hold DMS whole at `at`, which ends it; the plan runs on in `planCycle`. */
+async function dmsCovered(account, at, { planCycle = 'monthly' } = {}) {
     account.endedByChange(at, DMS);
-    await changedTo(account, at, [planLine('STANDARD'), coveredLine(at)]);
+    await changedTo(account, at, [planLine('STANDARD', planCycle), coveredLine(at)]);
     await account.charge(at);
 }
 
-/** The plan turns yearly at `at`, onto one that holds DMS where `covers` says so. */
-async function turnsYearly(account, at, { covers = false } = {}) {
+/**
+ * The plan turns yearly at `at`, onto one that holds DMS where `covers` says
+ * so. DMS turns yearly with it once its month is over where `follows` does.
+ */
+async function turnsYearly(account, at, { covers = false, follows = false } = {}) {
     if (covers) account.endedByChange(at, DMS);
+    if (follows) account.bookings[0].billingCycle = null;
     await changedTo(
         account,
         at,
         covers
             ? [planLine('BUSINESS', 'yearly'), coveredLine(at)]
-            : [planLine('STANDARD', 'yearly'), dmsLine()],
+            : [planLine('STANDARD', 'yearly'), dmsLine(follows ? 'yearly' : 'monthly')],
     );
     Object.assign(account.subscription, {
         billingCycle: 'YEARLY',
@@ -199,6 +207,20 @@ async function turnsYearly(account, at, { covers = false } = {}) {
         new Date(Date.UTC(at.getUTCFullYear() + 1, at.getUTCMonth(), at.getUTCDate())),
     );
     await account.charge(at);
+}
+
+/** The plan turns monthly at `at`, with DMS's months beside it. */
+async function turnsMonthly(account, at) {
+    await changedTo(account, at, [planLine('STANDARD'), dmsLine()]);
+    const [month, day] = [at.getUTCMonth(), at.getUTCDate()];
+    Object.assign(account.subscription, { billingCycle: 'MONTHLY', billingAnchorDay: day });
+    account.roll(at, new Date(Date.UTC(at.getUTCFullYear(), month + 1, day)));
+    await account.renew(at);
+}
+
+/** The renewal job on each of `days`. */
+async function renewedOn(account, ...days) {
+    for (const day of days) await account.renew(utc(day));
 }
 
 /** The subscription ends at once at `at`, over a feature withdrawn: every rest is credited. */
@@ -451,6 +473,136 @@ describe('a promotion on an add-on goes with the add-on', () => {
 });
 
 // @requirement SC-PRIC-130 — A discount runs as concluded, and takes no more than what it is on costs
+describe('what is left of a promotion on an add-on, the rhythm changed', () => {
+    const PLAN = owedTogether(november(49, { until: HALF }), yearFrom(HALF, 490));
+    const free = (months, onDms = 15) => concluded({ onDms, months });
+
+    test('stays with an add-on that keeps its months beside a year of the plan', async () => {
+        const account = await free(3);
+        await turnsYearly(account, HALF);
+        assert.equal(asks(account), PLAN);
+
+        // Its second period runs up to the plan's day; the third month ends within it.
+        await renewedOn(account, '2026-12-01', '2027-01-16');
+        assert.equal(asks(account), PLAN);
+        await writesNothingMore(account);
+
+        await renewedOn(account, '2027-02-16');
+        assert.equal(asks(account), PLAN + 15);
+    });
+
+    test('ends with an add-on that ends: nothing was paid ahead for it', async () => {
+        const account = await free(3);
+        await turnsYearly(account, HALF);
+        await renewedOn(account, '2026-12-01');
+        await dmsCovered(account, utc('2026-12-10'), { planCycle: 'yearly' });
+        assert.equal(asks(account), PLAN);
+    });
+
+    test('comes off the first year of an add-on that follows the plan, and comes back with it', async () => {
+        const account = await free(3);
+        await turnsYearly(account, HALF, { follows: true });
+        await renewedOn(account, '2026-12-01');
+        // Two months are left of the three: 30 off its year.
+        assert.equal(asks(account), PLAN + 120);
+        await writesNothingMore(account);
+
+        // Its first year runs up to the plan's day.
+        const year = { from: DECEMBER, to: utc('2027-12-16'), price: 150, off: 30 };
+        const ended = utc('2027-01-10');
+        assert.deepEqual(account.ledger.rows.at(-1).periodEnd, year.to);
+        await dmsCovered(account, ended, { planCycle: 'yearly' });
+        assert.equal(asks(account), PLAN + owedTogether({ ...year, until: ended }));
+    });
+
+    test('is what each month left costs, where the promotion is worth more than the add-on', async () => {
+        const account = await free(3, 20);
+        await turnsYearly(account, HALF, { follows: true });
+        await renewedOn(account, '2026-12-01');
+        assert.equal(asks(account), PLAN + 120);
+    });
+
+    test('is what each month left costs, where the add-on costs less by then', async () => {
+        const account = await free(6);
+        const cheaper = { ...dmsLine(), priceNet: 4 };
+        await changedTo(account, DECEMBER, [planLine('STANDARD'), cheaper]);
+        await renewedOn(account, '2026-12-01');
+        assert.equal(asks(account), 49 + 49);
+
+        await turnsYearly(account, JANUARY, { follows: true });
+        await renewedOn(account, '2027-01-01');
+        // Four months are left, at 4 each.
+        assert.equal(asks(account), 49 + 49 + 490 + 150 - 16);
+    });
+
+    test('is taken once: the add-on ended after it, and booked again', async () => {
+        const account = await free(24, 5);
+        await turnsYearly(account, HALF, { follows: true });
+        await renewedOn(account, '2026-12-01');
+        // Twenty-three months of 5.
+        assert.equal(asks(account), 49 / 2 + 490 + 10 + 150 - 115);
+        const ended = utc('2027-01-10');
+        await dmsCovered(account, ended, { planCycle: 'yearly' });
+        const before = asks(account);
+
+        await changedTo(account, ended, [planLine('STANDARD', 'yearly'), dmsLine('yearly')]);
+        const again = { billingCycle: null, currentPeriodEnd: utc('2027-11-16') };
+        bookDms(account, utc('2027-02-01'), again);
+        await account.charge(utc('2027-02-01'));
+        const [charge, ...rest] = account.ledger.rows.slice(-1);
+        assert.deepEqual([charge.source, charge.sourceRef, rest], ['bundle', 'booking-2', []]);
+        assert.equal(asks(account), Math.round((before + charge.amountNet) * 100) / 100);
+    });
+
+    test('is taken once: the add-on turns yearly beside the plan’s months, and back', async () => {
+        const account = await free(24, 5);
+        const [dms] = account.bookings;
+        const turns = async (cycle, start, end) => {
+            await changedTo(account, start, [planLine('STANDARD'), dmsLine(cycle)]);
+            Object.assign(dms, {
+                billingCycle: cycle.toUpperCase(),
+                currentPeriodStart: start,
+                currentPeriodEnd: end,
+            });
+            await account.charge(start);
+            const day = start.toISOString().slice(0, 10);
+            const ofDms = account.entries().filter(([from, , , net]) => from === day && net !== 49);
+            return ofDms.map(([, source, , net]) => [source, net]);
+        };
+        assert.deepEqual(await turns('yearly', DECEMBER, utc('2027-12-01')), [
+            ['bundle', 150],
+            ['discount', -115],
+        ]);
+        // Eleven of the promotion's months are still to come, and were paid out with the rest.
+        assert.deepEqual(await turns('monthly', utc('2027-12-01'), utc('2028-01-01')), [
+            ['bundle', 15],
+        ]);
+    });
+
+    test('runs its months out where the plan turns yearly and back, whose own is over', async () => {
+        const account = await concluded({ onPlan: 20, onDms: 15, months: 6 });
+        await turnsYearly(account, HALF);
+        await renewedOn(account, '2026-12-01', '2027-01-16');
+        await turnsMonthly(account, FEBRUARY_16);
+        const before = asks(account);
+        // Six months from November: DMS is free up to the period that begins in April,
+        // and what was left of the plan's 20 went with its year.
+        await renewedOn(account, '2027-03-16', '2027-04-16');
+        assert.equal(asks(account), before + 2 * 49);
+        await renewedOn(account, '2027-05-16');
+        assert.equal(asks(account), before + 3 * 49 + 15);
+    });
+
+    test('is there for an add-on booked after the plan turned yearly', async () => {
+        const account = await concluded({ onDms: 15, months: 3, bookedAt: null });
+        await turnsYearly(account, HALF);
+        bookDms(account, HALF, { currentPeriodEnd: utc('2026-12-16') });
+        await account.charge(HALF);
+        assert.equal(asks(account), PLAN);
+    });
+});
+
+// @requirement SC-PRIC-130 — A discount runs as concluded, and takes no more than what it is on costs
 describe('an entry that took a promotion on an add-on off the plan', () => {
     /** November as it was charged with one entry for the plan's `onPlan` and DMS's 15. */
     async function chargedInOne({ onPlan = 0 } = {}) {
@@ -484,6 +636,64 @@ describe('an entry that took a promotion on an add-on off the plan', () => {
             await writesNothingMore(account);
         });
     }
+
+    /** The plan's first year as it was charged with `net` off it in one entry, DMS's months left among them. */
+    async function restTakenInOne(account, net) {
+        const promoted = account.ledger.rows.find(({ source }) => source === 'discount');
+        const { lineItems } = await account.contracts.findById(promoted.contractId);
+        const { sourceKey } = lineItems.find((item) => item.kind === 'discount');
+        const { rows } = account.ledger;
+        const isOfTheYear = (row) => row.origin === 'planChange';
+        const plan = rows.find((row) => row.source === 'plan' && isOfTheYear(row));
+        const own = rows.findIndex((row) => row.source === 'discount' && isOfTheYear(row));
+        if (own >= 0) rows.splice(own, 1);
+        const { contractId, contractLineItemId } = promoted;
+        const entry = { source: 'discount', sourceRef: sourceKey, amountNet: -net };
+        await account.ledger.recordCharges([{ ...plan, contractId, contractLineItemId, ...entry }]);
+    }
+
+    for (const { what, net, onPlan, follows, dms } of [
+        { what: 'whole, the add-on keeping its months', net: 30, dms: 15 },
+        { what: 'whole, the add-on following', net: 30, follows: true, dms: 150 },
+        { what: 'whole, with the plan’s own', net: 70, onPlan: 20, dms: 15 },
+        { what: 'for the plan alone', net: 40, onPlan: 20, dms: 0 },
+    ]) {
+        test(`the rest taken ${what}: the add-on’s next period is charged ${dms}`, async () => {
+            const account = await concluded({ onPlan, onDms: 15, months: 3 });
+            await turnsYearly(account, HALF, { follows });
+            await restTakenInOne(account, net);
+            const before = asks(account);
+            await renewedOn(account, '2026-12-01');
+            assert.equal(asks(account), before + dms);
+            await writesNothingMore(account);
+        });
+    }
+
+    test('the rest taken whole, and a promotion that runs into the plan’s second year', async () => {
+        const account = await concluded({ onDms: 15, months: 24 });
+        await turnsYearly(account, HALF);
+        await restTakenInOne(account, 23 * 15);
+        await renewedOn(account, '2026-12-01');
+        for (let month = 0; month < 11; month++) {
+            await account.renew(new Date(Date.UTC(2027, month, 16)));
+        }
+        const before = asks(account);
+        await renewedOn(account, '2027-12-16');
+        assert.equal(asks(account), before + 15);
+    });
+
+    test('the rest taken whole, and the plan back to monthly while the promotion still runs', async () => {
+        const account = await concluded({ onPlan: 20, onDms: 1, months: 12 });
+        await renewedOn(account, '2026-12-01');
+        await turnsYearly(account, utc('2026-12-10'));
+        // Ten months of each are left from January on.
+        await restTakenInOne(account, 10 * 21);
+        await renewedOn(account, '2027-01-01', '2027-02-10');
+        await turnsMonthly(account, FEBRUARY_16);
+        const before = asks(account);
+        await renewedOn(account, '2027-03-16', '2027-04-16');
+        assert.equal(asks(account), before + 2 * (49 + 15));
+    });
 });
 
 // @requirement SC-PRIC-126 — An issued invoice is never edited; a cancellation corrects it, keeping a reduction

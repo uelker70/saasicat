@@ -297,16 +297,14 @@ describe('a promotion on an add-on', () => {
 
 // @requirement SC-PRIC-130 — A discount runs as concluded, and takes no more than what it is on costs
 describe('what is left of a discount as the plan turns yearly', () => {
-    // February and March of the plan's 15, and of the archive's 10 what each
-    // of the two months has of it.
-    for (const { what, end, off } of [
-        { what: 'an add-on that ended', end: FEBRUARY, off: -30 },
-        { what: 'one that ends inside February', end: utc('2026-02-15'), off: -35 },
-        { what: 'one that ends with February', end: MARCH, off: -40 },
-        { what: 'one that ends inside March', end: utc('2026-03-16'), off: -44.84 },
-        { what: 'one that runs on', end: null, off: -50 },
+    // February and March of the plan's 15 come off its year. The archive's 10
+    // stays with the archive: February's days of it where it is charged for them.
+    for (const { what, end, bundle } of [
+        { what: 'an add-on that ended', end: FEBRUARY, bundle: [] },
+        { what: 'one that ends inside February', end: utc('2026-02-15'), bundle: [5, -5] },
+        { what: 'one that runs on', end: null, bundle: [10, -10] },
     ]) {
-        test(`beside ${what}: ${off}`, async () => {
+        test(`beside ${what}: the plan’s own off its year`, async () => {
             const account = anAccount();
             const booking = {
                 ...booked(end),
@@ -334,62 +332,12 @@ describe('what is left of a discount as the plan turns yearly', () => {
             }
             await account.charge(FEBRUARY);
 
-            const ofTheYear = account
+            const ofFebruary = account
                 .entries()
-                .filter(([start, source]) => start === '2026-02-01' && source !== 'bundle')
-                .map(([, source, , amount]) => [source, amount]);
-            assert.deepEqual(ofTheYear.sort(), [
-                ['discount', off],
-                ['plan', 490],
-            ]);
-        });
-    }
-});
-
-// @requirement SC-PRIC-130 — A discount runs as concluded, and takes no more than what it is on costs
-describe('what is left of a promotion on an add-on whose price changes later', () => {
-    const [FROM_MARCH, FROM_APRIL] = [MARCH, utc('2026-04-01')];
-    // Free for January to March at 10 a month, and the plan turns yearly in
-    // February: what is left are February and March, as each of them costs.
-    for (const { what, from, end, off } of [
-        { what: 'to 4 after its last month', from: FROM_APRIL, end: null, off: -20 },
-        { what: 'to 4 for its last month', from: FROM_MARCH, end: null, off: -14 },
-        { what: 'to 4, withdrawn before it began', from: FROM_MARCH, end: FROM_MARCH, off: -20 },
-    ]) {
-        test(`${what}: ${off}`, async () => {
-            const account = anAccount();
-            const booking = {
-                ...booked(null),
-                currentPeriodStart: JANUARY,
-                currentPeriodEnd: FEBRUARY,
-            };
-            account.bookings.push(booking);
-            const free = discountLine(10, { promotions: [promotion(10, 'ARCHIVE')] });
-            await account.contract({
-                effectiveFrom: JANUARY,
-                lineItems: [STANDARD(), ARCHIVE(), free],
-            });
-            await account.charge(JANUARY);
-
-            await account.supersede(FEBRUARY);
-            const year = line('plan', 'STANDARD', 490, { billingCycle: 'yearly' });
-            await account.contract({ effectiveFrom: FEBRUARY, lineItems: [year, ARCHIVE()] });
-            const cheaper = { ...ARCHIVE(), priceNet: 4 };
-            await account.contract({
-                effectiveFrom: from,
-                until: end,
-                lineItems: [year, cheaper],
-            });
-            Object.assign(account.subscription, { billingCycle: 'YEARLY' });
-            account.roll(FEBRUARY, utc('2027-02-01'));
-            Object.assign(booking, { currentPeriodStart: FEBRUARY, currentPeriodEnd: MARCH });
-            await account.charge(FEBRUARY);
-
-            const ofFebruary = account.entries().filter(([start]) => start === '2026-02-01');
-            assert.deepEqual(
-                Object.fromEntries(ofFebruary.map(([, source, , amount]) => [source, amount])),
-                { bundle: 10, plan: 490, discount: off },
-            );
+                .filter(([start]) => start === '2026-02-01')
+                .map(([, , , amount]) => amount);
+            const inOrder = (amounts) => amounts.toSorted((a, b) => a - b);
+            assert.deepEqual(inOrder(ofFebruary), inOrder([490, -30, ...bundle]));
         });
     }
 });
@@ -425,9 +373,9 @@ describe('what is left of a yearly promotion on an add-on as the plan turns mont
         return Object.fromEntries(entries.map(([, source, , amount]) => [source, amount]));
     };
 
-    // The year's 100 comes off the first month as far as the plan goes, and
-    // not only the 10 the add-on costs a month.
-    test('in the trial: the plan’s price off the first month', async () => {
+    // The year's 100 comes off the add-on's first month as far as that goes, and
+    // the plan is owed whole.
+    test('in the trial: the add-on’s first month is free', async () => {
         const inTheTrial = utc('2025-12-10');
         const account = anAccount({
             subscription: {
@@ -453,11 +401,11 @@ describe('what is left of a yearly promotion on an add-on as the plan turns mont
         await account.contract({ effectiveFrom: changedAt, lineItems: [STANDARD(), ARCHIVE()] });
 
         const month = await firstMonth(account, JANUARY, FEBRUARY);
-        assert.deepEqual(month, { bundle: 10, plan: 49, discount: -49 });
+        assert.deepEqual(month, { bundle: 10, plan: 49, discount: -10 });
     });
 
     for (const { what, end, month } of [
-        { what: 'one that runs on', end: null, month: { bundle: 10, plan: 49, discount: -49 } },
+        { what: 'one that runs on', end: null, month: { bundle: 10, plan: 49, discount: -10 } },
         { what: 'one that ended with the year', end: NEXT_JANUARY, month: { plan: 49 } },
     ]) {
         test(`after a year of two, beside ${what}`, async () => {
@@ -491,6 +439,18 @@ describe('what is left of a yearly promotion on an add-on as the plan turns mont
                 });
             }
             assert.deepEqual(await firstMonth(account, NEXT_JANUARY, NEXT_FEBRUARY), month);
+
+            // The rest was taken once: what the first month could not take is lost.
+            const NEXT_MARCH = utc('2027-03-01');
+            if (!end) {
+                const february = {
+                    currentPeriodStart: NEXT_FEBRUARY,
+                    currentPeriodEnd: NEXT_MARCH,
+                };
+                Object.assign(booking, february);
+            }
+            const second = await firstMonth(account, NEXT_FEBRUARY, NEXT_MARCH);
+            assert.deepEqual(second, end ? { plan: 49 } : { bundle: 10, plan: 49 });
         });
     }
 });
