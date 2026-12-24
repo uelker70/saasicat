@@ -34,8 +34,13 @@ the old month alone. A subscription that ends at once twice in a month is
 credited once for an add-on that ended the first time.
 
 The first run after the update puts reductions of earlier periods right, in
-either direction, by entries on the next invoice. An installation that never
-withdrew a feature sees none of it. There is no migration.
+either direction, by entries on the next invoice. It asks a tenant for more in
+three cases: its plan became dearer inside a reduced period; several withdrawn
+features took more together than the days without them cost; or an add-on paid by
+the year with its plan was credited too much as the plan moved to months, 90 of
+a year at 150 with 60 taken off. The upgrade guide has the query that lists the
+accounts to look at first. An installation that never withdrew a feature sees
+none of it. There is no migration.
 
 `bundleNextPeriodEnd` takes the cycles of the plan third, from
 `planCyclesOf(subscription)`, instead of its calendar. The plan's

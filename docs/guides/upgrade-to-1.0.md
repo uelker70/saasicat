@@ -5979,8 +5979,7 @@ months of the installation's calendar as well (`SC-SUB-053`): a minimum term of 
 | `resolvePlanAnchorDay(source)`, `PlanAnchorSource`                                   | `resolvePlanCalendar(source)`, `PlanCalendarSource`                                    |
 | `planAnchorDay` on `BundleFirstPeriodInput`, `AddBundleToSubscriptionInput`          | `planCalendar`                                                                         |
 | `SubscriptionBundlePreviewContext.planAnchorDay`                                     | `planCalendar`, required                                                               |
-| `bundleFirstPeriodStart`: the anchor day third                                       | the plan's calendar third                                                              |
-| `bundleNextPeriodEnd`: the anchor day third                                          | the cycles of the plan third, from `planCyclesOf(subscription)`                        |
+| `bundleFirstPeriodStart`, `bundleNextPeriodEnd`: the anchor day third                | the plan's calendar third                                                              |
 | `CancellationInput.billingAnchorDay`                                                 | `CancellationInput.calendar`                                                           |
 | `CancellationInput`                                                                  | `+ windowAChangeOpens`, the window a scheduled change opens, or null                   |
 | `decideCancellationFor(sub, now, noticePeriodDays)`                                  | `decideCancellationFor(sub, now, noticePeriodDays, timeZone)`, the installation's zone |
@@ -8573,11 +8572,26 @@ never withdrew a feature sees none of it**: no other account moves for a period 
 - **In the tenant's favour**, where an add-on billed with its plan moved with it into the year: what
   was wrongly taken back is taken off again, for each month before the change. Of 6 a month that is
   up to 5.54. Where the plan's day moved away from the end of the month, it is cents.
-- **At the tenant's cost**, where a plan became dearer inside a period with a reduction: the part that
-  was taken off days that did not cost it. And where an add-on was paid by the year with its plan and
-  the plan moved to months afterwards: at 150 a year with 60 taken off, the account had credited the
-  other 90 as well, so the year was free. Those 90 are asked again. Look at such a tenant before you
-  update, and tell it.
+- **At the tenant's cost**, in three cases:
+    - A plan became dearer inside a period with a reduction. The part that was taken off days that
+      did not cost it is asked again.
+    - Several features withdrawn from one plan or add-on took more together than the days without
+      them cost. Two of 49 a month each, both missing from the 16th, had made a month at 49 free;
+      the 24.50 of its first half are asked again.
+    - An add-on was paid by the year with its plan, and the plan moved to months afterwards. At 150
+      a year with 60 taken off, the account had credited the other 90 as well, so the year was
+      free. Those 90 are asked again.
+- **Look at these tenants before you update, and tell them.** Only an account that was reduced for a
+  withdrawn feature can move. This lists those accounts; run the update on a copy of your database
+  first, and compare what each is charged:
+
+    ```sql
+    SELECT DISTINCT entry."tenantId", entry."subscriptionId"
+      FROM "subscriber_ledger_entries" AS entry
+      JOIN "contract_line_items" AS line ON line."id" = entry."contractLineItemId"
+     WHERE line."metadata" ->> 'source' = 'feature-withdrawal';
+    ```
+
 - **An add-on whose long period is charged already** keeps it. From its end on it follows the plan's
   day.
 - **What the three cases above charged or credited already** stays as it is. In the first the tenant
