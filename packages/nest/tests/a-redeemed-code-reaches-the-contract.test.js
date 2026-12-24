@@ -143,7 +143,7 @@ async function composed({ promoVisibleToBilling }) {
     return { moduleRef, contracts };
 }
 
-// @requirement SC-PROMO-025 — A code redeemed without an offer is recorded in the first contract after it
+// @requirement SC-PROMO-033 — A code redeemed without an offer is in the contracts written after it while it runs
 describe('the contract freeze sees the redeemed code in a composed container', () => {
     test('where the promo module is visible to tenant billing, the contract records the code', async () => {
         const { moduleRef, contracts } = await composed({ promoVisibleToBilling: true });

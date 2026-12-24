@@ -168,7 +168,7 @@ export function withTakenOff(
  * `line` without what `withTakenOff` recorded on it. The record is worked out
  * for the period of one contract and from the account beside it, so in any
  * other contract it says nothing: there a discount counts as often as its
- * rhythm falls due (`SC-PRIC-137`).
+ * rhythm falls due (`SC-PRIC-141`).
  */
 export function withoutTakenOff<Line extends Pick<ContractLineItemRecord, 'metadata'>>(
     line: Line,

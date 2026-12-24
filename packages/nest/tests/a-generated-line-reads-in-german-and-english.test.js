@@ -51,7 +51,7 @@ async function titleOf(given) {
     return title;
 }
 
-// @requirement SC-LANG-014 — A contract line the platform writes itself reads in German and in English
+// @requirement SC-LANG-015 — A line the platform writes itself reads in German and in English
 describe('the discount line of a promo code says what the code grants, in both languages', () => {
     const CASES = [
         {
@@ -122,7 +122,7 @@ describe('the discount line of a promo code says what the code grants, in both l
     }
 });
 
-// @requirement SC-LANG-014 — A contract line the platform writes itself reads in German and in English
+// @requirement SC-LANG-015 — A line the platform writes itself reads in German and in English
 describe('the discount line of a promotion', () => {
     test('is called what the operator calls the promotion, and nothing beside it', async () => {
         assert.equal(
@@ -217,7 +217,7 @@ describe('a promotion without a badge keeps its internal label from the customer
     });
 });
 
-// @requirement SC-LANG-014 — A contract line the platform writes itself reads in German and in English
+// @requirement SC-LANG-015 — A line the platform writes itself reads in German and in English
 describe('no line is named where it is written', () => {
     const SOURCES = fileURLToPath(new URL('../src', import.meta.url));
 

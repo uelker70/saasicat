@@ -28,7 +28,8 @@ export interface SubscriberChargeRecord {
     source: SubscriberChargeSource;
     /**
      * The subscription id for the plan, the booking id for an add-on, the
-     * discount's key, `<key>@<bookingId>` for a promotion on an add-on; for a
+     * discount's key, `<key>@<bookingId>` for a promotion on an add-on, and
+     * `retirement-hold:<retirementId>` for the price held on an add-on; for a
      * correction, and for what a cancellation moves, `<invoiceId>/<chargeId>`
      * of the entry it moves (`correctionSourceRefOf`).
      */
@@ -67,13 +68,14 @@ export interface AdminAccountHolder {
     legalName: string;
 }
 
-/** One charge of an account, with the name its contract line gives it. */
+/** One charge of an account, with the name it goes by. */
 export interface AdminAccountEntry {
     /** The charge as the journal holds it. */
     charge: SubscriberCharge;
     /**
      * The contract line's own title, as it was when the contract was
-     * concluded, or `null` where that line cannot be read.
+     * concluded, or `null` where that line cannot be read. For a discount of
+     * which one part was over by then, the title of what came off.
      */
     title: string | null;
 }

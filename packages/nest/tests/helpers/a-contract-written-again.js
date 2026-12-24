@@ -155,7 +155,7 @@ const WRITERS = {
             bookingStore(account),
             entitlementsOf(account, PLANS),
             PLANS,
-            { reductions: await reductionsOver(account, ledger) },
+            { reductions: await reductionsOver(account, ledger), ledger },
         );
         await freeze.freezeOnPlanChange('t1', 'STANDARD', account.subscription.billingCycle, at);
     },
@@ -174,24 +174,37 @@ export async function reductionsOver(account, ledger) {
     );
 }
 
-/** The operator carries a renamed feature into the contract in force at `at`. */
-export async function refreshed(account, { at, ledger, renamed = 'EXPORT_ALL' }) {
+/**
+ * The operator writes the contract in force at `at` again, in `mode`: with a
+ * renamed feature carried into it, or composed in full by `freeze`.
+ */
+export async function askedToRefresh(
+    account,
+    { at, ledger, renamed = 'EXPORT_ALL', mode = 'features', freeze = {} },
+) {
     const contracts = await contractsOver(account);
+    const { subscription } = account;
     const [outcome] = await new ContractRefreshService(
         contracts,
         {
             ...NOTHING_CACHED,
             contractFeaturesFor: async () => ({
-                planVersionId: 'pv-standard',
+                planVersionId: subscription.planVersion.id,
                 features: new Set([renamed]),
             }),
             withReplacements: (features) => features,
         },
-        {},
+        { findForTenant: async () => subscription },
         { current: async () => ({ plans: [] }) },
-        {},
+        freeze,
         discountsOverAccount(contracts, account, ledger),
-    ).apply({}, 'features', OPERATOR, at);
+    ).apply({}, mode, OPERATOR, at);
+    return outcome;
+}
+
+/** The operator carries a renamed feature into the contract in force at `at`. */
+export async function refreshed(account, asked) {
+    const outcome = await askedToRefresh(account, asked);
     assert.equal(outcome.refusal, null);
     return outcome;
 }

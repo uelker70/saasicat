@@ -8,7 +8,7 @@
 // `tests/openapi-covers-the-implementation.test.js` holds it to the contract
 // from the other side.
 
-// @requirement SC-ADM-037 — An operator reads a subscriber's charges in its record
+// @requirement SC-ADM-074 — An operator reads a subscriber's charges in its record, each called what it was for
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';

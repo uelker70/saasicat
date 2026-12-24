@@ -264,8 +264,8 @@ export class ContractAheadService {
         const data = this.contracts.dataOf(contract);
         const { currency, billingCycle } = contract.priceSnapshot;
         const lineItems = recordComposedLinesMoney(
-            // A promotion on an add-on that went takes nothing, and all of
-            // itself again where the add-on came back.
+            // A promotion on an add-on that went takes nothing, and as much as
+            // was agreed where the add-on came back.
             await this.discounts.inSuccessorOf(contract, lines, from, tx),
             { currency, taxRate },
         );

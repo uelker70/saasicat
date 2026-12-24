@@ -1510,15 +1510,29 @@ and comes off once a period. Where a later contract names a running code again b
 what is new is an entry of its own, and its `sourceRef` is the key of the first new discount in place
 of the `sourceKey`, which the code's entry has. `contractLineItemId` always names the line.
 
-A contract names its discounts the same way (`SC-PRIC-135`): one line for the plan, with the
+A contract names its discounts the same way (`SC-PRIC-140`): one line for the plan, with the
 promotion and the code on it, and one for each add-on with a promotion, titled with the add-on's
 name and keyed `<promotion id>:<bundleKey>`. Code of yours that reads what a customer saves adds up
 every line of `kind: 'discount'`; there is no single one. `priceNet` is what the line takes off a
 period of its own rhythm. Where one period of the contract takes off another amount — 20 a month for
 two months off a year's plan —, the line says it in `metadata.takenOffInContractPeriod`: `atOnceNet`
 off what the contract charges in its own rhythm, `monthlyNet` off each month charged beside a year.
-The totals are summed from that (`SC-PRIC-137`), so a page that lists the lines beside the totals
+The totals are summed from that (`SC-PRIC-141`), so a page that lists the lines beside the totals
 shows it too.
+
+Every contract the platform writes later under the same agreement names the discounts the account
+still takes off: after an add-on booked or ended, a change of plan, version or rhythm, a move to a
+replacement, a withdrawal, a refresh and the conversion of a trial. With the plan at 49, 20 off for
+three months and an add-on at 15 booked in the second month, the new contract says 44, and the
+account asks 44. One written in the third month names the discount no longer and says 64. A return
+after an end names none of them, and the contract an offer is concluded with states what the
+customer accepted. Each line keeps what was agreed, the full duration included, so code of yours that
+reckons until when a discount runs counts from the earliest contract of the agreement that names
+the promotion or the code, not from the contract it reads.
+
+A line is called what it takes off in its period (`SC-PRIC-140`). Beside a promotion for three
+months, a code for one is named on the first invoice and not on the second, and so it is in the
+account and in the contracts written after it. A title you wrote over the line stays as you wrote it.
 
 A discount line you write into a contract of your own counts in its totals as often as its rhythm
 falls due: one by the month counts twelve times in a contract by the year. The account takes it off
@@ -1544,11 +1558,11 @@ a contract line to be charged under.
 The call also brings the contract in line where the add-ons moved without it (`SC-BUN-094`): a run
 moved a booking onto another version while the tenant was in its trial, or the contract of a
 cancellation could not be written. A contract that has not begun is written again from its own
-start, one that has begun from now, line for line — the prices, discounts and terms agreed stay, and
-so does the day they were agreed on. That holds for an add-on your freeze source left out of a
-contract too: booked before the contract began and running, it is taken in at the catalogue's price
-and charged from the period it is in. A contract with an add-on line that names no `sourceVersionId`
-is left as it is, since the line may be that very booking.
+start, one that has begun from now, line for line — the prices and terms agreed stay, the discounts
+as far as they still run, and so does the day they were agreed on. That holds for an add-on your
+freeze source left out of a contract too: booked before the contract began and running, it is taken
+in at the catalogue's price and charged from the period it is in. A contract with an add-on line
+that names no `sourceVersionId` is left as it is, since the line may be that very booking.
 
 Your freeze source prices each booking with `resolveBundlePriceNet(version, planKey, cycle)` from
 `@saasicat/nest/billing`: the add-on's price for the plan where it carries one, its own otherwise.
@@ -1629,10 +1643,10 @@ With `adminResources` on as well, the operator reads an account in the subscribe
 platform serves `GET admin/subscribers/:id/charges` behind the same guards as the other routes of
 the administration and announces it in the manifest as `charges.read`; `SubscriberRecordPage` then
 shows the charges newest first, whichever subscription and tenant each arose under — each with the
-title of its contract line, its period, what made it arise, when it became due and its net amount
-— and whose account it is, by customer number and legal name (`SC-ADM-037`). There is no total: a
-sum of charges would be read as what is owed. Without the journal, neither the route nor the
-section exists.
+title of its contract line, or of the part of a discount that came off, its period, what made it
+arise, when it became due and its net amount — and whose account it is, by customer number and legal
+name (`SC-ADM-074`). There is no total: a sum of charges would be read as what is owed. Without the
+journal, neither the route nor the section exists.
 
 An operator's request is scoped to no tenant, so the platform reads the account inside
 `RlsBypassPort`. If `subscriber_ledger_entries`, your subscriptions, contracts or subscribers carry
@@ -1751,7 +1765,7 @@ field nothing is compared. A plan change reads its preview again as it is writte
 pages send the field and, on a refusal, show the step as it now stands and ask again.
 
 **What the operator sees.** The contract the step writes has no line for an add-on that ended, and a
-line of its own, priced at 0, that says why, in German and in English (`SC-LANG-014`): "DMS ist
+line of its own, priced at 0, that says why, in German and in English (`SC-LANG-015`): "DMS ist
 jetzt in Business enthalten: … / DMS is now included in Business: …" (`kind: 'discount'`,
 `metadata.source: 'covered-add-on'`, the booking and the moment it ended). The account records the
 credit under that line with the origin `credit`, for the days from the end to the end of the
@@ -2136,7 +2150,8 @@ holds on its issue date:
   are not collected; one of a direct debit whose gateway never named its mandate reference waits, as
   `SUBSCRIPTION_INVOICE_MANDATE_MISSING`, until the payment method is replaced;
 - **its lines** in the order of the contract's lines, each naming its charge and its contract line
-  (`SC-AUD-013`) and titled as the contract line is.
+  (`SC-AUD-013`) and titled as the contract line is, or, where a part of a discount is over, as what
+  still came off (`SC-PRIC-140`).
 
 A billing period whose charges are all zero issues no invoice; a charge of zero beside one that is
 not stays on its invoice (`SC-PRIC-048`). The adapter checks the content before the number is drawn
@@ -5035,7 +5050,7 @@ doing nothing costs the subscriber nothing.
 discount lines, at the announcement or into the next contract written for another reason
 (`SC-PRIC-073`). The journal charges each period less by the reduction for its days without the
 feature, and the contract counts it for the same days, as far as they are known when it is written
-(`SC-PRIC-137`); where the date falls inside a period already charged, the rest of that period is
+(`SC-PRIC-141`); where the date falls inside a period already charged, the rest of that period is
 credited.
 A reduction stays with the line it reached — across a move to another version of the same plan or
 add-on that still grants the feature, not past a change of plan or rhythm the subscriber makes, and

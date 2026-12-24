@@ -631,7 +631,7 @@ function discountsOffAddOn(
     const held = discountsWhereAgreed(input.contracts).map((agreed) => ({
         contract: agreed.contract,
         line: agreed.line,
-        sourceRef: agreed.bookedKey,
+        sourceRef: addOnHoldOf(agreed.line)?.ownKey ?? agreed.bookedKey,
         amountNet: addOn.shareOf(priceHeldOffAddOn(agreed, addOn)),
     }));
     let left = toCents(charge.amountNet);

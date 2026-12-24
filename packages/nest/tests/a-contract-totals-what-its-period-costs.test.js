@@ -136,7 +136,7 @@ async function converted(t, { lines, from = 'MONTHLY', to = 'YEARLY', calendarBi
 const discountsOf = ({ lineItems }) => lineItems.filter((one) => one.kind === 'discount');
 
 // @requirement SC-PRIC-012 — A contract mixing rhythms totals one period of its own rhythm
-// @requirement SC-PRIC-137 — A contract counts each discount it names as often as its account takes it off
+// @requirement SC-PRIC-141 — A contract names the discounts its account takes off, each as often as it does
 describe('a discount by the month in a contract by the year', () => {
     const cases = [
         ['nothing', [], undefined, 490],
@@ -275,7 +275,7 @@ describe('a discount by the month in a contract by the year', () => {
 });
 
 // @requirement SC-PRIC-132 — A discount keeps to its rhythm, and what is left of it stays with what it is on
-// @requirement SC-PRIC-137 — A contract counts each discount it names as often as its account takes it off
+// @requirement SC-PRIC-141 — A contract names the discounts its account takes off, each as often as it does
 describe('a discount by the year in a contract by the month', () => {
     const yearly = (net, months) => ({ ...agreed(onPlan(net, months)), billingCycle: 'yearly' });
     for (const [what, lines, costs] of [
@@ -375,7 +375,7 @@ async function reduced({ plan = 49, lines = [], reductions }) {
 }
 
 // @requirement SC-PRIC-073 — A line that loses a withdrawn feature is charged less for the time without it
-// @requirement SC-PRIC-137 — A contract counts each discount it names as often as its account takes it off
+// @requirement SC-PRIC-141 — A contract names the discounts its account takes off, each as often as it does
 describe('a reduction beside the discounts of the contract in force', () => {
     const PLAN_FREE = onPlan(49, 3);
     const DMS_FREE = forMonths('DMS', 15, 3);
@@ -427,7 +427,7 @@ describe('a reduction beside the discounts of the contract in force', () => {
     });
 });
 
-// @requirement SC-PRIC-137 — A contract counts each discount it names as often as its account takes it off
+// @requirement SC-PRIC-141 — A contract names the discounts its account takes off, each as often as it does
 describe('a contract a change writes in place of the one in force', () => {
     test('counts a price held for three months of an add-on beside a year: 601', async () => {
         const at = new Date('2026-10-20T08:00:00.000Z');
@@ -457,7 +457,7 @@ describe('a contract a change writes in place of the one in force', () => {
     });
 });
 
-// @requirement SC-PRIC-137 — A contract counts each discount it names as often as its account takes it off
+// @requirement SC-PRIC-141 — A contract names the discounts its account takes off, each as often as it does
 describe('a record of what a discount takes off that no platform wrote', () => {
     const plan = line('plan', 'STANDARD', 490, { billingCycle: 'yearly' });
     for (const [what, takenOffInContractPeriod] of [
@@ -473,7 +473,7 @@ describe('a record of what a discount takes off that no platform wrote', () => {
     }
 });
 
-// @requirement SC-PRIC-137 — A contract counts each discount it names as often as its account takes it off
+// @requirement SC-PRIC-141 — A contract names the discounts its account takes off, each as often as it does
 describe('a discount line an application takes over from a contract of the platform', () => {
     const NEXT_YEAR = new Date('2027-11-16T00:00:00.000Z');
     const MONEY = { currency: 'EUR', taxRate: 19 };

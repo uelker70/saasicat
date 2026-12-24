@@ -1,7 +1,7 @@
 // ContractRefreshCliFlow — `<app> contracts refresh`.
 //
 // Carries a changed feature vocabulary into contracts in force, on the
-// operator's command (`SC-ENTL-028`):
+// operator's command (`SC-ENTL-029`):
 //
 //     <app> contracts refresh --all                  # shows what would change
 //     <app> contracts refresh --all --apply --yes    # writes it

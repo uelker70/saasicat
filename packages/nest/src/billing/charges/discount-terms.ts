@@ -12,7 +12,7 @@ import {
 
 import { advanceOneCycle, type BillingCalendar } from '../billing-period.js';
 import { addOnDiscountKeyOf, addOnOfPromotion } from '../promotion-target.js';
-import { isRecord, numberOr0 } from './charge-entries.js';
+import { isRecord, numberOr0, priceHoldKeyOf } from './charge-entries.js';
 
 const CENTS = 100;
 
@@ -20,6 +20,12 @@ const CENTS = 100;
 export type DiscountTerms = Pick<
     ContractLineItemRecord,
     'sourceKey' | 'priceNet' | 'billingCycle' | 'metadata'
+>;
+
+/** A line a promotion may have been resolved for. */
+export type PricedLine = Pick<
+    ContractLineItemRecord,
+    'kind' | 'sourceKey' | 'priceNet' | 'billingCycle'
 >;
 
 /** A discount line by what it comes off. */
@@ -140,20 +146,49 @@ function partKept(
     };
 }
 
+/**
+ * `line` with those of its discounts alone that `parts` holds, for a contract
+ * that names what is left of it.
+ */
+export function lineNaming<Line extends DiscountTerms>(
+    line: Line,
+    { onPlan, onAddOns }: DiscountParts,
+): Line {
+    const { metadata } = line;
+    if (!isRecord(metadata)) return line;
+    const { promotionSnapshots, promoCodeSnapshot, priceHold } = metadata;
+    const promotions = Array.isArray(promotionSnapshots) ? promotionSnapshots : [];
+    const held = [onPlan, ...onAddOns.map(({ part }) => part)].flatMap((part) =>
+        isRecord(part?.metadata) ? [part.metadata] : [],
+    );
+    const isHeld = (snapshot: unknown) =>
+        held.some(
+            (one) =>
+                one.promoCodeSnapshot === snapshot ||
+                one.priceHold === snapshot ||
+                (Array.isArray(one.promotionSnapshots) &&
+                    one.promotionSnapshots.includes(snapshot)),
+        );
+    const isGone = (snapshot: unknown) => isRecord(snapshot) && !isHeld(snapshot);
+    if (![...promotions, promoCodeSnapshot, priceHold].some(isGone)) return line;
+    // The gross was recorded for all of it.
+    const { discountGross: _gross, ...rest } = metadata;
+    return {
+        ...line,
+        metadata: {
+            ...rest,
+            promotionSnapshots: promotions.filter((snapshot) => !isGone(snapshot)),
+            ...(isGone(promoCodeSnapshot) && { promoCodeSnapshot: null }),
+            ...(isGone(priceHold) && { priceHold: null }),
+        },
+    };
+}
+
 function keysOfPart(part: DiscountTerms, on: string | null): string[] {
     const { promotions, code, hold } = snapshotsByKey(part, on);
     const keys = [code, ...promotions, hold].flatMap((one) => (one ? [one.key] : []));
     // A reduction or a line that names nothing it was built from is one discount.
     return keys.length > 0 ? keys : [part.sourceKey];
-}
-
-/**
- * The key of the price a retirement's switch holds: that of the line the
- * platform writes for it alone, and its key too on a line an application
- * composed of it and other discounts.
- */
-export function priceHoldKeyOf(retirementId: string): string {
-    return `retirement-hold:${retirementId}`;
 }
 
 interface KeyedSnapshot {

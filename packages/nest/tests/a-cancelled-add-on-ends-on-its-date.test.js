@@ -26,6 +26,7 @@ import {
     FakeTransactionRunner,
 } from '../dist/testing/index.js';
 import { boundPlanVersion } from './helpers/subscription-fixtures.js';
+import { discountsFromTheContract } from './helpers/discounts-as-charged.js';
 
 const STANDARD = {
     id: 'STANDARD',
@@ -119,15 +120,16 @@ function tenant() {
 
     // The source bills every booking that has not ended, a cancelled one
     // included, the way both applications built on the platform do.
+    // The real contract service over the in-memory store, with every
+    // tenant's subscriber answering with the same parties.
+    const contractService = new SubscriptionContractService(contracts, {
+        requireForTenant: async () => ({ id: PARTIES.subscriberId }),
+        contractPartyFor: async () => ({ parties: PARTIES, origin: null }),
+    });
     const freeze = new SubscriptionContractFreezeService(
         givenPlanCatalogSource(CATALOG),
         entitlements,
-        // The real contract service over the in-memory store, with every
-        // tenant's subscriber answering with the same parties.
-        new SubscriptionContractService(contracts, {
-            requireForTenant: async () => ({ id: PARTIES.subscriberId }),
-            contractPartyFor: async () => ({ parties: PARTIES, origin: null }),
-        }),
+        contractService,
         {
             findBoundPlanVersion: async () => boundPlanVersion(STANDARD, 'pv-standard'),
             loadBookedBundles: async () => ({
@@ -149,6 +151,7 @@ function tenant() {
                 bundleVersionIds: bookings.map((b) => b.bundleVersionId),
             }),
         },
+        discountsFromTheContract(contractService),
     );
     const writeContract = (at) => freeze.freezeOnPlanChange('t1', 'STANDARD', 'MONTHLY', at, null);
 

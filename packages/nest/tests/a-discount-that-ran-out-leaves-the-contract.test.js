@@ -41,7 +41,7 @@ import { ADD_ONS, LATER_VERSIONS } from './helpers/covered-add-ons.js';
 
 const FREE = [agreed(onPlan(49, 3))];
 
-// @requirement SC-PRIC-137 — A contract counts each discount it names as often as its account takes it off
+// @requirement SC-PRIC-141 — A contract names the discounts its account takes off, each as often as it does
 describe('a contract written while a discount runs out', () => {
     const cases = [
         // The month it is written in is paid for: it prices the next one.
@@ -286,13 +286,17 @@ describe('a contract written while a discount runs out', () => {
         sourceKey: 'promotion-DMS:DMS',
     });
     const ON_EACH = [agreed(onPlan(20, 12)), ofDms(onDms(5, 3))];
+    const IN_ONE = 'one line';
+    // Each is named on the line it was agreed on first, as the account books it.
     const agreedAgain = [
         ['refreshed in the second month', { at: '2026-02-15' }, 39, [-20, -5]],
         ['reduced in the second', { reduction: { net: 10 }, at: '2026-02-15' }, 29, [-20, -5, -10]],
-        ['refreshed once the one on the add-on is over', { at: '2026-05-15' }, 44, [-20, 0]],
+        ['refreshed once the one on the add-on is over', { at: '2026-05-15' }, 44, [-20]],
     ];
-    for (const [what, { at, ...world }, costs, discounts] of agreedAgain) {
-        for (const [form, lines] of Object.entries({ 'one line': ON_BOTH, 'two lines': ON_EACH })) {
+    for (const [what, { at, ...world }, costs, onEach] of agreedAgain) {
+        for (const [form, lines] of Object.entries({ [IN_ONE]: ON_BOTH, 'two lines': ON_EACH })) {
+            const discounts =
+                form === IN_ONE && onEach.length > 1 ? [-25, ...onEach.slice(2)] : onEach;
             test(`agreed in ${form} and again in two, ${what}: ${costs}`, async () => {
                 const given = { ...world, lines, again: ON_EACH, dms: DMS, at: utc(at) };
                 const { contract, asked } = await writtenAgain(given);
@@ -322,7 +326,7 @@ describe('a contract written while a discount runs out', () => {
             'refreshed in the second month',
             { lines: [agreed(onPlan(20, 3))], at: '2026-02-15' },
             42,
-            [-22],
+            [-20, -2],
         ],
         [
             'refreshed as the promotion ends',
@@ -379,14 +383,14 @@ describe('a contract written while a discount runs out', () => {
         assert.equal(contract.priceSnapshot.totalNet, 540);
     });
 
-    test('without a charge journal it counts from the contract, as it was agreed', async () => {
+    test('without a charge journal it counts from the contract it was agreed in', async () => {
         const { contract } = await writtenAgain({
             lines: [agreed(onPlan(20, 3))],
             reduction: { net: 10, from: '2026-05-15' },
             at: utc('2026-05-15'),
             keepsAnAccount: false,
         });
-        assert.equal(contract.priceSnapshot.totalNet, 19);
+        assert.equal(contract.priceSnapshot.totalNet, 39);
     });
 
     test('reads the account, the bookings and the withdrawals on the transaction of its caller', async () => {
@@ -420,29 +424,31 @@ describe('a contract written while a discount runs out', () => {
         await discounts.inSuccessorOf(contract, lines, utc('2026-04-15'), tx);
         assert.deepEqual(on, [
             ['list', true],
-            ['listBySubscriber', true],
             ['findForTenant', true],
+            ['listBySubscriber', true],
             ['listBySubscription', true],
             ['withdrawals', true],
         ]);
     });
 
-    test('keeps on its line what was agreed, and the account books nothing twice', async () => {
+    test('names a discount that is over no longer, and the account books nothing twice', async () => {
         const { account, contract } = await writtenAgain({
             lines: FREE,
             reduction: { net: 10 },
             at: utc('2026-05-15'),
         });
-        const [discount] = contract.lineItems.filter(({ kind }) => kind === 'discount');
-        assert.equal(discount.priceNet, 0);
-        assert.deepEqual(discount.metadata.promotionSnapshots, [onPlan(49, 3)]);
+        const discounts = contract.lineItems.filter(({ kind }) => kind === 'discount');
+        assert.deepEqual(
+            discounts.map(({ priceNet, metadata }) => [priceNet, metadata.reduction.withdrawalId]),
+            [[-10, 'fw-1']],
+        );
         const booked = account.ledger.rows.length;
         await account.renew(utc('2026-06-20'));
         assert.equal(account.ledger.rows.length, booked);
     });
 });
 
-// @requirement SC-ENTL-028 — An operator carries a changed vocabulary into running contracts, seeing it first
+// @requirement SC-ENTL-029 — An operator carries a changed vocabulary into running contracts, and sees it first
 describe('a refresh of a contract whose discount ran out', () => {
     test('says that the price it states changes', async () => {
         const { outcome } = await writtenAgain({ lines: FREE, at: utc('2026-05-15') });
@@ -460,7 +466,7 @@ describe('a refresh of a contract whose discount ran out', () => {
     });
 });
 
-// @requirement SC-PRIC-137 — A contract counts each discount it names as often as its account takes it off
+// @requirement SC-PRIC-141 — A contract names the discounts its account takes off, each as often as it does
 describe('a contract that follows the bookings', () => {
     const free = offered({ type: 'intro', value: { price: 0, months: 3 } });
     const MARCH = utc('2027-03-16');

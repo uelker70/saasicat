@@ -30,6 +30,7 @@ import { rowLocks, rowsUnder, runnerOf } from './row-locks.js';
 import { NOTHING_CACHED } from './subscription-bundle-routes.js';
 import { SUBSCRIPTION, TENANT, V3 } from './subscription-return.js';
 import { assertWaits, followed, stoppedBefore, untilStopped } from './two-at-one-lock.js';
+import { discountsFromTheContract } from './discounts-as-charged.js';
 
 const DAY_MS = 86_400_000;
 
@@ -160,6 +161,7 @@ export function freezeOver({ ports }, contracts = ports.contracts) {
         null,
         NOTHING_CACHED,
     );
+    const contractService = new SubscriptionContractService(contracts, null);
     return new SubscriptionContractFreezeService(
         givenPlanCatalogSource({
             schemaVersion: 1,
@@ -169,8 +171,9 @@ export function freezeOver({ ports }, contracts = ports.contracts) {
             plans: [],
         }),
         NOTHING_CACHED,
-        new SubscriptionContractService(contracts, null),
+        contractService,
         {},
+        discountsFromTheContract(contractService),
         undefined,
         null,
         null,

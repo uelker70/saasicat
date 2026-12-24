@@ -88,12 +88,11 @@ async function costsAfter(world, days) {
 }
 
 // @requirement SC-PRIC-138 — A discount runs as concluded, off what it is on, and takes no more than that costs
-// @requirement SC-PRIC-137 — A contract counts each discount it names as often as its account takes it off
+// @requirement SC-PRIC-141 — A contract names the discounts its account takes off, each as often as it does
 describe('a promo code named again beside something new, while it runs', () => {
-    // From February to May. A contract states what it names: where the last
-    // offer leaves out a promotion that runs, it `states` more than the account
-    // asks.
-    for (const { what, asks, states = asks, ...world } of [
+    // From February to May, also where the last offer leaves out a promotion that
+    // runs.
+    for (const { what, asks, ...world } of [
         {
             what: 'a promotion',
             lines: [beside(CODE)],
@@ -117,7 +116,6 @@ describe('a promo code named again beside something new, while it runs', () => {
             lines: [beside(CODE, autumn(20, 3))],
             again: [beside(CODE, winter(10, 3))],
             asks: [14, 14, 39, 49],
-            states: [34, 34, 39, 49],
         },
         {
             what: 'the promotion beside it before, and another',
@@ -155,7 +153,6 @@ describe('a promo code named again beside something new, while it runs', () => {
             again: [beside(CODE, autumn(20, 3))],
             andAgain: [beside(CODE, winter(10, 3))],
             asks: [14, 14, 19, 49],
-            states: [34, 34, 39, 49],
         },
         {
             what: 'one promotion, and then that one and another',
@@ -170,7 +167,6 @@ describe('a promo code named again beside something new, while it runs', () => {
             again: [beside(CODE, autumn(20, 3))],
             andAgain: [alone(autumn(20, 3), winter(10, 3))],
             asks: [14, 14, 19, 49],
-            states: [19, 19, 19, 49],
         },
         {
             what: 'a promotion on the plan and one on an add-on, a line each',
@@ -199,7 +195,6 @@ describe('a promo code named again beside something new, while it runs', () => {
             lines: [beside(CODE, named('six', onDms(6, 3)))],
             again: [beside(CODE, named('four', onDms(4, 3)))],
             asks: [49, 49, 60, 64],
-            states: [55, 55, 60, 64],
         },
     ]) {
         test(`${what}: ${asks.join(', ')}`, async () => {
@@ -209,7 +204,7 @@ describe('a promo code named again beside something new, while it runs', () => {
                 '2026-03-15',
                 '2026-04-15',
             ]);
-            assert.deepEqual(costs, { asks, states });
+            assert.deepEqual(costs, { asks, states: asks });
         });
     }
 
@@ -238,6 +233,27 @@ describe('a promo code named again beside something new, while it runs', () => {
             assertNoneTurnedAway(account);
         });
     }
+
+    // Booked under the code: beside the code in the first month, and instead of it in the second.
+    test('a price held and booked under the code so far is booked once, under its own key from then on', async () => {
+        const { account } = await writtenAgain({
+            dms: DMS,
+            lines: [andHeld(beside(CODE), dmsHeld(3, '2026-06-01'))],
+            at: utc('2026-01-20'),
+        });
+        const { rows } = account.ledger;
+        const isHeld = ({ sourceRef }) => sourceRef === 'retirement-hold:r-1';
+        const [january, february] = rows.filter(isHeld);
+        january.sourceRef = 'WELCOME';
+        rows.splice(rows.indexOf(february), 1);
+        const before = account.entries();
+        await account.charge(utc('2026-02-20'));
+        assert.deepEqual(account.entries(), before);
+        await account.renew(utc('2026-03-01'));
+        const booked = { WELCOME: 5, 'retirement-hold:r-1': 3 };
+        assert.deepEqual(takenFrom(account, utc('2026-03-01')), booked);
+        assert.equal(rows.filter(isHeld).length, 1);
+    });
 
     test('an account charged without it so far is charged with it from its next period on', async () => {
         const { account } = await writtenAgain({
@@ -414,6 +430,39 @@ describe('what follows from the month it comes off in', () => {
         });
     }
 
+    // May costs 59 less the code of 5 on the plan and the 3 held for the add-on, agreed on one line.
+    // @requirement SC-PRIC-133 — An issued invoice is never edited; a cancellation corrects it and its discounts
+    describe('a price held for the add-on on the line of the code', () => {
+        const held = dmsHeld(3, '2026-12-01').metadata.priceHold;
+        const together = andHeld(discountLine(8, { promoCode: CODE }), {
+            metadata: { priceHold: { ...held, bundleVersionId: 'bv-archive' } },
+        });
+        const invoiced = () => mayInvoiced({ first: together, later: together, costs: 51 });
+
+        for (const [what, owed, asks] of [
+            ['the plan not owed: the add-on keeps its price', { plan: 0 }, 7],
+            ['the add-on not owed: the plan keeps its code', { bundle: 0 }, 44],
+            ['nothing owed', { plan: 0, bundle: 0 }, 0],
+        ]) {
+            test(`the invoice cancelled, ${what}`, async () => {
+                const { world, may, mayAsks } = await invoiced();
+                await world.cancel(may, owed, on('05-10'));
+                assert.equal(mayAsks(), asks);
+            });
+        }
+
+        test('an end at once credits each item its own rest', async () => {
+            const { world } = await invoiced();
+            world.account.toldOfWithdrawal({ ...EXPORT_WITHDRAWN, effectiveFrom: on('05-16') });
+            await world.endedAtOnce(on('05-16'));
+            // Sixteen of the 31 days of 44 and of 7.
+            assert.deepEqual(world.of('credit'), [
+                ['plan', '2026-05-16', -22.71],
+                ['bundle', '2026-05-16', -3.61],
+            ]);
+        });
+    });
+
     // @requirement SC-PRIC-132 — A discount keeps to its rhythm, and what is left of it stays with what it is on
     test('the plan turns yearly in June: the year takes what is left of both', async () => {
         const { world } = await mayInvoiced();
@@ -437,7 +486,9 @@ describe('what follows from the month it comes off in', () => {
         // One month of the code, and two of the promotion.
         assert.deepEqual(takenFrom(account, JUNE), { WELCOME: 5, autumn: 40 });
         assert.equal(world.asks() - before, 990 - 45);
-        // Beside it a year of the add-on, less two months of the later promotion on it.
-        assert.equal(contractTotalsOf(written, 'yearly', 19).totalNet, 990 - 45 + 120 - 2 * 2);
+        // Beside it a year of the add-on, less one month of the first promotion on it and two of
+        // the later one.
+        const taxed = written.map((one) => ({ ...one, taxRate: 19 }));
+        assert.equal(contractTotalsOf(taxed, 'yearly').totalNet, 990 - 45 + 120 - 3 - 2 * 2);
     });
 });

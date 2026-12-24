@@ -72,6 +72,15 @@ function isDifference(charge: AccountEntry, written: readonly AccountEntry[]): b
     );
 }
 
+/**
+ * The key of the price a retirement's switch holds: that of the line the
+ * platform writes for it alone, and its key too on a line an application
+ * composed of it and other discounts.
+ */
+export function priceHoldKeyOf(retirementId: string): string {
+    return `retirement-hold:${retirementId}`;
+}
+
 /** The add-on price a retirement's switch holds, per period of its line's rhythm. */
 export interface AddOnHold {
     /** The booking that switched: the only one the price is held for. */
@@ -79,6 +88,11 @@ export interface AddOnHold {
     readonly bundleVersionId: string;
     readonly until: Date;
     readonly amountNet: number;
+    /**
+     * What its entries are written under beside other discounts of its line,
+     * which may come off the plan in the same period; null where it is alone.
+     */
+    readonly ownKey: string | null;
 }
 
 /**
@@ -87,7 +101,11 @@ export interface AddOnHold {
  * held on, until when, and how much per period (`SC-BUN-096`). A plan's held
  * price names a plan version instead, and is read by `priceHoldOf`.
  */
-export function addOnHoldOf(line: { kind: string; metadata?: unknown }): AddOnHold | null {
+export function addOnHoldOf(line: {
+    kind: string;
+    sourceKey: string;
+    metadata?: unknown;
+}): AddOnHold | null {
     const metadata = line.metadata;
     if (line.kind !== 'discount' || !isRecord(metadata) || metadata.generated !== true) return null;
     const hold = metadata.priceHold;
@@ -101,11 +119,17 @@ export function addOnHoldOf(line: { kind: string; metadata?: unknown }): AddOnHo
     if (typeof hold.until !== 'string') return null;
     const until = new Date(hold.until);
     if (Number.isNaN(until.getTime())) return null;
+    const { promoCodeSnapshot, promotionSnapshots } = metadata;
+    const isAlone =
+        !isRecord(promoCodeSnapshot) &&
+        !(Array.isArray(promotionSnapshots) && promotionSnapshots.some(isRecord));
+    const retirement = typeof hold.retirementId === 'string' ? hold.retirementId : line.sourceKey;
     return {
         subscriptionBundleId: hold.subscriptionBundleId,
         bundleVersionId: hold.bundleVersionId,
         until,
         amountNet: numberOr0(hold.resolvedAmountNet),
+        ownKey: isAlone ? null : priceHoldKeyOf(retirement),
     };
 }
 
@@ -195,7 +219,8 @@ export type ItemCharged = Pick<AccountEntry, 'source' | 'sourceRef'>;
  * Whether the discount `entry`, written for the contract line `line`, comes off
  * the charges of `item`: a price held for a booking, a feature withdrawal's
  * reduction of it and a promotion on its add-on off that booking's, every other
- * discount off the plan's. An entry on an add-on names its booking
+ * discount off the plan's. A price held on the line of other discounts is
+ * known by its key (`AddOnHold.ownKey`). An entry on an add-on names its booking
  * (`addOnPromotionRefOf`), one of those `account` charges: it stands beside a
  * charge of it. Any other is the plan's, whatever characters the key it is
  * written under holds, an application's among them. An entry that holds a
@@ -210,10 +235,9 @@ export function comesOff(
 ): boolean {
     const namesBooking = ({ source, sourceRef }: ItemCharged) =>
         source === 'bundle' && entry.sourceRef.endsWith(addOnPromotionRefOf('', sourceRef));
-    const booking =
-        addOnHoldOf(line)?.subscriptionBundleId ??
-        withdrawalReductionOf(line)?.subscriptionBundleId ??
-        null;
+    const hold = addOnHoldOf(line);
+    const isHeld = hold !== null && (hold.ownKey ?? entry.sourceRef) === entry.sourceRef;
+    const booking = (isHeld ? hold : withdrawalReductionOf(line))?.subscriptionBundleId ?? null;
     if (item.source === 'bundle') return booking === item.sourceRef || namesBooking(item);
     return booking === null && !account.some(namesBooking);
 }

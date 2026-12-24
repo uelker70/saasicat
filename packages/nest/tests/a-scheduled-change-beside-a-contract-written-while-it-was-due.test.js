@@ -29,6 +29,7 @@ import { FakeSubscriptionContractRepository } from '../dist/testing/index.js';
 import { PARTIES } from './helpers/charge-journal.js';
 import { boundPlanVersion, rowWritingPort, usageRecord } from './helpers/subscription-fixtures.js';
 import { scheduledChangeRun } from './helpers/scheduled-change-run.js';
+import { discountsFromTheContract } from './helpers/discounts-as-charged.js';
 
 const BERLIN = 'Europe/Berlin';
 const at = (iso) => new Date(iso);
@@ -104,6 +105,7 @@ function aTenant() {
                 boundPlanVersion(PLANS[row.plan], `pv-${row.plan.toLowerCase()}`),
             loadBookedBundles: async () => ({ lineItems: [], bundleVersionIds: [] }),
         },
+        discountsFromTheContract(contracts),
     );
     const run = scheduledChangeRun({
         query: {

@@ -17,12 +17,13 @@ import {
     FeatureWithdrawalContractService,
     SUBSCRIBER_LEDGER_REPOSITORY_TOKEN,
     SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN,
+    SubscriptionContractFreezeService,
 } from '../dist/billing/index.js';
 import { ENTITLEMENT_SERVICE_TOKEN } from '../dist/entitlement/index.js';
 import { SaaSiCatModule } from '../dist/platform/index.js';
 import { bootable } from './helpers/operator-routes.js';
 
-// @requirement SC-PRIC-137 — A contract counts each discount it names as often as its account takes it off
+// @requirement SC-PRIC-141 — A contract names the discounts its account takes off, each as often as it does
 test('with a charge journal, everything that repeats a discount reads it', async () => {
     const moduleRef = await Test.createTestingModule({
         imports: [SaaSiCatModule.forRoot(bootable())],
@@ -43,6 +44,7 @@ test('with a charge journal, everything that repeats a discount reads it', async
         ContractAheadService,
         ContractRefreshService,
         FeatureWithdrawalContractService,
+        SubscriptionContractFreezeService,
     ]) {
         assert.equal(of(service).discounts, discounts, service.name);
     }

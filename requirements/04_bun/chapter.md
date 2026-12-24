@@ -3333,6 +3333,12 @@ _Source:_ #357 · #339 (decided 2026-12-23)
 
 _Tested by:_
 
+- `packages/nest/tests/a-contract-written-later-names-what-runs-on.test.js`
+    - the contract written later
+        - a code and the price held of an add-on that share a line › both come off every period they
+          run in
+        - a code and the price held of an add-on that share a line › a contract written later takes
+          off both
 - `packages/nest/tests/a-discount-goes-with-what-it-is-on.test.js`
     - whatever is discounted, held, reduced and ended, the account asks what is owed of each item
     - the second month asks what is owed of each item as well, however long the discounts run

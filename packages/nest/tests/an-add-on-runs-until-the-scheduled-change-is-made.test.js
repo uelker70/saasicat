@@ -34,6 +34,7 @@ import { PARTIES } from './helpers/charge-journal.js';
 import { addOn, bookingStore, transactionsOver } from './helpers/covered-add-ons.js';
 import { boundPlanVersion } from './helpers/subscription-fixtures.js';
 import { scheduledChangeRun } from './helpers/scheduled-change-run.js';
+import { discountsOverAccount } from './helpers/discounts-as-charged.js';
 
 const plan = (id, name, features) => ({
     id,
@@ -115,13 +116,14 @@ async function aTenant() {
         { findVersionById: async (id) => VERSIONS[id] ?? null },
         contracts,
     );
+    const contractService = new SubscriptionContractService(contracts, {
+        requireForTenant: async () => ({ id: PARTIES.subscriberId }),
+        contractPartyFor: async () => ({ parties: PARTIES, origin: null }),
+    });
     const freeze = new SubscriptionContractFreezeService(
         givenPlanCatalogSource(CATALOG),
         entitlements,
-        new SubscriptionContractService(contracts, {
-            requireForTenant: async () => ({ id: PARTIES.subscriberId }),
-            contractPartyFor: async () => ({ parties: PARTIES, origin: null }),
-        }),
+        contractService,
         {
             findBoundPlanVersion: async () =>
                 boundPlanVersion(PLANS[subscription.plan], subscription.planVersionId),
@@ -146,6 +148,7 @@ async function aTenant() {
                 bundleVersionIds: account.bookings.map((b) => b.bundleVersionId),
             }),
         },
+        discountsOverAccount(contractService, account),
     );
     /** A contract written again with the plan as it is, as a booking's change writes it. */
     const refreeze = (at) => freeze.freezeOnPlanChange('t1', 'STANDARD', 'YEARLY', at, null);

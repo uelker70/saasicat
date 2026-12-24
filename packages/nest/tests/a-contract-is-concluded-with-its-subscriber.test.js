@@ -35,6 +35,7 @@ import { SUBSCRIBER_CATALOG, subscribersFor } from './helpers/subscribers.js';
 import { subscriptionBundleRoutes } from './helpers/subscription-bundle-routes.js';
 import { tenantBillingRoutes } from './helpers/tenant-billing-routes.js';
 import { boundPlanVersion } from './helpers/subscription-fixtures.js';
+import { discountsFromTheContract } from './helpers/discounts-as-charged.js';
 
 const EFFECTIVE_FROM = new Date('2026-06-01T00:00:00.000Z');
 
@@ -288,6 +289,7 @@ function freezeService(contracts) {
             findBoundPlanVersion: async () => boundPlanVersion(STANDARD),
             loadBookedBundles: async () => ({ lineItems: [], bundleVersionIds: [] }),
         },
+        discountsFromTheContract(contracts),
     );
 }
 

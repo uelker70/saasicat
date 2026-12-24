@@ -150,8 +150,9 @@ export type ContractOfTheConversion =
            * replaced from its first day that are due beside the plan paid for
            * as well (`isDueBeside`). A discount is owed for the periods it
            * was concluded for, whatever contract is in force later
-           * (`SC-PRIC-138`); one that was in force says so itself, and one that
-           * never was only through its successor.
+           * (`SC-PRIC-138`). Those of a contract that was in force the account
+           * takes off under it, and the successor names what runs on of them;
+           * one that never was agrees to them only through its successor.
            */
           readonly discountsCarried: readonly ContractLineItemRecord[];
       } & ContractToCompose)

@@ -25,7 +25,7 @@ the promotion's id where the code already names an entry of that period.
 
 A contract counted the reduction for a withdrawn feature for its whole period.
 It counts the days without the feature, as the account does: 10 a month takes 5
-off a month in which the feature is missing for half of it (`SC-PRIC-137`). A
+off a month in which the feature is missing for half of it (`SC-PRIC-141`). A
 price held for a plan or an add-on counts only where it is held.
 
 The first run after the update books nothing for the time before. An

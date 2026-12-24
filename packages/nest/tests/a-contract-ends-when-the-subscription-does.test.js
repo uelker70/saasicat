@@ -7,6 +7,7 @@ import {
     givenPlanCatalogSource,
 } from '../dist/billing/index.js';
 import { boundPlanVersion } from './helpers/subscription-fixtures.js';
+import { discountsFromTheContract } from './helpers/discounts-as-charged.js';
 
 // A frozen contract is the agreed service, and it ends when the subscription
 // does — not when the customer says so.
@@ -56,6 +57,9 @@ function contractStore() {
             if (row.effectiveFrom > asOf) return null;
             if (row.effectiveUntil !== null && row.effectiveUntil <= asOf) return null;
             return row;
+        },
+        async list() {
+            return [row];
         },
         async toEndAt(tenantId, endsAt, tx) {
             return this.findActiveByTenantId(tenantId, endsAt, tx);
@@ -134,6 +138,7 @@ function service(contracts, endsAt = null, lockedReads = []) {
                     quotas: {},
                 }),
         },
+        discountsFromTheContract(contracts),
         undefined,
         null,
         null,

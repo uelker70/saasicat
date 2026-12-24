@@ -2810,21 +2810,39 @@ _Tested by:_
 
 ### SC-ADM-037 — An operator reads a subscriber's charges in its record
 
-🟢 🔒 The subscriber's record shows the charges of its account, newest first, whichever subscription
-and tenant each arose under: each with the title its contract line had when the contract was
-concluded, its period, what made it arise, when it became due, and its net amount in its currency.
-The section names whose account it is, by customer number and legal name. It is read only and shows
-no total: a sum of charges would be read as what is owed (`SC-ADM-066`). It is offered only where
-the installation keeps a journal of charges (`SC-ADM-015`), only the platform administrator reaches
-it (`SC-ADM-001`), and it reads past the tenants' row-level policy the way the administration does
-(`SC-SEC-022`).
+🔵 _(Superseded on 2026-12-24 by `SC-ADM-074`.)_ 🔒 The subscriber's record shows the charges of its
+account, newest first, whichever subscription and tenant each arose under: each with the title its
+contract line had when the contract was concluded, its period, what made it arise, when it became
+due, and its net amount in its currency. The section names whose account it is, by customer number
+and legal name. It is read only and shows no total: a sum of charges would be read as what is owed
+(`SC-ADM-066`). It is offered only where the installation keeps a journal of charges (`SC-ADM-015`),
+only the platform administrator reaches it (`SC-ADM-001`), and it reads past the tenants' row-level
+policy the way the administration does (`SC-SEC-022`).
 
 _Source:_ #276 · #318 · #335 (decided 2026-10-25)
+
+### SC-ADM-074 — An operator reads a subscriber's charges in its record, each called what it was for
+
+🟢 🔒 The subscriber's record shows the charges of its account, newest first, whichever subscription
+and tenant each arose under: each with the title its contract line had when the contract was
+concluded, its period, what made it arise, when it became due, and its net amount in its currency. A
+discount of which one part was over by then is called what it took off in that period, as on its
+invoice (`SC-PRIC-140`): beside a promotion for three months, a code for one is named in the first
+month alone. The section names whose account it is, by customer number and legal name. It is read
+only and shows no total: a sum of charges would be read as what is owed (`SC-ADM-066`). It is
+offered only where the installation keeps a journal of charges (`SC-ADM-015`), only the platform
+administrator reaches it (`SC-ADM-001`), and it reads past the tenants' row-level policy the way the
+administration does (`SC-SEC-022`).
+
+_Source:_ #276 · #318 · #335 (decided 2026-10-25) · #339 (decided 2026-12-24)
 
 <!-- BEGIN proof -->
 
 _Tested by:_
 
+- `packages/nest/tests/a-discount-line-names-what-it-takes-off.test.js`
+    - the account of a subscriber
+        - calls each tenant its own discount, where two took the same offer
 - `packages/nest/tests/an-operator-reads-a-subscribers-account.test.js`
     - the operator reads a subscriber's account
         - newest first, and within one due date the plan, then its add-ons, then its discounts

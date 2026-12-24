@@ -1755,6 +1755,7 @@ _Tested by:_
           add-on is charged, and comes off the add-on beside a plan that costs nothing
         - a yearly discount takes no more than the month its trial converts into
         - a contract in force since the sign-up is succeeded at the start of paid time
+        - what a contract in force since the sign-up agreed to is taken off › ${what}: ${total}
         - a contract for another version of the plan is succeeded too
         - a contract whose plan line names no version stays
         - a smaller plan scheduled in the trial for ${what} is the only one charged

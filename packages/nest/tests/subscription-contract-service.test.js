@@ -440,7 +440,7 @@ describe('SubscriptionContractService', () => {
         assert.deepEqual(persisted.lineItems[1].featuresSnapshot, ['FINANCE_EXPORT']);
     });
 
-    // @requirement SC-LANG-014 — A contract line the platform writes itself reads in German and in English
+    // @requirement SC-LANG-015 — A line the platform writes itself reads in German and in English
     test('a discount an offer carries without saying what it is for is one in both languages', async () => {
         const contract = await service.createFromOffer(
             {

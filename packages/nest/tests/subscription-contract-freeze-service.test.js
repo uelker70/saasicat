@@ -10,6 +10,7 @@ import { Test } from '@nestjs/testing';
 import {
     BookingLock,
     CONTRACT_FREEZE_SOURCE_PORT_TOKEN,
+    DiscountsAsCharged,
     PlanCatalogModule,
     SUBSCRIPTION_WRITE_PORT_TOKEN,
     SubscriptionContractFreezeService,
@@ -19,6 +20,7 @@ import { ENTITLEMENT_SERVICE_TOKEN } from '../dist/entitlement/index.js';
 import { SubscriptionContractService } from '../dist/subscription-contract/index.js';
 import { publishingCatalogue } from './helpers/publishing-catalogue.js';
 import { boundPlanVersion } from './helpers/subscription-fixtures.js';
+import { discountsFromTheContract } from './helpers/discounts-as-charged.js';
 
 const CATALOG = {
     schemaVersion: 1,
@@ -37,6 +39,14 @@ const CATALOG = {
             features: ['CORE', 'WHATSAPP'],
         },
     ],
+};
+
+const IN_FORCE = {
+    tenantId: 't1',
+    status: 'active',
+    effectiveFrom: new Date('2026-01-01T00:00:00.000Z'),
+    effectiveUntil: null,
+    lineItems: [],
 };
 
 function makeService({
@@ -79,7 +89,7 @@ function makeService({
             }
         },
         async findActiveByTenantId() {
-            return previousContract;
+            return previousContract && { ...IN_FORCE, ...previousContract };
         },
         async list() {
             return recordedContracts;
@@ -113,6 +123,7 @@ function makeService({
         entitlements,
         contracts,
         source,
+        discountsFromTheContract(contracts),
         undefined,
         subscriptions,
         promoCodes,
@@ -219,6 +230,7 @@ describe('a freeze beside a write that does not bind the plan version', () => {
                 { provide: CONTRACT_FREEZE_SOURCE_PORT_TOKEN, useValue: {} },
                 { provide: SUBSCRIPTION_WRITE_PORT_TOKEN, useValue: writes },
                 { provide: BookingLock, useValue: {} },
+                { provide: DiscountsAsCharged, useValue: {} },
                 SubscriptionContractFreezeService,
             ],
         }).compile();
@@ -466,6 +478,7 @@ describe('a contract is composed only in a rhythm BillingCycle names', () => {
             {},
             contracts,
             {},
+            discountsFromTheContract(contracts),
         );
 
         await assert.rejects(
@@ -833,7 +846,7 @@ test('a tenant without a subscriber is refused before the contract in force is c
     assert.deepEqual(calls.created, []);
 });
 
-// @requirement SC-PROMO-025 — A code redeemed without an offer is recorded in the first contract after it
+// @requirement SC-PROMO-033 — A code redeemed without an offer is in the contracts written after it while it runs
 describe('a code redeemed without an offer is recorded in the first contract after it', () => {
     const FROM = new Date('2026-06-09T00:00:00.000Z');
     const REDEEMED_AT = new Date('2026-05-10T00:00:00.000Z');
@@ -966,7 +979,7 @@ describe('a contract a retirement writes', () => {
     });
 
     // @requirement SC-PRIC-063 — After a free switch to a dearer replacement, the price is held until the date
-    // @requirement SC-LANG-014 — A contract line the platform writes itself reads in German and in English
+    // @requirement SC-LANG-015 — A line the platform writes itself reads in German and in English
     test('holds the price of a switch to a dearer replacement as a discount line until the date', async () => {
         const { calls, service } = makeService();
 

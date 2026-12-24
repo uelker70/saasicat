@@ -20,6 +20,7 @@ import {
 } from '../../dist/billing/index.js';
 import { PARTIES, line } from './charge-journal.js';
 import { entitlementsGranting } from './subscription-fixtures.js';
+import { discountsOverAccount } from './discounts-as-charged.js';
 
 /** The rhythm a booking is billed in, as a contract line names it. */
 const cycleOf = (booking) => (booking.billingCycle === 'YEARLY' ? 'yearly' : 'monthly');
@@ -64,6 +65,8 @@ export const ADD_ONS = {
  * and a third adds storage. Versions 2 of Premium Allround and of DMS, below.
  */
 export const LATER_VERSIONS = {
+    // DMS priced by the year too, which it can be billed in beside a plan by the year.
+    dmsByTheYear: addOn('bv-dms-by-the-year', 'DMS', ['DMS'], 15, { yearlyNet: '150.00' }),
     archive2: addOn('bv-archive-2', 'Archive', ['DMS'], 12, {
         bundleId: 'b-bv-archive-1',
         version: 2,
@@ -391,14 +394,21 @@ export function entitlementsOf(account, plans) {
  * where a change names one. The first `fails` contract writes fail, as a store
  * that is down does. `namesVersions: false` is a contract source that leaves
  * the add-on version off its lines. `reductions` writes those of the features
- * withdrawn (`FeatureWithdrawalContractService`).
+ * withdrawn (`FeatureWithdrawalContractService`). `ledger` is null where the
+ * installation keeps no journal.
  */
 export function contractFreezeOver(
     account,
     store,
     entitlements,
     plans,
-    { fails = 0, namesVersions = true, reductions = null } = {},
+    {
+        fails = 0,
+        namesVersions = true,
+        reductions = null,
+        ledger = account.ledger,
+        promoCodes = null,
+    } = {},
 ) {
     let failing = fails;
     const contracts = {
@@ -453,9 +463,10 @@ export function contractFreezeOver(
         entitlements,
         contracts,
         source,
+        discountsOverAccount(contracts, account, ledger),
         undefined,
         { findForTenant: async () => account.subscription },
-        null,
+        promoCodes,
         reductions,
         plans.repository ?? null,
         account.notices,

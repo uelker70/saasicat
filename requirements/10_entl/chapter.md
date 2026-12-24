@@ -219,22 +219,49 @@ _Source:_ #73
 
 ### SC-ENTL-028 — An operator carries a changed vocabulary into running contracts, seeing it first
 
+🔵 _(Superseded on 2026-12-24 by `SC-ENTL-029`.)_ Only on the operator's command, for the contracts
+named or for every contract in force — never by itself (`SC-ENTL-026`). For each contract the
+command first shows what it would change: its features, quotas, price, tax rate and currency. It
+writes only when asked a second time. By default it replaces the frozen features alone, with those
+the plan version and the add-on versions the contract covers grant today, and copies the lines,
+prices, terms and parties as they stand, except that a discount takes off what the account takes off
+from the next period on (`SC-PRIC-137`): one that ran out takes off nothing, and the total the
+command shows says so. A discount that ran out is no reason to write a contract by itself. Asked to
+re-freeze in full, it composes the features, quotas and lines the way a plan change would — which
+also leaves out an add-on whose cancellation is declared — while keeping what the contract agreed
+beyond money, such as its terms and its minimum terms, and refuses each contract whose price, tax
+rate or currency would change, naming it for a decision by hand: a price edited into a plan version
+in place does not reach a customer this way. Either way the contract in force is kept, superseded,
+beside the successor that replaces it (`SC-AUD-007`).
+
+_Source:_ #73 · #339 (decided 2026-12-23)
+
+### SC-ENTL-029 — An operator carries a changed vocabulary into running contracts, and sees it first
+
 🟢 Only on the operator's command, for the contracts named or for every contract in force — never by
 itself (`SC-ENTL-026`). For each contract the command first shows what it would change: its
-features, quotas, price, tax rate and currency. It writes only when asked a second time. By default
-it replaces the frozen features alone, with those the plan version and the add-on versions the
-contract covers grant today, and copies the lines, prices, terms and parties as they stand, except
-that a discount takes off what the account takes off from the next period on (`SC-PRIC-137`): one
-that ran out takes off nothing, and the total the command shows says so. A discount that ran out is
-no reason to write a contract by itself. Asked to re-freeze in full, it composes the features,
-quotas and lines the way a plan change would — which also leaves out an add-on whose cancellation is
-declared — while keeping what the contract agreed beyond money, such as its terms and its minimum
-terms, and refuses each contract whose price, tax rate or currency would change, naming it for a
-decision by hand: a price edited into a plan version in place does not reach a customer this way.
+features, quotas, price, tax rate and currency. It writes only when asked a second time.
+
+By default it replaces the frozen features alone, with those the plan version and the add-on
+versions the contract covers grant today, and copies the lines, prices, terms and parties as they
+stand, except the discounts: the successor names those the account takes off from the next period on
+(`SC-PRIC-141`). One that is over is left out, one that runs on and is missing from the contract is
+named, and the total the command shows says so. A discount is no reason to write a contract by
+itself.
+
+Asked to re-freeze in full, it composes the features, quotas and lines the way a plan change would —
+which also leaves out an add-on whose cancellation is declared — while keeping what the contract
+agreed beyond money, such as its terms and its minimum terms. It refuses each contract whose price,
+tax rate or currency would change, naming it for a decision by hand: a price edited into a plan
+version in place does not reach a customer this way. A discount that took nothing off and is left
+out changes no price. One the contract names with an amount and that is over does, and so does one
+that runs on and is missing from the contract, as it is from one written before contracts named it.
+Where a feature changes, the default command writes the successor of either.
+
 Either way the contract in force is kept, superseded, beside the successor that replaces it
 (`SC-AUD-007`).
 
-_Source:_ #73 · #339 (decided 2026-12-23)
+_Source:_ #73 · #339 (decided 2026-12-24)
 
 <!-- BEGIN proof -->
 
@@ -252,6 +279,13 @@ _Tested by:_
         - one contract refused or moved makes the exit code 6, after the others were written
         - the command runs the preview without --apply and the write with it, and sets the exit code
         - --contract repeats, and --output json prints the results as they are
+- `packages/nest/tests/a-contract-written-later-names-what-runs-on.test.js`
+    - a contract the operator writes again
+        - ${mode}: names a discount no longer that took nothing off it
+        - in full is refused where ${what}
+    - a contract copied line for line for the features it grants
+        - names ${name}: ${total}
+        - without a discount keeps its lines as they are
 - `packages/nest/tests/a-discount-that-ran-out-leaves-the-contract.test.js`
     - a refresh of a contract whose discount ran out
         - says that the price it states changes
@@ -287,6 +321,8 @@ _Tested by:_
         - a contract that moves between the read and the write is left alone, and said so
 - `packages/nest/tests/what-a-contract-refresh-would-change.test.js`
     - money
+        - of the lines the successor lacks, ${what}
+        - a discount the successor adds is one, though it takes nothing off yet
         - a successor that charges the same is no change, whatever version its lines name
         - a price edited into the version is named, on the total and on the line
         - a tax rate and a currency are changes of their own

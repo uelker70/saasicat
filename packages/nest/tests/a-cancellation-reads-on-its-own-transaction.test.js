@@ -35,6 +35,7 @@ async function aCancellationHeldToItsTransaction() {
     const issuing = new SubscriptionInvoiceService(
         held(installation.store, 'invoices'),
         held(installation.contracts, 'contracts'),
+        held(installation.ledger, 'ledger'),
         subscribers,
         taxes,
         settings,

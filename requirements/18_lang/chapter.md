@@ -739,22 +739,40 @@ _Tested by:_
 
 ### SC-LANG-014 — A contract line the platform writes itself reads in German and in English
 
-🟢 A discount, a price held until a day, an add-on the plan now includes, a reduction while a
-feature is withdrawn: each is called something in German with English beside it, as the rest of an
-invoice and a confirmation is. The title is frozen with its line, and the account and every invoice
-show it as it stands there, so it cannot be translated later. A promo code's line says what the code
-grants — the percentage and for how long — and names a promotion beside it where both take something
-off.
+🔵 _(Superseded on 2026-12-24 by `SC-LANG-015`.)_ A discount, a price held until a day, an add-on the
+plan now includes, a reduction while a feature is withdrawn: each is called something in German with
+English beside it, as the rest of an invoice and a confirmation is. The title is frozen with its
+line, and the account and every invoice show it as it stands there, so it cannot be translated
+later. A promo code's line says what the code grants — the percentage and for how long — and names a
+promotion beside it where both take something off.
 
 Where this stops: a plan, an add-on, a feature and a promotion are called what the catalogue calls
 them, in the language the operator wrote it in, and a line written before this keeps its title.
 
 _Source:_ #339
 
+### SC-LANG-015 — A line the platform writes itself reads in German and in English
+
+🟢 A discount, a price held until a day, an add-on the plan now includes, a reduction while a feature
+is withdrawn: each is called something in German with English beside it, as the rest of an invoice
+and a confirmation is. The title is frozen with its line, so it cannot be translated later, and the
+account and the invoices show it in both languages as it stands there. Of a discount of which one
+part is over they show the rest, in both languages too (`SC-PRIC-140`). A promo code's line says
+what the code grants — the percentage and for how long — and names a promotion beside it where both
+take something off.
+
+Where this stops: a plan, an add-on, a feature and a promotion are called what the catalogue calls
+them, in the language the operator wrote it in, and a line written before this keeps its title.
+
+_Source:_ #339 (decided 2026-12-24)
+
 <!-- BEGIN proof -->
 
 _Tested by:_
 
+- `packages/nest/tests/a-discount-line-names-what-it-takes-off.test.js`
+    - a discount is called what of it still runs, on the contract and in the account
+        - what
 - `packages/nest/tests/a-generated-line-reads-in-german-and-english.test.js`
     - the discount line of a promo code says what the code grants, in both languages
         - a code for ${what}

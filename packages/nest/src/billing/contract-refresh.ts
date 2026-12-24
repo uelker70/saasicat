@@ -11,8 +11,8 @@ import type {
 } from '@saasicat/core';
 
 /**
- * `features` replaces the frozen features alone and copies everything else, less
- * what a discount no longer takes off;
+ * `features` replaces the frozen features alone and copies everything else, with
+ * the discounts the account takes off from then on;
  * `full` re-freezes the contract the way a plan change does.
  */
 export type ContractRefreshMode = 'features' | 'full';
@@ -99,7 +99,8 @@ export function quotaChangesOf(
  * Where the successor would charge anything differently from the contract:
  * its price snapshot member by member, and its lines, each matched to the line
  * of the same kind and key. A line whose version alone moved is not a change of
- * money, and is not reported.
+ * money, and is not reported; neither is a discount that took nothing off the
+ * contract and is on the successor no more.
  */
 export function moneyChangesOf(
     contract: Pick<SubscriptionContractRecord, 'priceSnapshot' | 'lineItems'>,
@@ -115,6 +116,7 @@ export function moneyChangesOf(
     for (const line of contract.lineItems) {
         const index = unmatched.findIndex((other) => lineKeyOf(other) === lineKeyOf(line));
         if (index === -1) {
+            if (line.kind === 'discount' && line.priceNet === 0) continue;
             changes.push({ field: `line ${lineKeyOf(line)}`, before: line.priceNet, after: null });
             continue;
         }
@@ -142,9 +144,10 @@ function lineKeyOf(line: Pick<ContractLineItemRecord, 'kind' | 'sourceKey'>): st
 /**
  * A re-frozen successor, with what the contract it replaces agreed beyond
  * money carried over: its terms, the offer it came from, the promotions and
- * codes it records, and each line's minimum term. A plan change composes a new
- * agreement and records none of these; an operator's refresh is not one, and
- * the money comparison does not look at them.
+ * codes it records, and each line's minimum term. The freeze composes a
+ * contract without the first two and the last, and with those promotions and
+ * codes alone that run on; an operator's refresh agrees nothing anew, and the
+ * money comparison does not look at them.
  */
 export function withAgreedTerms(
     contract: Pick<

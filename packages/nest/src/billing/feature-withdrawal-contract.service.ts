@@ -35,7 +35,6 @@ import {
 } from '../subscription-contract/subscription-contract.service.js';
 import { contractTaxPeriod } from '../tax/tax-treatments.js';
 import { DiscountsAsCharged } from './discounts-as-charged.js';
-import type { ContractPriced } from './discounts-carried.js';
 import { withdrawalReductionLines, type WithdrawalTold } from './feature-withdrawal-lines.js';
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from './subscription-bundles.tokens.js';
 import {
@@ -116,24 +115,12 @@ export class FeatureWithdrawalContractService {
     }
 
     /**
-     * What the reductions among `lines` count by in a contract of the tenant
-     * composed anew in the rhythm of `cycle` from `from` on.
-     */
-    countedIn(
-        tenantId: string,
-        lines: readonly PricedContractLineItem[],
-        written: Pick<ContractPriced, 'cycle' | 'from'>,
-    ): Promise<Pick<ContractPriced, 'bookings' | 'reductions'>> {
-        return this.discounts.ofReductionsIn(tenantId, lines, written);
-    }
-
-    /**
      * Writes the reductions the contract in force at `now` lacks into a
      * successor of it from `now`: a copy of it, line for line, with the
-     * reduction lines added and its money recorded at the rate decided for the
-     * subscriber now, between the same parties. The reductions and the
-     * discounts it repeats take no more together than what they are on costs,
-     * and a discount that has run out by then takes nothing.
+     * reduction lines added, the discounts the account still takes off, and its
+     * money recorded at the rate decided for the subscriber now, between the
+     * same parties. The reductions and the discounts take no more together than
+     * what they are on costs.
      */
     async recordReductions(tenantId: string, now: Date): Promise<ReductionsRecorded> {
         for (let attempt = 0; attempt < SUCCESSOR_ATTEMPTS; attempt++) {

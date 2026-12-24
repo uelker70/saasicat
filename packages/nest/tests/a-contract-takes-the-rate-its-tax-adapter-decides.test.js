@@ -27,6 +27,7 @@ import {
     TEST_TAX_ADAPTER_IDENTITY as ADAPTER,
     taxesDeciding,
 } from './helpers/tax-adapter.js';
+import { discountsFromTheContract } from './helpers/discounts-as-charged.js';
 
 const SETTINGS = { app: { name: 'Test App' }, ...TAX_SETTINGS, tenantBilling: {} };
 const FILE_SETTINGS = { ...SETTINGS, tax: undefined, timeZone: undefined, vatRate: 19 };
@@ -622,6 +623,7 @@ async function freezingFor(details) {
             findBoundPlanVersion: async () => boundPlanVersion(STANDARD),
             loadBookedBundles: async () => ({ lineItems: [], bundleVersionIds: [] }),
         },
+        discountsFromTheContract(contracts),
     );
     return { freeze, repo };
 }

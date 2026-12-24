@@ -2,9 +2,10 @@
 // beside them.
 //
 // What the platform calls a contract line that it writes itself. A title is
-// frozen with its line, and the confirmation, the account and every invoice
-// show it as it stands there. So it carries both languages itself, as
-// everything else the shipped documents state does (`SC-LANG-014`).
+// frozen with its line, and what shows the line later reads it from there; of a
+// discount of which one part is over, the account and the invoices name the rest
+// (`billing/charges/discount-titles.ts`). So a title carries both languages itself, as
+// everything else the shipped documents state does (`SC-LANG-015`).
 //
 // The names in a title are the operator's and stay as the catalogue has them:
 // a plan, an add-on, a feature, a promotion.
@@ -55,21 +56,28 @@ export function addOnPriceHoldTitle(addOn: string, lastDay: string): string {
  * one all the same: the line takes off what it grants too, so a code named
  * alone would stand for both. A code that takes off an amount names none, since
  * the line's own amount says it, and in net, which the code's value may not be.
+ * What was resolved to nothing, a code beside a plan that costs nothing any
+ * more, takes nothing off the line and is not named.
  */
 export function discountTitle(
-    promotions: readonly Pick<CheckoutOfferPromotionSnapshot, 'label'>[],
+    promotions: readonly Pick<CheckoutOfferPromotionSnapshot, 'label' | 'resolvedAmountNet'>[],
     promoCode: CheckoutOfferPromoCodeSnapshot | null,
     billingCycle: 'monthly' | 'yearly',
     addOn: string | null = null,
 ): string {
-    const badges = new Set(promotions.map(({ label }) => label));
+    const badges = new Set(promotions.filter(takesSomething).map(({ label }) => label));
     const parts = [...badges].map(promotionText);
-    if (promoCode) parts.push(promoCodeText(promoCode, billingCycle));
+    if (promoCode && takesSomething(promoCode)) parts.push(promoCodeText(promoCode, billingCycle));
     if (parts.length === 0) parts.push({ de: 'Rabatt', en: 'Discount' });
     const named = addOn === null ? '' : `${addOn}: `;
     const de = named + parts.map((part) => part.de).join(', ');
     const en = named + parts.map((part) => part.en).join(', ');
     return de === en ? de : bilingual({ de, en });
+}
+
+/** Whether a promotion or a code was resolved to an amount. */
+export function takesSomething({ resolvedAmountNet }: { resolvedAmountNet: number }): boolean {
+    return resolvedAmountNet !== 0;
 }
 
 function promotionText(badge: string): DocumentText {

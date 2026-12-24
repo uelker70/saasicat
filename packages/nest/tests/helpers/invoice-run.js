@@ -511,6 +511,10 @@ export function anInvoicingInstallation({
     const service = new SubscriptionInvoiceService(
         store,
         contracts,
+        {
+            listBySubscription: async (id) =>
+                journal.filter(({ subscriptionId }) => subscriptionId === id),
+        },
         subscribers,
         taxes,
         settings,
