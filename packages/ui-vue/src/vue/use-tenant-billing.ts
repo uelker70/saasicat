@@ -594,6 +594,7 @@ export interface BundleCancelPreviewShape {
     effectiveAt: string;
     /** The days of `effectiveAt`, in the installation's zone. */
     effectiveDays: DaysAround;
+    /** What the first period no longer paid for would have cost, a short one its share; null without a price. */
     nextPeriodSavingsNet: number | null;
     /**
      * Whether the reader may make the change: the preview is open to every

@@ -378,6 +378,32 @@ describe('a confirmation first invoiced for the booking’s next period states t
         });
     }
 
+    // The booking is paid to 1 December, and the plan moved to the 16th since: its
+    // next period is the short one to 16 December, over before the rate is cut.
+    // @requirement SC-BUN-097 — Where a plan's billing day moves, its add-on pays each day once
+    for (const [recorded, billingAnchorDay] of [
+        ['recorded', 16],
+        ['read from its window', null],
+    ]) {
+        test(`the early switch, beside a plan that moved to another day, ${recorded}`, async (t) => {
+            const { list, asked } = aList(t, {
+                subscribers: await subscribersWith(),
+                subscription: {
+                    billingCycle: 'YEARLY',
+                    currentPeriodStart: utc('2026-11-16'),
+                    currentPeriodEnd: utc('2027-11-16'),
+                    billingAnchorDay,
+                },
+                offer: null,
+            });
+
+            const row = await list();
+
+            assert.deepEqual(asked[0].periods, [{ from: DECEMBER, until: utc('2026-12-16') }]);
+            assert.deepEqual(row.retirementSwitch.tax, STANDARD_19);
+        });
+    }
+
     test('the early switch, beside a plan counted in Berlin where the installation counts in UTC', async (t) => {
         const { list, asked } = aList(t, {
             subscribers: await subscribersWith(aRateCutAfter('2026-12-30')),

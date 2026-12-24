@@ -78,12 +78,12 @@ properties it has while doing it.
 | 1   | The product and its boundary                 | `SC-SCOPE-…` | 13      |
 | 2   | Capabilities, features and quotas            | `SC-CAT-…`   | 18      |
 | 3   | Plans and their versions                     | `SC-PLAN-…`  | 30      |
-| 4   | Add-on bundles                               | `SC-BUN-…`   | 96      |
+| 4   | Add-on bundles                               | `SC-BUN-…`   | 97      |
 | 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 58      |
 | 6   | Changing a plan                              | `SC-CHG-…`   | 35      |
 | 7   | Cancelling                                   | `SC-CANC-…`  | 41      |
 | 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 13      |
-| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 141     |
+| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 143     |
 | 10  | What a tenant may do at runtime              | `SC-ENTL-…`  | 29      |
 | 11  | Promotional codes                            | `SC-PROMO-…` | 33      |
 | 12  | Self-registration                            | `SC-REG-…`   | 23      |
@@ -100,8 +100,8 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 868 entries: 🟢 716 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
-🔵 129 superseded, 🔴 8 withdrawn.
+Of 871 entries: 🟢 717 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
+🔵 131 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -185,6 +185,7 @@ Of 868 entries: 🟢 716 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-PRIC-095](#sc-pric-095--an-issued-invoice-is-never-edited-its-cancellation-corrects-what-was-not-owed),
 [SC-PRIC-118](#sc-pric-118--an-issued-invoice-is-never-edited-a-cancellation-corrects-it-keeping-a-reduction),
 [SC-PRIC-126](#sc-pric-126--an-issued-invoice-is-never-edited-a-cancellation-corrects-it-keeping-a-reduction),
+[SC-PRIC-133](#sc-pric-133--an-issued-invoice-is-never-edited-a-cancellation-corrects-it-and-its-discounts),
 [SC-PRIC-119](#sc-pric-119--a-cancellation-takes-back-what-it-leaves-a-rest-credited-or-set-off-too-high),
 [SC-PRIC-026](#sc-pric-026--an-invoice-carries-the-issuer-and-the-subscriber-as-they-were-on-the-day-it-was-issued),
 [SC-PRIC-077](#sc-pric-077--an-invoice-carries-the-issuers-footer-as-it-was-on-the-day-it-was-issued),
@@ -203,6 +204,7 @@ Of 868 entries: 🟢 716 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-PRIC-044](#sc-pric-044--the-german-tax-adapter-covers-germany-businesses-abroad-and-small-businesses),
 [SC-PRIC-047](#sc-pric-047--every-invoice-reaches-the-subscriber-by-email-with-its-file-attached),
 [SC-PRIC-111](#sc-pric-111--a-gross-amount-due-is-quoted-only-where-it-is-the-total-of-its-invoice),
+[SC-PRIC-073](#sc-pric-073--a-line-that-loses-a-withdrawn-feature-is-charged-less-for-the-time-without-it),
 [SC-ENTL-004](#sc-entl-004--once-a-contract-is-agreed-it-is-the-truth-about-what-the-tenant-may-do),
 [SC-ENTL-021](#sc-entl-021--a-commercial-edit-does-not-reach-a-running-contract-a-feature-losing-its-code-does),
 [SC-ENTL-023](#sc-entl-023--an-operator-carries-a-changed-vocabulary-into-running-contracts-seeing-it-first),

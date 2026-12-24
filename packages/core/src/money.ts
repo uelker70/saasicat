@@ -110,6 +110,27 @@ export function prorate(amount: number, part: number, whole: number): number {
     return amountOf(cents(exactDecimal(amount), exactDecimal(part), exactDecimal(whole)));
 }
 
+/** `amount × part / whole`: what `part` of the `whole` days of a period have of an amount, say. */
+export interface ShareOfAmount {
+    readonly amount: number;
+    readonly part: number;
+    readonly whole: number;
+}
+
+/** The shares added exactly, and rounded once to the cent. */
+export function sumOfShares(...shares: ShareOfAmount[]): number {
+    let numerator = 0n;
+    let denominator = 1n;
+    for (const { amount, part, whole } of shares) {
+        const [of, times, by] = [exactDecimal(amount), exactDecimal(part), exactDecimal(whole)];
+        const units = of.units * times.units * 10n ** BigInt(by.scale);
+        const over = by.units * 10n ** BigInt(of.scale + times.scale);
+        numerator = numerator * over + units * denominator;
+        denominator *= over;
+    }
+    return amountOf(roundHalfAwayFromZero(numerator * 100n, denominator));
+}
+
 /** Gross from net at a tax rate in per cent: net × (100 + rate) / 100. */
 export function grossFromNet(net: number, vatRate: number): number {
     return amountOf(cents(exactDecimal(net), sum(HUNDRED, exactDecimal(vatRate)), HUNDRED));

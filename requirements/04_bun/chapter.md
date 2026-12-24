@@ -107,6 +107,11 @@ _Tested by:_
         - a booking a minute before the plan’s period began ends where that period begins
         - however the plan’s day is stored, never past the end of the plan’s period
         - a booking after the plan’s period ended takes the next month
+- `packages/nest/tests/an-add-on-pays-each-day-once.test.js`
+    - an add-on by the month whose plan moves to another day
+        - ${what}: ${next}, then whole months
+    - the next end of an add-on’s period, whatever day the one before it ended on
+        - ${cycle.toLowerCase()} in ${timeZone}: the plan’s next day, never later than a whole cycle
 
 <!-- END proof -->
 
@@ -160,6 +165,91 @@ _Tested by:_
         - after the contract takes the booking in
         - a journal that fails does not undo the booking
         - a cancellation charges nothing new
+
+<!-- END proof -->
+
+### SC-BUN-097 — Where a plan's billing day moves, its add-on pays each day once
+
+🟢 💰 A tenant pays 15 a month for DMS, paid to 1 December, and on 16 November moves its plan to
+yearly billing, which bills it on the 16th from then on. DMS runs to 1 December as paid. The period
+after it is short: to 16 December, the plan's new day, at 7.50, which is 15 of its 30 days. Whole
+months follow from there. The tenant pays no day twice, no month's price covers more than a month,
+and the add-on ends its periods on the plan's days again (`SC-BUN-002`).
+
+The next period of an add-on ends on the next day a cycle of the plan ends on: by the month on the
+plan's day of the month, by the year on its day and month. An add-on billed with the plan that
+follows it into the year is charged from 1 December to 16 November, where the plan's year ends: 350
+of 365 days. Where the day moves again before the period is over, only the last day counts. A
+period already charged stays as it is.
+
+A renewal job that runs late charges what a punctual one does where the plan's day has not moved
+since the end of the period it missed. Where it has, the next period runs from that end to the day
+the plan moved to, at its share of the price: other periods than a punctual job cuts, and still no
+day is paid twice and none left out.
+
+The same day and the same share hold wherever they are named: the end a cancellation lands on and
+what its preview says is saved, the day an add-on retirement is told for, the period a tax is stated
+for, and what a promotion, a price held or a reduction for a feature withdrawn takes off. Off the
+short period comes its share of each, and all of them together no more than it costs.
+
+Where it stops: a contract counts every period of an add-on as a whole one (`SC-PRIC-012`), also the
+short one, by the month and by the year alike, and what comes off it the same way. It states 7.50
+more here than the account asks in that year, and for an add-on that costs nothing it states
+nothing. A reduction for a feature withdrawn counts there for the share its days have of the short
+period.
+
+_Source:_ #339 (decided 2026-12-24)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-paid-period-is-read-as-it-was-billed.test.js`
+    - months of an add-on beside a year of its plan, once the plan is billed on the 31st
+        - ${what}: a month paid before stays as it was
+    - periods of an add-on charged for the first time after its plan changed
+        - a month whose add-on then follows the plan into a year, ${what}: 15, less 5.20
+        - a month the renewal had opened on the day of the change, a few hours before it: a month
+        - two months of one that follows the plan into a year, each a month
+        - ${what}, each to the day the plan was billed on then
+        - whose window no job had moved since October: November to the day of the change, then a
+          month
+- `packages/nest/tests/an-add-on-pays-each-day-once.test.js`
+    - an add-on by the month whose plan moves to another day
+        - ${what}: ${next}, then whole months
+    - an add-on whose plan moves to another day, the rest of its course
+        - the renewal job three months late charges what a punctual one does
+        - the plan’s day moved while the job was out, after the month it missed began: to that day,
+          each day once
+        - first charged after the plan moved: every day from its account’s first is charged once
+        - moved twice before the period is over, only the last day counts
+        - moved again after a short period, there is a second one
+        - cancelled ${what}: it is charged up to the day it ends
+        - billed with the plan, it follows into the year up to where the plan’s ends
+        - the plan changed later on the day the period ended, ${what}
+        - the year it follows into on that day, cut short by the end of the subscription, costs its
+          share
+    - a plan whose window opens two days after the one before it ended
+        - both ${cycle.toLowerCase()}: the plan pays nothing for them, the add-on their share
+    - what comes off the short period of an add-on
+        - ${what}, in the account and in the contract
+        - DMS free all year is stated at nothing, the plan turned yearly on ${on}
+        - a feature withdrawn takes off the days it is missing in, at their share
+        - DMS free and billed with a plan that turned yearly is stated at nothing, in a year of its
+          price
+        - a contract by the month counts it as a whole month, ${what}: ${total}
+        - a contract written before the renewal ran counts from where the short period ends
+    - the day an add-on retirement is told for, the plan moved to another day
+        - by the month, it is the plan’s day
+        - by the year, it is the end of the plan’s year and not of a year of its own
+        - a change still to come moves it from the period after the one it lands in
+        - a year that opens in the hour the clocks skip later: the moment its months end, to the
+          minute
+    - the next end of an add-on’s period, whatever day the one before it ended on
+        - ${cycle.toLowerCase()} in ${timeZone}: the plan’s next day, never later than a whole cycle
+- `packages/nest/tests/subscription-bundle-preview.test.js`
+    - what a cancellation preview quotes
+        - where the plan moved to another day › ${what}: ${savedNet}
 
 <!-- END proof -->
 
@@ -3084,6 +3174,13 @@ _Tested by:_
         - asks nothing where nothing waited: an end by the date, or a trial
         - claims nothing for a booking of a subscription the tenant is no longer on
         - asks the journal again where it could not record them
+- `packages/nest/tests/an-add-on-pays-each-day-once.test.js`
+    - the day an add-on retirement is told for, the plan moved to another day
+        - by the month, it is the plan’s day
+        - by the year, it is the end of the plan’s year and not of a year of its own
+        - a change still to come moves it from the period after the one it lands in
+        - a year that opens in the hour the clocks skip later: the moment its months end, to the
+          minute
 - `packages/nest/tests/subscription-contract-freeze-service.test.js`
     - a contract a retirement writes
         - an add-on retirement marks the line of the version it moves a booking onto, and only that
@@ -3570,6 +3667,9 @@ _Tested by:_
         - prices the period it falls in on the line before it, where the journal had not charged it
           yet
         - is charged the difference once, however often the account is brought up to date
+        - is charged the difference of the month it was made in where the plan goes over to a year
+          before the run
+        - is charged half of it for half a February, once the plan moved from the 31st to the 28th
         - charges no difference for a contract written again later without the switch’s mark
 - `packages/nest/tests/subscription-contract-freeze-service.test.js`
     - a contract a switch to a newer add-on version writes

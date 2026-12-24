@@ -313,7 +313,8 @@ describe('an add-on booked beside a plan counted in Berlin', () => {
         assert.equal(isoOf(first), BOUNDARY.mar31);
         // Its whole cycle is the plan's period, and the next one is the plan's next.
         assert.equal(isoOf(bundleFirstPeriodStart(first, 'MONTHLY', berlin(31))), BOUNDARY.feb28);
-        assert.equal(isoOf(bundleNextPeriodEnd(first, 'MONTHLY', berlin(31))), BOUNDARY.apr30);
+        const plan = { calendar: berlin(31), currentPeriodEnd: at(BOUNDARY.feb28) };
+        assert.equal(isoOf(bundleNextPeriodEnd(first, 'MONTHLY', plan)), BOUNDARY.apr30);
     });
 
     test('and after they went back', () => {

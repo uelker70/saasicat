@@ -183,7 +183,11 @@ describe('the date an add-on retirement reaches a booking on', () => {
         // Told at 11:00 on 15 October in Berlin, summer time: the earliest is
         // 11:00 on 15 January there, winter time, 10:00 UTC — after the period
         // ending at 09:30 UTC that day, which UTC would still take.
-        const anchoredOn15 = subscriptionOf('t1', { billingAnchorDay: 15 }).subscription;
+        const anchoredOn15 = subscriptionOf('t1', {
+            billingAnchorDay: 15,
+            currentPeriodStart: new Date('2026-10-15T09:30:00.000Z'),
+            currentPeriodEnd: new Date('2027-10-15T09:30:00.000Z'),
+        }).subscription;
         const booking = bookingOf('t1', {
             currentPeriodStart: new Date('2026-10-15T09:30:00.000Z'),
             currentPeriodEnd: new Date('2026-11-15T09:30:00.000Z'),

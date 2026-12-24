@@ -15,9 +15,11 @@ export {
     percentOf,
     prorate,
     roundToCents,
+    sumOfShares,
     sumToCents,
     taxPerRate,
     toCents,
+    type ShareOfAmount,
     type TaxAtRate,
     type TaxPerRate,
 } from './money.js';

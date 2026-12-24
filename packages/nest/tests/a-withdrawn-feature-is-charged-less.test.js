@@ -97,7 +97,7 @@ async function renew(account, start, end, at = utc(start)) {
 const at = (iso) => new Date(iso);
 const since = (account, day) => account.entries().filter(([start]) => start >= day);
 
-// @requirement SC-PRIC-073 — A line that loses a withdrawn feature is charged less for the time without it
+// @requirement SC-PRIC-142 — A missing feature takes its share off each day, and never more than the day costs
 describe('a period charged before the withdrawal takes effect', () => {
     test('is credited from its date for the rest of the period, and not before the date', async () => {
         const account = await chargedThroughMarch();
@@ -113,7 +113,7 @@ describe('a period charged before the withdrawal takes effect', () => {
     });
 });
 
-// @requirement SC-PRIC-073 — A line that loses a withdrawn feature is charged less for the time without it
+// @requirement SC-PRIC-142 — A missing feature takes its share off each day, and never more than the day costs
 describe('a period charged while the feature is withdrawn', () => {
     test('is reduced with its charge, and the next one is not once the feature is back', async () => {
         const account = await chargedThroughMarch();
@@ -237,7 +237,7 @@ async function twoWithdrawals(account, at, first, second) {
     return told;
 }
 
-// @requirement SC-PRIC-073 — A line that loses a withdrawn feature is charged less for the time without it
+// @requirement SC-PRIC-142 — A missing feature takes its share off each day, and never more than the day costs
 describe('two withdrawals of one line', () => {
     test('each take off their own days, up to what those days cost', async () => {
         const account = await chargedThroughMarch([twoFeaturePlan()]);
@@ -282,7 +282,7 @@ describe('two withdrawals of one line', () => {
         );
     });
 
-    test('never take more together than the period costs, and the other gains what one gives back', async () => {
+    test('never take more together than their days cost, and the other gains what one gives back', async () => {
         const account = await chargedThroughMarch([twoFeaturePlan()]);
         await renew(account, '2026-04-01', '2026-05-01');
         const [first] = await twoWithdrawals(
@@ -292,19 +292,22 @@ describe('two withdrawals of one line', () => {
             { effectiveFrom: utc('2026-04-10') },
         );
         await account.charge(utc('2026-04-10'));
+        // From 10 April both are missing: 21 of 30 days, 7.00 for the first. That
+        // is all those days cost, and the nine before them had both features.
+        assert.deepEqual(
+            account.discounts().filter(([day]) => day >= '2026-04-10'),
+            [['2026-04-10', 'feature-withdrawal:fw-1', 'credit', -7]],
+        );
         first.liftedFrom = utc('2026-04-20');
         await account.charge(utc('2026-04-21'));
 
-        // From 10 April both are missing: 21 of 30 days, 7.00 for the first and
-        // what is left of the 10.00 for the second. From 20 April the first is
-        // back, and its days return to the second.
+        // From 20 April the first is back, and its days return to the second.
         assert.deepEqual(
             account.discounts().filter(([day]) => day >= '2026-04-10'),
             [
                 ['2026-04-10', 'feature-withdrawal:fw-1', 'credit', -7],
-                ['2026-04-10', 'feature-withdrawal:fw-2', 'credit', -3],
+                ['2026-04-10', 'feature-withdrawal:fw-2', 'credit', -3.67],
                 ['2026-04-20', 'feature-withdrawal:fw-1', 'reductionTakenBack', 3.67],
-                ['2026-04-20', 'feature-withdrawal:fw-2', 'credit', -3.67],
             ],
         );
         assert.deepEqual(await account.charge(utc('2026-04-22')), [], 'and nothing again');
@@ -334,9 +337,8 @@ describe('two withdrawals of one line', () => {
             account.discounts().filter(([day]) => day >= '2026-04-10'),
             [
                 ['2026-04-10', 'feature-withdrawal:fw-1', 'credit', -7],
-                ['2026-04-10', 'feature-withdrawal:fw-2', 'credit', -3],
+                ['2026-04-10', 'feature-withdrawal:fw-2', 'credit', -3.67],
                 ['2026-04-20', 'feature-withdrawal:fw-1', 'reductionTakenBack', 3.67],
-                ['2026-04-20', 'feature-withdrawal:fw-2', 'credit', -3.67],
             ],
         );
     });
@@ -455,7 +457,7 @@ describe('a reduction granted for days the feature turned out to be there', () =
     });
 });
 
-// @requirement SC-PRIC-073 — A line that loses a withdrawn feature is charged less for the time without it
+// @requirement SC-PRIC-142 — A missing feature takes its share off each day, and never more than the day costs
 describe('the line a reduction stays with', () => {
     test('is the plan in its rhythm on any version that grants the feature', async () => {
         const account = await chargedThroughMarch();
@@ -766,7 +768,7 @@ describe('ending at once while the feature is withdrawn', () => {
     });
 });
 
-// @requirement SC-PRIC-073 — A line that loses a withdrawn feature is charged less for the time without it
+// @requirement SC-PRIC-142 — A missing feature takes its share off each day, and never more than the day costs
 describe('a reduction no contract records yet', () => {
     test('is written into the contract before the period is charged', async () => {
         const calls = [];
@@ -822,7 +824,7 @@ describe('a reduction no contract records yet', () => {
     });
 });
 
-// @requirement SC-PRIC-073 — A line that loses a withdrawn feature is charged less for the time without it
+// @requirement SC-PRIC-142 — A missing feature takes its share off each day, and never more than the day costs
 describe('a period whose invoice was cancelled', () => {
     test('the reduction does not grow into the discount the cancellation took back', async () => {
         // Agreed with the contract of 10 March, so April is the period it takes 9.80 off.
@@ -903,8 +905,8 @@ async function creditedOnItsOwn() {
     return account;
 }
 
-// @requirement SC-PRIC-073 — A line that loses a withdrawn feature is charged less for the time without it
-// @requirement SC-PRIC-133 — An issued invoice is never edited; a cancellation corrects it and its discounts
+// @requirement SC-PRIC-142 — A missing feature takes its share off each day, and never more than the day costs
+// @requirement SC-PRIC-143 — An issued invoice is never edited; its cancellation reduces no day below its cost
 describe('a reduction on an invoice cancelled in part keeps the amount named for its days', () => {
     test('reduced by 10 and owed at 29: the 10 stays, April asks 19, and no run moves it', async () => {
         const { account } = await anApril({ by: 10 });
@@ -940,7 +942,7 @@ describe('a reduction on an invoice cancelled in part keeps the amount named for
     });
 });
 
-// @requirement SC-PRIC-073 — A line that loses a withdrawn feature is charged less for the time without it
+// @requirement SC-PRIC-142 — A missing feature takes its share off each day, and never more than the day costs
 describe('a period cancelled in part before its reduction is credited', () => {
     // From 16 April, 15 of April's 30 days are without the feature.
     const cases = [
@@ -987,8 +989,8 @@ describe('a period cancelled in part before its reduction is credited', () => {
     }
 });
 
-// @requirement SC-PRIC-073 — A line that loses a withdrawn feature is charged less for the time without it
-// @requirement SC-PRIC-133 — An issued invoice is never edited; a cancellation corrects it and its discounts
+// @requirement SC-PRIC-142 — A missing feature takes its share off each day, and never more than the day costs
+// @requirement SC-PRIC-143 — An issued invoice is never edited; its cancellation reduces no day below its cost
 describe('a reduction credited on an invoice of its own, after the period’s invoice is cancelled', () => {
     test('owed at nothing: the next run takes the 5 back, and April asks nothing', async () => {
         const account = await creditedOnItsOwn();
@@ -1043,7 +1045,7 @@ describe('a reduction credited on an invoice of its own, after the period’s in
     });
 });
 
-// @requirement SC-PRIC-133 — An issued invoice is never edited; a cancellation corrects it and its discounts
+// @requirement SC-PRIC-143 — An issued invoice is never edited; its cancellation reduces no day below its cost
 describe('a reduction credited on an invoice of its own, the period’s invoice cancelled more than once', () => {
     test('owed at 8, then its replacement owed at nothing: 1 goes back, then the 4 left, each an entry of its own', async () => {
         const account = await creditedOnItsOwn();
@@ -1139,7 +1141,7 @@ describe('a reduction on an invoice cancelled in part, the feature back on the 1
 });
 
 // @requirement SC-PRIC-074 — A reduction for days the feature turned out not to miss is taken back
-// @requirement SC-PRIC-133 — An issued invoice is never edited; a cancellation corrects it and its discounts
+// @requirement SC-PRIC-143 — An issued invoice is never edited; its cancellation reduces no day below its cost
 describe('a reduction whose feature returns on 25 April, April’s invoice cancelled before that day', () => {
     // From 10 April the feature is missing: 15 of April's 30 days until the
     // return, 21 to the month's end. Reduced by the whole 49 a month.
@@ -1319,7 +1321,7 @@ describe('a reduction whose feature returns on 25 April, April’s invoice cance
     }
 });
 
-// @requirement SC-PRIC-073 — A line that loses a withdrawn feature is charged less for the time without it
+// @requirement SC-PRIC-142 — A missing feature takes its share off each day, and never more than the day costs
 // @requirement SC-PRIC-075 — Ending at once under a withdrawal credits the unused rest of what was charged
 describe('ending at once on the 16th, April’s invoice cancelled in part', () => {
     // 15 of April's 30 days are left at the end. Answers what the end wrote and what April asks.
@@ -1397,7 +1399,7 @@ describe('ending at once on the 16th, April’s invoice cancelled in part', () =
     });
 });
 
-// @requirement SC-PRIC-073 — A line that loses a withdrawn feature is charged less for the time without it
+// @requirement SC-PRIC-142 — A missing feature takes its share off each day, and never more than the day costs
 describe('a reduction held to what its period costs grows each time the period comes to cost more', () => {
     /** Moves April onto `key` at `priceNet` from `day`, as an immediate upgrade writes it. */
     async function upgraded(account, day, key, priceNet) {
@@ -1409,18 +1411,19 @@ describe('a reduction held to what its period costs grows each time the period c
         return account.charge(utc(day));
     }
 
-    test('60 a month named on April at 49, upgraded on the 11th to 59 and on the 21st to 69: it grows to each, and April asks nothing', async () => {
+    test('60 a month named on April at 49, upgraded on the 11th to 59 and on the 21st to 69: it grows to each, and April asks what its last ten days cost beyond the 60', async () => {
         const { account } = await anApril({ by: 60 });
         await upgraded(account, '2026-04-11', 'PLUS', 59);
         await upgraded(account, '2026-04-21', 'MAX', 69);
 
-        // 49, then 10 × 20/30 and 10 × 10/30 more: 59, all of it under the 60.
+        // A day costs 1.63, from the 11th 1.97 and from the 21st 2.30; the 60 is
+        // 2.00 a day. It takes 16.33, 19.67 and 20 for ten days each.
         assert.deepEqual(account.discounts(), [
             ['2026-04-01', 'feature-withdrawal:fw-1', 'activation', -49],
             ['2026-04-01', 'feature-withdrawal:fw-1', 'credit', -6.67],
-            ['2026-04-01', 'feature-withdrawal:fw-1#1', 'credit', -3.33],
+            ['2026-04-01', 'feature-withdrawal:fw-1#1', 'credit', -0.33],
         ]);
-        assert.equal(aprilAsks(account), 0);
+        assert.equal(aprilAsks(account), 3);
         assert.deepEqual(await account.charge(utc('2026-04-22')), [], 'once');
     });
 
@@ -1438,16 +1441,17 @@ describe('a reduction held to what its period costs grows each time the period c
 
         const written = await upgraded(account, '2026-04-20', 'PRO', 99);
 
-        // April costs 8 and 50 × 11/30 = 18.33 more; its 15 days without the
-        // feature 13.17 of that, so the reduction grows from 4 by 9.17.
+        // April costs 8 and from the 20th 50 × 11/30 = 18.33 more. The four days
+        // from the 16th cost 1.07, and the eleven after them more than the 1.63 a
+        // day named, 17.97: 19.03, so the reduction grows from 4 by 15.03.
         assert.deepEqual(
             written.map((entry) => [entry.origin, entry.source, entry.amountNet]),
             [
                 ['planChange', 'plan', 18.33],
-                ['credit', 'discount', -9.17],
+                ['credit', 'discount', -15.03],
             ],
         );
-        assert.equal(aprilAsks(account), 13.16);
+        assert.equal(aprilAsks(account), 7.3);
     });
 });
 

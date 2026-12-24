@@ -25,8 +25,8 @@ import {
 } from '@saasicat/core';
 
 import { SubscriberService } from '../subscriber/subscriber.service.js';
-import { nextTaxPeriodOnCalendar, shownTaxPeriod, type TaxPeriod } from '../tax/tax-treatments.js';
-import { billingCalendarOf, type BillingCalendar } from './billing-period.js';
+import { shownTaxPeriod, type TaxPeriod } from '../tax/tax-treatments.js';
+import { bundleNextPeriodEnd, planCyclesOf, type PlanCycles } from './bundle-period.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN } from './plan-catalog.module.js';
 
 /** One booking of the list, with the confirmations it offers. */
@@ -60,8 +60,8 @@ interface Asking {
     /** The rhythm the plan is billed in, which a booking naming none of its own follows. */
     readonly planCycle: BillingCycle;
     readonly zone: string;
-    /** The calendar of the plan's window, which every booking's periods follow (`computeNextBundlePeriod`). */
-    readonly calendar: BillingCalendar;
+    /** The cycles of the plan, whose days every booking's periods end on (`computeNextBundlePeriod`). */
+    readonly plan: PlanCycles;
     /** Whether a contract is concluded that has not begun, which a switch taken in a trial is written into. */
     readonly contractAhead: boolean;
     /** Whether undoing a cancellation ends in a contract (not in a trial without one). */
@@ -86,13 +86,13 @@ export class AddOnListTaxService {
     async withTaxes<Row extends AddOnListRow>(
         tenantId: string,
         rows: readonly Row[],
-        asking: Omit<Asking, 'zone' | 'calendar'>,
+        asking: Omit<Asking, 'zone' | 'plan'>,
     ): Promise<Array<Row & AddOnListRowTaxed>> {
         const subscribers = this.subscribers;
         const at: Asking = {
             ...asking,
             zone: installationZoneOf(this.settings),
-            calendar: billingCalendarOf(asking.sub),
+            plan: planCyclesOf(asking.sub),
         };
         const asked = rows.map((row) => ({
             row,
@@ -141,13 +141,13 @@ function rhythmOf(row: AddOnListRow, { planCycle }: Asking): BillingCycle {
 }
 
 /**
- * The booking's period from `start`, a boundary of its running chain, on the
- * plan's calendar, which the renewal of a booking keeps; from now in a window
- * opened today where the booking has no period yet.
+ * The booking's period from `start`, a boundary of its running chain, to where
+ * its renewal ends it (`bundleNextPeriodEnd`); from now in a window opened today
+ * where the booking has no period yet.
  */
 function bookingPeriodFrom(start: Date | null, cycle: BillingCycle, asking: Asking): TaxPeriod {
     return start
-        ? nextTaxPeriodOnCalendar(start, cycle, asking.calendar)
+        ? { from: start, until: bundleNextPeriodEnd(start, cycle, asking.plan) }
         : shownTaxPeriod(asking.now, cycle, asking.zone);
 }
 

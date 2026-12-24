@@ -108,7 +108,7 @@ entity once the file declares one (`SC-CFG-025`).
 
 **What SaaSiCat does.** An issued invoice is never edited. It is corrected by cancelling it, only
 once its document is archived, by the operator with the second factor and a written reason
-(`SC-PRIC-133`, `SC-ADM-019`, `SC-ADM-020`) — in the administration, or on your application's
+(`SC-PRIC-143`, `SC-ADM-019`, `SC-ADM-020`) — in the administration, or on your application's
 command line with `<app> invoices cancel --invoice <number> --reason "…"`, which shows what it
 would write and writes with `--apply`. The cancellation invoice cancels the whole invoice, names it
 and the reason, and keeps everything of the invoice it cancels; where something is still owed, a
@@ -125,7 +125,7 @@ in the subscriber's record says what it corrects and what cancelled it (`SC-ADM-
 Where the unused rest of the period was credited or set off on another invoice — the subscription
 ended at once, or an upgrade replaced the period —, the cancellation takes back what that rest is
 too high by (`SC-PRIC-136`). A discount that stands on another invoice than the charge it reduced is
-taken back in the share that charge falls (`SC-PRIC-133`). Each is an entry of its own in the charge
+taken back in the share that charge falls (`SC-PRIC-143`). Each is an entry of its own in the charge
 journal, naming the cancelled invoice and the entry it moves, in the same transaction; the next run
 states it on an invoice of its own. Neither the credit nor the invoice it stands on is changed. The
 operator sees each such entry before confirming, and the audit log names it.

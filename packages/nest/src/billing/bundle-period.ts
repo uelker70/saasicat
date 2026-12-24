@@ -4,7 +4,6 @@ import {
     advanceOneCycle,
     billingCalendarOf,
     periodEndAfter,
-    periodRunningAt,
     retreatOneCycle,
     withAnchorFrom,
     type BillingCalendar,
@@ -21,14 +20,22 @@ import { momentToRollUpTo } from './roll-up-to-an-end.js';
 //
 // The alignment is one rule: **a bundle's periods end on the day the plan's
 // do.** The first one is short, from the booking to the next occurrence of that
-// day, and is charged pro rata for exactly that stretch. Every one after it runs
-// from anchor to anchor, in step with the plan for as long as both live.
+// day, and is charged pro rata for exactly that stretch. Every one after it ends
+// on the plan's next day, in step with the plan for as long as both live.
 //
 //   plan ends 31.07, bundle booked monthly on 21.02
 //     → 21.02–28.02, then 31.03, 30.04, 31.05, 30.06, and 31.07 with the plan
 //
 //   plan ends 17.07, bundle booked monthly on 21.02
 //     → 21.02–17.03, then 17.04, 17.05, 17.06, and 17.07 with the plan
+//
+// A plan change can move the plan's day while a period of the bundle is running.
+// That period is paid for and ends where it was to end. The one after it is
+// short again, up to the plan's new day, and whole cycles follow
+// (`bundleNextPeriodEnd`).
+//
+//   plan billed on the 1st, from 16.11 on the 16th, bundle paid to 01.12
+//     → 01.12–16.12 for its share of the month, then 16.01, 16.02 with the plan
 //
 // A yearly bundle cannot be aligned by a day alone — its period is a year, so
 // it has to land on the plan's own boundary, month and day together. That also
@@ -218,6 +225,14 @@ export interface PlanCycles {
     readonly currentPeriodEnd: Date | null;
 }
 
+/** The cycles of the plan `source` describes, its day resolved (`resolvePlanCalendar`). */
+export function planCyclesOf(source: PlanCalendarSource): PlanCycles {
+    return {
+        calendar: resolvePlanCalendar(source),
+        currentPeriodEnd: source.currentPeriodEnd ?? null,
+    };
+}
+
 /**
  * From when a whole cycle ending with `period` counts, so that the period's
  * days are their share of it: what a period of an add-on is charged against.
@@ -228,12 +243,14 @@ export interface PlanCycles {
  * the length of the cycle it lies in: ten days from the 16th are ten of the
  * thirty to the next 16th, not of the forty-one since the 16th before.
  *
- * One charged before the plan's day moved ends on the day of then. Where that is
- * no day of the plan's now, a whole cycle is told by its length and stays one.
- * Nothing records the day of then, so two are measured by a cycle of up to
- * three days more or fewer: a short first one, by the cycle around it, and never
- * as longer than that; and a whole one that ends on a day of the plan's now, 31
- * May to 30 June where the 31st became the 30th, which reads as begun a day late.
+ * `plan` is the plan as it was billed when the period began (`planCyclesAt`). Its
+ * day may have moved since, and the caller may know only the one it is billed on
+ * now: where the account holds no period of the plan there. Then a whole cycle
+ * that ends on another day is told by its length and stays one. Two are measured
+ * by a cycle of up to three days more or fewer: a short first one, by the cycle
+ * around it, and never as longer than that; and a whole one that ends on a day of
+ * the plan's now, 31 May to 30 June where the 31st became the 30th, which reads as
+ * begun a day late.
  */
 export function wholeCycleStart(
     period: { readonly start: Date; readonly end: Date },
@@ -262,22 +279,45 @@ export function wholeCycleStart(
     ) {
         return start;
     }
-    const ahead = boundaryAhead(start);
-    const next = ahead > start ? ahead : advanceOneCycle(ahead, cycle, calendar);
+    const next = bundleNextPeriodEnd(start, cycle, { calendar, currentPeriodEnd: boundary });
     const length = next.getTime() - retreatOneCycle(next, cycle, calendar).getTime();
     return new Date(Math.min(start.getTime(), end.getTime() - length));
 }
 
 /**
- * The end of every period after the first: one cycle on, still on the plan's
- * day.
+ * Where the period of a bundle that begins at `boundary` ends: on the next day a
+ * cycle of the plan ends on. A whole cycle where `boundary` is such a day, and
+ * less where the plan's day moved while the period before was running. Never
+ * more, so no month pays for days of a second one.
+ *
+ * Monthly, that is the plan's day of the month; yearly, its day and month.
+ *
+ * A later day, not a later moment: a boundary at midnight beside a plan whose
+ * window opened at 22:00 on that day would otherwise be followed by a period of
+ * 22 hours. The time of day is the one the plan's window ends at, so that the
+ * two end together. Past that window it is carried from step to step, as the
+ * plan's own is where the clocks skip an hour.
  */
 export function bundleNextPeriodEnd(
-    currentPeriodEnd: Date,
+    boundary: Date,
     cycle: BillingCycle,
-    planCalendar: BillingCalendar,
+    { calendar, currentPeriodEnd }: PlanCycles,
 ): Date {
-    return advanceOneCycle(currentPeriodEnd, cycle, planCalendar);
+    const planEnd = currentPeriodEnd ?? boundary;
+    const anchored = withAnchorFrom(calendar, planEnd);
+    const { anchorDay, timeZone } = anchored;
+    const cycleMonths = cycle === 'YEARLY' ? MONTHS_PER_YEAR : 1;
+    const months = monthIndexInZone(boundary, timeZone) - monthIndexInZone(planEnd, timeZone);
+    const paidUpTo = dayInZone(boundary, timeZone);
+    const inTheWindow = (cycles: number) =>
+        monthsAfterInZone(planEnd, cycles * cycleMonths, anchorDay, timeZone);
+    let cycles = Math.min(0, Math.floor(months / cycleMonths));
+    let end = inTheWindow(cycles);
+    while (dayInZone(end, timeZone) <= paidUpTo) {
+        cycles += 1;
+        end = cycles <= 0 ? inTheWindow(cycles) : advanceOneCycle(end, cycle, anchored);
+    }
+    return end;
 }
 
 /**
@@ -350,13 +390,17 @@ export interface BundlePlanContext {
     canceledAt?: Date | null;
     pendingEffectiveAt?: Date | null;
     /**
-     * The plan's own window, which a booking still waiting for one joins.
+     * The plan's own window: `currentPeriodStart` and `currentPeriodEnd` of its
+     * subscription, both null while it has no paid period.
      *
-     * Null while the plan has no paid period either — then there is nothing to
-     * align to and the booking keeps waiting.
+     * Every roll reads them. A booking still waiting for a window joins this
+     * one, and waits on where it is null. A booking that has one is rolled to
+     * the plan's next day, and only the end of the plan's window says in which
+     * month a year of the plan ends: without it, a yearly booking beside a plan
+     * that was opened anew in another month runs past the plan's year.
      */
-    currentPeriodStart?: Date | null;
-    currentPeriodEnd?: Date | null;
+    currentPeriodStart: Date | null;
+    currentPeriodEnd: Date | null;
 }
 
 /** The window a roll opens. */
@@ -370,8 +414,8 @@ export interface BundlePeriodWindow {
  *
  * The bundle counterpart of `computeNextPeriod`, and the same division of
  * labour: the platform decides, the consumer's cron reads, writes and audits.
- * Without it the columns written at booking would never move again, and "every
- * period after the first runs anchor to anchor" would be a claim nothing keeps.
+ * Without it the columns written at booking would never move again, and "a
+ * bundle's periods end on the day the plan's do" would be a claim nothing keeps.
  *
  * It answers two questions the job cannot tell apart from the outside, because
  * both look like a booking whose window is not current:
@@ -381,7 +425,7 @@ export interface BundlePeriodWindow {
  *   there was nothing to align to. Once the plan has a paid period the booking
  *   joins it. Left undone, a monthly bundle on a yearly trial kept granting its
  *   features and never acquired a window to bill them in.
- * - **Rolling the next one.** The ordinary case, anchor to anchor.
+ * - **Rolling the next one.** The ordinary case, to the plan's next day.
  *
  * It declines in four:
  *
@@ -456,14 +500,14 @@ function openFirstWindow(
     // No rhythm either: written before these columns existed, billed with the
     // plan, and not waiting for anything.
     if (booking.billingCycle === null) return null;
-    const planPeriodEnd = plan.currentPeriodEnd ?? null;
+    const { currentPeriodEnd: planPeriodEnd } = plan;
     if (planPeriodEnd === null) return null;
 
     const planPeriodStart = plan.currentPeriodStart ?? now;
     const firstEnd = bundleFirstPeriodEnd({
         startedAt: planPeriodStart,
         cycle: booking.billingCycle,
-        planPeriodStart: plan.currentPeriodStart ?? null,
+        planPeriodStart: plan.currentPeriodStart,
         planPeriodEnd,
         planCalendar: resolvePlanCalendar(plan),
     });
@@ -478,11 +522,12 @@ function openFirstWindow(
 }
 
 /**
- * The ordinary case: the period is over, the next one runs anchor to anchor.
+ * The ordinary case: the period is over, the next one runs to the plan's next
+ * day.
  *
- * To the period that holds `now`, not one cycle on. A job that has not run for
- * three months would otherwise hand back a window that ended two months ago,
- * and the integration in the guide writes once per booking per run — so
+ * To the period that holds `now`, not the one that follows on. A job that has
+ * not run for three months would otherwise hand back a window that ended two
+ * months ago, and the integration in the guide writes once per booking per run — so
  * catching up would take as many runs as were missed, and the booking would
  * drift away from the plan it runs in step with, which `computeNextPeriod`
  * moves to the same period.
@@ -497,13 +542,22 @@ function rollNextWindow(
     return windowRunningAt(currentPeriodEnd, booking.billingCycle ?? plan.billingCycle, plan, now);
 }
 
-/** The period that holds `now`, in the plan's calendar, on the chain on from `boundary`. */
+/** The period that holds `now` on the chain on from `boundary`, each ending on the plan's next day. */
 function windowRunningAt(
     boundary: Date,
     cycle: BillingCycle,
     plan: BundlePlanContext,
     now: Date,
 ): BundlePeriodWindow {
-    const { start, end } = periodRunningAt(boundary, cycle, now, resolvePlanCalendar(plan));
+    // Without a window of the plan the chain itself says its day, once and not
+    // step by step: a short month would hand on the day it was clamped to.
+    const { calendar, currentPeriodEnd } = planCyclesOf(plan);
+    const cycles = { calendar, currentPeriodEnd: currentPeriodEnd ?? boundary };
+    let start = boundary;
+    let end = bundleNextPeriodEnd(start, cycle, cycles);
+    while (end <= now) {
+        start = end;
+        end = bundleNextPeriodEnd(start, cycle, cycles);
+    }
     return { currentPeriodStart: start, currentPeriodEnd: end };
 }

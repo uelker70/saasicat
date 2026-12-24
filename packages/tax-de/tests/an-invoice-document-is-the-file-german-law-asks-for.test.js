@@ -557,7 +557,7 @@ describe('a replacement', () => {
         );
     });
 
-    // @requirement SC-PRIC-133 — An issued invoice is never edited; a cancellation corrects it and its discounts
+    // @requirement SC-PRIC-143 — An issued invoice is never edited; its cancellation reduces no day below its cost
     describe('that took over what was paid for the invoice it replaces', () => {
         const PAID = { ...REPLACEMENT, paidOnIssue: 20 };
 

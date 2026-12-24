@@ -3,26 +3,29 @@
 // everything due in the same derivation.
 //
 // One rule for the reduction: for every period of a line the withdrawal
-// reduces, the account holds exactly the reduction for the days of that
-// period without the feature — and what it holds is moved to that figure by
-// one entry whenever what is known changes. Charged together with its period,
-// the reduction is part of that charge. A period charged before the
-// withdrawal takes effect is credited from its date (`credit`). Where the days
-// shrink — the feature came back, or the line ended at once, or a change
-// opened a plan period of its own inside the period — what was reduced for the
-// days after is taken back from the moment they end (`reductionTakenBack`). A
-// reduction never takes a period below nothing: it is held to what the period
-// still costs after its other discounts and after what cancellations took back
-// of them, and what it holds is read as owed too. A cancellation leaves a
-// reduction on its invoice at its amount and lowers it only to what is left
-// there (`lineCorrectionsOf`); where the period comes to cost less than a
-// reduction holds — on another invoice, or for fewer days than the period —
-// the next run takes the rest back from the reduction's first day, and where
-// it comes to cost more, the reduction grows from that day. Those two move as
-// often as the period's cost does, each move an entry of its own
-// (`moveRefOf`). Until its days end, a reduction keeps what it was granted for
-// the days after their end where it was granted them before that end was
-// known; what it holds beyond even that goes back at once.
+// reduces, the account holds exactly the reduction for the days of that period
+// without the feature, off each no more than that day costs — and what it holds
+// is moved to that figure by one entry whenever what is known changes. Charged
+// together with its period, the reduction is part of that charge. A period
+// charged before the withdrawal takes effect is credited from its date
+// (`credit`). Where the days shrink — the feature came back, or the line ended
+// at once, or a change opened a plan period of its own inside the period — what
+// was reduced for the days after is taken back from the moment they end
+// (`reductionTakenBack`). A reduction never takes a day below nothing: it is
+// held to what each day still costs after the other discounts, after what
+// cancellations took back of them and after the reductions before it
+// (`takenOffDays`), and what it holds is read as owed too. A cancellation
+// leaves a reduction on its invoice at its amount and lowers it only to what is
+// left there (`lineCorrectionsOf`); where the period comes to cost less than a
+// reduction holds — on another invoice, or for fewer days than the period — the
+// next run takes the rest back from the reduction's first day, or from the end
+// of its days where that comes first, and where it comes to cost more, the
+// reduction grows from that first day. Those two move as often as the period's
+// cost does, each move an entry of its own (`moveRefOf`). Until its days end, a
+// reduction keeps what it was granted for the days after their end where it was
+// granted them before that end was known; what it holds beyond even that goes
+// back at once. Until then those days are taken for the other reductions of the
+// period too, so that together they never hold more than it costs.
 //
 // What ends with its unused rest credited — at once, or because something now
 // holds a booking whole — is credited by `unused-rest-credits.ts`, and the
@@ -43,10 +46,10 @@ import {
     earliestOf,
     endOfPlanPeriod,
     laterOf,
-    netOfOthers,
+    owedOfOthers,
     planPeriods,
-    remainingDays,
     restCreditsOf,
+    sumInCents,
     type LinePeriod,
 } from './account-periods.js';
 import type { ChargeDerivationInput } from './charge-derivation.js';
@@ -68,10 +71,11 @@ import {
     type EndedAt,
 } from './unused-rest-credits.js';
 import {
-    costOfDays,
+    costByDay,
     daysWithout,
     grantsByItsSnapshot,
-    reductionOfDays,
+    takenOffDays,
+    type CostByDay,
     type DaysWithout,
 } from './withdrawal-days.js';
 
@@ -161,23 +165,45 @@ function reductionMoves(
             endsOf.set(slice.periodKey, [...(endsOf.get(slice.periodKey) ?? []), slice.to]);
         }
     }
-    // What the reductions take off each period in the end, and what the
-    // account holds for them once this run is written.
-    const reducedSoFar = new Map<string, number>();
+    const costs = new Map<string, PeriodCost>();
     const held = new Map<string, number>();
     const moves = slices.map((slice) => {
-        const { period, periodKey } = slice;
-        const netCents = netOfOthers(period, entries, input);
-        // With the other withdrawals of the line, no more than the period.
-        const room = Math.max(0, netCents - (reducedSoFar.get(periodKey) ?? 0));
-        const targetCents = reductionFor(slice, slice.days, netCents, room);
-        const keptCents = keepsTheDaysPastItsEnd(slice, entries, madeAt)
-            ? reductionFor(slice, remainingDays(slice.from, period), netCents, room)
-            : targetCents;
-        reducedSoFar.set(periodKey, (reducedSoFar.get(periodKey) ?? 0) - targetCents);
+        const { period, periodKey, to } = slice;
+        const cost = costs.get(periodKey) ?? costOf(owedOfOthers(period, entries, input), period);
+        // With the other withdrawals of the line, no more than the period: each
+        // is rounded to the cent, and two halves of one are one too many.
+        const room = Math.max(0, cost.netCents - cost.reducedCents);
+        const roomUntilTheyEnd = Math.max(0, cost.netCents - cost.reducedUntilTheyEndCents);
+        const inTheEnd = reductionFor(slice, to, cost.inTheEnd);
+        const targetCents = Math.max(inTheEnd.cents, -room);
+        // What it can take now, beside those that keep their days.
+        const growsToCents = Math.max(
+            reductionFor(slice, to, cost.untilTheyEnd).cents,
+            -roomUntilTheyEnd,
+        );
+        const keepsPastItsEnd = keepsTheDaysPastItsEnd(slice, entries, madeAt);
+        const keptCents = keepsPastItsEnd
+            ? Math.max(reductionFor(slice, period.end, cost.untilTheyEnd).cents, -roomUntilTheyEnd)
+            : growsToCents;
+        const isKeeping = keepsPastItsEnd && to > input.now;
+        costs.set(periodKey, {
+            netCents: cost.netCents,
+            reducedCents: cost.reducedCents - targetCents,
+            reducedUntilTheyEndCents:
+                cost.reducedUntilTheyEndCents - (isKeeping ? keptCents : growsToCents),
+            inTheEnd: inTheEnd.left,
+            untilTheyEnd: reductionFor(slice, isKeeping ? period.end : to, cost.untilTheyEnd).left,
+        });
         const heldCents = asOwed(writtenFor(slice, entries), entries);
         held.set(periodKey, (held.get(periodKey) ?? 0) - heldCents);
-        return { slice, netCents, heldCents, targetCents, keptCents };
+        return {
+            slice,
+            netCents: cost.netCents,
+            heldCents,
+            targetCents,
+            growsToCents,
+            keptCents,
+        };
     });
     const move = (slice: ReductionSlice, difference: number, entryFor: MoveOf) => {
         const entry = entryFor({
@@ -195,17 +221,17 @@ function reductionMoves(
     };
     // What a reduction gives back is written first: what even the days it
     // keeps until their end no longer cover at once, the rest once those days
-    // have ended. A reduction grows only into what the period still has room
-    // for once it is: one lifted from a date ahead keeps its days until that
-    // date, and another reduction of the period takes them when they are free,
-    // not before.
+    // have ended. A reduction grows only into what its days still cost once it
+    // is, and no further than the period has room for: one lifted from a date
+    // ahead keeps its days until that date, and another reduction of the period
+    // takes them when they are free, not before.
     for (const { slice, heldCents, targetCents, keptCents } of moves) {
         if (heldCents < keptCents) move(slice, keptCents - heldCents, takenBackAsCostLess);
         const daysEnded = targetCents - Math.max(heldCents, keptCents);
         if (daysEnded > 0) move(slice, daysEnded, takenBackAsDaysEnd);
     }
-    for (const { slice, netCents, heldCents, targetCents } of moves) {
-        const difference = targetCents - heldCents;
+    for (const { slice, netCents, heldCents, growsToCents } of moves) {
+        const difference = growsToCents - heldCents;
         if (difference >= 0) continue;
         const room = Math.max(0, netCents - (held.get(slice.periodKey) ?? 0));
         const growth = Math.max(difference, -room);
@@ -214,18 +240,40 @@ function reductionMoves(
     return charges;
 }
 
-/**
- * What a reduction takes off `days` of its period, in cents and negative: the
- * amount named for them, no more than they cost, and no more than `room`.
- */
-function reductionFor(slice: ReductionSlice, days: number, netCents: number, room: number): number {
-    const { reduction, period } = slice;
-    return -reductionOfDays(reduction.mark.amountNet, {
-        days,
-        cycleDays: period.cycleDays,
-        costCents: costOfDays(netCents, days, period),
-        roomCents: room,
-    });
+/** What a period costs after its other discounts, and what the reductions so far leave of its days. */
+interface PeriodCost {
+    readonly netCents: number;
+    /** What the reductions so far take off in the end. */
+    readonly reducedCents: number;
+    /** What they take off as `untilTheyEnd` counts them. */
+    readonly reducedUntilTheyEndCents: number;
+    /** With each reduction for its own days. */
+    readonly inTheEnd: CostByDay;
+    /** With each that keeps the days after its end, until that has come, for those too. */
+    readonly untilTheyEnd: CostByDay;
+}
+
+function costOf(owed: readonly Entry[], period: LinePeriod): PeriodCost {
+    const byDay = costByDay(period, owed);
+    return {
+        netCents: sumInCents(owed),
+        reducedCents: 0,
+        reducedUntilTheyEndCents: 0,
+        inTheEnd: byDay,
+        untilTheyEnd: byDay,
+    };
+}
+
+/** What a reduction takes off its days until `to`, in cents and negative, and what it leaves of `cost`. */
+function reductionFor(
+    { reduction, period, from }: ReductionSlice,
+    to: Date,
+    cost: CostByDay,
+): { readonly cents: number; readonly left: CostByDay } {
+    const { amountNet } = reduction.mark;
+    const { cycleDays } = period;
+    const { cents, left } = takenOffDays({ amountNet, cycleDays }, { from, to }, period, cost);
+    return { cents: 0 - cents, left };
 }
 
 /**
@@ -370,11 +418,14 @@ function credited(move: Move): NewSubscriberCharge | null {
 
 /**
  * What the period no longer covers of a reduction, taken back from its first
- * day as soon as that is known.
+ * day as soon as that has come. Where its days ended before they began — a
+ * change opened a period of its own, or an end credited the rest — that first
+ * day never comes, and it goes back from that end.
  */
 function takenBackAsCostLess(move: Move): NewSubscriberCharge | null {
     const { input, slice } = move;
-    return slice.from <= input.now ? entryOf(move, 'reductionTakenBack', slice.from) : null;
+    const at = slice.to < slice.from ? slice.to : slice.from;
+    return at <= input.now ? entryOf(move, 'reductionTakenBack', at) : null;
 }
 
 /**

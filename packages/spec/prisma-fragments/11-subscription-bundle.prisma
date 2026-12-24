@@ -33,10 +33,11 @@ model SubscriptionBundle {
     //
     // A bundle may run in a shorter rhythm than its plan but never a longer
     // one, so a yearly bundle exists only beside a yearly plan. Its periods end
-    // on the day the plan's do: the first one is short, from the booking to the
-    // next occurrence of that day, and every one after it runs anchor to
-    // anchor. Aligned at booking rather than trimmed at the end, because a trim
-    // means somebody was committed to more than they received.
+    // on the day the plan's do: each runs to the next day a cycle of the plan
+    // ends on. That is a whole cycle, except for the first, from the booking to
+    // that day, and for the one after a plan change that moved the day; those
+    // are short. Aligned at booking rather than trimmed at the end, because a
+    // trim means somebody was committed to more than they received.
     //
     // Null on a booking made before these columns existed, and on one whose
     // plan has no period at all — a trial, or a subscription awaiting sales.

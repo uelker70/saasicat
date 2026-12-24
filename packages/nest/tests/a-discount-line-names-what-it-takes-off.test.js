@@ -262,7 +262,7 @@ describe('an invoice', () => {
         assert.deepEqual(discountsOn(may), [[HERBST, -20]]);
     });
 
-    // @requirement SC-PRIC-133 — An issued invoice is never edited; a cancellation corrects it and its discounts
+    // @requirement SC-PRIC-143 — An issued invoice is never edited; its cancellation reduces no day below its cost
     test('is corrected under the title it was issued with', async () => {
         const { may, cancel } = await mayInvoiced();
         const { replacement } = await cancel(may, { plan: 10 }, on('05-10'));
@@ -272,7 +272,7 @@ describe('an invoice', () => {
         );
     });
 
-    // @requirement SC-PRIC-133 — An issued invoice is never edited; a cancellation corrects it and its discounts
+    // @requirement SC-PRIC-143 — An issued invoice is never edited; its cancellation reduces no day below its cost
     test('a cancellation says what else moves by the title it was invoiced under', async () => {
         const runs = await offered([forMonths(1)], { code: codeFor(3) });
         const world = await anAprilInvoiced({ lines: [standard(), ...runs], withdrawnFrom: null });

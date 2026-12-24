@@ -584,7 +584,7 @@ describe('a replacement', () => {
         assert.ok(!xml.includes('TotalPrepaidAmount'), 'nothing was paid on issue');
     });
 
-    // @requirement SC-PRIC-133 — An issued invoice is never edited; a cancellation corrects it and its discounts
+    // @requirement SC-PRIC-143 — An issued invoice is never edited; its cancellation reduces no day below its cost
     test('paid already, states what was paid and that nothing is due, and names no way of paying', async () => {
         const { content } = await render('replacement-paid');
         const [page] = await pageTexts(content);
@@ -601,7 +601,7 @@ describe('a replacement', () => {
         assert.ok(xml.includes('<ram:DuePayableAmount>0.00</ram:DuePayableAmount>'));
     });
 
-    // @requirement SC-PRIC-133 — An issued invoice is never edited; a cancellation corrects it and its discounts
+    // @requirement SC-PRIC-143 — An issued invoice is never edited; its cancellation reduces no day below its cost
     // @requirement SC-PRIC-028 — A direct debit is announced before it is collected
     test('paid in part, announces the debit of what is left alone', async () => {
         const { content } = await render('replacement-paid-in-part');
@@ -614,7 +614,7 @@ describe('a replacement', () => {
     });
 });
 
-// @requirement SC-PRIC-133 — An issued invoice is never edited; a cancellation corrects it and its discounts
+// @requirement SC-PRIC-143 — An issued invoice is never edited; its cancellation reduces no day below its cost
 describe('a replacement that lowers a line', () => {
     test('names, beside the counter-entry, the line it corrects, in the file and on the page', async () => {
         const { content } = await render('replacement-lowered');

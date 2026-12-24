@@ -407,7 +407,7 @@ describe('the lines on what the customer gets', () => {
         assert.equal(april.totalNet, 29);
     });
 
-    // @requirement SC-PRIC-133 — An issued invoice is never edited; a cancellation corrects it and its discounts
+    // @requirement SC-PRIC-143 — An issued invoice is never edited; its cancellation reduces no day below its cost
     test('cancelling half of the add-on takes half of its discount back, and none of the plan’s', async () => {
         const world = await invoiced();
         const { replacement } = await world.cancel(world.april, { bundle: 7.5 }, on('04-20'));

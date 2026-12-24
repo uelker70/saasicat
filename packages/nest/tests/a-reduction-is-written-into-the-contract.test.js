@@ -163,7 +163,7 @@ const reductionsOf = (contract) =>
         .filter((item) => item.kind === 'discount')
         .map((item) => [item.sourceKey, item.priceNet, item.billingCycle]);
 
-// @requirement SC-PRIC-073 — A line that loses a withdrawn feature is charged less for the time without it
+// @requirement SC-PRIC-142 — A missing feature takes its share off each day, and never more than the day costs
 describe('the reductions of a withdrawal', () => {
     // @requirement SC-LANG-015 — A line the platform writes itself reads in German and in English
     test('are written into a successor of the contract in force, which keeps everything else', async () => {

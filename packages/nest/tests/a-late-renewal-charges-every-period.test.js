@@ -492,7 +492,6 @@ describe('an add-on whose first renewal comes late', () => {
         assert.deepEqual(windowOf(account.bookings[0]), ['2027-02-16', '2027-03-16']);
     });
 
-    // @requirement SC-SUB-051 — A billing window is opened and billed in the installation's time zone
     test('stored without a window, the plan’s boundaries moved from half past two to three by the clocks: no period of minutes', async () => {
         // Half past two in Berlin on 28 February; on 28 March the clocks skip it.
         const start = at('2027-02-28T01:30:00.000Z');
@@ -521,8 +520,8 @@ describe('an add-on whose first renewal comes late', () => {
             [
                 ['2027-02-28T01:30:00.000Z', 10],
                 ['2027-03-28T01:00:00.000Z', 10],
-                ['2027-04-28T01:00:00.000Z', 10],
-                ['2027-05-28T01:00:00.000Z', 10],
+                ['2027-04-28T00:30:00.000Z', 10],
+                ['2027-05-28T00:30:00.000Z', 10],
             ],
         );
     });

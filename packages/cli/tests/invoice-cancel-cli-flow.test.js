@@ -122,7 +122,7 @@ function setUp({
     return { ctx, calls, flow };
 }
 
-// @requirement SC-PRIC-133 — An issued invoice is never edited; a cancellation corrects it and its discounts
+// @requirement SC-PRIC-143 — An issued invoice is never edited; its cancellation reduces no day below its cost
 describe('the preview is the command, and the cancellation the second one', () => {
     test('without --apply it previews the invoice so numbered, and asks for neither factor nor confirmation', async () => {
         const { flow, calls, ctx } = setUp();

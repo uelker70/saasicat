@@ -869,7 +869,7 @@ export class InvoiceCancellationService implements OnModuleInit {
 /**
  * What each discount of `invoice` reduces, as the charge derivation reads it
  * (`comesOff`): one of the bookings `journal` charged, or the plan. A feature
- * withdrawal's reduction keeps its amount (`SC-PRIC-073`).
+ * withdrawal's reduction keeps its amount (`SC-PRIC-142`).
  */
 function discountReductions(
     invoice: SubscriptionInvoiceRecord,

@@ -145,6 +145,60 @@ describe('a switch at once', () => {
         );
     });
 
+    test('is charged the difference of the month it was made in where the plan goes over to a year before the run', async () => {
+        const { account, booking } = await booked({ billingCycle: null });
+        roll(account, booking, '2026-02-01', '2026-03-01');
+        await account.charge(utc('2026-02-01'));
+        await switchAt(account, booking, utc('2026-02-15'), 12);
+
+        const theYear = utc('2026-02-20');
+        await account.supersede(theYear);
+        Object.assign(account.subscription, { billingCycle: 'YEARLY', billingAnchorDay: 20 });
+        account.roll(theYear, utc('2027-02-20'));
+        await account.contract({
+            effectiveFrom: theYear,
+            lineItems: [
+                line('plan', 'STANDARD', 490, { billingCycle: 'yearly' }),
+                line('bundle', 'ARCHIVE', 120, { sourceVersionId: V2, billingCycle: 'yearly' }),
+            ],
+        });
+        await account.charge(theYear);
+
+        // 2 a month more, for 14 of February's 28 days, and not of a year's.
+        assert.deepEqual(addOnFrom(account, '2026-02-01'), [
+            ['2026-02-01', 'renewal', 10],
+            ['2026-02-15', 'bundleChange', 1],
+        ]);
+    });
+
+    test('is charged half of it for half a February, once the plan moved from the 31st to the 28th', async () => {
+        const account = anAccount();
+        account.subscription.startedAt = utc('2025-12-31');
+        account.roll(utc('2026-01-31'), utc('2026-02-28'));
+        await account.contract({
+            effectiveFrom: utc('2025-12-31'),
+            lineItems: [standard(), archive()],
+        });
+        const booking = account.book({
+            startedAt: utc('2025-12-31'),
+            createdAt: utc('2025-12-31'),
+            currentPeriodStart: utc('2026-01-31'),
+            currentPeriodEnd: utc('2026-02-28'),
+        });
+        await account.charge(utc('2026-01-31'));
+        await switchAt(account, booking, utc('2026-02-14'), 12);
+
+        account.subscription.billingAnchorDay = 28;
+        roll(account, booking, '2026-02-28', '2026-03-28');
+        await account.charge(utc('2026-02-28'));
+
+        assert.deepEqual(addOnFrom(account, '2026-01-31'), [
+            ['2026-01-31', 'bundleBooking', 10],
+            ['2026-02-14', 'bundleChange', 1],
+            ['2026-02-28', 'renewal', 12],
+        ]);
+    });
+
     test('charges no difference for a contract written again later without the switch’s mark', async () => {
         const { account, booking } = await booked();
         roll(account, booking, '2026-02-01', '2026-03-01');

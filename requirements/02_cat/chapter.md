@@ -559,7 +559,7 @@ page where the application hands them the feature registry; and as a field of th
 registry, for a page the integrator writes, one that shows a checkout offer included.
 
 Whoever concludes while it is withdrawn does so knowing, at the price offered, without a reduction
-and without the right to end at once (`SC-PRIC-073`, `SC-CANC-024`). That holds for whoever comes
+and without the right to end at once (`SC-PRIC-142`, `SC-CANC-024`). That holds for whoever comes
 back as for whoever comes new: once a subscription that ended is concluded anew, by a return or a
 checkout offer, a withdrawal announced before is not listed to its tenant any more, and an end at
 once because of it is refused with its code. One announced since then reduces and opens the end, and

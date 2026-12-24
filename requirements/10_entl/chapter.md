@@ -130,7 +130,7 @@ things do reach it, and neither is a statement about the offer. One is a feature
 rolled out, because that says whether the capability exists — `SC-ENTL-003` holds there too, and
 granting a feature with no code behind it would only weaken the guard in front of it. The other is a
 feature withdrawn for a reason outside the platform (`SC-ENTL-025`), whose subscribers are told at
-once and charged less for the time without it (`SC-PRIC-073`).
+once and charged less for the time without it (`SC-PRIC-142`).
 
 _Source:_ `docs/explanation/capability-to-contract.md` · `README.md` · #357
 

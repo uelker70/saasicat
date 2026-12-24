@@ -31,7 +31,7 @@ export interface InvoiceLineOwed {
  * add-on price, a promotion on an add-on and a feature withdrawal's reduction
  * of a booking, those of that booking; every other discount the plan's.
  *
- * `keepsItsAmount` marks a feature withdrawal's reduction (`SC-PRIC-073`): an
+ * `keepsItsAmount` marks a feature withdrawal's reduction (`SC-PRIC-142`): an
  * amount named for the days without the feature, not a share of the price. A
  * cancellation leaves it at what it stands at and lowers it only as far as its
  * charges, after the other discounts, no longer cover it; how large it is for
