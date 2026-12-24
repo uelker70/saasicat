@@ -6527,8 +6527,9 @@ asks for the preview again.
   `BUNDLE_INCOMPATIBLE_WITH_PLAN`,
   `BUNDLE_NOT_PRICED_FOR_THIS_PLAN` and the booking preview's `REDUNDANT_FEATURES` — still name it
   by its key.
-- **Onboarding** names an add-on that should have ended but whose cancellation moved meanwhile as
-  English text in `warnings`, beside its other diagnostics; that add-on runs on.
+- **Onboarding** names an add-on that should have ended but whose cancellation moved meanwhile in
+  `warnings`; that add-on runs on. Each warning is a code with its values
+  ([Onboarding answers its warnings as codes](#onboarding-answers-its-warnings-as-codes)).
 - **Requirement identifiers** you wrote down: `SC-PRIC-076`, `SC-BUN-063`, `SC-BUN-065` and
   `SC-BUN-068` are superseded; each counted the end at once of a withdrawal as the only end that
   credits a rest, or kept a running add-on in its contract whatever came to hold it. Their
@@ -7281,6 +7282,8 @@ Composed through `SaaSiCatModule.forRoot` with the shipped adapters, there is no
   a booking decided in between is decided against the plan that write then takes back.
 - **Requirement identifiers** you wrote down: `SC-BUN-089` supersedes `SC-BUN-088`, `SC-BUN-090`
   supersedes `SC-BUN-084`, and `SC-MKT-033` supersedes `SC-MKT-032`; `SC-CHG-033` is new.
+  `SC-MKT-036` supersedes `SC-MKT-033` in turn: it says as well what becomes of an add-on set to
+  switch to another version, and nothing about it behaves differently.
 - **No codemod step**: what your store puts on a record, the lock your wiring hands over and how
   your code carries an answer are yours to write.
 
@@ -8611,6 +8614,51 @@ Where it stops:
 - **There is no migration.** `SC-PRIC-142` supersedes `SC-PRIC-073`, `SC-PRIC-143` supersedes
   `SC-PRIC-133`, and `SC-BUN-097` is new.
 - **No codemod step**: what your code holds of the plan where it calls `bundleNextPeriodEnd` is yours.
+
+### Onboarding answers its warnings as codes
+
+A German customer whose add-on could not be booked with the plan read `Bundle 'bv-dms' could not be
+booked: …`: an English sentence with an internal identifier. Each entry of `warnings` in the answer
+of `POST billing/onboarding/initial-subscription` is a code with its values now, and names the
+add-on by its name (`SC-REG-024`). What a store said when it failed was in that sentence too, and in
+the refusal of an activation that could not be written; it is in the server's log alone.
+
+| before                                                                                       | after                                                                                                                                                   |
+| -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OnboardingSelectionResponse.warnings` (`@saasicat/core`): `string[]`                        | `OnboardingWarning[]`: `{ code, message, params, dayParams? }`                                                                                          |
+| `OnboardingAddOnsBooked.warnings` (`@saasicat/nest/billing`): `readonly string[]`            | `readonly OnboardingWarning[]`                                                                                                                          |
+| a promo code and no promo module, or no subscription id: one or two sentences                | `ONBOARDING_PROMO_NOT_AVAILABLE` `{ promoCode }`, once                                                                                                  |
+| a promo code refused, or redeeming it failed: the exception's text                           | `PROMO_CODE_NOT_REDEEMABLE` or `PROMO_CODE_NOT_FOUND` with its values; `ONBOARDING_PROMO_NOT_REDEEMED` `{ promoCode }`                                  |
+| a store that writes plan and code at once and answers no redemption: nothing said            | `ONBOARDING_PROMO_NOT_REDEEMED` `{ promoCode }`                                                                                                         |
+| `Booking '…' changed while onboarding was applied, and keeps running.`                       | `ONBOARDING_ADD_ON_RUNS_ON` `{ subscriptionBundleId, bundleName }`                                                                                      |
+| `Bundle '…' could not be booked: …`                                                          | the refusal's own code and values, `ONBOARDING_ADD_ON_MOVED_MEANWHILE` or `ONBOARDING_ADD_ON_NOT_WRITTEN`, each with `bundleVersionId` and `bundleName` |
+| add-ons chosen where bookings are not set up: a sentence for the integrator                  | `ONBOARDING_ADD_ONS_NOT_AVAILABLE`, the reason in the log                                                                                               |
+| add-ons chosen and no subscription id: nothing said                                          | `ONBOARDING_ADD_ONS_NOT_AVAILABLE`                                                                                                                      |
+| `400 ONBOARDING_CREATE_FAILED`: the store's text in `message` and `params.reason`            | `params: {}`, the text in the log                                                                                                                       |
+| a promo code refused while plan and code are written at once: `400 ONBOARDING_CREATE_FAILED` | `400` with `PROMO_CODE_NOT_REDEEMABLE` or `PROMO_CODE_NOT_FOUND`                                                                                        |
+| the audit entry `COMPLETE_ONBOARDING_SUBSCRIPTION`: written before the add-ons are booked    | written after, its `warnings` the codes, the add-ons' included                                                                                          |
+
+1. **Where a page of your own shows `warnings`**, look each up by its code. `message` is the English
+   text; [what onboarding answers beside the plan](wire-the-backend.md#what-onboarding-answers-beside-the-plan)
+   lists the codes and has a function that writes the sentence. TypeScript names the places that
+   read a warning as a string; a page in JavaScript shows `[object Object]`.
+2. **Where you keep a catalogue of your own**, add the six `ONBOARDING_…` codes above that start with
+   `ONBOARDING_PROMO_` or `ONBOARDING_ADD_ON`. A code it lacks falls back to the shipped text.
+3. **Where your code reads `ONBOARDING_CREATE_FAILED`** for a promo code that was refused, read the
+   refusal's code; where it shows `params.reason`, drop it.
+4. **Where you read the audit log**, a warning recorded before the update is a sentence, and one
+   recorded after it an object.
+
+- **Seven refusals of a booking** named the add-on by an identifier or a key in the shipped
+  sentences, on the booking and its preview too: `BUNDLE_VERSION_NOT_FOUND`,
+  `BUNDLE_VERSION_NOT_PUBLISHED`, `BUNDLE_VERSION_SUPERSEDED`, `BUNDLE_VERSION_NOT_YET_ON_SALE`,
+  `BUNDLE_DELETED`, `BUNDLE_NOT_SELF_SERVICE` and `BUNDLE_ALREADY_SUBSCRIBED` say "this add-on" or
+  "this version of the add-on" now. Their codes and `params` are unchanged, so a
+  sentence of your own keeps its values.
+- **No codemod step**: how your page shows a warning is yours. There is no migration, and
+  `OnboardingConfigurator` needs nothing: it hands the answer on, as before. Where a store that
+  writes the plan and the code at once refuses the order for the code, it shows your text for the
+  reason from `i18n.promoReason`.
 
 ## What the codemod leaves to you
 

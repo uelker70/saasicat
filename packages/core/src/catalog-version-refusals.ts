@@ -6,10 +6,11 @@ import { refusal } from './refusal.js';
 export type CatalogVersionKind = 'PlanVersion' | 'BundleVersion';
 
 /**
- * Each case's code, and the name its message interpolates the id under. The
- * catalogue says `bundleVersionId` for a bundle version that is not found and
- * `versionId` for the other three; a client that localizes by code and params
- * shows the bare placeholder where the two disagree. A draft that already
+ * Each case's code, and the name a sentence interpolates the id under:
+ * `bundleVersionId` for a bundle version that is not found and `versionId` for
+ * the other three; a client that localizes by code and params shows the bare
+ * placeholder where the two disagree. The shipped sentence of the first names
+ * no id, since a tenant booking an add-on reads it too. A draft that already
  * exists is named by its plan's or bundle's key.
  */
 const CASES = {

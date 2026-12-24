@@ -85,6 +85,11 @@ export function refusalMessage(
     return worded && worded !== body.code ? worded : i18n.requestFailed;
 }
 
+/** `refusalOf` for a hook the application handed in, whichever client made its request. */
+export function hookRefusalOf(err: unknown): ReturnType<typeof refusalOf> {
+    return refusalOf(err) ?? refusalOf(toAdminError(err));
+}
+
 /**
  * Why a hook the application handed in failed. An error it threw in its own
  * words is said in them; a failed request is said as `refusalMessage` says it,

@@ -50,7 +50,8 @@
 // one sends it, and a request that left is never followed by a second one under
 // a new key without the gateway having been asked. What the subscriber is told
 // goes to their invoice email and is recorded with the other notices, each
-// once; one not sent is tried again by the next run.
+// once; one not sent is tried again by the next run. A failure or a reversal of
+// a subscriber left with no tenant and no address is recorded as told to nobody.
 //
 // Platform-wide, so inside `RlsBypassPort`.
 
@@ -176,7 +177,7 @@ export interface InvoiceCollectionRun {
     planned: number;
     /** Planned direct debits announced to the subscriber. */
     announced: number;
-    /** Failures the subscriber was told of. */
+    /** Failures and reversals the subscriber was told of; one that reached nobody is not among them. */
     told: number;
     /** Invoices nothing can collect yet, which wait for a payment method. */
     waiting: number;
@@ -278,6 +279,8 @@ export class InvoiceCollectionService implements OnModuleInit, OnApplicationBoot
     private readonly timeoutMs = INVOICE_COLLECTION_TIMEOUT_MS;
     /** Sends what the subscriber is told, once each: through the mail port, to the invoice email. */
     private readonly sender: NoticeSender<InvoiceCollectionNotice> | null;
+    /** The notices handed on with nobody to tell, which a run does not count as told. */
+    private readonly reachedNobody = new WeakSet<InvoiceCollectionNotice>();
 
     constructor(
         @Inject(INVOICE_COLLECTION_REPOSITORY_TOKEN)
@@ -337,9 +340,11 @@ export class InvoiceCollectionService implements OnModuleInit, OnApplicationBoot
         private readonly pages: InvoicePaymentPageInquiry | null = null,
     ) {
         this.sender = notices
-            ? new NoticeSender<InvoiceCollectionNotice>(notices, {
-                  deliver: (notice) => this.mailNotice(notice),
-              })
+            ? new NoticeSender<InvoiceCollectionNotice>(
+                  notices,
+                  { deliver: (notice) => this.mailNotice(notice) },
+                  { whyNobody: nobodyLeftToTell },
+              )
             : null;
     }
 
@@ -1486,12 +1491,13 @@ export class InvoiceCollectionService implements OnModuleInit, OnApplicationBoot
             const untold = await this.notices!.listUndelivered(kind, staleBefore);
             for (const record of untold) {
                 try {
+                    const notice = read(record.content, record.id);
                     const outcome = await this.sender!.tell(
-                        read(record.content, record.id),
+                        notice,
                         record.subject,
                         NOTICE_DELIVERY_TIMEOUT_MS,
                     );
-                    if (outcome === 'told') run.told += 1;
+                    if (outcome === 'told' && !this.reachedNobody.has(notice)) run.told += 1;
                 } catch (error) {
                     this.logger.error(
                         `The notice ${record.id} of ${about} could not be sent; the next run ` +
@@ -1507,17 +1513,33 @@ export class InvoiceCollectionService implements OnModuleInit, OnApplicationBoot
      * Hands a notice to the mail port: about a replacement, for the address
      * given with the cancellation that issued it, where one was, as the
      * replacement itself was sent there; otherwise for the subscriber's invoice
-     * email (`SC-PRIC-094`).
+     * email (`SC-PRIC-094`). That is the subscriber the invoice belongs to
+     * today: joined into another since the notice was recorded (`SC-ADM-027`),
+     * the one the notice names keeps neither a tenant nor an address.
+     *
+     * Without either, a tenant can still enter an address, so the notice fails
+     * and waits for it. With no tenant left that does not happen by itself, and
+     * a failure or a reversal is answered as told to nobody: recorded, and not
+     * tried again, also where the operator enters an address later — they
+     * follow the open invoice up and tell the subscriber themselves. An
+     * announcement never is: once it counts as sent, the debit it names is
+     * collected (`recordAnnounced`).
      */
     private async mailNotice(notice: InvoiceCollectionNotice): Promise<SubscriptionNoticeDelivery> {
-        const subscriber = await this.subscribers!.getById(notice.subscriberId);
         const invoice = await this.invoices.findById(notice.invoiceId);
+        const subscriber = await this.subscribers!.getById(
+            invoice?.subscriberId ?? notice.subscriberId,
+        );
         const to =
             (invoice ? await addressGivenFor(this.invoices, invoice) : null) ??
             subscriber.invoiceEmail;
+        if (!to && subscriber.tenantId === null && notice.kind !== 'collection-announced') {
+            this.reachedNobody.add(notice);
+            return { recipients: [], channel: 'email' };
+        }
         if (!to) {
             throw new Error(
-                `Subscriber ${notice.subscriberId} has no invoice email to tell of ` +
+                `Subscriber ${subscriber.id} has no invoice email to tell of ` +
                     `${notice.kind} for invoice ${notice.invoiceNumber}.`,
             );
         }
@@ -1819,6 +1841,14 @@ const TOLD_BY_THE_RUN = [
     { kind: 'collection-failed', read: toCollectionFailedNotice, about: 'a failed collection' },
     { kind: 'collection-reversed', read: toCollectionReversedNotice, about: 'a reversed payment' },
 ] as const;
+
+/** Why nobody is told of `notice`, as the log says it. */
+function nobodyLeftToTell({ kind, invoiceNumber }: InvoiceCollectionNotice): string {
+    return (
+        `Nobody is told of ${kind} for invoice ${invoiceNumber}, since its subscriber has no ` +
+        'tenant and no invoice email any more'
+    );
+}
 
 /**
  * The first of the invoice's `attempts` the subscriber is still to be told of:

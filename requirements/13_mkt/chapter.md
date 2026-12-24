@@ -949,6 +949,31 @@ _Source:_ #539
 
 ### SC-MKT-033 — An offer's contract names the add-ons beside it; those it includes end as weighed
 
+🔵 _(Superseded on 2026-12-24 by `SC-MKT-036`.)_ 💰 A customer who booked an add-on before concluding
+a checkout offer keeps it, and pays for it from the contract on: the contract an offer is concluded
+into names every add-on running beside the offer that the offer does not name itself, each as a line
+priced beside the offer's plan in the booking's own rhythm, and its totals count them. An add-on the
+offer's plan and add-ons hold whole, together with the add-ons that stay, gets no line, so nothing
+charges it, and it ends once the conclusion is committed — at once, or on the day the contract takes
+effect where that is later; one cancelled for later is brought forward where the booking store can.
+It ends only while it still stands on the version and with the switch the conclusion weighed it on,
+under the lock on the subscription (`SC-BUN-093`), or as read again by a conclusion that stands
+already; one moved since was weighed by nobody against the offer. Nothing is credited, since nothing
+was charged for it without a contract. Where it cannot be ended — it moved since, or the store fails
+—, the conclusion stands and the add-on runs on uncharged; the answer names it. A conclusion made on
+the caller's own transaction ends nothing itself: its answer names the add-ons, each with where it
+was weighed, and the application hands that answer back to end them once it has committed, which is
+refused for a conclusion that is not committed. An add-on that cannot run beside the offer's plan
+refuses the conclusion before anything is written. Before concluding, the application can read what
+the conclusion will end and which add-ons run on, with their lines; where it passes the add-ons the
+customer was shown and the conclusion would end others, it is refused with `CHECKOUT_OFFER_CHANGED`,
+and nothing is written. Where it stops: an answer the application builds itself, without where each
+add-on was weighed, ends each wherever it stands.
+
+_Source:_ #339
+
+### SC-MKT-036 — An offer's contract names the add-ons beside it, each on the version it runs on
+
 🟢 💰 A customer who booked an add-on before concluding a checkout offer keeps it, and pays for it
 from the contract on: the contract an offer is concluded into names every add-on running beside the
 offer that the offer does not name itself, each as a line priced beside the offer's plan in the
@@ -963,12 +988,20 @@ without a contract. Where it cannot be ended — it moved since, or the store fa
 stands and the add-on runs on uncharged; the answer names it. A conclusion made on the caller's own
 transaction ends nothing itself: its answer names the add-ons, each with where it was weighed, and
 the application hands that answer back to end them once it has committed, which is refused for a
-conclusion that is not committed. An add-on that cannot run beside the offer's plan refuses the
-conclusion before anything is written. Before concluding, the application can read what the
-conclusion will end and which add-ons run on, with their lines; where it passes the add-ons the
-customer was shown and the conclusion would end others, it is refused with `CHECKOUT_OFFER_CHANGED`,
-and nothing is written. Where it stops: an answer the application builds itself, without where each
-add-on was weighed, ends each wherever it stands.
+conclusion that is not committed. One set to switch to another version on a day — before the
+contract takes effect, on that day or after it — is named on the version it is on now, and the
+conclusion stands. The run that makes the switch on its day writes the contract that names the new
+version: before the contract takes effect it replaces it from its first day (`SC-BUN-094`), so in a
+trial the customer is charged the new version's price from the first day; outside a trial the run
+waits until a contract is in force (`SC-BUN-092`). Afterwards it writes a successor. An add-on the
+new version holds whole ends neither with the conclusion nor with the switch: it stays in the
+contract and is charged beside the new version until it is cancelled. A switch made between the
+check and the conclusion refuses it, as a booking made then does. An add-on that cannot run beside
+the offer's plan refuses the conclusion before anything is written. Before concluding, the
+application can read what the conclusion will end and which add-ons run on, with their lines; where
+it passes the add-ons the customer was shown and the conclusion would end others, it is refused with
+`CHECKOUT_OFFER_CHANGED`, and nothing is written. Where it stops: an answer the application builds
+itself, without where each add-on was weighed, ends each wherever it stands.
 
 _Source:_ #339
 
@@ -1044,6 +1077,12 @@ _Tested by:_
         - of an offer concluded for another tenant, is refused before anything is weighed
         - the conclusion ends the add-ons shown
         - a conclusion that would end others than shown is refused, and nothing is written
+    - a switch to another version, scheduled while an offer is concluded
+        - ${when}, on ${on}: the conclusion stands, and its contract names the version the booking
+          is on
+        - onto a version that holds another running add-on whole: nothing ends with the conclusion,
+          and the contract names both
+        - made already, refuses the conclusion, which stays open, and nothing is written
     - the add-ons running, changed while an offer is concluded
         - an add-on booked in another tab refuses the conclusion, which stays open, and nothing is
           written
@@ -1068,6 +1107,11 @@ _Tested by:_
         - on ${where}, names an add-on running that the offer does not
         - ends the add-on running that the offer includes, once it has committed
         - names the add-on of a subscription begun on the caller’s transaction just before it
+- `packages/nest/tests/a-contract-catches-up-with-its-add-ons.test.js`
+    - a run moves the add-on to another version in the trial
+        - a switch scheduled before the offer was concluded, onto a version that holds another
+          running add-on whole: that one ends neither with the conclusion nor with the switch, stays
+          in the contract and is charged on
 
 <!-- END proof -->
 

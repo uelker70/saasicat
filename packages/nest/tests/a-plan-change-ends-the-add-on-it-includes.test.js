@@ -820,6 +820,15 @@ describe('a plan change and what the tenant writes meanwhile in another tab', ()
     });
 });
 
+/** Each of onboarding's `warnings` by its code and values. */
+const byCode = (warnings) => warnings.map(({ code, params }) => [code, params]);
+
+/** Premium as onboarding's warnings name it. */
+const PREMIUM_CHOSEN = {
+    bundleVersionId: ADD_ONS.premium.id,
+    bundleName: ADD_ONS.premium.label,
+};
+
 // @requirement SC-CHG-029 — A plan change made now ends each add-on the new plan includes, and credits its rest
 describe('an activation ends the add-ons its plan includes', () => {
     test('outside a trial, DMS ends with the activation, its end is recorded and credited', async (t) => {
@@ -895,8 +904,11 @@ describe('an activation ends the add-ons its plan includes', () => {
             'Calendar did not end',
         );
         assert.deepEqual(ends(account), [[calendar.id, CHANGE.toISOString()]]);
-        assert.deepEqual(activated.warnings, [
-            "Booking 'booking-1' changed while onboarding was applied, and keeps running.",
+        assert.deepEqual(byCode(activated.warnings), [
+            [
+                'ONBOARDING_ADD_ON_RUNS_ON',
+                { subscriptionBundleId: 'booking-1', bundleName: ADD_ONS.dms.label },
+            ],
         ]);
         assert.deepEqual(credits(account), [[calendar.id, -5]]);
     });
@@ -910,8 +922,11 @@ describe('an activation ends the add-ons its plan includes', () => {
 
         assert.equal(account.subscription.plan, 'BUSINESS');
         assert.deepEqual(cancellationOf(account.bookings[0]), [null, null], 'DMS ended');
-        assert.deepEqual(activated.warnings, [
-            "Booking 'booking-1' changed while onboarding was applied, and keeps running.",
+        assert.deepEqual(byCode(activated.warnings), [
+            [
+                'ONBOARDING_ADD_ON_RUNS_ON',
+                { subscriptionBundleId: 'booking-1', bundleName: ADD_ONS.dms.label },
+            ],
         ]);
         assert.deepEqual(credits(account), []);
     });
@@ -967,8 +982,8 @@ describe('an add-on chosen in onboarding ends the add-ons booked before it that 
         assert.equal(dms.bundleVersionId, 'bv-dms-2');
         assert.deepEqual(cancellationOf(dms), [null, null], 'DMS ended');
         assert.deepEqual(ends(account), []);
-        assert.deepEqual(done.warnings, [
-            `Bundle '${ADD_ONS.premium.id}' could not be booked: An add-on it includes changed while onboarding booked it. Book it again.`,
+        assert.deepEqual(byCode(done.warnings), [
+            ['ONBOARDING_ADD_ON_MOVED_MEANWHILE', PREMIUM_CHOSEN],
         ]);
     });
 
@@ -989,8 +1004,8 @@ describe('an add-on chosen in onboarding ends the add-ons booked before it that 
         assert.deepEqual(ends(account), []);
         assert.equal(writes.calls.changes.length, 1, 'the plan was not written');
         assert.deepEqual(writes.calls.takenBack, [], 'the plan was taken back');
-        assert.deepEqual(done.warnings, [
-            `Bundle '${ADD_ONS.premium.id}' could not be booked: The add-ons chosen could not be written. Book it again.`,
+        assert.deepEqual(byCode(done.warnings), [
+            ['ONBOARDING_ADD_ON_NOT_WRITTEN', PREMIUM_CHOSEN],
         ]);
     });
 });

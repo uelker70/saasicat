@@ -111,10 +111,11 @@ import {
 } from '@saasicat/ui-vue';
 import { provideWithdrawnFeatures } from './withdrawn-features.js';
 import { latestAnswerWins } from './latest-answer-wins.js';
-import { hookFailureMessage } from './refusal-of.js';
+import { hookFailureMessage, hookRefusalOf } from './refusal-of.js';
 import { useTenantI18n } from './tenant-i18n.js';
 import type { CatalogPlan } from '@saasicat/ui-vue';
 import type { BillingCycleStr } from '@saasicat/ui-vue';
+import { PROMO_ERROR_CODES } from '@saasicat/core';
 import type {
     FeatureUiRegistry,
     OnboardingSelectionRequest,
@@ -190,7 +191,10 @@ interface OnboardingI18n {
         yearSavings: string;
         disclaimer?: string;
     };
-    /** Derived from the backend reason string (`PromoPreviewInvalidReason` → display text). */
+    /**
+     * Why a code is refused, by the server's reason (`PromoPreviewInvalidReason`
+     * → display text): beside the code, and where the order is refused for it.
+     */
     promoReason: Record<string, string>;
 }
 
@@ -223,6 +227,13 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
+    /**
+     * The plan stands. What of the choice does not is in `warnings`, which this
+     * component does not show: each is a code with its values, which
+     * `resolveErrorMessage` and `writeDayParams` from `@saasicat/core` turn into
+     * a sentence. Where that sentence does not name the add-on, put
+     * `params.bundleName` before it.
+     */
     submitted: [OnboardingSelectionResponse];
     error: [Error];
 }>();
@@ -240,6 +251,24 @@ provideWithdrawnFeatures(() => props.featureRegistry, formatDate);
 const tenantI18n = useTenantI18n();
 const failureText = (err: unknown): string =>
     hookFailureMessage(err, tenantI18n.value, formatDate, props.formatCurrency);
+
+/** The page's text for `reason`, a code's refusal; undefined where it has none. */
+const promoReasonText = (reason: string): string | undefined => props.i18n.promoReason[reason];
+
+/**
+ * Why the order failed. A store that writes the plan and the code at once
+ * refuses the order for the code, with the reason a preview gives: said in the
+ * page's text for it, since the catalogue's sentence names the bare value.
+ */
+function orderFailureText(err: unknown): string {
+    const refusal = hookRefusalOf(err);
+    const reason = refusal?.params?.reason;
+    const ofTheCode =
+        refusal?.code === PROMO_ERROR_CODES.PROMO_CODE_NOT_REDEEMABLE && typeof reason === 'string'
+            ? promoReasonText(reason)
+            : undefined;
+    return ofTheCode ?? failureText(err);
+}
 
 const subscriptionBundleOptions = computed(() => props.availableBundles ?? []);
 
@@ -299,7 +328,7 @@ async function previewPromoState(request: PromoPreviewRequest): Promise<PromoSta
         return {
             status: restricted ? 'restricted' : 'invalid',
             preview: res,
-            message: props.i18n.promoReason[reason] ?? reason,
+            message: promoReasonText(reason) ?? reason,
         };
     } catch (err) {
         return {
@@ -339,7 +368,7 @@ async function handleSubmit(): Promise<void> {
         const result = await props.submit(payload);
         emit('submitted', result);
     } catch (err) {
-        submitError.value = failureText(err);
+        submitError.value = orderFailureText(err);
         emit('error', err instanceof Error ? err : new Error(String(err)));
     } finally {
         submitting.value = false;

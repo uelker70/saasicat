@@ -67,10 +67,13 @@ import { BUNDLE_REPOSITORY_TOKEN } from '../catalog/catalog.tokens.js';
 import type { EntitlementService } from '../entitlement/entitlement.service.js';
 import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
 import { answeringRefusals } from '../errors/answering-refusals.js';
-import { bundleVersionNotOnSale, type BundleBookingRefusal } from './bundle-version-not-on-sale.js';
+import {
+    bundleVersionNotFound,
+    bundleVersionNotOnSale,
+    type BundleBookingRefusal,
+} from './bundle-version-not-on-sale.js';
 import {
     BILLING_ERROR_CODES,
-    CATALOG_ERROR_CODES,
     calendarMonthsAfterInZone,
     coveredBundlesInSelection,
     installationZoneOf,
@@ -363,6 +366,20 @@ export class SubscriptionBundlesService {
     }
 
     /**
+     * The name of each add-on version of `bundleVersionIds` the catalogue
+     * holds, by the version's id — on sale or not, so an add-on that was not
+     * booked can be named to whoever chose it.
+     */
+    async namesOf(bundleVersionIds: readonly string[]): Promise<ReadonlyMap<string, string>> {
+        const versions = await Promise.all(
+            bundleVersionIds.map((id) => this.bundles.findVersionById(id)),
+        );
+        return new Map(
+            versions.flatMap((version) => (version ? [[version.id, version.label]] : [])),
+        );
+    }
+
+    /**
      * Books `input`, judged against the bookings running as `tx` reads them,
      * and written on it, where given: the route books under the lock on the
      * subscription (`BookingLock`), and what it judges and writes is then what
@@ -374,7 +391,8 @@ export class SubscriptionBundlesService {
         tx?: TransactionContext,
     ): Promise<SubscriptionBundleRecord> {
         const bundleVersion = await this.bundles.findVersionById(input.bundleVersionId, tx);
-        if (!bundleVersion) throw new NotFoundException(versionNotFound(input.bundleVersionId));
+        if (!bundleVersion)
+            throw new NotFoundException(bundleVersionNotFound(input.bundleVersionId));
         const refusal = await this.bookingRefusal(
             bundleVersion,
             input,
@@ -508,11 +526,7 @@ export class SubscriptionBundlesService {
         }
         const version = await this.bundles.findVersionById(existing.bundleVersionId, tx);
         if (!version) {
-            throw new NotFoundException({
-                code: CATALOG_ERROR_CODES.BUNDLE_VERSION_NOT_FOUND,
-                message: `BundleVersion '${existing.bundleVersionId}' not found`,
-                params: { bundleVersionId: existing.bundleVersionId },
-            });
+            throw new NotFoundException(bundleVersionNotFound(existing.bundleVersionId));
         }
         const refusal = whereItCannotRun(
             version,
@@ -552,7 +566,7 @@ export class SubscriptionBundlesService {
             const version = await this.bundles.findVersionById(id);
             const refusal = version
                 ? await this.bookingRefusal(version, booking, surroundings)
-                : versionNotFound(id);
+                : bundleVersionNotFound(id);
             if (refusal) refused.set(id, refusal);
             else if (version) {
                 chosen.push({
@@ -603,7 +617,7 @@ export class SubscriptionBundlesService {
             return {
                 code: BILLING_ERROR_CODES.BUNDLE_NOT_SELF_SERVICE,
                 message:
-                    `Bundle '${version.bundleKey}' is only activated via a special contract. ` +
+                    'This add-on is only activated via a special contract. ' +
                     'Please contact the contract manager.',
                 params: { bundleKey: version.bundleKey },
             };
@@ -754,13 +768,4 @@ export function resolveBundleCancelEffectiveAt(input: {
 export function clampToParent(ownTermEndsAt: Date | null, parentEndsAt: Date | null): Date | null {
     if (ownTermEndsAt === null || parentEndsAt === null) return ownTermEndsAt;
     return ownTermEndsAt < parentEndsAt ? ownTermEndsAt : parentEndsAt;
-}
-
-/** The refusal of a booking whose version the catalogue does not hold. */
-function versionNotFound(bundleVersionId: string): BundleBookingRefusal {
-    return {
-        code: CATALOG_ERROR_CODES.BUNDLE_VERSION_NOT_FOUND,
-        message: `BundleVersion '${bundleVersionId}' not found`,
-        params: { bundleVersionId },
-    };
 }

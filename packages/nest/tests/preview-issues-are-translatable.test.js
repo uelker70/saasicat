@@ -37,6 +37,7 @@ import { ERROR_MESSAGES_DE, ERROR_MESSAGES_EN } from '@saasicat/core';
 const BILLING_SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'billing');
 const PUSHED = ['blockers.push({', 'warnings.push({'];
 const RETURNED = ['return {'];
+const WARNED = ['return warning({'];
 const SERVICES = [
     ['plan-change-preview.service.ts', PUSHED],
     ['add-ons-a-plan-change-ends.ts', [...PUSHED, ...RETURNED]],
@@ -46,6 +47,9 @@ const SERVICES = [
     ['add-on-already-booked.ts', RETURNED],
     ['plan-helpers.ts', RETURNED],
     ['add-on-fits-plan.ts', RETURNED],
+    // What onboarding answers beside a plan that stands. The refusals it passes
+    // on are the booking's, read above, and the promo code's.
+    ['onboarding-warnings.ts', WARNED],
     // The refusal of the subscriber's tax, which every preview of a change
     // that ends in a contract names as the write refuses it.
     ['../subscriber/quoted-tax-refusal.ts', RETURNED],

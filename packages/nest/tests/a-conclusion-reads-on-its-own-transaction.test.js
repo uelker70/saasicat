@@ -240,7 +240,7 @@ describe('an offer concluded where a query beside its transaction is refused', (
             assert.equal(conclusion.statusOf(), 'consumed');
         });
 
-        // @requirement SC-MKT-033 — An offer's contract names the add-ons beside it; those it includes end as weighed
+        // @requirement SC-MKT-036 — An offer's contract names the add-ons beside it, each on the version it runs on
         test(`on ${where}, names an add-on running that the offer does not`, async (t) => {
             const conclusion = await aConclusionHeldToItsTransaction(t, {
                 running: [ADD_ONS.calendar],
@@ -323,7 +323,7 @@ describe('an offer concluded where a query beside its transaction is refused', (
             });
         }
 
-        // @requirement SC-MKT-033 — An offer's contract names the add-ons beside it; those it includes end as weighed
+        // @requirement SC-MKT-036 — An offer's contract names the add-ons beside it, each on the version it runs on
         for (const [what, change] of [
             ['booked', ({ tenant }) => book(tenant, ADD_ONS.storage)],
             [
@@ -391,7 +391,7 @@ describe('an offer concluded where a query beside its transaction is refused', (
         });
     }
 
-    // @requirement SC-MKT-033 — An offer's contract names the add-ons beside it; those it includes end as weighed
+    // @requirement SC-MKT-036 — An offer's contract names the add-ons beside it, each on the version it runs on
     test('ends the add-on running that the offer includes, once it has committed', async (t) => {
         const conclusion = await aConclusionHeldToItsTransaction(t, {
             running: [ADD_ONS.dms],
@@ -407,7 +407,7 @@ describe('an offer concluded where a query beside its transaction is refused', (
         assert.deepEqual(booked.canceledEffectiveAt, RETURN_AT);
     });
 
-    // @requirement SC-MKT-033 — An offer's contract names the add-ons beside it; those it includes end as weighed
+    // @requirement SC-MKT-036 — An offer's contract names the add-ons beside it, each on the version it runs on
     test('names the add-on of a subscription begun on the caller’s transaction just before it', async (t) => {
         const conclusion = await aConclusionHeldToItsTransaction(t, { row: { tenantId: null } });
         const { tenant, runner, conclude } = conclusion;

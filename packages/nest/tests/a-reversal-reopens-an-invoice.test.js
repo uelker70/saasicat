@@ -11,6 +11,7 @@
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { Logger } from '@nestjs/common';
 import { movedPaymentParts, toCents } from '@saasicat/core';
 
 import {
@@ -32,7 +33,12 @@ import {
     succeeded,
 } from './helpers/money-events.js';
 import { MAIN_ACCOUNT, lostAfter, signedCallback } from './helpers/payments.js';
-import { FakeTenantAccessHoldRepository } from '../dist/testing/index.js';
+import { SubscriberJoinService } from '../dist/subscriber/index.js';
+import {
+    FakeSubscriberJoinRepository,
+    FakeTenantAccessHoldRepository,
+    FakeTransactionRunner,
+} from '../dist/testing/index.js';
 
 const LATER = after(FIRST_RUN, { days: 30 });
 
@@ -328,6 +334,231 @@ describe('after a reversal opened an invoice again', () => {
         );
         assert.ok(collections.attempts[0].followedUpAt, 'the reversal was not followed up');
         assert.equal(gateway.collections.length, 1);
+    });
+});
+
+/** A card the gateway refuses for good. */
+const UNUSABLE = {
+    status: 'failed',
+    paymentRef: 'pi_stolen',
+    reason: 'payment-method-unusable',
+    gatewayCode: 'stolen_card',
+};
+
+// @requirement SC-PRIC-144 — A failed or reversed payment nobody is left to tell of is recorded as told to nobody
+describe('a notice of a subscriber without an invoice email', () => {
+    clockFrom(FIRST_RUN);
+
+    const REVERSED = 'collection-reversed';
+    const FAILED = 'collection-failed';
+
+    /**
+     * The subscriber's record keeps no invoice email from now on, and with
+     * 'tenant and address' no tenant either; nothing changes without `loses`.
+     */
+    async function loses(what, { subscriberRepository, subscriber }) {
+        if (!what) return;
+        await subscriberRepository.updateContact(subscriber.id, { invoiceEmail: null });
+        if (what === 'tenant and address') {
+            await subscriberRepository.unlinkTenant('t1', new Date());
+        }
+    }
+
+    /**
+     * The operator joins the subscriber, a customer who returned as tenant t1,
+     * into the one it had before (`SC-ADM-027`), and answers that one. The join
+     * moves the subscriber's rows here; the invoices in memory follow by hand,
+     * as an adapter moves them.
+     */
+    async function joinedIntoTheEarlier({ subscriberRepository, subscriber, store }) {
+        const earlier = await subscriberRepository.createForTenant({
+            tenantId: 't-before',
+            legalName: subscriber.legalName,
+        });
+        await subscriberRepository.unlinkTenant('t-before', new Date());
+        const joins = new SubscriberJoinService(
+            new FakeSubscriberJoinRepository(subscriberRepository),
+            new FakeTransactionRunner(),
+            subscriberRepository,
+        );
+        await joins.join(
+            subscriber.id,
+            earlier.id,
+            { kind: 'same-entity', reason: 'Returning customer, confirmed by phone' },
+            'web:anna@ops.example:admin',
+        );
+        for (const invoice of store.invoices) {
+            if (invoice.subscriberId === subscriber.id) invoice.subscriberId = earlier.id;
+        }
+        const left = await subscriberRepository.findById(subscriber.id);
+        assert.deepEqual([left.tenantId, left.invoiceEmail], [null, null], 'the premise: emptied');
+        return earlier;
+    }
+
+    /** The one notice of `kind` as it is recorded. */
+    function noticeOf(installation, kind) {
+        const rows = [...installation.notices.rows.values()].filter((row) => row.kind === kind);
+        assert.equal(rows.length, 1);
+        return rows[0];
+    }
+
+    /** What a payment taken back comes to: the reversal delivered, and nothing run yet. */
+    async function takenBack({ loses: lost, mail } = {}) {
+        const installation = await aPaidInvoice({ mail });
+        await loses(lost, installation);
+        await installation.deliver(
+            installation.reversal('evt_d1', installation.invoice.totalGross),
+        );
+        return installation;
+    }
+
+    /** What a refused card comes to: the attempt still to be made by the first run. */
+    async function refused({ loses: lost, mail } = {}) {
+        const installation = await anInvoiceToCollect('card', { mail });
+        installation.gateway.answers.push(UNUSABLE);
+        await loses(lost, installation);
+        return installation;
+    }
+
+    for (const [what, happened, kind] of [
+        ['a payment taken back', takenBack, REVERSED],
+        ['a collection that failed', refused, FAILED],
+    ]) {
+        test(`${what}, with no tenant left: recorded once as told to nobody, and neither sent, counted nor tried again`, async (t) => {
+            quietLog();
+            const installation = await happened({ loses: 'tenant and address' });
+            const errors = t.mock.method(Logger.prototype, 'error', () => {});
+            const warnings = t.mock.method(Logger.prototype, 'warn', () => {});
+
+            const runs = [];
+            for (const minutes of [15, 30, 45]) {
+                runs.push(await runAt(installation, after(FIRST_RUN, { minutes })));
+            }
+
+            assert.deepEqual(installation.mail.told, []);
+            assert.deepEqual(noticeOf(installation, kind).delivery, {
+                recipients: [],
+                channel: 'email',
+            });
+            assert.deepEqual(
+                noticeOf(installation, kind).deliveredAt,
+                after(FIRST_RUN, { minutes: 15 }),
+            );
+            assert.deepEqual(
+                runs.map((run) => run.told),
+                [0, 0, 0],
+            );
+            assert.equal(errors.mock.callCount(), 0);
+            const toNobody = warnings.mock.calls
+                .map((call) => String(call.arguments[0]))
+                .filter((line) => /nobody|no one/i.test(line));
+            assert.equal(toNobody.length, 1);
+            const [said] = toNobody;
+            assert.ok(said.includes(installation.invoice.number), said);
+            assert.match(said, /no tenant/);
+            assert.match(said, /no invoice email/);
+            assert.doesNotMatch(said, /application/i);
+        });
+
+        test(`${what}, with a tenant that can still enter an address: waits for it, and is then told`, async () => {
+            quietLog();
+            const installation = await happened({ loses: 'address' });
+            const { subscriberRepository, subscriber, mail } = installation;
+
+            await runAt(installation, after(FIRST_RUN, { minutes: 15 }));
+            assert.equal(noticeOf(installation, kind).deliveredAt, null);
+
+            await subscriberRepository.updateContact(subscriber.id, {
+                invoiceEmail: 'new@t1.example',
+            });
+            const run = await runAt(installation, after(FIRST_RUN, { minutes: 30 }));
+
+            assert.deepEqual(
+                mail.told.map((each) => [each.notice.kind, each.to]),
+                [[kind, 'new@t1.example']],
+            );
+            assert.equal(run.told, 1);
+            assert.deepEqual(noticeOf(installation, kind).delivery.recipients, ['new@t1.example']);
+        });
+
+        test(`${what}, not told before the subscriber was joined into another: goes to the address of the one it was joined into`, async () => {
+            quietLog();
+            const mail = aMailbox({ tellFailures: 1, tellFailing: kind });
+            const installation = await happened({ mail });
+
+            await runAt(installation, after(FIRST_RUN, { minutes: 15 }));
+            assert.equal(noticeOf(installation, kind).deliveredAt, null, 'the premise: still open');
+            await joinedIntoTheEarlier(installation);
+            const run = await runAt(installation, after(FIRST_RUN, { minutes: 30 }));
+
+            assert.deepEqual(
+                mail.told.map((each) => [each.notice.kind, each.to]),
+                [[kind, 'billing@t1.example']],
+            );
+            assert.equal(run.told, 1);
+        });
+
+        test(`${what}, of a subscriber joined into one without an address: waits for it, and is then told`, async () => {
+            quietLog();
+            const installation = await happened({ loses: 'address' });
+            const { subscriberRepository, mail } = installation;
+
+            await runAt(installation, after(FIRST_RUN, { minutes: 15 }));
+            const earlier = await joinedIntoTheEarlier(installation);
+            const waiting = await runAt(installation, after(FIRST_RUN, { minutes: 30 }));
+            assert.equal(noticeOf(installation, kind).deliveredAt, null);
+            assert.equal(waiting.told, 0);
+
+            await subscriberRepository.updateContact(earlier.id, {
+                invoiceEmail: 'new@t1.example',
+            });
+            const run = await runAt(installation, after(FIRST_RUN, { minutes: 45 }));
+
+            assert.deepEqual(
+                mail.told.map((each) => [each.notice.kind, each.to]),
+                [[kind, 'new@t1.example']],
+            );
+            assert.equal(run.told, 1);
+        });
+    }
+
+    test('about a replacement goes to the address its cancellation was given, with no tenant and no address of the subscriber left', async () => {
+        quietLog();
+        const installation = await takenBack({ loses: 'tenant and address' });
+        const { store, invoice, mail } = installation;
+        const stored = store.invoices.find((each) => each.id === invoice.id);
+        stored.correction = { of: { invoiceId: 'inv-corrected' } };
+        store.findCancellation = async (invoiceId) =>
+            invoiceId === 'inv-corrected' ? { deliverTo: 'accounts@t1.example' } : null;
+
+        const run = await runAt(installation, after(FIRST_RUN, { minutes: 15 }));
+
+        assert.deepEqual(
+            mail.told.map((each) => [each.notice.kind, each.to]),
+            [[REVERSED, 'accounts@t1.example']],
+        );
+        assert.equal(run.told, 1);
+    });
+
+    // @requirement SC-PRIC-028 — A direct debit is announced before it is collected
+    test('announcing a direct debit, with no tenant left: never counts as announced, and nothing is collected', async () => {
+        quietLog();
+        // Mailed too late for the day it named, so the debit is announced first.
+        const installation = await anInvoiceToCollect('sepa_debit', {
+            mailedAt: new Date('2026-02-15T05:15:00.000Z'),
+        });
+        await loses('tenant and address', installation);
+
+        for (const days of [15, 16, 30, 45]) {
+            const run = await runAt(installation, after(FIRST_RUN, { days }));
+            assert.deepEqual([run.announced, run.told, run.collected, run.pending], [0, 0, 0, 0]);
+        }
+
+        assert.equal(installation.collections.attempts.length, 1, 'the premise: planned');
+        assert.equal(installation.collections.attempts[0].announcedAt, null);
+        assert.equal(noticeOf(installation, 'collection-announced').deliveredAt, null);
+        assert.deepEqual(installation.gateway.collections, []);
+        assert.deepEqual(installation.mail.told, []);
     });
 });
 

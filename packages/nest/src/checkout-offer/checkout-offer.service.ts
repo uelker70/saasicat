@@ -1275,7 +1275,11 @@ interface WeighedBeside extends AddOnsAnOfferEndsAt {
  * in one order, since a store need not list the bookings in the same order
  * twice. What a line says follows from the booking and its version. A
  * cancellation for a day after the contract takes effect is no difference: the
- * line stands until then.
+ * line stands until then. Nor is a switch to another version scheduled for a
+ * day: the contract names the version the booking is on, and the run that makes
+ * the switch writes the contract that names the new one — from the first day of
+ * a contract that has not begun, as a successor of one that has. A switch made
+ * already is a difference, since the booking is on another version then.
  */
 function asWeighed({ running, beside, ending, overlapping }: WeighedBeside): unknown {
     const ordered = <T>(items: readonly T[], key: (item: T) => string): T[] =>

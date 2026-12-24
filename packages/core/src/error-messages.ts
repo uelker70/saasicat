@@ -84,13 +84,11 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
     BUNDLE_VERSION_NOT_EDITABLE:
         "BundleVersion '{versionId}' is not editable. Only drafts and published versions are editable that are latest-in-chain, bind no subscription yet, and whose validFrom lies in the future.",
     BUNDLE_VERSION_NOT_PUBLISHED:
-        "BundleVersion '{bundleVersionId}' is not published and cannot be booked.",
-    BUNDLE_VERSION_SUPERSEDED:
-        "BundleVersion '{bundleVersionId}' has been superseded by a newer version.",
+        'This version of the add-on is not published and cannot be booked.',
+    BUNDLE_VERSION_SUPERSEDED: 'This add-on has been superseded by a newer version.',
     BUNDLE_VERSION_NOT_YET_ON_SALE:
-        "BundleVersion '{bundleVersionId}' goes on sale on {validFrom} and cannot be booked before.",
-    BUNDLE_DELETED:
-        "Bundle '{bundleKey}' has been deleted from the catalogue and cannot be booked.",
+        'This version of the add-on goes on sale on {validFrom} and cannot be booked before.',
+    BUNDLE_DELETED: 'This add-on has been deleted from the catalogue and cannot be booked.',
     BUNDLE_VERSION_REGRESSION:
         'This bundle version is regressive (feature removed / quota lowered / price raised). Publishing requires an explicit `forceRegressive: true` (UI confirmation dialog with MFA).',
     BUNDLE_VERSION_ZERO_PRICE:
@@ -119,7 +117,7 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
     BUNDLE_NOT_FOUND: "Bundle '{bundleId}' not found",
     BUNDLE_DELETE_WHILE_RETIREMENT_MOVES_PENDING:
         '{count} bookings still move onto a version of {bundleKey}, as a retirement told them. The add-on can be deleted once they have.',
-    BUNDLE_VERSION_NOT_FOUND: "BundleVersion '{bundleVersionId}' not found",
+    BUNDLE_VERSION_NOT_FOUND: 'This version of the add-on was not found.',
     FEATURE_NOT_FOUND: "Feature '{featureKey}' not found",
     QUOTA_NOT_FOUND: "Quota '{quotaKey}' not found",
     PROMOTION_NOT_FOUND: "Promotion '{promotionId}' not found",
@@ -144,12 +142,11 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
         'That file is not a plan catalog — it could not be read as one. Check that it is the YAML your app declares its plans in.',
     PLAN_CATALOG_INVALID: 'The plan catalog was read, and then rejected: {message}',
     // ── billing ──
-    BUNDLE_ALREADY_SUBSCRIBED:
-        "Subscription '{subscriptionId}' has already actively booked this bundle.",
+    BUNDLE_ALREADY_SUBSCRIBED: 'This add-on is already booked on this subscription.',
     BUNDLE_INCOMPATIBLE_WITH_PLAN:
         'This bundle cannot be booked on the {planKey} plan. The plans that can book it: {allowedPlanKeys}.',
     BUNDLE_NOT_SELF_SERVICE:
-        "Bundle '{bundleKey}' is only activated via a special contract. Please contact the contract manager.",
+        'This add-on is only activated via a special contract. Please contact the contract manager.',
     BUNDLE_CYCLE_EXCEEDS_PLAN:
         'A yearly bundle cannot run beside a monthly plan: it would still be committed on every day the plan could end.',
     BUNDLE_NOT_PRICED_FOR_THIS_PLAN:
@@ -345,6 +342,18 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
     BUNDLE_FEATURE_DEPENDENCY_UNSATISFIED:
         'The bundle requires [{features}] — present neither in the plan nor in the active bundles.',
     ONBOARDING_CREATE_FAILED: 'The account could not be created. Please try again.',
+    ONBOARDING_PROMO_NOT_AVAILABLE:
+        'Your plan is active, but the code {promoCode} was not redeemed: codes cannot be redeemed here at the moment.',
+    ONBOARDING_PROMO_NOT_REDEEMED:
+        'Your plan is active, but the code {promoCode} could not be redeemed. Please contact support.',
+    ONBOARDING_ADD_ON_RUNS_ON:
+        '{bundleName} is included in your plan now, but was changed while the plan was being activated. The add-on keeps running beside it; cancel it if you no longer need it.',
+    ONBOARDING_ADD_ONS_NOT_AVAILABLE:
+        'Your plan is active, but the add-ons you chose were not booked: add-ons cannot be booked here at the moment.',
+    ONBOARDING_ADD_ON_MOVED_MEANWHILE:
+        '{bundleName} was not booked: an add-on it includes changed in the meantime. Please book it again.',
+    ONBOARDING_ADD_ON_NOT_WRITTEN:
+        '{bundleName} was not booked because of a technical error. Please book it again.',
     BUNDLE_PREVIEW_ARGUMENT_AMBIGUOUS:
         'Exactly one of bundleVersionId (add preview) or subscriptionBundleId (cancel preview) must be given.',
     SUBSCRIPTION_PK_MISSING:

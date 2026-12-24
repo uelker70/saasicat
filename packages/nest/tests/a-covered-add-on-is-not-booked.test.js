@@ -11,6 +11,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
+import { ERROR_MESSAGES_DE, ERROR_MESSAGES_EN, resolveErrorMessage } from '@saasicat/core';
 import {
     SubscriptionBundlePreviewService,
     SubscriptionBundlesService,
@@ -251,6 +252,12 @@ const covered = (bundleName, coveredBy) => ({
         `Every feature of ${bundleName} is already included in ${coveredBy}. ` +
         'Booking it would mean paying for them twice.',
     params: { bundleName, coveredBy },
+});
+
+/** The warning onboarding answers for `version`, not booked for `refusal`. */
+const warnedOf = (version, refusal) => ({
+    ...refusal,
+    params: { ...refusal.params, bundleVersionId: version.id, bundleName: version.label },
 });
 
 const codes = (dto) => dto.blockers.map((blocker) => blocker.code);
@@ -852,30 +859,20 @@ describe('a sign-up choosing add-ons together', () => {
             const { booked, result } = await signUp(chosen);
             assert.deepEqual(booked, [RIGHT.id], `chosen as ${chosen}`);
             assert.equal(result.bundlesAdded, 1);
-            assert.equal(result.warnings.length, 1);
-            assert.match(
-                result.warnings[0],
-                /^Bundle 'aaa-left' could not be booked: Every feature of Left is already included in Right\./,
-            );
+            assert.deepEqual(result.warnings, [warnedOf(LEFT, covered('Left', 'Right'))]);
         }
     });
 
     test('books the larger of two where one holds the other, and says why the smaller is not', async () => {
         const { booked, result } = await signUp([ARCHIVE.id, DMS_ARCHIVE.id]);
         assert.deepEqual(booked, [DMS_ARCHIVE.id]);
-        assert.match(
-            result.warnings[0],
-            /Every feature of Archive is already included in DMS Archive\./,
-        );
+        assert.deepEqual(result.warnings, [warnedOf(ARCHIVE, covered('Archive', 'DMS Archive'))]);
     });
 
     test('books none the plan covers, and says so', async () => {
         const { booked, result } = await signUp([PREMIUM.id, ARCHIVE.id]);
         assert.deepEqual(booked, [ARCHIVE.id]);
-        assert.match(
-            result.warnings[0],
-            /Every feature of Premium Allround is already included in Pro\./,
-        );
+        assert.deepEqual(result.warnings, [warnedOf(PREMIUM, covered('Premium Allround', 'Pro'))]);
     });
 
     test('lets one not sold beside the plan cover nothing: the one that is sold is booked', async () => {
@@ -884,9 +881,9 @@ describe('a sign-up choosing add-ons together', () => {
         const { booked, result } = await signUp([LEFT.id, ELSEWHERE.id]);
         assert.deepEqual(booked, [LEFT.id]);
         assert.equal(result.warnings.length, 1);
-        assert.match(
-            result.warnings[0],
-            /^Bundle 'zzz-elsewhere' could not be booked: This bundle has no monthly price/,
+        assert.deepEqual(
+            [result.warnings[0].code, result.warnings[0].params.bundleVersionId],
+            ['BUNDLE_NOT_PRICED_FOR_THIS_PLAN', 'zzz-elsewhere'],
         );
     });
 
@@ -901,34 +898,35 @@ describe('a sign-up choosing add-ons together', () => {
         {
             name: 'not published',
             version: plus('plus-draft', { publishedAt: null }),
-            says: /is not published/,
+            code: 'BUNDLE_VERSION_NOT_PUBLISHED',
         },
         {
             name: 'not on sale yet',
             version: plus('plus-early', { validFrom: '2099-01-01T00:00:00.000Z' }),
-            says: /goes on sale on 2099-01-01/,
+            code: 'BUNDLE_VERSION_NOT_YET_ON_SALE',
+            days: { validFrom: '2099-01-01' },
         },
         {
             name: 'no longer on sale',
             version: plus('plus-late', { validUntil: '2026-02-01T00:00:00.000Z' }),
-            says: /has been superseded/,
+            code: 'BUNDLE_VERSION_SUPERSEDED',
         },
         {
             name: 'deleted from the catalogue',
             version: plus('plus-deleted'),
             given: (version) => ({ deleted: [version] }),
-            says: /has been deleted from the catalogue/,
+            code: 'BUNDLE_DELETED',
         },
         {
             name: 'sold through a contract only',
             version: plus('plus-sales'),
             given: (version) => ({ salesOnly: [version.bundleKey] }),
-            says: /is only activated via a special contract/,
+            code: 'BUNDLE_NOT_SELF_SERVICE',
         },
         {
             name: 'not allowed beside the plan',
             version: plus('plus-business', { compatibility: { planIds: ['BUSINESS'] } }),
-            says: /is not compatible with plan 'PRO'/,
+            code: 'BUNDLE_INCOMPATIBLE_WITH_PLAN',
         },
         {
             name: 'booked already, in another version',
@@ -939,10 +937,11 @@ describe('a sign-up choosing add-ons together', () => {
                 features: ['SHARED', 'OTHER'],
             }),
             given: () => ({ more: [PLUS_ONCE], running: [PLUS_ONCE.id] }),
-            says: /has already actively booked this bundle/,
+            code: 'BUNDLE_ALREADY_SUBSCRIBED',
         },
     ];
-    for (const { name, version, given = () => ({}), says } of refusedOnItsOwn) {
+    for (const { name, version, given = () => ({}), code, days = {} } of refusedOnItsOwn) {
+        // @requirement SC-REG-024 — What a sign-up could not do beside the plan is said by code, and recorded
         test(`lets one the booking refuses cover nothing — ${name}: the one it holds is booked`, async () => {
             const { more = [], ...rest } = given(version);
             const options = { ...rest, more: [version, ...more] };
@@ -957,10 +956,55 @@ describe('a sign-up choosing add-ons together', () => {
                 'it is refused for what it is refused for alone',
             );
             assert.equal(result.warnings.length, 1);
-            assert.ok(result.warnings[0].startsWith(`Bundle '${version.id}' could not be booked`));
-            assert.match(result.warnings[0], says);
+            const [warning] = result.warnings;
+            assert.equal(warning.code, code);
+            assert.deepEqual(
+                [warning.params.bundleVersionId, warning.params.bundleName],
+                [version.id, version.label],
+            );
+            const named = warning.dayParams ?? [];
+            assert.deepEqual(
+                Object.fromEntries(named.map((day) => [day, warning.params[day]])),
+                days,
+            );
+            const { message, ...uncaptioned } = warning;
+            for (const sentence of [
+                message,
+                resolveErrorMessage(uncaptioned, {}, ERROR_MESSAGES_EN),
+                resolveErrorMessage(uncaptioned, {}, ERROR_MESSAGES_DE),
+            ]) {
+                assert.ok(!sentence.includes('{'), sentence);
+                for (const id of [version.id, version.bundleId, version.bundleKey, SUB]) {
+                    assert.ok(!sentence.includes(id), `names an identifier: ${sentence}`);
+                }
+            }
         });
     }
+
+    // @requirement SC-REG-024 — What a sign-up could not do beside the plan is said by code, and recorded
+    test('one the catalogue no longer holds is named by its version beside the sentence, not in it', async () => {
+        const { booked, result } = await signUp([LEFT.id, 'bv-gone']);
+
+        assert.deepEqual(booked, [LEFT.id]);
+        const [{ message, ...uncaptioned }, ...others] = result.warnings;
+        assert.deepEqual(others, []);
+        assert.deepEqual(uncaptioned, {
+            code: 'BUNDLE_VERSION_NOT_FOUND',
+            params: { bundleVersionId: 'bv-gone', bundleName: 'bv-gone' },
+        });
+        assert.deepEqual(
+            [
+                message,
+                resolveErrorMessage(uncaptioned, {}, ERROR_MESSAGES_EN),
+                resolveErrorMessage(uncaptioned, {}, ERROR_MESSAGES_DE),
+            ],
+            [
+                'This version of the add-on was not found.',
+                'This version of the add-on was not found.',
+                'Diese Version des Add-ons wurde nicht gefunden.',
+            ],
+        );
+    });
 
     test('lets one the tenant holds already cover nothing: what holds both is named, not it', async () => {
         // Left Plus is covered by Held, which runs, so it is not booked;
@@ -974,8 +1018,8 @@ describe('a sign-up choosing add-ons together', () => {
 
         assert.deepEqual(booked, [HELD.id]);
         assert.deepEqual(result.warnings, [
-            `Bundle '${LEFT.id}' could not be booked: ${covered('Left', 'Held').message}`,
-            `Bundle '${PLUS.id}' could not be booked: ${covered('Left Plus', 'Held').message}`,
+            warnedOf(LEFT, covered('Left', 'Held')),
+            warnedOf(PLUS, covered('Left Plus', 'Held')),
         ]);
     });
 

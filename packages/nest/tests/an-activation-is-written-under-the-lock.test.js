@@ -330,9 +330,15 @@ describe('an activation and what another tab writes meanwhile', () => {
         assert.equal(archive.bundleVersionId, LATER_VERSIONS.archive2Storage.id);
         assert.deepEqual(cancellationOf(archive), [null, null], 'Archive ended');
         assert.deepEqual(ends(account), []);
-        assert.deepEqual(activated.warnings, [
-            `Booking '${archive.id}' changed while onboarding was applied, and keeps running.`,
-        ]);
+        assert.deepEqual(
+            activated.warnings.map(({ code, params }) => ({ code, params })),
+            [
+                {
+                    code: 'ONBOARDING_ADD_ON_RUNS_ON',
+                    params: { subscriptionBundleId: archive.id, bundleName: 'Archive' },
+                },
+            ],
+        );
     });
 
     test('the activation is written on the transaction that holds the lock', async (t) => {

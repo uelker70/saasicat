@@ -40,7 +40,7 @@ export function addOnAlreadyBooked(
     if (!running.some((held) => sameAddOn(held, version))) return null;
     return {
         code: BILLING_ERROR_CODES.BUNDLE_ALREADY_SUBSCRIBED,
-        message: `Subscription '${subscriptionId}' has already actively booked this bundle.`,
+        message: 'This add-on is already booked on this subscription.',
         params: { subscriptionId },
     };
 }

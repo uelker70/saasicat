@@ -86,13 +86,11 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
     BUNDLE_VERSION_NOT_EDITABLE:
         "BundleVersion '{versionId}' ist nicht bearbeitbar. Bearbeitbar sind nur Entwürfe sowie veröffentlichte Versionen, die letzte in der Kette sind, noch kein Abonnement binden und deren validFrom in der Zukunft liegt.",
     BUNDLE_VERSION_NOT_PUBLISHED:
-        "BundleVersion '{bundleVersionId}' ist nicht veröffentlicht und lässt sich nicht buchen.",
-    BUNDLE_VERSION_SUPERSEDED:
-        "BundleVersion '{bundleVersionId}' wurde durch eine neuere Version abgelöst.",
+        'Diese Version des Add-ons ist nicht veröffentlicht und lässt sich nicht buchen.',
+    BUNDLE_VERSION_SUPERSEDED: 'Dieses Add-on wurde durch eine neuere Version abgelöst.',
     BUNDLE_VERSION_NOT_YET_ON_SALE:
-        "BundleVersion '{bundleVersionId}' ist ab {validFrom} im Verkauf und kann vorher nicht gebucht werden.",
-    BUNDLE_DELETED:
-        "Bundle '{bundleKey}' wurde aus dem Katalog gelöscht und lässt sich nicht buchen.",
+        'Diese Version des Add-ons ist ab {validFrom} im Verkauf und kann vorher nicht gebucht werden.',
+    BUNDLE_DELETED: 'Dieses Add-on wurde aus dem Katalog gelöscht und lässt sich nicht buchen.',
     BUNDLE_VERSION_REGRESSION:
         'Diese Bundle-Version ist regressiv (Feature entfernt / Quota gesenkt / Preis erhöht). Das Veröffentlichen erfordert ein ausdrückliches `forceRegressive: true` (Bestätigungsdialog in der UI mit MFA).',
     BUNDLE_VERSION_ZERO_PRICE:
@@ -122,7 +120,7 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
     BUNDLE_NOT_FOUND: "Bundle '{bundleId}' nicht gefunden",
     BUNDLE_DELETE_WHILE_RETIREMENT_MOVES_PENDING:
         '{count} Buchungen ziehen noch auf eine Version von {bundleKey} um, wie eine Stilllegung es ihnen mitgeteilt hat. Das Add-on lässt sich löschen, sobald sie umgezogen sind.',
-    BUNDLE_VERSION_NOT_FOUND: "BundleVersion '{bundleVersionId}' nicht gefunden",
+    BUNDLE_VERSION_NOT_FOUND: 'Diese Version des Add-ons wurde nicht gefunden.',
     FEATURE_NOT_FOUND: "Feature '{featureKey}' nicht gefunden",
     QUOTA_NOT_FOUND: "Quota '{quotaKey}' nicht gefunden",
     PROMOTION_NOT_FOUND: "Promotion '{promotionId}' nicht gefunden",
@@ -147,12 +145,11 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
         'Diese Datei ist kein Plankatalog — sie ließ sich nicht als einer lesen. Prüfen Sie, ob es die YAML-Datei ist, in der Ihre App ihre Pläne deklariert.',
     PLAN_CATALOG_INVALID: 'Der Plankatalog wurde gelesen und dann abgelehnt: {message}',
     // ── billing ──
-    BUNDLE_ALREADY_SUBSCRIBED:
-        "Abonnement '{subscriptionId}' hat dieses Bundle bereits aktiv gebucht.",
+    BUNDLE_ALREADY_SUBSCRIBED: 'Dieses Add-on ist für dieses Abonnement bereits gebucht.',
     BUNDLE_INCOMPATIBLE_WITH_PLAN:
         'Dieses Bundle kann im Plan {planKey} nicht gebucht werden. Buchbar ist es in: {allowedPlanKeys}.',
     BUNDLE_NOT_SELF_SERVICE:
-        "Bundle '{bundleKey}' wird nur über einen Sondervertrag freigeschaltet. Bitte wenden Sie sich an die Vertragsverwaltung.",
+        'Dieses Add-on wird nur über einen Sondervertrag freigeschaltet. Bitte wenden Sie sich an die Vertragsverwaltung.',
     BUNDLE_CYCLE_EXCEEDS_PLAN:
         'Ein jährlich abgerechnetes Bundle passt nicht zu einem monatlich abgerechneten Plan: es wäre an jedem Tag gebunden, an dem der Plan enden kann.',
     BUNDLE_NOT_PRICED_FOR_THIS_PLAN:
@@ -351,6 +348,18 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
         'Das Bundle setzt [{features}] voraus — weder im Plan noch in den aktiven Bundles vorhanden.',
     ONBOARDING_CREATE_FAILED:
         'Das Konto konnte nicht angelegt werden. Bitte versuchen Sie es noch einmal.',
+    ONBOARDING_PROMO_NOT_AVAILABLE:
+        'Ihr Paket ist aktiv, aber der Code {promoCode} wurde nicht eingelöst: Codes lassen sich hier zurzeit nicht einlösen.',
+    ONBOARDING_PROMO_NOT_REDEEMED:
+        'Ihr Paket ist aktiv, aber der Code {promoCode} konnte nicht eingelöst werden. Bitte wenden Sie sich an den Support.',
+    ONBOARDING_ADD_ON_RUNS_ON:
+        '{bundleName} ist jetzt in Ihrem Paket enthalten, wurde aber geändert, während das Paket aktiviert wurde. Das Add-on läuft daneben weiter; kündigen Sie es, wenn Sie es nicht mehr brauchen.',
+    ONBOARDING_ADD_ONS_NOT_AVAILABLE:
+        'Ihr Paket ist aktiv, aber die gewählten Add-ons wurden nicht gebucht: Add-ons lassen sich hier zurzeit nicht buchen.',
+    ONBOARDING_ADD_ON_MOVED_MEANWHILE:
+        '{bundleName} wurde nicht gebucht: Ein Add-on, das darin enthalten ist, hat sich in der Zwischenzeit geändert. Bitte buchen Sie es noch einmal.',
+    ONBOARDING_ADD_ON_NOT_WRITTEN:
+        '{bundleName} wurde wegen eines technischen Fehlers nicht gebucht. Bitte buchen Sie es noch einmal.',
     BUNDLE_PREVIEW_ARGUMENT_AMBIGUOUS:
         'Genau eines von bundleVersionId (Vorschau fürs Buchen) oder subscriptionBundleId (Vorschau fürs Kündigen) muss angegeben sein.',
     SUBSCRIPTION_PK_MISSING:

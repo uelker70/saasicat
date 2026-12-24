@@ -132,7 +132,7 @@ export interface NoticeDeliveryPort<N extends KeyedNotice> {
     deliver(notice: N): Promise<SubscriptionNoticeDelivery>;
 }
 
-export interface NoticeSenderOptions {
+export interface NoticeSenderOptions<N extends KeyedNotice = SubscriptionNotice> {
     /**
      * Whether a notice the application tells nobody of is tried again, rather
      * than recorded as sent to no one. A retirement's notice is: the date it
@@ -145,12 +145,18 @@ export interface NoticeSenderOptions {
      * nothing sends again must not be left to a run that never comes.
      */
     readonly sentAgainByARun?: boolean;
+    /**
+     * Why nobody was told of `notice`, as the log says it, for a sender that
+     * decides so itself. Without it the log says the application told nobody.
+     */
+    readonly whyNobody?: (notice: N) => string;
 }
 
 export class NoticeSender<N extends KeyedNotice = SubscriptionNotice> {
     private readonly logger = new Logger(NoticeSender.name);
     private readonly retriesNobody: boolean;
     private readonly sentAgainByARun: boolean;
+    private readonly whyNobody: ((notice: N) => string) | null;
     /** What becomes of a notice that failed, as the log says it. */
     private readonly followUp: string;
     /** When each notice told nobody was last said in the log, so it is said once a day. */
@@ -159,10 +165,11 @@ export class NoticeSender<N extends KeyedNotice = SubscriptionNotice> {
     constructor(
         private readonly notices: SubscriptionNoticeRepository,
         private readonly port: NoticeDeliveryPort<N>,
-        options: NoticeSenderOptions = {},
+        options: NoticeSenderOptions<N> = {},
     ) {
         this.retriesNobody = options.retriesNobody ?? false;
         this.sentAgainByARun = options.sentAgainByARun ?? true;
+        this.whyNobody = options.whyNobody ?? null;
         this.followUp = this.sentAgainByARun
             ? 'the next run tries again'
             : 'nothing sends it again by itself';
@@ -256,10 +263,9 @@ export class NoticeSender<N extends KeyedNotice = SubscriptionNotice> {
                 await this.letGo(claimed.id, claimedAt);
                 return 'untold';
             }
-            this.logger.warn(
-                `The application told nobody of the notice ${what}; it is recorded as sent to ` +
-                    'no one and is not tried again.',
-            );
+            const why =
+                this.whyNobody?.(notice) ?? `The application told nobody of the notice ${what}`;
+            this.logger.warn(`${why}; it is recorded as sent to no one and is not tried again.`);
         }
         await this.recordSent(claimed.id, claimedAt, delivery);
         return 'told';

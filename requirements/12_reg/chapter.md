@@ -275,6 +275,57 @@ _Tested by:_
 
 <!-- END proof -->
 
+### SC-REG-024 — What a sign-up could not do beside the plan is said by code, and recorded
+
+🟢 The plan stands, and what of the choice does not is answered beside it: the promotional code that
+was not redeemed, each add-on that was not booked, each running add-on the plan includes that did
+not end. A German customer whose add-on is not booked reads which one and why in German, not an
+English sentence with an internal identifier in it. So each is a code with its values
+(`SC-LANG-006`), an add-on by its name, and a refusal — of a booking, of a code — keeps its own code
+and values, with no internal identifier in its sentence. Redeeming a code that fails for anything
+but the code itself is a failure, not a refusal of the code. What a store said when it failed is in
+the server's log and in no answer; an activation that could not be written at all is refused without
+it as well. The audit entry of the sign-up names all of them, the add-ons included.
+
+Where it stops: an add-on the catalogue does not hold is named by the identifier of its version, and
+so is one whose name cannot be read, unless its refusal names it. A plan is named by its key where
+the refusal of a booking names one.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-covered-add-on-is-not-booked.test.js`
+    - a sign-up choosing add-ons together
+        - lets one the booking refuses cover nothing — ${name}: the one it holds is booked
+        - one the catalogue no longer holds is named by its version beside the sentence, not in it
+- `packages/nest/tests/onboarding-subscription.test.js`
+    - what onboarding answers of what it did not do
+        - ${store}: nothing out of the ordinary, nothing said
+        - ${store}: a code, and no promo module: said once, the reason in the log alone
+        - ${store}: a code and add-ons, and no subscription id: neither is done, and both are said
+        - a code whose redeeming fails: said without what the store said, which the log has
+        - a store that takes the code and answers no redemption: said, rather than nothing
+        - a store that fails while it writes plan and code: refused without what it said
+        - a code ${what}, refused while plan and code are written at once: refused for the code’s
+          own reason
+        - ${what} as the code is redeemed beside the plan: a failure for the log, not a refusal of
+          the code
+        - ${what} as plan and code are written at once: a failure for the log, not a refusal of the
+          code
+        - add-ons a failing store could not book: each named, without what the store said
+        - an add-on not booked, ${what}, is named by its version, and the plan stands
+        - an add-on whose name cannot be read keeps the name its refusal gives it
+        - a refusal that brings values no sentence names: only text, numbers and lists of text
+          travel
+        - an exception with a text and no code is a failure, not a refusal
+        - the audit log names the add-ons not booked beside the code not redeemed
+        - each reads as a whole sentence in both shipped catalogues
+
+<!-- END proof -->
+
 ### SC-REG-018 — Whether a payment confirmation is genuine is the integrator's to verify
 
 🟢 SaaSiCat cannot know the provider or the secret. An unverified callback lets anyone forge a

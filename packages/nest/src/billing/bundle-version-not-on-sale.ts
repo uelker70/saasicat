@@ -16,6 +16,15 @@ export interface BundleBookingRefusal {
     dayParams?: readonly string[];
 }
 
+/** The refusal where the catalogue does not hold the version a tenant's booking names. */
+export function bundleVersionNotFound(bundleVersionId: string): BundleBookingRefusal {
+    return {
+        code: CATALOG_ERROR_CODES.BUNDLE_VERSION_NOT_FOUND,
+        message: 'This version of the add-on was not found.',
+        params: { bundleVersionId },
+    };
+}
+
 /**
  * Why a tenant cannot book `version` at `asOf`, or `null` when they can — by
  * the window `findActiveBundleVersion` reads, so the catalogue shows what a
@@ -37,13 +46,13 @@ export function bundleVersionNotOnSale(
         case 'bundle_deleted':
             return {
                 code: CATALOG_ERROR_CODES.BUNDLE_DELETED,
-                message: `Bundle '${version.bundleKey}' has been deleted from the catalogue and cannot be booked.`,
+                message: 'This add-on has been deleted from the catalogue and cannot be booked.',
                 params: { bundleKey: version.bundleKey },
             };
         case 'not_published':
             return {
                 code: CATALOG_ERROR_CODES.BUNDLE_VERSION_NOT_PUBLISHED,
-                message: `BundleVersion '${bundleVersionId}' is not published and cannot be booked.`,
+                message: 'This version of the add-on is not published and cannot be booked.',
                 params: { bundleVersionId },
             };
         case 'not_yet_valid': {
@@ -52,7 +61,7 @@ export function bundleVersionNotOnSale(
             const validFrom = version.validFrom ? pickedDayOf(new Date(version.validFrom)) : '';
             return {
                 code: CATALOG_ERROR_CODES.BUNDLE_VERSION_NOT_YET_ON_SALE,
-                message: `BundleVersion '${bundleVersionId}' goes on sale on ${validFrom} and cannot be booked before.`,
+                message: `This version of the add-on goes on sale on ${validFrom} and cannot be booked before.`,
                 params: { bundleVersionId, validFrom },
                 dayParams: ['validFrom'],
             };
@@ -61,7 +70,7 @@ export function bundleVersionNotOnSale(
         case 'expired':
             return {
                 code: CATALOG_ERROR_CODES.BUNDLE_VERSION_SUPERSEDED,
-                message: `BundleVersion '${bundleVersionId}' has been superseded by a newer version.`,
+                message: 'This add-on has been superseded by a newer version.',
                 params: { bundleVersionId },
             };
     }

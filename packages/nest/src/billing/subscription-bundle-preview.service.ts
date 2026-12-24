@@ -45,7 +45,6 @@ import type {
 } from '@saasicat/core';
 import {
     BILLING_ERROR_CODES,
-    CATALOG_ERROR_CODES,
     assertBillingCycle,
     buildFeatureRequiresIndex,
     calendarMonthsAfterInZone,
@@ -58,7 +57,7 @@ import {
     BUNDLE_REPOSITORY_TOKEN,
 } from '../catalog/catalog.tokens.js';
 import { resolveBundlePriceNet } from './bundle-price.js';
-import { bundleVersionNotOnSale } from './bundle-version-not-on-sale.js';
+import { bundleVersionNotFound, bundleVersionNotOnSale } from './bundle-version-not-on-sale.js';
 import {
     addOnAlreadyBooked,
     runningBundleVersions,
@@ -337,11 +336,7 @@ export class SubscriptionBundlePreviewService {
         }
         const bundleVersion = await this.bundles.findVersionById(input.bundleVersionId);
         if (!bundleVersion) {
-            throw new NotFoundException({
-                code: CATALOG_ERROR_CODES.BUNDLE_VERSION_NOT_FOUND,
-                message: `BundleVersion '${input.bundleVersionId}' not found`,
-                params: { bundleVersionId: input.bundleVersionId },
-            });
+            throw new NotFoundException(bundleVersionNotFound(input.bundleVersionId));
         }
 
         const blockers: SubscriptionBundlePreviewIssue[] = [];
@@ -609,11 +604,7 @@ export class SubscriptionBundlePreviewService {
         }
         const bundleVersion = await this.bundles.findVersionById(existing.bundleVersionId);
         if (!bundleVersion) {
-            throw new NotFoundException({
-                code: CATALOG_ERROR_CODES.BUNDLE_VERSION_NOT_FOUND,
-                message: `BundleVersion '${existing.bundleVersionId}' not found`,
-                params: { bundleVersionId: existing.bundleVersionId },
-            });
+            throw new NotFoundException(bundleVersionNotFound(existing.bundleVersionId));
         }
 
         const blockers: SubscriptionBundlePreviewIssue[] = [];
@@ -702,7 +693,7 @@ export class SubscriptionBundlePreviewService {
             blockers.push({
                 code: 'BUNDLE_NOT_SELF_SERVICE',
                 message:
-                    `Bundle '${bundleVersion.bundleKey}' is only activated via a special contract. ` +
+                    'This add-on is only activated via a special contract. ' +
                     'Please contact the contract manager.',
                 params: { bundleKey: bundleVersion.bundleKey },
             });

@@ -9,19 +9,20 @@
 // ends without its replacement booked. A transaction cannot take back one
 // booking of several, so where one of them cannot be written — refused, or an
 // add-on it would end has moved since it was read — the whole selection rolls
-// back and is written again without it; that one is named in a warning and can
-// be booked again from the add-on page. A store that fails rolls the selection
-// back, and nothing of it is booked. The plan stands either way: the add-ons
-// are booked best effort beside it.
+// back and is written again without it; that one is named in a warning, by the
+// code it was refused with, and can be booked again from the add-on page. A
+// store that fails rolls the selection back, and nothing of it is booked. The
+// plan stands either way: the add-ons are booked best effort beside it.
 //
 // The decision reads the subscription afresh. Where it is no longer what the
 // activation wrote — another tab concluded an offer, changed the plan,
 // scheduled a change or cancelled in between — the choice was priced against
 // a subscription that is gone, and nothing is booked.
 
-import { HttpException, Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import type {
     BillingCycle,
+    OnboardingWarning,
     SubscriptionBundleRecord,
     SubscriptionUsagePort,
     SubscriptionUsageRecord,
@@ -35,6 +36,14 @@ import {
 import type { AddOnsOfAChosenBooking } from './add-ons-a-plan-change-ends.js';
 import { BookingLock, SUBSCRIPTION_CHANGED } from './booking-lock.js';
 import { resolvePlanCalendar } from './bundle-period.js';
+import {
+    addOnMovedMeanwhile,
+    addOnNotWritten,
+    addOnRefused,
+    addOnsNotAvailable,
+    codedRefusalIn,
+    type AddOnChosen,
+} from './onboarding-warnings.js';
 import {
     SubscriptionBundlesService,
     type AddOnSelectionInput,
@@ -60,22 +69,19 @@ export interface ActivationWritten {
 /** What booking the add-ons chosen did: how many were booked, and the warnings onboarding answers. */
 export interface OnboardingAddOnsBooked {
     readonly bundlesAdded: number;
-    readonly warnings: readonly string[];
+    readonly warnings: readonly OnboardingWarning[];
 }
 
-/** Why an add-on chosen at onboarding was not booked, as its warning says it. */
-const NOT_BOOKED = {
-    moved: 'An add-on it includes changed while onboarding booked it. Book it again.',
-    storeFailed: 'The add-ons chosen could not be written. Book it again.',
-};
+/** Why an add-on chosen at onboarding was not booked: its warning, once the add-on is named. */
+type WhyNotBooked = (addOn: AddOnChosen) => OnboardingWarning;
 
 /** Thrown on the lock's transaction where one add-on of the selection cannot be written: everything rolls back. */
 class ChosenAddOnNotWritten extends Error {
     constructor(
         readonly place: number,
-        readonly reason: string,
+        readonly reason: WhyNotBooked,
     ) {
-        super(`The add-on chosen in place ${place} could not be written: ${reason}`);
+        super(`The add-on chosen in place ${place} could not be written`);
     }
 }
 
@@ -86,7 +92,7 @@ class NotAsActivated extends Error {}
 interface SelectionDecided {
     readonly input: AddOnSelectionInput;
     /** By place, the add-ons refused before the lock, each with its reason. */
-    readonly refused: ReadonlyMap<number, string>;
+    readonly refused: ReadonlyMap<number, WhyNotBooked>;
     /** By place, the add-ons to book in turn, each with what it ends. */
     readonly turns: readonly {
         readonly place: number;
@@ -126,15 +132,43 @@ export class OnboardingAddOnsService {
         if (bundleVersionIds.length === 0) return { bundlesAdded: 0, warnings: [] };
         const bookings = this.bookings;
         if (!bookings) {
-            return {
-                bundlesAdded: 0,
-                warnings: [
-                    'Bundle bookings were requested during onboarding, but SubscriptionBundleModule ' +
-                        'is not registered in the consumer. No bundles were created.',
-                ],
-            };
+            this.logger.warn(
+                `Tenant ${activation.tenantId} chose add-ons at onboarding and none was booked: ` +
+                    'SubscriptionBundleModule is not registered in the application.',
+            );
+            return { bundlesAdded: 0, warnings: [addOnsNotAvailable()] };
         }
-        return this.bookAllBut(bookings, activation, bundleVersionIds, new Map());
+        const { bundlesAdded, notBooked } = await this.bookAllBut(
+            bookings,
+            activation,
+            bundleVersionIds,
+            new Map(),
+        );
+        if (notBooked.size === 0) return { bundlesAdded, warnings: [] };
+        const names = await this.namesOf(bookings, bundleVersionIds);
+        return { bundlesAdded, warnings: warningsOf(bundleVersionIds, notBooked, names) };
+    }
+
+    /**
+     * The names of the add-ons chosen, by version. The plan stands and the
+     * others are booked by now, so a catalogue that cannot be read is logged
+     * rather than thrown, and each add-on is named by its refusal, or by its
+     * version's id.
+     */
+    private async namesOf(
+        bookings: SubscriptionBundlesService,
+        bundleVersionIds: readonly string[],
+    ): Promise<ReadonlyMap<string, string>> {
+        try {
+            return await bookings.namesOf(bundleVersionIds);
+        } catch (error) {
+            this.logger.error(
+                'The names of the add-ons not booked at onboarding could not be read, and the ' +
+                    'answer names them by their refusal or their version.',
+                error instanceof Error ? error.stack : String(error),
+            );
+            return new Map();
+        }
     }
 
     /**
@@ -147,8 +181,11 @@ export class OnboardingAddOnsService {
         bookings: SubscriptionBundlesService,
         activation: ActivationWritten,
         bundleVersionIds: readonly string[],
-        notBooked: Map<number, string>,
-    ): Promise<OnboardingAddOnsBooked> {
+        notBooked: Map<number, WhyNotBooked>,
+    ): Promise<{
+        readonly bundlesAdded: number;
+        readonly notBooked: ReadonlyMap<number, WhyNotBooked>;
+    }> {
         try {
             const { decided, written } = await this.lock.book(
                 activation.tenantId,
@@ -157,7 +194,7 @@ export class OnboardingAddOnsService {
                     this.write(bookings, activation, selection, { tx, running }),
             );
             for (const [place, reason] of decided.refused) notBooked.set(place, reason);
-            return { bundlesAdded: written, warnings: warningsOf(bundleVersionIds, notBooked) };
+            return { bundlesAdded: written, notBooked };
         } catch (error) {
             if (error instanceof ChosenAddOnNotWritten) {
                 notBooked.set(error.place, error.reason);
@@ -167,7 +204,7 @@ export class OnboardingAddOnsService {
             for (const place of bundleVersionIds.keys()) {
                 if (!notBooked.has(place)) notBooked.set(place, reason);
             }
-            return { bundlesAdded: 0, warnings: warningsOf(bundleVersionIds, notBooked) };
+            return { bundlesAdded: 0, notBooked };
         }
     }
 
@@ -181,7 +218,7 @@ export class OnboardingAddOnsService {
         bookings: SubscriptionBundlesService,
         activation: ActivationWritten,
         bundleVersionIds: readonly string[],
-        notBooked: ReadonlyMap<number, string>,
+        notBooked: ReadonlyMap<number, WhyNotBooked>,
     ): Promise<SelectionDecided> {
         const now = await this.subscriptionUsage.findForTenant(activation.tenantId);
         if (!now || !isAsActivated(now, activation)) throw new NotAsActivated();
@@ -198,11 +235,11 @@ export class OnboardingAddOnsService {
             chosen.map(([, id]) => id),
             input,
         );
-        const refused = new Map<number, string>();
+        const refused = new Map<number, WhyNotBooked>();
         const toBook: (readonly [number, string])[] = [];
         for (const [place, id] of chosen) {
             const refusal = refusedByVersion.get(id);
-            if (refusal) refused.set(place, refusal.message);
+            if (refusal) refused.set(place, (addOn) => addOnRefused(refusal, addOn));
             else toBook.push([place, id]);
         }
         const ends = await this.addOns.ofAnOnboardingSelection(
@@ -251,7 +288,7 @@ export class OnboardingAddOnsService {
                 { chosenBooked, recorded: activation.period !== null },
                 lock,
             );
-            if (moved.length > 0) throw new ChosenAddOnNotWritten(place, NOT_BOOKED.moved);
+            if (moved.length > 0) throw new ChosenAddOnNotWritten(place, addOnMovedMeanwhile);
         }
         return chosenBooked.size;
     }
@@ -274,22 +311,24 @@ export class OnboardingAddOnsService {
         } catch (error) {
             // A refusal is the booking's answer before it writes anything;
             // anything else is the store's.
-            if (error instanceof HttpException) {
-                throw new ChosenAddOnNotWritten(place, error.message);
-            }
-            throw error;
+            const refusal = codedRefusalIn(error);
+            if (!refusal) throw error;
+            throw new ChosenAddOnNotWritten(place, (addOn) => addOnRefused(refusal, addOn));
         }
     }
 
     /** The reason given for every add-on not yet answered, where the selection could not be booked at all. */
-    private whyNoneWasBooked(tenantId: string, error: unknown): string {
-        if (error instanceof NotAsActivated) return SUBSCRIPTION_CHANGED.message;
-        if (error instanceof HttpException) return error.message;
+    private whyNoneWasBooked(tenantId: string, error: unknown): WhyNotBooked {
+        const refusal =
+            error instanceof NotAsActivated
+                ? { ...SUBSCRIPTION_CHANGED, params: {} }
+                : codedRefusalIn(error);
+        if (refusal) return (addOn) => addOnRefused(refusal, addOn);
         this.logger.error(
             `The add-ons tenant ${tenantId} chose at onboarding could not be written, and none ` +
                 `was booked: ${String(error)}`,
         );
-        return NOT_BOOKED.storeFailed;
+        return addOnNotWritten;
     }
 }
 
@@ -385,13 +424,15 @@ function withPlacesOf(
     };
 }
 
-/** The warning for each add-on not booked, in the order chosen. */
+/** The warning for each add-on not booked, in the order chosen, each named as `names` does. */
 function warningsOf(
     bundleVersionIds: readonly string[],
-    notBooked: ReadonlyMap<number, string>,
-): string[] {
-    return [...bundleVersionIds.entries()].flatMap(([place, id]) => {
-        const reason = notBooked.get(place);
-        return reason === undefined ? [] : [`Bundle '${id}' could not be booked: ${reason}`];
+    notBooked: ReadonlyMap<number, WhyNotBooked>,
+    names: ReadonlyMap<string, string>,
+): OnboardingWarning[] {
+    return [...bundleVersionIds.entries()].flatMap(([place, bundleVersionId]) => {
+        const why = notBooked.get(place);
+        const bundleName = names.get(bundleVersionId) ?? null;
+        return why ? [why({ bundleVersionId, bundleName })] : [];
     });
 }

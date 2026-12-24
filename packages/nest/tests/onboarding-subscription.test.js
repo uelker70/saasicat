@@ -5,8 +5,18 @@
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { UnprocessableEntityException } from '@nestjs/common';
-import { SUBSCRIBER_ERROR_CODES } from '@saasicat/core';
+import {
+    BadRequestException,
+    Logger,
+    NotFoundException,
+    UnprocessableEntityException,
+} from '@nestjs/common';
+import {
+    ERROR_MESSAGES_DE,
+    ERROR_MESSAGES_EN,
+    SUBSCRIBER_ERROR_CODES,
+    resolveErrorMessage,
+} from '@saasicat/core';
 import { PlanChangePreviewService, givenPlanCatalogSource } from '../dist/billing/index.js';
 import { entitlementsGranting } from './helpers/subscription-fixtures.js';
 import { tenantBillingRoutes } from './helpers/tenant-billing-routes.js';
@@ -75,12 +85,13 @@ function buildWritePort() {
     };
 }
 
-function buildPromoStub({ shouldFail = false } = {}) {
+/** Redeems a code, or throws `fails`. */
+function buildPromoStub({ fails = null } = {}) {
     return {
         redeemCalls: [],
         async redeem(input) {
             this.redeemCalls.push(input);
-            if (shouldFail) throw new Error('Code cannot be redeemed: EXPIRED');
+            if (fails) throw fails;
             return {
                 id: 'red-1',
                 promoCodeId: 'p1',
@@ -151,6 +162,29 @@ function buildController(overrides = {}) {
         transactions: overrides.transactions,
     });
 }
+
+/** The refusal a promo code out of its time is redeemed with. */
+const codeExpired = () =>
+    new BadRequestException({
+        code: 'PROMO_CODE_NOT_REDEEMABLE',
+        message: 'Code cannot be redeemed: EXPIRED',
+        params: { reason: 'EXPIRED' },
+    });
+
+/** The refusal of a promo code there is none of. */
+const codeUnknown = () =>
+    new BadRequestException({
+        code: 'PROMO_CODE_NOT_FOUND',
+        message: 'Code not found',
+        params: { promoCodeId: null, promoCode: 'EINS' },
+    });
+
+/** The warning `code` with `params`, its English the shipped catalogue's. */
+const warned = (code, params) => ({
+    code,
+    message: resolveErrorMessage({ code, params }, {}, ERROR_MESSAGES_EN),
+    params,
+});
 
 function buildAudit() {
     return {
@@ -237,8 +271,9 @@ test('onboarding without PromoCodesService reports promoCode as a warning, persi
 
     assert.equal(write.changePlanCalls.length, 1);
     assert.equal(result.promoRedemption, null);
-    assert.equal(result.warnings.length, 1);
-    assert.match(result.warnings[0], /PromoCodesModule is not loaded/);
+    assert.deepEqual(result.warnings, [
+        warned('ONBOARDING_PROMO_NOT_AVAILABLE', { promoCode: 'EINSTEIGER20' }),
+    ]);
 });
 
 test('onboarding without SubscriptionUsageRecord.id reports promoCode as a warning', async () => {
@@ -263,13 +298,14 @@ test('onboarding without SubscriptionUsageRecord.id reports promoCode as a warni
 
     assert.equal(promo.redeemCalls.length, 0);
     assert.equal(result.promoRedemption, null);
-    assert.equal(result.warnings.length, 1);
-    assert.match(result.warnings[0], /SubscriptionUsageRecord\.id/);
+    assert.deepEqual(result.warnings, [
+        warned('ONBOARDING_PROMO_NOT_AVAILABLE', { promoCode: 'EINSTEIGER20' }),
+    ]);
 });
 
 test('onboarding on a failed promo redeem persists plan + warning', async () => {
     const write = buildWritePort();
-    const promo = buildPromoStub({ shouldFail: true });
+    const promo = buildPromoStub({ fails: codeExpired() });
     const ctrl = buildController({ subscriptionWrite: write, promoCodes: promo });
 
     const result = await ctrl.completeOnboardingSubscription(
@@ -279,8 +315,7 @@ test('onboarding on a failed promo redeem persists plan + warning', async () => 
 
     assert.equal(write.changePlanCalls.length, 1, 'plan was changed');
     assert.equal(result.promoRedemption, null);
-    assert.equal(result.warnings.length, 1);
-    assert.match(result.warnings[0], /EXPIRED/);
+    assert.deepEqual(result.warnings, [warned('PROMO_CODE_NOT_REDEEMABLE', { reason: 'EXPIRED' })]);
 });
 
 // @requirement SC-PLAN-021 — A plan that is not sold self-service says so and says who to ask
@@ -785,21 +820,26 @@ test('onboarding catches audit failures (write path stays green)', async () => {
 
 // ─── P11.7.3: Bundle booking in onboarding ──────────────────────────────
 
-function buildSubscriptionBundlesStub({ failOn = null } = {}) {
+function buildSubscriptionBundlesStub({
+    failOn = null,
+    failsWith = (id) =>
+        new UnprocessableEntityException({
+            code: 'BUNDLE_INCOMPATIBLE_WITH_PLAN',
+            message: `Bundle '${id}' inkompatibel`,
+            params: { bundleVersionId: id, planKey: 'SPORT', allowedPlanKeys: 'PRO' },
+        }),
+    namesOf = async (ids) => new Map(ids.map((id) => [id, `Add-on ${id.slice(0, 4)}`])),
+} = {}) {
     return {
         addCalls: [],
+        namesOf,
         // No add-on chosen covers another: that judgement has its own suite.
         async refusedInSelection() {
             return new Map();
         },
         async addBundleToSubscription(input) {
             this.addCalls.push(input);
-            if (failOn && input.bundleVersionId === failOn) {
-                throw new UnprocessableEntityException({
-                    code: 'BUNDLE_INCOMPATIBLE_WITH_PLAN',
-                    message: `Bundle '${failOn}' inkompatibel`,
-                });
-            }
+            if (failOn && input.bundleVersionId === failOn) throw failsWith(failOn);
             return {
                 id: `sub-bundle-${this.addCalls.length}`,
                 subscriptionId: input.subscriptionId,
@@ -847,8 +887,18 @@ test('onboarding: a failed bundle booking lands as a warning, plan stays persist
         },
     );
     assert.equal(result.bundlesAdded, 1);
-    assert.equal(result.warnings.length, 1);
-    assert.match(result.warnings[0], /inkompatibel/);
+    assert.deepEqual(result.warnings, [
+        {
+            code: 'BUNDLE_INCOMPATIBLE_WITH_PLAN',
+            message: `Bundle '${FAIL_ID}' inkompatibel`,
+            params: {
+                bundleVersionId: FAIL_ID,
+                planKey: 'SPORT',
+                allowedPlanKeys: 'PRO',
+                bundleName: 'Add-on 0000',
+            },
+        },
+    ]);
     // Plan set anyway
     assert.equal(result.plan, 'SPORT');
 });
@@ -865,7 +915,7 @@ test('onboarding: bundleVersionIds without a registered module → warning, no c
         },
     );
     assert.equal(result.bundlesAdded, 0);
-    assert.match(result.warnings[0], /SubscriptionBundleModule is not/);
+    assert.deepEqual(result.warnings, [warned('ONBOARDING_ADD_ONS_NOT_AVAILABLE', {})]);
 });
 
 test('onboarding: bundleVersionIds where tenant billing reads no bookings → warning, no crash', async () => {
@@ -881,7 +931,359 @@ test('onboarding: bundleVersionIds where tenant billing reads no bookings → wa
     );
     assert.equal(result.bundlesAdded, 0);
     assert.equal(result.plan, 'SPORT');
-    assert.match(result.warnings[0], /tenant billing reads no add-on bookings/);
+    assert.deepEqual(result.warnings, [warned('ONBOARDING_ADD_ONS_NOT_AVAILABLE', {})]);
+});
+
+// @requirement SC-REG-024 — What a sign-up could not do beside the plan is said by code, and recorded
+describe('what onboarding answers of what it did not do', () => {
+    const REQUEST = { user: { tenantId: 't1', sub: 'u1' } };
+    const CHOSEN = '11111111-2222-3333-4444-555555555555';
+    const OTHER = '99999999-aaaa-bbbb-cccc-dddddddddddd';
+    /** What a store says when it fails: for the log, never for the tenant. */
+    const RAW = 'connect ECONNREFUSED 10.0.0.7:5432';
+    const down = () => new Error(RAW);
+
+    /** Onboards on SPORT with `dto` over `ports`, and answers it with what the log was told. */
+    async function onboard(t, dto, ports = {}) {
+        const log = [];
+        for (const level of ['warn', 'error']) {
+            t.mock.method(Logger.prototype, level, (...said) => log.push(said.join(' ')));
+        }
+        const answer = await buildController(ports)
+            .completeOnboardingSubscription(REQUEST, {
+                plan: 'SPORT',
+                billingCycle: 'YEARLY',
+                ...dto,
+            })
+            .then(
+                (result) => result,
+                (error) => ({ status: error.getStatus?.(), body: error.getResponse?.() }),
+            );
+        return { answer, log: log.join('\n') };
+    }
+
+    /** A store that writes the plan and the code at once, and answers `redemption`. */
+    const atomically = (apply) => ({ ...buildWritePort(), applyOnboardingSelection: apply });
+    const applied = (redemption = null) =>
+        atomically(async (_tenantId, input) => ({
+            plan: input.planId,
+            billingCycle: input.cycle,
+            subscriptionId: 'sub-1',
+            promoRedemption: redemption,
+            claimed: true,
+        }));
+    const withoutId = () => ({
+        findForTenant: async () => {
+            const { id: _id, ...sub } = buildSub();
+            return sub;
+        },
+    });
+
+    for (const [store, subscriptionWrite] of [
+        ['a store that writes the plan alone', buildWritePort],
+        ['a store that writes the plan and the code at once', applied],
+    ]) {
+        test(`${store}: nothing out of the ordinary, nothing said`, async (t) => {
+            const { answer, log } = await onboard(
+                t,
+                { bundleVersionIds: [CHOSEN] },
+                {
+                    subscriptionWrite: subscriptionWrite(),
+                    // As the store reads it once the plan is written.
+                    before: { ...buildSub(), plan: 'SPORT', billingCycle: 'YEARLY' },
+                    subscriptionBundles: buildSubscriptionBundlesStub(),
+                },
+            );
+            assert.deepEqual([answer.bundlesAdded, answer.warnings, log], [1, [], '']);
+        });
+
+        test(`${store}: a code, and no promo module: said once, the reason in the log alone`, async (t) => {
+            const { answer, log } = await onboard(
+                t,
+                { promoCode: 'EINS' },
+                { subscriptionWrite: subscriptionWrite() },
+            );
+            assert.deepEqual(answer.warnings, [
+                warned('ONBOARDING_PROMO_NOT_AVAILABLE', { promoCode: 'EINS' }),
+            ]);
+            assert.match(log, /PromoCodesModule/);
+        });
+
+        test(`${store}: a code and add-ons, and no subscription id: neither is done, and both are said`, async (t) => {
+            const { answer, log } = await onboard(
+                t,
+                { promoCode: 'EINS', bundleVersionIds: [CHOSEN] },
+                {
+                    subscriptionWrite: subscriptionWrite(),
+                    subscriptionUsage: withoutId(),
+                    promoCodes: buildPromoStub(),
+                    subscriptionBundles: buildSubscriptionBundlesStub(),
+                },
+            );
+            assert.equal(answer.bundlesAdded, 0);
+            assert.deepEqual(answer.warnings, [
+                warned('ONBOARDING_PROMO_NOT_AVAILABLE', { promoCode: 'EINS' }),
+                warned('ONBOARDING_ADD_ONS_NOT_AVAILABLE', {}),
+            ]);
+            assert.match(log, /SubscriptionUsageRecord\.id/);
+        });
+    }
+
+    test('a code whose redeeming fails: said without what the store said, which the log has', async (t) => {
+        const { answer, log } = await onboard(
+            t,
+            { promoCode: 'EINS' },
+            { promoCodes: buildPromoStub({ fails: down() }) },
+        );
+        assert.deepEqual(answer.warnings, [
+            warned('ONBOARDING_PROMO_NOT_REDEEMED', { promoCode: 'EINS' }),
+        ]);
+        assert.ok(!JSON.stringify(answer).includes(RAW));
+        assert.ok(log.includes(RAW));
+    });
+
+    test('a store that takes the code and answers no redemption: said, rather than nothing', async (t) => {
+        const promoCodes = buildPromoStub();
+        const { answer } = await onboard(
+            t,
+            { promoCode: 'EINS' },
+            { subscriptionWrite: applied(), promoCodes },
+        );
+        assert.deepEqual(answer.warnings, [
+            warned('ONBOARDING_PROMO_NOT_REDEEMED', { promoCode: 'EINS' }),
+        ]);
+        assert.deepEqual(promoCodes.redeemCalls, [], 'the code was tried a second time');
+    });
+
+    test('a store that fails while it writes plan and code: refused without what it said', async (t) => {
+        const { answer, log } = await onboard(
+            t,
+            {},
+            {
+                subscriptionWrite: atomically(async () => {
+                    throw down();
+                }),
+            },
+        );
+        assert.equal(answer.status, 400);
+        assert.deepEqual(answer.body, {
+            code: 'ONBOARDING_CREATE_FAILED',
+            message: 'Onboarding creation failed',
+            params: {},
+        });
+        assert.ok(log.includes(RAW));
+    });
+
+    for (const [what, refusal] of [
+        ['out of its time', codeExpired],
+        ['nobody issued', codeUnknown],
+    ]) {
+        test(`a code ${what}, refused while plan and code are written at once: refused for the code’s own reason`, async (t) => {
+            const { answer } = await onboard(
+                t,
+                { promoCode: 'EINS' },
+                {
+                    promoCodes: buildPromoStub(),
+                    subscriptionWrite: atomically(async () => {
+                        throw refusal();
+                    }),
+                },
+            );
+            assert.equal(answer.status, 400);
+            assert.deepEqual(answer.body, refusal().getResponse());
+        });
+    }
+
+    // Redeeming a code reads the subscription, and refuses one it cannot find
+    // or that is another tenant's: a fault of the installation, not of the code.
+    for (const [what, fault] of [
+        [
+            'the subscription is not found',
+            () =>
+                new NotFoundException({
+                    code: 'SUBSCRIPTION_NOT_FOUND',
+                    message: 'No subscription for tenant t1',
+                    params: { tenantId: 't1' },
+                }),
+        ],
+        [
+            'the subscription is another tenant’s',
+            () =>
+                new BadRequestException({
+                    code: 'SUBSCRIPTION_TENANT_MISMATCH',
+                    message: 'Subscription sub-1 does not belong to tenant t1',
+                    params: { subscriptionId: 'sub-1', tenantId: 't1' },
+                }),
+        ],
+    ]) {
+        test(`${what} as the code is redeemed beside the plan: a failure for the log, not a refusal of the code`, async (t) => {
+            const { answer, log } = await onboard(
+                t,
+                { promoCode: 'EINS' },
+                { promoCodes: buildPromoStub({ fails: fault() }) },
+            );
+            assert.deepEqual(answer.warnings, [
+                warned('ONBOARDING_PROMO_NOT_REDEEMED', { promoCode: 'EINS' }),
+            ]);
+            assert.ok(log.includes(fault().message));
+        });
+
+        test(`${what} as plan and code are written at once: a failure for the log, not a refusal of the code`, async (t) => {
+            const { answer, log } = await onboard(
+                t,
+                { promoCode: 'EINS' },
+                {
+                    promoCodes: buildPromoStub(),
+                    subscriptionWrite: atomically(async () => {
+                        throw fault();
+                    }),
+                },
+            );
+            assert.equal(answer.status, 400);
+            assert.equal(answer.body.code, 'ONBOARDING_CREATE_FAILED');
+            assert.ok(!JSON.stringify(answer.body).includes('t1'));
+            assert.ok(log.includes(fault().message));
+        });
+    }
+
+    test('add-ons a failing store could not book: each named, without what the store said', async (t) => {
+        const { answer, log } = await onboard(
+            t,
+            { bundleVersionIds: [CHOSEN, OTHER] },
+            {
+                subscriptionBundles: buildSubscriptionBundlesStub({
+                    failOn: OTHER,
+                    failsWith: down,
+                }),
+            },
+        );
+        assert.deepEqual(answer.warnings, [
+            warned('ONBOARDING_ADD_ON_NOT_WRITTEN', {
+                bundleVersionId: CHOSEN,
+                bundleName: 'Add-on 1111',
+            }),
+            warned('ONBOARDING_ADD_ON_NOT_WRITTEN', {
+                bundleVersionId: OTHER,
+                bundleName: 'Add-on 9999',
+            }),
+        ]);
+        assert.ok(!JSON.stringify(answer).includes(RAW));
+        assert.ok(log.includes(RAW));
+    });
+
+    for (const [what, namesOf] of [
+        ['the catalogue does not hold', async () => new Map()],
+        ['whose name cannot be read', async () => Promise.reject(down())],
+    ]) {
+        test(`an add-on not booked, ${what}, is named by its version, and the plan stands`, async (t) => {
+            const { answer } = await onboard(
+                t,
+                { bundleVersionIds: [CHOSEN] },
+                { subscriptionBundles: buildSubscriptionBundlesStub({ failOn: CHOSEN, namesOf }) },
+            );
+            assert.equal(answer.plan, 'SPORT');
+            assert.deepEqual(
+                answer.warnings.map((warning) => [warning.code, warning.params.bundleName]),
+                [['BUNDLE_INCOMPATIBLE_WITH_PLAN', CHOSEN]],
+            );
+            assert.ok(!JSON.stringify(answer).includes(RAW));
+        });
+    }
+
+    test('an add-on whose name cannot be read keeps the name its refusal gives it', async (t) => {
+        const { answer } = await onboard(
+            t,
+            { bundleVersionIds: [CHOSEN] },
+            {
+                subscriptionBundles: buildSubscriptionBundlesStub({
+                    failOn: CHOSEN,
+                    failsWith: () =>
+                        new UnprocessableEntityException({
+                            code: 'BUNDLE_ALREADY_COVERED',
+                            message: 'Every feature of Archive is already included in Sport.',
+                            params: { bundleName: 'Archive', coveredBy: 'Sport' },
+                        }),
+                    namesOf: async () => Promise.reject(down()),
+                }),
+            },
+        );
+        assert.deepEqual(
+            answer.warnings.map((warning) => [warning.code, warning.params]),
+            [
+                [
+                    'BUNDLE_ALREADY_COVERED',
+                    { bundleName: 'Archive', coveredBy: 'Sport', bundleVersionId: CHOSEN },
+                ],
+            ],
+        );
+    });
+
+    test('a refusal that brings values no sentence names: only text, numbers and lists of text travel', async (t) => {
+        const refusal = new BadRequestException({
+            code: 'PROMO_CODE_NOT_FOUND',
+            params: { promoCodeId: null, promoCode: 'EINS', left: 0, tried: ['A'], of: { a: 1 } },
+            dayParams: ['promoCode', 7],
+        });
+        const { answer } = await onboard(
+            t,
+            { promoCode: 'EINS' },
+            { promoCodes: buildPromoStub({ fails: refusal }) },
+        );
+        assert.deepEqual(answer.warnings, [
+            {
+                ...warned('PROMO_CODE_NOT_FOUND', { promoCode: 'EINS', left: 0, tried: ['A'] }),
+                dayParams: ['promoCode'],
+            },
+        ]);
+    });
+
+    test('an exception with a text and no code is a failure, not a refusal', async (t) => {
+        const { answer } = await onboard(
+            t,
+            { promoCode: 'EINS' },
+            { promoCodes: buildPromoStub({ fails: new BadRequestException(RAW) }) },
+        );
+        assert.deepEqual(answer.warnings, [
+            warned('ONBOARDING_PROMO_NOT_REDEEMED', { promoCode: 'EINS' }),
+        ]);
+    });
+
+    test('the audit log names the add-ons not booked beside the code not redeemed', async (t) => {
+        const auditService = buildAudit();
+        const { answer } = await onboard(
+            t,
+            { promoCode: 'EINS', bundleVersionIds: [CHOSEN] },
+            { auditService, subscriptionBundles: buildSubscriptionBundlesStub({ failOn: CHOSEN }) },
+        );
+        assert.equal(auditService.calls.length, 1);
+        assert.deepEqual(
+            answer.warnings.map((warning) => warning.code),
+            ['ONBOARDING_PROMO_NOT_AVAILABLE', 'BUNDLE_INCOMPATIBLE_WITH_PLAN'],
+        );
+        assert.deepEqual(auditService.calls[0].changes.warnings, answer.warnings);
+    });
+
+    test('each reads as a whole sentence in both shipped catalogues', () => {
+        const named = { bundleVersionId: CHOSEN, bundleName: 'DMS' };
+        for (const [code, params] of [
+            ['ONBOARDING_PROMO_NOT_AVAILABLE', { promoCode: 'EINS' }],
+            ['ONBOARDING_PROMO_NOT_REDEEMED', { promoCode: 'EINS' }],
+            ['ONBOARDING_ADD_ON_RUNS_ON', { subscriptionBundleId: 'b-1', bundleName: 'DMS' }],
+            ['ONBOARDING_ADD_ONS_NOT_AVAILABLE', {}],
+            ['ONBOARDING_ADD_ON_MOVED_MEANWHILE', named],
+            ['ONBOARDING_ADD_ON_NOT_WRITTEN', named],
+        ]) {
+            const [en, de] = [ERROR_MESSAGES_EN, ERROR_MESSAGES_DE].map((catalogue) =>
+                resolveErrorMessage({ code, params }, {}, catalogue),
+            );
+            assert.notEqual(en, de);
+            for (const sentence of [en, de]) {
+                assert.ok(sentence.endsWith('.'), `${code}: ${sentence}`);
+                assert.ok(!sentence.includes('{'), `${code}: ${sentence}`);
+                assert.ok(!sentence.includes(CHOSEN), `${code} says an internal identifier`);
+            }
+        }
+    });
 });
 
 test('onboarding: the contract is written after the add-ons it books, so it names them', async () => {
