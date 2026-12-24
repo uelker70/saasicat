@@ -45,8 +45,15 @@ function line(kind, sourceKey, priceNet, overrides = {}) {
     };
 }
 
-const PLAN = line('plan', 'PRO', 49, { sourceVersionId: 'pv-pro-1' });
-const ADD_ON = line('bundle', 'EXPORT_PLUS', 10, { sourceVersionId: 'bv-export-1' });
+const GRANTS = { featuresSnapshot: ['EXPORT'] };
+const PLAN = line('plan', 'PRO', 49, { sourceVersionId: 'pv-pro-1', ...GRANTS });
+const PLAN_BY_THE_YEAR = line('plan', 'PRO', 490, {
+    sourceVersionId: 'pv-pro-1',
+    billingCycle: 'yearly',
+    ...GRANTS,
+});
+const ADD_ON = line('bundle', 'EXPORT_PLUS', 10, { sourceVersionId: 'bv-export-1', ...GRANTS });
+const WITHDRAWN_FROM = new Date('2026-07-01T00:00:00.000Z');
 
 /** What the subscription of t1 was told: its plan reduced by `plan`, its booking by `addOn`. */
 function toldOf({ plan = 5, addOn = 2, planCycle = 'MONTHLY' } = {}) {
@@ -96,6 +103,8 @@ async function aContractInForce({
     priceSnapshot = MONTHLY_TOTALS,
     told = toldOf(),
     withdrawal = {},
+    // The first period it pays for is the first without the feature.
+    subscription = { id: 'sub-t1', currentPeriodStart: WITHDRAWN_FROM },
     settings,
 } = {}) {
     const repo = new FakeSubscriptionContractRepository();
@@ -123,27 +132,26 @@ async function aContractInForce({
         NOW,
     );
     let invalidated = 0;
-    const service = new FeatureWithdrawalContractService(
+    const withdrawals = [
         {
-            list: async () => [
-                {
-                    id: 'fw-1',
-                    featureKey: 'EXPORT',
-                    effectiveFrom: new Date('2026-07-01T00:00:00.000Z'),
-                    liftedFrom: null,
-                    ...withdrawal,
-                },
-            ],
+            id: 'fw-1',
+            featureKey: 'EXPORT',
+            effectiveFrom: WITHDRAWN_FROM,
+            liftedFrom: null,
+            ...withdrawal,
         },
+    ];
+    const service = new FeatureWithdrawalContractService(
+        { list: async () => withdrawals },
         notices,
-        { findForTenant: async () => ({ id: 'sub-t1' }) },
+        { findForTenant: async () => subscription },
         contracts,
         {
             invalidateTenant() {
                 invalidated += 1;
             },
         },
-        discountsFromTheContract(contracts),
+        discountsFromTheContract(contracts, { withdrawals, subscription }),
         { listBySubscription: async () => [{ id: 'sb-t1', bundleVersionId: 'bv-export-1' }] },
     );
     return { repo, contracts, inForce, service, invalidations: () => invalidated };
@@ -218,6 +226,20 @@ describe('the reductions of a withdrawal', () => {
         );
     });
 
+    // @requirement SC-PRIC-137 — A contract counts each discount it names as often as its account takes it off
+    test('count in a trial for the days missing in the first period paid for', async () => {
+        // The trial runs out on 1 July; the feature is back on the 16th, after 15 of its 31 days.
+        const { contracts, service } = await aContractInForce({
+            told: toldOf({ addOn: null }),
+            withdrawal: { liftedFrom: new Date('2026-07-16T00:00:00.000Z') },
+            subscription: { id: 'sub-t1', status: 'TRIAL', trialEndsAt: WITHDRAWN_FROM },
+        });
+        await service.recordReductions('t1', NOW);
+        assert.deepEqual(reductionsOf(await contracts.findActiveByTenantId('t1', NOW)), [
+            ['feature-withdrawal:fw-1:plan:PRO:MONTHLY', -2.42, 'monthly'],
+        ]);
+    });
+
     test('reduce a line no further than its price', async () => {
         const { contracts, service } = await aContractInForce({
             told: toldOf({ plan: 60, addOn: null }),
@@ -247,10 +269,7 @@ describe('the reductions of a withdrawal', () => {
     test('reduce only the lines the subscription was told of, as it was told of them', async () => {
         // The plan was reached in the monthly rhythm; the contract now bills it yearly.
         const { contracts, service } = await aContractInForce({
-            lineItems: [
-                line('plan', 'PRO', 490, { sourceVersionId: 'pv-pro-1', billingCycle: 'yearly' }),
-                ADD_ON,
-            ],
+            lineItems: [PLAN_BY_THE_YEAR, ADD_ON],
             // A year of the plan and twelve months of the add-on.
             priceSnapshot: {
                 ...MONTHLY_TOTALS,
@@ -294,10 +313,7 @@ describe('the reductions of a withdrawal', () => {
                 totalNet: 610,
                 totalGross: 725.9,
             },
-            lineItems: [
-                line('plan', 'PRO', 490, { sourceVersionId: 'pv-pro-1', billingCycle: 'yearly' }),
-                ADD_ON,
-            ],
+            lineItems: [PLAN_BY_THE_YEAR, ADD_ON],
         });
         // The next run after it writes what that contract does not record yet.
         const RUN = new Date('2026-08-02T00:00:00.000Z');
@@ -335,10 +351,9 @@ describe('the reductions of a withdrawal', () => {
             monthlyNet: 49,
             yearlyNet: 490,
             quotas: {},
-            features: [],
+            features: ['EXPORT'],
         };
-        const { contracts } = await aContractInForce();
-        const asked = [];
+        const { contracts, service } = await aContractInForce();
         const freeze = new SubscriptionContractFreezeService(
             givenPlanCatalogSource({ ...SUBSCRIBER_CATALOG, plans: [STANDARD] }),
             {
@@ -356,39 +371,14 @@ describe('the reductions of a withdrawal', () => {
             null,
             null,
             null,
-            {
-                linesFor: async (tenantId, lines) => {
-                    asked.push([tenantId, lines.map((item) => item.kind)]);
-                    return [
-                        {
-                            ...line('discount', 'feature-withdrawal:fw-1', -5),
-                            metadata: {
-                                generated: true,
-                                source: 'feature-withdrawal',
-                                reduction: {
-                                    withdrawalId: 'fw-1',
-                                    line: 'plan',
-                                    key: 'PRO',
-                                    subscriptionBundleId: null,
-                                    amountNet: 5,
-                                },
-                            },
-                        },
-                    ];
-                },
-            },
+            service,
         );
         const composed = await freeze.composeOnPlanChange('t1', 'PRO', 'MONTHLY', NOW, null);
-        assert.deepEqual(
-            asked,
-            [['t1', ['plan']]],
-            'asked with the lines the contract is written with',
-        );
         assert.deepEqual(
             composed.lineItems.map((item) => [item.kind, item.sourceKey, item.priceNet]),
             [
                 ['plan', 'PRO', 49],
-                ['discount', 'feature-withdrawal:fw-1', -5],
+                ['discount', 'feature-withdrawal:fw-1:plan:PRO:MONTHLY', -5],
             ],
         );
         assert.equal(composed.priceSnapshot.totalNet, 44);

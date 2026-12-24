@@ -622,6 +622,12 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
                   )
                 : priceHoldLine(cycle, retirement.retirementId, bound.id, retirement.priceHold)
             : null;
+        const discounts = [
+            ...(converted?.discounts?.lineItems ?? []).map(withoutMoney),
+            ...(held ? [held] : []),
+            ...reductions,
+        ];
+        const written = { cycle, from: effectiveFrom };
         const lineItems = recordComposedLinesMoney(
             [
                 planLineItem,
@@ -630,14 +636,18 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
                 ),
                 ...codeLines,
                 ...discountsBeside(
-                    [
-                        ...(converted?.discounts?.lineItems ?? []).map(withoutMoney),
-                        ...(held ? [held] : []),
-                        ...reductions,
-                    ],
+                    discounts,
                     [planLineItem, ...bundles.lineItems, ...codeLines],
                     converted?.discounts?.agreedBeside ?? [],
-                    { cycle, from: effectiveFrom, timeZone: this.contracts.installationZone },
+                    {
+                        ...written,
+                        timeZone: this.contracts.installationZone,
+                        ...(await this.withdrawalReductions?.countedIn(
+                            tenantId,
+                            discounts,
+                            written,
+                        )),
+                    },
                 ),
                 ...covered.lines,
             ],

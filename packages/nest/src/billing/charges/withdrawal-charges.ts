@@ -30,7 +30,6 @@
 // line the end is credited under.
 
 import type { ContractLineItemRecord, NewSubscriberCharge } from '@saasicat/core';
-import { prorate } from '@saasicat/core';
 
 import {
     withdrawalReductionOf,
@@ -40,12 +39,10 @@ import {
     asOwed,
     belongsTo,
     bookingPeriods,
-    cents,
     earliestOf,
     endOfPlanPeriod,
     laterOf,
     netOfOthers,
-    periodDays,
     planPeriods,
     remainingDays,
     restCreditsOf,
@@ -69,6 +66,13 @@ import {
     type CreditedUnder,
     type EndedAt,
 } from './unused-rest-credits.js';
+import {
+    costOfDays,
+    daysWithout,
+    grantsByItsSnapshot,
+    reductionOfDays,
+    type DaysWithout,
+} from './withdrawal-days.js';
 
 const CENTS = 100;
 
@@ -213,11 +217,12 @@ function reductionMoves(
  */
 function reductionFor(slice: ReductionSlice, days: number, netCents: number, room: number): number {
     const { reduction, period } = slice;
-    return -Math.min(
-        cents(prorate(reduction.mark.amountNet, days, period.cycleDays)),
-        cents(prorate(netCents / CENTS, days, Math.max(1, periodDays(period)))),
-        room,
-    );
+    return -reductionOfDays(reduction.mark.amountNet, {
+        days,
+        cycleDays: period.cycleDays,
+        costCents: costOfDays(netCents, days, period),
+        roomCents: room,
+    });
 }
 
 /**
@@ -264,12 +269,9 @@ function madeAtOf(input: ChargeDerivationInput): (entry: Entry) => Date {
 }
 
 /** One reduction over one period of its line: from when to when the feature is missing. */
-interface ReductionSlice {
+interface ReductionSlice extends DaysWithout {
     readonly reduction: ReductionLine;
     readonly period: LinePeriod;
-    readonly from: Date;
-    readonly to: Date;
-    readonly days: number;
     readonly periodKey: string;
     /** How the line ended where it did, cutting the days short; null where it runs on. */
     readonly ending: EndedAt | null;
@@ -305,14 +307,12 @@ function reductionSlices(
                 restCreditedFrom(period, entries),
                 replacedAt(period, periods, reduction, opensAt),
             );
-            const from = laterOf(period.start, withdrawal.effectiveFrom);
-            const to = until && until < period.end ? until : period.end;
-            const days = to > from ? remainingDays(from, period) - remainingDays(to, period) : 0;
+            const without = daysWithout(period, withdrawal.effectiveFrom, until);
             const periodKey = `${reduction.mark.subscriptionBundleId ?? 'plan'}@${period.start.getTime()}`;
-            const liftRecordedAt = sameInstant(to, withdrawal.liftedFrom)
+            const liftRecordedAt = sameInstant(without.to, withdrawal.liftedFrom)
                 ? withdrawal.liftedAt
                 : null;
-            slices.push({ reduction, period, from, to, days, periodKey, ending, liftRecordedAt });
+            slices.push({ reduction, period, ...without, periodKey, ending, liftRecordedAt });
         }
     }
     return slices;
@@ -464,10 +464,6 @@ function reduces(
         return false;
     }
     return (input.lineGrants ?? grantsByItsSnapshot)(priced, featureKey);
-}
-
-function grantsByItsSnapshot(line: ContractLineItemRecord, featureKey: string): boolean {
-    return line.featuresSnapshot.includes(featureKey);
 }
 
 /**

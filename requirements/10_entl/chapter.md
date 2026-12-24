@@ -224,7 +224,7 @@ itself (`SC-ENTL-026`). For each contract the command first shows what it would 
 features, quotas, price, tax rate and currency. It writes only when asked a second time. By default
 it replaces the frozen features alone, with those the plan version and the add-on versions the
 contract covers grant today, and copies the lines, prices, terms and parties as they stand, except
-that a discount takes off what the account takes off from the next period on (`SC-PRIC-134`): one
+that a discount takes off what the account takes off from the next period on (`SC-PRIC-137`): one
 that ran out takes off nothing, and the total the command shows says so. A discount that ran out is
 no reason to write a contract by itself. Asked to re-freeze in full, it composes the features,
 quotas and lines the way a plan change would — which also leaves out an add-on whose cancellation is

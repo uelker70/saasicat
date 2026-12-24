@@ -58,6 +58,7 @@ import {
 } from './period-set-off.js';
 import { contractAsConcluded, recordsOf, type ContractNotYetWritten } from './unwritten-records.js';
 import type { EndedAt } from './unused-rest-credits.js';
+import { lineGrantsOf, withdrawalDaysOf } from './withdrawal-days.js';
 import { coveredAddOnEndsOf, coveredAddOnLineOf } from '../covered-add-on-lines.js';
 import { latestAgreementOf } from '../../subscription-contract/contract-agreement.js';
 import { earliestRunningFrom } from '../../subscription-contract/contract-runs-from.js';
@@ -542,13 +543,7 @@ export class SubscriberChargeService {
         if (reachedBy.size === 0 || !this.featureWithdrawals) return {};
         const withdrawals = (await this.featureWithdrawals.list(tx))
             .filter((withdrawal) => reachedBy.has(withdrawal.id))
-            .map(({ id, featureKey, effectiveFrom, liftedFrom, liftedAt }) => ({
-                id,
-                featureKey,
-                effectiveFrom,
-                liftedFrom,
-                liftedAt,
-            }));
+            .map(withdrawalDaysOf);
         const endedAtOnce = told
             .filter((record) => record.kind === 'ended-at-once')
             .map((record) => record.content as EndedAtOnceNotice)
@@ -556,18 +551,10 @@ export class SubscriberChargeService {
                 subscriptionBundleId: notice.subscriptionBundleId,
                 at: new Date(notice.endedAt),
             }));
-        const entitlements = this.entitlements;
         return {
             withdrawals,
             ended: endedAtOnce,
-            ...(entitlements
-                ? {
-                      lineGrants: (line, featureKey) =>
-                          entitlements
-                              .withReplacements(new Set(line.featuresSnapshot))
-                              .has(featureKey),
-                  }
-                : {}),
+            lineGrants: lineGrantsOf(this.entitlements),
         };
     }
 

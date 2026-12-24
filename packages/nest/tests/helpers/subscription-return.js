@@ -455,7 +455,7 @@ export async function aTenantThatEnded({
             subscription,
             contracts,
             entitlements,
-            discountsFromTheContract(contracts),
+            discountsFromTheContract(contracts, { withdrawals }),
             bookings,
         ),
         plans,

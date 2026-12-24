@@ -6,6 +6,6 @@
     "no-reflect-apply": 0,
     "no-module-mocking": 0,
     "no-unsafe-dictionary-type": 261,
-    "no-conditional-empty-object-spread": 160,
+    "no-conditional-empty-object-spread": 159,
     "disable-directive": 0
 }

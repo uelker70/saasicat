@@ -62,6 +62,7 @@ import {
 import { setOffOfAPeriodOpenedAt } from './period-set-off.js';
 import type { EndedAt } from './unused-rest-credits.js';
 import { deriveWithdrawalCharges } from './withdrawal-charges.js';
+import type { LineGrants } from './withdrawal-days.js';
 
 /** A billing period, start inclusive, end exclusive. */
 export interface ChargePeriod {
@@ -135,7 +136,7 @@ export interface ChargeDerivationInput {
      * Whether a contract line grants a feature, a `replaces` chain included.
      * Where left out, a line grants what its snapshot names.
      */
-    lineGrants?: (line: ContractLineItemRecord, featureKey: string) => boolean;
+    lineGrants?: LineGrants;
 }
 
 /** The days a feature withdrawal takes its feature away. */

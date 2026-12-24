@@ -1513,7 +1513,7 @@ every line of `kind: 'discount'`; there is no single one. `priceNet` is what the
 period of its own rhythm. Where one period of the contract takes off another amount — 20 a month for
 two months off a year's plan —, the line says it in `metadata.takenOffInContractPeriod`: `atOnceNet`
 off what the contract charges in its own rhythm, `monthlyNet` off each month charged beside a year.
-The totals are summed from that (`SC-PRIC-134`), so a page that lists the lines beside the totals
+The totals are summed from that (`SC-PRIC-137`), so a page that lists the lines beside the totals
 shows it too.
 
 A discount line you write into a contract of your own counts in its totals as often as its rhythm

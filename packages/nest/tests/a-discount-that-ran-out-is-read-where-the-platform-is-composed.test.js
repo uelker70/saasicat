@@ -1,7 +1,8 @@
 // What writes a contract again while the subscription runs reads the account
-// for the discounts that are over, and the bookings for the prices held. Given
-// neither, it counts them from the contract's beginning. As the platform
-// composes itself with a charge journal and add-ons, each is given both.
+// for the discounts that are over, the bookings for the prices held, and the
+// features withdrawn for what is reduced. Given none, it counts from the
+// contract's beginning, and reduces nothing. As the platform composes itself
+// with a charge journal, add-ons and withdrawals, each is given all of them.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -12,14 +13,16 @@ import {
     ContractAheadService,
     ContractRefreshService,
     DiscountsAsCharged,
+    FEATURE_WITHDRAWAL_REPOSITORY_TOKEN,
     FeatureWithdrawalContractService,
     SUBSCRIBER_LEDGER_REPOSITORY_TOKEN,
     SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN,
 } from '../dist/billing/index.js';
+import { ENTITLEMENT_SERVICE_TOKEN } from '../dist/entitlement/index.js';
 import { SaaSiCatModule } from '../dist/platform/index.js';
 import { bootable } from './helpers/operator-routes.js';
 
-// @requirement SC-PRIC-134 — A contract counts each discount it names as often as its account takes it off
+// @requirement SC-PRIC-137 — A contract counts each discount it names as often as its account takes it off
 test('with a charge journal, everything that repeats a discount reads it', async () => {
     const moduleRef = await Test.createTestingModule({
         imports: [SaaSiCatModule.forRoot(bootable())],
@@ -30,6 +33,8 @@ test('with a charge journal, everything that repeats a discount reads it', async
     for (const [read, token] of [
         ['ledger', SUBSCRIBER_LEDGER_REPOSITORY_TOKEN],
         ['bookings', SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN],
+        ['withdrawals', FEATURE_WITHDRAWAL_REPOSITORY_TOKEN],
+        ['entitlements', ENTITLEMENT_SERVICE_TOKEN],
     ]) {
         assert.ok(discounts[read], read);
         assert.equal(discounts[read], of(token), read);

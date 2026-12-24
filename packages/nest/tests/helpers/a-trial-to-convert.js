@@ -227,7 +227,9 @@ const day = (at) => at.toISOString().slice(0, 'YYYY-MM-DD'.length);
  * null for a tenant without one, `taxAdapter` who decides the tax. `ports`
  * replaces methods of the write port and `store` those of the booking store;
  * `boundVersion` is what the application's source answers as the version bound.
- * `retired` lists add-on versions the bookings were told are retired.
+ * `retired` lists add-on versions the bookings were told are retired, and
+ * `withdrawn` the features withdrawn from the trial's end on, by `id` and
+ * `featureKey`.
  */
 export async function aTrial(
     t,
@@ -236,6 +238,7 @@ export async function aTrial(
         contracts = [],
         bookings = [],
         versions = [],
+        withdrawn = [],
         keeps: { contracts: keepsContracts = true, journal = true, bookings: books = true } = {},
         sourceLines = [],
         code = null,
@@ -254,6 +257,14 @@ export async function aTrial(
     const account = anAccount({ subscription: subscription ?? {} });
     for (const contract of contracts) await account.contracts.create(contract);
     account.bookings.push(...bookings.map((booking) => ({ ...booking })));
+    for (const withdrawal of withdrawn) {
+        account.toldOfWithdrawal({
+            effectiveFrom: TRIAL_ENDED,
+            liftedFrom: null,
+            liftedAt: null,
+            ...withdrawal,
+        });
+    }
     const store = Object.assign(bookingStore(account), storeOverrides);
     const allVersions = new Map(versions.map((version) => [version.id, version]));
     const bundles = {
@@ -375,6 +386,16 @@ export async function aTrial(
                         subscriberRepository: customers,
                     },
                     ...(journal && { chargeJournal: { ledgerRepository: account.ledger } }),
+                }),
+                ...(withdrawn.length > 0 && {
+                    notices: { port: { notify: async () => null }, record: account.notices },
+                    versionNotices: {
+                        includeCron: false,
+                        featureWithdrawals: {
+                            repository: { list: async () => account.withdrawals },
+                            transactionRunner: transactions,
+                        },
+                    },
                 }),
             }),
         ],

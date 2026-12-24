@@ -390,14 +390,15 @@ export function entitlementsOf(account, plans) {
  * bound to (`plans.boundVersionOf`); `plans.repository` reads a version by id
  * where a change names one. The first `fails` contract writes fail, as a store
  * that is down does. `namesVersions: false` is a contract source that leaves
- * the add-on version off its lines.
+ * the add-on version off its lines. `reductions` writes those of the features
+ * withdrawn (`FeatureWithdrawalContractService`).
  */
 export function contractFreezeOver(
     account,
     store,
     entitlements,
     plans,
-    { fails = 0, namesVersions = true } = {},
+    { fails = 0, namesVersions = true, reductions = null } = {},
 ) {
     let failing = fails;
     const contracts = {
@@ -455,7 +456,7 @@ export function contractFreezeOver(
         undefined,
         { findForTenant: async () => account.subscription },
         null,
-        null,
+        reductions,
         plans.repository ?? null,
         account.notices,
         store,
