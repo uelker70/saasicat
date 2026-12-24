@@ -8491,7 +8491,9 @@ What stays as it was, and where the contract still says something else than the 
   discounts from its own beginning. The conversion writes the contract that counts.
 - **Without `chargeJournal`** nothing says what was charged: a discount counts from where it was
   agreed, or from the end of the trial it was agreed in. Where the trial was converted to begin later
-  than it ended, a contract leaves a discount out up to a period before it is over.
+  than it ended, a contract leaves a discount out up to a period before it is over. Where a trial
+  without a contract was ended at once and the tenant came back before the day it would have ended,
+  a contract names a discount up to a period longer.
 - **There is no migration**, and the first run after the update books nothing for the time before. On
   a line of your own with a promo code and the price held of an add-on, what came off before stays
   booked under the code. An end or a cancellation counts it with the plan.

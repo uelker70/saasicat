@@ -446,7 +446,7 @@ _Source:_ #339 (decided 2026-12-23)
 
 ### SC-PRIC-137 — A contract counts each discount it names as often as its account takes it off
 
-🔵 _(Superseded on 2026-12-24 by `SC-PRIC-139`.)_ 💰 A contract totals one of its periods
+🔵 _(Superseded on 2026-12-24 by `SC-PRIC-141`.)_ 💰 A contract totals one of its periods
 (`SC-PRIC-012`), and a discount counts in it for as long as it runs: 20 a month off for two months
 takes 40 off a plan at 490 a year, not 240, and 10 a month for eighteen months takes 180 off it,
 since a year is paid at once. Beside a year, an add-on billed by the month that is free for three

@@ -683,6 +683,17 @@ describe('a discount agreed in a trial', () => {
             false,
         ],
         [
+            'and again after it ended at once is over in the first month paid, before the trial would have ended',
+            { trialUntil: '2026-02-01' },
+            [
+                ['2026-01-10', 'endsAndComesBack', offFor(1).lines],
+                ['2026-01-12', 'isPaid'],
+                ['2026-01-25', 'writtenAgain'],
+            ],
+            49,
+            false,
+        ],
+        [
             'for three months runs in the third month paid',
             offFor(3),
             [['2026-01-10', 'writtenAgain'], PAID, ['2026-03-15', 'writtenAgain']],

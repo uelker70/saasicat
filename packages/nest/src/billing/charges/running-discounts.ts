@@ -239,7 +239,9 @@ export function discountsCounted(
  * The same where no account is kept: each discount counts from the contract it
  * was agreed in, or from `trialEndsAt` where that is later, with one plan period
  * after another from the day its rhythm was agreed. Null where the contract
- * written begins no later than that.
+ * written begins no later than that. After an agreement that ended, the day
+ * counts for nothing: a return is paid from its first day, while the trial it
+ * follows keeps on record when it would have ended.
  */
 export function discountsCountedAsAgreed(
     contract: ContractCharged,
@@ -252,8 +254,12 @@ export function discountsCountedAsAgreed(
         .filter((one) => !neverInForce(one) && one.effectiveFrom < successor.from)
         .filter((one) => isSameEnd(agreementEndOf(one, contracts), endsAt))
         .sort(byEffectiveFrom);
+    const isAReturn = contracts.some((one) => {
+        const ended = agreementEndOf(one, contracts);
+        return ended !== null && ended <= contract.effectiveFrom;
+    });
     return countedAfter(
-        periodsAsAgreed(own, trialEndsAt, successor),
+        periodsAsAgreed(own, isAReturn ? null : trialEndsAt, successor),
         contract,
         contracts,
         successor,
