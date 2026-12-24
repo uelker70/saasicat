@@ -84,6 +84,7 @@ import { OnboardingAddOnsService } from './onboarding-add-ons.service.js';
 import type {
     AdminActor,
     OnboardingSelectionResponse,
+    OnboardingWarning,
     PlanRetirementSwitchTerms,
     RetirementSwitchResult,
     VersionRetiredNotice,
@@ -108,6 +109,13 @@ import { freezeHealedByTheJournal } from './freeze-contract-after.js';
 import { freezeOrTakeBack } from './contract-or-take-back.js';
 import { CoveredAddOnEndService } from './end-covered-add-ons.js';
 import { BookingLock, SUBSCRIPTION_CHANGED } from './booking-lock.js';
+import {
+    addOnRunsOn,
+    addOnsNotAvailable,
+    promoNotAvailable,
+    promoNotRedeemed,
+    promoRefusalIn,
+} from './onboarding-warnings.js';
 import { decidePlanChange, type PlanChangeDeciders } from './plan-change-decision.js';
 import {
     decideActivation,
@@ -781,7 +789,7 @@ export class TenantBillingController {
         const tenantId = this.requireTenantId(req);
         const userId = this.requireUserId(req);
         const userEmail = this.resolveUserEmail(req);
-        const warnings: string[] = [];
+        const warnings: OnboardingWarning[] = [];
 
         // Self-service block: ENTERPRISE etc. cannot be selected via onboarding
         const blockedTargets = this.blockedPlans?.asTarget ?? [];
@@ -842,39 +850,24 @@ export class TenantBillingController {
         );
         const { sub, at: appliedAt, wasTrial, period } = decided;
 
-        let promoRedemption = written.redeemed
-            ? this.toResponseRedemption(written.redeemed, dto.promoCode!)
-            : null;
-        if (dto.promoCode && !written.redeemed) {
-            if (written.atomic) warnings.push(...this.collectPromoSkipReasons(dto.promoCode, sub));
-            else {
-                promoRedemption = await this.redeemBeside(
-                    { code: dto.promoCode, tenantId, email: userEmail ?? undefined },
-                    sub.id,
-                    warnings,
-                );
-            }
-        }
-        for (const subscriptionBundleId of written.ends.changed) {
-            warnings.push(
-                `Booking '${subscriptionBundleId}' changed while onboarding was applied, and keeps running.`,
+        let promoRedemption: OnboardingSelectionResponse['promoRedemption'] = null;
+        if (dto.promoCode && written.redeemed) {
+            promoRedemption = this.toResponseRedemption(written.redeemed, dto.promoCode);
+        } else if (dto.promoCode) {
+            promoRedemption = await this.redeemBeside(
+                { code: dto.promoCode, tenantId, email: userEmail ?? undefined },
+                { subscriptionId: sub.id, triedAtomically: written.atomic },
+                warnings,
             );
         }
-
-        await this.auditLog(
-            req,
-            userId,
-            'Subscription',
-            tenantId,
-            'COMPLETE_ONBOARDING_SUBSCRIPTION',
-            {
-                plan: written.plan,
-                billingCycle: written.billingCycle,
-                promoCode: dto.promoCode ?? null,
-                promoRedeemed: promoRedemption != null,
-                warnings,
-            },
-        );
+        for (const subscriptionBundleId of written.ends.changed) {
+            const named = decided.addOnsEnding.find(
+                (addOn) => addOn.subscriptionBundleId === subscriptionBundleId,
+            );
+            warnings.push(
+                addOnRunsOn(subscriptionBundleId, named?.bundleName ?? subscriptionBundleId),
+            );
+        }
 
         // ─── Bundle booking (best-effort, AFTER the plan setup) ────
         // Deliberately not atomic with the plan change: bundle failures
@@ -884,11 +877,14 @@ export class TenantBillingController {
         // `POST /billing/subscription-bundles`.
         const bundleVersionIds = dto.bundleVersionIds ?? [];
         let bundlesAdded = 0;
-        if (bundleVersionIds.length > 0 && !this.onboardingAddOns) {
-            warnings.push(
-                'Bundle bookings were requested during onboarding, but tenant billing reads no ' +
-                    'add-on bookings (`subscriptionBundleRepository`). No bundles were created.',
+        if (bundleVersionIds.length > 0 && !(this.onboardingAddOns && sub.id)) {
+            const missing = this.onboardingAddOns
+                ? 'the adapter returns no SubscriptionUsageRecord.id'
+                : 'tenant billing reads no add-on bookings (`subscriptionBundleRepository`)';
+            this.logger.warn(
+                `Tenant ${tenantId} chose add-ons at onboarding and none was booked: ${missing}.`,
             );
+            warnings.push(addOnsNotAvailable());
         } else if (bundleVersionIds.length > 0 && this.onboardingAddOns && sub.id) {
             const booked = await this.onboardingAddOns.book(
                 {
@@ -905,6 +901,22 @@ export class TenantBillingController {
             bundlesAdded = booked.bundlesAdded;
             warnings.push(...booked.warnings);
         }
+
+        // After the add-ons, so the record names those that were not booked.
+        await this.auditLog(
+            req,
+            userId,
+            'Subscription',
+            tenantId,
+            'COMPLETE_ONBOARDING_SUBSCRIPTION',
+            {
+                plan: written.plan,
+                billingCycle: written.billingCycle,
+                promoCode: dto.promoCode ?? null,
+                promoRedeemed: promoRedemption != null,
+                warnings,
+            },
+        );
 
         // Contract snapshots are a domain side effect of a successful plan
         // change, independent of whether the persistence adapter used the
@@ -1042,15 +1054,20 @@ export class TenantBillingController {
             // A store refusal is a race the checks answer themselves: the
             // subscription went, or the plan lost its version.
             if (isPersistenceRefusal(err)) throw answerRefusal(err, {}, zone);
+            // A code that cannot be redeemed is refused for its own reason,
+            // which the tenant can act on.
+            if (promoRefusalIn(err)) throw err;
             // Anything else rolls back everything — plan, code, ends — so the
             // tenant is told the activation failed, not that it half stands.
-            const reason = err instanceof Error ? err.message : null;
+            // What the store said is for the log.
+            this.logger.error(
+                `Onboarding of tenant ${tenantId} could not be written, and nothing of it is.`,
+                err instanceof Error ? err.stack : String(err),
+            );
             throw new BadRequestException({
                 code: BILLING_ERROR_CODES.ONBOARDING_CREATE_FAILED,
-                message: reason
-                    ? `Onboarding creation failed: ${reason}`
-                    : 'Onboarding creation failed',
-                params: { reason },
+                message: 'Onboarding creation failed',
+                params: {},
             });
         }
         // Outside the catch on purpose. A lost claim is not a failure of the
@@ -1068,34 +1085,44 @@ export class TenantBillingController {
     }
 
     /**
-     * Redeems the code `asked` once an activation written without it commits
-     * on the subscription `subscriptionId`, where the store has no atomic
-     * onboarding: best effort, so a code that cannot be redeemed is a warning
-     * beside the plan that stands.
+     * Redeems the code `asked` once an activation written without it commits:
+     * best effort, so a code that is not redeemed is a warning beside the plan
+     * that stands — the refusal's own where it was refused. Where the store
+     * writes a code with the activation (`triedAtomically`), it is not tried a
+     * second time.
      */
     private async redeemBeside(
         asked: { readonly code: string; readonly tenantId: string; readonly email?: string },
-        subscriptionId: string | undefined,
-        warnings: string[],
+        activation: { readonly subscriptionId?: string; readonly triedAtomically: boolean },
+        warnings: OnboardingWarning[],
     ): Promise<OnboardingSelectionResponse['promoRedemption']> {
-        if (!this.promoCodes) {
-            warnings.push(
-                'A promo code was sent, but PromoCodesModule is not loaded — the code was NOT redeemed.',
-            );
+        const { subscriptionId } = activation;
+        const notRedeemed = `The code tenant ${asked.tenantId} sent at onboarding was not redeemed`;
+        if (!this.promoCodes || !subscriptionId) {
+            const missing = this.promoCodes
+                ? 'the adapter returns no SubscriptionUsageRecord.id'
+                : 'PromoCodesModule is not loaded';
+            this.logger.warn(`${notRedeemed}: ${missing}.`);
+            warnings.push(promoNotAvailable(asked.code));
             return null;
         }
-        if (!subscriptionId) {
-            warnings.push(
-                'A promo code was sent, but the adapter returns no SubscriptionUsageRecord.id — the code was NOT redeemed.',
-            );
+        if (activation.triedAtomically) {
+            this.logger.error(`${notRedeemed}: applyOnboardingSelection returned no redemption.`);
+            warnings.push(promoNotRedeemed(asked.code));
             return null;
         }
         try {
             const redemption = await this.promoCodes.redeem({ ...asked, subscriptionId });
             return this.toResponseRedemption(redemption, asked.code);
         } catch (err) {
-            const message = err instanceof Error ? err.message : 'Unknown error';
-            warnings.push(`The promo code could not be redeemed: ${message}`);
+            const refusal = promoRefusalIn(err);
+            if (!refusal) {
+                this.logger.error(
+                    `${notRedeemed}: redeeming it failed.`,
+                    err instanceof Error ? err.stack : String(err),
+                );
+            }
+            warnings.push(refusal ?? promoNotRedeemed(asked.code));
             return null;
         }
     }
@@ -1169,21 +1196,6 @@ export class TenantBillingController {
             startsAt: redemption.startsAt.toISOString(),
             endsAt: redemption.endsAt ? redemption.endsAt.toISOString() : null,
         };
-    }
-
-    private collectPromoSkipReasons(promoCode: string, sub: SubscriptionUsageRecord): string[] {
-        const reasons: string[] = [];
-        if (!this.promoCodes) {
-            reasons.push(
-                `Promo-Code "${promoCode}" was sent, but PromoCodesModule is not loaded — the code was NOT redeemed.`,
-            );
-        }
-        if (!sub.id) {
-            reasons.push(
-                `Promo-Code "${promoCode}" was sent, but the adapter returns no SubscriptionUsageRecord.id — the code was NOT redeemed.`,
-            );
-        }
-        return reasons;
     }
 
     /**

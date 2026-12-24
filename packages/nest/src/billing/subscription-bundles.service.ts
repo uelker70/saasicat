@@ -363,6 +363,20 @@ export class SubscriptionBundlesService {
     }
 
     /**
+     * The name of each add-on version of `bundleVersionIds` the catalogue
+     * holds, by the version's id — on sale or not, so an add-on that was not
+     * booked can be named to whoever chose it.
+     */
+    async namesOf(bundleVersionIds: readonly string[]): Promise<ReadonlyMap<string, string>> {
+        const versions = await Promise.all(
+            bundleVersionIds.map((id) => this.bundles.findVersionById(id)),
+        );
+        return new Map(
+            versions.flatMap((version) => (version ? [[version.id, version.label]] : [])),
+        );
+    }
+
+    /**
      * Books `input`, judged against the bookings running as `tx` reads them,
      * and written on it, where given: the route books under the lock on the
      * subscription (`BookingLock`), and what it judges and writes is then what
@@ -603,7 +617,7 @@ export class SubscriptionBundlesService {
             return {
                 code: BILLING_ERROR_CODES.BUNDLE_NOT_SELF_SERVICE,
                 message:
-                    `Bundle '${version.bundleKey}' is only activated via a special contract. ` +
+                    'This add-on is only activated via a special contract. ' +
                     'Please contact the contract manager.',
                 params: { bundleKey: version.bundleKey },
             };

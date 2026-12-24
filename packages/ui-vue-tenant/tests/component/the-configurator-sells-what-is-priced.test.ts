@@ -559,4 +559,55 @@ describe('a hook of the application that fails', () => {
             expect(wrapper.find('.sp-promo__msg').text()).toContain(said);
         });
     }
+
+    // A store that writes the plan and the code at once refuses the order for the code.
+    const codeRefused = (code: string, params: object) => ({
+        code,
+        message: 'Code cannot be redeemed',
+        params,
+    });
+    const NOT_REDEEMABLE = 'PROMO_CODE_NOT_REDEEMABLE';
+    const WORDED = { NOT_FIRST_TIME_CUSTOMER: 'This code is for new customers.' };
+    const newCustomersOnly = codeRefused(NOT_REDEEMABLE, { reason: 'NOT_FIRST_TIME_CUSTOMER' });
+
+    for (const [name, failure, said] of [
+        [
+            'for a reason the page has a text for, is said in that text',
+            answered(400, newCustomersOnly),
+            WORDED.NOT_FIRST_TIME_CUSTOMER,
+        ],
+        [
+            'as another client answers it, is said in the same text',
+            Object.assign(new Error('Request failed with status code 400'), {
+                response: { status: 400, data: newCustomersOnly },
+            }),
+            WORDED.NOT_FIRST_TIME_CUSTOMER,
+        ],
+        [
+            'for a reason the page has no text for, is said as the catalogue words it',
+            answered(400, codeRefused(NOT_REDEEMABLE, { reason: 'EXHAUSTED' })),
+            'Code cannot be redeemed: EXHAUSTED',
+        ],
+        [
+            'for something else that names such a reason, is said as the catalogue words that',
+            answered(
+                400,
+                codeRefused('PROMO_CODE_NOT_FOUND', { reason: 'NOT_FIRST_TIME_CUSTOMER' }),
+            ),
+            'Code not found',
+        ],
+    ] as const) {
+        test(`an order refused for its code, ${name}`, async () => {
+            const wrapper = mountConfigurator({
+                ...PRO,
+                submit: vi.fn(() => Promise.reject(failure)),
+                i18n: { ...I18N, promoReason: WORDED },
+            });
+
+            await cta(wrapper).trigger('click');
+            await flushPromises();
+
+            expect(wrapper.find('.sp-onb__error').text()).toBe(said);
+        });
+    }
 });

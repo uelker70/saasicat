@@ -184,10 +184,16 @@ function aSignUp(
     };
 }
 
-const notBooked = (version, reason) => `Bundle '${version.id}' could not be booked: ${reason}`;
-const MOVED = 'An add-on it includes changed while onboarding booked it. Book it again.';
-const STORE_FAILED = 'The add-ons chosen could not be written. Book it again.';
-const CHANGED = /^This subscription changed while the request was being decided\./;
+/** The warning that says `code` of `version`, by its code and values. */
+const notBooked = (version, code, params = {}) => ({
+    code,
+    params: { ...params, bundleVersionId: version.id, bundleName: version.label },
+});
+const MOVED = 'ONBOARDING_ADD_ON_MOVED_MEANWHILE';
+const STORE_FAILED = 'ONBOARDING_ADD_ON_NOT_WRITTEN';
+
+/** `warnings` without the English sentences, which the catalogue has. */
+const said = (warnings) => warnings.map(({ message: _message, ...rest }) => rest);
 
 describe('the add-ons chosen at onboarding', () => {
     test('none chosen: nothing is booked, and no transaction is opened', async (t) => {
@@ -264,11 +270,9 @@ describe('the add-ons chosen at onboarding', () => {
         const done = await choose([ADD_ONS.calendar, UNPUBLISHED]);
 
         assert.equal(done.bundlesAdded, 1);
-        assert.equal(done.warnings.length, 1);
-        assert.match(
-            done.warnings[0],
-            /^Bundle 'bv-unpublished' could not be booked: .*not published/,
-        );
+        assert.deepEqual(said(done.warnings), [
+            notBooked(UNPUBLISHED, 'BUNDLE_VERSION_NOT_PUBLISHED'),
+        ]);
         assert.deepEqual(bookedNow(), [ADD_ONS.calendar.id]);
         assert.deepEqual([transactions.runs, transactions.rolledBack], [1, 0]);
     });
@@ -284,10 +288,8 @@ describe('the add-ons chosen at onboarding', () => {
 
         const done = await choose([ADD_ONS.premium, ADD_ONS.b]);
 
-        assert.deepEqual(done, {
-            bundlesAdded: 1,
-            warnings: [notBooked(ADD_ONS.premium, MOVED)],
-        });
+        assert.equal(done.bundlesAdded, 1);
+        assert.deepEqual(said(done.warnings), [notBooked(ADD_ONS.premium, MOVED)]);
         assert.deepEqual(bookedNow(), [ADD_ONS.b.id]);
         assert.deepEqual(cancellationOf(account.bookings[0]), [null, null]);
         assert.deepEqual(ends(account), []);
@@ -304,13 +306,11 @@ describe('the add-ons chosen at onboarding', () => {
 
         const done = await choose([ADD_ONS.b, ADD_ONS.premium]);
 
-        assert.deepEqual(done, {
-            bundlesAdded: 0,
-            warnings: [
-                notBooked(ADD_ONS.b, STORE_FAILED),
-                notBooked(ADD_ONS.premium, STORE_FAILED),
-            ],
-        });
+        assert.equal(done.bundlesAdded, 0);
+        assert.deepEqual(said(done.warnings), [
+            notBooked(ADD_ONS.b, STORE_FAILED),
+            notBooked(ADD_ONS.premium, STORE_FAILED),
+        ]);
         assert.deepEqual(bookedNow(), [], 'the first was booked without the second');
         assert.deepEqual(cancellationOf(account.bookings[0]), [null, null]);
         assert.deepEqual(ends(account), []);
@@ -338,10 +338,10 @@ describe('the add-ons chosen at onboarding', () => {
 
             assert.equal(done.bundlesAdded, 0);
             assert.deepEqual(bookedNow(), []);
-            assert.equal(done.warnings.length, 2);
-            for (const warning of done.warnings) {
-                assert.match(warning.replace(/^Bundle '[^']+' could not be booked: /, ''), CHANGED);
-            }
+            assert.deepEqual(said(done.warnings), [
+                notBooked(ADD_ONS.calendar, 'SUBSCRIPTION_CHANGED'),
+                notBooked(ADD_ONS.archive, 'SUBSCRIPTION_CHANGED'),
+            ]);
         });
     }
 
@@ -367,7 +367,9 @@ describe('the add-ons chosen at onboarding', () => {
         const done = await choose([ADD_ONS.calendar, ADD_ONS.archive]);
 
         assert.deepEqual(bookedNow(), [ADD_ONS.archive.id]);
-        assert.equal(done.warnings.length, 1);
-        assert.match(done.warnings[0], /^Bundle 'bv-calendar' could not be booked: Every feature/);
+        // A plan version the store reads without a name is named by its key.
+        assert.deepEqual(said(done.warnings), [
+            notBooked(ADD_ONS.calendar, 'BUNDLE_ALREADY_COVERED', { coveredBy: 'STANDARD' }),
+        ]);
     });
 });

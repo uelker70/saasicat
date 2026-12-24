@@ -10,7 +10,7 @@
 // are the platform's own; the stores are kept in memory
 // (`helpers/charge-journal.js`, `helpers/covered-add-ons.js`).
 
-// @requirement SC-MKT-033 — An offer's contract names the add-ons beside it; those it includes end as weighed
+// @requirement SC-MKT-036 — An offer's contract names the add-ons beside it, each on the version it runs on
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -132,7 +132,12 @@ async function aTenantInItsTrial(
     freezeOfJournal.freeze = contractFreezeOver(account, store, entitlements, PLAN_WORLD);
 
     const subscribers = new SubscriberService(fakeSubscriberRepo(['t1']), OFFER_CATALOG);
-    const bundles = fakeBundleRepo([...Object.values(ADD_ONS), BUSINESS_ONLY, CALENDAR_2]);
+    const bundles = fakeBundleRepo([
+        ...Object.values(ADD_ONS),
+        BUSINESS_ONLY,
+        CALENDAR_2,
+        CALENDAR_WITH_DMS,
+    ]);
     const invalidated = [];
     const offers = fakeOfferRepo();
     // A throw puts the offer back, as a database rolls back its consume. The
@@ -204,6 +209,14 @@ const BUSINESS_ONLY = addOn('bv-business-only', 'Fleet', ['FLEET'], 8, {
 
 /** Calendar in a second version: the same add-on as `ADD_ONS.calendar`. */
 const CALENDAR_2 = { ...ADD_ONS.calendar, id: 'bv-calendar-2', version: 2 };
+
+/** Calendar in a version that brings DMS: it holds the DMS add-on whole. */
+const CALENDAR_WITH_DMS = {
+    ...ADD_ONS.calendar,
+    id: 'bv-calendar-dms',
+    version: 2,
+    features: ['CALENDAR', 'DMS'],
+};
 
 /** Rolls the plan and every booking on to the month from 16 December, as a renewal does. */
 function rollToDecember(account) {
@@ -1144,6 +1157,76 @@ const bookInAnotherTab = (account, version) =>
         currentPeriodEnd: MONTH_END,
         createdAt: new Date(),
     });
+
+describe('a switch to another version, scheduled while an offer is concluded', () => {
+    /** Schedules `booking` to switch to `version` on `day`, as another tab does. */
+    const schedule = (booking, version, day) =>
+        Object.assign(booking, {
+            pendingBundleVersionId: version.id,
+            pendingVersionEffectiveAt: day,
+        });
+
+    for (const [when, day] of [
+        ['before the contract takes effect', utc('2026-12-01')],
+        ['on the day the contract takes effect', MONTH_END],
+        ['after the contract takes effect', utc('2027-01-16')],
+    ]) {
+        for (const [on, options] of [
+            ['its own transaction', {}],
+            ['the caller’s transaction', { tx: { id: 'callers-tx' } }],
+        ]) {
+            test(`${when}, on ${on}: the conclusion stands, and its contract names the version the booking is on`, async (t) => {
+                const { account, store, conclude } = await aTenantInItsTrial(t);
+                const booking = bookingOf(account, ADD_ONS.calendar);
+                meanwhile(store, () => schedule(booking, CALENDAR_2, day));
+
+                const concluded = await conclude([], { effectiveFrom: MONTH_END, ...options });
+
+                assert.deepEqual(addOnLinesOf(concluded.contract), [[ADD_ONS.calendar.id, 10]]);
+                assert.deepEqual(concluded.addOnsIncluded.addOns, []);
+                assert.equal(booking.pendingBundleVersionId, CALENDAR_2.id, 'the switch is gone');
+                assert.deepEqual(store.writes, []);
+            });
+        }
+    }
+
+    test('onto a version that holds another running add-on whole: nothing ends with the conclusion, and the contract names both', async (t) => {
+        const { account, store, conclude } = await aTenantInItsTrial(t, {
+            running: [ADD_ONS.calendar, ADD_ONS.dms],
+        });
+        meanwhile(store, () =>
+            schedule(bookingOf(account, ADD_ONS.calendar), CALENDAR_WITH_DMS, MONTH_END),
+        );
+
+        const concluded = await conclude([], { effectiveFrom: MONTH_END });
+
+        assert.deepEqual(addOnLinesOf(concluded.contract), [
+            [ADD_ONS.calendar.id, 10],
+            [ADD_ONS.dms.id, 15],
+        ]);
+        assert.deepEqual(concluded.addOnsIncluded.addOns, []);
+        assert.deepEqual(cancellationOf(bookingOf(account, ADD_ONS.dms)), [null, null]);
+    });
+
+    test('made already, refuses the conclusion, which stays open, and nothing is written', async (t) => {
+        const { account, store, service, conclude } = await aTenantInItsTrial(t);
+        meanwhile(store, () => {
+            bookingOf(account, ADD_ONS.calendar).bundleVersionId = CALENDAR_2.id;
+        });
+
+        await assert.rejects(
+            conclude([], { effectiveFrom: MONTH_END }),
+            refusedWith('CHECKOUT_OFFER_CHANGED'),
+        );
+
+        assert.deepEqual(
+            (await service.list({})).map((one) => one.status),
+            ['open'],
+        );
+        assert.deepEqual(await account.contracts.list({ tenantId: 't1' }), []);
+        assert.deepEqual(store.writes, []);
+    });
+});
 
 describe('the add-ons running, changed while an offer is concluded', () => {
     test('an add-on booked in another tab refuses the conclusion, which stays open, and nothing is written', async (t) => {

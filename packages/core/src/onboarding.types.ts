@@ -92,24 +92,44 @@ export interface OnboardingSelectionResponse {
     plan: PlanId;
     billingCycle: BillingCycle;
     /**
-     * Number of bundles actually booked (P11.7.3). Bundles are added
-     * best-effort **after** the plan change — failed bookings end up as
-     * warnings without rolling back the plan change.
+     * Number of bundles actually booked. Bundles are added best-effort
+     * **after** the plan change — one that is not booked is named in
+     * `warnings`, and the plan change stands.
      */
     bundlesAdded: number;
     /**
      * Promo redemption — `null` if no code was sent or the redemption
      * failed (plan change + bundles are then persisted anyway; the UI shows
-     * a hint and lets the tenant redeem the code later via
-     * `POST /billing/promo/redeem`).
+     * the hint `warnings` carries).
      */
     promoRedemption: OnboardingPromoRedemption | null;
     /**
-     * Additional quota hints or warnings the service produced during
-     * onboarding (e.g. plan-downgrade blockers that were not applied, or
-     * bundle-booking errors). Empty on success without anomalies.
+     * What of the choice was not done although the plan stands: the code not
+     * redeemed, each add-on not booked, each running add-on the plan includes
+     * that did not end. Empty where all of it was done.
      */
-    warnings: string[];
+    warnings: OnboardingWarning[];
+}
+
+/**
+ * One thing onboarding did not do, as a page says it in the reader's language:
+ * `resolveErrorMessage` with a catalogue builds the sentence from `code` and
+ * `params`, after `writeDayParams` wrote the days `dayParams` names.
+ *
+ * A booking refused carries its refusal's own code and values, and the add-on
+ * it is about beside them — `bundleVersionId` and `bundleName`, for the page to
+ * put in front, since not every refusal's sentence names it. `bundleName` is
+ * the version's identifier where neither the catalogue nor the refusal names
+ * the add-on.
+ */
+export interface OnboardingWarning {
+    code: string;
+    /** English, for a page whose catalogue does not know the code. */
+    message: string;
+    /** The values the sentence names, beside it rather than inside it. */
+    params: Record<string, string | number | readonly string[]>;
+    /** The names in `params` whose values are days (`writeDayParams`). */
+    dayParams?: readonly string[];
 }
 
 export interface OnboardingPromoRedemption {

@@ -314,7 +314,10 @@ describe('the add-ons chosen at onboarding, and a booking or a conclusion in ano
         assertWaited(locks, 'onboarding', 'booking');
         assert.equal(booked.status, 'fulfilled', String(booked.reason));
         assert.equal(onboarded.value.bundlesAdded, 0);
-        assert.match(onboarded.value.warnings[0], /has already actively booked this bundle/);
+        assert.deepEqual(
+            onboarded.value.warnings.map((warning) => [warning.code, warning.params.bundleName]),
+            [['BUNDLE_ALREADY_SUBSCRIBED', ADD_ONS.calendar.label]],
+        );
         assert.deepEqual(
             account.bookings.map((one) => one.bundleVersionId),
             [ADD_ONS.calendar.id],
@@ -333,7 +336,10 @@ describe('the add-ons chosen at onboarding, and a booking or a conclusion in ano
         assertWaited(locks, 'onboarding', 'conclusion');
         assert.equal(concluded.status, 'fulfilled', String(concluded.reason));
         assert.equal(onboarded.value.bundlesAdded, 0);
-        assert.match(onboarded.value.warnings[0], /This subscription changed/);
+        assert.deepEqual(
+            onboarded.value.warnings.map((warning) => [warning.code, warning.params.bundleName]),
+            [['SUBSCRIPTION_CHANGED', ADD_ONS.calendar.label]],
+        );
         assert.deepEqual(account.bookings, []);
     });
 });

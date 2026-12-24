@@ -3790,6 +3790,10 @@ _Tested by:_
     - a direct debit whose invoice reached the subscriber too late for its day
         - is announced again for the lead time after, and debited then rather than on the day it
           named
+- `packages/nest/tests/a-reversal-reopens-an-invoice.test.js`
+    - a notice of a subscriber without an invoice email
+        - announcing a direct debit, with no tenant left: never counts as announced, and nothing is
+          collected
 - `packages/nest/tests/an-invoice-is-collected.test.js`
     - a direct debit and the lead time of its announcement
         - by direct debit mailed exactly the lead time before its day is collected on that day
@@ -5252,6 +5256,44 @@ _Tested by:_
         - is not collected with a payment method that was in use before
         - is collected with one the subscriber enters afterwards
         - is paid by the subscriber now with the one in use
+
+<!-- END proof -->
+
+### SC-PRIC-144 — A failed or reversed payment nobody is left to tell of is recorded as told to nobody
+
+🟢 💰 A subscriber without a live tenant keeps no address once no claim is left (`SC-PRIV-032`). A
+payment the bank takes back after that still opens its invoice and is still recorded, but there is
+nobody to tell and nobody left who could enter an address. So the notice — of a reversal
+(`SC-PRIC-129`), of a failed collection (`SC-PRIC-101`) — is recorded once as told to nobody, said
+once in the log with the number of its invoice and why, and not tried again. The invoice is the
+operator's to follow up; the run does not count the notice among those told.
+
+Where an address is left it is used: the one a cancellation was given for its replacement, or the
+subscriber's own. A subscriber with a tenant and no address can still enter one, so its notice waits
+and goes out once it has. Whose notice it is follows the invoice: a subscriber joined into another
+before it was told (`SC-ADM-027`) leaves its notice to the one that holds the invoice now, with that
+one's tenant and address. And an announcement of a direct debit is never recorded as told where
+nobody was told: without it nothing is collected (`SC-PRIC-028`), whoever the subscriber is.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-reversal-reopens-an-invoice.test.js`
+    - a notice of a subscriber without an invoice email
+        - ${what}, with no tenant left: recorded once as told to nobody, and neither sent, counted
+          nor tried again
+        - ${what}, with a tenant that can still enter an address: waits for it, and is then told
+        - ${what}, not told before the subscriber was joined into another: goes to the address of
+          the one it was joined into
+        - ${what}, of a subscriber joined into one without an address: waits for it, and is then
+          told
+        - about a replacement goes to the address its cancellation was given, with no tenant and no
+          address of the subscriber left
+        - announcing a direct debit, with no tenant left: never counts as announced, and nothing is
+          collected
 
 <!-- END proof -->
 

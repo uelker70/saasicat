@@ -115,11 +115,11 @@ properties it has while doing it.
 | 6   | Changing a plan                              | `SC-CHG-…`   | 35      |
 | 7   | Cancelling                                   | `SC-CANC-…`  | 41      |
 | 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 13      |
-| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 143     |
+| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 144     |
 | 10  | What a tenant may do at runtime              | `SC-ENTL-…`  | 29      |
 | 11  | Promotional codes                            | `SC-PROMO-…` | 33      |
-| 12  | Self-registration                            | `SC-REG-…`   | 23      |
-| 13  | The public catalogue, checkout and contracts | `SC-MKT-…`   | 35      |
+| 12  | Self-registration                            | `SC-REG-…`   | 24      |
+| 13  | The public catalogue, checkout and contracts | `SC-MKT-…`   | 36      |
 | 14  | Administration and access to it              | `SC-ADM-…`   | 74      |
 | 15  | Working in the interface                     | `SC-UI-…`    | 33      |
 | 16  | Configuring and running an installation      | `SC-CFG-…`   | 39      |
@@ -132,8 +132,8 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 871 entries: 🟢 717 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
-🔵 131 superseded, 🔴 8 withdrawn.
+Of 874 entries: 🟢 719 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
+🔵 132 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -248,6 +248,7 @@ Of 871 entries: 🟢 717 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-MKT-023](#sc-mkt-023--an-offers-amounts-are-computed-from-the-catalogue-never-taken-from-the-request),
 [SC-MKT-028](#sc-mkt-028--a-checkout-offer-concludes-a-first-contract-and-is-refused-beside-a-running-one),
 [SC-MKT-032](#sc-mkt-032--a-concluded-offers-contract-names-the-add-ons-beside-it-those-it-includes-end),
+[SC-MKT-033](#sc-mkt-033--an-offers-contract-names-the-add-ons-beside-it-those-it-includes-end-as-weighed),
 [SC-ADM-022](#sc-adm-022--an-operator-lists-every-invoice-with-totals-per-period-and-tax-rate-and-exports-it),
 [SC-ADM-023](#sc-adm-023--an-operator-can-list-open-items-and-every-contract-including-former-subscribers),
 [SC-ADM-024](#sc-adm-024--a-suspended-tenants-users-cannot-act-and-a-read-only-tenant-cannot-write),
@@ -292,7 +293,7 @@ Of 871 entries: 🟢 717 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-ADM-006](#sc-adm-006--two-actions-require-a-written-reason-before-they-run),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 871 requirements. Do not edit by hand:
+Generated from `requirements/` — 874 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -3970,7 +3971,7 @@ compared: the subscription's record, which carries the whole change it has sched
 rhythm, the plan version and the moment —, the add-ons running at the moment it is decided for, and
 the tenant's contracts in force then or beginning later. A conclusion that then finds the add-ons
 running otherwise than it weighed them is refused with `CHECKOUT_OFFER_CHANGED`, and nothing is
-written (`SC-MKT-033`). A booking or a withdrawal whose subscription, running add-ons or contracts
+written (`SC-MKT-036`). A booking or a withdrawal whose subscription, running add-ons or contracts
 moved after it was decided is decided again, against what now runs (`SC-BUN-075`); where
 `BOOKING_ATTEMPTS` decisions in a row each find it moved, it is refused with `SUBSCRIPTION_CHANGED`,
 and nothing is written. A change of plan or plan version a tenant asks for and an activation are
@@ -3993,7 +3994,7 @@ subscription is no longer what the activation wrote — another tab concluded an
 plan or cancelled in between — none of them is booked, and the activation's warnings say so. Two
 tenants never wait for each other: a run takes each tenant's lock on a transaction of its own, one
 after the other, and one tenant that fails leaves the others made. Where it stops: the add-ons a
-conclusion holds whole end after it lets the lock go (`SC-MKT-033`), and the runs that move or end
+conclusion holds whole end after it lets the lock go (`SC-MKT-036`), and the runs that move or end
 an add-on on its date and the cancellation or version switch of an add-on take no lock. The contract
 of a change, a move or an activation and the charges it records are written once the lock is let go,
 and so is the write that takes a change or a move back where its contract cannot be written
@@ -4286,6 +4287,11 @@ _Tested by:_
           agreed
         - ${what}, whose contract cannot be written before it begins: its successor names the
           version, and the first period is charged once
+        - a switch scheduled before the offer was concluded: the conclusion names the version
+          booked, and the run on its date has the contract name the new one from its first day
+        - a switch scheduled before the offer was concluded, onto a version that holds another
+          running add-on whole: that one ends neither with the conclusion nor with the switch, stays
+          in the contract and is charged on
     - an add-on booked before a contract that never named it is taken in from now on, and its period
       is charged
     - a switch taken before a retirement’s date waits for its own contract, and the date takes it in
@@ -6921,7 +6927,7 @@ end on account of a feature the other is about to give up, and its tenant would 
 for good. The add-on that is weighed is itself measured by every feature it brings on that day. Two
 questions are asked of the day alone, whatever comes after it: whether an add-on that is being
 booked is held already (`SC-BUN-075`), and which add-ons a checkout offer includes when it is
-concluded (`SC-MKT-033`).
+concluded (`SC-MKT-036`).
 
 _Source:_ #539
 
@@ -17425,6 +17431,10 @@ _Tested by:_
     - a direct debit whose invoice reached the subscriber too late for its day
         - is announced again for the lead time after, and debited then rather than on the day it
           named
+- `packages/nest/tests/a-reversal-reopens-an-invoice.test.js`
+    - a notice of a subscriber without an invoice email
+        - announcing a direct debit, with no tenant left: never counts as announced, and nothing is
+          collected
 - `packages/nest/tests/an-invoice-is-collected.test.js`
     - a direct debit and the lead time of its announcement
         - by direct debit mailed exactly the lead time before its day is collected on that day
@@ -18887,6 +18897,44 @@ _Tested by:_
         - is not collected with a payment method that was in use before
         - is collected with one the subscriber enters afterwards
         - is paid by the subscriber now with the one in use
+
+<!-- END proof -->
+
+### SC-PRIC-144 — A failed or reversed payment nobody is left to tell of is recorded as told to nobody
+
+🟢 💰 A subscriber without a live tenant keeps no address once no claim is left (`SC-PRIV-032`). A
+payment the bank takes back after that still opens its invoice and is still recorded, but there is
+nobody to tell and nobody left who could enter an address. So the notice — of a reversal
+(`SC-PRIC-129`), of a failed collection (`SC-PRIC-101`) — is recorded once as told to nobody, said
+once in the log with the number of its invoice and why, and not tried again. The invoice is the
+operator's to follow up; the run does not count the notice among those told.
+
+Where an address is left it is used: the one a cancellation was given for its replacement, or the
+subscriber's own. A subscriber with a tenant and no address can still enter one, so its notice waits
+and goes out once it has. Whose notice it is follows the invoice: a subscriber joined into another
+before it was told (`SC-ADM-027`) leaves its notice to the one that holds the invoice now, with that
+one's tenant and address. And an announcement of a direct debit is never recorded as told where
+nobody was told: without it nothing is collected (`SC-PRIC-028`), whoever the subscriber is.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-reversal-reopens-an-invoice.test.js`
+    - a notice of a subscriber without an invoice email
+        - ${what}, with no tenant left: recorded once as told to nobody, and neither sent, counted
+          nor tried again
+        - ${what}, with a tenant that can still enter an address: waits for it, and is then told
+        - ${what}, not told before the subscriber was joined into another: goes to the address of
+          the one it was joined into
+        - ${what}, of a subscriber joined into one without an address: waits for it, and is then
+          told
+        - about a replacement goes to the address its cancellation was given, with no tenant and no
+          address of the subscriber left
+        - announcing a direct debit, with no tenant left: never counts as announced, and nothing is
+          collected
 
 <!-- END proof -->
 
@@ -23132,6 +23180,56 @@ _Tested by:_
 
 <!-- END proof -->
 
+### SC-REG-024 — What a sign-up could not do beside the plan is said by code, and recorded
+
+🟢 The plan stands, and what of the choice does not is answered beside it: the promotional code that
+was not redeemed, each add-on that was not booked, each running add-on the plan includes that did
+not end. A German customer whose add-on is not booked reads which one and why in German, not an
+English sentence with an internal identifier in it. So each is a code with its values
+(`SC-LANG-006`), an add-on by its name, and a refusal — of a booking, of a code — keeps its own code
+and values, with no internal identifier in its sentence. Redeeming a code that fails for anything
+but the code itself is a failure, not a refusal of the code. What a store said when it failed is in
+the server's log and in no answer; an activation that could not be written at all is refused without
+it as well. The audit entry of the sign-up names all of them, the add-ons included.
+
+Where it stops: an add-on the catalogue does not hold is named by the identifier of its version, and
+so is one whose name cannot be read, unless its refusal names it. A plan is named by its key where
+the refusal of a booking names one.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-covered-add-on-is-not-booked.test.js`
+    - a sign-up choosing add-ons together
+        - lets one the booking refuses cover nothing — ${name}: the one it holds is booked
+- `packages/nest/tests/onboarding-subscription.test.js`
+    - what onboarding answers of what it did not do
+        - ${store}: nothing out of the ordinary, nothing said
+        - ${store}: a code, and no promo module: said once, the reason in the log alone
+        - ${store}: a code and add-ons, and no subscription id: neither is done, and both are said
+        - a code whose redeeming fails: said without what the store said, which the log has
+        - a store that takes the code and answers no redemption: said, rather than nothing
+        - a store that fails while it writes plan and code: refused without what it said
+        - a code ${what}, refused while plan and code are written at once: refused for the code’s
+          own reason
+        - ${what} as the code is redeemed beside the plan: a failure for the log, not a refusal of
+          the code
+        - ${what} as plan and code are written at once: a failure for the log, not a refusal of the
+          code
+        - add-ons a failing store could not book: each named, without what the store said
+        - an add-on not booked, ${what}, is named by its version, and the plan stands
+        - an add-on whose name cannot be read keeps the name its refusal gives it
+        - a refusal that brings values no sentence names: only text, numbers and lists of text
+          travel
+        - an exception with a text and no code is a failure, not a refusal
+        - the audit log names the add-ons not booked beside the code not redeemed
+        - each reads as a whole sentence in both shipped catalogues
+
+<!-- END proof -->
+
 ### SC-REG-018 — Whether a payment confirmation is genuine is the integrator's to verify
 
 🟢 SaaSiCat cannot know the provider or the secret. An unverified callback lets anyone forge a
@@ -24242,6 +24340,31 @@ _Source:_ #539
 
 ### SC-MKT-033 — An offer's contract names the add-ons beside it; those it includes end as weighed
 
+🔵 _(Superseded on 2026-12-24 by `SC-MKT-036`.)_ 💰 A customer who booked an add-on before concluding
+a checkout offer keeps it, and pays for it from the contract on: the contract an offer is concluded
+into names every add-on running beside the offer that the offer does not name itself, each as a line
+priced beside the offer's plan in the booking's own rhythm, and its totals count them. An add-on the
+offer's plan and add-ons hold whole, together with the add-ons that stay, gets no line, so nothing
+charges it, and it ends once the conclusion is committed — at once, or on the day the contract takes
+effect where that is later; one cancelled for later is brought forward where the booking store can.
+It ends only while it still stands on the version and with the switch the conclusion weighed it on,
+under the lock on the subscription (`SC-BUN-093`), or as read again by a conclusion that stands
+already; one moved since was weighed by nobody against the offer. Nothing is credited, since nothing
+was charged for it without a contract. Where it cannot be ended — it moved since, or the store fails
+—, the conclusion stands and the add-on runs on uncharged; the answer names it. A conclusion made on
+the caller's own transaction ends nothing itself: its answer names the add-ons, each with where it
+was weighed, and the application hands that answer back to end them once it has committed, which is
+refused for a conclusion that is not committed. An add-on that cannot run beside the offer's plan
+refuses the conclusion before anything is written. Before concluding, the application can read what
+the conclusion will end and which add-ons run on, with their lines; where it passes the add-ons the
+customer was shown and the conclusion would end others, it is refused with `CHECKOUT_OFFER_CHANGED`,
+and nothing is written. Where it stops: an answer the application builds itself, without where each
+add-on was weighed, ends each wherever it stands.
+
+_Source:_ #339
+
+### SC-MKT-036 — An offer's contract names the add-ons beside it, each on the version it runs on
+
 🟢 💰 A customer who booked an add-on before concluding a checkout offer keeps it, and pays for it
 from the contract on: the contract an offer is concluded into names every add-on running beside the
 offer that the offer does not name itself, each as a line priced beside the offer's plan in the
@@ -24256,12 +24379,20 @@ without a contract. Where it cannot be ended — it moved since, or the store fa
 stands and the add-on runs on uncharged; the answer names it. A conclusion made on the caller's own
 transaction ends nothing itself: its answer names the add-ons, each with where it was weighed, and
 the application hands that answer back to end them once it has committed, which is refused for a
-conclusion that is not committed. An add-on that cannot run beside the offer's plan refuses the
-conclusion before anything is written. Before concluding, the application can read what the
-conclusion will end and which add-ons run on, with their lines; where it passes the add-ons the
-customer was shown and the conclusion would end others, it is refused with `CHECKOUT_OFFER_CHANGED`,
-and nothing is written. Where it stops: an answer the application builds itself, without where each
-add-on was weighed, ends each wherever it stands.
+conclusion that is not committed. One set to switch to another version on a day — before the
+contract takes effect, on that day or after it — is named on the version it is on now, and the
+conclusion stands. The run that makes the switch on its day writes the contract that names the new
+version: before the contract takes effect it replaces it from its first day (`SC-BUN-094`), so in a
+trial the customer is charged the new version's price from the first day; outside a trial the run
+waits until a contract is in force (`SC-BUN-092`). Afterwards it writes a successor. An add-on the
+new version holds whole ends neither with the conclusion nor with the switch: it stays in the
+contract and is charged beside the new version until it is cancelled. A switch made between the
+check and the conclusion refuses it, as a booking made then does. An add-on that cannot run beside
+the offer's plan refuses the conclusion before anything is written. Before concluding, the
+application can read what the conclusion will end and which add-ons run on, with their lines; where
+it passes the add-ons the customer was shown and the conclusion would end others, it is refused with
+`CHECKOUT_OFFER_CHANGED`, and nothing is written. Where it stops: an answer the application builds
+itself, without where each add-on was weighed, ends each wherever it stands.
 
 _Source:_ #339
 
@@ -24337,6 +24468,12 @@ _Tested by:_
         - of an offer concluded for another tenant, is refused before anything is weighed
         - the conclusion ends the add-ons shown
         - a conclusion that would end others than shown is refused, and nothing is written
+    - a switch to another version, scheduled while an offer is concluded
+        - ${when}, on ${on}: the conclusion stands, and its contract names the version the booking
+          is on
+        - onto a version that holds another running add-on whole: nothing ends with the conclusion,
+          and the contract names both
+        - made already, refuses the conclusion, which stays open, and nothing is written
     - the add-ons running, changed while an offer is concluded
         - an add-on booked in another tab refuses the conclusion, which stays open, and nothing is
           written
@@ -24361,6 +24498,11 @@ _Tested by:_
         - on ${where}, names an add-on running that the offer does not
         - ends the add-on running that the offer includes, once it has committed
         - names the add-on of a subscription begun on the caller’s transaction just before it
+- `packages/nest/tests/a-contract-catches-up-with-its-add-ons.test.js`
+    - a run moves the add-on to another version in the trial
+        - a switch scheduled before the offer was concluded, onto a version that holds another
+          running add-on whole: that one ends neither with the conclusion nor with the switch, stays
+          in the contract and is charged on
 
 <!-- END proof -->
 
@@ -30259,6 +30401,7 @@ _Tested by:_
 - `packages/ui-vue-tenant/tests/component/the-configurator-sells-what-is-priced.test.ts`
     - a hook of the application that fails
         - ${name} — for the order and for the code
+        - an order refused for its code, ${name}
 
 <!-- END proof -->
 

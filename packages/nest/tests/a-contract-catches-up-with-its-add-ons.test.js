@@ -13,6 +13,7 @@ import {
     DECEMBER,
     JANUARY,
     START,
+    TRIAL,
     aTenantWithAContractAhead,
     linesOf,
 } from './helpers/a-contract-ahead.js';
@@ -26,6 +27,13 @@ const DMS_LINE = ['bundle', 'DMS', 15];
 /** Version 2 of DMS, at 12 a month where version 1 costs 15. */
 const DMS_2 = LATER_VERSIONS.dms2AtTwelve;
 const DMS_2_LINE = ['bundle', 'DMS', 12];
+/** Version 3 of DMS, at the price of version 2, which holds Calendar whole. */
+const DMS_WITH_CALENDAR = {
+    ...DMS_2,
+    id: 'bv-dms-3',
+    version: 3,
+    features: [...ADD_ONS.dms.features, ...ADD_ONS.calendar.features],
+};
 /** Version 2 of Calendar, at 12 a month where version 1 costs 10. */
 const CALENDAR_2 = { ...ADD_ONS.calendar, id: 'bv-calendar-2', version: 2, monthlyNet: '12.00' };
 const CALENDAR_2_LINE = ['bundle', 'CALENDAR', 12];
@@ -155,6 +163,81 @@ describe('a run moves the add-on to another version in the trial', () => {
             assert.deepEqual(tenant.frozen, []);
         });
     }
+
+    test('a switch scheduled before the offer was concluded: the conclusion names the version booked, and the run on its date has the contract name the new one from its first day', async (t) => {
+        const tenant = await aTenantWithAContractAhead(t, {
+            versions: VERSIONS,
+            beforeTheOffer: ({ account }) => {
+                account.book({
+                    bundleVersionId: ADD_ONS.dms.id,
+                    startedAt: TRIAL,
+                    createdAt: TRIAL,
+                    pendingBundleVersionId: DMS_2.id,
+                    pendingVersionEffectiveAt: ON_ITS_DATE,
+                });
+            },
+        });
+        const concluded = await tenant.standing();
+        assert.deepEqual(linesOf(concluded), [PLAN_LINE, DMS_LINE]);
+
+        const run = await tenant.switchOnItsDate(tenant.account.bookings[0], DMS_2, ON_ITS_DATE);
+
+        assert.equal(run.failed, 0);
+        const contract = await tenant.standing();
+        assert.notEqual(contract.id, concluded.id);
+        assert.deepEqual(contract.effectiveFrom, START);
+        assert.deepEqual(linesOf(contract), [PLAN_LINE, DMS_2_LINE]);
+        await tenant.startsPaying();
+        assert.deepEqual(chargedTo(tenant), [
+            ['plan', '2026-11-16', 49],
+            ['bundle', '2026-11-16', 12],
+        ]);
+    });
+
+    // @requirement SC-MKT-036 — An offer's contract names the add-ons beside it, each on the version it runs on
+    test('a switch scheduled before the offer was concluded, onto a version that holds another running add-on whole: that one ends neither with the conclusion nor with the switch, stays in the contract and is charged on', async (t) => {
+        const tenant = await aTenantWithAContractAhead(t, {
+            versions: [...VERSIONS, DMS_WITH_CALENDAR],
+            beforeTheOffer: ({ account }) => {
+                account.book({
+                    bundleVersionId: ADD_ONS.dms.id,
+                    startedAt: TRIAL,
+                    createdAt: TRIAL,
+                    pendingBundleVersionId: DMS_WITH_CALENDAR.id,
+                    pendingVersionEffectiveAt: ON_ITS_DATE,
+                });
+                account.book({
+                    bundleVersionId: ADD_ONS.calendar.id,
+                    startedAt: TRIAL,
+                    createdAt: TRIAL,
+                });
+            },
+        });
+        const [dms, calendar] = tenant.account.bookings;
+        const calendarStands = () =>
+            assert.deepEqual([calendar.canceledAt, calendar.canceledEffectiveAt], [null, null]);
+        assert.deepEqual(linesOf(await tenant.standing()), [PLAN_LINE, DMS_LINE, CALENDAR_LINE]);
+        calendarStands();
+
+        const run = await tenant.switchOnItsDate(dms, DMS_WITH_CALENDAR, ON_ITS_DATE);
+
+        assert.equal(run.failed, 0);
+        assert.equal(dms.bundleVersionId, DMS_WITH_CALENDAR.id, 'the premise: switched');
+        calendarStands();
+        assert.deepEqual(linesOf(await tenant.standing()), [PLAN_LINE, CALENDAR_LINE, DMS_2_LINE]);
+
+        await tenant.startsPaying();
+        await tenant.pays(DECEMBER, JANUARY);
+        calendarStands();
+        assert.deepEqual(chargedTo(tenant), [
+            ['plan', '2026-11-16', 49],
+            ['bundle', '2026-11-16', 12],
+            ['bundle', '2026-11-16', 10],
+            ['plan', '2026-12-16', 49],
+            ['bundle', '2026-12-16', 12],
+            ['bundle', '2026-12-16', 10],
+        ]);
+    });
 });
 
 // @requirement SC-BUN-094 — An add-on booked before a contract begins is in that contract from its first day

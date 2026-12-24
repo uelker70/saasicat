@@ -784,7 +784,47 @@ export const BILLING_ERROR_CODES = {
      * tenant reads and therefore needs a shipped text for.
      */
     BUNDLE_FEATURE_DEPENDENCY_UNSATISFIED: 'BUNDLE_FEATURE_DEPENDENCY_UNSATISFIED',
+    /**
+     * The store failed while an activation was written whole, and nothing of
+     * it is. What the store said is in the server's log.
+     */
     ONBOARDING_CREATE_FAILED: 'ONBOARDING_CREATE_FAILED',
+    /**
+     * A warning of onboarding: the code sent (`promoCode`) was not redeemed,
+     * because the installation is not set up to redeem one. The plan stands;
+     * the server's log says what is missing.
+     */
+    ONBOARDING_PROMO_NOT_AVAILABLE: 'ONBOARDING_PROMO_NOT_AVAILABLE',
+    /**
+     * A warning of onboarding: redeeming the code sent (`promoCode`) failed.
+     * The plan stands. A code that is refused answers with its refusal's own
+     * code instead.
+     */
+    ONBOARDING_PROMO_NOT_REDEEMED: 'ONBOARDING_PROMO_NOT_REDEEMED',
+    /**
+     * A warning of onboarding: the plan includes a running add-on
+     * (`subscriptionBundleId`, `bundleName`), which was changed while the plan
+     * was written, so it did not end and runs on beside it.
+     */
+    ONBOARDING_ADD_ON_RUNS_ON: 'ONBOARDING_ADD_ON_RUNS_ON',
+    /**
+     * A warning of onboarding: add-ons were chosen, and none was booked,
+     * because the installation is not set up to book them. The plan stands;
+     * the server's log says what is missing.
+     */
+    ONBOARDING_ADD_ONS_NOT_AVAILABLE: 'ONBOARDING_ADD_ONS_NOT_AVAILABLE',
+    /**
+     * A warning of onboarding: the add-on chosen (`bundleVersionId`,
+     * `bundleName`) was not booked, because a running one it includes was
+     * changed meanwhile. It can be booked again.
+     */
+    ONBOARDING_ADD_ON_MOVED_MEANWHILE: 'ONBOARDING_ADD_ON_MOVED_MEANWHILE',
+    /**
+     * A warning of onboarding: the add-on chosen (`bundleVersionId`,
+     * `bundleName`) was not booked, because the store failed. It can be booked
+     * again.
+     */
+    ONBOARDING_ADD_ON_NOT_WRITTEN: 'ONBOARDING_ADD_ON_NOT_WRITTEN',
     BUNDLE_PREVIEW_ARGUMENT_AMBIGUOUS: 'BUNDLE_PREVIEW_ARGUMENT_AMBIGUOUS',
     /**
      * The adapter returned a `SubscriptionUsageRecord` without `id`. A wiring

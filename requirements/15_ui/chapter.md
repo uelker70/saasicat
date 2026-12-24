@@ -703,6 +703,7 @@ _Tested by:_
 - `packages/ui-vue-tenant/tests/component/the-configurator-sells-what-is-priced.test.ts`
     - a hook of the application that fails
         - ${name} — for the order and for the code
+        - an order refused for its code, ${name}
 
 <!-- END proof -->
 

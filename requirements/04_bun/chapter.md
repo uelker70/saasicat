@@ -1387,7 +1387,7 @@ compared: the subscription's record, which carries the whole change it has sched
 rhythm, the plan version and the moment —, the add-ons running at the moment it is decided for, and
 the tenant's contracts in force then or beginning later. A conclusion that then finds the add-ons
 running otherwise than it weighed them is refused with `CHECKOUT_OFFER_CHANGED`, and nothing is
-written (`SC-MKT-033`). A booking or a withdrawal whose subscription, running add-ons or contracts
+written (`SC-MKT-036`). A booking or a withdrawal whose subscription, running add-ons or contracts
 moved after it was decided is decided again, against what now runs (`SC-BUN-075`); where
 `BOOKING_ATTEMPTS` decisions in a row each find it moved, it is refused with `SUBSCRIPTION_CHANGED`,
 and nothing is written. A change of plan or plan version a tenant asks for and an activation are
@@ -1410,7 +1410,7 @@ subscription is no longer what the activation wrote — another tab concluded an
 plan or cancelled in between — none of them is booked, and the activation's warnings say so. Two
 tenants never wait for each other: a run takes each tenant's lock on a transaction of its own, one
 after the other, and one tenant that fails leaves the others made. Where it stops: the add-ons a
-conclusion holds whole end after it lets the lock go (`SC-MKT-033`), and the runs that move or end
+conclusion holds whole end after it lets the lock go (`SC-MKT-036`), and the runs that move or end
 an add-on on its date and the cancellation or version switch of an add-on take no lock. The contract
 of a change, a move or an activation and the charges it records are written once the lock is let go,
 and so is the write that takes a change or a move back where its contract cannot be written
@@ -1703,6 +1703,11 @@ _Tested by:_
           agreed
         - ${what}, whose contract cannot be written before it begins: its successor names the
           version, and the first period is charged once
+        - a switch scheduled before the offer was concluded: the conclusion names the version
+          booked, and the run on its date has the contract name the new one from its first day
+        - a switch scheduled before the offer was concluded, onto a version that holds another
+          running add-on whole: that one ends neither with the conclusion nor with the switch, stays
+          in the contract and is charged on
     - an add-on booked before a contract that never named it is taken in from now on, and its period
       is charged
     - a switch taken before a retirement’s date waits for its own contract, and the date takes it in
@@ -4338,7 +4343,7 @@ end on account of a feature the other is about to give up, and its tenant would 
 for good. The add-on that is weighed is itself measured by every feature it brings on that day. Two
 questions are asked of the day alone, whatever comes after it: whether an add-on that is being
 booked is held already (`SC-BUN-075`), and which add-ons a checkout offer includes when it is
-concluded (`SC-MKT-033`).
+concluded (`SC-MKT-036`).
 
 _Source:_ #539
 

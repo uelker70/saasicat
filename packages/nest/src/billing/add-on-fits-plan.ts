@@ -114,8 +114,8 @@ export function misfitRefusal(
             return {
                 code: BILLING_ERROR_CODES.BUNDLE_INCOMPATIBLE_WITH_PLAN,
                 message:
-                    `BundleVersion '${version.id}' is not compatible with plan ` +
-                    `'${plan.planKey}'. Allowed: [${allowedPlanKeys}].`,
+                    `This bundle cannot be booked on the ${plan.planKey} plan. ` +
+                    `The plans that can book it: ${allowedPlanKeys}.`,
                 params: { bundleVersionId: version.id, planKey: plan.planKey, allowedPlanKeys },
             };
         }

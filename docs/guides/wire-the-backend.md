@@ -1661,6 +1661,46 @@ collected once it is [invoiced](#invoices) ([collecting an invoice](#collecting-
 tenant reads what its invoices still owe at `GET /billing/account`
 ([the tenant reads its account](#its-document-the-archive-and-the-mail)).
 
+### What onboarding answers beside the plan
+
+`POST billing/onboarding/initial-subscription` activates the plan, and what of the choice could not
+be done with it is in the answer's `warnings` and in the audit entry
+`COMPLETE_ONBOARDING_SUBSCRIPTION` (`SC-REG-017`, `SC-REG-024`). Each is a code with its values,
+like a refusal: `code`, `message` in English, `params`, and `dayParams` where one of them is a day.
+
+| `code`                                                    | what happened                                                            | `params`                                           |
+| --------------------------------------------------------- | ------------------------------------------------------------------------ | -------------------------------------------------- |
+| `ONBOARDING_PROMO_NOT_AVAILABLE`                          | the promo module or the subscription's id is missing; the log says which | `promoCode`                                        |
+| `ONBOARDING_PROMO_NOT_REDEEMED`                           | redeeming failed, and not for the code itself; the log has why           | `promoCode`                                        |
+| `PROMO_CODE_NOT_REDEEMABLE`, `PROMO_CODE_NOT_FOUND`       | the code was refused                                                     | the refusal's own                                  |
+| `ONBOARDING_ADD_ON_RUNS_ON`                               | an add-on the plan includes moved as it was ended, and runs on beside it | `subscriptionBundleId`, `bundleName`               |
+| `ONBOARDING_ADD_ONS_NOT_AVAILABLE`                        | add-ons were chosen where none can be booked; the log says why           | none                                               |
+| `ONBOARDING_ADD_ON_MOVED_MEANWHILE`                       | an add-on the chosen one includes moved, so the chosen one is not booked | `bundleVersionId`, `bundleName`                    |
+| `ONBOARDING_ADD_ON_NOT_WRITTEN`                           | the store failed, so the chosen add-on is not booked; the log has why    | `bundleVersionId`, `bundleName`                    |
+| a booking's own refusal, such as `BUNDLE_ALREADY_COVERED` | the chosen add-on is refused as a booking of it would be                 | the refusal's own, `bundleVersionId`, `bundleName` |
+
+`OnboardingConfigurator` hands the answer on in `submitted` and shows none of it; your page does. Not
+every refusal's sentence names the add-on; put `bundleName` before one that does not:
+
+```ts
+import { ERROR_MESSAGES_DE, resolveErrorMessage, writeDayParams } from '@saasicat/core';
+import type { CalendarDay, OnboardingWarning } from '@saasicat/core';
+
+function sentenceOf(warning: OnboardingWarning, writeDay: (day: CalendarDay) => string): string {
+    const params = writeDayParams(warning.params, warning.dayParams, writeDay);
+    const said = resolveErrorMessage({ ...warning, params }, {}, ERROR_MESSAGES_DE);
+    const { bundleName } = params;
+    const names = typeof bundleName !== 'string' || said.includes(bundleName);
+    return names ? said : `${bundleName}: ${said}`;
+}
+```
+
+`PROMO_CODE_NOT_REDEEMABLE` says why in `params.reason`, a value such as `EXPIRED`, and the shipped
+sentence repeats that value. A page that renders `OnboardingConfigurator` already has a text for
+each reason in its `i18n.promoReason`; say that one to the tenant. The configurator says it itself
+where a store that writes the plan and the code at once refuses the order for the code, so there is
+no answer with warnings to show.
+
 ### An add-on a change or a booking comes to include
 
 A tenant on Standard who pays for the DMS add-on and moves to Business, which includes DMS, does
@@ -1680,7 +1720,7 @@ a period already paid for it on the invoice of the step:
   something away — on the day it takes effect, once the run makes it (`SC-CHG-031`);
 - a retirement's move onto the replacement on its date (`SC-SUB-054`);
 - a checkout offer concluded for a tenant that has add-ons running, which also names in its contract
-  every add-on running beside it that it does not include (`SC-MKT-033`).
+  every add-on running beside it that it does not include (`SC-MKT-036`).
 
 What holds an add-on whole is the plan and the add-ons that stay, and each of them holds for another
 only what it keeps: the features of the version it runs on at that moment that every version it is
@@ -1859,7 +1899,7 @@ that stay, gets no line, and ends once the conclusion is committed: at once, or 
 moment the contract takes effect where that is later. One cancelled for later is brought forward
 where your store can. It ends only while it still stands on the version and with the switch the
 conclusion weighed it on, under the lock: one moved onto another version or switch since runs on,
-uncharged, and is answered as `notEnded` (`SC-MKT-033`). Nothing is recorded or credited. An add-on
+uncharged, and is answered as `notEnded` (`SC-MKT-036`). Nothing is recorded or credited. An add-on
 that cannot run beside the offer's plan refuses the conclusion with the code a booking gets —
 `BUNDLE_INCOMPATIBLE_WITH_PLAN`, `BUNDLE_NOT_PRICED_FOR_THIS_PLAN` or `BUNDLE_CYCLE_EXCEEDS_PLAN`,
 422 — before anything is written.
@@ -1989,7 +2029,9 @@ depends on it:
   no code redeemed — and the request fails with that error.
 - **The add-ons chosen at onboarding** are written together under the lock, each with its ends: one
   whose ends cannot all be written is not booked, the others are, and the answer's `warnings` name
-  it; where a store fails, none of them is booked. The plan stands either way.
+  it; where a store fails, none of them is booked. The plan stands either way. Each warning is a code
+  with its values, for your page to say in its reader's language
+  ([what onboarding answers beside the plan](#what-onboarding-answers-beside-the-plan)).
 - **A change scheduled for later, or a retirement's move,** is written on the transaction that holds
   the lock, with the ends it makes, and stays due for the next run where an add-on cannot be read or
   ended — then nothing of it is written — or its contract cannot be written once it has committed —
@@ -2784,8 +2826,15 @@ payment method in use can still pay it, which the subscriber starts in the billi
 `replace-payment-method`, that it cannot. A failure and a reversal notice carry `readOnlyFrom`, the
 day the tenant is read-only from until the invoice is paid, or `null` where what follows collects it
 by its due date. Word them as you word the invoice — say the read-only day plainly; each is sent
-once, and one the port rejects is tried again by the next run. Where payment links are sent, the port
-is handed one kind more, `invoice-payment-link`
+once, and one the port rejects is tried again by the next run. A subscriber with a tenant and no
+invoice email is told once it has one, and one
+[joined into another](#joining-a-returning-customers-subscriber) before it was told is told at that
+one's address. A failure or a reversal of one with neither — a payment taken back after
+[the subscriber was reduced](#what-the-subscriber-keeps-afterwards) — is not handed to the port: it
+is recorded once as told to nobody, and the log says so once, with the invoice's number
+(`SC-PRIC-144`). The invoice is open again and yours to follow up. A direct debit nobody was told of
+is never collected. Where payment links are sent, the port is handed one kind more,
+`invoice-payment-link`
 ([its message](#a-link-a-former-customer-pays-by)).
 
 ### What a collection brings, and what the subscriber is owed

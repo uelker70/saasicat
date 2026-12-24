@@ -702,7 +702,7 @@ export class SubscriptionBundlePreviewService {
             blockers.push({
                 code: 'BUNDLE_NOT_SELF_SERVICE',
                 message:
-                    `Bundle '${bundleVersion.bundleKey}' is only activated via a special contract. ` +
+                    'This add-on is only activated via a special contract. ' +
                     'Please contact the contract manager.',
                 params: { bundleKey: bundleVersion.bundleKey },
             });
