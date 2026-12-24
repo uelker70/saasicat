@@ -1,5 +1,5 @@
 // An operator carries a changed feature vocabulary into the contracts in force
-// (`SC-ENTL-028`), and is told where a contract has fallen behind
+// (`SC-ENTL-029`), and is told where a contract has fallen behind
 // (`SC-ENTL-022`).
 //
 // The real refresh, freeze, contract and entitlement services over in-memory
@@ -331,7 +331,7 @@ describe('what `doctor` is told', () => {
     });
 });
 
-// @requirement SC-ENTL-028 — An operator carries a changed vocabulary into running contracts, seeing it first
+// @requirement SC-ENTL-029 — An operator carries a changed vocabulary into running contracts, and sees it first
 describe('carrying the features over', () => {
     test('the preview shows the change and writes nothing', async () => {
         const { t, contract } = await frozenBeforeTheRename();
@@ -471,7 +471,7 @@ describe('carrying the features over', () => {
     });
 });
 
-// @requirement SC-ENTL-028 — An operator carries a changed vocabulary into running contracts, seeing it first
+// @requirement SC-ENTL-029 — An operator carries a changed vocabulary into running contracts, and sees it first
 describe('re-freezing in full', () => {
     test('leaves a cancelled add-on out of the snapshot, names it, and keeps billing it', async () => {
         const t = installation();
@@ -681,7 +681,7 @@ describe('where a tax adapter decides', () => {
     });
 });
 
-// @requirement SC-ENTL-028 — An operator carries a changed vocabulary into running contracts, seeing it first
+// @requirement SC-ENTL-029 — An operator carries a changed vocabulary into running contracts, and sees it first
 describe('what the refresh is asked about', () => {
     test('a contract named that is not in force is refused, and so is one that does not exist', async () => {
         const { t, contract } = await frozenBeforeTheRename();

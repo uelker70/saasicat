@@ -88,7 +88,7 @@ async function costsAfter(world, days) {
 }
 
 // @requirement SC-PRIC-138 — A discount runs as concluded, off what it is on, and takes no more than that costs
-// @requirement SC-PRIC-137 — A contract counts each discount it names as often as its account takes it off
+// @requirement SC-PRIC-139 — A contract names the discounts its account takes off, each as often as it does
 describe('a promo code named again beside something new, while it runs', () => {
     // From February to May, also where the last offer leaves out a promotion that
     // runs.

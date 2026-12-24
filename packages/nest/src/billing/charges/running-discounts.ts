@@ -91,9 +91,9 @@ export function writtenPlanPeriods(
  * it runs, and the discount runs for the duration it was agreed with
  * (`SC-PROMO-015`). A discount is agreed where an offer is concluded, or where
  * a code redeemed at onboarding is recorded in the first contract after it
- * (`SC-PROMO-025`); one carried forward into the contracts after it still counts
- * from where it first appeared. It ends with the agreement
- * it is part of (`SC-PRIC-123`).
+ * (`SC-PROMO-033`); one carried forward into the contracts after it still counts
+ * from where it first appeared. It ends with the agreement it is part of
+ * (`SC-PRIC-123`).
  */
 export function runningDiscounts(
     subscription: { billingCycle: BillingCycle; calendar: BillingCalendar },

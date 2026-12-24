@@ -91,17 +91,21 @@ parties it was concluded with — including a correction of the subscriber's leg
 which does not reach it. A contract whose subscription is bound to another plan version than it
 records is left alone: its features would move to a version it was not sold at.
 
-One figure moves without a price having changed: a discount that ran out since the contract was
-written takes nothing off the new one, whose total is what the account charges from its next period
-on. The preview shows it. A discount that ran out is no reason to write a contract by itself.
+The discounts are the exception. The new contract names those the account takes off from its next
+period on, so one that ran out since the contract was written is left out, and one that runs on and
+is missing from the contract is named. The total moves with them to what the account asks, without a
+price having changed, and the preview shows it. A discount is no reason to write a contract by
+itself.
 
 `--full` re-freezes the contract instead, the way a plan change freezes it: features and quotas from
 today's versions, an add-on whose cancellation is declared left out of the snapshot and named, the
 lines composed afresh, and the parties copied as they stand today. What the contract agreed beyond
 money — its terms, the offer it came from, the promotions and codes it records, each line's minimum
 term — is carried over. It refuses every contract whose price, tax rate or currency would come out
-different, and names it. A price edited into a plan version in place does not reach a customer this
-way; that is a decision you make by hand, with the customer.
+different, and names it. That includes a contract that names, with an amount, a discount that is
+over, or that leaves out one that runs on, as one written before contracts named them does; where a
+feature changes too, the default command writes either. A price edited into a plan version in place
+does not reach a customer this way; that is a decision you make by hand, with the customer.
 
 Either way, the contract that was in force is kept, marked superseded, next to the successor that
 replaces it from the moment you ran the command. The audit log records each successor with the

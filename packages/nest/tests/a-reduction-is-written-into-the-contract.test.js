@@ -165,7 +165,7 @@ const reductionsOf = (contract) =>
 
 // @requirement SC-PRIC-073 — A line that loses a withdrawn feature is charged less for the time without it
 describe('the reductions of a withdrawal', () => {
-    // @requirement SC-LANG-014 — A contract line the platform writes itself reads in German and in English
+    // @requirement SC-LANG-015 — A line the platform writes itself reads in German and in English
     test('are written into a successor of the contract in force, which keeps everything else', async () => {
         const { repo, contracts, inForce, service, invalidations } = await aContractInForce();
 
@@ -227,7 +227,7 @@ describe('the reductions of a withdrawal', () => {
         );
     });
 
-    // @requirement SC-PRIC-137 — A contract counts each discount it names as often as its account takes it off
+    // @requirement SC-PRIC-139 — A contract names the discounts its account takes off, each as often as it does
     test('count in a trial for the days missing in the first period paid for', async () => {
         // The trial runs out on 1 July; the feature is back on the 16th, after 15 of its 31 days.
         const { contracts, service } = await aContractInForce({

@@ -846,7 +846,7 @@ test('a tenant without a subscriber is refused before the contract in force is c
     assert.deepEqual(calls.created, []);
 });
 
-// @requirement SC-PROMO-025 — A code redeemed without an offer is recorded in the first contract after it
+// @requirement SC-PROMO-033 — A code redeemed without an offer is in the contracts written after it while it runs
 describe('a code redeemed without an offer is recorded in the first contract after it', () => {
     const FROM = new Date('2026-06-09T00:00:00.000Z');
     const REDEEMED_AT = new Date('2026-05-10T00:00:00.000Z');
@@ -979,7 +979,7 @@ describe('a contract a retirement writes', () => {
     });
 
     // @requirement SC-PRIC-063 — After a free switch to a dearer replacement, the price is held until the date
-    // @requirement SC-LANG-014 — A contract line the platform writes itself reads in German and in English
+    // @requirement SC-LANG-015 — A line the platform writes itself reads in German and in English
     test('holds the price of a switch to a dearer replacement as a discount line until the date', async () => {
         const { calls, service } = makeService();
 

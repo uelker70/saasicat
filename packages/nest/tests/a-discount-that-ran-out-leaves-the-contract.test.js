@@ -41,7 +41,7 @@ import { ADD_ONS, LATER_VERSIONS } from './helpers/covered-add-ons.js';
 
 const FREE = [agreed(onPlan(49, 3))];
 
-// @requirement SC-PRIC-137 — A contract counts each discount it names as often as its account takes it off
+// @requirement SC-PRIC-139 — A contract names the discounts its account takes off, each as often as it does
 describe('a contract written while a discount runs out', () => {
     const cases = [
         // The month it is written in is paid for: it prices the next one.
@@ -448,7 +448,7 @@ describe('a contract written while a discount runs out', () => {
     });
 });
 
-// @requirement SC-ENTL-028 — An operator carries a changed vocabulary into running contracts, seeing it first
+// @requirement SC-ENTL-029 — An operator carries a changed vocabulary into running contracts, and sees it first
 describe('a refresh of a contract whose discount ran out', () => {
     test('says that the price it states changes', async () => {
         const { outcome } = await writtenAgain({ lines: FREE, at: utc('2026-05-15') });
@@ -466,7 +466,7 @@ describe('a refresh of a contract whose discount ran out', () => {
     });
 });
 
-// @requirement SC-PRIC-137 — A contract counts each discount it names as often as its account takes it off
+// @requirement SC-PRIC-139 — A contract names the discounts its account takes off, each as often as it does
 describe('a contract that follows the bookings', () => {
     const free = offered({ type: 'intro', value: { price: 0, months: 3 } });
     const MARCH = utc('2027-03-16');

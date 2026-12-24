@@ -219,7 +219,7 @@ const takenOff = ({ ledger }) =>
 
 // @requirement SC-PRIC-138 — A discount runs as concluded, off what it is on, and takes no more than that costs
 // @requirement SC-PRIC-132 — A discount keeps to its rhythm, and what is left of it stays with what it is on
-// @requirement SC-PRIC-135 — An offer, its contract and its invoices name a discount for each thing it is on
+// @requirement SC-PRIC-140 — A discount is named for the thing it is on, and called what it takes off there
 for (const { what, given, asks: amounts } of OFFERS) {
     describe(`a discount on ${what}`, () => {
         const expected = {

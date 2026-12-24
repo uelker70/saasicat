@@ -400,7 +400,13 @@ export function contractFreezeOver(
     store,
     entitlements,
     plans,
-    { fails = 0, namesVersions = true, reductions = null, ledger = account.ledger } = {},
+    {
+        fails = 0,
+        namesVersions = true,
+        reductions = null,
+        ledger = account.ledger,
+        promoCodes = null,
+    } = {},
 ) {
     let failing = fails;
     const contracts = {
@@ -458,7 +464,7 @@ export function contractFreezeOver(
         discountsOverAccount(contracts, account, ledger),
         undefined,
         { findForTenant: async () => account.subscription },
-        null,
+        promoCodes,
         reductions,
         plans.repository ?? null,
         account.notices,

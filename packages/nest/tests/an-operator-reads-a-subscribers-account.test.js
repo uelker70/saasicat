@@ -74,7 +74,7 @@ const rowOf = ({ charge, title }) => [
     charge.amountNet,
 ];
 
-// @requirement SC-ADM-037 — An operator reads a subscriber's charges in its record
+// @requirement SC-ADM-074 — An operator reads a subscriber's charges in its record, each called what it was for
 describe("the operator reads a subscriber's account", () => {
     test('newest first, and within one due date the plan, then its add-ons, then its discounts', async () => {
         const account = await twoMonthsOfAnAccount();
@@ -173,7 +173,7 @@ describe("the operator reads a subscriber's account", () => {
     });
 });
 
-// @requirement SC-ADM-037 — An operator reads a subscriber's charges in its record
+// @requirement SC-ADM-074 — An operator reads a subscriber's charges in its record, each called what it was for
 describe('two charges due at the same moment', () => {
     test('the one for the later period comes first', async () => {
         const account = anAccount({ subscriber: HOLDER });
@@ -363,7 +363,7 @@ async function aPlatform({ journal = true, adminResources = true } = {}) {
 
 const ROUTE = 'GET admin/subscribers/:id/charges';
 
-// @requirement SC-ADM-037 — An operator reads a subscriber's charges in its record
+// @requirement SC-ADM-074 — An operator reads a subscriber's charges in its record, each called what it was for
 describe("the account is served in the subscriber's record", () => {
     test('with a journal and the tenants, the route answers and the manifest announces it', async () => {
         const platform = await aPlatform();
@@ -427,7 +427,7 @@ describe("the account is served in the subscriber's record", () => {
     }
 });
 
-// @requirement SC-ADM-037 — An operator reads a subscriber's charges in its record
+// @requirement SC-ADM-074 — An operator reads a subscriber's charges in its record, each called what it was for
 describe('mounted by hand', () => {
     /** The two services the route needs, from a module standing in for the platform's. */
     const services = {

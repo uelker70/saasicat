@@ -49,7 +49,7 @@ const madeOf = (lines) =>
             metadata.discountNet,
         ]);
 
-// @requirement SC-PRIC-135 — An offer, its contract and its invoices name a discount for each thing it is on
+// @requirement SC-PRIC-140 — A discount is named for the thing it is on, and called what it takes off there
 describe('an offer names each discount on its own line', () => {
     const DMS_FREE = ['free:DMS', 'DMS: 3 Monate gratis', -15];
     const CALENDAR_FREE = ['free:CALENDAR', 'Calendar: 3 Monate gratis', -10];
@@ -160,7 +160,7 @@ describe('an offer names each discount on its own line', () => {
 });
 
 // @requirement SC-PRIC-050 — A contract's lines add up to its totals in net, gross and tax
-// @requirement SC-PRIC-135 — An offer, its contract and its invoices name a discount for each thing it is on
+// @requirement SC-PRIC-140 — A discount is named for the thing it is on, and called what it takes off there
 test('the lines come to the offer’s totals to the cent, and none takes more than its item costs', async () => {
     const cents = (amount) => Math.round(amount * 100);
     let offers = 0;
@@ -205,7 +205,7 @@ test('the lines come to the offer’s totals to the cent, and none takes more th
     assert.equal(offers, 144);
 });
 
-// @requirement SC-PRIC-135 — An offer, its contract and its invoices name a discount for each thing it is on
+// @requirement SC-PRIC-140 — A discount is named for the thing it is on, and called what it takes off there
 describe('an offer an application made itself', () => {
     const OFFER = {
         id: 'offer-1',
@@ -278,7 +278,7 @@ describe('an offer stored with one line for all of its discounts', () => {
         return { ...built, id, row };
     }
 
-    // @requirement SC-PRIC-135 — An offer, its contract and its invoices name a discount for each thing it is on
+    // @requirement SC-PRIC-140 — A discount is named for the thing it is on, and called what it takes off there
     test('is concluded, and its contract names each discount', async () => {
         const { service, id } = await stored();
         const offer = await service.consume(id);
@@ -372,7 +372,7 @@ test('concluded at another rate, a fixed code moves the plan’s line and leaves
     ]);
 });
 
-// @requirement SC-PRIC-135 — An offer, its contract and its invoices name a discount for each thing it is on
+// @requirement SC-PRIC-140 — A discount is named for the thing it is on, and called what it takes off there
 describe('the lines on what the customer gets', () => {
     const GIVEN = { addOns: [DMS], promotions: [planAt(29), freeAddOns(['DMS'])] };
     const DISCOUNTS = [
@@ -391,7 +391,7 @@ describe('the lines on what the customer gets', () => {
             .filter(({ source }) => source === 'discount')
             .map((line) => [line.title, line.amountNet]);
 
-    // @requirement SC-LANG-014 — A contract line the platform writes itself reads in German and in English
+    // @requirement SC-LANG-015 — A line the platform writes itself reads in German and in English
     test('the invoice takes each off under its own title', async () => {
         const { april } = await invoiced();
         assert.deepEqual(discountsOn(april), DISCOUNTS);

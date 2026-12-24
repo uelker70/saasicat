@@ -36,7 +36,7 @@ export interface SubscriptionInvoiceLineRecord {
     chargeId: string;
     /** The contract line the charge came from (`SC-AUD-013`). */
     contractLineItemId: string;
-    /** What the line is for, as the contract line names it. */
+    /** What the line is for, as the contract line names it; of a discount, the part that came off. */
     title: string;
     origin: SubscriberChargeOrigin;
     source: SubscriberChargeSource;

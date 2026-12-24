@@ -781,7 +781,7 @@ describe('a contract a run writes in nobody’s place', () => {
     });
 });
 
-// @requirement SC-ENTL-028 — An operator carries a changed vocabulary into running contracts, seeing it first
+// @requirement SC-ENTL-029 — An operator carries a changed vocabulary into running contracts, and sees it first
 describe('a successor that copies its lines as they stand', () => {
     const STANDARD = () => line('plan', 'STANDARD', 49, { sourceVersionId: 'pv-standard' });
 

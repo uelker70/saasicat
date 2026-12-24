@@ -132,7 +132,7 @@ const NO_VOCABULARY: ContractVocabulary = { unknown: [], missing: [] };
 
 /**
  * Carries a changed feature vocabulary into contracts in force, on the
- * operator's command (`SC-ENTL-028`), and says where it has fallen behind
+ * operator's command (`SC-ENTL-029`), and says where it has fallen behind
  * (`SC-ENTL-022`).
  *
  * A contract keeps the feature keys it was frozen with, and that is the point

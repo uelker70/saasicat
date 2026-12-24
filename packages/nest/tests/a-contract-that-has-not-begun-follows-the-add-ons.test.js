@@ -222,7 +222,7 @@ describe('an add-on cancelled before the contract begins', () => {
 });
 
 // @requirement SC-PRIC-138 — A discount runs as concluded, off what it is on, and takes no more than that costs
-// @requirement SC-PRIC-137 — A contract counts each discount it names as often as its account takes it off
+// @requirement SC-PRIC-139 — A contract names the discounts its account takes off, each as often as it does
 describe('an add-on the offer gives for free, cancelled before the contract begins', () => {
     const freeCalendar = promotion({
         id: 'free-calendar',
@@ -300,7 +300,7 @@ describe('an add-on the offer gives for free, cancelled before the contract begi
         assert.deepEqual(money(await tenant.standing()), [59, 59, 0]);
     });
 
-    // @requirement SC-PRIC-135 — An offer, its contract and its invoices name a discount for each thing it is on
+    // @requirement SC-PRIC-140 — A discount is named for the thing it is on, and called what it takes off there
     test('keeps the one line a contract has for it and the plan, whatever is booked', async (t) => {
         const tenant = await aTenantWithAContractAhead(t, {
             offer: { bundleVersionIds: [ADD_ONS.calendar.id] },

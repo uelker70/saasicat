@@ -71,8 +71,8 @@ async function writtenBy(changes, prices, terms) {
     return { contract, charged: await chargedTitles(tenant, utc(prices)) };
 }
 
-// @requirement SC-PRIC-135 — An offer, its contract and its invoices name a discount for each thing it is on
-// @requirement SC-LANG-014 — A contract line the platform writes itself reads in German and in English
+// @requirement SC-PRIC-140 — A discount is named for the thing it is on, and called what it takes off there
+// @requirement SC-LANG-015 — A line the platform writes itself reads in German and in English
 describe('a discount is called what of it still runs, on the contract and in the account', () => {
     const ON_BOTH = [
         [forMonths(2), freeAddOns(['DMS'], { value: 3 })],
@@ -182,7 +182,8 @@ describe('a discount is called what of it still runs, on the contract and in the
     }
 });
 
-// @requirement SC-PRIC-135 — An offer, its contract and its invoices name a discount for each thing it is on
+// @requirement SC-PRIC-140 — A discount is named for the thing it is on, and called what it takes off there
+// @requirement SC-ADM-074 — An operator reads a subscriber's charges in its record, each called what it was for
 describe('the account of a subscriber', () => {
     test('calls each tenant its own discount, where two took the same offer', async () => {
         const tenants = ['t1', 't2'];
@@ -220,7 +221,7 @@ describe('the account of a subscriber', () => {
     });
 });
 
-// @requirement SC-PRIC-135 — An offer, its contract and its invoices name a discount for each thing it is on
+// @requirement SC-PRIC-140 — A discount is named for the thing it is on, and called what it takes off there
 describe('an offer', () => {
     test('names no code that a promotion leaves nothing for', async () => {
         const lines = await offered([planAt(0)]);
@@ -233,7 +234,7 @@ describe('an offer', () => {
     });
 });
 
-// @requirement SC-PRIC-135 — An offer, its contract and its invoices name a discount for each thing it is on
+// @requirement SC-PRIC-140 — A discount is named for the thing it is on, and called what it takes off there
 describe('an invoice', () => {
     const JUNE = on('06-01');
     const CODE_ONCE = inBoth(

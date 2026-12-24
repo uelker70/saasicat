@@ -60,7 +60,7 @@ function buildSubscriberAccountController(guards: Array<Type<CanActivate>>): Typ
 }
 
 /**
- * The operator's view of a subscriber's account, served in its record (`SC-ADM-037`).
+ * The operator's view of a subscriber's account, served in its record (`SC-ADM-074`).
  * Mounted where the platform keeps both the administration's tenants and a
  * charge journal.
  */

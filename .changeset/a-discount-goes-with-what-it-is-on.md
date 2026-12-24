@@ -16,13 +16,13 @@ left of the promotion stays with the add-on when the plan turns yearly, and ends
 with it (`SC-PRIC-138`, `SC-PRIC-132`).
 
 The offer, the contract and the invoice name each discount for itself: one line
-for the plan, and "DMS: 3 Monate gratis" for the add-on (`SC-PRIC-135`). An
+for the plan, and "DMS: 3 Monate gratis" for the add-on (`SC-PRIC-140`). An
 application that reads a contract's discount finds several lines now, and adds
 them up.
 
 A contract states what one of its periods costs. A discount of 20 a month for
 two months takes 40 off a year at 490, where the contract said 240, and one that
-has run out takes nothing off a contract written later (`SC-PRIC-137`).
+has run out is not in a contract written later (`SC-PRIC-139`).
 
 Cancelling an invoice takes back a discount on the charge that stands on another
 invoice, in the same share, on the next invoice (`SC-PRIC-133`). The price held

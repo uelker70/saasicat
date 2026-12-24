@@ -115,16 +115,16 @@ properties it has while doing it.
 | 6   | Changing a plan                              | `SC-CHG-…`   | 35      |
 | 7   | Cancelling                                   | `SC-CANC-…`  | 41      |
 | 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 13      |
-| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 138     |
-| 10  | What a tenant may do at runtime              | `SC-ENTL-…`  | 28      |
-| 11  | Promotional codes                            | `SC-PROMO-…` | 32      |
+| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 140     |
+| 10  | What a tenant may do at runtime              | `SC-ENTL-…`  | 29      |
+| 11  | Promotional codes                            | `SC-PROMO-…` | 33      |
 | 12  | Self-registration                            | `SC-REG-…`   | 23      |
 | 13  | The public catalogue, checkout and contracts | `SC-MKT-…`   | 35      |
-| 14  | Administration and access to it              | `SC-ADM-…`   | 73      |
+| 14  | Administration and access to it              | `SC-ADM-…`   | 74      |
 | 15  | Working in the interface                     | `SC-UI-…`    | 33      |
 | 16  | Configuring and running an installation      | `SC-CFG-…`   | 39      |
 | 17  | Accessibility                                | `SC-A11Y-…`  | 12      |
-| 18  | Language and wording                         | `SC-LANG-…`  | 14      |
+| 18  | Language and wording                         | `SC-LANG-…`  | 15      |
 | 19  | Security and keeping tenants apart           | `SC-SEC-…`   | 22      |
 | 20  | What is kept, and what is never written down | `SC-PRIV-…`  | 32      |
 | 21  | Answering the question afterwards            | `SC-AUD-…`   | 25      |
@@ -132,8 +132,8 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 861 entries: 🟢 716 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
-🔵 122 superseded, 🔴 8 withdrawn.
+Of 867 entries: 🟢 716 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
+🔵 128 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -199,7 +199,9 @@ Of 861 entries: 🟢 716 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-PRIC-008](#sc-pric-008--gross-net-and-tax-are-one-calculation-stated-once),
 [SC-PRIC-009](#sc-pric-009--an-installation-sells-in-one-currency-and-applies-one-tax-rate-both-named-once),
 [SC-PRIC-134](#sc-pric-134--a-contract-counts-each-discount-it-names-as-often-as-its-account-takes-it-off),
+[SC-PRIC-137](#sc-pric-137--a-contract-counts-each-discount-it-names-as-often-as-its-account-takes-it-off),
 [SC-PRIC-016](#sc-pric-016--a-tax-rate-has-a-validity-window),
+[SC-PRIC-135](#sc-pric-135--an-offer-its-contract-and-its-invoices-name-a-discount-for-each-thing-it-is-on),
 [SC-PRIC-057](#sc-pric-057--a-discount-is-charged-for-the-periods-it-was-concluded-for-and-no-others),
 [SC-PRIC-130](#sc-pric-130--a-discount-runs-as-concluded-and-takes-no-more-than-what-it-is-on-costs),
 [SC-PRIC-131](#sc-pric-131--a-discount-runs-as-concluded-off-what-it-is-on-and-takes-no-more-than-that-costs),
@@ -235,7 +237,9 @@ Of 861 entries: 🟢 716 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-ENTL-004](#sc-entl-004--once-a-contract-is-agreed-it-is-the-truth-about-what-the-tenant-may-do),
 [SC-ENTL-021](#sc-entl-021--a-commercial-edit-does-not-reach-a-running-contract-a-feature-losing-its-code-does),
 [SC-ENTL-023](#sc-entl-023--an-operator-carries-a-changed-vocabulary-into-running-contracts-seeing-it-first),
+[SC-ENTL-028](#sc-entl-028--an-operator-carries-a-changed-vocabulary-into-running-contracts-seeing-it-first),
 [SC-PROMO-008](#sc-promo-008--an-absolute-discount-stays-below-the-lowest-price-it-can-apply-to),
+[SC-PROMO-025](#sc-promo-025--a-code-redeemed-without-an-offer-is-recorded-in-the-first-contract-after-it),
 [SC-MKT-009](#sc-mkt-009--at-most-one-plan-is-marked-as-the-recommended-one),
 [SC-MKT-011](#sc-mkt-011--the-public-catalogue-shows-base-prices-only),
 [SC-MKT-023](#sc-mkt-023--an-offers-amounts-are-computed-from-the-catalogue-never-taken-from-the-request),
@@ -252,12 +256,14 @@ Of 861 entries: 🟢 716 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-ADM-032](#sc-adm-032--the-operator-reads-a-subscribers-history-with-who-when-and-why),
 [SC-ADM-033](#sc-adm-033--the-operator-reconciles-what-no-credit-matched-and-closes-each-case-with-a-note),
 [SC-ADM-034](#sc-adm-034--each-invoice-on-the-tenant-page-says-what-it-corrects-and-what-cancelled-it),
+[SC-ADM-037](#sc-adm-037--an-operator-reads-a-subscribers-charges-in-its-record),
 [SC-ADM-044](#sc-adm-044--an-operator-lists-what-subscribers-still-owe-and-are-still-owed-across-every-tenant),
 [SC-ADM-072](#sc-adm-072--the-operator-is-shown-which-paid-subscriptions-run-without-a-contract),
 [SC-ADM-047](#sc-adm-047--the-invoice-registers-export-is-one-archive-whose-bytes-repeat),
 [SC-ADM-051](#sc-adm-051--an-invoice-in-the-record-names-its-replacement-and-says-where-its-payment-stands),
 [SC-CFG-034](#sc-cfg-034--an-installation-whose-plans-live-in-the-database-reads-its-settings-from-the-file),
 [SC-CFG-026](#sc-cfg-026--the-record-of-the-applied-configuration-is-a-mirror-never-a-source),
+[SC-LANG-014](#sc-lang-014--a-contract-line-the-platform-writes-itself-reads-in-german-and-in-english),
 [SC-SEC-003](#sc-sec-003--reads-that-legitimately-cross-tenants-are-named-as-the-exceptions-they-are),
 [SC-SEC-018](#sc-sec-018--reads-that-cross-tenants-are-named-and-a-tenants-reaches-only-its-own-subscriber),
 [SC-SEC-019](#sc-sec-019--reads-past-the-tenant-policy-are-named-a-tenants-reach-only-its-subscriber-and-itself),
@@ -283,7 +289,7 @@ Of 861 entries: 🟢 716 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-ADM-006](#sc-adm-006--two-actions-require-a-written-reason-before-they-run),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 861 requirements. Do not edit by hand:
+Generated from `requirements/` — 867 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -13266,7 +13272,7 @@ _Tested by:_
 
 🟢 💰 The trial is a grant while it runs (`SC-SPEC-005`), not part of what the tenant agreed to. A
 contract written while it runs — re-frozen when an add-on is booked or cancelled, or by a full
-re-freeze (`SC-ENTL-028`) — records the quotas and features of the plan its plan line prices. After
+re-freeze (`SC-ENTL-029`) — records the quotas and features of the plan its plan line prices. After
 the trial the tenant is granted what it pays for, and a full re-freeze of a contract concluded at
 sign-up proposes no change.
 
@@ -13970,13 +13976,13 @@ _Source:_ #339 (decided 2026-12-23)
 
 ### SC-PRIC-137 — A contract counts each discount it names as often as its account takes it off
 
-🟢 💰 A contract totals one of its periods (`SC-PRIC-012`), and a discount counts in it for as long
-as it runs: 20 a month off for two months takes 40 off a plan at 490 a year, not 240, and 10 a month
-for eighteen months takes 180 off it, since a year is paid at once. Beside a year, an add-on billed
-by the month that is free for three months is counted for the other nine. Everything taken off one
-thing — promotions, the code, a price held, a reduction for a feature withdrawn — shares what that
-thing costs, as it does in the account (`SC-PRIC-138`), so no contract the platform writes states
-less than nothing.
+🔵 _(Superseded on 2026-12-24 by `SC-PRIC-139`.)_ 💰 A contract totals one of its periods
+(`SC-PRIC-012`), and a discount counts in it for as long as it runs: 20 a month off for two months
+takes 40 off a plan at 490 a year, not 240, and 10 a month for eighteen months takes 180 off it,
+since a year is paid at once. Beside a year, an add-on billed by the month that is free for three
+months is counted for the other nine. Everything taken off one thing — promotions, the code, a price
+held, a reduction for a feature withdrawn — shares what that thing costs, as it does in the account
+(`SC-PRIC-138`), so no contract the platform writes states less than nothing.
 
 A contract that repeats a discount while the subscription runs counts it from the first period it
 prices itself, the next one the account opens. A discount that ran out by then takes nothing off it.
@@ -14003,6 +14009,61 @@ charges them from another. Without a charge journal, or before a period was char
 counts from the day the contract begins, and a reduction from the first period that is paid. A
 discount line an application writes into a contract of its own counts as often as its rhythm falls
 due.
+
+_Source:_ #339 (decided 2026-12-24)
+
+### SC-PRIC-139 — A contract names the discounts its account takes off, each as often as it does
+
+🟢 💰 A customer pays 49 a month for the plan, less 20 for three months, and books an add-on at 15 in
+the second month. The account asks 44 for the third, and the contract written for the booking says
+44 too: the plan at 49, the add-on at 15 and the 20 off. A contract written in the third month names
+the discount no longer and says 64, which is what the account asks for the fourth.
+
+A contract that follows another of the same agreement names each discount the account takes off from
+the first period that contract prices, whatever it is written for: an add-on booked or ended,
+another plan, version or rhythm, a move to a replacement, a feature withdrawn, a refresh
+(`SC-ENTL-029`), or a trial converted beside a contract in force. That is a promotion, a promo code,
+a price held and a reduction for a feature withdrawn alike. The discount stands there as it was
+agreed, with the whole of its duration, and does not start again (`SC-PRIC-138`). One that is over
+is not repeated, and a line of which one part is over names the rest (`SC-PRIC-140`).
+
+A contract totals one of its periods (`SC-PRIC-012`), and a discount counts in it for as long as it
+runs: 20 a month off for two months takes 40 off a plan at 490 a year, not 240, and 10 a month for
+eighteen months takes 180 off it, since a year is paid at once. Beside a year, an add-on billed by
+the month that is free for three months is counted for the other nine. Everything taken off one
+thing — promotions, the code, a price held, a reduction for a feature withdrawn — shares what that
+thing costs, as it does in the account, so no contract the platform writes states less than nothing.
+The line keeps the amount agreed for a period of its own rhythm; where the period of the contract
+takes off another amount, the line records that amount too. A discount that runs on while others
+leave nothing for it, or that takes something off an add-on next month but nothing in the next year
+of the plan, is named with 0. So is the price a move to a replacement holds, in the contract of that
+move, where its date comes before that contract's first period.
+
+A contract counts from the next period the account opens. A period that began before the contract
+was written, and was not charged yet, is counted as gone: a discount for one month is over in a
+contract written an hour into that month, because the account takes it off there.
+
+A reduction for a feature withdrawn counts for the days of that period without the feature, as the
+account takes it off (`SC-PRIC-073`): 10 a month takes 5 off a month of 30 days in which the feature
+is missing for 15. The days are those known when the contract is written. Where no return is known,
+the feature is missing to the end of the period; before the day it is withdrawn from, and once it is
+back, the reduction takes nothing off. Nor does it where the version the contract names does not
+grant the feature. The amount named for a whole period stays in the record of the line.
+
+Where it stops: a return after an end is an agreement of its own and names no discount of the one
+before. A contract that was in force on no day passes all its discounts to the one that takes its
+place, since only that one can grant them. The contract an offer is concluded with states the total
+of the offer, also beside a discount that runs on, and where the offer repeats one the account has
+taken for some or all of its periods. A contract stays as it was written: one from before this rule
+names no discount that ran on, until another takes its place. A return of the feature recorded later
+changes the account and not the contract.
+
+It also stops where the account is silent. While a trial has run out and is not converted, a
+contract written in between counts its discounts from its own beginning; the conversion writes the
+one that counts. Without a charge journal a discount counts from where it was agreed, one plan
+period after another, and one agreed in a trial counts the trial as well; a reduction counts from
+the first period that is paid. A discount line an application writes into a contract of its own
+counts as often as its rhythm falls due.
 
 _Source:_ #339 (decided 2026-12-24)
 
@@ -14109,6 +14170,9 @@ _Tested by:_
 - `packages/nest/tests/a-reduction-is-written-into-the-contract.test.js`
     - the reductions of a withdrawal
         - count in a trial for the days missing in the first period paid for
+- `packages/nest/tests/a-trial-that-ran-out-is-converted-by-the-application.test.js`
+    - the plan a converted trial is paid on
+        - what a contract in force since the sign-up agreed to is taken off › ${what}: ${total}
 
 <!-- END proof -->
 
@@ -14318,13 +14382,13 @@ _Tested by:_
 
 ### SC-PRIC-135 — An offer, its contract and its invoices name a discount for each thing it is on
 
-🟢 💰 A customer who gets the plan for 29 instead of 49 and the add-on DMS free reads two amounts,
-not 35 off at once. What comes off the plan is one line, a promotion and a promo code on it
-together, because the code is taken off what the promotion leaves (`SC-PROMO-030`). What comes off
-an add-on is a line of its own that begins with the add-on's name: "DMS: 3 Monate gratis". The offer
-shows those lines, the contract records them, and the invoice and the confirmation list each under
-its title with its amount (`SC-LANG-014`). Which line a discount stands on changes nothing in what
-is charged.
+🔵 _(Superseded on 2026-12-24 by `SC-PRIC-140`.)_ 💰 A customer who gets the plan for 29 instead of
+49 and the add-on DMS free reads two amounts, not 35 off at once. What comes off the plan is one
+line, a promotion and a promo code on it together, because the code is taken off what the
+promotion leaves (`SC-PROMO-030`). What comes off an add-on is a line of its own that begins with
+the add-on's name: "DMS: 3 Monate gratis". The offer shows those lines, the contract records them,
+and the invoice and the confirmation list each under its title with its amount (`SC-LANG-014`).
+Which line a discount stands on changes nothing in what is charged.
 
 Where it stops: a contract written before this keeps its one line, also where it is written again,
 and an invoice under it lists what came off the plan and what came off an add-on as two lines under
@@ -14333,6 +14397,34 @@ written, and what no promotion and no code explains is one line without a name. 
 anew from the catalogue names no discount that runs on (`SC-PRIC-137`).
 
 _Source:_ #339 (decided 2026-12-23)
+
+### SC-PRIC-140 — A discount is named for the thing it is on, and called what it takes off there
+
+🟢 💰 A customer who gets the plan for 29 instead of 49 and the add-on DMS free reads two amounts, not
+35 off at once. What comes off the plan is one line, a promotion and a promo code on it together,
+because the code is taken off what the promotion leaves (`SC-PROMO-030`). What comes off an add-on
+is a line of its own that begins with the add-on's name: "DMS: 3 Monate gratis". The offer shows
+those lines, the contract records them, and the invoice and the confirmation list each under its
+title with its amount (`SC-LANG-015`). Which line a discount stands on changes nothing in what is
+charged.
+
+A line is called what it takes off in the period it is for. A promotion for three months and a code
+for one share a line, and the first invoice names both; the second names the promotion alone,
+because the code took nothing off that month. The contracts written after it, the account and the
+preview of a cancellation read the same way. A code that a promotion leaves nothing for is not named
+on the offer either.
+
+Where it stops: a contract and an invoice keep the titles they were written with. So a contract in
+force may name a code that a later invoice under it does not, and a cancellation and its replacement
+repeat the title of the invoice they correct. A title the platform would not write today stays
+whole, whatever of its line is over: one an application wrote itself, and one in an earlier wording.
+So does the title of a line that also holds a price. A contract written when one line stood for
+everything keeps that line, also where it is written again, and an invoice under it lists what came
+off the plan and what came off an add-on as two lines under that one title while both run. A
+discount line an application puts into an offer of its own stays as it was written, and what no
+promotion and no code explains is one line without a name.
+
+_Source:_ #339 (decided 2026-12-24)
 
 <!-- BEGIN proof -->
 
@@ -20948,22 +21040,49 @@ _Source:_ #73
 
 ### SC-ENTL-028 — An operator carries a changed vocabulary into running contracts, seeing it first
 
+🔵 _(Superseded on 2026-12-24 by `SC-ENTL-029`.)_ Only on the operator's command, for the contracts
+named or for every contract in force — never by itself (`SC-ENTL-026`). For each contract the
+command first shows what it would change: its features, quotas, price, tax rate and currency. It
+writes only when asked a second time. By default it replaces the frozen features alone, with those
+the plan version and the add-on versions the contract covers grant today, and copies the lines,
+prices, terms and parties as they stand, except that a discount takes off what the account takes off
+from the next period on (`SC-PRIC-137`): one that ran out takes off nothing, and the total the
+command shows says so. A discount that ran out is no reason to write a contract by itself. Asked to
+re-freeze in full, it composes the features, quotas and lines the way a plan change would — which
+also leaves out an add-on whose cancellation is declared — while keeping what the contract agreed
+beyond money, such as its terms and its minimum terms, and refuses each contract whose price, tax
+rate or currency would change, naming it for a decision by hand: a price edited into a plan version
+in place does not reach a customer this way. Either way the contract in force is kept, superseded,
+beside the successor that replaces it (`SC-AUD-007`).
+
+_Source:_ #73 · #339 (decided 2026-12-23)
+
+### SC-ENTL-029 — An operator carries a changed vocabulary into running contracts, and sees it first
+
 🟢 Only on the operator's command, for the contracts named or for every contract in force — never by
 itself (`SC-ENTL-026`). For each contract the command first shows what it would change: its
-features, quotas, price, tax rate and currency. It writes only when asked a second time. By default
-it replaces the frozen features alone, with those the plan version and the add-on versions the
-contract covers grant today, and copies the lines, prices, terms and parties as they stand, except
-that a discount takes off what the account takes off from the next period on (`SC-PRIC-137`): one
-that ran out takes off nothing, and the total the command shows says so. A discount that ran out is
-no reason to write a contract by itself. Asked to re-freeze in full, it composes the features,
-quotas and lines the way a plan change would — which also leaves out an add-on whose cancellation is
-declared — while keeping what the contract agreed beyond money, such as its terms and its minimum
-terms, and refuses each contract whose price, tax rate or currency would change, naming it for a
-decision by hand: a price edited into a plan version in place does not reach a customer this way.
+features, quotas, price, tax rate and currency. It writes only when asked a second time.
+
+By default it replaces the frozen features alone, with those the plan version and the add-on
+versions the contract covers grant today, and copies the lines, prices, terms and parties as they
+stand, except the discounts: the successor names those the account takes off from the next period on
+(`SC-PRIC-139`). One that is over is left out, one that runs on and is missing from the contract is
+named, and the total the command shows says so. A discount is no reason to write a contract by
+itself.
+
+Asked to re-freeze in full, it composes the features, quotas and lines the way a plan change would —
+which also leaves out an add-on whose cancellation is declared — while keeping what the contract
+agreed beyond money, such as its terms and its minimum terms. It refuses each contract whose price,
+tax rate or currency would change, naming it for a decision by hand: a price edited into a plan
+version in place does not reach a customer this way. A discount that took nothing off and is left
+out changes no price. One the contract names with an amount and that is over does, and so does one
+that runs on and is missing from the contract, as it is from one written before contracts named it.
+Where a feature changes, the default command writes the successor of either.
+
 Either way the contract in force is kept, superseded, beside the successor that replaces it
 (`SC-AUD-007`).
 
-_Source:_ #73 · #339 (decided 2026-12-23)
+_Source:_ #73 · #339 (decided 2026-12-24)
 
 <!-- BEGIN proof -->
 
@@ -20985,6 +21104,9 @@ _Tested by:_
     - a contract the operator writes again
         - ${mode}: names a discount no longer that took nothing off it
         - in full is refused where ${what}
+    - a contract copied line for line for the features it grants
+        - names ${name}: ${total}
+        - without a discount keeps its lines as they are
 - `packages/nest/tests/a-discount-that-ran-out-leaves-the-contract.test.js`
     - a refresh of a contract whose discount ran out
         - says that the price it states changes
@@ -22203,23 +22325,47 @@ _Tested by:_
 
 ### SC-PROMO-025 — A code redeemed without an offer is recorded in the first contract after it
 
-🟢 💰 A code redeemed at onboarding, rather than concluded with an offer, is part of what was
-agreed, so the first contract written after the redemption records it: a discount line with the
-values the code was redeemed at (`SC-PROMO-015`), resolved against the plan the way an offer
-resolves it. That is the contract onboarding writes, or — where onboarding went into a trial and
-wrote none — the one written when the subscription is activated; the discount runs for its
-duration from the first period that is paid, however long the trial was. Contracts written after it
-do not repeat it, and a contract concluded from an offer that carried the code already records it.
-Where this stops: a reversed redemption is not recorded; neither is one where a contract written
-since the redemption does not record it, because that contract was the first and a later one does
-not start the discount again; and without the promo module nothing is redeemed to record.
+🔵 _(Superseded on 2026-12-24 by `SC-PROMO-033`.)_ 💰 A code redeemed at onboarding, rather than
+concluded with an offer, is part of what was agreed, so the first contract written after the
+redemption records it: a discount line with the values the code was redeemed at (`SC-PROMO-015`),
+resolved against the plan the way an offer resolves it. That is the contract onboarding writes, or —
+where onboarding went into a trial and wrote none — the one written when the subscription is
+activated; the discount runs for its duration from the first period that is paid, however long the
+trial was. Contracts written after it do not repeat it, and a contract concluded from an offer that
+carried the code already records it. Where this stops: a reversed redemption is not recorded;
+neither is one where a contract written since the redemption does not record it, because that
+contract was the first and a later one does not start the discount again; and without the promo
+module nothing is redeemed to record.
 
 _Source:_ #318
+
+### SC-PROMO-033 — A code redeemed without an offer is in the contracts written after it while it runs
+
+🟢 💰 A code redeemed at onboarding, rather than concluded with an offer, is part of what was agreed,
+so the first contract written after the redemption records it: a discount line with the values the
+code was redeemed at (`SC-PROMO-015`), resolved against the plan the way an offer resolves it. That
+is the contract onboarding writes, or — where onboarding went into a trial and wrote none — the one
+written when the subscription is activated; the discount runs for its duration from the first period
+that is paid, however long the trial was.
+
+The contracts after it name the code while it runs, and do not start it again (`SC-PRIC-139`): with
+10 off for three months, a contract written in the second month names the code and one written in
+the third does not, since the period it prices is the fourth.
+
+Where this stops: a contract concluded from an offer that carried the code already records it. A
+reversed redemption is not recorded. Neither is one where a contract written since the redemption
+does not record it, because that contract was the first and a later one does not start the discount
+again; and without the promo module nothing is redeemed to record.
+
+_Source:_ #318 · #339 (decided 2026-12-24)
 
 <!-- BEGIN proof -->
 
 _Tested by:_
 
+- `packages/nest/tests/a-contract-written-later-names-what-runs-on.test.js`
+    - a code redeemed without an offer
+        - ${what}: ${total}
 - `packages/nest/tests/a-redeemed-code-reaches-the-contract.test.js`
     - the contract freeze sees the redeemed code in a composed container
         - where the promo module is visible to tenant billing, the contract records the code
@@ -26772,21 +26918,39 @@ _Tested by:_
 
 ### SC-ADM-037 — An operator reads a subscriber's charges in its record
 
-🟢 🔒 The subscriber's record shows the charges of its account, newest first, whichever subscription
-and tenant each arose under: each with the title its contract line had when the contract was
-concluded, its period, what made it arise, when it became due, and its net amount in its currency.
-The section names whose account it is, by customer number and legal name. It is read only and shows
-no total: a sum of charges would be read as what is owed (`SC-ADM-066`). It is offered only where
-the installation keeps a journal of charges (`SC-ADM-015`), only the platform administrator reaches
-it (`SC-ADM-001`), and it reads past the tenants' row-level policy the way the administration does
-(`SC-SEC-022`).
+🔵 _(Superseded on 2026-12-24 by `SC-ADM-074`.)_ 🔒 The subscriber's record shows the charges of its
+account, newest first, whichever subscription and tenant each arose under: each with the title its
+contract line had when the contract was concluded, its period, what made it arise, when it became
+due, and its net amount in its currency. The section names whose account it is, by customer number
+and legal name. It is read only and shows no total: a sum of charges would be read as what is owed
+(`SC-ADM-066`). It is offered only where the installation keeps a journal of charges (`SC-ADM-015`),
+only the platform administrator reaches it (`SC-ADM-001`), and it reads past the tenants' row-level
+policy the way the administration does (`SC-SEC-022`).
 
 _Source:_ #276 · #318 · #335 (decided 2026-10-25)
+
+### SC-ADM-074 — An operator reads a subscriber's charges in its record, each called what it was for
+
+🟢 🔒 The subscriber's record shows the charges of its account, newest first, whichever subscription
+and tenant each arose under: each with the title its contract line had when the contract was
+concluded, its period, what made it arise, when it became due, and its net amount in its currency. A
+discount of which one part was over by then is called what it took off in that period, as on its
+invoice (`SC-PRIC-140`): beside a promotion for three months, a code for one is named in the first
+month alone. The section names whose account it is, by customer number and legal name. It is read
+only and shows no total: a sum of charges would be read as what is owed (`SC-ADM-066`). It is
+offered only where the installation keeps a journal of charges (`SC-ADM-015`), only the platform
+administrator reaches it (`SC-ADM-001`), and it reads past the tenants' row-level policy the way the
+administration does (`SC-SEC-022`).
+
+_Source:_ #276 · #318 · #335 (decided 2026-10-25) · #339 (decided 2026-12-24)
 
 <!-- BEGIN proof -->
 
 _Tested by:_
 
+- `packages/nest/tests/a-discount-line-names-what-it-takes-off.test.js`
+    - the account of a subscriber
+        - calls each tenant its own discount, where two took the same offer
 - `packages/nest/tests/an-operator-reads-a-subscribers-account.test.js`
     - the operator reads a subscriber's account
         - newest first, and within one due date the plan, then its add-ons, then its discounts
@@ -34355,17 +34519,32 @@ _Tested by:_
 
 ### SC-LANG-014 — A contract line the platform writes itself reads in German and in English
 
-🟢 A discount, a price held until a day, an add-on the plan now includes, a reduction while a
-feature is withdrawn: each is called something in German with English beside it, as the rest of an
-invoice and a confirmation is. The title is frozen with its line, and the account and every invoice
-show it as it stands there, so it cannot be translated later. A promo code's line says what the code
-grants — the percentage and for how long — and names a promotion beside it where both take something
-off.
+🔵 _(Superseded on 2026-12-24 by `SC-LANG-015`.)_ A discount, a price held until a day, an add-on the
+plan now includes, a reduction while a feature is withdrawn: each is called something in German with
+English beside it, as the rest of an invoice and a confirmation is. The title is frozen with its
+line, and the account and every invoice show it as it stands there, so it cannot be translated
+later. A promo code's line says what the code grants — the percentage and for how long — and names a
+promotion beside it where both take something off.
 
 Where this stops: a plan, an add-on, a feature and a promotion are called what the catalogue calls
 them, in the language the operator wrote it in, and a line written before this keeps its title.
 
 _Source:_ #339
+
+### SC-LANG-015 — A line the platform writes itself reads in German and in English
+
+🟢 A discount, a price held until a day, an add-on the plan now includes, a reduction while a feature
+is withdrawn: each is called something in German with English beside it, as the rest of an invoice
+and a confirmation is. The title is frozen with its line, so it cannot be translated later, and the
+account and the invoices show it in both languages as it stands there. Of a discount of which one
+part is over they show the rest, in both languages too (`SC-PRIC-140`). A promo code's line says
+what the code grants — the percentage and for how long — and names a promotion beside it where both
+take something off.
+
+Where this stops: a plan, an add-on, a feature and a promotion are called what the catalogue calls
+them, in the language the operator wrote it in, and a line written before this keeps its title.
+
+_Source:_ #339 (decided 2026-12-24)
 
 <!-- BEGIN proof -->
 
@@ -37435,7 +37614,7 @@ holds says who its parties were that day, so its charges stay held (`SC-PRIC-097
 successor frozen afresh, such as after a change of plan or of its billing rhythm, an add-on booked
 or ended, a move to another version, or a refresh in full, copies both parties as they stand that
 day, and that one is invoiced. One that only carries the contract forward, a refresh of its
-features (`SC-ENTL-028`) or a feature withdrawn (`SC-SUB-042`), keeps its copy as it was.
+features (`SC-ENTL-029`) or a feature withdrawn (`SC-SUB-042`), keeps its copy as it was.
 
 _Source:_ #334 · #276 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md`
 

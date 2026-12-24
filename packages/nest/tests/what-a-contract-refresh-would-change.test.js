@@ -70,7 +70,7 @@ describe('quotas', () => {
     });
 });
 
-// @requirement SC-ENTL-028 — An operator carries a changed vocabulary into running contracts, seeing it first
+// @requirement SC-ENTL-029 — An operator carries a changed vocabulary into running contracts, and sees it first
 describe('money', () => {
     const contract = { priceSnapshot: PRICE, lineItems: [line()] };
 

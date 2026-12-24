@@ -706,23 +706,47 @@ _Tested by:_
 
 ### SC-PROMO-025 — A code redeemed without an offer is recorded in the first contract after it
 
-🟢 💰 A code redeemed at onboarding, rather than concluded with an offer, is part of what was
-agreed, so the first contract written after the redemption records it: a discount line with the
-values the code was redeemed at (`SC-PROMO-015`), resolved against the plan the way an offer
-resolves it. That is the contract onboarding writes, or — where onboarding went into a trial and
-wrote none — the one written when the subscription is activated; the discount runs for its
-duration from the first period that is paid, however long the trial was. Contracts written after it
-do not repeat it, and a contract concluded from an offer that carried the code already records it.
-Where this stops: a reversed redemption is not recorded; neither is one where a contract written
-since the redemption does not record it, because that contract was the first and a later one does
-not start the discount again; and without the promo module nothing is redeemed to record.
+🔵 _(Superseded on 2026-12-24 by `SC-PROMO-033`.)_ 💰 A code redeemed at onboarding, rather than
+concluded with an offer, is part of what was agreed, so the first contract written after the
+redemption records it: a discount line with the values the code was redeemed at (`SC-PROMO-015`),
+resolved against the plan the way an offer resolves it. That is the contract onboarding writes, or —
+where onboarding went into a trial and wrote none — the one written when the subscription is
+activated; the discount runs for its duration from the first period that is paid, however long the
+trial was. Contracts written after it do not repeat it, and a contract concluded from an offer that
+carried the code already records it. Where this stops: a reversed redemption is not recorded;
+neither is one where a contract written since the redemption does not record it, because that
+contract was the first and a later one does not start the discount again; and without the promo
+module nothing is redeemed to record.
 
 _Source:_ #318
+
+### SC-PROMO-033 — A code redeemed without an offer is in the contracts written after it while it runs
+
+🟢 💰 A code redeemed at onboarding, rather than concluded with an offer, is part of what was agreed,
+so the first contract written after the redemption records it: a discount line with the values the
+code was redeemed at (`SC-PROMO-015`), resolved against the plan the way an offer resolves it. That
+is the contract onboarding writes, or — where onboarding went into a trial and wrote none — the one
+written when the subscription is activated; the discount runs for its duration from the first period
+that is paid, however long the trial was.
+
+The contracts after it name the code while it runs, and do not start it again (`SC-PRIC-139`): with
+10 off for three months, a contract written in the second month names the code and one written in
+the third does not, since the period it prices is the fourth.
+
+Where this stops: a contract concluded from an offer that carried the code already records it. A
+reversed redemption is not recorded. Neither is one where a contract written since the redemption
+does not record it, because that contract was the first and a later one does not start the discount
+again; and without the promo module nothing is redeemed to record.
+
+_Source:_ #318 · #339 (decided 2026-12-24)
 
 <!-- BEGIN proof -->
 
 _Tested by:_
 
+- `packages/nest/tests/a-contract-written-later-names-what-runs-on.test.js`
+    - a code redeemed without an offer
+        - ${what}: ${total}
 - `packages/nest/tests/a-redeemed-code-reaches-the-contract.test.js`
     - the contract freeze sees the redeemed code in a composed container
         - where the promo module is visible to tenant billing, the contract records the code

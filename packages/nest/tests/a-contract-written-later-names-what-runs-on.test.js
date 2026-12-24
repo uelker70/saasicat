@@ -376,7 +376,7 @@ const CASES = {
 };
 
 for (const [about, cases] of Object.entries(CASES)) {
-    // @requirement SC-PRIC-137 — A contract counts each discount it names as often as its account takes it off
+    // @requirement SC-PRIC-139 — A contract names the discounts its account takes off, each as often as it does
     describe(`the contract written later names ${about}`, () => {
         for (const [name, terms, changes, total, names] of cases) {
             test(`${name}: ${total}`, async () => {
@@ -389,7 +389,7 @@ for (const [about, cases] of Object.entries(CASES)) {
     });
 }
 
-// @requirement SC-PRIC-137 — A contract counts each discount it names as often as its account takes it off
+// @requirement SC-PRIC-139 — A contract names the discounts its account takes off, each as often as it does
 describe('the contract written later', () => {
     test('names of one line only the discount that runs on, and records that one', async () => {
         const { contract, asked } = await after(
@@ -560,8 +560,49 @@ describe('the contract written later', () => {
     }
 });
 
+// Redeemed after the contract of 1 January, which was written without it.
+// @requirement SC-PROMO-033 — A code redeemed without an offer is in the contracts written after it while it runs
+describe('a code redeemed without an offer', () => {
+    // 11.90 gross is 10 net.
+    const redeemed = {
+        code: CODE,
+        valueType: 'FIXED',
+        value: '11.90',
+        durationType: 'MONTHS',
+        durationValue: 3,
+    };
+    const RECORDED = ['2026-01-15', 'writtenAgain'];
+
+    for (const [what, changes, total, names] of [
+        ['is recorded by the first contract after it', [RECORDED], 39, { [CODE]: -10 }],
+        [
+            'is named by the next one, which counts it on',
+            [RECORDED, ['2026-03-15', 'books', 'calendar']],
+            49,
+            { [CODE]: -10 },
+        ],
+        [
+            'is over after its three months, and does not start again',
+            [RECORDED, ['2026-03-15', 'books', 'calendar'], ['2026-04-15', 'writtenAgain']],
+            59,
+            {},
+        ],
+    ]) {
+        test(`${what}: ${total}`, async () => {
+            const { contract, asked } = await after({ redeemed }, ...changes);
+            assert.equal(asked.total, total, 'the account');
+            assert.equal(contract.priceSnapshot.totalNet, total, 'the contract');
+            assert.deepEqual(namedBy(contract), names);
+            assert.deepEqual(
+                contract.promoCodeSnapshots.map(({ code }) => code),
+                Object.keys(names),
+            );
+        });
+    }
+});
+
 // The subscription began on 1 January at midnight, and its first period was not charged yet.
-// @requirement SC-PRIC-137 — A contract counts each discount it names as often as its account takes it off
+// @requirement SC-PRIC-139 — A contract names the discounts its account takes off, each as often as it does
 describe('a contract written before the first period was charged', () => {
     const LATER = '2026-01-01T00:30:00.000Z';
     const ONCE = [
@@ -638,7 +679,7 @@ describe('a contract written before the first period was charged', () => {
     });
 });
 
-// @requirement SC-ENTL-028 — An operator carries a changed vocabulary into running contracts, seeing it first
+// @requirement SC-ENTL-029 — An operator carries a changed vocabulary into running contracts, and sees it first
 describe('a contract the operator writes again', () => {
     const FULL = 'full';
     /** The contract in force on `day`, its discounts replaced by `form` of them, as if concluded so. */
@@ -720,7 +761,8 @@ describe('a contract the operator writes again', () => {
     }
 });
 
-// @requirement SC-PRIC-137 — A contract counts each discount it names as often as its account takes it off
+// @requirement SC-PRIC-139 — A contract names the discounts its account takes off, each as often as it does
+// @requirement SC-ENTL-029 — An operator carries a changed vocabulary into running contracts, and sees it first
 describe('a contract copied line for line for the features it grants', () => {
     const COPY = ['refreshes', 'features'];
     for (const [name, terms, changes, total, names] of [

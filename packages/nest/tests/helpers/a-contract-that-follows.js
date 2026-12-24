@@ -50,6 +50,8 @@ const firstOfNextMonth = (day) => new Date(Date.UTC(day.getUTCFullYear(), day.ge
  * the year, with DMS by the month beside it where `dms`. `withdrawal` is a
  * feature withdrawn from the plan. Without `keepsAnAccount` the freeze has no
  * journal to read. `also` are the discounts of another tenant's contract.
+ * `redeemed` is a promo code redeemed once that contract stands, without an
+ * offer, as the promo module answers it.
  */
 export async function followed({
     cycle = 'monthly',
@@ -58,6 +60,7 @@ export async function followed({
     withdrawal = null,
     keepsAnAccount = true,
     also = null,
+    redeemed = null,
 }) {
     const account = anAccount({
         subscription: {
@@ -114,13 +117,15 @@ export async function followed({
     if (also) await conclude(START, also, 't2');
     await conclude(START, lines);
 
+    const redeemedAt = new Date();
+    const promoCodes = redeemed && { redeemedCodeFor: async () => ({ redeemedAt, ...redeemed }) };
     const ledger = keepsAnAccount ? account.ledger : null;
     const freeze = contractFreezeOver(
         account,
         bookingStore(account),
         entitlementsOf(account, PLANS),
         PLANS,
-        { reductions: await reductionsOver(account, ledger), ledger },
+        { reductions: await reductionsOver(account, ledger), ledger, promoCodes },
     );
 
     /** The renewal job on the first of each month before `until`, an hour in. */

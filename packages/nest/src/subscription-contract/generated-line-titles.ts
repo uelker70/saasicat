@@ -2,9 +2,10 @@
 // beside them.
 //
 // What the platform calls a contract line that it writes itself. A title is
-// frozen with its line, and the confirmation, the account and every invoice
-// show it as it stands there. So it carries both languages itself, as
-// everything else the shipped documents state does (`SC-LANG-014`).
+// frozen with its line, and what shows the line later reads it from there; of a
+// discount of which one part is over, the account and the invoices name the rest
+// (`billing/charges/discount-titles.ts`). So a title carries both languages itself, as
+// everything else the shipped documents state does (`SC-LANG-015`).
 //
 // The names in a title are the operator's and stay as the catalogue has them:
 // a plan, an add-on, a feature, a promotion.

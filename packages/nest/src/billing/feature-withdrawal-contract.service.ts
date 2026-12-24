@@ -117,10 +117,10 @@ export class FeatureWithdrawalContractService {
     /**
      * Writes the reductions the contract in force at `now` lacks into a
      * successor of it from `now`: a copy of it, line for line, with the
-     * reduction lines added and its money recorded at the rate decided for the
-     * subscriber now, between the same parties. The reductions and the
-     * discounts it repeats take no more together than what they are on costs,
-     * and a discount that has run out by then takes nothing.
+     * reduction lines added, the discounts the account still takes off, and its
+     * money recorded at the rate decided for the subscriber now, between the
+     * same parties. The reductions and the discounts take no more together than
+     * what they are on costs.
      */
     async recordReductions(tenantId: string, now: Date): Promise<ReductionsRecorded> {
         for (let attempt = 0; attempt < SUCCESSOR_ATTEMPTS; attempt++) {

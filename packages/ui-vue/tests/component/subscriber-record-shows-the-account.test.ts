@@ -5,7 +5,7 @@
 // is shown — whose account it is, each charge in the order served, and the
 // empty and failed states.
 
-// @requirement SC-ADM-037 — An operator reads a subscriber's charges in its record
+// @requirement SC-ADM-074 — An operator reads a subscriber's charges in its record, each called what it was for
 // @requirement SC-ADM-015 — The administration only offers what the application actually has
 
 import { afterEach, describe, expect, test } from 'vitest';

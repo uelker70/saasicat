@@ -44,7 +44,7 @@ async function holds({ at = MARCH, ...world }, total) {
     return contract;
 }
 
-// @requirement SC-PRIC-137 — A contract counts each discount it names as often as its account takes it off
+// @requirement SC-PRIC-139 — A contract names the discounts its account takes off, each as often as it does
 describe('a reduction in a contract written while the subscription runs', () => {
     for (const [what, days, total] of [
         ['from the first day of the period, with no end known', {}, 39],
@@ -151,7 +151,7 @@ const ENDS = [
     ['that ended', { from: '2026-02-10', until: '2026-03-10' }, 49],
 ];
 
-// @requirement SC-PRIC-137 — A contract counts each discount it names as often as its account takes it off
+// @requirement SC-PRIC-139 — A contract names the discounts its account takes off, each as often as it does
 describe('a reduction no contract names yet, in one composed anew', () => {
     for (const [what, days, total] of ENDS) {
         test(`${what}: ${total}`, async () => {
@@ -160,7 +160,7 @@ describe('a reduction no contract names yet, in one composed anew', () => {
     }
 });
 
-// @requirement SC-PRIC-137 — A contract counts each discount it names as often as its account takes it off
+// @requirement SC-PRIC-139 — A contract names the discounts its account takes off, each as often as it does
 describe('a reduction the contract in force names already', () => {
     const recorded = (days, on = 'plan') => ({
         lines: [reductionLine({ net: 10, on })],
@@ -193,7 +193,7 @@ describe('a reduction the contract in force names already', () => {
     });
 });
 
-// @requirement SC-PRIC-137 — A contract counts each discount it names as often as its account takes it off
+// @requirement SC-PRIC-139 — A contract names the discounts its account takes off, each as often as it does
 describe('a reduction in a contract that follows the bookings', () => {
     /** The plan's dashboard withdrawn before the offer began, and reduced by 10 in its contract. */
     async function withoutTheDashboard(t, until) {

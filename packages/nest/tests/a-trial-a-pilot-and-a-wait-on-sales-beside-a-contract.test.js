@@ -400,7 +400,7 @@ describe('a full re-freeze during the trial', () => {
         assert.ok(successor.entitlementSnapshot.features.includes('EXPORT'));
     });
 
-    // @requirement SC-ENTL-028 — An operator carries a changed vocabulary into running contracts, seeing it first
+    // @requirement SC-ENTL-029 — An operator carries a changed vocabulary into running contracts, and sees it first
     test('a price edited into the version in place is still refused, and nothing written', async () => {
         const t = await tenantOnB();
         t.plans.B.monthlyNet = 109;

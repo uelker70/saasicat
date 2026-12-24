@@ -466,7 +466,7 @@ describe('the first paid period of a converted trial', () => {
         assert.deepEqual(contract.promoCodeSnapshots, [promoCode]);
     });
 
-    // @requirement SC-PROMO-025 — A code redeemed without an offer is recorded in the first contract after it
+    // @requirement SC-PROMO-033 — A code redeemed without an offer is in the contracts written after it while it runs
     test('a promo code redeemed in the trial without an offer is taken off the first month', async (t) => {
         const { contract, charged } = await converted(t, { code });
         assert.deepEqual(
@@ -829,6 +829,7 @@ describe('the plan a converted trial is paid on', () => {
         assert.deepEqual([next.id, next.effectiveFrom], [trial.contract.id, TWO_WEEKS_LATE]);
     });
 
+    // @requirement SC-PRIC-139 — A contract names the discounts its account takes off, each as often as it does
     describe('what a contract in force since the sign-up agreed to is taken off', () => {
         const inForce = (lines, overrides = {}) =>
             contractOn(standard, { effectiveFrom: IN_THE_TRIAL, lines, ...overrides });

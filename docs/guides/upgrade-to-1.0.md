@@ -3298,13 +3298,13 @@ as 100, an amount above the plan's gross price as that price.
 
 A code redeemed through the onboarding route was stored as a redemption, and the contract written
 after it named only the plan and the add-ons, at the list price. The first contract written after a
-redemption now records the code (`SC-PROMO-025`): a generated discount line, with the values it was
+redemption now records the code (`SC-PROMO-033`): a generated discount line, with the values it was
 redeemed at and the amount resolved against the plan the way an offer resolves it, and the code in
 `promoCodeSnapshots`. That is the contract onboarding writes, or the one written at activation where
-onboarding went into a trial. The contracts after it do not repeat the line, and a contract concluded
-from an offer that carried the code already records it. The subscriber's account takes the discount
-off from there: it reads each discount from the earliest contract that records it, not only from a
-contract concluded from an offer.
+onboarding went into a trial. The contracts after it name the code while it runs, and a contract
+concluded from an offer that carried the code already records it. The subscriber's account takes the
+discount off from there: it reads each discount from the earliest contract that records it, not only
+from a contract concluded from an offer.
 
 - **Nothing to change** where `contractFreeze` writes your contracts and `PromoCodesModule` is
   visible to `TenantBillingModule` — the same condition under which onboarding redeems a code.
@@ -8287,7 +8287,7 @@ the middle of the month to a plan that includes DMS, the tenant was credited 7.5
 had paid nothing for; moved to a yearly plan on that day, it had the rest of 34 set off instead of
 the rest of 49. The promotion now comes off DMS, so the add-on costs nothing and the plan its 49
 (`SC-PRIC-138`), and the offer, the contract and the invoice say so: "DMS: 3 Monate gratis" is a
-line of its own (`SC-PRIC-135`).
+line of its own (`SC-PRIC-140`).
 
 | before                                                                                                               | after                                                                                                                                                                                |
 | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -8298,7 +8298,7 @@ line of its own (`SC-PRIC-135`).
 | one generated discount line on an offer and its contract, for everything taken off                                   | one for the plan, with the promotion and the code on it, and one for each add-on with a promotion: `sourceKey` `<promotion id>:<bundleKey>`, the title begins with the add-on's name |
 | `promotionSnapshots`, `promoCodeSnapshot` and `discountNet` in that line's `metadata` name every discount            | they name what comes off the thing the line is on; the code stands on the plan's line, and in the contract's `promoCodeSnapshots`                                                    |
 | a contract counts a discount as often as its rhythm falls due: 20 a month for two months takes 240 off a year at 490 | as often as the account takes it off: 40, and the total is 450; the line says so in `metadata.takenOffInContractPeriod`                                                              |
-| a contract written again while the subscription runs repeats a discount that ran out, and counts it                  | keeps the line, and counts nothing for it                                                                                                                                            |
+| a contract written again while the subscription runs repeats a discount that ran out, and counts it                  | names it no longer                                                                                                                                                                   |
 
 1. **Where you show or add up a contract's or an offer's discounts**, read every line of
    `kind: 'discount'`. Code that takes the first one, or looks for it by its title, shows part of
@@ -8337,9 +8337,7 @@ line of its own (`SC-PRIC-135`).
   the add-on is still owed at what its promotion takes off, not at nothing, and leave the charge of
   one that was free as it stands.
 - **What does not change**: where no add-on has a promotion or a held price, the account books what
-  it did, except for a discount on a cancelled period whose invoice is another. A contract an add-on
-  booking or a change of plan composes does not name the discounts that run on; the account takes
-  them off all the same.
+  it did, except for a discount on a cancelled period whose invoice is another.
 - **There is no migration**, and nothing to change where the platform writes your contracts and no
   page of yours reads a discount line.
 - **The persistence contract** (`@saasicat/persistence-testing`) checks that two discounts of one
@@ -8352,7 +8350,7 @@ line of its own (`SC-PRIC-135`).
 
 ### A contract counts its discounts as the account does, and a return is not reduced for what went before
 
-Three things changed in what an account books or a contract states (`SC-PRIC-137`, `SC-PRIC-138`),
+Three things changed in what an account books or a contract states (`SC-PRIC-139`, `SC-PRIC-138`),
 and one in what a tenant that comes back is told and may do (`SC-CAT-018`).
 
 A promotion of 10 a month on the plan, concluded beside a promo code and named again by a later
@@ -8394,7 +8392,7 @@ features of the plan are withdrawn, from when, until when and why.
    `DiscountsAsCharged` from `@saasicat/nest/billing`. It takes the `SubscriptionContractService`
    and the `SubscriptionUsagePort`, and, each optional, the subscriber ledger, the bookings, the
    feature withdrawals and the entitlements. Without the ledger, a contract written again counts a
-   discount from the day it begins, also one that ran out. Nest injects all of it.
+   discount from where it was agreed, one plan period after another. Nest injects all of it.
 2. **Where you construct `FeatureWithdrawalContractService` by hand**, pass the
    `SubscriptionEndPort` last. Without it, a return after a trial that wrote no contract is still
    reduced for a withdrawal announced before it.
@@ -8431,6 +8429,74 @@ What the first run after the update does, on accounts this version takes over:
   `SC-PRIC-138` supersedes `SC-PRIC-131`, and `SC-CAT-018` supersedes `SC-CAT-017`.
 - **No codemod step**: only code that constructs these services changes, and what it passes is
   yours.
+
+### A contract written later names the discounts that run on, and a line says what it takes off
+
+A tenant pays 49 for the plan, 20 off for three months, and books an add-on at 15 in the second
+month. The contract written for the booking named the plan and the add-on and said 64, while the
+account went on asking 44. The contract names the discount now and says 44 (`SC-PRIC-139`). One
+written in the third month names it no longer and says 64, as the account then asks.
+
+An invoice called a discount what its whole contract line was called. Beside a promotion for three
+months, a promo code for one was named on all three invoices, although it took nothing off the
+second and the third. Each names now what came off in its period (`SC-PRIC-140`).
+
+What the account charges is what it was, with one exception: a held price on a line of your own that
+also has a promo code.
+
+| before                                                                                                     | after                                                                                                                                             |
+| ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| a contract written for a booking, a change of plan, version or rhythm, or a move names no running discount | names each the account takes off from the first period it prices, as it was agreed, in `lineItems`, `promotionSnapshots` and `promoCodeSnapshots` |
+| the conversion of a trial with a contract in force writes one without its discounts                        | names those that run on                                                                                                                           |
+| a contract copied line for line — a refresh, a withdrawal announced — keeps a discount that ran out, at 0  | leaves it out, and names one that runs on and was missing                                                                                         |
+| a contract written after a period began and before it was charged counts that period once more             | counts it as gone                                                                                                                                 |
+| an invoice, the account and the preview of a cancellation title a discount as its contract line            | as what of it came off in that period; the same title where all of it did                                                                         |
+| an offer names a promo code that a promotion leaves nothing for                                            | does not name it                                                                                                                                  |
+| a line of your own with a promo code and the price held of an add-on: the held price comes off once        | in every period it is held for; its `sourceRef` is `retirement-hold:<retirement id>`                                                              |
+| `SubscriptionContractFreezeService`                                                                        | `DiscountsAsCharged` is required, as the fifth argument, before the optional ones                                                                 |
+| `SubscriptionInvoiceService`                                                                               | the subscriber ledger is required, as the third argument, after the contracts                                                                     |
+
+There is nothing to do where Nest builds the platform's services and no code of yours reckons with a
+contract's discounts. Otherwise:
+
+1. **Where you construct `SubscriptionContractFreezeService` by hand**, a test included, pass a
+   `DiscountsAsCharged` from `@saasicat/nest/billing` after the freeze source. Every optional
+   argument moves back by one.
+2. **Where you construct `SubscriptionInvoiceService` by hand**, pass the store your
+   `chargeJournal` writes to after the contracts. `SubscriberAccountService` takes the plan catalog
+   settings last, optional: they say in which time zone its periods are counted.
+3. **Where you reckon until when a discount runs** from a contract's lines, count from the earliest
+   contract of the agreement that names the promotion or the code. A later one repeats it with the
+   whole duration it was agreed for, so counting from there gives the customer more months than the
+   account does.
+4. **Where you compare a contract with the one before it**, expect discount lines on both, and one
+   that is over on the first alone.
+5. **Where a test of yours pins the total or the lines of a contract written after the first**, or
+   the title of an invoice line, correct what it expects.
+
+What stays as it was, and where the contract still says something else than the account:
+
+- **Contracts and invoices written before** keep their lines, totals and titles. A contract in force
+  that names no running discount is put right when the next one is written. `contracts refresh`
+  writes it with the discount where a feature changes too; `--full` refuses it with
+  `MONEY_WOULD_CHANGE`, because the total it states would change.
+- **A cancellation and its replacement** repeat the titles of the invoice they correct.
+- **A title you wrote yourself** over a discount line stays whole on every contract and invoice, and
+  so does the title of a line that also holds a price.
+- **A contract in force** may name a code that a later invoice under it does not: the contract says
+  what was agreed as it was written, the invoice what came off.
+- **An offer accepted while a discount runs** is concluded at the total it showed. The account takes
+  the running discount off as well.
+- **A trial that ran out and is not converted yet**: a contract written in between counts its
+  discounts from its own beginning. The conversion writes the contract that counts.
+- **Without `chargeJournal`** nothing says what was charged: a discount counts from where it was
+  agreed, and one agreed in a trial counts the trial as well.
+- **There is no migration**, and the first run after the update books nothing for the time before.
+- **Requirement identifiers** you wrote down: `SC-PRIC-139` supersedes `SC-PRIC-137`, `SC-PRIC-140`
+  supersedes `SC-PRIC-135`, `SC-PROMO-033` supersedes `SC-PROMO-025`, `SC-LANG-015` supersedes
+  `SC-LANG-014`, `SC-ENTL-029` supersedes `SC-ENTL-028`, and `SC-ADM-074` supersedes `SC-ADM-037`.
+- **No codemod step**: what your code passes to these services, and what it reads from a contract,
+  is yours.
 
 ## What the codemod leaves to you
 

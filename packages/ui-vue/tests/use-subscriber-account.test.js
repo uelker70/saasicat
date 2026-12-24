@@ -1,7 +1,7 @@
 // useSubscriberAccount — a subscriber's account in its record, asked for only
 // where the platform serves it.
 
-// @requirement SC-ADM-037 — An operator reads a subscriber's charges in its record
+// @requirement SC-ADM-074 — An operator reads a subscriber's charges in its record, each called what it was for
 // @requirement SC-ADM-015 — The administration only offers what the application actually has
 
 import { describe, test } from 'node:test';
