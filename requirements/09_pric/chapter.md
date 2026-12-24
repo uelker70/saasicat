@@ -1550,8 +1550,8 @@ _Tested by:_
           by the next call no second time
         - a change of rhythm is charged the year it opens
         - a journal that fails then does not undo the change, and the next call charges it
-        - a change left standing without its contract is charged under the one the journal writes
-        - a change put back, which stays due, charges nothing for the day it was to take effect
+        - a change whose contract could not be written is charged once, when the next run makes it
+        - a change not made, which stays due, charges nothing for the day it was to take effect
         - an installation that keeps no journal makes the change, and charges nothing
     - where the platform keeps the account, the run of its scheduled changes reaches it
         - started through the platform module, it asks the journal up to the moment before the

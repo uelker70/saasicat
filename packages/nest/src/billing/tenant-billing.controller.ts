@@ -27,7 +27,6 @@ import type {
     TransactionContext,
     UsageSnapshotPort,
     VersionOfferWithDays,
-    VersionSwitchResult,
     VersionSwitchWithDays,
 } from '@saasicat/core';
 import {
@@ -106,7 +105,11 @@ import {
     type TenantAuditResolvers,
 } from './tenant-audit-actor.js';
 import { freezeHealedByTheJournal } from './freeze-contract-after.js';
-import { freezeOrTakeBack } from './contract-or-take-back.js';
+import {
+    composeTheContract,
+    writeTheContract,
+    writeWithItsContract,
+} from './contract-of-a-change.js';
 import { CoveredAddOnEndService } from './end-covered-add-ons.js';
 import { BookingLock, SUBSCRIPTION_CHANGED } from './booking-lock.js';
 import {
@@ -486,32 +489,25 @@ export class TenantBillingController {
     ): Promise<VersionSwitchWithDays> {
         const tenantId = this.requireTenantId(req);
         const userId = this.requireUserId(req);
-        const recordSwitch = (
-            result: VersionSwitchResult,
-            noted: { contractWritten?: false } = {},
-        ): Promise<void> =>
-            this.auditLog(
-                req,
-                userId,
-                'Subscription',
-                tenantId,
-                result.immediate ? 'SWITCH_PLAN_VERSION' : 'SCHEDULE_PLAN_VERSION_SWITCH',
-                {
-                    offerClass: result.class,
-                    fromPlanVersionId: result.fromPlanVersionId,
-                    toPlanVersionId: result.planVersionId,
-                    takesEffectAt: result.takesEffectAt,
-                    ...noted,
-                },
-            );
         const result = await this.versionSwitches.take(
             tenantId,
             dto.planVersionId,
             new Date(),
-            (standing) => recordSwitch(standing, { contractWritten: false }),
             dto.addOnsEnding,
         );
-        await recordSwitch(result);
+        await this.auditLog(
+            req,
+            userId,
+            'Subscription',
+            tenantId,
+            result.immediate ? 'SWITCH_PLAN_VERSION' : 'SCHEDULE_PLAN_VERSION_SWITCH',
+            {
+                offerClass: result.class,
+                fromPlanVersionId: result.fromPlanVersionId,
+                toPlanVersionId: result.planVersionId,
+                takesEffectAt: result.takesEffectAt,
+            },
+        );
         return withDays(result, ['takesEffectAt'], this.zone());
     }
 
@@ -623,11 +619,13 @@ export class TenantBillingController {
         // while the subscription and the add-ons running are as the decision
         // read them (`BookingLock.writeAsDecided`): a booking or a version
         // switch landing in between is refused as changed, and nothing is
-        // written. Its moment is the one a change made now takes effect at,
-        // once for all it writes: its window, its contract, the add-ons it ends
-        // and the account read them at the same instant, so the charge and the
+        // written. A change made now is written with its contract, or not at
+        // all (`SC-CHG-025`). Its moment is the one it takes effect at, once
+        // for all it writes: its window, its contract, the add-ons it ends and
+        // the account read them at the same instant, so the charge and the
         // credits stand on one invoice.
-        const { decided, written } = await this.bookingLock.writeAsDecided(
+        const { decided, written } = await writeWithItsContract(
+            { lock: this.bookingLock, logger: this.logger, what: 'a plan change' },
             tenantId,
             new Date(),
             async (at) => {
@@ -638,15 +636,21 @@ export class TenantBillingController {
                     at,
                     (preview) => this.previewHandedOut(req, preview),
                 );
+                const { now } = decision;
+                if (!now) return { ...decision, contract: null };
+                const compose = () =>
+                    composeTheContract(this.contractFreeze, tenantId, now.concludes, now.intended);
+                const contract = await compose();
+                if (!now.change.periodStart) return { ...decision, contract };
                 // Once nothing refuses the change, and only where it opens a
                 // window: one scheduled, or made in the window that runs,
                 // leaves every period where the journal finds it. Where the
                 // journal writes a contract the account lacked, the lock reads
                 // that as a move and the change is refused as changed, once.
-                if (decision.now?.change.periodStart) {
-                    await recordChargesBefore(this.charges, tenantId, at);
-                }
-                return decision;
+                await recordChargesBefore(this.charges, tenantId, at);
+                // Composed again: a discount runs on for the periods the
+                // account has not charged with it yet.
+                return { ...decision, contract: await compose() };
             },
             async (decision, tx, running) => {
                 const { sub, at, now } = decision;
@@ -660,7 +664,7 @@ export class TenantBillingController {
                         this.zone(),
                     );
                     if (!claimed) throw new ConflictException(SUBSCRIPTION_CHANGED);
-                    return { now: null, scheduled };
+                    return { result: null, scheduled };
                 }
                 const result = await answeringRefusals(
                     () => this.subscriptionWrite.changePlanImmediate(tenantId, now.change, tx),
@@ -668,27 +672,26 @@ export class TenantBillingController {
                     this.zone(),
                 );
                 if (!result.claimed) throw new ConflictException(SUBSCRIPTION_CHANGED);
-                // The add-ons the target includes end with it, on its
-                // transaction and before its contract, which credits them
-                // (`SC-CHG-025`).
-                const ended =
-                    (await this.coveredAddOnEnds?.endUnderTheLock(
-                        {
-                            tenantId,
-                            subscriptionId: sub.id ?? null,
-                            addOns: now.addOnsEnding,
-                            at,
-                            by: { kind: 'plan-change', planKey: dto.plan },
-                            recorded: !now.wasTrial,
-                        },
-                        { tx, running },
-                    )) ?? [];
-                return { now: { ...now, result, ended }, scheduled: null };
+                // The add-ons the target includes end with it, and its
+                // contract credits them.
+                await this.coveredAddOnEnds?.endUnderTheLock(
+                    {
+                        tenantId,
+                        subscriptionId: sub.id ?? null,
+                        addOns: now.addOnsEnding,
+                        at,
+                        by: { kind: 'plan-change', planKey: dto.plan },
+                        recorded: !now.wasTrial,
+                    },
+                    { tx, running },
+                );
+                await writeTheContract(this.contractFreeze, decision.contract, tx);
+                return { result, scheduled: null };
             },
         );
-        const { sub, at } = decided;
+        const { sub } = decided;
 
-        if (!written.now) {
+        if (!written.result) {
             await this.auditLog(req, userId, 'Subscription', tenantId, 'SCHEDULE_PLAN_CHANGE', {
                 fromPlan: sub.plan,
                 fromCycle: sub.billingCycle,
@@ -710,57 +713,15 @@ export class TenantBillingController {
             );
         }
 
-        const { change, result, ended, wasTrial } = written.now;
-        const made = {
-            read: sub,
-            wrote: change,
-            boundAfter: written.now.boundAfter,
-            what: 'a plan change',
-        };
-        const takeBackPorts = {
-            contractFreeze: this.contractFreeze,
-            writes: this.subscriptionWrite,
-            entitlements: this.entitlements,
-            logger: this.logger,
-        };
-        // What a change that stands records, with its contract or without it.
-        const recordChange = async (noted: { contractWritten?: false } = {}): Promise<void> => {
-            await recordChargesAfter(this.charges, tenantId, 'a plan change', this.logger);
-            await this.auditLog(req, userId, 'Subscription', tenantId, 'CHANGE_PLAN', {
-                fromPlan: sub.plan,
-                fromCycle: sub.billingCycle,
-                toPlan: result.plan,
-                toCycle: result.billingCycle,
-                immediate: true,
-                ...noted,
-            });
-        };
-        // A trial commits to no period; its contract is frozen when it
-        // converts. The contract is written once the change has committed and
-        // the lock is let go, as a booking's is: it reads through the
-        // contract, tax and subscriber ports, which take no transaction.
-        if (!wasTrial) {
-            await freezeOrTakeBack(
-                takeBackPorts,
-                tenantId,
-                {
-                    plan: dto.plan,
-                    cycle: dto.billingCycle,
-                    effectiveFrom: at,
-                    // A plan change on a cancelled subscription is allowed;
-                    // the contract it freezes still ends when the
-                    // subscription does.
-                    endsAt: sub.canceledEffectiveAt ?? sub.canceledAt ?? null,
-                },
-                {
-                    ...made,
-                    putsBackWithIt: () =>
-                        this.coveredAddOnEnds?.putBack(tenantId, ended) ?? Promise.resolve(),
-                },
-                () => recordChange({ contractWritten: false }),
-            );
-        }
-        await recordChange();
+        const { result } = written;
+        await recordChargesAfter(this.charges, tenantId, 'a plan change', this.logger);
+        await this.auditLog(req, userId, 'Subscription', tenantId, 'CHANGE_PLAN', {
+            fromPlan: sub.plan,
+            fromCycle: sub.billingCycle,
+            toPlan: result.plan,
+            toCycle: result.billingCycle,
+            immediate: true,
+        });
         return { plan: result.plan, billingCycle: result.billingCycle, immediate: true };
     }
 

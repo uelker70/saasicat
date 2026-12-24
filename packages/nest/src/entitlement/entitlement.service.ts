@@ -308,20 +308,23 @@ export class EntitlementService {
      * would be granted for as long as the contract runs. Never cached, like
      * `computeLimits` with a catalogue.
      *
-     * With `startsAgainOn`, for the subscription as starting it again on that
-     * version will leave it (`SC-CANC-039`), before that is written: the
-     * contract of a tenant coming back is composed while its subscription
-     * still reads as ended, which grants nothing. Its bookings belonged to the
-     * subscription that ended and are not counted.
+     * With `asLeftOn`, for the subscription as what is about to happen will
+     * leave it on that version, before that is written. A plan change or a
+     * conversion binds it, and the add-ons booked are counted beside it. Where
+     * it `startsAgain` (`SC-CANC-039`), the contract of a tenant coming back is
+     * composed while its subscription still reads as ended, which grants
+     * nothing; its bookings belonged to the subscription that ended and are
+     * not counted.
      */
     async computeContractLimits(
         tenantId: string,
         now: Date,
         catalog: PlanCatalog,
-        startsAgainOn?: PlanVersionRow,
+        asLeftOn?: { readonly version: PlanVersionRow; readonly startsAgain: boolean },
     ): Promise<ContractLimits> {
         const stored = await this.requireSubscription(tenantId);
-        const sub = startsAgainOn ? startedAgainOn(stored, startsAgainOn) : stored;
+        const leaves = asLeftOn?.startsAgain ? startedAgainOn : boundTo;
+        const sub = asLeftOn ? leaves(stored, asLeftOn.version) : stored;
         // No withdrawals are handed in: a contract records what was agreed, and
         // a withdrawal takes a feature away at the moment of asking and gives it
         // back when it is lifted, without anybody writing a contract.
@@ -330,7 +333,7 @@ export class EntitlementService {
             now,
             catalog,
             undefined,
-            { freezing: true, withoutBookings: startsAgainOn !== undefined },
+            { freezing: true, withoutBookings: asLeftOn?.startsAgain === true },
         );
         return { limits, leftOutBundleVersionIds };
     }
@@ -847,11 +850,20 @@ function firstAfter(now: Date, dates: ReadonlyArray<Date | null>): Date | null {
  */
 function startedAgainOn(sub: SubscriptionRecord, version: PlanVersionRow): SubscriptionRecord {
     return {
-        ...sub,
-        plan: version.planId,
+        ...boundTo(sub, version),
         status: 'ACTIVE',
         isPilot: false,
         customLimits: null,
+        canceledAt: null,
+        canceledEffectiveAt: null,
+    };
+}
+
+/** `sub` as a change of plan leaves it: on the plan of `version` and bound to it, with nothing scheduled. */
+function boundTo(sub: SubscriptionRecord, version: PlanVersionRow): SubscriptionRecord {
+    return {
+        ...sub,
+        plan: version.planId,
         pendingPlan: null,
         pendingEffectiveAt: null,
         pendingBillingCycle: null,
@@ -862,7 +874,5 @@ function startedAgainOn(sub: SubscriptionRecord, version: PlanVersionRow): Subsc
             quotas: version.quotas ?? {},
             features: version.features,
         },
-        canceledAt: null,
-        canceledEffectiveAt: null,
     };
 }

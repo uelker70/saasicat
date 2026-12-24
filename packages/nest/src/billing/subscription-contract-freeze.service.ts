@@ -3,6 +3,7 @@ import type {
     BillingCycle,
     BundleRepository,
     CheckoutOfferPromoCodeSnapshot,
+    ContractAgreement,
     ContractLineItemRecord,
     CreateSubscriptionContractData,
     PlanCatalog,
@@ -28,6 +29,7 @@ import { compareBookingIds } from './booking-id-order.js';
 import { BookingLock } from './booking-lock.js';
 import {
     contractChanged,
+    isRateNotDecided,
     SUCCESSOR_ATTEMPTS,
     SubscriptionContractService,
     type IntendedContract,
@@ -67,12 +69,15 @@ import {
 } from './plan-helpers.js';
 import {
     CONTRACT_FREEZE_SOURCE_PORT_TOKEN,
+    type ChangeOfAContract,
     type ContractChangeTerms,
     type ContractFreezeBundleSnapshot,
     type ContractFreezePort,
     type ContractFreezeSourcePort,
+    type ContractOfAChange,
     type ContractTarget,
     type EndsAddOnsContractTerms,
+    type RedemptionAsRead,
     type RetirementContractTerms,
 } from './contract-freeze.tokens.js';
 import {
@@ -151,24 +156,6 @@ export interface DiscountsCarried {
 
 /** What a contract that books no add-on carries of them. */
 const NOTHING_BOOKED: ContractFreezeBundleSnapshot = { lineItems: [], bundleVersionIds: [] };
-
-/** A change of plan, of version or of rhythm made now, as its contract is composed before it is written. */
-export interface ChangeOfAContract extends Pick<ContractTarget, 'plan' | 'planVersionId'> {
-    /**
-     * Where the period the change opens begins, or its moment where it keeps
-     * the period: a version that cannot be booked then is not the one bound.
-     */
-    readonly boundAt: Date;
-    /** The add-ons it ends, as its preview named them. */
-    readonly addOnsEnding: readonly CoveredAddOn[];
-}
-
-/** The contract of a change that is not written yet, and the one whose place it takes. */
-export interface ContractOfAChange {
-    /** In force as the change takes effect, or null where none is. */
-    readonly previous: SubscriptionContractRecord | null;
-    readonly next: CreateSubscriptionContractData;
-}
 
 /** What a contract holds beside its plan line, and grants with it. */
 interface BesideThePlan {
@@ -259,8 +246,8 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
         @Inject(FeatureWithdrawalContractService)
         private readonly withdrawalReductions: FeatureWithdrawalContractService | null = null,
         // Reads the version a plan change will bind, to compose its contract
-        // before the change is written. Without it only the party is asked
-        // first, and a contract refused later takes the change back.
+        // before the change is written. Without it no version but the one bound
+        // can be read, and a change onto another plan is refused.
         @Optional()
         @Inject(PLAN_REPOSITORY_TOKEN)
         private readonly plans: PlanRepository | null = null,
@@ -282,9 +269,9 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
         private readonly bundles: BundleRepository | null = null,
     ) {
         // Said once, at start. A write that does not bind is wrong for every
-        // tenant at once, and each freeze would refuse on its own — every plan
-        // change taken back, or, where a caller only logs, a tenant who paid
-        // for an upgrade left under the contract they left.
+        // tenant at once: a change would name one version in its contract and
+        // leave the subscription on another, and each freeze after it would
+        // refuse on its own.
         if (writes?.bindsPlanVersion === false) {
             throw new Error(
                 'The contract freeze records the plan version a subscription is bound to, and ' +
@@ -333,7 +320,7 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
                     tenantId,
                     intended.effectiveFrom,
                     catalog,
-                    bound,
+                    { version: bound, startsAgain: true },
                 ),
                 covered: [],
                 refusesWhatIsCovered: true,
@@ -347,8 +334,8 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
      * of the change is written, for the subscription as the change leaves it:
      * on the version it binds, with the add-ons that run on beside it and a
      * line for each it ends. Field for field the one `freezeOnPlanChange`
-     * writes once the change is made, with the contract whose place it takes —
-     * for a caller that writes the two on one transaction.
+     * would write once the change is made, with the contract whose place it
+     * takes, for `writeOfAChange` to write with the change.
      *
      * `null` where no version of the plan can be read that the change would
      * bind: then no contract can name it.
@@ -362,7 +349,59 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
         const version = await this.versionAChangeBinds(tenantId, change);
         if (!version) return null;
         const ending = new Set(change.addOnsEnding.map((one) => one.subscriptionBundleId));
-        return this.composeAsLeft(tenantId, version, intended, ending, change.addOnsEnding);
+        // Read before the contract is composed: a code redeemed while it is
+        // then differs under the lock, whether or not the contract names it.
+        const redemption = await this.redemptionOf(tenantId);
+        return {
+            ...(await this.composeAsLeft(tenantId, version, intended, ending, change.addOnsEnding)),
+            redemption,
+        };
+    }
+
+    async writeOfAChange(
+        { previous, next, redemption }: ContractOfAChange,
+        tx: TransactionContext,
+        agreed?: ContractAgreement,
+    ): Promise<boolean> {
+        if (redemption && !(await this.redemptionStands(redemption, tx))) return false;
+        try {
+            const written = await this.contracts.writeSuccessor(
+                previous,
+                next,
+                next.effectiveFrom,
+                withComposedLines({ agreement: agreed }),
+                tx,
+            );
+            return written !== null;
+        } catch (error) {
+            // Composed at the rate decided then: another one now means that
+            // the subscriber's origin moved in between.
+            if (isRateNotDecided(error)) return false;
+            throw error;
+        }
+    }
+
+    /** Whether a code is redeemed for the tenant's subscription; null where nothing is redeemed at all. */
+    private async redemptionOf(tenantId: string): Promise<RedemptionAsRead | null> {
+        if (!this.promoCodes) return null;
+        const subscriptionId = (await this.subscriptions?.findForTenant(tenantId))?.id;
+        if (!subscriptionId) return null;
+        return { subscriptionId, redeemedAt: await this.promoCodes.redeemedAt(subscriptionId) };
+    }
+
+    /**
+     * Whether the code redeemed for a subscription is, on `tx`, the one read. A
+     * redemption writes neither the subscription, its bookings nor its
+     * contracts, so the lock on them sees none; and a contract written after it
+     * that does not name the code would keep it out of every later one
+     * (`redeemedCodeNotYetRecorded`).
+     */
+    private async redemptionStands(
+        { subscriptionId, redeemedAt }: RedemptionAsRead,
+        tx: TransactionContext,
+    ): Promise<boolean> {
+        const now = (await this.promoCodes?.redeemedAt(subscriptionId, tx)) ?? null;
+        return now?.getTime() === redeemedAt?.getTime();
     }
 
     /**
@@ -425,7 +464,7 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
         intended: IntendedContract,
         ending: ReadonlySet<string>,
         named: readonly CoveredAddOn[],
-    ): Promise<ContractOfAChange> {
+    ): Promise<Omit<ContractOfAChange, 'redemption'>> {
         const { effectiveFrom } = intended;
         const previous = await this.contracts.findActiveByTenantId(tenantId, effectiveFrom);
         const endsAt = await this.endToWriteOver(previous, tenantId, intended.endsAt);
@@ -712,9 +751,9 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
     /**
      * The lines and the limits of a contract on `bound` beside `bookings`,
      * whatever the subscription on record is bound to: each line at the price
-     * the add-on has beside that plan. Where the installation reads no
-     * bookings (null), the source says what is booked, and nothing beside the
-     * plan is granted.
+     * the add-on has beside that plan. Where the freeze reads no bookings
+     * (null), the source says what is billed, and the entitlements what is
+     * granted, from the bookings they read themselves.
      */
     private async besideBookings(
         tenantId: string,
@@ -723,11 +762,23 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
         catalog: PlanCatalog,
         bookings: BookingsLeft | null,
     ): Promise<Pick<BesideThePlan, 'bundles' | 'limits'>> {
-        const granted = bookings?.granted ?? [];
+        if (!bookings) {
+            return {
+                bundles: await this.source.loadBookedBundles(
+                    tenantId,
+                    cycleOf({ cycle: billingCycle }),
+                ),
+                limits: await this.entitlements.computeContractLimits(
+                    tenantId,
+                    effectiveFrom,
+                    catalog,
+                    { version: bound, startsAgain: false },
+                ),
+            };
+        }
+        const { billed, granted } = bookings;
         return {
-            bundles: bookings
-                ? linesOfBookings(bookings.billed, { planKey: bound.planId, billingCycle })
-                : await this.source.loadBookedBundles(tenantId, cycleOf({ cycle: billingCycle })),
+            bundles: linesOfBookings(billed, { planKey: bound.planId, billingCycle }),
             limits: await this.limitsBeside(tenantId, bound, granted, effectiveFrom, catalog),
         };
     }

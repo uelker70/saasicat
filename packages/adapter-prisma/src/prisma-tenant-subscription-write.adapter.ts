@@ -20,9 +20,7 @@ import type {
 } from '@saasicat/core';
 import {
     NO_SCHEDULED_CHANGE,
-    columnsClaimedByPutBack,
     columnsOfPeriodOpened,
-    columnsPutBack,
     pendingAgreementColumns,
     type ScheduledChangeColumns,
     buildActivePlanVersionWhere,
@@ -293,11 +291,6 @@ export class PrismaTenantSubscriptionWriteAdapter implements TenantSubscriptionW
         } else {
             Object.assign(data, NO_SCHEDULED_CHANGE);
         }
-        // A change taken back writes the row as it was read, over everything
-        // the lines above derived from the change — and only while the row is
-        // still as the change left it.
-        if (input.putsBack) Object.assign(data, columnsPutBack(input.putsBack));
-
         // Claimed, not updated: the caller decided against a cancellation state,
         // and this takes the row only while that state still holds. One
         // statement, so a cancellation arriving in between loses the race
@@ -308,10 +301,7 @@ export class PrismaTenantSubscriptionWriteAdapter implements TenantSubscriptionW
             input.expectedCanceledAt,
             data,
             boundVersionId,
-            {
-                ...scheduledAsRead,
-                ...(input.putsBack && columnsClaimedByPutBack(input.putsBack)),
-            },
+            scheduledAsRead,
         );
         const current = await subscription.findUnique({ where: { tenantId } });
         if (!current) {
@@ -680,7 +670,7 @@ export class PrismaTenantSubscriptionWriteAdapter implements TenantSubscriptionW
         expectedCanceledAt: Date | null | undefined,
         data: Record<string, unknown>,
         boundVersionId?: string | null,
-        alsoExpected?: Partial<ReturnType<typeof columnsClaimedByPutBack>>,
+        scheduledAsRead?: ScheduledChangeColumns,
     ): Promise<{ count: number }> {
         try {
             return await this.subscription(client).updateMany({
@@ -688,7 +678,7 @@ export class PrismaTenantSubscriptionWriteAdapter implements TenantSubscriptionW
                     tenantId,
                     canceledAt: expectedCanceledAt,
                     ...(boundVersionId === undefined ? {} : { planVersionId: boundVersionId }),
-                    ...alsoExpected,
+                    ...scheduledAsRead,
                 },
                 data,
             });

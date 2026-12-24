@@ -440,6 +440,12 @@ async function aTenant(
         /** Runs the step at `now`, as the run every quarter of an hour does. */
         run: (now = ON_TIME) => runOf(way, now),
         runOf,
+        /** Runs each of `order` on the date, one after the other and each at its own time. */
+        async runAll(order) {
+            for (const [place, kind] of order.entries()) {
+                await runOf(kind, new Date(ON_TIME.getTime() + place * 1000));
+            }
+        },
         /** What the tenant holds at `now`: the features of its plan and of the add-ons running. */
         async features(now) {
             t.mock.timers.setTime(now.getTime());
@@ -1301,7 +1307,7 @@ describe('two add-ons moving on one date onto versions that hold each other with
             // DMS's version 2 costs 15 a month, Archive's 12.
             const world = await twoHoldingEachOther(t, DMS_2);
 
-            for (const kind of order) await world.runOf(kind, ON_TIME);
+            await world.runAll(order);
 
             const [archive, dms] = world.account.bookings;
             endsAtTheDate(dms);
@@ -1320,7 +1326,7 @@ describe('two add-ons moving on one date onto versions that hold each other with
             const [archive, dms] = world.account.bookings;
             dms.startedAt = utc('2026-12-01');
 
-            for (const kind of order) await world.runOf(kind, ON_TIME);
+            await world.runAll(order);
 
             endsAtTheDate(dms);
             assert.equal(archive.bundleVersionId, ARCHIVE_2_CALENDAR.id);
@@ -1398,7 +1404,7 @@ describe('the plan change, the add-on moves and the add-on switches of one date'
                 },
                 told,
             });
-            for (const kind of order) await world.runOf(kind, ON_TIME);
+            await world.runAll(order);
             states.push([order.join(', '), await endStateOf(world)]);
         }
         return states;

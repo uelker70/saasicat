@@ -263,7 +263,7 @@ async function aTenant(
         account,
         writes,
         offer: () => offers.offerFor('t1', new Date()),
-        take: (shown) => switches.take('t1', offered.id, new Date(), undefined, shown),
+        take: (shown) => switches.take('t1', offered.id, new Date(), shown),
         retirementTerms: async () =>
             retirements.termsFor('t1', await usage.findForTenant('t1'), new Date()),
         switchEarly: (shown) => retirements.switchNow('t1', offered.id, new Date(), shown),
@@ -315,18 +315,15 @@ const dmsPlusKeptOn = (account) => [
     { subscriptionBundleId: account.bookings[0].id, bundleName: 'DMS plus', coveredBy: 'Standard' },
 ];
 
-/** That the switch was taken back whole: version 1 bound again, every add-on running, nothing credited. */
-/**
- * That nothing of the switch stands: written on the transaction that rolled
- * back, it left nothing to take back.
- */
+/** That nothing of the switch stands: it was written once at most, on the transaction that rolled back. */
 async function assertNothingWritten(account, writes) {
-    assert.deepEqual(writes.calls.takenBack, [], 'the switch stood, and was taken back');
-    await assertTakenBack(account);
+    assert.ok(writes.calls.changes.length <= 1, 'a switch that stood was put back');
+    await assertUnchanged(account);
 }
 
-async function assertTakenBack(account) {
-    assert.equal(account.subscription.planVersion.id, 'pv-1', 'the switch was not taken back');
+/** That the subscription is on version 1 with every add-on running, and nothing credited. */
+async function assertUnchanged(account) {
+    assert.equal(account.subscription.planVersion.id, 'pv-1', 'the switch stands');
     for (const booking of account.bookings) {
         assert.deepEqual(cancellationOf(booking), [null, null], `${booking.id} was not put back`);
     }
@@ -661,13 +658,13 @@ describe('taking the offer ends the add-ons the version includes, at the moment 
 });
 
 // @requirement SC-CHG-030 — Taking a newer version, or a replacement early, ends each add-on it includes
-describe('a switch whose add-ons cannot end is not written, and one whose contract fails is taken back', () => {
-    test('where the contract cannot be written, the version and DMS go back, and nothing is credited', async (t) => {
-        const { take, account } = await aTenant(t, { freeze: { fails: Infinity } });
+describe('a switch whose add-ons cannot end, or whose contract cannot be written, is not made', () => {
+    test('where the contract cannot be written, neither the version nor the end of DMS is, and nothing is credited', async (t) => {
+        const { take, account, writes } = await aTenant(t, { freeze: { fails: Infinity } });
 
         await assert.rejects(take(), refusedWith('PLAN_CHANGE_CONTRACT_NOT_WRITTEN'));
 
-        await assertTakenBack(account);
+        await assertNothingWritten(account, writes);
     });
 
     test('a booking another request cancelled first: nothing of the switch is written, and the caller is told to look again', async (t) => {
@@ -690,7 +687,7 @@ describe('a switch whose add-ons cannot end is not written, and one whose contra
         await assertNothingWritten(account, writes);
     });
 
-    test('where the store fails on the second add-on, the first stays, nothing of the switch is written, and the request fails with that error', async (t) => {
+    test('where the store fails on the second add-on, the first stays, nothing of the switch is written, and the request is refused with a code', async (t) => {
         const down = new Error('connection reset');
         const { take, account, writes } = await aTenant(t, {
             offered: V2_WITH_ALL,
@@ -698,7 +695,7 @@ describe('a switch whose add-ons cannot end is not written, and one whose contra
             store: { fails: { 'booking-1': down } },
         });
 
-        await assert.rejects(take(), (error) => error === down);
+        await assert.rejects(take(), refusedWith('PLAN_CHANGE_CONTRACT_NOT_WRITTEN'));
 
         await assertNothingWritten(account, writes);
     });
@@ -721,7 +718,7 @@ describe('a switch and what the tenant writes meanwhile in another tab', () => {
         assert.deepEqual(writes.calls.changes, [], 'the switch was written');
         assert.deepEqual(cancellationOf(account.bookings[0]), [null, null], 'DMS ended');
         assert.deepEqual(ends(account), []);
-        await assertTakenBack(account);
+        await assertUnchanged(account);
     });
 
     test('a switch now and one waiting for the term are each written on the transaction that holds the lock', async (t) => {
@@ -764,7 +761,7 @@ describe('a switch and what the tenant writes meanwhile in another tab', () => {
 
         assert.deepEqual(writes.calls.changes, [], 'the switch was written');
         assert.deepEqual(ends(account), []);
-        await assertTakenBack(account);
+        await assertUnchanged(account);
     });
 });
 
@@ -815,7 +812,7 @@ describe('switching to a retirement replacement early ends the add-ons it includ
 
         await assert.rejects(switchEarly());
 
-        await assertTakenBack(account);
+        await assertUnchanged(account);
     });
 
     test('a booking another request cancelled first: nothing of the early switch is written, and the caller is told to look again', async (t) => {

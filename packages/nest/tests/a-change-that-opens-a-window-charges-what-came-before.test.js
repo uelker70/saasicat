@@ -11,7 +11,7 @@
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Logger } from '@nestjs/common';
+import { Logger, UnprocessableEntityException } from '@nestjs/common';
 
 import { aTenant, DECEMBER } from './helpers/a-tenant-changing-its-plan.js';
 import { utc } from './helpers/charge-journal.js';
@@ -174,11 +174,14 @@ describe('a month nobody charged is charged before a change opens a window of it
     test('a change refused for another reason leaves the account as it is', async (t) => {
         const tenant = await inItsSecondMonth(t, {
             meanwhile: () => {
-                throw new Error('the contract is refused');
+                throw new UnprocessableEntityException({ code: 'SUBSCRIBER_REQUIRED' });
             },
         });
 
-        await assert.rejects(tenant.change('BUSINESS', 'YEARLY'), /the contract is refused/);
+        await assert.rejects(tenant.change('BUSINESS', 'YEARLY'), (error) => {
+            assert.equal(error.getResponse().code, 'SUBSCRIBER_REQUIRED');
+            return true;
+        });
 
         assert.deepEqual(entriesOf(tenant), [['activation', '2026-11-01', 49]]);
     });

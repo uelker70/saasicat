@@ -696,8 +696,8 @@ export class PromoCodesService {
      * read without the refusal `findOne` gives.
      */
     async redeemedCodeFor(subscriptionId: string): Promise<RedeemedPromoCode | null> {
-        const redemption = await this.redemptionRepo.findBySubscription(subscriptionId);
-        if (!redemption || redemption.status === 'REVERSED') return null;
+        const redemption = await this.redemptionInForce(subscriptionId);
+        if (!redemption) return null;
         const promo = await this.promoRepo.findById(redemption.promoCodeId);
         if (!promo) return null;
         return {
@@ -708,6 +708,23 @@ export class PromoCodesService {
             durationValue: redemption.appliedDurationValue,
             redeemedAt: redemption.redeemedAt,
         };
+    }
+
+    /**
+     * When the code `redeemedCodeFor` answers for a subscription was redeemed;
+     * null where none is, or its redemption was reversed. Read on `tx` where
+     * the caller holds one.
+     */
+    async redeemedAt(subscriptionId: string, tx?: TransactionContext): Promise<Date | null> {
+        return (await this.redemptionInForce(subscriptionId, tx))?.redeemedAt ?? null;
+    }
+
+    private async redemptionInForce(
+        subscriptionId: string,
+        tx?: TransactionContext,
+    ): Promise<PromoCodeRedemptionRecord | null> {
+        const redemption = await this.redemptionRepo.findBySubscription(subscriptionId, tx);
+        return redemption?.status === 'REVERSED' ? null : redemption;
     }
 
     /**

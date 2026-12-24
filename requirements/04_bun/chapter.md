@@ -1510,9 +1510,7 @@ _Tested by:_
 - `packages/nest/tests/a-plan-change-ends-the-add-on-it-includes.test.js`
     - the route ends the add-ons the plan includes at the moment it changes it
         - where the store fails on the second add-on, the first stays uncancelled, nothing of the
-          change is written, and the request fails with that error
-        - where the store fails, nothing of the change stands, though a change could not be taken
-          back
+          change is written, and the request is refused with a code
     - a plan change and what the tenant writes meanwhile in another tab
         - DMS booked while the change to BUSINESS was decided: refused as changed, nothing of the
           change written, DMS runs
@@ -1572,8 +1570,8 @@ _Tested by:_
         - where an add-on is moved under the lock by a write that takes none, nothing is written,
           and the next run decides it afresh
         - where the write claims nothing, nothing is written and nothing is recorded
-        - where the contract cannot be written once the change committed, the change and DMS go
-          back, and it stays due
+        - where the contract cannot be written, the change and the end of DMS roll back with it, and
+          it stays due
         - where a port the decision reads fails, the run logs it, the change stays due, and no entry
           names the add-ons
     - a change the subscriber schedules anew while the run makes it
@@ -4301,7 +4299,7 @@ _Tested by:_
         - where the store fails on the second add-on, the first is not ended either, though the
           store cannot put a booking back, and nothing is recorded
         - where the ends cannot be recorded, nothing ends, nothing of the change is written, and the
-          request fails with that error
+          request is refused with a code
     - an activation ends the add-ons its plan includes
         - where one of two add-ons moved as it is ended, the other ends and is recorded, and the one
           that moved runs on with no record

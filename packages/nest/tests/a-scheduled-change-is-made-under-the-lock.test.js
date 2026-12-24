@@ -26,6 +26,7 @@ import { ON_THE_DAY, DECEMBER, PLANS, aTenant } from './helpers/a-tenant-changin
 import { ADD_ONS, LATER_VERSIONS, cancellationOf, ends } from './helpers/covered-add-ons.js';
 import { assertWaited, race, rowLocks, rowsUnder, runnerOf } from './helpers/row-locks.js';
 import { scheduledChangeRun } from './helpers/scheduled-change-run.js';
+import { boundPlanVersion } from './helpers/subscription-fixtures.js';
 
 /** The contract in force once the run made the change. */
 const contractInForce = (account) => account.contracts.findActiveByTenantId('t1', new Date());
@@ -90,7 +91,9 @@ describe('the run decides a scheduled change and writes it under the lock', () =
         assert.deepEqual(await tenant.run(), { applied: 1 });
 
         const dms = bookingOf(tenant.account, ADD_ONS.dms);
-        assert.equal(tenant.decisionsOfTheRun(), 2, 'the run did not decide again');
+        // Again for the booking, and once more for the contract the journal
+        // writes for it before the change.
+        assert.equal(tenant.decisionsOfTheRun(), 3);
         assert.equal(tenant.account.subscription.plan, 'BUSINESS');
         assert.deepEqual(cancellationOf(dms), [dms.startedAt, dms.startedAt], 'DMS runs on');
         assert.deepEqual(ends(tenant.account), [[dms.id, dms.startedAt.toISOString()]]);
@@ -265,7 +268,7 @@ describe('a scheduled change the run cannot write stays due, with nothing of it 
         assert.deepEqual(tenant.audited, []);
     });
 
-    test('where the contract cannot be written once the change committed, the change and DMS go back, and it stays due', async (t) => {
+    test('where the contract cannot be written, the change and the end of DMS roll back with it, and it stays due', async (t) => {
         const tenant = await aTenant(t, { freeze: { fails: 1 } });
         tenant.schedule('BUSINESS');
 
@@ -274,10 +277,11 @@ describe('a scheduled change the run cannot write stays due, with nothing of it 
         assert.equal(tenant.account.subscription.plan, 'STANDARD');
         assert.equal(tenant.account.subscription.pendingPlan, 'BUSINESS');
         assert.deepEqual(cancellationOf(bookingOf(tenant.account, ADD_ONS.dms)), [null, null]);
-        assert.deepEqual(
-            [...failureOf(tenant.audited.at(-1)), tenant.audited.at(-1).changes.putBack],
-            ['SCHEDULED_PLAN_CHANGE_FAILED', 'contract-not-written', true],
-        );
+        assert.deepEqual(ends(tenant.account), []);
+        assert.deepEqual(failureOf(tenant.audited.at(-1)), [
+            'SCHEDULED_PLAN_CHANGE_FAILED',
+            'contract-not-written',
+        ]);
     });
 
     test('where a port the decision reads fails, the run logs it, the change stays due, and no entry names the add-ons', async (t) => {
@@ -434,7 +438,7 @@ describe('a change the subscriber schedules anew while the run makes it', () => 
             },
             planVersions: {
                 findVersionById: async (id) =>
-                    id === 'pv-business-2' ? { id, features: PLANS.BUSINESS.features } : null,
+                    id === 'pv-business-2' ? boundPlanVersion(PLANS.BUSINESS, id) : null,
             },
         });
         tenant.schedule('BUSINESS');
@@ -474,7 +478,7 @@ describe('a usage adapter that does not answer the version of a scheduled change
     const withoutTheVersion = ({ pendingChangeVersionId: _left, ...answered }) => answered;
     const planVersions = {
         findVersionById: async (id) =>
-            id.startsWith('pv-business-') ? { id, features: PLANS.BUSINESS.features } : null,
+            id.startsWith('pv-business-') ? boundPlanVersion(PLANS.BUSINESS, id) : null,
     };
     const versionsWritten = (tenant) =>
         tenant.writes.calls.changes.map((change) => change.quotedPlanVersionId);

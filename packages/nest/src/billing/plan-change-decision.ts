@@ -2,8 +2,10 @@
 // against the subscription and the preview at one moment, refused where the
 // preview blocks it, where its contract could not be written, or where the
 // version or the add-ons it names are not those the page showed; otherwise
-// what the store writes — made now, with the add-ons the plan includes, or
-// scheduled for the date the preview names. It reads through the
+// what the store writes — made now, with the add-ons the plan includes and the
+// contract it concludes, or scheduled for the date the preview names. The
+// contract of a change made now is the caller's to compose: before it, the
+// account charges what the window that ends still owes. It reads through the
 // application's ports and writes nothing, so it runs before the lock on the
 // subscription the change is written under (`BookingLock.writeAsDecided`).
 
@@ -23,10 +25,11 @@ import {
     agreementNamed,
     type AgreementSettings,
 } from '../subscription-contract/contract-agreement.js';
+import type { IntendedContract } from '../subscription-contract/subscription-contract.service.js';
 import { endsTheAddOnsShown } from './add-ons-a-plan-change-ends.js';
 import { initialPeriodWindow } from './billing-period.js';
 import { SUBSCRIPTION_CHANGED } from './booking-lock.js';
-import type { ContractFreezePort } from './contract-freeze.tokens.js';
+import type { ChangeOfAContract, ContractFreezePort } from './contract-freeze.tokens.js';
 import type { ChangePlanDto } from './dto/tenant-billing.dto.js';
 import type { CoveredAddOn } from './end-covered-add-ons.js';
 import { contractUnlessTrialOf, intendedContractOf } from './freeze-contract-after.js';
@@ -48,12 +51,14 @@ export interface PlanChangeDeciders {
     readonly settings: (AgreementSettings & Pick<PlanCatalogSettings, 'timeZone'>) | null;
 }
 
-/** A plan change made now, as decided: what is written, the add-ons it ends, and the version bound after. */
+/** A plan change made now, as decided: what is written, the add-ons it ends, and the contract it concludes. */
 export interface PlanChangeMadeNow {
     readonly change: ImmediatePlanChangeInput;
     readonly addOnsEnding: readonly CoveredAddOn[];
-    readonly boundAfter: string | null;
     readonly wasTrial: boolean;
+    readonly concludes: ChangeOfAContract;
+    /** Null in a trial, which ends in no contract. */
+    readonly intended: IntendedContract | null;
 }
 
 /** A plan change decided: the subscription as read, its moment, and what is written — now, or scheduled. */
@@ -140,22 +145,12 @@ export async function decidePlanChange(
     const scheduledAt = decision.effectiveAt ?? sub.currentPeriodEnd ?? at;
 
     // Where contracts are frozen, a plan change ends in one naming the
-    // tenant's subscriber, at the tax decided for it. Refused here, while
-    // nothing has moved, and asked of the contract the change ends in,
-    // which only the preview can say: from today, or from the date it is
-    // scheduled for, in the rhythm asked for. A change made today is one
-    // with its contract (`SC-CHG-025`), so that contract is composed at
-    // the version the preview quoted and checked whole; one made in a
-    // trial ends in none, and asks for the party alone.
+    // tenant's subscriber, at the tax decided for it. A change scheduled is
+    // refused here where that could not be, asked of the contract from the
+    // date it is scheduled for, in the rhythm asked for. A change made today
+    // is refused by the contract it is written with.
     const cycle = dto.billingCycle;
-    if (decision.isImmediate) {
-        await ports.contractFreeze?.assertContractFor(
-            tenantId,
-            { plan: dto.plan, planVersionId: decision.target.planVersionId },
-            contractUnlessTrialOf(sub, at, cycle),
-            { endsAddOns: decision.addOnsEnding.map((ending) => ending.subscriptionBundleId) },
-        );
-    } else {
+    if (!decision.isImmediate) {
         await ports.contractFreeze?.assertPartyFor(
             tenantId,
             intendedContractOf(sub, scheduledAt, cycle),
@@ -291,8 +286,14 @@ export async function decidePlanChange(
         now: {
             change,
             addOnsEnding: decision.addOnsEnding,
-            boundAfter: decision.target.planVersionId,
             wasTrial,
+            concludes: {
+                plan: dto.plan,
+                planVersionId: decision.target.planVersionId,
+                boundAt: period?.start ?? at,
+                addOnsEnding: decision.addOnsEnding,
+            },
+            intended: contractUnlessTrialOf(sub, at, cycle),
         },
         scheduled: null,
     };

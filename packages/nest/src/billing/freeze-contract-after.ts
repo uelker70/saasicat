@@ -81,9 +81,9 @@ export async function wouldWriteAFirstContract(
  * on its own — it writes the contract itself where the one in force misses a
  * running booking or names a plan version other than the one bound
  * (`SC-PRIC-105`), and it stops charging a booking when the booking ends,
- * whatever the contract says. A change that moves the plan is one with its
- * contract or none (`freezeOrTakeBack`), and calls of the freeze that only log
- * go through here, so that is checked from the source. Without a freeze port
+ * whatever the contract says. A change of plan or version is written with its
+ * contract (`writeWithItsContract`), and calls of the freeze that only log go
+ * through here, so that is checked from the source. Without a freeze port
  * nothing is frozen and entitlements stay resolved from the version bound.
  */
 export async function freezeHealedByTheJournal(

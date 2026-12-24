@@ -2,14 +2,16 @@
 // @requirement SC-CHG-026 — A scheduled plan change takes effect with its contract, or stays due
 // @requirement SC-BUN-067 — An add-on ended at once and the contract without it are one
 
-// A change whose contract could not be written either goes back and is refused,
-// or is one the charge journal answers for on its own. Which one is read from
-// the source: every call of `freezeOnPlanChange` in the billing sources that
-// sits in a `try` whose `catch` neither throws nor returns — an answer its
-// caller reads, such as `false` for "put it back" — has to be the call inside
+// A change whose contract could not be written either does not stand and is
+// refused, or is one the charge journal answers for on its own. Which one is
+// read from the source: every call in the billing sources that writes a
+// contract through the freeze — `writeOfAChange` on the transaction of the
+// change, `freezeOnPlanChange` after one that is committed — and sits in a
+// `try` whose `catch` neither throws nor returns — an answer its caller reads,
+// such as `false` for "put it back" — has to be the call inside
 // `freezeHealedByTheJournal`. A new call that only logs fails here until it
-// either takes its change back or goes through that helper, which says why
-// the journal heals it.
+// either refuses its change or goes through that helper, which says why the
+// journal heals it.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -19,7 +21,7 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const BILLING = join(HERE, '..', 'src', 'billing');
-const CALL = '.freezeOnPlanChange(';
+const CALLS = ['.freezeOnPlanChange(', '.writeOfAChange('];
 const HELPER = 'freezeHealedByTheJournal';
 
 function sourcesUnder(dir) {
@@ -99,6 +101,13 @@ function catchBodyAfter(text, pairs, tryOpen) {
 const isTryBlock = (text, open) => text.slice(0, open).trimEnd().endsWith('try');
 const onlyLogs = (body) => !/\bthrow\b/.test(body) && !/\breturn\b/.test(body);
 
+/** Every index `call` stands at in `text`. */
+function placesOf(text, call) {
+    const places = [];
+    for (let at = text.indexOf(call); at !== -1; at = text.indexOf(call, at + 1)) places.push(at);
+    return places;
+}
+
 /** Every call of the freeze in the billing sources, and what its `catch` does. */
 function freezeCalls() {
     return sourcesUnder(BILLING).flatMap((path) => {
@@ -107,7 +116,7 @@ function freezeCalls() {
         const helperAt = text.indexOf(`function ${HELPER}(`);
         const helperBody = helperAt === -1 ? null : text.indexOf('{', text.indexOf(')', helperAt));
         const calls = [];
-        for (let at = text.indexOf(CALL); at !== -1; at = text.indexOf(CALL, at + 1)) {
+        for (const at of CALLS.flatMap((call) => placesOf(text, call))) {
             const blocks = enclosingBlocks(pairs, at);
             const tryOpen = blocks.find((open) => isTryBlock(text, open));
             const caught = tryOpen === undefined ? null : catchBodyAfter(text, pairs, tryOpen);
@@ -125,6 +134,10 @@ describe('a freeze whose failure is only logged', () => {
     test('is found where it is', () => {
         const calls = freezeCalls();
         assert.ok(calls.length >= 5, `found ${calls.length} calls of the freeze`);
+        assert.ok(
+            calls.some((call) => call.where.includes('contract-of-a-change.ts')),
+            'the contract written with its change has to be among them',
+        );
         assert.ok(
             calls.some((call) => call.inHelper && call.swallows),
             `${HELPER} logs a failed freeze, and the scan has to see it do so`,

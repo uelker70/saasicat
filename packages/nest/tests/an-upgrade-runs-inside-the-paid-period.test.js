@@ -17,6 +17,7 @@ import {
     computeProration,
     givenPlanCatalogSource,
 } from '../dist/billing/index.js';
+import { freezeOfAChange } from './helpers/freeze-of-a-change.js';
 import { entitlementsGranting } from './helpers/subscription-fixtures.js';
 import { tenantBillingRoutes } from './helpers/tenant-billing-routes.js';
 
@@ -355,13 +356,8 @@ describe('half of a price that ends on an odd cent', () => {
 describe('an immediate upgrade brings the account up to date', () => {
     function recorded(events, { fails = false } = {}) {
         return {
-            contractFreeze: {
-                async assertPartyFor() {},
-                async assertContractFor() {},
-                async freezeOnPlanChange() {
-                    events.push('contract');
-                },
-            },
+            contractFreeze: freezeOfAChange({ write: async () => void events.push('contract') })
+                .port,
             charges: {
                 async recordDueCharges(tenantId) {
                     events.push(`charges for ${tenantId}`);
@@ -402,29 +398,8 @@ describe('an immediate upgrade brings the account up to date', () => {
 
 // @requirement SC-PRIC-067 — A contract records the rate and the treatment it was concluded at
 describe('a plan change asks the party about the contract it ends in', () => {
-    /** A freeze port that records what it is asked and what it freezes. */
-    function recordingFreeze() {
-        const seen = { asked: [], frozen: [] };
-        return {
-            seen,
-            contractFreeze: {
-                async assertPartyFor(...args) {
-                    seen.asked.push(args);
-                },
-                // A change made today is asked of its whole contract, recorded
-                // here by the contract it ends in, as the party is.
-                async assertContractFor(tenantId, target, intended) {
-                    seen.asked.push([tenantId, intended]);
-                },
-                async freezeOnPlanChange(...args) {
-                    seen.frozen.push(args);
-                },
-            },
-        };
-    }
-
     test('one made today: from today, in the rhythm asked for', async () => {
-        const { seen, contractFreeze } = recordingFreeze();
+        const { calls, port: contractFreeze } = freezeOfAChange();
         const [start, end] = runningWindow();
 
         await upgradeThroughTheRoute(
@@ -433,16 +408,16 @@ describe('a plan change asks the party about the contract it ends in', () => {
             { contractFreeze },
         );
 
-        const [, , cycle, effectiveFrom, endsAt] = seen.frozen[0];
-        const [[tenantId, intended]] = seen.asked;
+        const [, , cycle, effectiveFrom, endsAt] = calls.written[0];
+        const [[tenantId, , intended]] = calls.composed;
         assert.equal(tenantId, 't1');
         assert.deepEqual([intended.cycle, intended.endsAt], ['YEARLY', null]);
         assert.deepEqual([cycle, endsAt], ['YEARLY', null]);
-        assert.ok(effectiveFrom - intended.effectiveFrom < 1000, 'from when it is frozen');
+        assert.equal(effectiveFrom, intended.effectiveFrom, 'from when it was composed for');
     });
 
     test('one made today in a trial ends in no contract: the party is asked, the tax is not', async () => {
-        const { seen, contractFreeze } = recordingFreeze();
+        const { calls, port: contractFreeze } = freezeOfAChange();
         const [start, end] = runningWindow();
 
         await upgradeThroughTheRoute(
@@ -451,12 +426,12 @@ describe('a plan change asks the party about the contract it ends in', () => {
             { contractFreeze },
         );
 
-        assert.deepEqual(seen.asked, [['t1', null]]);
-        assert.deepEqual(seen.frozen, [], 'its contract is frozen when it converts');
+        assert.deepEqual(calls.party, [['t1', null]]);
+        assert.deepEqual(calls.composed, [], 'its contract is composed when it converts');
     });
 
     test('one scheduled: from the date it takes effect, before anything is scheduled', async () => {
-        const { seen, contractFreeze } = recordingFreeze();
+        const { calls, port: contractFreeze } = freezeOfAChange();
         const [start, end] = runningWindow();
 
         const writes = await changeThroughTheRoute(
@@ -466,7 +441,7 @@ describe('a plan change asks the party about the contract it ends in', () => {
         );
 
         assert.equal(writes.immediate.length, 0);
-        assert.deepEqual(seen.asked, [
+        assert.deepEqual(calls.party, [
             [
                 't1',
                 {

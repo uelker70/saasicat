@@ -669,7 +669,7 @@ describe('the run that makes the change ends the add-ons it includes on its day'
 
 // @requirement SC-CHG-031 — A change scheduled for later ends the add-ons it includes when it takes effect
 describe('a change whose add-ons cannot all be ended stays due, with the old plan and every add-on', () => {
-    test('where the contract cannot be written, the change and DMS go back; the next run makes both, recording the end once', async (t) => {
+    test('where the contract cannot be written, neither the change nor the end of DMS is; the next run makes both, recording the end once', async (t) => {
         const tenant = await aTenant(t, { freeze: { fails: 1 } });
         await tenant.schedule('BUSINESS');
 
@@ -677,6 +677,7 @@ describe('a change whose add-ons cannot all be ended stays due, with the old pla
         assert.equal(tenant.account.subscription.plan, 'STANDARD');
         assert.equal(tenant.account.subscription.pendingPlan, 'BUSINESS');
         assert.deepEqual(cancellationOf(tenant.booking()), [null, null]);
+        assert.deepEqual(ends(tenant.account), []);
         assert.equal(tenant.audited.at(-1).changes.reason, 'contract-not-written');
 
         assert.deepEqual(await tenant.run(at('2027-11-02T04:20:00.000Z')), { applied: 1 });
@@ -701,19 +702,31 @@ describe('a change whose add-ons cannot all be ended stays due, with the old pla
         assert.deepEqual(tenant.audited, [], 'a booking that moved is no failure to record');
     });
 
-    test('add-ons that cannot be read leave the change due, unwritten, and the failure is recorded', async (t) => {
-        const tenant = await aTenant(t);
-        await tenant.schedule('BUSINESS');
-        tenant.store.listActiveBySubscription = async () => {
-            throw new Error('connection reset');
-        };
+    // The lock reads the bookings first, to compare them; the change reads
+    // them after it, for what it ends.
+    for (const [whose, readsBefore, reason] of [
+        ['by the lock', 0, 'failed'],
+        ['for what the change ends', 1, 'add-ons-not-ended'],
+    ]) {
+        test(`add-ons that cannot be read ${whose} leave the change due, unwritten, recorded as ${reason}`, async (t) => {
+            const tenant = await aTenant(t);
+            await tenant.schedule('BUSINESS');
+            const read = tenant.store.listActiveBySubscription.bind(tenant.store);
+            let reads = 0;
+            tenant.store.listActiveBySubscription = async (...args) => {
+                if (reads++ >= readsBefore) throw new Error('connection reset');
+                return read(...args);
+            };
 
-        assert.deepEqual(await tenant.run(), { applied: 0 });
+            assert.deepEqual(await tenant.run(), { applied: 0 });
 
-        assert.equal(tenant.account.subscription.plan, 'STANDARD');
-        assert.equal(tenant.writes.calls.changes.length, 0);
-        assert.equal(tenant.audited.at(-1).changes.reason, 'add-ons-not-ended');
-    });
+            assert.equal(tenant.account.subscription.plan, 'STANDARD');
+            assert.equal(tenant.account.subscription.pendingPlan, 'BUSINESS');
+            assert.equal(tenant.writes.calls.changes.length, 0);
+            const { changes } = tenant.audited.at(-1);
+            assert.deepEqual([changes.reason, changes.error], [reason, 'Error: connection reset']);
+        });
+    }
 
     test('a store that fails leaves the change due with DMS running, and the failure is recorded; the run does not throw', async (t) => {
         const tenant = await aTenant(t, {

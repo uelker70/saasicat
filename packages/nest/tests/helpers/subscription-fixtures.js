@@ -8,7 +8,7 @@
 // three drifted — and a fixture that is subtly wrong is worse than a missing
 // one, because the test still passes.
 
-import { NO_SCHEDULED_CHANGE, columnsOfPeriodOpened, columnsPutBack } from '@saasicat/core';
+import { NO_SCHEDULED_CHANGE, columnsOfPeriodOpened } from '@saasicat/core';
 
 import { givenPlanCatalogSource } from '../../dist/billing/index.js';
 import { aggregateLimits } from '../../dist/entitlement/index.js';
@@ -128,28 +128,36 @@ export function entitlementServiceFor(EntitlementService, subscription, options 
 
 /**
  * A write port over `row` that writes a plan change made at once as an adapter
- * does: the window it opens, its scheduled change cleared — or, for a
- * put-back, the columns as they were read. Every input lands in `written`.
+ * does: the window it opens, its scheduled change cleared. Every input lands
+ * in `written`.
  */
 export function rowWritingPort(row, written = []) {
     return {
         async changePlanImmediate(_tenantId, input) {
             written.push(input);
-            Object.assign(
-                row,
-                { plan: input.planId, billingCycle: input.cycle },
-                input.putsBack
-                    ? columnsPutBack(input.putsBack)
-                    : {
-                          ...columnsOfPeriodOpened(
-                              input.periodStart,
-                              input.periodEnd,
-                              input.timeZone,
-                          ),
-                          ...NO_SCHEDULED_CHANGE,
-                      },
-            );
+            Object.assign(row, {
+                plan: input.planId,
+                billingCycle: input.cycle,
+                ...columnsOfPeriodOpened(input.periodStart, input.periodEnd, input.timeZone),
+                ...NO_SCHEDULED_CHANGE,
+            });
             return { plan: input.planId, billingCycle: input.cycle, claimed: true };
+        },
+    };
+}
+
+/** A transaction runner over `row`, as a database keeps it: undone where the work throws. */
+export function transactionsOverRow(row) {
+    return {
+        async run(work) {
+            const read = { ...row };
+            try {
+                return await work({ over: 'the row' });
+            } catch (error) {
+                for (const key of Object.keys(row)) if (!(key in read)) delete row[key];
+                Object.assign(row, read);
+                throw error;
+            }
         },
     };
 }

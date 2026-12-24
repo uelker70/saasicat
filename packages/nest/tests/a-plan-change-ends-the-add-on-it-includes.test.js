@@ -45,17 +45,17 @@ import {
 import { incompleteAddressRefusal, unsupportedTaxCase } from './helpers/tax-adapter.js';
 
 /**
- * That nothing of the plan change stands: it was written on the transaction
- * that rolled back, so the subscription is on STANDARD with nothing to take
- * back, under the contract it had, and nothing is credited.
+ * That nothing of the plan change stands: it was written once, on the
+ * transaction that rolled back, so the subscription is on STANDARD under the
+ * contract it had, no end is recorded, and nothing is credited.
  */
 async function assertNothingWritten(account, writes) {
     assert.equal(writes.calls.changes.length, 1, 'premise: the change was written');
-    assert.deepEqual(writes.calls.takenBack, [], 'the change stood, and was taken back');
     assert.equal(account.subscription.plan, 'STANDARD');
     assert.equal(account.subscription.planVersion?.id, 'pv-standard');
     const contract = await account.contracts.findActiveByTenantId('t1', new Date());
     assert.equal(contract.lineItems[0].sourceKey, 'STANDARD', 'a contract was written');
+    assert.deepEqual(ends(account), [], 'an end not written is recorded');
     await account.charge(CHANGE);
     assert.deepEqual(credits(account), []);
 }
@@ -355,7 +355,7 @@ describe('the route ends the add-ons the plan includes at the moment it changes 
     });
 
     test('DMS ends, its end is recorded, the contract names it, and its rest is set off on one invoice (Example A)', async (t) => {
-        const { change, account, checked } = await aTenant(t);
+        const { change, account, composed } = await aTenant(t);
         const dms = account.bookings[0];
 
         await change('BUSINESS');
@@ -363,7 +363,10 @@ describe('the route ends the add-ons the plan includes at the moment it changes 
         assert.equal(account.subscription.plan, 'BUSINESS');
         assert.equal(dms.canceledEffectiveAt.getTime(), CHANGE.getTime(), 'DMS did not end');
         assert.deepEqual(ends(account), [[dms.id, CHANGE.toISOString()]]);
-        assert.deepEqual(checked[0][3], { endsAddOns: [dms.id] });
+        assert.deepEqual(
+            composed.map(([, asked]) => asked.addOnsEnding.map((one) => one.subscriptionBundleId)),
+            [[dms.id]],
+        );
         const contract = await account.contracts.findActiveByTenantId('t1', CHANGE);
         assert.equal(contract.effectiveFrom.getTime(), CHANGE.getTime());
         assert.deepEqual(
@@ -428,44 +431,13 @@ describe('the route ends the add-ons the plan includes at the moment it changes 
         );
     });
 
-    test('where the contract cannot be written, the plan and DMS go back, and nothing is credited', async (t) => {
+    test('where the contract cannot be written, neither the plan nor the end of DMS is, and nothing is credited', async (t) => {
         const { change, account, writes } = await aTenant(t, { freeze: { fails: Infinity } });
-        const dms = account.bookings[0];
 
         await assert.rejects(change('BUSINESS'), refusedWith('PLAN_CHANGE_CONTRACT_NOT_WRITTEN'));
 
-        assert.equal(writes.calls.takenBack.length, 1, 'the change was not taken back');
-        assert.equal(account.subscription.plan, 'STANDARD');
-        assert.equal(dms.canceledAt, null, 'DMS was not put back');
-        assert.equal(dms.canceledEffectiveAt, null);
-        await account.charge(CHANGE);
-        assert.deepEqual(credits(account), []);
-    });
-
-    test('where the change cannot be taken back either, DMS stays ended and the journal credits it under the contract it writes', async (t) => {
-        // The route's contract write fails; the journal's, after it, goes through.
-        const tenant = await aTenant(t, {
-            freeze: { fails: 1 },
-            writes: { takeBackFails: true },
-        });
-        const dms = tenant.account.bookings[0];
-
-        await assert.rejects(
-            tenant.change('BUSINESS'),
-            refusedWith('PLAN_CHANGE_STANDS_WITHOUT_CONTRACT'),
-        );
-
-        assert.equal(tenant.account.subscription.plan, 'BUSINESS');
-        assert.equal(dms.canceledEffectiveAt.getTime(), CHANGE.getTime());
-        assert.deepEqual(ends(tenant.account), [[dms.id, CHANGE.toISOString()]]);
-        const contract = await tenant.account.contracts.findActiveByTenantId('t1', new Date());
-        assert.ok(
-            contract.lineItems.some((item) =>
-                item.sourceKey.startsWith(`covered-add-on:${dms.id}`),
-            ),
-            'the contract the journal wrote does not name the end',
-        );
-        assert.deepEqual(credits(tenant.account), [[dms.id, -7.5]]);
+        assert.deepEqual(cancellationOf(account.bookings[0]), [null, null], 'DMS ended');
+        await assertNothingWritten(account, writes);
     });
 
     test('a booking whose cancellation moved meanwhile ends nothing: nothing of the change is written, and the caller is told to look again', async (t) => {
@@ -504,7 +476,7 @@ describe('the route ends the add-ons the plan includes at the moment it changes 
     });
 
     // @requirement SC-BUN-093 — A tenant's bookings, plan changes, conclusion and runs on a date wait for each other
-    test('where the store fails on the second add-on, the first stays uncancelled, nothing of the change is written, and the request fails with that error', async (t) => {
+    test('where the store fails on the second add-on, the first stays uncancelled, nothing of the change is written, and the request is refused with a code', async (t) => {
         const down = new Error('the booking store is down');
         const { change, account, writes } = await aTenant(t, {
             addOns: [ADD_ONS.dms, ADD_ONS.calendar],
@@ -512,7 +484,7 @@ describe('the route ends the add-ons the plan includes at the moment it changes 
         });
         const [dms, calendar] = account.bookings;
 
-        await assert.rejects(change('BUSINESS'), (error) => error === down);
+        await assert.rejects(change('BUSINESS'), refusedWith('PLAN_CHANGE_CONTRACT_NOT_WRITTEN'));
 
         assert.deepEqual(cancellationOf(dms), [null, null], 'DMS stayed ended');
         assert.deepEqual(cancellationOf(calendar), [null, null], 'Calendar ended');
@@ -527,7 +499,7 @@ describe('the route ends the add-ons the plan includes at the moment it changes 
         });
         const [dms, calendar] = account.bookings;
 
-        await assert.rejects(change('BUSINESS'), (error) => error === down);
+        await assert.rejects(change('BUSINESS'), refusedWith('PLAN_CHANGE_CONTRACT_NOT_WRITTEN'));
 
         assert.deepEqual(
             cancellationOf(dms).map((day) => day?.toISOString()),
@@ -538,7 +510,7 @@ describe('the route ends the add-ons the plan includes at the moment it changes 
         await assertNothingWritten(account, writes);
     });
 
-    test('where one booking moved and the store fails on the next, the request fails with the error of the store, not as a change to look at again', async (t) => {
+    test('where one booking moved and the store fails on the next, the request is refused as not written, not as a change to look at again', async (t) => {
         const down = new Error('the booking store is down');
         const { change, account, writes } = await aTenant(t, {
             addOns: [ADD_ONS.dms, ADD_ONS.calendar],
@@ -548,7 +520,7 @@ describe('the route ends the add-ons the plan includes at the moment it changes 
             },
         });
 
-        await assert.rejects(change('BUSINESS'), (error) => error === down);
+        await assert.rejects(change('BUSINESS'), refusedWith('PLAN_CHANGE_CONTRACT_NOT_WRITTEN'));
 
         assert.deepEqual(cancellationOf(account.bookings[1]), [null, null], 'Calendar ended');
         await assertNothingWritten(account, writes);
@@ -566,7 +538,6 @@ describe('the route ends the add-ons the plan includes at the moment it changes 
 
         assert.deepEqual(cancellationOf(dms), [null, null], 'DMS stayed ended');
         assert.deepEqual(cancellationOf(calendar), [null, null]);
-        assert.deepEqual(ends(account), [], 'an end not written is recorded');
         await assertNothingWritten(account, writes);
     });
 
@@ -578,48 +549,30 @@ describe('the route ends the add-ons the plan includes at the moment it changes 
             store: { restore: false, fails: { 'booking-2': down } },
         });
 
-        await assert.rejects(change('BUSINESS'), (error) => error === down);
+        await assert.rejects(change('BUSINESS'), refusedWith('PLAN_CHANGE_CONTRACT_NOT_WRITTEN'));
 
         assert.deepEqual(cancellationOf(account.bookings[0]), [null, null], 'DMS stayed ended');
-        assert.deepEqual(ends(account), [], 'an end not written is recorded');
         await assertNothingWritten(account, writes);
     });
 
     // @requirement SC-BUN-087 — An add-on's end and the record its credit is read from are written together
-    test('where the ends cannot be recorded, nothing ends, nothing of the change is written, and the request fails with that error', async (t) => {
+    test('where the ends cannot be recorded, nothing ends, nothing of the change is written, and the request is refused with a code', async (t) => {
         const down = new Error('the notice store is down');
         const { change, account, writes } = await aTenant(t, { ends: { recordFails: down } });
 
-        await assert.rejects(change('BUSINESS'), (error) => error === down);
+        await assert.rejects(change('BUSINESS'), refusedWith('PLAN_CHANGE_CONTRACT_NOT_WRITTEN'));
 
         assert.deepEqual(cancellationOf(account.bookings[0]), [null, null], 'DMS ended');
         await assertNothingWritten(account, writes);
     });
 
-    test('where the bookings cannot be read, nothing ends, nothing of the change is written, and the request fails with that error', async (t) => {
+    test('where the bookings cannot be read, nothing ends, nothing of the change is written, and the request is refused with a code', async (t) => {
         const down = new Error('the booking store is down');
         const { change, account, writes } = await aTenant(t, { ends: { readFails: down } });
 
-        await assert.rejects(change('BUSINESS'), (error) => error === down);
+        await assert.rejects(change('BUSINESS'), refusedWith('PLAN_CHANGE_CONTRACT_NOT_WRITTEN'));
 
         assert.deepEqual(cancellationOf(account.bookings[0]), [null, null], 'DMS ended');
-        await assertNothingWritten(account, writes);
-    });
-
-    // @requirement SC-BUN-093 — A tenant's bookings, plan changes, conclusion and runs on a date wait for each other
-    test('where the store fails, nothing of the change stands, though a change could not be taken back', async (t) => {
-        const down = new Error('the booking store is down');
-        const { change, account, writes } = await aTenant(t, {
-            addOns: [ADD_ONS.dms, ADD_ONS.calendar],
-            store: { fails: { 'booking-2': down } },
-            writes: { takeBackFails: true },
-        });
-        const [dms, calendar] = account.bookings;
-
-        await assert.rejects(change('BUSINESS'), (error) => error === down);
-
-        assert.deepEqual(cancellationOf(dms), [null, null], 'DMS ended');
-        assert.deepEqual(cancellationOf(calendar), [null, null], 'Calendar ended');
         await assertNothingWritten(account, writes);
     });
 
@@ -1002,8 +955,8 @@ describe('an add-on chosen in onboarding ends the add-ons booked before it that 
         );
         assert.deepEqual(cancellationOf(account.bookings[0]), [null, null]);
         assert.deepEqual(ends(account), []);
-        assert.equal(writes.calls.changes.length, 1, 'the plan was not written');
-        assert.deepEqual(writes.calls.takenBack, [], 'the plan was taken back');
+        assert.equal(writes.calls.changes.length, 1, 'the plan was not written once');
+        assert.equal(account.subscription.plan, 'STANDARD');
         assert.deepEqual(byCode(done.warnings), [
             ['ONBOARDING_ADD_ON_NOT_WRITTEN', PREMIUM_CHOSEN],
         ]);

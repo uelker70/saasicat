@@ -1,19 +1,19 @@
 // @requirement SC-CHG-025 — A plan change made at once and its contract are one
 
 // A plan change made at once, and a switch to a newer version made at once,
-// end in the contract that records them, or nothing changes. What the contract
-// could refuse is asked before anything is written; where the contract still
-// cannot be written, the subscription is written back as it was read and the
-// change is refused. Left standing, the subscription would name the new plan
-// while the contract in force — what entitlements read first and the journal
-// charges from — names the old one.
+// end in the contract that records them, or nothing changes. The contract is
+// composed before anything is written, which is where it is refused; and it is
+// written on the transaction the change is, so a store that fails on it leaves
+// nothing of either. Left standing without it, the subscription would name the
+// new plan while the contract in force — what entitlements read first and the
+// journal charges from — names the old one.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import 'reflect-metadata';
 
-import { ConflictException } from '@nestjs/common';
-import { CONTRACT_ERROR_CODES, NO_SCHEDULED_CHANGE } from '@saasicat/core';
+import { BadRequestException, ConflictException } from '@nestjs/common';
+import { CONTRACT_ERROR_CODES } from '@saasicat/core';
 
 import {
     AddOnsBesideAChangeService,
@@ -23,6 +23,7 @@ import {
     VersionSwitchService,
     givenPlanCatalogSource,
 } from '../dist/billing/index.js';
+import { freezeOfAChange } from './helpers/freeze-of-a-change.js';
 import { bookingLockOver } from './helpers/subscription-bundle-routes.js';
 import { tenantBillingRoutes } from './helpers/tenant-billing-routes.js';
 import {
@@ -54,8 +55,6 @@ const CATALOG = {
     plans: [STARTER, STANDARD],
 };
 
-const AGREED_AT = new Date('2026-09-01T10:00:00.000Z');
-
 /**
  * A STARTER subscription inside a running month opened in Berlin, past due,
  * with a change of rhythm scheduled.
@@ -74,45 +73,27 @@ function starter(overrides = {}) {
         pendingBillingCycle: 'YEARLY',
         pendingEffectiveAt: new Date(now + 16 * DAY_MS),
         pendingChangeVersionId: null,
-        pendingAgreement: { termsVersion: null, cancellationNoticeDays: 30, agreedAt: AGREED_AT },
+        pendingAgreement: null,
         ...overrides,
     });
 }
 
-/** What the take-back writes for `read`: the row as it was, its version bound again. */
-function takenBackFrom(read) {
+/** A transaction runner that hands out one transaction and says how each ended. */
+function transactionsRecorded() {
+    const ended = [];
     return {
-        planId: read.plan,
-        cycle: read.billingCycle,
-        status: read.status,
-        currentPeriodStart: read.currentPeriodStart,
-        currentPeriodEnd: read.currentPeriodEnd,
-        billingAnchorDay: read.billingAnchorDay,
-        billingTimeZone: read.billingTimeZone,
-        pendingPlan: read.pendingPlan,
-        pendingBillingCycle: read.pendingBillingCycle,
-        pendingEffectiveAt: read.pendingEffectiveAt,
-        pendingCancellationNoticeDays: read.pendingAgreement?.cancellationNoticeDays ?? null,
-        pendingAgreedAt: read.pendingAgreement?.agreedAt ?? null,
-    };
-}
-
-/** The facts of a write that say what it puts back. */
-function asWritten(input) {
-    return {
-        planId: input.planId,
-        cycle: input.cycle,
-        status: input.putsBack?.status,
-        currentPeriodStart: input.putsBack?.currentPeriodStart,
-        currentPeriodEnd: input.putsBack?.currentPeriodEnd,
-        billingAnchorDay: input.putsBack?.billingAnchorDay,
-        billingTimeZone: input.putsBack?.billingTimeZone,
-        pendingPlan: input.putsBack?.scheduledChange.pendingPlan,
-        pendingBillingCycle: input.putsBack?.scheduledChange.pendingBillingCycle,
-        pendingEffectiveAt: input.putsBack?.scheduledChange.pendingEffectiveAt,
-        pendingCancellationNoticeDays:
-            input.putsBack?.scheduledChange.pendingCancellationNoticeDays,
-        pendingAgreedAt: input.putsBack?.scheduledChange.pendingAgreedAt,
+        ended,
+        async run(work) {
+            const tx = { of: 'the lock' };
+            try {
+                const answer = await work(tx);
+                ended.push('committed');
+                return answer;
+            } catch (error) {
+                ended.push('rolled back');
+                throw error;
+            }
+        },
     };
 }
 
@@ -125,23 +106,26 @@ const storeDown = () => {
 
 /**
  * A plan change through the tenant route, over `subscription`, with every port
- * it writes to recorded. `freeze` is what writing the contract does.
+ * it writes to recorded. `freeze` is what writing the contract does, `check`
+ * what composing it does.
  */
-function theRoute(subscription, { freeze = async () => {}, check = async () => {}, claims } = {}) {
+function theRoute(subscription, { freeze, check } = {}) {
+    const contractFreeze = freezeOfAChange({ check, write: freeze });
+    const transactions = transactionsRecorded();
     const calls = {
+        ...contractFreeze.calls,
         immediate: [],
+        changedOnTx: [],
         scheduled: [],
-        checked: [],
-        frozen: [],
         charged: [],
         audited: [],
-        auditEntries: [],
+        ended: transactions.ended,
     };
     const writes = {
-        async changePlanImmediate(tenantId, input) {
+        async changePlanImmediate(tenantId, input, tx) {
             calls.immediate.push(input);
-            const claimed = claims ? claims(calls.immediate.length) : true;
-            return { plan: input.planId, billingCycle: input.cycle, claimed };
+            calls.changedOnTx.push(tx);
+            return { plan: input.planId, billingCycle: input.cycle, claimed: true };
         },
         async schedulePlanChange(tenantId, input) {
             calls.scheduled.push(input);
@@ -163,23 +147,9 @@ function theRoute(subscription, { freeze = async () => {}, check = async () => {
         subscriptionWrite: writes,
         tenantIdResolver: () => 't1',
         userIdResolver: () => 'u1',
-        auditService: {
-            log: async (entry) => {
-                calls.audited.push(entry.action);
-                calls.auditEntries.push(entry);
-            },
-        },
-        contractFreeze: {
-            async assertPartyFor() {},
-            async assertContractFor(...args) {
-                calls.checked.push(args);
-                await check(...args);
-            },
-            async freezeOnPlanChange(...args) {
-                calls.frozen.push(args);
-                await freeze(...args);
-            },
-        },
+        auditService: { log: async (entry) => calls.audited.push(entry.action) },
+        contractFreeze: contractFreeze.port,
+        transactions,
         charges: {
             async recordDueCharges(tenantId) {
                 calls.charged.push(tenantId);
@@ -199,28 +169,36 @@ function theRoute(subscription, { freeze = async () => {}, check = async () => {
 }
 
 describe('a plan change made at once, whose contract is written', () => {
-    test('stands, is charged and recorded, and nothing is taken back', async () => {
+    test('stands with it on one transaction, is charged and recorded', async () => {
         const { calls, change } = theRoute(starter());
 
         const result = await change('STANDARD', 'MONTHLY');
 
         assert.equal(result.plan, 'STANDARD');
-        assert.equal(calls.immediate.length, 1, 'the change alone was written');
-        assert.equal(calls.frozen.length, 1);
+        assert.equal(calls.immediate.length, 1);
+        assert.equal(calls.written.length, 1);
+        assert.equal(calls.onTx[0], calls.changedOnTx[0], 'the contract is written beside it');
+        assert.ok(calls.onTx[0], 'and on a transaction');
+        assert.deepEqual(calls.ended, ['committed']);
         assert.deepEqual(calls.charged, ['t1']);
         assert.ok(calls.audited.includes('CHANGE_PLAN'));
     });
 
-    test('is asked of its whole contract first: the plan, the rhythm, from today', async () => {
+    test('is composed whole first: the plan, the rhythm, from today', async () => {
         const { calls, change } = theRoute(starter());
 
         await change('STANDARD', 'YEARLY');
 
-        const [[tenantId, target, intended]] = calls.checked;
+        const [tenantId, asked, intended] = calls.composed[0];
         assert.equal(tenantId, 't1');
-        assert.deepEqual(target, { plan: 'STANDARD', planVersionId: null });
+        assert.deepEqual([asked.plan, asked.planVersionId], ['STANDARD', null]);
         assert.deepEqual([intended.cycle, intended.endsAt], ['YEARLY', null]);
         assert.ok(Date.now() - intended.effectiveFrom < 1000, 'from today');
+        assert.deepEqual(
+            calls.written,
+            [['t1', 'STANDARD', 'YEARLY', intended.effectiveFrom, null, undefined]],
+            'and written as it was composed',
+        );
     });
 });
 
@@ -228,73 +206,74 @@ describe('a plan change made at once, whose contract is refused before it is wri
     test('is refused with the contract’s reason, and nothing is written', async () => {
         const { calls, change } = theRoute(starter(), {
             check: async () => {
-                throw Object.assign(new Error('no subscriber'), {
-                    response: { code: 'SUBSCRIBER_REQUIRED' },
-                });
+                throw new BadRequestException({ code: 'SUBSCRIBER_REQUIRED' });
             },
         });
 
         await assert.rejects(change('STANDARD', 'MONTHLY'), refusedWith('SUBSCRIBER_REQUIRED'));
 
         assert.deepEqual(calls.immediate, [], 'nothing moved');
-        assert.deepEqual(calls.frozen, []);
+        assert.deepEqual(calls.written, []);
         assert.deepEqual(calls.charged, []);
         assert.ok(!calls.audited.includes('CHANGE_PLAN'));
     });
-});
 
-describe('a plan change made at once, whose contract cannot be written after it', () => {
-    test('is taken back as it was read, and refused with a code, where the store failed', async () => {
-        const read = starter();
-        const { calls, change } = theRoute(read, { freeze: storeDown });
+    test('and with a code where a store failed while it was composed', async () => {
+        const { calls, change } = theRoute(starter(), { check: storeDown });
 
         await assert.rejects(
             change('STANDARD', 'MONTHLY'),
             refusedWith('PLAN_CHANGE_CONTRACT_NOT_WRITTEN'),
         );
 
-        assert.equal(calls.immediate.length, 2, 'the change, then its take-back');
-        assert.deepEqual(asWritten(calls.immediate[1]), takenBackFrom(read));
-        assert.deepEqual(calls.charged, [], 'nothing charged from the contract it left');
-        assert.ok(!calls.audited.includes('CHANGE_PLAN'), 'no change recorded that did not happen');
+        assert.deepEqual(calls.immediate, []);
+        assert.deepEqual(calls.ended, [], 'the lock was never taken');
     });
+});
 
-    // @requirement SC-SUB-052 — A billing window keeps the calendar it was opened in
-    test('one that opened a period of its own gets the old window and billing day back', async () => {
-        const read = starter();
-        const { calls, change } = theRoute(read, { freeze: storeDown });
+describe('a plan change made at once, whose contract cannot be written with it', () => {
+    for (const cycle of ['MONTHLY', 'YEARLY']) {
+        test(`rolls back and is refused with a code where the store failed: ${cycle}`, async () => {
+            const { calls, change } = theRoute(starter(), { freeze: storeDown });
 
-        await assert.rejects(change('STANDARD', 'YEARLY'));
+            await assert.rejects(change('STANDARD', cycle), (error) => {
+                assert.equal(error.getStatus(), 503);
+                assert.equal(error.getResponse().code, 'PLAN_CHANGE_CONTRACT_NOT_WRITTEN');
+                assert.doesNotMatch(JSON.stringify(error.getResponse()), /connection reset/);
+                return true;
+            });
 
-        const [made, takenBack] = calls.immediate;
-        assert.ok(made.periodStart, 'the change opened a yearly period');
-        assert.equal(made.nextStatus, 'ACTIVE');
-        assert.deepEqual(asWritten(takenBack), takenBackFrom(read));
+            assert.equal(calls.immediate.length, 1, 'nothing writes the subscription back');
+            assert.equal(calls.onTx[0], calls.changedOnTx[0]);
+            assert.deepEqual(calls.ended, ['rolled back']);
+            assert.ok(
+                !calls.audited.includes('CHANGE_PLAN'),
+                'nothing recorded that did not happen',
+            );
+        });
+    }
+
+    test('charges nothing from a contract that was not written', async () => {
+        const { calls, change } = theRoute(starter(), { freeze: storeDown });
+
+        await assert.rejects(change('STANDARD', 'MONTHLY'));
+
+        assert.deepEqual(calls.charged, []);
     });
 
     // @requirement SC-CHG-011 — A decision taken against one state is not written into another
-    test('is taken back only over the row as the change left it', async () => {
-        const { calls, change } = theRoute(starter(), { freeze: storeDown });
+    test('is told to look again where what the contract was composed from moved', async () => {
+        const { calls, change } = theRoute(starter(), { freeze: async () => false });
 
-        await assert.rejects(change('STANDARD', 'YEARLY'));
+        await assert.rejects(change('STANDARD', 'MONTHLY'), refusedWith('SUBSCRIPTION_CHANGED'));
 
-        const [made, takenBack] = calls.immediate;
-        assert.deepEqual(takenBack.putsBack.asChanged, {
-            plan: 'STANDARD',
-            billingCycle: 'YEARLY',
-            status: 'ACTIVE',
-            currentPeriodStart: made.periodStart,
-            currentPeriodEnd: made.periodEnd,
-            billingAnchorDay: made.periodStart.getUTCDate(),
-            // Opened in an installation that names no zone.
-            billingTimeZone: 'UTC',
-            scheduledChange: NO_SCHEDULED_CHANGE,
-        });
+        assert.deepEqual(calls.ended, ['rolled back']);
+        assert.deepEqual(calls.charged, []);
+        assert.ok(!calls.audited.includes('CHANGE_PLAN'));
     });
 
-    test('is refused with the contract’s own code where it refused after the write', async () => {
+    test('is refused with the contract’s own code where it refused as it was written', async () => {
         const { calls, change } = theRoute(starter(), {
-            // Another contract written between the read and each attempt.
             freeze: async () => {
                 throw new ConflictException({
                     code: CONTRACT_ERROR_CODES.SUBSCRIPTION_CONTRACT_CHANGED,
@@ -307,31 +286,12 @@ describe('a plan change made at once, whose contract cannot be written after it'
             refusedWith('SUBSCRIPTION_CONTRACT_CHANGED'),
         );
 
-        assert.equal(calls.immediate.length, 2, 'taken back');
-    });
-
-    test('where it cannot be taken back either, it is recorded as made and refused as standing', async () => {
-        const { calls, change } = theRoute(starter(), {
-            freeze: storeDown,
-            claims: (write) => write === 1,
-        });
-
-        await assert.rejects(
-            change('STANDARD', 'MONTHLY'),
-            refusedWith('PLAN_CHANGE_STANDS_WITHOUT_CONTRACT'),
-        );
-
-        assert.equal(calls.immediate.length, 2, 'the take-back was tried');
-        assert.deepEqual(calls.charged, ['t1'], 'the journal is brought up to date');
-        const recorded = calls.auditEntries.filter(({ action }) => action === 'CHANGE_PLAN');
-        assert.equal(recorded.length, 1, 'the change in effect is audited once');
-        assert.equal(recorded[0].changes.toPlan, 'STANDARD');
-        assert.equal(recorded[0].changes.contractWritten, false);
+        assert.deepEqual(calls.ended, ['rolled back']);
     });
 });
 
 describe('a plan change made at once in a trial', () => {
-    test('ends in no contract: the party alone is asked, and it is never taken back', async () => {
+    test('ends in no contract: the party alone is asked, and none is composed', async () => {
         const end = new Date(Date.now() + 10 * DAY_MS);
         const { calls, change } = theRoute(starter({ status: 'TRIAL', trialEndsAt: end }), {
             freeze: storeDown,
@@ -339,43 +299,36 @@ describe('a plan change made at once in a trial', () => {
 
         await change('STANDARD', 'MONTHLY');
 
-        assert.deepEqual(
-            calls.checked.map(([, , intended]) => intended),
-            [null],
-        );
-        assert.deepEqual(calls.frozen, [], 'its contract is frozen when it converts');
+        assert.deepEqual(calls.party, [['t1', null]]);
+        assert.deepEqual(calls.composed, [], 'its contract is composed when it converts');
+        assert.deepEqual(calls.written, []);
         assert.equal(calls.immediate.length, 1);
     });
 });
 
 /** The switch to version 2 of STANDARD over tenant t1, its ports recorded. */
-function aSwitch({ sub = subscription(), freeze = async () => {}, claims } = {}) {
+function aSwitch({ freeze } = {}) {
+    const contractFreeze = freezeOfAChange({ write: freeze });
+    const transactions = transactionsRecorded();
     const calls = {
+        ...contractFreeze.calls,
         immediate: [],
-        checked: [],
-        frozen: [],
+        changedOnTx: [],
         charged: [],
-        recorded: [],
         audited: [],
+        ended: transactions.ended,
     };
+    const sub = subscription();
     const subscriptions = { findForTenant: async (id) => (id === 't1' ? sub : null) };
     const offers = new VersionOfferService(
         subscriptions,
         repositoryWith([BOUND], V2({ quotas: { users: 5, vehicles: 150 } })),
     );
     const write = {
-        changePlanImmediate: async (tenantId, input) => {
+        changePlanImmediate: async (tenantId, input, tx) => {
             calls.immediate.push(input);
-            const claimed = claims ? claims(calls.immediate.length) : true;
-            return { plan: input.planId, billingCycle: input.cycle, claimed };
-        },
-    };
-    const contractFreeze = {
-        assertPartyFor: async () => {},
-        assertContractFor: async (...args) => calls.checked.push(args),
-        freezeOnPlanChange: async (...args) => {
-            calls.frozen.push(args);
-            await freeze(...args);
+            calls.changedOnTx.push(tx);
+            return { plan: input.planId, billingCycle: input.cycle, claimed: true };
         },
     };
     const service = new VersionSwitchService(
@@ -384,14 +337,13 @@ function aSwitch({ sub = subscription(), freeze = async () => {}, claims } = {})
         { snapshot: async () => ({}) },
         write,
         { invalidateTenant() {} },
-        contractFreeze,
+        contractFreeze.port,
         { recordDueCharges: async (tenantId) => calls.charged.push(tenantId) },
         null,
         null,
-        bookingLockOver({ subscriptionUsage: subscriptions }),
+        bookingLockOver({ subscriptionUsage: subscriptions, transactions }),
         new AddOnsBesideAChangeService(),
     );
-    const recordsWhatStands = async (result) => calls.recorded.push(result);
     const routes = tenantBillingRoutes({
         versionSwitches: service,
         tenantIdResolver: () => 't1',
@@ -403,77 +355,49 @@ function aSwitch({ sub = subscription(), freeze = async () => {}, claims } = {})
             { user: { tenantId: 't1', sub: 'u1' }, headers: {} },
             { planVersionId: 'pv-2' },
         );
-    return { calls, take: () => service.take('t1', 'pv-2', NOW, recordsWhatStands), accept };
+    return { calls, take: () => service.take('t1', 'pv-2', NOW), accept };
 }
 
 describe('a switch to a newer version made at once', () => {
-    test('is asked of its contract at the version offered, before anything is written', async () => {
+    test('is composed at the version offered, and written with the switch on one transaction', async () => {
         const { calls, take } = aSwitch();
 
         await take();
 
-        const [[, target]] = calls.checked;
-        assert.deepEqual(target, { plan: 'STANDARD', planVersionId: 'pv-2' });
+        const [, asked] = calls.composed[0];
+        assert.deepEqual([asked.plan, asked.planVersionId], ['STANDARD', 'pv-2']);
         assert.equal(calls.immediate.length, 1);
-    });
-
-    test('whose contract cannot be written is put back on the version it left, and refused', async () => {
-        const read = subscription({ billingAnchorDay: 1, billingTimeZone: null });
-        const { calls, take } = aSwitch({ sub: read, freeze: storeDown });
-
-        await assert.rejects(take(), refusedWith('PLAN_CHANGE_CONTRACT_NOT_WRITTEN'));
-
-        const [, takenBack] = calls.immediate;
-        assert.equal(takenBack.quotedPlanVersionId, BOUND.id, 'the version it left');
-        assert.equal(takenBack.restoresQuotedVersion, true, 'whether or not it is still on sale');
-        assert.equal(
-            takenBack.expectedPlanVersionId,
-            'pv-2',
-            'only while the switch is what stands',
-        );
-        assert.deepEqual(
-            takenBack.putsBack.asChanged,
-            {
-                plan: read.plan,
-                billingCycle: read.billingCycle,
-                status: read.status,
-                currentPeriodStart: read.currentPeriodStart,
-                currentPeriodEnd: read.currentPeriodEnd,
-                billingAnchorDay: 1,
-                billingTimeZone: null,
-                scheduledChange: NO_SCHEDULED_CHANGE,
-            },
-            'the switch moved the version alone, and cleared what it had scheduled',
-        );
-        assert.deepEqual(calls.charged, []);
-        assert.deepEqual(calls.recorded, [], 'nothing recorded that did not happen');
-    });
-
-    test('whose take-back fails as well is recorded as made, charged and refused as standing', async () => {
-        const { calls, take } = aSwitch({ freeze: storeDown, claims: (write) => write === 1 });
-
-        await assert.rejects(take(), refusedWith('PLAN_CHANGE_STANDS_WITHOUT_CONTRACT'));
-
+        assert.equal(calls.onTx[0], calls.changedOnTx[0]);
+        assert.deepEqual(calls.ended, ['committed']);
         assert.deepEqual(calls.charged, ['t1']);
-        assert.equal(calls.recorded.length, 1, 'recorded once');
-        assert.equal(calls.recorded[0].planVersionId, 'pv-2');
-        assert.equal(calls.recorded[0].immediate, true);
     });
 
-    test('whose take-back fails as well is audited by the route as a switch made without its contract', async () => {
-        const { calls, accept } = aSwitch({ freeze: storeDown, claims: (write) => write === 1 });
+    test('is recorded by the route as the switch it made', async () => {
+        const { calls, accept } = aSwitch();
 
-        await assert.rejects(accept(), refusedWith('PLAN_CHANGE_STANDS_WITHOUT_CONTRACT'));
+        await accept();
 
         assert.deepEqual(
-            calls.audited.map(({ action, changes }) => [
-                action,
-                changes.toPlanVersionId,
-                changes.contractWritten,
-            ]),
-            [['SWITCH_PLAN_VERSION', 'pv-2', false]],
+            calls.audited.map(({ action, changes }) => [action, changes.toPlanVersionId]),
+            [['SWITCH_PLAN_VERSION', 'pv-2']],
         );
     });
+
+    for (const [why, freeze, code] of [
+        ['the store failed on its contract', storeDown, 'PLAN_CHANGE_CONTRACT_NOT_WRITTEN'],
+        ['its contract moved', async () => false, 'SUBSCRIPTION_CHANGED'],
+    ]) {
+        test(`rolls back, and nothing is charged or recorded, where ${why}`, async () => {
+            const { calls, accept } = aSwitch({ freeze });
+
+            await assert.rejects(accept(), refusedWith(code));
+
+            assert.equal(calls.immediate.length, 1, 'nothing writes the version back');
+            assert.deepEqual(calls.ended, ['rolled back']);
+            assert.deepEqual(calls.charged, []);
+            assert.deepEqual(calls.audited, []);
+        });
+    }
 });
 
 describe('the contract a change made at once is checked against', () => {

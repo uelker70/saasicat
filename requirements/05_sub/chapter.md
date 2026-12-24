@@ -319,12 +319,6 @@ _Source:_ #543
 
 _Tested by:_
 
-- `packages/core/tests/a-put-back-claims-the-row-as-the-change-left-it.test.js`
-    - the subscription as a plan change leaves it
-        - records the zone of the window it opened, and the day it opened on there
-        - keeps the zone it found where it opened none, whatever the installation names now
-    - the columns a put-back writes
-        - are the zone and the day as they were read, no zone included
 - `packages/core/tests/a-window-records-its-calendar-when-it-opens.test.js`
     - a write that opens no window
         - records nothing, and the period, the day and the zone stay as they are
@@ -336,9 +330,6 @@ _Tested by:_
         - meets the UTC-stable boundaries it stored over both changes of the clocks
     - a retirement told to a subscription counted in Berlin
         - and one whose row records no zone keeps its UTC-stable term ends
-- `packages/nest/tests/a-plan-change-and-its-contract-are-one.test.js`
-    - a plan change made at once, whose contract cannot be written after it
-        - one that opened a period of its own gets the old window and billing day back
 - `packages/nest/tests/a-window-opens-in-the-installations-zone.test.js`
     - an installation that changes its zone
         - opens the next window in the zone it names now
@@ -932,10 +923,10 @@ _Tested by:_
           has
         - more for more is taken the same way
         - the term and the period are kept: no window is opened and the status stays
-        - the successor contract is frozen from now and the account brought up to date
+        - the successor contract is written from now and the account brought up to date
         - a subscription cancelled for later is switched, and its contract still ends then
-        - the party is asked about the contract the switch freezes: from now, in its rhythm, to its
-          end
+        - the contract is composed before the switch as it is written with it: from now, in its
+          rhythm, to its end
         - in a trial nothing is frozen and nothing charged
     - one that takes something away is taken at the end of the term
         - answers a subscription gone while it was being scheduled as the check does

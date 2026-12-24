@@ -414,6 +414,8 @@ CASES['while a discount runs'] = WHILE_A_DISCOUNT_RUNS.flatMap(
         ]),
 );
 
+/** The contract composed and the one it takes the place of, as the write is handed them. */
+const contractsOf = ({ previous, next }) => ({ previous, next });
 const pricesOf = ({ lineItems }) =>
     Object.fromEntries(lineItems.map((item) => [item.sourceKey, item.priceNet]));
 
@@ -436,7 +438,7 @@ describe('the contract composed before a change is the one the freeze writes aft
                 await tenant.make(asked);
                 const after = await tenant.written(asked);
 
-                assert.deepStrictEqual(ahead, after);
+                assert.deepStrictEqual(contractsOf(ahead), after);
                 const { next } = ahead;
                 assert.deepEqual(pricesOf(next), lines);
                 assert.equal(next.priceSnapshot.totalNet, total);
@@ -479,7 +481,7 @@ describe('what the contract of a change is refused for, before it as after it', 
         const ahead = await tenant.ahead(UPGRADE);
         await tenant.make(UPGRADE);
 
-        assert.deepStrictEqual(ahead, await tenant.written(UPGRADE));
+        assert.deepStrictEqual(contractsOf(ahead), await tenant.written(UPGRADE));
         assert.deepEqual(pricesOf(ahead.next), { BUSINESS: 99, DMS: 15 });
     });
 
@@ -507,6 +509,33 @@ describe('what the contract of a change is refused for, before it as after it', 
         tenant.at(CHANGE);
 
         await assert.rejects(() => tenant.ahead(UPGRADE), /booking-1 .*'bv-warehouse'/);
+    });
+
+    test('where the freeze reads no bookings: billed as the source says, granted as the entitlements read them', async (t) => {
+        const tenant = await aTenantAboutToChange(t, {
+            addOns: [DMS, WAREHOUSE],
+            readsBookings: false,
+        });
+        tenant.at(CHANGE);
+        Object.assign(tenant.account.bookings[0], {
+            canceledAt: CHANGE,
+            canceledEffectiveAt: DECEMBER,
+        });
+
+        const { next } = await tenant.ahead(UPGRADE);
+
+        assert.deepEqual(Object.keys(pricesOf(next)), ['BUSINESS', 'DMS', 'WAREHOUSE']);
+        const { features, quotas, leftOutBundleVersionIds } = next.entitlementSnapshot;
+        assert.deepEqual([...features].sort(), [
+            'AUDIT',
+            'BASIC',
+            'CALENDAR',
+            'DMS',
+            'EXPORT',
+            'WAREHOUSE',
+        ]);
+        assert.deepEqual(quotas, { users: 50, gb: 10 });
+        assert.deepEqual(leftOutBundleVersionIds, [DMS.id], 'DMS runs to its last day');
     });
 
     test('a plan no version of which can be read has no contract', async (t) => {

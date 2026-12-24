@@ -50,8 +50,11 @@ const plan = (id, name, monthlyNet, features, users) => ({
     features,
 });
 const HELD_BY_BUSINESS = ['BASIC', 'EXPORT', 'DMS', 'CALENDAR', 'AUDIT'];
-const versionRow = (id, of, window = {}) => ({
+const versionRow = (id, of, { version = 1, ...window } = {}) => ({
     ...boundPlanVersion(of, id),
+    version,
+    publishedAt: SOLD_FROM,
+    supersededAt: null,
     validFrom: SOLD_FROM,
     validUntil: null,
     endsAt: null,
@@ -69,18 +72,21 @@ const PLAN_VERSIONS = Object.fromEntries(
         versionRow(
             'pv-standard-2',
             plan('STANDARD', 'Standard', 47, ['BASIC', 'EXPORT', 'DMS'], 6),
+            { version: 2 },
         ),
         versionRow(
             'pv-standard-3',
             plan('STANDARD', 'Standard', 52, ['BASIC', 'EXPORT', 'NEW'], 7),
+            { version: 3 },
         ),
         versionRow('pv-standard-ended', plan('STANDARD', 'Standard', 44, ['BASIC'], 4), {
+            version: 4,
             endsAt: '2026-11-20T00:00:00.000Z',
         }),
         versionRow('pv-business', plan('BUSINESS', 'Business', 99, HELD_BY_BUSINESS, 50)),
     ].map((version) => [version.id, version]),
 );
-const ON_SALE = { STANDARD: 'pv-standard-3', BUSINESS: 'pv-business' };
+export const ON_SALE = { STANDARD: 'pv-standard-3', BUSINESS: 'pv-business' };
 const CATALOG = {
     ...SUBSCRIBER_CATALOG,
     plans: [
@@ -94,8 +100,10 @@ export const WAREHOUSE = addOn('bv-warehouse', 'Warehouse', ['WAREHOUSE'], 5, {
     quotas: { gb: 10 },
     pricingOverrides: [{ planId: 'BUSINESS', monthlyNet: '3.00' }],
 });
+/** 12 a month beside either plan, with a feature neither brings. */
+export const SIGNING = addOn('bv-signing', 'Signing', ['SIGN'], 12);
 export const addOnVersion = (id) =>
-    [WAREHOUSE, ...Object.values(ADD_ONS)].find((version) => version.id === id) ?? null;
+    [WAREHOUSE, SIGNING, ...Object.values(ADD_ONS)].find((version) => version.id === id) ?? null;
 
 /** A subscriber abroad whose number is validated: the adapter decides the reverse charge. */
 const IN_AUSTRIA = {
@@ -108,11 +116,17 @@ const IN_AUSTRIA = {
     vatId: 'ATU12345678',
 };
 
-/** The contract service over the account's contracts, its rates decided by a tax adapter with `taxAdapter`. */
+/**
+ * The contract service over the account's contracts, its rates decided by a tax
+ * adapter with `taxAdapter`, and the store its subscribers are kept in.
+ */
 async function contractServiceOver(account, transactions, taxAdapter) {
     if (!taxAdapter) {
-        const { service } = await subscribersFor(['t1'], CATALOG);
-        return new SubscriptionContractService(account.contracts, service, transactions);
+        const { service, repository } = await subscribersFor(['t1'], CATALOG);
+        return {
+            contracts: new SubscriptionContractService(account.contracts, service, transactions),
+            subscribers: repository,
+        };
     }
     const settings = { ...CATALOG, ...TAX_SETTINGS, timeZone: 'UTC' };
     const { service, repository } = await subscribersFor([], settings);
@@ -125,7 +139,10 @@ async function contractServiceOver(account, transactions, taxAdapter) {
         confirmation: { requestIdentifier: 'R1' },
     });
     const taxes = new TaxTreatments(settings, TEST_TAX_ADAPTER);
-    return new SubscriptionContractService(account.contracts, service, transactions, taxes);
+    return {
+        contracts: new SubscriptionContractService(account.contracts, service, transactions, taxes),
+        subscribers: repository,
+    };
 }
 
 /** The subscription as the entitlements read it. */
@@ -168,6 +185,9 @@ const sourceOver = (account, bookings) => ({
  * false` a journal nothing was written to yet. `redeemed` is a promo code no
  * contract records, and `unnamed` are add-ons booked whose contract could not
  * be written; `unreadable` is an add-on whose version the store cannot read.
+ * `onSale` names the version of each plan on sale.
+ * `readsBookings: false` leaves the freeze without the bookings, which the
+ * entitlements and the source still read.
  */
 export async function aTenantAboutToChange(
     t,
@@ -181,7 +201,9 @@ export async function aTenantAboutToChange(
         keepsRecords = true,
         charged = true,
         redeemed = null,
+        readsBookings = true,
         taxAdapter = false,
+        onSale = ON_SALE,
         unreadable = null,
         prepare = () => {},
     } = {},
@@ -242,20 +264,25 @@ export async function aTenantAboutToChange(
     const notices = keepsRecords
         ? { ...recorded, listForSubscription: async () => [...account.told].reverse() }
         : null;
+    const plans = {
+        findVersionById: async (id) => PLAN_VERSIONS[id] ?? null,
+        findActivePlanVersion: async (planKey) => PLAN_VERSIONS[onSale[planKey]] ?? null,
+    };
     const catalogs = givenPlanCatalogSource(CATALOG);
     const reads = async () => entitledTo(account);
     const entitlements = new EntitlementService(
         catalogs,
         { findByTenantId: reads, findByTenantIdLocked: reads },
-        { findActive: async (planKey) => PLAN_VERSIONS[ON_SALE[planKey]] },
+        { findActive: async (planKey) => PLAN_VERSIONS[onSale[planKey]] },
         transactions,
         null,
         bookings,
         bundles,
         account.contracts,
     );
-    const contracts = await contractServiceOver(account, transactions, taxAdapter);
+    const { contracts, subscribers } = await contractServiceOver(account, transactions, taxAdapter);
     const ledger = keepsAnAccount ? account.ledger : null;
+    const promo = { redeemed };
     const freeze = new SubscriptionContractFreezeService(
         catalogs,
         entitlements,
@@ -264,14 +291,14 @@ export async function aTenantAboutToChange(
         discountsOverAccount(contracts, account, ledger),
         undefined,
         { findForTenant: async () => ({ ...account.subscription }) },
-        redeemed && { redeemedCodeFor: async () => redeemed },
-        await reductionsOver(account, ledger),
         {
-            findVersionById: async (id) => PLAN_VERSIONS[id] ?? null,
-            findActivePlanVersion: async (planKey) => PLAN_VERSIONS[ON_SALE[planKey]] ?? null,
+            redeemedCodeFor: async () => promo.redeemed,
+            redeemedAt: async () => promo.redeemed?.redeemedAt ?? null,
         },
+        await reductionsOver(account, ledger),
+        plans,
         notices,
-        bookings,
+        readsBookings ? bookings : null,
         undefined,
         bundles,
     );
@@ -281,6 +308,14 @@ export async function aTenantAboutToChange(
         contracts,
         freeze,
         transactions,
+        /** What the services of a change are composed over, beside the freeze. */
+        platform: { catalogs, entitlements, bookings, bundles, notices, plans, subscribers },
+        /** The version of `planKey` on sale, as a change that names none binds it. */
+        onSale: (planKey) => onSale[planKey],
+        /** Redeems `code` for the subscription, as another request does. */
+        redeems: (code) => {
+            promo.redeemed = code;
+        },
         at: (moment) => t.mock.timers.setTime(moment.getTime()),
         /** The add-ons a change ends, as its preview names them. */
         ending: (addOns, coveredBy) =>

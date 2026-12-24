@@ -253,30 +253,43 @@ export function bookingStore(
 }
 
 /**
- * A transaction runner over the account's subscription, its bookings and the
- * notices it was told, as a database keeps them: what work writes stands once
- * it returns, and is undone where it throws — the subscription is as it was
- * read, a booking added is gone, a booking changed is as it was read, a notice
- * recorded is forgotten. `beside(write)` runs `write` as another request's
- * transaction, committed while one of these is open: what it writes to the
- * subscription or a booking outlives that one's rollback. `runs` counts the
- * transactions opened, `rolledBack` those undone.
+ * A transaction runner over the account's subscription, its bookings, its
+ * contracts and the notices it was told, as a database keeps them: what work
+ * writes stands once it returns, and is undone where it throws — the
+ * subscription is as it was read, a booking added is gone, a booking changed
+ * is as it was read, a contract written is gone and the one it took the place
+ * of in force, a notice recorded is forgotten. `beside(write)` runs `write` as
+ * another request's transaction, committed while one of these is open: what it
+ * writes to the subscription, a booking or a contract outlives that one's
+ * rollback. `failToCommit(error)` fails the commit of the next one whose work
+ * returns with `error`. `runs` counts the transactions opened, `rolledBack`
+ * those undone.
  */
 export function transactionsOver(account) {
     const open = [];
+    let failsToCommit = null;
+    const contracts = contractRowsOf(account);
     const runner = {
         runs: 0,
         rolledBack: 0,
+        failToCommit(error) {
+            failsToCommit = error;
+        },
         async run(work) {
             runner.runs += 1;
             const read = {
                 subscription: account.subscription ? { ...account.subscription } : null,
                 bookings: account.bookings.map((one) => [one, { ...one }]),
+                contracts: new Map(contracts),
                 told: account.told?.length ?? 0,
             };
             open.push(read);
             try {
-                return await work({ over: 'the account' });
+                const written = await work({ over: 'the account' });
+                const error = failsToCommit;
+                failsToCommit = null;
+                if (error) throw error;
+                return written;
             } catch (error) {
                 runner.rolledBack += 1;
                 if (read.subscription) putBackAsRead(account.subscription, read.subscription);
@@ -285,6 +298,8 @@ export function transactionsOver(account) {
                     account.bookings.length,
                     ...read.bookings.map(([one, was]) => Object.assign(one, was)),
                 );
+                contracts.clear();
+                for (const [id, was] of read.contracts) contracts.set(id, was);
                 account.told?.splice(read.told);
                 throw error;
             } finally {
@@ -294,7 +309,12 @@ export function transactionsOver(account) {
         async beside(write) {
             const subscriptionBefore = account.subscription ? { ...account.subscription } : null;
             const before = account.bookings.map((one) => [one, { ...one }]);
+            const contractsBefore = new Map(contracts);
             const written = await write();
+            for (const [id, contract] of contracts) {
+                if (contractsBefore.get(id) === contract) continue;
+                for (const read of open) read.contracts.set(id, contract);
+            }
             for (const read of open) {
                 if (subscriptionBefore && read.subscription) {
                     for (const key of changedKeys(account.subscription, subscriptionBefore)) {
@@ -315,6 +335,9 @@ export function transactionsOver(account) {
     return runner;
 }
 
+/** The contracts the account's repository keeps, by id; none where it keeps no fake of the platform's. */
+const contractRowsOf = (account) => account.contracts?.byId ?? new Map();
+
 /** The keys of `row` whose value is no longer the one `was` holds. */
 const changedKeys = (row, was) =>
     [...new Set([...Object.keys(row), ...Object.keys(was)])].filter((key) => row[key] !== was[key]);
@@ -328,13 +351,13 @@ function putBackAsRead(row, was) {
 /**
  * `freeze` as a change is decided through it, where `meanwhile` — another
  * request of the tenant's, committed while the change is being decided — runs
- * once, after the first check the decision asks of the contract: after the
- * change read what it stands on and checked what it would conclude, and
- * before it takes the lock.
+ * once, after the first time the decision asks for the contract: after the
+ * change read what it stands on and what it would conclude, and before it
+ * takes the lock.
  */
 export function decidedWhile(freeze, meanwhile) {
     let pending = meanwhile;
-    const checks = new Set(['assertPartyFor', 'assertContractFor']);
+    const checks = new Set(['assertPartyFor', 'assertContractFor', 'composeForAChange']);
     return new Proxy(freeze, {
         get(target, key) {
             const member = target[key];
@@ -390,8 +413,9 @@ export function entitlementsOf(account, plans) {
 /**
  * The platform's contract freeze over the account's contracts and bookings,
  * pricing the plan from `plans.catalog` and the version the subscription is
- * bound to (`plans.boundVersionOf`); `plans.repository` reads a version by id
- * where a change names one. The first `fails` contract writes fail, as a store
+ * bound to (`plans.boundVersionOf`); `plans.repository` reads the versions a
+ * change names, by id; what it does not read, each plan of the catalogue
+ * sells one version of. The first `fails` contract writes fail, as a store
  * that is down does. `namesVersions: false` is a contract source that leaves
  * the add-on version off its lines. `reductions` writes those of the features
  * withdrawn (`FeatureWithdrawalContractService`). `ledger` is null where the
@@ -433,11 +457,12 @@ export function contractFreezeOver(
                 });
             }
             if (previous) {
-                await account.contracts.terminate(previous.id, {
+                const replaced = await account.contracts.supersede(previous.id, {
                     tenantId: previous.tenantId,
-                    effectiveUntil: at,
-                    status: 'superseded',
+                    at,
+                    readEffectiveUntil: previous.effectiveUntil,
                 });
+                if (!replaced) return null;
             }
             return account.contracts.create({ ...data, parties: PARTIES });
         },
@@ -468,7 +493,7 @@ export function contractFreezeOver(
         { findForTenant: async () => account.subscription },
         promoCodes,
         reductions,
-        plans.repository ?? null,
+        { ...soldFrom(plans), ...plans.repository },
         account.notices,
         store,
         undefined,
@@ -476,11 +501,23 @@ export function contractFreezeOver(
     );
 }
 
+/** Each plan of `plans.catalog` as the one version it sells, under the id a store binds (`subscriptionStore`). */
+function soldFrom(plans) {
+    const sold = ({ id }) =>
+        plans.boundVersionOf({ plan: id, planVersion: { id: `pv-${id.toLowerCase()}` } });
+    const versions = () => plans.catalog.plans.map(sold);
+    return {
+        findVersionById: async (id) => versions().find((version) => version.id === id) ?? null,
+        findActivePlanVersion: async (planKey) =>
+            versions().find((version) => version.planId === planKey) ?? null,
+    };
+}
+
 /**
  * What the subscription store writes: the plan, its version and, where the
  * change opens one, its window. The clock moves on by a millisecond with every
  * write, as it does between two statements, so a second reading of it is a
- * different moment. `takeBackFails` fails every write that puts a change back
+ * different moment. `takeBackFails` fails every write that puts a move back
  * (`restoresQuotedVersion`), as a store that is down does; `versionIdOf` names
  * the version a write binds. A change scheduled sets the pending fields, and
  * claims nothing where `scheduleUnclaimed`, as a row moved meanwhile does; a
@@ -504,7 +541,7 @@ export function subscriptionStore(
         transactions = null,
     } = {},
 ) {
-    const calls = { changes: [], takenBack: [], scheduled: [], onTransaction: 0 };
+    const calls = { changes: [], scheduled: [], onTransaction: 0 };
     const writeOn = (tx, write) => {
         if (tx !== undefined) calls.onTransaction += 1;
         return tx === undefined && transactions ? transactions.beside(write) : write();
@@ -528,17 +565,16 @@ export function subscriptionStore(
     };
 
     async function changeNow(input) {
-        const putsBack = input.putsBack ?? null;
         // Claimed only while the subscription is bound to the version the
         // write expects, as the adapters claim it.
         const movedOff =
             input.expectedPlanVersionId !== undefined &&
             account.subscription.planVersion?.id !== input.expectedPlanVersionId;
-        if ((changeUnclaimed && !putsBack) || movedOff) {
+        if (changeUnclaimed || movedOff) {
             return { plan: account.subscription.plan, billingCycle: input.cycle, claimed: false };
         }
         if (input.restoresQuotedVersion && takeBackFails) throw new Error('connection reset');
-        (putsBack ? calls.takenBack : calls.changes).push(input);
+        calls.changes.push(input);
         Object.assign(account.subscription, {
             plan: input.planId,
             billingCycle: input.cycle,
@@ -547,11 +583,6 @@ export function subscriptionStore(
         if (input.periodStart) {
             account.subscription.currentPeriodStart = input.periodStart;
             account.subscription.currentPeriodEnd = input.periodEnd;
-        }
-        if (putsBack) {
-            account.subscription.status = putsBack.status;
-            account.subscription.currentPeriodStart = putsBack.currentPeriodStart;
-            account.subscription.currentPeriodEnd = putsBack.currentPeriodEnd;
         }
         t.mock.timers.tick(1);
         return { plan: input.planId, billingCycle: input.cycle, claimed: true };
@@ -585,22 +616,19 @@ export function dueChangesOf(account) {
 }
 
 /**
- * The subscription store, which clears the scheduled change when it makes it
- * and writes it back with a subscription it puts back, as the adapters do.
+ * The subscription store, which clears the scheduled change when it makes it,
+ * as the adapters do.
  */
 export function clearingTheChange(account, writes) {
     const changePlanImmediate = writes.changePlanImmediate;
     writes.changePlanImmediate = async (tenantId, input, tx) => {
         const result = await changePlanImmediate(tenantId, input, tx);
-        Object.assign(
-            account.subscription,
-            input.putsBack?.scheduledChange ?? {
-                pendingPlan: null,
-                pendingBillingCycle: null,
-                pendingEffectiveAt: null,
-                pendingChangeVersionId: null,
-            },
-        );
+        Object.assign(account.subscription, {
+            pendingPlan: null,
+            pendingBillingCycle: null,
+            pendingEffectiveAt: null,
+            pendingChangeVersionId: null,
+        });
         return result;
     };
     return writes;

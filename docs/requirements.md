@@ -4094,9 +4094,7 @@ _Tested by:_
 - `packages/nest/tests/a-plan-change-ends-the-add-on-it-includes.test.js`
     - the route ends the add-ons the plan includes at the moment it changes it
         - where the store fails on the second add-on, the first stays uncancelled, nothing of the
-          change is written, and the request fails with that error
-        - where the store fails, nothing of the change stands, though a change could not be taken
-          back
+          change is written, and the request is refused with a code
     - a plan change and what the tenant writes meanwhile in another tab
         - DMS booked while the change to BUSINESS was decided: refused as changed, nothing of the
           change written, DMS runs
@@ -4156,8 +4154,8 @@ _Tested by:_
         - where an add-on is moved under the lock by a write that takes none, nothing is written,
           and the next run decides it afresh
         - where the write claims nothing, nothing is written and nothing is recorded
-        - where the contract cannot be written once the change committed, the change and DMS go
-          back, and it stays due
+        - where the contract cannot be written, the change and the end of DMS roll back with it, and
+          it stays due
         - where a port the decision reads fails, the run logs it, the change stays due, and no entry
           names the add-ons
     - a change the subscriber schedules anew while the run makes it
@@ -6885,7 +6883,7 @@ _Tested by:_
         - where the store fails on the second add-on, the first is not ended either, though the
           store cannot put a booking back, and nothing is recorded
         - where the ends cannot be recorded, nothing ends, nothing of the change is written, and the
-          request fails with that error
+          request is refused with a code
     - an activation ends the add-ons its plan includes
         - where one of two add-ons moved as it is ended, the other ends and is recorded, and the one
           that moved runs on with no record
@@ -7385,12 +7383,6 @@ _Source:_ #543
 
 _Tested by:_
 
-- `packages/core/tests/a-put-back-claims-the-row-as-the-change-left-it.test.js`
-    - the subscription as a plan change leaves it
-        - records the zone of the window it opened, and the day it opened on there
-        - keeps the zone it found where it opened none, whatever the installation names now
-    - the columns a put-back writes
-        - are the zone and the day as they were read, no zone included
 - `packages/core/tests/a-window-records-its-calendar-when-it-opens.test.js`
     - a write that opens no window
         - records nothing, and the period, the day and the zone stay as they are
@@ -7402,9 +7394,6 @@ _Tested by:_
         - meets the UTC-stable boundaries it stored over both changes of the clocks
     - a retirement told to a subscription counted in Berlin
         - and one whose row records no zone keeps its UTC-stable term ends
-- `packages/nest/tests/a-plan-change-and-its-contract-are-one.test.js`
-    - a plan change made at once, whose contract cannot be written after it
-        - one that opened a period of its own gets the old window and billing day back
 - `packages/nest/tests/a-window-opens-in-the-installations-zone.test.js`
     - an installation that changes its zone
         - opens the next window in the zone it names now
@@ -7998,10 +7987,10 @@ _Tested by:_
           has
         - more for more is taken the same way
         - the term and the period are kept: no window is opened and the status stays
-        - the successor contract is frozen from now and the account brought up to date
+        - the successor contract is written from now and the account brought up to date
         - a subscription cancelled for later is switched, and its contract still ends then
-        - the party is asked about the contract the switch freezes: from now, in its rhythm, to its
-          end
+        - the contract is composed before the switch as it is written with it: from now, in its
+          rhythm, to its end
         - in a trial nothing is frozen and nothing charged
     - one that takes something away is taken at the end of the term
         - answers a subscription gone while it was being scheduled as the check does
@@ -10033,19 +10022,6 @@ _Source:_ release 1.0.0-rc.6
 
 _Tested by:_
 
-- `packages/core/tests/a-put-back-claims-the-row-as-the-change-left-it.test.js`
-    - the subscription as a plan change leaves it
-        - names the plan and rhythm the change wrote
-        - holds the status the change set, or the one it found
-        - holds the window the change opened, billed on the day it opened
-        - holds the window and the billing day it found where it opened none
-        - records the zone of the window it opened, and the day it opened on there
-        - keeps the zone it found where it opened none, whatever the installation names now
-        - has no change scheduled, unless it kept the one it found
-    - the columns a put-back claims the row by
-        - are every column it writes, each as the change left it
-        - claim the zone of a window the change opened
-        - leave out a billing day nothing says, where the read did not carry it
 - `packages/nest/tests/a-cancellation-is-a-boundary.test.js`
     - a cancellation arriving while a plan change is being decided
         - the immediate change is refused rather than written over it
@@ -10054,8 +10030,13 @@ _Tested by:_
     - a boundary that passes while the request is being decided
         - is refused rather than written a moment late
 - `packages/nest/tests/a-plan-change-and-its-contract-are-one.test.js`
-    - a plan change made at once, whose contract cannot be written after it
-        - is taken back only over the row as the change left it
+    - a plan change made at once, whose contract cannot be written with it
+        - is told to look again where what the contract was composed from moved
+- `packages/nest/tests/a-scheduled-change-comes-due-with-its-contract.test.js`
+    - a scheduled change whose contract was composed from what moved since
+        - is decided again in the same run, and made
+        - is made at the third decision, the last of a run
+        - stays due where it moved before each of three, and is audited as moved
 
 <!-- END proof -->
 
@@ -10455,9 +10436,8 @@ _Tested by:_
         - one cancelled for later is ended now, and credited
         - one the store cannot bring forward runs on beside the plan, and nothing is credited
           (Example P)
-        - where the contract cannot be written, the plan and DMS go back, and nothing is credited
-        - where the change cannot be taken back either, DMS stays ended and the journal credits it
-          under the contract it writes
+        - where the contract cannot be written, neither the plan nor the end of DMS is, and nothing
+          is credited
         - a booking whose cancellation moved meanwhile ends nothing: nothing of the change is
           written, and the caller is told to look again
         - a booking another request cancelled first ends nothing: nothing of the change is written,
@@ -10465,21 +10445,19 @@ _Tested by:_
         - a booking another request removed ends nothing: nothing of the change is written, and the
           caller is told to look again
         - where the store fails on the second add-on, the first stays uncancelled, nothing of the
-          change is written, and the request fails with that error
+          change is written, and the request is refused with a code
         - where the store fails on the second add-on, the first keeps its cancellation for later,
           and nothing of the change is written
-        - where one booking moved and the store fails on the next, the request fails with the error
-          of the store, not as a change to look at again
+        - where one booking moved and the store fails on the next, the request is refused as not
+          written, not as a change to look at again
         - where the second add-on moved as it is ended, the first is not ended either, though the
           store cannot put a booking back, and nothing is recorded
         - where the store fails on the second add-on, the first is not ended either, though the
           store cannot put a booking back, and nothing is recorded
         - where the ends cannot be recorded, nothing ends, nothing of the change is written, and the
-          request fails with that error
+          request is refused with a code
         - where the bookings cannot be read, nothing ends, nothing of the change is written, and the
-          request fails with that error
-        - where the store fails, nothing of the change stands, though a change could not be taken
-          back
+          request is refused with a code
         - on a subscription cancelled to the end of the term, DMS ends and is credited, and the
           contract ends with it
         - in a trial, DMS ends, nothing is recorded, and no contract is written
@@ -10578,14 +10556,15 @@ _Tested by:_
         - a page that showed the add-ons the offer ends takes it
         - a page that showed other add-ons ending is refused with the offer as it stands, and
           nothing moves
-    - a switch whose add-ons cannot end is not written, and one whose contract fails is taken back
-        - where the contract cannot be written, the version and DMS go back, and nothing is credited
+    - a switch whose add-ons cannot end, or whose contract cannot be written, is not made
+        - where the contract cannot be written, neither the version nor the end of DMS is, and
+          nothing is credited
         - a booking another request cancelled first: nothing of the switch is written, and the
           caller is told to look again
         - a booking another request removed: nothing of the switch is written, and the caller is
           told to look again
         - where the store fails on the second add-on, the first stays, nothing of the switch is
-          written, and the request fails with that error
+          written, and the request is refused with a code
     - switching to a retirement replacement early ends the add-ons it includes
         - the card says DMS ends and its 7.50 go to the account, as the plan costs nothing more
           until the date (Example G)
@@ -10707,11 +10686,12 @@ _Tested by:_
         - a newer version of the plan that takes something away ends DMS it includes, on its day
         - a second run ends nothing more and records nothing more
     - a change whose add-ons cannot all be ended stays due, with the old plan and every add-on
-        - where the contract cannot be written, the change and DMS go back; the next run makes both,
-          recording the end once
+        - where the contract cannot be written, neither the change nor the end of DMS is; the next
+          run makes both, recording the end once
         - a booking another request cancelled first leaves the change due for the next run, and
           nothing changed
-        - add-ons that cannot be read leave the change due, unwritten, and the failure is recorded
+        - add-ons that cannot be read ${whose} leave the change due, unwritten, recorded as
+          ${reason}
         - a store that fails leaves the change due with DMS running, and the failure is recorded;
           the run does not throw
 - `packages/nest/tests/a-version-switch-ends-the-add-on-it-includes.test.js`
@@ -10773,26 +10753,49 @@ _Source:_ #338
 
 _Tested by:_
 
+- `packages/nest/tests/a-change-and-its-contract-are-written-on-one-transaction.test.js`
+    - where a store fails, nothing of a change stands
+        - ${name}, failing at the ${place}: refused, and made when it is asked for again
+        - ${name}, failing at the ${place}: due, recorded as '${REASONS[place]}', and made by the
+          next run
+    - what another request writes between the decision and the lock
+        - ${name}, ${what}: refused as changed, with nothing of it written, and made when it is
+          asked for again
+        - ${name}, another change scheduled: refused as changed, with the other one standing
+        - ${name}, the billing run: moves nothing, and each month costs what it does without
+        - Signing booked beside an upgrade costs what it does once the upgrade is asked for again
+        - the run, ${what}: decided again in the same run, and made
+        - the run, another change scheduled: that one is no failure, and waits for its own run
+    - what the lock does not compare is read again on its transaction
+        - a code redeemed is not lost: the contract asked for again takes it off
+        - a subscriber whose move changes their tax rate: refused, then agreed at the new one
+        - the run decides such a change again, at the new rate
+    - a contract written again while a change holds the lock, by a request that takes none
+        - ${name}: refused as changed, and that contract stands alone
+        - the run decides again in the same run, and makes the change
+    - an add-on the plan covers, booked while the change composes its contract
+        - is no refusal of the change: the tenant is asked to look again
+        - ends with the change the run makes
+    - a booking made while a change holds the lock
+        - waits, and is written into the contract of the change
 - `packages/nest/tests/a-plan-change-and-its-contract-are-one.test.js`
     - a plan change made at once, whose contract is written
-        - stands, is charged and recorded, and nothing is taken back
-        - is asked of its whole contract first: the plan, the rhythm, from today
+        - stands with it on one transaction, is charged and recorded
+        - is composed whole first: the plan, the rhythm, from today
     - a plan change made at once, whose contract is refused before it is written
         - is refused with the contract’s reason, and nothing is written
-    - a plan change made at once, whose contract cannot be written after it
-        - is taken back as it was read, and refused with a code, where the store failed
-        - one that opened a period of its own gets the old window and billing day back
-        - is taken back only over the row as the change left it
-        - is refused with the contract’s own code where it refused after the write
-        - where it cannot be taken back either, it is recorded as made and refused as standing
+        - and with a code where a store failed while it was composed
+    - a plan change made at once, whose contract cannot be written with it
+        - rolls back and is refused with a code where the store failed: ${cycle}
+        - charges nothing from a contract that was not written
+        - is told to look again where what the contract was composed from moved
+        - is refused with the contract’s own code where it refused as it was written
     - a plan change made at once in a trial
-        - ends in no contract: the party alone is asked, and it is never taken back
+        - ends in no contract: the party alone is asked, and none is composed
     - a switch to a newer version made at once
-        - is asked of its contract at the version offered, before anything is written
-        - whose contract cannot be written is put back on the version it left, and refused
-        - whose take-back fails as well is recorded as made, charged and refused as standing
-        - whose take-back fails as well is audited by the route as a switch made without its
-          contract
+        - is composed at the version offered, and written with the switch on one transaction
+        - is recorded by the route as the switch it made
+        - rolls back, and nothing is charged or recorded, where ${why}
     - the contract a change made at once is checked against
         - is composed at the version the change binds, not the one bound now
         - and is written nowhere where it holds
@@ -10826,11 +10829,22 @@ _Source:_ #338
 
 _Tested by:_
 
+- `packages/nest/tests/a-change-and-its-contract-are-written-on-one-transaction.test.js`
+    - where a store fails, nothing of a change stands
+        - ${name}, failing at the ${place}: due, recorded as '${REASONS[place]}', and made by the
+          next run
+    - what another request writes between the decision and the lock
+        - the run, ${what}: decided again in the same run, and made
+    - Storage booked while the run makes a scheduled change
+        - ${name}: made in the same run, each month at the new plan and Storage
+    - what the subscriber agreed to when they scheduled a change
+        - is in the contract the run writes, ${what}
+        - is still theirs to agree to where the run failed and the next one makes it
 - `packages/nest/tests/a-scheduled-change-comes-due-with-its-contract.test.js`
     - a scheduled change whose contract is written
         - is applied, and its contract records what was agreed when it was scheduled
-        - is asked of its whole contract first: the plan, the version quoted, the rhythm, from the
-          moment it was scheduled for
+        - is composed whole first: the plan, the version quoted, the rhythm, from the moment it was
+          scheduled for
     - a scheduled change whose contract is refused before it is written
         - is not written, stays due, and is audited with the contract’s reason
         - is tried again by every run, and audited once
@@ -10839,14 +10853,15 @@ _Tested by:_
         - is audited on its own where the plan and version are scheduled again in another rhythm
         - is audited again by the next run where the audit entry could not be written
         - holds no other tenant back
-    - a scheduled change whose contract cannot be written after it
-        - is put back as it was read, still due, and audited as not written
-        - a change to another plan that names no version is claimed back on no binding, and stays
-          due
-        - a change that keeps its version is claimed back on the version it kept
-        - where it cannot be put back either, the audit says so
+    - a scheduled change whose contract cannot be written with it
+        - rolls back, stays due, and is audited as not written with what the store said
+        - is refused with the contract’s own reason where it refused as it was written
+    - a scheduled change whose contract was composed from what moved since
+        - is decided again in the same run, and made
+        - is made at the third decision, the last of a run
+        - stays due where it moved before each of three, and is audited as moved
     - a scheduled change the run finds no subscription for
-        - writes nothing where contracts are frozen, since nothing could be put back
+        - writes nothing where contracts are frozen, since what they agreed to is not known
     - the audit entry of a scheduled change not made
         - is declared, so the audit page can name it
 - `packages/nest/tests/no-change-swallows-its-contract.test.js`
@@ -10966,7 +10981,7 @@ _Tested by:_
         - counts the window it opens in the rhythm it lands in — ${from} to ${to}
         - is made once: the next run finds nothing due and writes nothing
     - a scheduled change whose contract cannot be written
-        - is put back as it was read, and the next run opens the same window
+        - leaves the subscription as it was read, and the next run opens the same window
     - a scheduled change and a contract written after the moment it was scheduled for
         - takes effect when the run makes it, its window and its contract together
         - but where no contract is in force at all, it takes effect at the moment it was scheduled
@@ -15193,8 +15208,8 @@ _Tested by:_
           by the next call no second time
         - a change of rhythm is charged the year it opens
         - a journal that fails then does not undo the change, and the next call charges it
-        - a change left standing without its contract is charged under the one the journal writes
-        - a change put back, which stays due, charges nothing for the day it was to take effect
+        - a change whose contract could not be written is charged once, when the next run makes it
+        - a change not made, which stays due, charges nothing for the day it was to take effect
         - an installation that keeps no journal makes the change, and charges nothing
     - where the platform keeps the account, the run of its scheduled changes reaches it
         - started through the platform module, it asks the journal up to the moment before the
