@@ -78,6 +78,7 @@ async function anInvoicedMonth(ports) {
     const issuing = new SubscriptionInvoiceService(
         invoices,
         contracts,
+        ledger,
         subscribers,
         taxes,
         INVOICING_SETTINGS,

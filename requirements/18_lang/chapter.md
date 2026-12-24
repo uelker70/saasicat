@@ -755,6 +755,9 @@ _Source:_ #339
 
 _Tested by:_
 
+- `packages/nest/tests/a-discount-line-names-what-it-takes-off.test.js`
+    - a discount is called what of it still runs, on the contract and in the account
+        - what
 - `packages/nest/tests/a-generated-line-reads-in-german-and-english.test.js`
     - the discount line of a promo code says what the code grants, in both languages
         - a code for ${what}

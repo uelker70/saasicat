@@ -14325,6 +14325,17 @@ _Tested by:_
 - `packages/nest/tests/a-contract-that-has-not-begun-follows-the-add-ons.test.js`
     - an add-on the offer gives for free, cancelled before the contract begins
         - keeps the one line a contract has for it and the plan, whatever is booked
+- `packages/nest/tests/a-discount-line-names-what-it-takes-off.test.js`
+    - a discount is called what of it still runs, on the contract and in the account
+        - what
+    - the account of a subscriber
+        - calls each tenant its own discount, where two took the same offer
+    - an offer
+        - names no code that a promotion leaves nothing for
+    - an invoice
+        - names the code in the month it comes off in, and not in the next
+        - is corrected under the title it was issued with
+        - a cancellation says what else moves by the title it was invoiced under
 - `packages/nest/tests/each-discount-line-names-what-it-is-on.test.js`
     - an offer names each discount on its own line
         - what
@@ -16037,6 +16048,10 @@ _Tested by:_
 - `packages/nest/tests/a-discount-goes-with-what-it-is-on.test.js`
     - an invoice cancelled over an add-on given for free
         - owed at ${JSON.stringify(owed)}: ${left}, the promotion following the add-on alone
+- `packages/nest/tests/a-discount-line-names-what-it-takes-off.test.js`
+    - an invoice
+        - is corrected under the title it was issued with
+        - a cancellation says what else moves by the title it was invoiced under
 - `packages/nest/tests/a-discount-on-another-invoice-follows-its-charge.test.js`
     - a discount on another invoice than the charge it is on
         - ${what}: the month asks ${asks}
@@ -34335,6 +34350,9 @@ _Source:_ #339
 
 _Tested by:_
 
+- `packages/nest/tests/a-discount-line-names-what-it-takes-off.test.js`
+    - a discount is called what of it still runs, on the contract and in the account
+        - what
 - `packages/nest/tests/a-generated-line-reads-in-german-and-english.test.js`
     - the discount line of a promo code says what the code grants, in both languages
         - a code for ${what}

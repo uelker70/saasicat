@@ -684,7 +684,11 @@ export class InvoiceCancellationService implements OnModuleInit {
             replacement,
             lines: corrections.lines.map(inCurrencyUnits),
             counterEntries: corrections.counterEntries,
-            accountMoves: movesAsInvoiced(accountEntries, contracts, issue.timeZone),
+            accountMoves: movesAsInvoiced(accountEntries, {
+                charges: journal,
+                contracts,
+                timeZone: issue.timeZone,
+            }),
             accountEntries,
             correctedSubscriber: subscriber.corrected,
             moves,

@@ -55,21 +55,28 @@ export function addOnPriceHoldTitle(addOn: string, lastDay: string): string {
  * one all the same: the line takes off what it grants too, so a code named
  * alone would stand for both. A code that takes off an amount names none, since
  * the line's own amount says it, and in net, which the code's value may not be.
+ * What was resolved to nothing, a code beside a plan that costs nothing any
+ * more, takes nothing off the line and is not named.
  */
 export function discountTitle(
-    promotions: readonly Pick<CheckoutOfferPromotionSnapshot, 'label'>[],
+    promotions: readonly Pick<CheckoutOfferPromotionSnapshot, 'label' | 'resolvedAmountNet'>[],
     promoCode: CheckoutOfferPromoCodeSnapshot | null,
     billingCycle: 'monthly' | 'yearly',
     addOn: string | null = null,
 ): string {
-    const badges = new Set(promotions.map(({ label }) => label));
+    const badges = new Set(promotions.filter(takesSomething).map(({ label }) => label));
     const parts = [...badges].map(promotionText);
-    if (promoCode) parts.push(promoCodeText(promoCode, billingCycle));
+    if (promoCode && takesSomething(promoCode)) parts.push(promoCodeText(promoCode, billingCycle));
     if (parts.length === 0) parts.push({ de: 'Rabatt', en: 'Discount' });
     const named = addOn === null ? '' : `${addOn}: `;
     const de = named + parts.map((part) => part.de).join(', ');
     const en = named + parts.map((part) => part.en).join(', ');
     return de === en ? de : bilingual({ de, en });
+}
+
+/** Whether a promotion or a code was resolved to an amount. */
+export function takesSomething({ resolvedAmountNet }: { resolvedAmountNet: number }): boolean {
+    return resolvedAmountNet !== 0;
 }
 
 function promotionText(badge: string): DocumentText {

@@ -40,6 +40,7 @@ import {
     type DiscountParts,
     type PricedLine,
 } from './charges/discount-terms.js';
+import { discountNaming } from './charges/discount-titles.js';
 import {
     discountOffPlan,
     type AgreedDiscount,
@@ -220,13 +221,13 @@ export function discountsBeside(
  * `lines`: what the account still takes something off for in a period that
  * opens once the contract has begun, whether the plan's or an add-on's. A line
  * of which a part ran out, or is on nothing `lines` name, names the rest. Each
- * is written as it was agreed, under the key the account books it by; what it
- * takes off `discountsBeside` says.
+ * is written as it was agreed, under the key the account books it by, and called
+ * what of it runs on; what it takes off `discountsBeside` says.
  */
 export function discountsRunningOn(
     agreed: readonly AgreedDiscount[],
     lines: readonly PricedContractLineItem[],
-    agreedBeside: readonly PricedLine[],
+    agreedBeside: readonly (PricedLine & Pick<PricedContractLineItem, 'titleSnapshot'>)[],
     contract: ContractPriced,
 ): PricedContractLineItem[] {
     const priced = [...agreedBeside, ...lines];
@@ -256,7 +257,9 @@ export function discountsRunningOn(
         const heldOn = planVersionHeldBy(line);
         const onPlan = heldOn === null || heldOn === plan?.sourceVersionId ? one.onPlan : null;
         const parts = withDiscountsKept({ ...one, onPlan }, isTakenOffAnew);
-        return discountKeysOf(parts).length > 0 ? [lineNaming(line, parts)] : [];
+        return discountKeysOf(parts).length > 0
+            ? [discountNaming(line, parts, [...one.contract.lineItems, ...priced])]
+            : [];
     });
 }
 

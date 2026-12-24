@@ -59,6 +59,7 @@ import {
 } from './account-periods.js';
 import type { ChargeDerivationInput } from './charge-derivation.js';
 import { lineById, type AccountEntry } from './charge-entries.js';
+import { chargeTitles, type AccountTitled } from './discount-titles.js';
 import { restToSetOff } from './period-set-off.js';
 import { unusedRestOf } from './unused-rest-credits.js';
 import { reductionMovesOver } from './withdrawal-charges.js';
@@ -132,11 +133,12 @@ export function movesOfCancellation(cancellation: CancellationInTheAccount): New
  */
 export function movesAsInvoiced(
     moves: readonly NewSubscriberCharge[],
-    contracts: readonly SubscriptionContractRecord[],
-    timeZone: string,
+    account: AccountTitled,
 ): AdminAccountMove[] {
+    const titleOf = chargeTitles(account);
+    const { timeZone } = account;
     return moves.map((move) => ({
-        title: chargedLineOf(move, contracts).titleSnapshot,
+        title: titleOf(move) ?? chargedLineOf(move, account.contracts).titleSnapshot,
         origin: move.origin,
         source: move.source,
         periodFrom: dayInZone(move.periodStart, timeZone),

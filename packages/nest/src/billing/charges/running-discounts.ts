@@ -299,14 +299,11 @@ function countedAfter(
 ): DiscountsCounted | null {
     const last = periods.at(-1);
     if (!last) return null;
-    const { periodStart, periodEnd } = last.charge;
+    const { periodEnd } = last.charge;
     const opensAnew = last.rhythm !== cycle && from < periodEnd;
-    // A month too short for the day the plan is billed on is beside one that has it.
-    const days = opensAnew ? [from] : [periodStart, periodEnd];
-    const calendar = {
-        timeZone,
-        anchorDay: Math.max(...days.map((day) => dayOfMonthInZone(day, timeZone))),
-    };
+    const calendar = opensAnew
+        ? { timeZone, anchorDay: dayOfMonthInZone(from, timeZone) }
+        : calendarOf(last, timeZone);
     const billingCycle = cycle === 'yearly' ? 'YEARLY' : 'MONTHLY';
     let opens = opensAnew ? from : periodEnd;
     // A period that opened before the contract began is priced by the one before it.
@@ -331,6 +328,16 @@ function countedAfter(
             lines,
         ).filter(({ endsAt }) => isSameEnd(endsAt, agreementEndOf(contract, contracts))),
         isRestTaken,
+    };
+}
+
+/** The calendar the plan `period` was charged on. */
+export function calendarOf({ charge }: PlanPeriod, timeZone: string): BillingCalendar {
+    // A month too short for the day the plan is billed on is beside one that has it.
+    const days = [charge.periodStart, charge.periodEnd];
+    return {
+        timeZone,
+        anchorDay: Math.max(...days.map((day) => dayOfMonthInZone(day, timeZone))),
     };
 }
 

@@ -70,8 +70,13 @@ export function invoiceGroupsOf(charges: readonly SubscriberChargeRecord[]): Inv
 /** What an invoice is drawn up from. */
 export interface InvoiceDraftInput {
     group: InvoiceGroup;
-    /** The contract the group's charges belong to: where each line takes its title and place. */
+    /** The contract the group's charges belong to: where each line takes its place, and its title. */
     contractLines: readonly Pick<ContractLineItemRecord, 'id' | 'titleSnapshot'>[];
+    /**
+     * What a charge is called where that is not the title of its contract line:
+     * a discount of which only a part still runs. Null takes the line's.
+     */
+    titleOf?: (charge: SubscriberChargeRecord) => string | null;
     tenantId: string;
     subscriberId: string;
     subscriber: SubscriptionInvoiceSubscriber;
@@ -271,7 +276,7 @@ function linesOf(input: InvoiceDraftInput): NewSubscriptionInvoiceLine[] {
             position: index + 1,
             chargeId: charge.id,
             contractLineItemId: charge.contractLineItemId,
-            title: input.contractLines[place(charge)]!.titleSnapshot,
+            title: input.titleOf?.(charge) ?? input.contractLines[place(charge)]!.titleSnapshot,
             origin: charge.origin,
             source: charge.source,
             periodFrom: dayInZone(charge.periodStart, input.timeZone),

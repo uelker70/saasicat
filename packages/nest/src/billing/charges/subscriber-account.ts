@@ -8,6 +8,8 @@ import type {
     SubscriptionContractRecord,
 } from '@saasicat/core';
 
+import { chargeTitles } from './discount-titles.js';
+
 /** Within one period, the order an invoice lists its lines in. */
 const SOURCE_ORDER: Record<SubscriberChargeSource, number> = { plan: 0, bundle: 1, discount: 2 };
 
@@ -16,6 +18,8 @@ export interface AccountViewInput {
     charges: readonly SubscriberChargeRecord[];
     /** The subscriber's contracts, superseded ones included: a charge names the line it came from. */
     contracts: readonly SubscriptionContractRecord[];
+    /** The installation's time zone, which says how long a discount runs. */
+    timeZone: string;
 }
 
 function toWire(charge: SubscriberChargeRecord): SubscriberCharge {
@@ -37,15 +41,12 @@ function newestFirst(a: SubscriberChargeRecord, b: SubscriberChargeRecord): numb
     );
 }
 
-/** The account the operator reads: each charge with its line's title, newest first. */
+/** The account the operator reads: each charge as its invoice calls it, newest first. */
 export function accountViewOf(input: AccountViewInput): AdminSubscriberAccount {
-    const titles = new Map<string, string>();
-    for (const contract of input.contracts) {
-        for (const line of contract.lineItems) titles.set(line.id, line.titleSnapshot);
-    }
+    const titleOf = chargeTitles(input);
     const entries: AdminAccountEntry[] = [...input.charges].sort(newestFirst).map((charge) => ({
         charge: toWire(charge),
-        title: titles.get(charge.contractLineItemId) ?? null,
+        title: titleOf(charge),
     }));
     const { subscriber } = input;
     return {

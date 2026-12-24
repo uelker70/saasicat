@@ -55,6 +55,7 @@ import {
     type NewSubscriptionInvoice,
     type PlanCatalogSettings,
     type RlsBypassPort,
+    type SubscriberLedgerRepository,
     type SubscriberPaymentMethodRepository,
     type SubscriptionContractRepository,
     type SubscriptionInvoiceIssuer,
@@ -73,6 +74,8 @@ import { TAX_TREATMENTS_TOKEN } from '../../tax/tax.tokens.js';
 import type { TaxPeriod, TaxTreatments } from '../../tax/tax-treatments.js';
 import { installationMarkNotWired } from '../deletion/installation-mark-option.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN } from '../plan-catalog.module.js';
+import { chargeTitles } from '../charges/discount-titles.js';
+import { SUBSCRIBER_LEDGER_REPOSITORY_TOKEN } from '../charges/subscriber-charge.tokens.js';
 import { INSTALLATION_MARK_PORT_TOKEN } from '../tenant-billing.tokens.js';
 import { AuditedOnce } from './audited-once.js';
 import { InvoiceOperationCheck } from './invoicing-start.js';
@@ -130,6 +133,10 @@ export class SubscriptionInvoiceService implements OnModuleInit {
         private readonly invoices: SubscriptionInvoiceRepository,
         @Inject(SUBSCRIPTION_CONTRACT_REPOSITORY_TOKEN)
         private readonly contracts: SubscriptionContractRepository,
+        // The journal the invoices are issued from, whole: it says what of a
+        // discount still ran in the period charged.
+        @Inject(SUBSCRIBER_LEDGER_REPOSITORY_TOKEN)
+        private readonly ledger: Pick<SubscriberLedgerRepository, 'listBySubscription'>,
         @Inject(SubscriberService)
         private readonly subscribers: SubscriberService,
         @Inject(TAX_TREATMENTS_TOKEN)
@@ -273,6 +280,21 @@ export class SubscriptionInvoiceService implements OnModuleInit {
         }
     }
 
+    /** What the charges of `group` are called, read from the account where a discount is among them. */
+    private async titlesIn(
+        { charges }: InvoiceGroup,
+        tenantId: string,
+    ): Promise<ReturnType<typeof chargeTitles> | undefined> {
+        const discount = charges.find(({ source }) => source === 'discount');
+        if (!discount) return undefined;
+        return chargeTitles({
+            charges: await this.ledger.listBySubscription(discount.subscriptionId),
+            contracts: await this.contracts.list({ tenantId }),
+            // Required with a tax adapter, which invoicing requires.
+            timeZone: this.settings.timeZone!,
+        });
+    }
+
     private async invoiceOf(
         group: InvoiceGroup,
         now: Date,
@@ -308,6 +330,7 @@ export class SubscriptionInvoiceService implements OnModuleInit {
         const invoice = draftSubscriptionInvoice({
             group,
             contractLines: contract.lineItems,
+            titleOf: await this.titlesIn(group, contract.tenantId),
             tenantId: first!.tenantId,
             subscriberId: first!.subscriberId,
             subscriber: parties.subscriber,
