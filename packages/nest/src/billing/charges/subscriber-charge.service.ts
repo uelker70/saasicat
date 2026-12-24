@@ -43,7 +43,7 @@ import { isOutOfStep } from '../contract-ahead.js';
 import { ContractAheadService } from '../contract-ahead.service.js';
 import {
     bookingsTheContractMisses,
-    contractMissingTheBoundVersion,
+    contractNamingAnotherPlan,
     deriveDueCharges,
     deriveDueChargesWithSetOff,
     endsNoContractNames,
@@ -560,16 +560,16 @@ export class SubscriberChargeService {
 
     /**
      * The tenant's contracts, written once more where the one in force misses
-     * a running booking, names another plan version than the one bound, or
-     * took effect before a booking a change ended and no contract names that
-     * end.
+     * a running booking, names another plan version than the one bound or
+     * another rhythm than the one billed in, or took effect before a booking a
+     * change ended and no contract names that end.
      *
      * A booking writes its contract after it is saved, and a failure there does
      * not undo the booking; an onboarding whose contract the store failed to
-     * write stands as well, and so does a plan change that could not be put
-     * back. The booking would then stay uncharged for good, since a charge
-     * points at a contract line, the plan would be charged at the version
-     * left (`SC-PRIC-105`), and an add-on the change ended would never be
+     * write stands as well, and so does a change an application wrote itself.
+     * The booking would then stay uncharged for good, since a charge points at
+     * a contract line, the plan would be charged at the version left or not at
+     * all (`SC-PRIC-145`), and an add-on the change ended would never be
      * credited its rest — so the journal writes the contract the way the
      * change would have. A failure here is logged and the rest is charged: the
      * next call tries again.
@@ -580,9 +580,12 @@ export class SubscriberChargeService {
     ): Promise<SubscriptionContractRecord[]> {
         const contracts = await this.contracts.list({ tenantId });
         const missed = bookingsTheContractMisses(contracts, bookings, now);
-        const stale = contractMissingTheBoundVersion(
+        const stale = contractNamingAnotherPlan(
             contracts,
-            subscription.planVersion?.id ?? null,
+            {
+                planVersionId: subscription.planVersion?.id ?? null,
+                billingCycle: planCycleOf(subscription),
+            },
             now,
         );
         const uncredited = endsNoContractNames(contracts, bookings, coveredAddOnEndsOf(told), now);
@@ -610,7 +613,7 @@ export class SubscriberChargeService {
                 onlyAsSuccessor: true,
             },
             `what the contract in force misses (${missed.length} booking(s)` +
-                `${stale ? ', the plan version bound' : ''}` +
+                `${stale ? ', the plan version bound or its rhythm' : ''}` +
                 `${uncredited.length > 0 ? `, ${uncredited.length} add-on(s) a change ended` : ''})`,
             this.logger,
         );

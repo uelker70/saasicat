@@ -124,6 +124,11 @@ function aTenant(t) {
                     .map((plan) => boundPlanVersion(plan, `pv-${plan.id.toLowerCase()}`))
                     .find((version) => version.id === id) ?? null,
         },
+        null,
+        null,
+        undefined,
+        null,
+        { findByTenantIdLocked: async () => ({ planVersionId: row.planVersion.id }) },
     );
     const run = scheduledChangeRun({
         query: {

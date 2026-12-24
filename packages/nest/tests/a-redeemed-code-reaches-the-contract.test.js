@@ -28,7 +28,7 @@ import {
     FakeTransactionRunner,
 } from '../dist/testing/index.js';
 import { ISSUER } from './helpers/invoice-run.js';
-import { boundPlanVersion } from './helpers/subscription-fixtures.js';
+import { boundPlanVersion, planVersionReads } from './helpers/subscription-fixtures.js';
 
 const STANDARD = {
     id: 'STANDARD',
@@ -129,6 +129,7 @@ async function composed({ promoVisibleToBilling }) {
                 subscriptionUsagePort: { findForTenant: async () => ({ id: 'sub-1' }) },
                 usageSnapshotPort: { snapshot: async () => ({}) },
                 subscriptionWritePort: {},
+                planRepository: planVersionReads(),
                 contractFreeze: {
                     sourcePort: {
                         findBoundPlanVersion: async () => boundPlanVersion(STANDARD),

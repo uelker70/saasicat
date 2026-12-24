@@ -364,9 +364,9 @@ const WHILE_A_DISCOUNT_RUNS = [
         [DMS, WAREHOUSE],
         [DMS],
         { BUSINESS: 990, WAREHOUSE: 3, [ended(1, CHANGE)]: 0 },
-        // The discount on the add-on is counted in the month that runs as well,
-        // four times and not three, although the account took that one off under
-        // the contract before: 2 less than the account asks for the year.
+        // The add-on has four periods until March, not three: the plan is billed
+        // on the 16th from now on, so the one from 1 December is a short one,
+        // which a contract counts whole.
         [1026 - 3 * 10, 1026 - 4 * 2, 1026 - 5 * 7],
     ],
     [

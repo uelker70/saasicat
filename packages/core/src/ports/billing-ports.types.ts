@@ -2404,16 +2404,19 @@ export interface ImmediatePlanChangeInput {
      * `true`: bind `quotedPlanVersionId` or nothing. Where that version no
      * longer takes bookings by `periodStart` (or now), the write claims nothing
      * and answers `claimed: false`, rather than binding the version in effect.
-     * A switch to a version offered passes it: the subscriber agreed to that
-     * version, and what the switch answers and records names it. Left out, a
-     * version that stopped taking bookings gives way to the one in effect.
+     * A plan change, made at once or on its date, and a switch to a version
+     * offered pass it: their contract is composed for that version before the
+     * write and lands with it, and must not name another than the one bound.
+     * Left out, a version that stopped taking bookings gives way to the one in
+     * effect.
      */
     quotedVersionOnly?: boolean;
     /**
      * The version the caller read the subscription bound to, where its
      * decision rests on it: the write claims the row only while that binding
-     * still holds. A switch to a version offered passes it — it writes back the
-     * plan it read, and a change made in between would otherwise be undone.
+     * still holds. A plan change made at once and a switch to a version offered
+     * pass it: a plan bound in between by somebody else would otherwise be
+     * undone.
      * `null` claims a row bound to no version. Left out, the binding is not
      * claimed — and a write that binds no version (`bindsPlanVersion: false`)
      * has none to claim.

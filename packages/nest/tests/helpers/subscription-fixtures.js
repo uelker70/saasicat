@@ -128,8 +128,8 @@ export function entitlementServiceFor(EntitlementService, subscription, options 
 
 /**
  * A write port over `row` that writes a plan change made at once as an adapter
- * does: the window it opens, its scheduled change cleared. Every input lands
- * in `written`.
+ * does: the version quoted, the window it opens, its scheduled change cleared.
+ * Every input lands in `written`.
  */
 export function rowWritingPort(row, written = []) {
     return {
@@ -138,6 +138,9 @@ export function rowWritingPort(row, written = []) {
             Object.assign(row, {
                 plan: input.planId,
                 billingCycle: input.cycle,
+                ...(input.quotedPlanVersionId && {
+                    planVersion: { id: input.quotedPlanVersionId, planId: input.planId },
+                }),
                 ...columnsOfPeriodOpened(input.periodStart, input.periodEnd, input.timeZone),
                 ...NO_SCHEDULED_CHANGE,
             });
@@ -251,4 +254,13 @@ export function boundPlanVersion(plan, id = `pv-${plan.id.toLowerCase()}`) {
         features: [...plan.features],
         quotas: { ...plan.quotas },
     };
+}
+
+/**
+ * A plan repository that reads plan versions and has none, for a platform that
+ * freezes contracts and is composed without a catalogue: it starts, and no test
+ * over it changes a plan.
+ */
+export function planVersionReads() {
+    return { findVersionById: async () => null, findActivePlanVersion: async () => null };
 }

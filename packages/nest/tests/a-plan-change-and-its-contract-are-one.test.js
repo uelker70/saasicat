@@ -1,4 +1,4 @@
-// @requirement SC-CHG-025 — A plan change made at once and its contract are one
+// @requirement SC-CHG-036 — A plan change made at once is written with its contract, or not at all
 
 // A plan change made at once, and a switch to a newer version made at once,
 // end in the contract that records them, or nothing changes. The contract is

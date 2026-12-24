@@ -8,6 +8,8 @@
 // Paid by the month since November 2026, which is charged; 16 November or
 // 1 December is when the changes happen.
 
+import { columnsOfPeriodOpened } from '@saasicat/core';
+
 import {
     CoveredAddOnEndService,
     SubscriptionContractFreezeService,
@@ -95,10 +97,11 @@ const CATALOG = {
     ],
 };
 
-/** 5 a month beside STANDARD and 3 beside BUSINESS, with ten gigabytes. */
+/** 5 a month or 50 a year beside STANDARD, 3 or 30 beside BUSINESS, with ten gigabytes. */
 export const WAREHOUSE = addOn('bv-warehouse', 'Warehouse', ['WAREHOUSE'], 5, {
     quotas: { gb: 10 },
-    pricingOverrides: [{ planId: 'BUSINESS', monthlyNet: '3.00' }],
+    yearlyNet: '50.00',
+    pricingOverrides: [{ planId: 'BUSINESS', monthlyNet: '3.00', yearlyNet: '30.00' }],
 });
 /** 12 a month beside either plan, with a feature neither brings. */
 export const SIGNING = addOn('bv-signing', 'Signing', ['SIGN'], 12);
@@ -187,7 +190,9 @@ const sourceOver = (account, bookings) => ({
  * be written; `unreadable` is an add-on whose version the store cannot read.
  * `onSale` names the version of each plan on sale.
  * `readsBookings: false` leaves the freeze without the bookings, which the
- * entitlements and the source still read.
+ * entitlements and the source still read. `saysWhatIsBound: false` is a
+ * subscription record that does not say which version is bound, as the freeze
+ * reads it after a change.
  */
 export async function aTenantAboutToChange(
     t,
@@ -205,6 +210,7 @@ export async function aTenantAboutToChange(
         taxAdapter = false,
         onSale = ON_SALE,
         unreadable = null,
+        saysWhatIsBound = true,
         prepare = () => {},
     } = {},
 ) {
@@ -264,8 +270,9 @@ export async function aTenantAboutToChange(
     const notices = keepsRecords
         ? { ...recorded, listForSubscription: async () => [...account.told].reverse() }
         : null;
+    const gone = new Set();
     const plans = {
-        findVersionById: async (id) => PLAN_VERSIONS[id] ?? null,
+        findVersionById: async (id) => (gone.has(id) ? null : (PLAN_VERSIONS[id] ?? null)),
         findActivePlanVersion: async (planKey) => PLAN_VERSIONS[onSale[planKey]] ?? null,
     };
     const catalogs = givenPlanCatalogSource(CATALOG);
@@ -301,6 +308,12 @@ export async function aTenantAboutToChange(
         readsBookings ? bookings : null,
         undefined,
         bundles,
+        {
+            findByTenantIdLocked: async () => {
+                const { planVersionId, ...record } = await reads();
+                return saysWhatIsBound ? { ...record, planVersionId } : record;
+            },
+        },
     );
 
     const tenant = {
@@ -316,6 +329,8 @@ export async function aTenantAboutToChange(
         redeems: (code) => {
             promo.redeemed = code;
         },
+        /** From now on, the plan repository finds no version `id`. */
+        losesTheVersion: (id) => gone.add(id),
         at: (moment) => t.mock.timers.setTime(moment.getTime()),
         /** The add-ons a change ends, as its preview names them. */
         ending: (addOns, coveredBy) =>
@@ -345,10 +360,7 @@ export async function aTenantAboutToChange(
                     plan: change.plan,
                     planVersion: { id: change.binds, planId: change.plan },
                     billingCycle: change.cycle,
-                    ...(change.opens && {
-                        currentPeriodStart: change.effectiveFrom,
-                        currentPeriodEnd: change.opens,
-                    }),
+                    ...columnsOfPeriodOpened(change.effectiveFrom, change.opens ?? null, 'UTC'),
                 });
                 await new CoveredAddOnEndService(transactions, bookings, notices).end(
                     {

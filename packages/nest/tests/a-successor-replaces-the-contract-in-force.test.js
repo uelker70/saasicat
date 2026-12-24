@@ -429,7 +429,7 @@ function anotherWriterFirst(t, previous, meanwhile = () => {}) {
     return written;
 }
 
-// @requirement SC-CHG-034 — The contract of a change is composed from what runs when it is written
+// @requirement SC-CHG-038 — A contract is composed from what runs when it is written, or not written
 describe('replacing the contract in force', () => {
     const AT = new Date('2026-08-01T00:00:00.000Z');
 
@@ -513,7 +513,7 @@ function freezeOver(t, source = {}, subscriptions = null) {
     );
 }
 
-// @requirement SC-CHG-034 — The contract of a change is composed from what runs when it is written
+// @requirement SC-CHG-038 — A contract is composed from what runs when it is written, or not written
 describe('a plan change beside another writer', () => {
     /** A moment after `LATER`: when the freeze that loses its first attempt takes effect. */
     const A_MOMENT_AFTER = new Date(LATER.getTime() + 5);

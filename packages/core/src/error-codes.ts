@@ -311,7 +311,7 @@ export const BILLING_ERROR_CODES = {
      * contract it ends in on one transaction, and a store failed composing or
      * writing them, or no version of the plan could be read for the contract
      * to name: nothing changed and nothing is charged; the caller may try
-     * again (`SC-CHG-025`). A contract refused for a reason of its own — the
+     * again (`SC-CHG-036`). A contract refused for a reason of its own — the
      * subscriber, the tax, the rhythm — is answered with that reason's code
      * instead.
      */

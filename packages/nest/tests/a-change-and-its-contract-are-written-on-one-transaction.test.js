@@ -130,7 +130,7 @@ async function assertMade(tenant, { binds }) {
     assert.notEqual(bookings[0].canceledEffectiveAt, null, 'DMS runs on');
 }
 
-// @requirement SC-CHG-025 — A plan change made at once and its contract are one
+// @requirement SC-CHG-036 — A plan change made at once is written with its contract, or not at all
 describe('where a store fails, nothing of a change stands', () => {
     for (const [name, way] of Object.entries(BY_THE_TENANT)) {
         for (const place of PLACES) {
@@ -163,7 +163,7 @@ describe('where a store fails, nothing of a change stands', () => {
     };
     for (const [name, way] of Object.entries(BY_THE_RUN)) {
         for (const place of PLACES) {
-            // @requirement SC-CHG-026 — A scheduled plan change takes effect with its contract, or stays due
+            // @requirement SC-CHG-037 — A scheduled plan change is made with its contract in one step, or stays due
             test(`${name}, failing at the ${place}: due, recorded as '${REASONS[place]}', and made by the next run`, async (t) => {
                 const tenant = await about(t, way);
                 const before = await tenant.stands();
@@ -233,7 +233,7 @@ const BEFORE_THE_LOCK = {
     'a code redeemed': redeemsACode,
 };
 
-// @requirement SC-CHG-025 — A plan change made at once and its contract are one
+// @requirement SC-CHG-036 — A plan change made at once is written with its contract, or not at all
 describe('what another request writes between the decision and the lock', () => {
     for (const [name, way] of Object.entries(BY_THE_TENANT)) {
         for (const [what, intrudes] of Object.entries(BEFORE_THE_LOCK)) {
@@ -296,7 +296,7 @@ describe('what another request writes between the decision and the lock', () => 
     });
 
     for (const [what, intrudes] of Object.entries(BEFORE_THE_LOCK)) {
-        // @requirement SC-CHG-026 — A scheduled plan change takes effect with its contract, or stays due
+        // @requirement SC-CHG-037 — A scheduled plan change is made with its contract in one step, or stays due
         test(`the run, ${what}: decided again in the same run, and made`, async (t) => {
             const way = BY_THE_RUN['a scheduled change'];
             const tenant = await about(t, way, { addOns: [DMS] });
@@ -329,7 +329,7 @@ describe('what another request writes between the decision and the lock', () => 
     });
 });
 
-// @requirement SC-CHG-025 — A plan change made at once and its contract are one
+// @requirement SC-CHG-036 — A plan change made at once is written with its contract, or not at all
 describe('what the lock does not compare is read again on its transaction', () => {
     test('a code redeemed is not lost: the contract asked for again takes it off', async (t) => {
         const way = BY_THE_TENANT['a plan change'];
@@ -381,7 +381,7 @@ async function movesHome(tenant) {
     await subscribers.updateContact(subscriber.id, { country: 'DE' }, 'admin@example.com');
 }
 
-// @requirement SC-CHG-025 — A plan change made at once and its contract are one
+// @requirement SC-CHG-036 — A plan change made at once is written with its contract, or not at all
 describe('a contract written again while a change holds the lock, by a request that takes none', () => {
     for (const [name, way] of Object.entries(BY_THE_TENANT)) {
         test(`${name}: refused as changed, and that contract stands alone`, async (t) => {
@@ -422,7 +422,7 @@ describe('a contract written again while a change holds the lock, by a request t
     });
 });
 
-// @requirement SC-CHG-025 — A plan change made at once and its contract are one
+// @requirement SC-CHG-036 — A plan change made at once is written with its contract, or not at all
 describe('an add-on the plan covers, booked while the change composes its contract', () => {
     test('is no refusal of the change: the tenant is asked to look again', async (t) => {
         const tenant = await about(t, BY_THE_TENANT['a plan change']);
@@ -451,7 +451,7 @@ describe('an add-on the plan covers, booked while the change composes its contra
     });
 });
 
-// @requirement SC-CHG-025 — A plan change made at once and its contract are one
+// @requirement SC-CHG-036 — A plan change made at once is written with its contract, or not at all
 describe('a booking made while a change holds the lock', () => {
     test('waits, and is written into the contract of the change', async (t) => {
         const tenant = await about(t, BY_THE_TENANT['a plan change']);
@@ -476,14 +476,17 @@ describe('a booking made while a change holds the lock', () => {
 
 // Storage at 5 is booked between the run's decision and its lock, on the day
 // the run comes: on the date itself at a quarter past midnight, or six days
-// late, when 26 of the 31 days of December are left (4.19).
-// @requirement SC-CHG-026 — A scheduled plan change takes effect with its contract, or stays due
+// late, when 26 of the 31 days of December are left (4.19). The contract of
+// that booking began after the date, so the late change begins with the run
+// (`SC-CHG-028`) and the plan is billed on the 6th from then on: Storage pays
+// 5 of the 31 days of January to get there (0.81), and its month from there.
+// @requirement SC-CHG-037 — A scheduled plan change is made with its contract in one step, or stays due
 describe('Storage booked while the run makes a scheduled change', () => {
     const CASES = [
         ['BUSINESS to STANDARD on its date', DOWNGRADE, QUARTER_PAST, [99, 54, 54]],
-        ['BUSINESS to STANDARD six days late', DOWNGRADE, SIX_DAYS_LATE, [99, 53.19, 54]],
+        ['BUSINESS to STANDARD six days late', DOWNGRADE, SIX_DAYS_LATE, [99, 53.19, 54.81]],
         ['STANDARD to BUSINESS on its date', UPGRADE, QUARTER_PAST, [49, 104, 104]],
-        ['STANDARD to BUSINESS six days late', UPGRADE, SIX_DAYS_LATE, [49, 103.19, 104]],
+        ['STANDARD to BUSINESS six days late', UPGRADE, SIX_DAYS_LATE, [49, 103.19, 104.81]],
     ];
     for (const [name, change, at, charges] of CASES) {
         test(`${name}: made in the same run, each month at the new plan and Storage`, async (t) => {
@@ -505,7 +508,7 @@ describe('Storage booked while the run makes a scheduled change', () => {
     }
 });
 
-// @requirement SC-CHG-026 — A scheduled plan change takes effect with its contract, or stays due
+// @requirement SC-CHG-037 — A scheduled plan change is made with its contract in one step, or stays due
 describe('what the subscriber agreed to when they scheduled a change', () => {
     const AGREED = {
         termsVersion: '2026-10',

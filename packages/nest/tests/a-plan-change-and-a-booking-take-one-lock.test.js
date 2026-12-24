@@ -25,7 +25,7 @@ import {
     when,
 } from './helpers/row-locks.js';
 
-// @requirement SC-BUN-093 — A tenant's bookings, plan changes, conclusion and runs on a date wait for each other
+// @requirement SC-BUN-098 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
 describe('a plan change and a booking for one tenant, one after the other', () => {
     test('a change that asks while a booking holds the lock reads the add-on booked, is refused as changed, and writes nothing', async (t) => {
         const locks = rowLocks();
@@ -76,7 +76,7 @@ const rescheduleForTheYear = (account) => {
 const heldBy = (locks, who) =>
     locks.events.filter(([what, holder]) => what === 'holds' && holder === who).length;
 
-// @requirement SC-BUN-093 — A tenant's bookings, plan changes, conclusion and runs on a date wait for each other
+// @requirement SC-BUN-098 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
 describe('a scheduled change moved into another rhythm in another tab, while a write is decided', () => {
     test('a change of plan: refused as changed, and nothing of it is written', async (t) => {
         const locks = rowLocks();
@@ -112,7 +112,7 @@ describe('a scheduled change moved into another rhythm in another tab, while a w
     });
 });
 
-// @requirement SC-BUN-093 — A tenant's bookings, plan changes, conclusion and runs on a date wait for each other
+// @requirement SC-BUN-098 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
 describe('the lock a change of plan is written under', () => {
     test('is the tenant’s own: a booking of another tenant does not wait for a change that holds it', async () => {
         const locks = rowLocks();

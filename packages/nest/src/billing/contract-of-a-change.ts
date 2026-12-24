@@ -1,6 +1,6 @@
 // The contract a change of plan or version ends in, written with the change.
 //
-// A change and its contract are one (`SC-CHG-025`). Left standing without its
+// A change and its contract are one (`SC-CHG-036`). Left standing without its
 // contract, the subscription would name the new plan while the contract in
 // force — what the entitlements read first and the account charges from —
 // still names the old one: the tenant would pay for what they left, or get
@@ -50,8 +50,9 @@ export class ContractMoved extends ConflictException {
 
 /**
  * The refusal of a change whose contract could not be composed or written for
- * no reason of its own: a store failed, or no version it could name is to be
- * read. `error` is for the log; the answer carries none of it.
+ * no reason of its own: a store failed, no version it could name is to be
+ * read, or the change left the subscription on another version. `error` is for
+ * the log; the answer carries none of it.
  */
 export class ContractNotWritten extends ServiceUnavailableException {
     constructor(readonly error: unknown) {
@@ -132,11 +133,12 @@ export async function writeTheContract(
 /**
  * Decides a change a tenant asks for and writes it with its contract under the
  * lock (`BookingLock.writeAsDecided`). A contract that refuses the change is
- * answered under the lock too, before anything is written. Where a store fails once it is decided —
- * writing the change, an end, the contract, or committing them — nothing of it
- * stands, and the tenant is answered with `PLAN_CHANGE_CONTRACT_NOT_WRITTEN`;
- * what the store threw goes to the log, named by `what`. A change that ends in
- * no contract throws what the store threw.
+ * answered under the lock too, before anything is written. Where a store fails
+ * once it is decided — writing the change, an end, the contract, or committing
+ * them — nothing of it stands, and the tenant is answered with
+ * `PLAN_CHANGE_CONTRACT_NOT_WRITTEN`; what the store threw goes to the log,
+ * named by `what`. A change that ends in no contract throws what the store
+ * threw.
  */
 export async function writeWithItsContract<
     D extends { readonly contract: ContractOfAChange | null },

@@ -526,7 +526,7 @@ export class PlanChangePreviewService {
         // alone: an add-on that runs on goes on raising its quotas and
         // granting its features (`SC-CHG-035`). One the change ends is counted
         // too and distorts nothing: it raises no quota, and the plan and the
-        // add-ons that stay grant its features (`SC-CHG-029`). One that cannot
+        // add-ons that stay grant its features (`SC-CHG-039`). One that cannot
         // run beside the target is counted as well, since it refuses the change
         // itself, below, and is then the one reason to give.
         const limitsThen = await this.entitlements.computeLimitsAfter(

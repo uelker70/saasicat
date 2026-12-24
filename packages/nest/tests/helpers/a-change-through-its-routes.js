@@ -45,6 +45,9 @@ export const PLACES = ['change', 'end', 'record', 'contract', 'commit'];
  *   another connection.
  * - `failAt(place, error)`: the store throws `error` there, once.
  *
+ * `binds(input)` names the version the store binds for a change, in place of
+ * the one it is given, and `changesWritten` is what it was given.
+ *
  * A contract written on another transaction than the lock's outlives the
  * lock's rollback, as in a database.
  */
@@ -122,17 +125,16 @@ export async function aTenantChangingItsPlan(t, options = {}) {
     };
     const lock = lockOf('change');
 
-    const writes = clearingTheChange(
-        account,
-        subscriptionStore(account, t, {
-            transactions,
-            versionIdOf: ({ planId, keepsBoundVersion, quotedPlanVersionId }) =>
-                quotedPlanVersionId ??
-                (keepsBoundVersion && account.subscription.planVersion.planId === planId
-                    ? account.subscription.planVersion.id
-                    : tenant.onSale(planId)),
-        }),
-    );
+    const asItIsGiven = ({ planId, keepsBoundVersion, quotedPlanVersionId }) =>
+        quotedPlanVersionId ??
+        (keepsBoundVersion && account.subscription.planVersion.planId === planId
+            ? account.subscription.planVersion.id
+            : tenant.onSale(planId));
+    const store = subscriptionStore(account, t, {
+        transactions,
+        versionIdOf: options.binds ?? asItIsGiven,
+    });
+    const writes = clearingTheChange(account, store);
     const changePlanImmediate = writes.changePlanImmediate;
     writes.changePlanImmediate = async (...args) => {
         failsAt('change');
@@ -258,6 +260,7 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         ...tenant,
         locks,
         audited,
+        changesWritten: store.calls.changes,
         attempts: () => attempts,
         beforeItComposes: (work) => (hooks.beforeItComposes = work),
         beforeTheLock: (work) => (hooks.beforeTheLock = work),

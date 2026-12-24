@@ -1,4 +1,4 @@
-// @requirement SC-CHG-026 — A scheduled plan change takes effect with its contract, or stays due
+// @requirement SC-CHG-037 — A scheduled plan change is made with its contract in one step, or stays due
 
 // A plan change scheduled for the end of the term is applied by a run. It ends
 // in the contract that records it, or the subscription stays as it was and the

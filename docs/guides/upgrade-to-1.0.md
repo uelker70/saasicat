@@ -418,9 +418,10 @@ not served past that date either.
 - **An installation without `contractFreeze`** writes no contract when an add-on is cancelled, so a
   contract concluded with the add-on keeps granting it; `SC-BUN-034` names that limit.
 - **A stand-in for `EntitlementService`** of your own, passed where the freeze injects it, provides
-  `computeContractLimits(tenantId, now, catalog)`. It answers `limits` and
+  `computeContractLimits(tenantId, now, catalog, asLeftOn?)`. It answers `limits` and
   `leftOutBundleVersionIds`, and the freeze asks it for the entitlements to record instead of
-  `computeLimits`.
+  `computeLimits`. With `asLeftOn`, `{ version, startsAgain }`, it answers for the subscription on
+  that plan version, which a change is about to bind.
 - **A contract your application writes itself** — at sign-up, say — needs no change. A snapshot that
   names nothing as left out covers every add-on its contract lists, as before.
 
@@ -3104,8 +3105,8 @@ Four more things moved with it:
     The adapter resolves the plan-version model when it is constructed, so a schema without one
     stops the start; a missing column is named by the first plan change that tries to write it.
     A write port of your own either sets `bindsPlanVersion` or is taken on trust: if it does not
-    bind, every plan change's freeze is refused and logged, and the tenant stays under the contract
-    they had.
+    bind, every change onto another plan is refused and logged with both versions, and the tenant
+    stays on the plan and under the contract they had.
 
 What it costs: a read of the three catalogue tables for each operation that needs plans — a price, a
 promo code, a plan change, a contract, the public plan list, an entitlement the cache does not
@@ -5430,67 +5431,59 @@ them. How to bind them: [Who is behind a request](wire-the-backend.md#who-is-beh
 
 ### A plan change is refused where its contract cannot be written
 
-A plan change and the contract it ends in are one (`SC-CHG-025`). The platform composes that
+A plan change and the contract it ends in are one (`SC-CHG-036`). The platform composes that
 contract before it writes a change — at once through `POST billing/plan`, as the switch to a newer
-version through `POST billing/version-offer/accept`, as a scheduled change that comes due, or as an
-activation in onboarding — and refuses the change with the reason the contract would be refused
-with. Where the store fails once the change is written, a change made at once is put back as it was
-read and refused with `503 PLAN_CHANGE_CONTRACT_NOT_WRITTEN`; where it cannot be put back either, it
-stands, is charged and audited as made — with `contractWritten: false` in its audit entry — and is
-refused with `500 PLAN_CHANGE_STANDS_WITHOUT_CONTRACT`, so the tenant does not make it again. A
-scheduled change stays due, is tried again by every run and is audited as
-`SCHEDULED_PLAN_CHANGE_FAILED` (`SC-CHG-026`); an activation stands (`SC-CHG-027`). The change stood
-before, and the failed contract was only logged, so the tenant was charged under the contract of the
-plan it had left. The journal now charges no plan period while the contract in force names another
-plan version than the one bound, and writes the contract for that version itself (`SC-PRIC-105`). An
-add-on ended at once while a feature is withdrawn ends with the contract written without it: its
-subscriber is asked first, and where that contract is refused or the store fails, the booking is put
-back on the cancellation it had and the end is refused, with the contract's code or
-`503 FEATURE_WITHDRAWAL_END_CONTRACT_NOT_WRITTEN` (`SC-BUN-067`). See
-[the subscriber's account](wire-the-backend.md#the-subscribers-account).
+version through `POST billing/version-offer/accept`, or as a scheduled change that comes due — and
+refuses the change with the reason the contract would be refused with. Change and contract are
+written on one transaction: where a store fails, nothing of either stands, and the tenant is refused
+with `503 PLAN_CHANGE_CONTRACT_NOT_WRITTEN`. A scheduled change stays due, is tried again by every
+run and is audited as `SCHEDULED_PLAN_CHANGE_FAILED` (`SC-CHG-037`). An activation in onboarding is
+asked the same before it is written, and stands where the store fails afterwards (`SC-CHG-027`). The
+change stood before, and the failed contract was only logged, so the tenant was charged under the
+contract of the plan it had left. The journal now charges no plan period while the contract in force
+names another plan version than the one bound, or another rhythm, and writes the contract for what
+the subscription is on itself (`SC-PRIC-145`). An add-on ended at once while a feature is withdrawn
+ends with the contract written without it: its subscriber is asked first, and where that contract is
+refused or the store fails, the booking is put back on the cancellation it had and the end is
+refused, with the contract's code or `503 FEATURE_WITHDRAWAL_END_CONTRACT_NOT_WRITTEN`
+(`SC-BUN-067`). See [the subscriber's account](wire-the-backend.md#the-subscribers-account).
 
 | before                                                                                                                            | after                                                                                                                                                                         |
 | --------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| a change whose contract failed stands, and the failure is logged                                                                  | refused with the contract's code, or put back and refused with `503 PLAN_CHANGE_CONTRACT_NOT_WRITTEN`                                                                         |
+| a change whose contract failed stands, and the failure is logged                                                                  | refused with the contract's code, or with `503 PLAN_CHANGE_CONTRACT_NOT_WRITTEN`, nothing written                                                                             |
 | a scheduled change whose contract failed is applied                                                                               | stays due, tried again by every run, audited as `SCHEDULED_PLAN_CHANGE_FAILED`                                                                                                |
 | `ContractFreezePort`                                                                                                              | also `assertContractFor(tenantId, target, intended)`: refuses a change whose contract could not be written, with the code the freeze would refuse it with, and writes nothing |
-| `ImmediatePlanChangeInput`                                                                                                        | also `putsBack`, a `SubscriptionPutBack`: the subscription as it was read, written as given, nulls included, while the row is still as the change left it (`asChanged`)       |
 | `billingCycle` of `POST billing/plan`, `billing/plan/preview` and `billing/onboarding/initial-subscription`: any word in capitals | `MONTHLY` or `YEARLY`; anything else is refused with 400                                                                                                                      |
 | `PendingPlanMaterializationService`                                                                                               | also `AdminAuditService`, an optional last constructor argument, for the audit entry                                                                                          |
 
-1. **Where your interface words refusals itself**, add `PLAN_CHANGE_CONTRACT_NOT_WRITTEN`,
-   `PLAN_CHANGE_STANDS_WITHOUT_CONTRACT` and `FEATURE_WITHDRAWAL_END_CONTRACT_NOT_WRITTEN`. The
-   German and English texts ship in `@saasicat/core`. The other refusals a change can now meet are
-   the codes its contract's freeze already refused with.
+1. **Where your interface words refusals itself**, add `PLAN_CHANGE_CONTRACT_NOT_WRITTEN` and
+   `FEATURE_WITHDRAWAL_END_CONTRACT_NOT_WRITTEN`. The German and English texts ship in
+   `@saasicat/core`. The other refusals a change can now meet are the codes its contract's freeze
+   already refused with.
 2. **Where you implement `ContractFreezePort` yourself** — a stand-in in your tests included —
    implement `assertContractFor`: compose the contract `freezeOnPlanChange` would write once the
    subscription is bound to `target.planVersionId` (`null` for the version bound now), check it, and
    write nothing; with `intended` `null`, ask for the party alone, as `assertPartyFor` does. A
-   stand-in that refuses nothing returns. `SubscriptionContractFreezeService` implements it.
-3. **Where you implement `TenantSubscriptionWritePort` yourself**, `changePlanImmediate` writes
-   `putsBack` when it is given — status, period, billing day and the scheduled change, each as given
-   — over what the rest of the input would write, and claims the row only while every column of
-   `columnsClaimedByPutBack(putBack)` still holds the value given there: the row as the change being
-   put back left it, so a change another request made since is not written over. `columnsPutBack`
-   from `@saasicat/core` gives the columns written. The field is optional, so the compiler names no
-   adapter that ignores it; the persistence contract does, in "a plan change taken back".
-4. **Where a client of yours sends another rhythm** to those three routes, send `MONTHLY` or
+   stand-in that refuses nothing returns. `SubscriptionContractFreezeService` implements it. The two
+   methods a change is written through are under
+   [a plan change and its contract are written on one transaction](#a-plan-change-and-its-contract-are-written-on-one-transaction).
+3. **Where a client of yours sends another rhythm** to those three routes, send `MONTHLY` or
    `YEARLY`. The preview priced any other as monthly.
-5. **Where your application binds a plan version itself** — at the end of a trial, from a renewal
+4. **Where your application binds a plan version itself** — at the end of a trial, from a renewal
    job — freeze the contract through `ContractFreezePort.freezeOnPlanChange` as it does so.
    Otherwise the journal charges that subscription no plan period until it has written the contract
    itself, and a freeze your source refuses keeps it waiting.
-6. **Where you construct `PendingPlanMaterializationService` by hand**, pass `AdminAuditService`
+5. **Where you construct `PendingPlanMaterializationService` by hand**, pass `AdminAuditService`
    as its last argument for the audit entry; without it, a change not made is logged only.
-7. **Where you implement `SubscriptionBundleRepository` yourself**, implement the optional
+6. **Where you implement `SubscriptionBundleRepository` yourself**, implement the optional
    `restoreCancellation(subscriptionBundleId, { endedAt, canceledAt, canceledEffectiveAt })`: write
    both cancellation fields as given where both are still `endedAt`, and answer the booking, or null.
    Without it an add-on ended at once whose contract cannot be written stays ended, and the log
    names it. The persistence contract checks it, and a harness without it declares
    `gaps: ['bookingsEndPutBack']`.
 
-- **No codemod step**: what a port of yours checks and which columns an adapter writes are
-  behaviour, not names. The compiler names a `ContractFreezePort` without `assertContractFor`.
+- **No codemod step**: what a port of yours checks is behaviour, not a name. The compiler names a
+  `ContractFreezePort` without `assertContractFor`.
 
 ### The catalogue names an add-on's price beside each plan
 
@@ -6075,9 +6068,7 @@ period that began at half past two.
 - **A `TenantSubscriptionWritePort` of your own** is handed `timeZone` on `changePlanImmediate`,
   `applyOnboardingSelection` and `startAgain`, the installation's zone at the write. Where the write
   opens a window it writes `columnsOfPeriodOpened(input.periodStart, input.periodEnd,
-input.timeZone)`; where it opens none it leaves the billing day and the zone as they are. A plan
-  change taken back puts the zone back with the day: `columnsPutBack` writes `billingTimeZone` as
-  it was read, and `columnsClaimedByPutBack` claims the row by the zone the change left.
+input.timeZone)`; where it opens none it leaves the billing day and the zone as they are.
 - **A persistence contract harness of your own** seeds `billingTimeZone` through
   `createSubscription`; a harness without a `subscriptionUsage` member declares the gap
   `subscriptionUsage`.
@@ -6446,7 +6437,7 @@ paying for DMS beside it until they cancelled it, and then to the end of its per
 made now — `POST billing/plan`, or the plan chosen at onboarding — now ends every add-on running
 beside the plan, cancelled for later or not and whatever its minimum term, that the new plan holds
 whole together with the add-ons that stay, and sets off what is left of the period paid for it
-against what the change costs, on the invoice of the change (`SC-CHG-029`). Standard at 49 to
+against what the change costs, on the invoice of the change (`SC-CHG-039`). Standard at 49 to
 Business at 99 on day 15 of 30, with DMS at 15 a month, costs 25.00 less 7.50 for DMS; where the
 rest is more than the change costs, the difference becomes a credit the operator pays out
 (`SC-PRIC-083`). An add-on that brings a quota runs on. A change that keeps the plan or is refused
@@ -6491,11 +6482,13 @@ asks for the preview again.
    add-on that is not cancelled. For one another request cancelled or removed first it throws
    `subscriptionBundleAlreadyCancelled` or `subscriptionBundleGone` from `@saasicat/core`, as both
    shipped adapters do: the change then answers `409 SUBSCRIPTION_CHANGED`, while any other error
-   takes the change back and fails the request with it. To end one cancelled for later, implement
-   the optional `endNow`; without it that add-on runs to its day, paid for twice until then, and the
-   preview says so with `ADD_ON_OVERLAPS_UNTIL`. Implement `restoreCancellation` so that an add-on
-   goes back with the plan when the contract of the change cannot be written; without it the add-on
-   stays ended and is credited once the journal has written the contract.
+   rolls the change back and refuses it with `503 PLAN_CHANGE_CONTRACT_NOT_WRITTEN`. To end one
+   cancelled for later, implement the optional `endNow`; without it that add-on runs to its day,
+   paid for twice until then, and the preview says so with `ADD_ON_OVERLAPS_UNTIL`. Implement
+   `restoreCancellation` so that an add-on ended by a retirement's step, or ended at once, runs on
+   where the contract of that step cannot be written; without it the add-on stays ended and is
+   credited once the journal has written the contract. A plan change does not need it: it is written
+   with its contract or not at all.
 4. **Where you implement `ContractFreezePort` yourself** — a stand-in in your tests included —
    accept the fourth argument of `assertContractFor` and `composeFor`, and leave the lines of the
    bookings in `endsAddOns` out of the contract it composes. Where you construct
@@ -6842,7 +6835,7 @@ was charged beside Business for what Business holds. A retirement of version 1 o
 the same at its date. Now both runs ask on the date whether the plan of that day and the other
 add-ons running, each on the version it runs on that day, hold the version whole, as an offer is
 asked, and where they do the booking ends on the date instead of moving (`SC-BUN-079`). The bookings
-due to move that day are weighed together, as a change of plan weighs them (`SC-CHG-029`): of two
+due to move that day are weighed together, as a change of plan weighs them (`SC-CHG-039`): of two
 whose versions hold each other with the plan, the dearer ends and the other moves, the older ending
 where they cost the same, whichever run comes first. The end is recorded, the contract the run
 writes names it and no longer bills the booking, and nothing of it is charged from the date. The
@@ -7146,7 +7139,7 @@ contract. An activation is refused with
 | before                                                                                                                    | after                                                                                                                                                                                                                                                      |
 | ------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `POST billing/plan`, `POST billing/version-offer/accept`, `POST billing/retirement/switch`                                | decided, then written under the lock with the add-ons they end; `409 SUBSCRIPTION_CHANGED` and nothing written where the subscription, the add-ons running or the contracts running moved since the decision, or an add-on moved before its end            |
-| a change or a switch where the store fails while its add-ons end                                                          | nothing of it is written, and the request fails with the store's error; it no longer stands with every add-on running where it could not be taken back                                                                                                     |
+| a change or a switch where the store fails while its add-ons end                                                          | nothing of it is written; it no longer stands with every add-on running where it could not be taken back. A change outside a trial answers `503 PLAN_CHANGE_CONTRACT_NOT_WRITTEN`, the early switch the store's error                                      |
 | `POST billing/onboarding/initial-subscription`                                                                            | decided, then written under the lock: `409 SUBSCRIPTION_CHANGED` and nothing written where the subscription, the add-ons running or the contracts running moved since the decision; an add-on that moves as it is ended runs on and is named in `warnings` |
 | `POST billing/subscription-bundles`, `POST billing/subscription-bundles/:id/reactivate`, the add-ons chosen at onboarding | also decided again where the tenant's contracts running moved meanwhile                                                                                                                                                                                    |
 | an activation where the store fails while the add-ons its plan includes end                                               | nothing of it is written — no plan, no end, no code redeemed — and the request fails with the store's error; the warning that not every add-on could be ended is gone                                                                                      |
@@ -7201,10 +7194,11 @@ Composed through `SaaSiCatModule.forRoot` with the shipped adapters, there is no
   caller's transaction", and the contract list in "a tenant's contracts are listed on the
   transaction that wrote one, and not beside it".
 - **What does not take the lock**: the cancellation or version switch of an add-on takes no lock.
-  The contract of a change, its charges and the take-back where the contract cannot be written
-  follow once the lock is let go, as before. The runs that make a scheduled change or a retirement's
-  move on its date take the lock as well: [The runs on a date take the lock, and a conclusion ends
-  only what it
+  The charges of a change follow once the lock is let go, as before; its contract is written under
+  it, with the change ([a plan change and its contract are written on one
+  transaction](#a-plan-change-and-its-contract-are-written-on-one-transaction)). The runs that make
+  a scheduled change or a retirement's move on its date take the lock as well: [The runs on a date
+  take the lock, and a conclusion ends only what it
   weighed](#the-runs-on-a-date-take-the-lock-and-a-conclusion-ends-only-what-it-weighed).
 - **Requirement identifiers** you wrote down: `SC-BUN-088` supersedes `SC-BUN-086`, `SC-COMP-024`
   supersedes `SC-COMP-023`, and `SC-CHG-032` is new.
@@ -7277,9 +7271,9 @@ Composed through `SaaSiCatModule.forRoot` with the shipped adapters, there is no
   scheduled as found is said in its log, so a query and a usage adapter that disagree run after run
   can be seen.
 - **What does not take the lock**: the runs that move or end an add-on on its date, and the
-  cancellation or version switch of an add-on. The contract of a change or a move, its charges and
-  the write that takes it back where the contract cannot be written follow once the lock is let go:
-  a booking decided in between is decided against the plan that write then takes back.
+  cancellation or version switch of an add-on. The contract of a retirement's move or early
+  switch and the write that takes it back where that contract cannot be written follow once the lock
+  is let go: a booking decided in between is decided against the plan that write then takes back.
 - **Requirement identifiers** you wrote down: `SC-BUN-089` supersedes `SC-BUN-088`, `SC-BUN-090`
   supersedes `SC-BUN-084`, and `SC-MKT-033` supersedes `SC-MKT-032`; `SC-CHG-033` is new.
   `SC-MKT-036` supersedes `SC-MKT-033` in turn: it says as well what becomes of an add-on set to
@@ -7351,7 +7345,7 @@ booking only while its cancellation stands as it was read (`SC-BUN-091`). An add
 ended, its credit stands, and the tenant is told that the offer has changed.
 
 And the contract of a change of plan, a booking, an end or a switch is composed after the contract
-in force was read, and again where another writer replaced that one first (`SC-CHG-034`). It used to
+in force was read, and again where another writer replaced that one first (`SC-CHG-038`). It used to
 be composed once, before: written at the second attempt, it could bring back an add-on that had
 ended in between.
 
@@ -7363,7 +7357,7 @@ ended in between.
 | the same, for an add-on whose cancellation moved since, while the version is still offered                           | `409 SUBSCRIPTION_CHANGED`, and the version can be taken again                                                                                                      |
 | the early switch to a retirement's replacement, for an add-on whose cancellation moved since it was read             | `409 SUBSCRIPTION_CHANGED`                                                                                                                                          |
 | the run that makes a switch, for an add-on that ended while it ran                                                   | left to the next run, which clears it as `BUNDLE_VERSION_SWITCH_LAPSED`; no `BUNDLE_VERSION_SWITCH_FAILED`                                                          |
-| a change of plan whose contract another writer replaced first                                                        | composed again from the plan bound and the add-ons running by then; where the subscription is on another plan by then, an error that names both and nothing written |
+| a contract written after its step, whose predecessor another writer replaced first                                   | composed again from the plan bound and the add-ons running by then; where the subscription is on another plan by then, an error that names both and nothing written |
 | `SubscriptionContractService.replaceActiveContract` where the contract in force moves between its read and its write | `409 SUBSCRIPTION_CONTRACT_CHANGED`, nothing written; it used to try once more with the same contract                                                               |
 | `@saasicat/core`                                                                                                     | `+ BookingCancellationRead`, `cancellationStandsAsRead(booking, read)`                                                                                              |
 
@@ -7384,7 +7378,7 @@ Composed through `SaaSiCatModule.forRoot` with the shipped adapters, there is no
 - **What moves a booking whatever its cancellation**: the write that puts one back where the
   contract of its switch could not be written, and a retirement's move on its date, which takes
   along an add-on cancelled for a later day.
-- **Requirement identifiers** you wrote down: `SC-BUN-091` and `SC-CHG-034` are new.
+- **Requirement identifiers** you wrote down: `SC-BUN-091` and `SC-CHG-038` are new.
 - **No codemod step**: the condition your store writes under is yours to write.
 
 ### A tenant's page follows what it did, and says why a request failed
@@ -8659,6 +8653,101 @@ the refusal of an activation that could not be written; it is in the server's lo
   `OnboardingConfigurator` needs nothing: it hands the answer on, as before. Where a store that
   writes the plan and the code at once refuses the order for the code, it shows your text for the
   reason from `i18n.promoReason`.
+
+### A plan change and its contract are written on one transaction
+
+A tenant changed from STANDARD at 49 to BUSINESS at 89, and the store failed as the contract was
+written: the change had been committed by then, was taken back in a second write, and stood without
+its contract where that failed too. Now the change, the add-ons it ends and its contract are written
+on one transaction, so a failure leaves nothing to take back, also when it is the commit that fails
+(`SC-CHG-036`, `SC-CHG-037`). It holds for a change made at once, for the switch to a newer plan
+version and for a scheduled change on its date.
+
+And a plan moved to another rhythm without its contract is charged nothing until that contract is
+written (`SC-PRIC-145`). A tenant moved from 49 a month to 490 a year by a flow of the
+application's own was charged nothing for that year, and nothing said so: the account found no price
+for it in a contract by the month.
+
+| before                                                                                                                                                  | after                                                                                                                                                                   |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `500 PLAN_CHANGE_STANDS_WITHOUT_CONTRACT`                                                                                                               | gone; `503 PLAN_CHANGE_CONTRACT_NOT_WRITTEN` always means nothing was changed                                                                                           |
+| a contract, a tax rate or a promo code that moved while a change was made                                                                               | `409 SUBSCRIPTION_CHANGED`, nothing written; a scheduled change is decided again                                                                                        |
+| audit entries `CHANGE_PLAN` and `SWITCH_PLAN_VERSION`                                                                                                   | without `contractWritten: false`                                                                                                                                        |
+| audit entry `SCHEDULED_PLAN_CHANGE_FAILED`                                                                                                              | without `putBack`; `reason` also `failed`, and `error` beside `contract-not-written`, `add-ons-not-ended` and `failed`                                                  |
+| `ContractFreezePort`                                                                                                                                    | also `composeForAChange(tenantId, change, intended)` and `writeOfAChange(contract, tx, agreed?)`; types `ChangeOfAContract`, `ContractOfAChange` and `RedemptionAsRead` |
+| `SubscriptionPutBack`, `PlanChangeColumns`, `PlanChangeWrite`, `subscriptionAsChanged`, `columnsPutBack`, `columnsClaimedByPutBack` in `@saasicat/core` | gone, with `ImmediatePlanChangeInput.putsBack`                                                                                                                          |
+| `VersionSwitchService.take(tenantId, planVersionId, now, recordsWhatStands, addOnsShown?)`                                                              | `take(tenantId, planVersionId, now?, addOnsShown?)`                                                                                                                     |
+| `SubscriptionContractService.writeSuccessor(…)`                                                                                                         | takes the caller's transaction last, and opens none of its own then                                                                                                     |
+| `PromoCodesService`                                                                                                                                     | also `redeemedAt(subscriptionId, tx?)`                                                                                                                                  |
+| `EntitlementService.computeContractLimits(tenantId, now, catalog)`                                                                                      | takes `{ version, startsAgain }` last                                                                                                                                   |
+| `SubscriptionContractFreezeService`                                                                                                                     | takes the `BundleRepository` and the `SubscriptionRepository` as its last constructor arguments                                                                         |
+| `TenantBillingModuleOptions`                                                                                                                            | also `planRepository`; `contractFreeze` without a repository that reads plan versions stops the start                                                                   |
+| the persistence contract                                                                                                                                | without "a plan change taken back"                                                                                                                                      |
+
+Composed through `SaaSiCatModule.forRoot` with the shipped adapters, points 1 and 2 are what is left.
+
+1. **Call `materializeDuePlanChanges` before the job that renews periods**, and leave a subscription
+   whose `pendingEffectiveAt` has come out of the renewal until its change is made. Where the renewal
+   opens and charges the period first, that period is charged at the price of the plan the tenant
+   leaves, and the period the change opens at the same moment is not charged beside it: 49 instead
+   of 490 for a move into the year. See
+   [the subscriber's account](wire-the-backend.md#the-subscribers-account).
+2. **Look through the scheduled changes that are due.** The run leaves one due where an add-on that
+   runs on cannot be carried by the plan ahead: `BUNDLE_INCOMPATIBLE_WITH_PLAN`,
+   `BUNDLE_CYCLE_EXCEEDS_PLAN` or `BUNDLE_NOT_PRICED_FOR_THIS_PLAN`, in the audit entry's `code`. The
+   preview blocks such a change; one your own code scheduled went through, in the last case with the
+   add-on charged at 0. End the add-on, price it for that plan, or have the tenant choose again: what
+   they choose takes the place of the change, the plan they are on included.
+3. **Where your interface words refusals itself**, drop `PLAN_CHANGE_STANDS_WITHOUT_CONTRACT`. Where
+   it handles `503 PLAN_CHANGE_CONTRACT_NOT_WRITTEN`, let the tenant try again.
+4. **Where you read the audit log**, read `error` for what a store said. Entries written before the
+   update keep `putBack` and `contractWritten`.
+5. **Where you implement `ContractFreezePort` yourself** — a stand-in in your tests included —
+   implement both methods. `composeForAChange` composes the contract for the subscription as `change`
+   leaves it, refuses what the freeze would refuse and writes nothing. `writeOfAChange` writes it on
+   `tx` and on nothing else, and answers `false`, with nothing written, where the contract it
+   replaces, the tax decided or the code redeemed is another by then. The compiler names the port.
+6. **Where you implement `TenantSubscriptionWritePort` yourself**, delete what handles `putsBack`,
+   and check that `changePlanImmediate` binds the version it is given: `quotedPlanVersionId`, or the
+   one bound where `keepsBoundVersion` is set, on `tx`. A change that leaves the subscription on
+   another version than its contract names is rolled back with
+   `503 PLAN_CHANGE_CONTRACT_NOT_WRITTEN`, and the log names both versions.
+7. **Where you implement `SubscriptionContractRepository` yourself**, `list`, `supersede` and
+   `create` run on the transaction they are given. One that opens its own leaves the old contract
+   ended when the change rolls back.
+8. **Where your `ContractFreezeSourcePort` prices add-ons by a rule of its own**, put those prices
+   into the add-on version's `pricingOverrides`. The contract of a change takes the add-on's price
+   beside the new plan from its version, as the preview shows it, and not from `loadBookedBundles`.
+   `findBoundPlanVersion` is not asked for it either. Both are still asked for every other contract,
+   and `loadBookedBundles` for a change where you wire no `subscriptionBundleRepository`.
+9. **Where you build `SubscriptionContractFreezeService` by hand**, pass the
+   `SubscriptionRepository` as its last argument, and where you give it bookings, the
+   `BundleRepository` before it; without that no contract of a change can name an add-on.
+10. **Where `contractFreeze` is configured without a plan repository that reads versions**, the start
+    is refused. `SaaSiCatModule` takes `persistence.catalog.planRepository`, with or without the
+    `catalog` option. A bundle of your own without it, and a `TenantBillingModule` wired by hand
+    without `CatalogModule` in scope, name it as `planRepository`, with `findVersionById` and
+    `findActivePlanVersion`.
+11. **Where your `findVersionById` does not find every version a scheduled change names**, that
+    change stays due and is recorded as `contract-not-written`. It is not made at the version on
+    sale instead: 52 where the tenant was quoted 49. Bring the version back, or have the tenant
+    choose again.
+
+Where it stops:
+
+- **A promo code redeemed between the last look at it and the commit** is not in the contract of the
+  change. A later contract names it.
+- **A commit whose confirmation is lost** — the connection breaks after the database has committed —
+  is answered with `503`, though the change stands with its contract. The page reads the plan again.
+- **An activation, the early switch to a retirement's replacement, a retirement's move and the
+  booking or end of an add-on** still write their contract after their step has committed.
+- **A period a renewal charged before this update**, for a change due at its start, stays charged as
+  it is. Settle the difference with that tenant yourself.
+- **There is no migration.** `SC-CHG-036` supersedes `SC-CHG-025`, `SC-CHG-037` supersedes
+  `SC-CHG-026`, `SC-CHG-038` supersedes `SC-CHG-034`, `SC-CHG-039` supersedes `SC-CHG-029`,
+  `SC-PRIC-145` supersedes `SC-PRIC-105`, `SC-PRIC-146` supersedes `SC-PRIC-113`, and `SC-BUN-098`
+  supersedes `SC-BUN-093`.
+- **No codemod step**: the compiler names every removed export, and the rest is behaviour.
 
 ## What the codemod leaves to you
 

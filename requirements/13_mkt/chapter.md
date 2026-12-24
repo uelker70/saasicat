@@ -982,7 +982,7 @@ together with the add-ons that stay, gets no line, so nothing charges it, and it
 conclusion is committed — at once, or on the day the contract takes effect where that is later; one
 cancelled for later is brought forward where the booking store can. It ends only while it still
 stands on the version and with the switch the conclusion weighed it on, under the lock on the
-subscription (`SC-BUN-093`), or as read again by a conclusion that stands already; one moved since
+subscription (`SC-BUN-098`), or as read again by a conclusion that stands already; one moved since
 was weighed by nobody against the offer. Nothing is credited, since nothing was charged for it
 without a contract. Where it cannot be ended — it moved since, or the store fails —, the conclusion
 stands and the add-on runs on uncharged; the answer names it. A conclusion made on the caller's own

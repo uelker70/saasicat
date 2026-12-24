@@ -324,6 +324,36 @@ describe('what an installation does not wire, the conversion goes without', () =
         assert.deepEqual(trial.charged(), [STANDARD_MONTH]);
     });
 
+    // The conversion then reads no bookings, and what it cannot read it does not
+    // take for nothing booked: the tenant pays for the add-on and has it.
+    // @requirement SC-SUB-058 — A converted trial is charged for the plan it is on, under a contract that names it
+    for (const [onto, subscription, priced] of [
+        ['the plan it is on', trialOn(), { STANDARD: 49, CALENDAR: 10 }],
+        [
+            'the plan scheduled for its end',
+            trialOn(standard, scheduled(business)),
+            { BUSINESS: 89, CALENDAR: 10 },
+        ],
+    ]) {
+        test(`with add-ons only the entitlements read, onto ${onto}: the contract bills and grants them`, async (t) => {
+            const trial = await aTrial(t, {
+                subscription,
+                bookings: [booked(calendar)],
+                keeps: { bookings: 'granted' },
+                sourceLines: [pricedLine(calendar)],
+            });
+            const { lineItems, entitlementSnapshot } = await trial.contractOf(
+                await trial.convert(),
+            );
+            assert.deepEqual(
+                Object.fromEntries(lineItems.map((one) => [one.sourceKey, one.priceNet])),
+                priced,
+            );
+            assert.ok(entitlementSnapshot.features.includes('CALENDAR'), 'billed and not granted');
+            assert.ok((await trial.limits()).features.has('CALENDAR'));
+        });
+    }
+
     test('a contract that leaves an add-on to a booking nobody reads is an error, and nothing is written', async (t) => {
         const entitlementSnapshot = {
             plan: 'STANDARD',

@@ -97,8 +97,9 @@ export interface ContractFreezePort {
      * before anything of the change is written, for the subscription as the
      * change leaves it, with the contract whose place it takes — for
      * `writeOfAChange` to write on the change's own transaction. Refused as
-     * `assertContractFor` refuses. `null` where no version of the plan can be
-     * read that the change would bind: then no contract can name it.
+     * `assertContractFor` refuses. `null` where the version the change names
+     * cannot be read, or no version of the plan can that it would bind: then no
+     * contract can name it.
      *
      * Reads through ports that take no transaction, so it is asked before the
      * lock the change is written under.
@@ -112,14 +113,17 @@ export interface ContractFreezePort {
     /**
      * Writes `contract` in place of the one it was composed beside, on `tx`,
      * the transaction its change is written on, so that the two land together
-     * or not at all (`SC-CHG-025`). `agreed` is what the subscriber agreed to
+     * or not at all (`SC-CHG-036`). `agreed` is what the subscriber agreed to
      * when they scheduled the change; left out, they agree now.
      *
      * `false`, with nothing written, where what the contract was composed from
      * moved since: another contract took the place of the one it replaces, the
      * tax decided for the subscriber is another, or a promo code was redeemed
      * or taken back. The caller then rolls its change back, and decides it
-     * again or refuses it as changed. Reads nothing beside `tx`.
+     * again or refuses it as changed. Throws where the subscription, as the
+     * change left it on `tx`, is bound to another version than the contract
+     * names: beside it, the account would charge nothing for the plan. Reads
+     * nothing beside `tx`.
      */
     writeOfAChange(
         contract: ContractOfAChange,
@@ -139,8 +143,9 @@ export interface ContractFreezePort {
      * Freezes the agreed service at `effectiveFrom` as the new active
      * `SubscriptionContract` (supersedes the previous one). Runs after the
      * change it records is written and committed: an add-on booked or ended, an
-     * activation, a retirement's move or switch, which its caller undoes where
-     * this throws.
+     * activation, a retirement's move or switch. Where this throws, its caller
+     * says what becomes of the change: a move or a switch is put back, an
+     * activation stands.
      */
     freezeOnPlanChange(
         tenantId: string,
@@ -374,8 +379,13 @@ export interface ContractFreezeSourcePort {
      *
      * The contract records this version's price, features and quotas. Not the
      * version on sale now: a tenant who books an add-on after the operator
-     * published a successor keeps the version they bought (`SC-SUB-024`), and
-     * after a plan change the write has already bound the version it sold.
+     * published a successor keeps the version they bought (`SC-SUB-024`).
+     *
+     * Asked for a contract written once its change stands: an add-on booked,
+     * switched or ended, an activation, a retirement's move or switch, and the
+     * one the charge journal writes. A plan change and a version switch, made
+     * at once or on their date, are composed before the write binds a version,
+     * from the version they are about to bind.
      */
     findBoundPlanVersion(tenantId: string): Promise<PlanVersionRow | null>;
 
@@ -407,6 +417,11 @@ export interface ContractFreezeSourcePort {
      * platform's bookings by `sourceVersionId`. A key that changes
      * with the version would make a booking's move to its next version a new
      * line, judged as if it had just been booked.
+     *
+     * Not asked for a plan change or a version switch where the platform reads
+     * the bookings itself (`subscriptionBundleRepository`): their contract is
+     * composed before the change is written, and prices each add-on that runs
+     * on as its version does beside the plan bound then.
      */
     loadBookedBundles(
         tenantId: string,

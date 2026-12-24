@@ -237,6 +237,11 @@ async function aTenant(
         null,
         null,
         plans,
+        null,
+        null,
+        undefined,
+        null,
+        { findByTenantIdLocked: async () => ({ planVersionId: row.planVersion.id }) },
     );
     const subscriptionUsage = { findForTenant: read };
     const usageSnapshot = { snapshot: async () => usage };

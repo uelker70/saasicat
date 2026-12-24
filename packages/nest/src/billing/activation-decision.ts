@@ -84,7 +84,7 @@ export async function decideActivation(
     // was concluded would otherwise replace it at the catalogue's prices. The
     // plan route is the way to change its plan. Any other contract does not
     // stop an activation — one on a subscription already charged ends the
-    // add-ons its plan includes and credits their rest (`SC-CHG-029`) — and a
+    // add-ons its plan includes and credits their rest (`SC-CHG-039`) — and a
     // return after an end begins a new agreement.
     const contracts = ports.contracts ? await ports.contracts.list({ tenantId }) : [];
     const fromAnOffer = agreementFromAnOffer(contracts, at);

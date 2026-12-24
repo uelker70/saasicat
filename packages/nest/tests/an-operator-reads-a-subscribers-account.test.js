@@ -17,6 +17,7 @@ import { SubscriberAccountModule, SubscriberAccountService } from '../dist/billi
 import { AdminManifestService, SaaSiCatModule } from '../dist/platform/index.js';
 import { ARCHIVE, anAccount, discountLine, line, utc } from './helpers/charge-journal.js';
 import { controllersIn, handlersOf } from './helpers/operator-routes.js';
+import { planVersionReads } from './helpers/subscription-fixtures.js';
 import { storeSecretsInPlainText } from '../dist/index.js';
 import {
     FakeInstallationMarkRepository,
@@ -317,6 +318,7 @@ async function aPlatform({ journal = true, adminResources = true } = {}) {
             authGuards: [],
             notices: { port: sendingPort(), record: noticeRecord() },
             subscriptionEnds: { export: anExport(), deletion: aDeletion() },
+            planRepository: planVersionReads(),
             contractFreeze: {
                 sourcePort: {},
                 subscriptionContractRepository: { list: async () => [] },

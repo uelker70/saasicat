@@ -25,6 +25,7 @@ import { lockWatch } from './locks-in-the-database.js';
 import { SignedInGuard } from './operator-routes.js';
 import { TAX_SETTINGS } from './tax-adapter.js';
 import { anExport } from './tenant-data-export.js';
+import { followed } from './two-at-one-lock.js';
 
 /** The tenant whose trial is converted, and the one beside it. */
 export const TENANT = 't1';
@@ -63,7 +64,7 @@ const column = (value) => {
 const quoted = (name) => `"${name}"`;
 
 /** Writes `row` into `table`, a moment as UTC and an object as JSON. */
-function inserted(pool, table, row) {
+export function inserted(pool, table, row) {
     const names = Object.keys(row);
     return pool.query(
         `INSERT INTO ${quoted(table)} (${names.map(quoted)}) ` +
@@ -79,7 +80,7 @@ function inserted(pool, table, row) {
 export const emptied = (pool) =>
     pool.query(
         'TRUNCATE subscribers, subscriptions, subscription_contracts, plan_versions, bundles, ' +
-            'audit_logs CASCADE',
+            'promo_codes, audit_logs CASCADE',
     );
 
 async function catalogueSeeded(pool) {
@@ -132,7 +133,7 @@ function contractSourceOf({ entitlement, catalog, tenantBilling }) {
     };
 }
 
-/** The platform an application starts over `persistence`: contracts, an account and add-ons, no runs. */
+/** The platform an application starts over `persistence`: contracts, an account, add-ons and promo codes, no runs. */
 async function started(persistence) {
     const { entitlement } = persistence;
     const guards = [SignedInGuard];
@@ -175,6 +176,7 @@ async function started(persistence) {
                     },
                 },
                 subscriptionBundles: { extraProviders: guards },
+                promoCodes: true,
             }),
         ],
     }).compile();
@@ -284,6 +286,12 @@ export async function aTrialInTheDatabase(
                 now,
             ),
         book: (version) => addOnRoutes.add(request, { bundleVersionId: version.id }),
+        /** The provider `token` names in the platform started. */
+        provided: (token) => moduleRef.get(token, { strict: false }),
+        /** The mounted controller named `name`. */
+        routes: (name) => routesOf(moduleRef, name),
+        /** A request of a user of `TENANT`. */
+        request,
         rows,
         /** Everything stored for `tenantId`, by table, to compare before and after. */
         async stored(tenantId = TENANT) {
@@ -299,3 +307,95 @@ export async function aTrialInTheDatabase(
 
 /** The id of the booking of `version`, seeded for `tenantId`. */
 export const bookingOf = (version, tenantId = TENANT) => `booking-${tenantId}-${version.id}`;
+
+/** The day of a moment as a row holds it. */
+export const day = (stored) => stored?.slice(0, 'YYYY-MM-DD'.length) ?? null;
+
+/** The charges of `TENANT`, each as `[source, net, from, until]`. */
+export async function charged({ rows }) {
+    const entries = await rows('subscriber_ledger_entries', TENANT);
+    return entries.map((entry) => [
+        entry.source,
+        entry.amountNet,
+        day(entry.periodStart),
+        day(entry.periodEnd),
+    ]);
+}
+
+/** The contracts of `TENANT` in force on some day, each with the versions its lines name, and their prices. */
+export async function contractsOf({ rows }) {
+    const lines = await rows('contract_line_items', TENANT);
+    const contracts = await rows('subscription_contracts', TENANT);
+    return contracts
+        .filter(({ effectiveFrom, effectiveUntil }) => effectiveUntil !== effectiveFrom)
+        .map(({ id, status, effectiveFrom, effectiveUntil }) => ({
+            id,
+            status,
+            from: day(effectiveFrom),
+            until: day(effectiveUntil),
+            names: lines
+                .filter((line) => line.contractId === id)
+                .map((line) => [line.sourceVersionId, line.priceNet])
+                .sort(),
+        }));
+}
+
+/**
+ * Runs `first` until it is stopped at its write to `table`, inside its
+ * transaction, starts `second`, and lets `first` go on once `second` is seen
+ * waiting for it. Both have ended when this answers, or throws: a transaction
+ * left open would hold up the next test's empty database.
+ */
+export async function secondWaitsForFirst({ watch }, table, first, second) {
+    const gate = await watch.gate(table);
+    const earlier = followed(first());
+    let later;
+    try {
+        await watch.untilWaiting(1, `the first call at ${table}`, [earlier]);
+        later = followed(second());
+        await watch.untilWaiting(2, 'the second call at the subscription', [earlier, later]);
+    } finally {
+        await gate.open();
+        await earlier.outcome;
+        await later?.outcome;
+    }
+    return { earlier, later };
+}
+
+const REFUSES_EVERY_ROW = 'refuses_every_row';
+
+/** Runs `work` while the database refuses every row written to `table`, handing it the name of what refuses them. */
+export async function withEveryRowRefused({ pool }, table, work) {
+    // Not checked against the rows that stand, so only what is written from now on fails.
+    await pool.query(
+        `ALTER TABLE "${table}" ADD CONSTRAINT ${REFUSES_EVERY_ROW} CHECK (false) NOT VALID`,
+    );
+    try {
+        return await work(REFUSES_EVERY_ROW);
+    } finally {
+        await pool.query(`ALTER TABLE "${table}" DROP CONSTRAINT ${REFUSES_EVERY_ROW}`);
+    }
+}
+
+const REFUSES_THE_COMMIT = 'refuses_the_commit';
+
+/**
+ * Runs `work` while the database refuses to commit any transaction that
+ * changed a subscription: every write in it goes through, and what refuses it
+ * is asked only as it commits. A write made beside that transaction stands.
+ */
+export async function withEveryCommitRefused({ pool }, work) {
+    await pool.query(
+        `CREATE FUNCTION ${REFUSES_THE_COMMIT}() RETURNS trigger LANGUAGE plpgsql AS
+         $$ BEGIN RAISE EXCEPTION '${REFUSES_THE_COMMIT}'; END $$`,
+    );
+    await pool.query(
+        `CREATE CONSTRAINT TRIGGER ${REFUSES_THE_COMMIT} AFTER UPDATE ON "subscriptions"
+         DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION ${REFUSES_THE_COMMIT}()`,
+    );
+    try {
+        return await work();
+    } finally {
+        await pool.query(`DROP FUNCTION ${REFUSES_THE_COMMIT} CASCADE`);
+    }
+}

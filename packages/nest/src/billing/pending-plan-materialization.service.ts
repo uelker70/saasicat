@@ -64,7 +64,7 @@ import { PLAN_CATALOG_SETTINGS_TOKEN } from './plan-catalog.module.js';
 // there the trial entitlement plan applies during the trial, and the transition
 // is driven by the trial lifecycle.
 //
-// A change and its contract are one (`SC-CHG-026`): the contract is composed
+// A change and its contract are one (`SC-CHG-037`): the contract is composed
 // with the decision, and written on the transaction the change is written on.
 // Where it is refused or cannot be written, nothing of the change stands, so
 // it stays due, and the next run makes both.

@@ -1,5 +1,5 @@
-// @requirement SC-CHG-025 — A plan change made at once and its contract are one
-// @requirement SC-CHG-026 — A scheduled plan change takes effect with its contract, or stays due
+// @requirement SC-CHG-036 — A plan change made at once is written with its contract, or not at all
+// @requirement SC-CHG-037 — A scheduled plan change is made with its contract in one step, or stays due
 // @requirement SC-BUN-067 — An add-on ended at once and the contract without it are one
 
 // A change whose contract could not be written either does not stand and is

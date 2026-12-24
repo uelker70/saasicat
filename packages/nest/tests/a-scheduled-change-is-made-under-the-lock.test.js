@@ -60,7 +60,7 @@ const bookNow = (account, version) =>
 /** What an audit entry of a change not made says. */
 const failureOf = (entry) => [entry.action, entry.changes.reason];
 
-// @requirement SC-BUN-093 — A tenant's bookings, plan changes, conclusion and runs on a date wait for each other
+// @requirement SC-BUN-098 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
 describe('the run decides a scheduled change and writes it under the lock', () => {
     test('DMS ends with the change on its day, the contract names it, and the tenant’s entitlements are dropped once it is written', async (t) => {
         const tenant = await aTenant(t);
@@ -169,7 +169,7 @@ describe('the run decides a scheduled change and writes it under the lock', () =
     });
 });
 
-// @requirement SC-BUN-093 — A tenant's bookings, plan changes, conclusion and runs on a date wait for each other
+// @requirement SC-BUN-098 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
 describe('a scheduled change the run cannot write stays due, with nothing of it written', () => {
     test('where the add-ons move before every attempt, the change stays due, recorded as moved, and the next run makes it', async (t) => {
         const tenant = await aTenant(t, {
@@ -327,7 +327,7 @@ const nothingWritten = (tenant) => {
     assert.deepEqual(tenant.audited, [], 'a failure was recorded');
 };
 
-// @requirement SC-BUN-093 — A tenant's bookings, plan changes, conclusion and runs on a date wait for each other
+// @requirement SC-BUN-098 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
 describe('a change the subscriber schedules anew while the run makes it', () => {
     const LATER = new Date('2026-12-01T04:35:00.000Z');
 
@@ -522,7 +522,7 @@ describe('a usage adapter that does not answer the version of a scheduled change
     });
 });
 
-// @requirement SC-BUN-093 — A tenant's bookings, plan changes, conclusion and runs on a date wait for each other
+// @requirement SC-BUN-098 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
 describe('the run and a booking for one tenant, one after the other', () => {
     test('a run that asks while a booking holds the lock reads the add-on booked, and ends it with the change', async (t) => {
         const locks = rowLocks();
@@ -564,7 +564,7 @@ describe('the run and a booking for one tenant, one after the other', () => {
     });
 });
 
-// @requirement SC-BUN-093 — A tenant's bookings, plan changes, conclusion and runs on a date wait for each other
+// @requirement SC-BUN-098 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
 describe('the run takes one tenant’s lock at a time', () => {
     test('each tenant’s change is its own transaction, and one that fails leaves the next made', async () => {
         const locks = rowLocks();

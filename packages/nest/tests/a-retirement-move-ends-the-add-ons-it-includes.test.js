@@ -766,7 +766,7 @@ const bookNow = (account, version) =>
         createdAt: new Date(),
     });
 
-// @requirement SC-BUN-093 — A tenant's bookings, plan changes, conclusion and runs on a date wait for each other
+// @requirement SC-BUN-098 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
 describe('the move is decided before the lock and written under it', () => {
     test('DMS ends with the move, decided once', async (t) => {
         const { account, run, decisions } = await aTenant(t);
@@ -911,7 +911,7 @@ describe('the move is decided before the lock and written under it', () => {
     });
 });
 
-// @requirement SC-BUN-093 — A tenant's bookings, plan changes, conclusion and runs on a date wait for each other
+// @requirement SC-BUN-098 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
 describe('the move and a booking for one tenant, one after the other', () => {
     test('a move that asks while a booking holds the lock reads the add-on booked, and ends it', async (t) => {
         const locks = rowLocks();
@@ -967,7 +967,7 @@ const notMovedAgain = (tenant) => {
     assert.deepEqual(tenant.audited, [], 'a failure was recorded');
 };
 
-// @requirement SC-BUN-093 — A tenant's bookings, plan changes, conclusion and runs on a date wait for each other
+// @requirement SC-BUN-098 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
 describe('a subscription the tenant moves off the version retired while the run moves it', () => {
     for (const [what, plan, planVersion] of [
         ['switched early to the replacement', 'STANDARD', 'pv-2'],

@@ -103,7 +103,7 @@ _Source:_ #212 · release 1.0.0-rc.6 · #357 · #539
 of it is free rather than producing a credit, and a cancellation is never refunded pro rata. Two
 kinds of end credit the unused rest of what was charged: a subscription or a booking ended at once
 while a feature it holds is withdrawn (`SC-PRIC-075`), and an add-on ended because the plan or
-another add-on comes to hold every feature of it (`SC-CHG-029`, `SC-CHG-030`, `SC-CHG-031`,
+another add-on comes to hold every feature of it (`SC-CHG-039`, `SC-CHG-030`, `SC-CHG-031`,
 `SC-BUN-085`, `SC-SUB-054`), whose rest is set off on the invoice of what ended it. SaaSiCat itself
 never initiates a refund.
 
@@ -598,6 +598,11 @@ _Source:_ #339 (decided 2026-12-24)
 
 _Tested by:_
 
+- `packages/nest/tests/a-change-into-a-year-takes-off-what-its-contract-says.test.js`
+    - a change into a year while a discount runs
+        - discount
+        - on an add-on that follows the plan into the year: what is left, off its first charge
+        - on the day a month begins that was not charged yet: counted from that day
 - `packages/nest/tests/a-contract-that-has-not-begun-follows-the-add-ons.test.js`
     - an add-on the offer gives for free, cancelled before the contract begins
         - takes nothing off the plan, in the contract and in the account
@@ -1530,34 +1535,14 @@ _Tested by:_
 
 ### SC-PRIC-113 — A scheduled plan change is charged when the run makes it
 
-🟢 💰 Once the run has made a plan change on its date (`SC-CHG-026`), the period the change opens is
-charged at the new price from the moment it takes effect (`SC-CHG-028`), so its invoice follows then
-and not with the next renewal. Where that charge cannot be written, the change stands and is charged
-by the next call that brings the account up to date. A change left standing without its contract is
-charged under the one the journal writes for it (`SC-PRIC-105`).
+🔵 _(Superseded on 2026-12-24 by `SC-PRIC-146`.)_ 💰 Once the run has made a plan change on its date
+(`SC-CHG-026`), the period the change opens is charged at the new price from the moment it takes
+effect (`SC-CHG-028`), so its invoice follows then and not with the next renewal. Where that charge
+cannot be written, the change stands and is charged by the next call that brings the account up to
+date. A change left standing without its contract is charged under the one the journal writes for it
+(`SC-PRIC-105`).
 
 _Source:_ #339
-
-<!-- BEGIN proof -->
-
-_Tested by:_
-
-- `packages/nest/tests/a-scheduled-change-is-charged-when-it-is-made.test.js`
-    - the run charges the change it makes
-        - its first period is on the account at the new price once the change is made, and no period
-          of the old one beside it
-        - made two days late, the period is charged from the day the change was scheduled for, and
-          by the next call no second time
-        - a change of rhythm is charged the year it opens
-        - a journal that fails then does not undo the change, and the next call charges it
-        - a change whose contract could not be written is charged once, when the next run makes it
-        - a change not made, which stays due, charges nothing for the day it was to take effect
-        - an installation that keeps no journal makes the change, and charges nothing
-    - where the platform keeps the account, the run of its scheduled changes reaches it
-        - started through the platform module, it asks the journal up to the moment before the
-          change
-
-<!-- END proof -->
 
 ### SC-PRIC-114 — What came before is charged before a change opens a billing window
 
@@ -5520,39 +5505,17 @@ _Tested by:_
 
 ### SC-PRIC-105 — No plan period is charged while the contract names a version not bound
 
-🟢 💰 Where the contract in force names a plan version other than the one the subscription is bound
-to — a plan change written without its contract: an onboarding whose contract the store failed to
-write after it, or a change that could not be put back (`SC-CHG-025`, `SC-CHG-026`) — no plan period
-is charged until a contract names the version bound, so the tenant is not charged the plan they
-left. The journal writes that contract itself the next time it brings the account up to date —
-taking effect when the window the change opened began, where that came after the contract in force,
-and at that moment otherwise — and where it is refused, the next call tries again. A plan line
-naming no version, or a subscription bound to none, gives nothing to compare and holds nothing back,
-and a trial, which is charged nothing, gets no contract written.
+🔵 _(Superseded on 2026-12-24 by `SC-PRIC-145`.)_ 💰 Where the contract in force names a plan version
+other than the one the subscription is bound to — a plan change written without its contract: an
+onboarding whose contract the store failed to write after it, or a change that could not be put back
+(`SC-CHG-025`, `SC-CHG-026`) — no plan period is charged until a contract names the version bound,
+so the tenant is not charged the plan they left. The journal writes that contract itself the next
+time it brings the account up to date — taking effect when the window the change opened began, where
+that came after the contract in force, and at that moment otherwise — and where it is refused, the
+next call tries again. A plan line naming no version, or a subscription bound to none, gives nothing
+to compare and holds nothing back, and a trial, which is charged nothing, gets no contract written.
 
 _Source:_ #338
-
-<!-- BEGIN proof -->
-
-_Tested by:_
-
-- `packages/nest/tests/the-journal-waits-for-the-contract-of-the-version-bound.test.js`
-    - a plan period under a contract naming another version than the one bound
-        - is not charged
-        - is charged once the contract in force names the version bound
-        - is charged where the contract’s plan line names no version: there is nothing to compare
-        - waits for a contract naming the version bound that takes effect a moment after now
-        - is charged where that contract takes effect at the very moment
-    - the contract the journal writes for the version bound
-        - takes effect then also where the renewal comes months late, for it charges before it moves
-          the window
-        - takes effect when the window the change opened began, and its period is charged at its
-          price
-        - takes effect now where the window began before the contract in force
-        - is tried again by the next call where it is refused, and nothing is charged meanwhile
-        - is not written in a trial, which commits to no period
-
-<!-- END proof -->
 
 ### SC-PRIC-036 — What an invoice owes and how it is paid changes one step at a time
 
@@ -7559,5 +7522,92 @@ _Tested by:_
         - a second run issues nothing the first one issued
         - a charge another instance invoiced first is passed over, neither issued nor failed
         - a failure of one invoice holds up none of the others, and the next run issues it
+
+<!-- END proof -->
+
+### SC-PRIC-145 — No plan period is charged while the contract names another plan version or rhythm
+
+🟢 💰 A tenant on Standard at 49 a month moves to the year at 490, and no contract says so. The
+contract in force still prices months, so the year opened would find no price in it and be charged
+nothing. Instead the journal writes the contract that is missing, and the tenant is asked for 490 —
+less what is left of a month already paid.
+
+That holds wherever the contract in force names another plan version than the one the subscription
+is bound to, or another rhythm than the one it is billed in: an activation whose contract the store
+failed to write after it (`SC-CHG-027`), or a flow of the application's own that changes either and
+writes no contract. No plan period is charged until a contract names both, so the tenant is not
+charged the plan they left either. The journal writes that contract itself the next time it brings
+the account up to date — taking effect when the window the change opened began, where that came after
+the contract in force, and at that moment otherwise — and where it is refused, the next call tries
+again.
+
+Where it stops: a plan line that names no version is held against the rhythm alone. A subscription
+bound to no version, and a contract without a plan line, give nothing to compare and hold nothing
+back. A trial, which is charged nothing, gets no contract written. An installation whose journal
+cannot write a contract leaves the period uncharged until its application has written one.
+
+_Source:_ #339 (decided 2026-12-24)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/the-journal-waits-for-the-contract-of-the-version-bound.test.js`
+    - a plan period under a contract naming another version than the one bound
+        - is not charged
+        - is charged once the contract in force names the version bound
+        - is charged where the contract’s plan line names no version: there is nothing to compare
+        - waits for a contract naming the version bound that takes effect a moment after now
+        - is charged where that contract takes effect at the very moment
+    - the contract the journal writes for the version bound
+        - takes effect then also where the renewal comes months late, for it charges before it moves
+          the window
+        - takes effect when the window the change opened began, and its period is charged at its
+          price
+        - takes effect now where the window began before the contract in force
+        - is tried again by the next call where it is refused, and nothing is charged meanwhile
+        - is not written in a trial, which commits to no period
+    - a rhythm changed without its contract, on the version bound
+        - into a year: the journal writes the contract, once, and charges the year
+        - into a year opened inside a month paid: less the rest of the month
+        - into months: each month at its price
+        - nothing is charged while no contract names the rhythm
+        - a contract that names version and rhythm is left as it is
+
+<!-- END proof -->
+
+### SC-PRIC-146 — The period a scheduled plan change opens is charged as the run makes the change
+
+🟢 💰 Once the run has made a plan change on its date (`SC-CHG-037`), the period the change opens is
+charged at the new price from the moment it takes effect (`SC-CHG-028`), so its invoice follows then
+and not with the next renewal. Where that charge cannot be written, the change stands and is charged
+by the next call that brings the account up to date.
+
+Where it stops: an application whose renewal job opens and charges the next period before the run has
+made a change due at that very moment charges it at the price of the plan the tenant leaves, and the
+period the change then opens at the same moment is not charged beside it. The run that makes
+scheduled changes comes before the renewal; a change that stays due past a renewal, because its
+contract is refused, runs into this either way.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-scheduled-change-is-charged-when-it-is-made.test.js`
+    - the run charges the change it makes
+        - its first period is on the account at the new price once the change is made, and no period
+          of the old one beside it
+        - made two days late, the period is charged from the day the change was scheduled for, and
+          by the next call no second time
+        - a change of rhythm is charged the year it opens
+        - a journal that fails then does not undo the change, and the next call charges it
+        - a change whose contract could not be written is charged once, when the next run makes it
+        - a change not made, which stays due, charges nothing for the day it was to take effect
+        - an installation that keeps no journal makes the change, and charges nothing
+    - where the platform keeps the account, the run of its scheduled changes reaches it
+        - started through the platform module, it asks the journal up to the moment before the
+          change
 
 <!-- END proof -->

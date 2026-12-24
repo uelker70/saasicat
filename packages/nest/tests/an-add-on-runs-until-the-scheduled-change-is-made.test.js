@@ -1,6 +1,6 @@
 // An add-on a scheduled change will include runs until the change is made.
 // Scheduling cancels nothing, so where the change does not take effect on its
-// day — its contract refused, so it stays due for the next run (`SC-CHG-026`)
+// day — its contract refused, so it stays due for the next run (`SC-CHG-037`)
 // — the tenant keeps the add-on's features, even where a contract was written
 // again in between and left out every booking with a cancellation. Once a run
 // makes the change, late as it may be, the add-on ends on the day the change
@@ -167,6 +167,7 @@ async function aTenant() {
         store,
         undefined,
         { findVersionById: async (id) => VERSIONS[id] ?? null },
+        subscriptions,
     );
     /** A contract written again with the plan as it is, as a booking's change writes it. */
     const refreeze = (at) => freeze.freezeOnPlanChange('t1', 'STANDARD', 'YEARLY', at, null);

@@ -92,7 +92,7 @@ export interface ChargedSubscription {
     /**
      * The plan version the subscription is bound to, or null where the store
      * binds none. No plan period is charged while the contract in force names
-     * another (`SC-PRIC-105`).
+     * another, or another rhythm than `billingCycle` (`SC-PRIC-145`).
      */
     planVersionId: string | null;
 }
@@ -218,26 +218,31 @@ export function deriveDueChargesWithSetOff(input: ChargeDerivationInput): {
 }
 
 /**
- * The contract in force at `now` where its plan line names a version other
- * than the one the subscription is bound to, or null.
+ * The contract in force at `now` where its plan line names another version than
+ * the one the subscription is bound to, or another rhythm than the one it is
+ * billed in — or null.
  *
- * A plan change written without its contract leaves exactly that: the
- * subscription on the new version, the contract on the old one — what an
- * onboarding leaves whose store failed after the write, and a change that
- * could not be put back. Priced from it, the journal would charge the plan the
- * tenant left, so no plan period is charged while it holds (`SC-PRIC-105`). A
- * plan line naming no version, or a subscription bound to none, gives nothing
- * to compare and holds nothing back.
+ * A change of plan, version or rhythm written without its contract leaves
+ * exactly that: an onboarding whose store failed after the write, or an
+ * application's own write. Priced from it, the journal would charge the plan
+ * the tenant left, or find no line for the period and charge none for good; so
+ * no plan period is charged while it holds (`SC-PRIC-145`). A subscription
+ * bound to no version gives nothing to compare, and no contract could be
+ * written for it; a plan line that names no version is compared by its rhythm.
  */
-export function contractMissingTheBoundVersion(
+export function contractNamingAnotherPlan(
     contracts: readonly ContractCharged[],
-    planVersionId: string | null,
+    subscription: { planVersionId: string | null; billingCycle: BillingCycle },
     now: Date,
 ): ContractCharged | null {
-    if (planVersionId === null) return null;
+    if (subscription.planVersionId === null) return null;
     const inForce = contractInForce(contracts, now);
-    const named = inForce?.lineItems.find((item) => item.kind === 'plan')?.sourceVersionId ?? null;
-    return named !== null && named !== planVersionId ? inForce : null;
+    const named = inForce?.lineItems.find((item) => item.kind === 'plan');
+    if (!inForce || !named) return null;
+    const isOfTheVersion =
+        named.sourceVersionId === null || named.sourceVersionId === subscription.planVersionId;
+    const isInTheRhythm = named.billingCycle === rhythmOf(subscription.billingCycle);
+    return isOfTheVersion && isInTheRhythm ? null : inForce;
 }
 
 /**
@@ -317,9 +322,7 @@ interface DuePlanCharge {
 function derivePlanCharges(input: ChargeDerivationInput): DuePlanCharge[] {
     const { subscription } = input;
     if (subscription.status === 'TRIAL') return [];
-    if (contractMissingTheBoundVersion(input.contracts, subscription.planVersionId, input.now)) {
-        return [];
-    }
+    if (contractNamingAnotherPlan(input.contracts, subscription, input.now)) return [];
     const window = windowOf(subscription.currentPeriodStart, subscription.currentPeriodEnd);
     if (!window) return [];
     const rhythm = rhythmOf(subscription.billingCycle);
@@ -1040,7 +1043,7 @@ function isSwitchedTo(
 
 /**
  * The plan periods a discount counts from: those charged, or — where the plan
- * waits for its contract (`contractMissingTheBoundVersion`) and its add-ons do
+ * waits for its contract (`contractNamingAnotherPlan`) and its add-ons do
  * not — the window it will be charged for.
  */
 function periodsToDiscount(

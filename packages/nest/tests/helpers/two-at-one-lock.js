@@ -50,6 +50,13 @@ export function followed(promise) {
     return state;
 }
 
+/** The value a followed call came to, or its refusal thrown. */
+export async function valueOf(call) {
+    const { value, error } = await call.outcome;
+    if (error) throw error;
+    return value;
+}
+
 /** Fails if `second` went on although the first has not ended. */
 export async function assertWaits(second, what) {
     await pause(UNTIL_IT_WOULD_HAVE_GONE_ON_MS);

@@ -16,7 +16,10 @@ import {
     SubscriptionContractFreezeService,
     givenPlanCatalogSource,
 } from '../dist/billing/index.js';
-import { ENTITLEMENT_SERVICE_TOKEN } from '../dist/entitlement/index.js';
+import {
+    ENTITLEMENT_SERVICE_TOKEN,
+    SUBSCRIPTION_REPOSITORY_TOKEN,
+} from '../dist/entitlement/index.js';
 import { SubscriptionContractService } from '../dist/subscription-contract/index.js';
 import { publishingCatalogue } from './helpers/publishing-catalogue.js';
 import { boundPlanVersion } from './helpers/subscription-fixtures.js';
@@ -238,6 +241,7 @@ describe('a freeze beside a write that does not bind the plan version', () => {
                 { provide: SUBSCRIPTION_WRITE_PORT_TOKEN, useValue: writes },
                 { provide: BookingLock, useValue: {} },
                 { provide: DiscountsAsCharged, useValue: {} },
+                { provide: SUBSCRIPTION_REPOSITORY_TOKEN, useValue: {} },
                 SubscriptionContractFreezeService,
             ],
         }).compile();

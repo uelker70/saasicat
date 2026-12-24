@@ -620,7 +620,7 @@ export class TenantBillingController {
         // read them (`BookingLock.writeAsDecided`): a booking or a version
         // switch landing in between is refused as changed, and nothing is
         // written. A change made now is written with its contract, or not at
-        // all (`SC-CHG-025`). Its moment is the one it takes effect at, once
+        // all (`SC-CHG-036`). Its moment is the one it takes effect at, once
         // for all it writes: its window, its contract, the add-ons it ends and
         // the account read them at the same instant, so the charge and the
         // credits stand on one invoice.
@@ -886,7 +886,7 @@ export class TenantBillingController {
         // What it could refuse was asked above; a store that fails now leaves
         // the onboarding standing — plan, add-ons and a code redeemed are
         // riskier to take back than the contract is to write late — and the
-        // journal charges no plan period until it writes it (`SC-PRIC-105`).
+        // journal charges no plan period until it writes it (`SC-PRIC-145`).
         // A trial commits to no period; its contract is frozen when it converts.
         if (!wasTrial) {
             await freezeHealedByTheJournal(

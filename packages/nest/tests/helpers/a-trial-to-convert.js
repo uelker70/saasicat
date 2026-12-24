@@ -221,7 +221,8 @@ const day = (at) => at.toISOString().slice(0, 'YYYY-MM-DD'.length);
  * the row, or null for a tenant without one; `contracts` and `bookings` what
  * the stores hold; `versions` add-on versions beside `ADD_ONS`. `keeps` leaves
  * out what an installation does not wire: `contracts` (false for no contracts,
- * `'read'` for contracts it writes itself), `journal`, `bookings`.
+ * `'read'` for contracts it writes itself), `journal`, `bookings` (false for no bookings,
+ * `'granted'` for bookings the entitlements read and the billing does not).
  * `sourceLines` is what the application's own source says is booked. `code` is
  * a promo code redeemed in the trial, `customer` details of the subscriber, or
  * null for a tenant without one, `taxAdapter` who decides the tax. `ports`
@@ -337,9 +338,8 @@ export async function aTrial(
             useValue: account.notices,
         },
     ];
-    const bookingPorts = books
-        ? { subscriptionBundleRepository: store, bundleRepository: bundles }
-        : {};
+    const bookingPortsWhere = (reads) =>
+        reads ? { subscriptionBundleRepository: store, bundleRepository: bundles } : {};
     const moduleRef = await Test.createTestingModule({
         imports: [
             PlanCatalogModule.forRootWithCatalog(catalog, {
@@ -361,14 +361,14 @@ export async function aTrial(
                 },
                 transactionRunner: transactions,
                 ...(keepsContracts && { subscriptionContractRepository: account.contracts }),
-                ...bookingPorts,
+                ...bookingPortsWhere(books !== false),
             }),
             TenantBillingModule.forRoot({
                 authGuards: [class Guard {}],
                 subscriptionUsagePort: { findForTenant: rowOf },
                 usageSnapshotPort: { snapshot: async () => ({}) },
                 subscriptionWritePort: writes,
-                ...bookingPorts,
+                ...bookingPortsWhere(books === true),
                 ...(keepsContracts === 'read' && {
                     subscriptionContractRepository: account.contracts,
                 }),

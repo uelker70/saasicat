@@ -79,7 +79,7 @@ function journalFailing(t, tenant, failsAt) {
     });
 }
 
-// @requirement SC-PRIC-113 — A scheduled plan change is charged when the run makes it
+// @requirement SC-PRIC-146 — The period a scheduled plan change opens is charged as the run makes the change
 describe('the run charges the change it makes', () => {
     test('its first period is on the account at the new price once the change is made, and no period of the old one beside it', async (t) => {
         const tenant = await dueForBusiness(t);
@@ -228,7 +228,7 @@ describe('the run charges the window it ends before it moves it', () => {
     });
 });
 
-// @requirement SC-PRIC-113 — A scheduled plan change is charged when the run makes it
+// @requirement SC-PRIC-146 — The period a scheduled plan change opens is charged as the run makes the change
 // @requirement SC-PRIC-115 — A change that opens a billing window first charges what came before it
 describe('where the platform keeps the account, the run of its scheduled changes reaches it', () => {
     test('started through the platform module, it asks the journal up to the moment before the change', async (t) => {

@@ -1,0 +1,93 @@
+// A plan changed at once beside another change, a booking, a run that charges
+// the account, a promo code redeemed and the join of its subscriber, and one
+// the database fails halfway through or as it commits — against PostgreSQL,
+// through this adapter. The platform is composed over this adapter's bundle,
+// as an application starts it.
+//
+// Requires SAASICAT_TEST_DATABASE_URL pointing at a DISPOSABLE database, as the
+// contract suite does: it drops and recreates the `public` schema.
+
+import { after, beforeEach, describe, test } from 'node:test';
+
+import { drizzlePersistence } from '../../dist/index.js';
+import {
+    assertABookingTheNewPlanIncludesIsRefused,
+    assertABookingWaitsForTheChange,
+    assertAChargeGoesOnBesideTheChange,
+    assertACodeRedeemedBesideTheWriteIsNotNamed,
+    assertACodeRedeemedMeanwhileRefusesTheChange,
+    assertAFailedCommitLeavesThePlan,
+    assertAFailedWriteLeavesThePlan,
+    assertAJoinWaitsForTheChange,
+    assertASecondChangeIsRefused,
+    assertTheChangeFollowsAJoinMadeMeanwhile,
+    assertTheChangeWaitsForABooking,
+    assertTheChangeWaitsForACharge,
+    assertTheChangeWaitsForAJoin,
+} from '../../../nest/tests/helpers/a-plan-change-beside-another.js';
+import { emptied } from '../../../nest/tests/helpers/a-trial-in-the-database.js';
+import { openDisposableDatabase } from './support/disposable-database.mjs';
+
+const { pool, db } = await openDisposableDatabase();
+after(() => pool.end());
+
+const installation = { persistence: drizzlePersistence({ db }), pool };
+
+// @requirement SC-CHG-036 — A plan change made at once is written with its contract, or not at all
+describe('a plan change written whole or not at all, against PostgreSQL', () => {
+    beforeEach(() => emptied(pool));
+
+    test('a contract the database refuses, the one before it superseded: nothing stands, and the next change is whole', (t) =>
+        assertAFailedWriteLeavesThePlan(t, installation, 'contract_line_items'));
+
+    test('a commit the database refuses, everything written: nothing stands, and the next change is whole', (t) =>
+        assertAFailedCommitLeavesThePlan(t, installation));
+});
+
+// @requirement SC-BUN-098 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
+describe('a plan change beside another request of its tenant, against PostgreSQL', () => {
+    beforeEach(() => emptied(pool));
+
+    test('two at once: one is made and charged once, the other waits and is refused as changed', (t) =>
+        assertASecondChangeIsRefused(t, installation));
+
+    test('the change first: an add-on booked waits, and joins the contract of the new plan', (t) =>
+        assertABookingWaitsForTheChange(t, installation));
+
+    test('the change first: an add-on the new plan includes waits, and is refused as covered', (t) =>
+        assertABookingTheNewPlanIncludesIsRefused(t, installation));
+
+    test('an add-on booked first: the change waits, and is refused as changed with nothing written', (t) =>
+        assertTheChangeWaitsForABooking(t, installation));
+});
+
+// @requirement SC-CHG-036 — A plan change made at once is written with its contract, or not at all
+describe('a plan change beside a code redeemed, against PostgreSQL', () => {
+    beforeEach(() => emptied(pool));
+
+    test('a code redeemed once the contract is composed: the change is refused, and made again names it', (t) =>
+        assertACodeRedeemedMeanwhileRefusesTheChange(t, installation));
+
+    test('a code redeemed while the change is written: neither waits, and the contract does not name it', (t) =>
+        assertACodeRedeemedBesideTheWriteIsNotNamed(t, installation));
+});
+
+// @requirement SC-CHG-036 — A plan change made at once is written with its contract, or not at all
+describe('a plan change beside what writes the account and the subscriber, against PostgreSQL', () => {
+    beforeEach(() => emptied(pool));
+
+    test('a run charging the account first: the change waits, and both are charged once', (t) =>
+        assertTheChangeWaitsForACharge(t, installation));
+
+    test('the change first: a run charges the account beside it, and both are charged once', (t) =>
+        assertAChargeGoesOnBesideTheChange(t, installation));
+
+    test('the change first: a join waits for its contract, and moves it', (t) =>
+        assertAJoinWaitsForTheChange(t, installation));
+
+    test('a join first: the change waits, is not written, and made again lands at the earlier subscriber', (t) =>
+        assertTheChangeWaitsForAJoin(t, installation));
+
+    test('a join made once the contract is composed: the change is written at the earlier subscriber', (t) =>
+        assertTheChangeFollowsAJoinMadeMeanwhile(t, installation));
+});

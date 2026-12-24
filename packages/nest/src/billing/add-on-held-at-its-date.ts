@@ -12,13 +12,13 @@
 // The bookings due to move by that day are weighed together
 // (`addOnsADateEnds`): of two whose versions hold each other with the plan,
 // the dearer ends and the other moves, as a change of plan decides it
-// (`SC-CHG-029`). Each run asks for the one booking it makes the step of, so
+// (`SC-CHG-039`). Each run asks for the one booking it makes the step of, so
 // the runs of one day end the same bookings whichever comes first: one an
 // earlier run ended is gone from what is read, and one it moved runs on the
 // version it was weighed on, now with no step due, and holds what it held.
 // Bookings not due by then never end here; they hold features for those due —
 // unless a change of plan scheduled for that very moment is still to be made:
-// its run weighs every booking (`SC-CHG-029`), so the booking is weighed as it
+// its run weighs every booking (`SC-CHG-039`), so the booking is weighed as it
 // will be. Every booking, due or not, holds for another only what it keeps
 // past the date (`featuresKeptPast`): a feature it moves on without
 // afterwards would be lost then, had another ended for it.
@@ -147,7 +147,7 @@ export async function heldAtItsDate(
  * Weighed as the bookings due that day are (`addOnsADateEnds`) — unless the
  * change of plan the subscription scheduled lands at that very moment: the run
  * that makes it weighs every booking running then, one with no step of its own
- * too (`SC-CHG-029`), so the booking is weighed as that run weighs it, and
+ * too (`SC-CHG-039`), so the booking is weighed as that run weighs it, and
  * ends whether that run comes first or not.
  */
 async function endingOnTheDate(

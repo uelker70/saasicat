@@ -1405,7 +1405,7 @@ _Tested by:_
 🟢 💰 Where a retirement moves a subscription onto the replacement on its date, every add-on running
 beside the plan that the replacement holds whole together with the add-ons that stay ends on that
 date — also where the run that moves it comes later, and never before the booking began — chosen as
-a plan change made now chooses them (`SC-CHG-029`). The contract of the move names each end, and a
+a plan change made now chooses them (`SC-CHG-039`). The contract of the move names each end, and a
 period already charged for the add-on from that date is credited on the invoice of the move, beside
 the plan's period from the date: DMS at 15 a month, charged for February before the move ran, leaves
 55.00 less 15.00, so 40.00, on one invoice. An add-on cancelled for later ends on the date where the

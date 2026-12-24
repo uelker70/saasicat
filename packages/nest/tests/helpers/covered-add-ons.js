@@ -9,6 +9,7 @@ import {
     CONTRACT_ERROR_CODES,
     bookingIsStillOn,
     cancellationStandsAsRead,
+    columnsOfPeriodOpened,
     subscriptionBundleAlreadyCancelled,
     subscriptionBundleGone,
     subscriptionBundleMovedMeanwhile,
@@ -498,6 +499,7 @@ export function contractFreezeOver(
         store,
         undefined,
         { findVersionById: async (id) => versionOf(id) },
+        { findByTenantIdLocked: async () => subscriptionRecordOf(account.subscription) },
     );
 }
 
@@ -519,10 +521,11 @@ function soldFrom(plans) {
  * write, as it does between two statements, so a second reading of it is a
  * different moment. `takeBackFails` fails every write that puts a move back
  * (`restoresQuotedVersion`), as a store that is down does; `versionIdOf` names
- * the version a write binds. A change scheduled sets the pending fields, and
- * claims nothing where `scheduleUnclaimed`, as a row moved meanwhile does; a
- * change made now claims nothing where `changeUnclaimed`, or where the
- * subscription is no longer bound to the version it expects
+ * the version a write binds; left out, it is the one quoted. A change scheduled
+ * sets the pending fields, and claims nothing where `scheduleUnclaimed`, as a
+ * row moved meanwhile does; a change made now claims nothing where
+ * `changeUnclaimed`, or where the subscription is no longer bound to the
+ * version it expects
  * (`expectedPlanVersionId`).
  *
  * A write handed a transaction of `transactions` (`transactionsOver`) goes on
@@ -537,7 +540,7 @@ export function subscriptionStore(
         takeBackFails = false,
         scheduleUnclaimed = false,
         changeUnclaimed = false,
-        versionIdOf = (input) => `pv-${input.planId.toLowerCase()}`,
+        versionIdOf = (input) => input.quotedPlanVersionId ?? `pv-${input.planId.toLowerCase()}`,
         transactions = null,
     } = {},
 ) {
@@ -580,10 +583,14 @@ export function subscriptionStore(
             billingCycle: input.cycle,
             planVersion: { id: versionIdOf(input), planId: input.planId },
         });
-        if (input.periodStart) {
-            account.subscription.currentPeriodStart = input.periodStart;
-            account.subscription.currentPeriodEnd = input.periodEnd;
-        }
+        Object.assign(
+            account.subscription,
+            columnsOfPeriodOpened(
+                input.periodStart ?? null,
+                input.periodEnd ?? null,
+                input.timeZone ?? 'UTC',
+            ),
+        );
         t.mock.timers.tick(1);
         return { plan: input.planId, billingCycle: input.cycle, claimed: true };
     }

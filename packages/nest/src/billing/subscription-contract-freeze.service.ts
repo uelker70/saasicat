@@ -14,6 +14,7 @@ import type {
     SubscriptionContractPriceSnapshot,
     SubscriptionContractRecord,
     SubscriptionNoticeRepository,
+    SubscriptionRepository,
     SubscriptionUsagePort,
     TenantSubscriptionWritePort,
     TransactionContext,
@@ -23,7 +24,10 @@ import { assertBillingCycle, isVersionActiveAt } from '@saasicat/core';
 import { BUNDLE_REPOSITORY_TOKEN, PLAN_REPOSITORY_TOKEN } from '../catalog/catalog.tokens.js';
 import { bookedAddOn } from '../entitlement/booked-add-on.js';
 import { EntitlementService, type ContractLimits } from '../entitlement/entitlement.service.js';
-import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
+import {
+    ENTITLEMENT_SERVICE_TOKEN,
+    SUBSCRIPTION_REPOSITORY_TOKEN,
+} from '../entitlement/entitlement.tokens.js';
 import { cancellationLandsAt } from '../entitlement/landed-cancellation.js';
 import { compareBookingIds } from './booking-id-order.js';
 import { BookingLock } from './booking-lock.js';
@@ -246,8 +250,9 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
         @Inject(FeatureWithdrawalContractService)
         private readonly withdrawalReductions: FeatureWithdrawalContractService | null = null,
         // Reads the version a plan change will bind, to compose its contract
-        // before the change is written. Without it no version but the one bound
-        // can be read, and a change onto another plan is refused.
+        // before the change is written. Without it no version a change names can
+        // be read, and none is on sale: only a change that names none and keeps
+        // the plan is composed. `TenantBillingModule` refuses the start then.
         @Optional()
         @Inject(PLAN_REPOSITORY_TOKEN)
         private readonly plans: PlanRepository | null = null,
@@ -267,6 +272,10 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
         @Optional()
         @Inject(BUNDLE_REPOSITORY_TOKEN)
         private readonly bundles: BundleRepository | null = null,
+        // Reads which version the subscription is bound to once a change is
+        // written, on the transaction its contract is written on.
+        @Inject(SUBSCRIPTION_REPOSITORY_TOKEN)
+        private readonly boundTo: Pick<SubscriptionRepository, 'findByTenantIdLocked'>,
     ) {
         // Said once, at start. A write that does not bind is wrong for every
         // tenant at once: a change would name one version in its contract and
@@ -333,12 +342,14 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
      * The contract `change` concludes as `intended`, composed before anything
      * of the change is written, for the subscription as the change leaves it:
      * on the version it binds, with the add-ons that run on beside it and a
-     * line for each it ends. Field for field the one `freezeOnPlanChange`
-     * would write once the change is made, with the contract whose place it
-     * takes, for `writeOfAChange` to write with the change.
+     * line for each it ends, and with the contract whose place it takes, for
+     * `writeOfAChange` to write with the change. Where `freezeOnPlanChange`
+     * would write a contract once the change is made, this is that one, field
+     * for field, less what the source prices by rules of its own: here an
+     * add-on costs what its version says beside the plan.
      *
-     * `null` where no version of the plan can be read that the change would
-     * bind: then no contract can name it.
+     * `null` where the version it names cannot be read, or none can that the
+     * change would bind: then no contract can name it.
      */
     async composeForAChange(
         tenantId: string,
@@ -358,12 +369,18 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
         };
     }
 
+    /**
+     * Writes the contract of a change on `tx`, once the change is written
+     * there. Throws where the subscription is bound to another version than the
+     * contract names (`assertBoundAsNamed`).
+     */
     async writeOfAChange(
         { previous, next, redemption }: ContractOfAChange,
         tx: TransactionContext,
         agreed?: ContractAgreement,
     ): Promise<boolean> {
         if (redemption && !(await this.redemptionStands(redemption, tx))) return false;
+        await this.assertBoundAsNamed(next, tx);
         try {
             const written = await this.contracts.writeSuccessor(
                 previous,
@@ -379,6 +396,27 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
             if (isRateNotDecided(error)) return false;
             throw error;
         }
+    }
+
+    /**
+     * Refuses the contract of a change whose write left the subscription on
+     * another version than the contract names: written beside it, the account
+     * would find no price for the plan the subscription is on, and charge
+     * nothing for it. A subscription store that does not say which version is
+     * bound leaves nothing to compare.
+     */
+    private async assertBoundAsNamed(
+        { tenantId, originalPlanVersionId: named }: CreateSubscriptionContractData,
+        tx: TransactionContext,
+    ): Promise<void> {
+        const bound = (await this.boundTo.findByTenantIdLocked(tenantId, tx))?.planVersionId;
+        if (!bound || !named || bound === named) return;
+        throw new Error(
+            `The change left the subscription on plan version '${bound}', and its contract names ` +
+                `'${named}'. \`TenantSubscriptionWritePort.changePlanImmediate\` has to bind the ` +
+                'version it is given as `quotedPlanVersionId`, or keep the one bound where ' +
+                '`keepsBoundVersion` is set, on the transaction it is given.',
+        );
     }
 
     /** Whether a code is redeemed for the tenant's subscription; null where nothing is redeemed at all. */
@@ -506,26 +544,34 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
         const version =
             target.planVersionId === null
                 ? await this.source.findBoundPlanVersion(tenantId)
-                : ((await this.plans?.findVersionById?.(target.planVersionId)) ?? null);
+                : await this.versionNamed(target.planVersionId);
         return version?.planId === target.plan ? version : null;
     }
 
+    /** The version `id` names, or `null` where it cannot be read. */
+    private async versionNamed(id: string): Promise<PlanVersionRow | null> {
+        return (await this.plans?.findVersionById?.(id)) ?? null;
+    }
+
     /**
-     * The version the subscription store binds for `change`, or `null` where
-     * none can be read: the one it names, while that can be booked where the
-     * change begins; otherwise the version bound, for a change that keeps the
-     * plan, and the version on sale then, for one onto another plan.
+     * The version the subscription store binds for `change`: the one it names,
+     * while that can be booked where the change begins; otherwise the version
+     * bound, for a change that keeps the plan, and the version on sale then,
+     * for one onto another plan. `null` where none can be read, and where the
+     * one it names cannot: whether that can be booked is then not known, and
+     * another in its place could cost what nobody was quoted.
      */
     private async versionAChangeBinds(
         tenantId: string,
         { plan, planVersionId, boundAt }: ChangeOfAContract,
     ): Promise<PlanVersionRow | null> {
         if (planVersionId !== null) {
-            const named = await this.versionToBind(tenantId, { plan, planVersionId });
+            const named = await this.versionNamed(planVersionId);
+            if (!named) return null;
             // A last day the publication of a successor gave it does not count
             // against a version named: it was quoted before the successor.
-            const { validFrom, endsAt } = named ?? {};
-            if (named && isVersionActiveAt({ validFrom, endsAt }, boundAt)) return named;
+            const { planId, validFrom, endsAt } = named;
+            if (planId === plan && isVersionActiveAt({ validFrom, endsAt }, boundAt)) return named;
         }
         const bound = await this.versionToBind(tenantId, { plan, planVersionId: null });
         if (bound) return bound;
@@ -690,10 +736,10 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
     ): Promise<CreateSubscriptionContractData> {
         assertBillingCycle(billingCycle, `The contract for tenant ${tenantId}`);
         // What the plan line records — id, price, features, quotas — is the
-        // version the subscription is bound to, from one row. After a plan
-        // change the write has bound the version it sold; on a re-freeze after
-        // an add-on changed it is the version the tenant has had all along,
-        // even with a successor on sale (`SC-SUB-024`). The version on sale now
+        // version the subscription is bound to, from one row. After an
+        // activation or a retirement's move the write has bound it; on a
+        // re-freeze after an add-on changed it is the version the tenant has
+        // had all along, even with a successor on sale (`SC-SUB-024`). The version on sale now
         // would charge a customer who bought v1 the price of v2.
         const bound = async (): Promise<PlanVersionRow> => {
             const row = await this.source.findBoundPlanVersion(tenantId);
