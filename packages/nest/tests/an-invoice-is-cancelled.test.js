@@ -60,7 +60,7 @@ async function runAt(installation, at) {
     return installation.collect(at);
 }
 
-// @requirement SC-PRIC-133 — An issued invoice is never edited; a cancellation corrects it and its discounts
+// @requirement SC-PRIC-143 — An issued invoice is never edited; its cancellation reduces no day below its cost
 describe('an invoice cancelled by the operator', () => {
     clockFrom(FIRST_RUN);
 
@@ -306,7 +306,7 @@ describe('an invoice cancelled by the operator', () => {
     });
 });
 
-// @requirement SC-PRIC-133 — An issued invoice is never edited; a cancellation corrects it and its discounts
+// @requirement SC-PRIC-143 — An issued invoice is never edited; its cancellation reduces no day below its cost
 // @requirement SC-PRIC-036 — What an invoice owes and how it is paid changes one step at a time
 describe('a cancellation refused', () => {
     clockFrom(FIRST_RUN);
@@ -411,7 +411,7 @@ const correctionsIn = ({ journal }) =>
         .filter((entry) => entry.origin === 'correction')
         .map((entry) => [entry.correction.chargeId, entry.correction.invoiceId, entry.amountNet]);
 
-// @requirement SC-PRIC-133 — An issued invoice is never edited; a cancellation corrects it and its discounts
+// @requirement SC-PRIC-143 — An issued invoice is never edited; its cancellation reduces no day below its cost
 describe('a cancellation that says what was not owed', () => {
     clockFrom(FIRST_RUN);
 

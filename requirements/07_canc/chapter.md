@@ -1471,7 +1471,7 @@ cancellation stands. Before confirming, the tenant reads what ends and what is c
 (`SC-PRIC-075`). Every add-on ends with the subscription. Nobody else in the tenant may end it, and
 a subscription the withdrawal did not reach, or one that has ended, is refused with its code. Nobody
 is reminded: doing nothing costs the subscriber nothing, because the reduction applies by itself
-(`SC-PRIC-073`).
+(`SC-PRIC-142`).
 
 _Source:_ #357
 

@@ -254,9 +254,6 @@ _Tested by:_
 - `packages/nest/tests/a-late-renewal-charges-every-period.test.js`
     - the boundaries of the periods a late renewal charges
         - in Berlin, they keep their hour there over the change of the clocks
-    - an add-on whose first renewal comes late
-        - stored without a window, the plan’s boundaries moved from half past two to three by the
-          clocks: no period of minutes
 - `packages/nest/tests/a-late-run-writes-what-a-daily-run-wrote.test.js`
     - a boundary the clocks move by half an hour
         - costs an add-on without a window no month beside a plan renewed a year late
@@ -726,7 +723,7 @@ _Tested by:_
 🟢 💰 Each line of a subscriber's address — street, second line, postal code, city — holds at most
 the number of characters `SUBSCRIBER_ADDRESS_MAX_LENGTHS` from `@saasicat/core` names for it, once
 trimmed, wherever it arrives: sign-up, a subscriber an application creates, a change of the contact
-details, and the operator's correction of the subscriber an invoice names (`SC-PRIC-133`), which
+details, and the operator's correction of the subscriber an invoice names (`SC-PRIC-143`), which
 holds the legal name and the tax identifiers to a bound of their own. The platform refuses a longer
 line itself with `SUBSCRIBER_DETAIL_INVALID`, naming the field, so the bound holds whether or not
 the application installs a `ValidationPipe`, and a route that declares a bound to that pipe declares
@@ -781,7 +778,7 @@ line of the address is counted (`SC-SUB-049`); a VAT number is measured as it wa
 its spaces, dots and hyphens are dropped. The country is upper-cased and held to its two letters.
 Each holds wherever it arrives — sign-up, a subscriber an application creates, a correction of the
 legal identity (`SC-SUB-017`), and the operator's correction of the subscriber an invoice names
-(`SC-PRIC-133`) — whether or not the application installs a `ValidationPipe`. The platform refuses a
+(`SC-PRIC-143`) — whether or not the application installs a `ValidationPipe`. The platform refuses a
 value out of its bound or its form itself with `SUBSCRIBER_DETAIL_INVALID`, naming the field, and no
 route declares a bound or a form of its own for that pipe, so sign-up takes `de` as `DE` as every
 other way in does. A sign-up's tenant name, which becomes the legal name at step 4, holds between

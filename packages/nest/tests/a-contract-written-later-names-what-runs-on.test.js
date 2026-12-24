@@ -443,8 +443,10 @@ describe('the contract written later', () => {
             'paysBy',
             'YEARLY',
         ]);
-        assert.equal(asked.off, 5);
-        assert.equal(contract.priceSnapshot.totalNet, 490 + 12 * 15 - 5);
+        // Up to the plan's new day, 1 to 15 May, for 14 of 30 days, and once more from there.
+        assert.equal(asked.off, 2.33 + 5);
+        // The contract counts both as whole months, as it does the price.
+        assert.equal(contract.priceSnapshot.totalNet, 490 + 12 * 15 - 5 - 5);
     });
 
     test('names the price a move holds after a promotion, for what that leaves of the plan', async () => {

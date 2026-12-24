@@ -374,7 +374,7 @@ async function reduced({ plan = 49, lines = [], reductions }) {
     };
 }
 
-// @requirement SC-PRIC-073 — A line that loses a withdrawn feature is charged less for the time without it
+// @requirement SC-PRIC-142 — A missing feature takes its share off each day, and never more than the day costs
 // @requirement SC-PRIC-141 — A contract names the discounts its account takes off, each as often as it does
 describe('a reduction beside the discounts of the contract in force', () => {
     const PLAN_FREE = onPlan(49, 3);

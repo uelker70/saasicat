@@ -25,7 +25,7 @@ two months takes 40 off a year at 490, where the contract said 240, and one that
 has run out is not in a contract written later (`SC-PRIC-141`).
 
 Cancelling an invoice takes back a discount on the charge that stands on another
-invoice, in the same share, on the next invoice (`SC-PRIC-133`). The price held
+invoice, in the same share, on the next invoice (`SC-PRIC-143`). The price held
 for an add-on over an early switch comes off a short period in its share
 (`SC-BUN-096`).
 

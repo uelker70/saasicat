@@ -16,6 +16,7 @@ import {
     percentOf,
     prorate,
     roundToCents,
+    sumOfShares,
     sumToCents,
     toCents,
 } from '../dist/index.js';
@@ -121,6 +122,45 @@ describe('a sum, and a difference', () => {
     });
 
     test('of nothing is 0', () => assert.equal(sumToCents(), 0));
+});
+
+describe('a sum of shares', () => {
+    const share = (amount, part, whole) => ({ amount, part, whole });
+
+    test('is rounded once, not share by share', () => {
+        // Three thirds of a cent, and two halves of one.
+        assert.equal(sumOfShares(...[1, 2, 3].map(() => share(0.01, 1, 3))), 0.01);
+        assert.equal(sumOfShares(share(0.01, 1, 2), share(0.01, 1, 2)), 0.01);
+    });
+
+    test('of different periods is exact at the half cent', () => {
+        // 10.02 × 15/30 and 9.995 × 1/2 are 10.0075; 10.01 × 1/2 and 5 are 10.005.
+        assert.equal(sumOfShares(share(10.02, 15, 30), share(9.995, 1, 2)), 10.01);
+        assert.equal(sumOfShares(share(10.01, 15, 30), share(5, 7, 7)), 10.01);
+        assert.equal(sumOfShares(share(10.0098, 15, 30), share(5, 7, 7)), 10);
+    });
+
+    test('takes a negative one off, and mirrors a credit', () => {
+        assert.equal(sumOfShares(share(1, 1, 3), share(-1, 122, 366)), 0);
+        assert.equal(sumOfShares(share(-10.01, 1, 2)), -5.01);
+    });
+
+    test('of one is that share', () => {
+        for (let price = 0; price <= 5_000; price += 7) {
+            for (const [part, whole] of [
+                [1, 2],
+                [29, 365],
+                [30, 30],
+            ]) {
+                assert.equal(
+                    sumOfShares(share(price / 100, part, whole)),
+                    prorate(price / 100, part, whole),
+                );
+            }
+        }
+    });
+
+    test('of nothing is 0', () => assert.equal(sumOfShares(), 0));
 });
 
 describe('an amount that is not a number of any kind', () => {

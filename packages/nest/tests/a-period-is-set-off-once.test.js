@@ -715,7 +715,7 @@ describe('an upgrade into a year sets off a month a withdrawal reduced as it quo
         assert.deepEqual(done.takenBack, [19.6]);
     });
 
-    // @requirement SC-PRIC-073 — A line that loses a withdrawn feature is charged less for the time without it
+    // @requirement SC-PRIC-142 — A missing feature takes its share off each day, and never more than the day costs
     describe('November’s invoice cancelled as well', () => {
         // A reduction keeps the amount named for its days, held to what
         // November costs as owed; the change gives back what it held for the
@@ -860,7 +860,7 @@ describe('a return sets off a month a withdrawal reduced as the return leaves it
         );
     });
 
-    // @requirement SC-PRIC-073 — A line that loses a withdrawn feature is charged less for the time without it
+    // @requirement SC-PRIC-142 — A missing feature takes its share off each day, and never more than the day costs
     test('reduced in full and owed at nothing: the return costs 59, and nothing else', async (t) => {
         assert.deepEqual(
             await backAfterAReducedOctober(t, {
@@ -871,7 +871,7 @@ describe('a return sets off a month a withdrawal reduced as the return leaves it
         );
     });
 
-    // @requirement SC-PRIC-073 — A line that loses a withdrawn feature is charged less for the time without it
+    // @requirement SC-PRIC-142 — A missing feature takes its share off each day, and never more than the day costs
     test('reduced in full and owed at 29: 29 × 17/31 given back and set off, 59 in all', async (t) => {
         assert.deepEqual(
             await backAfterAReducedOctober(t, {

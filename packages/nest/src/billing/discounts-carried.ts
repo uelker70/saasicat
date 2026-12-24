@@ -25,6 +25,7 @@ import {
 } from '../subscription-contract/contract-line-item-money.js';
 import { cancellationLandsAt } from '../entitlement/landed-cancellation.js';
 import { advanceOneCycle } from './billing-period.js';
+import { bundleNextPeriodEnd, type PlanCycles } from './bundle-period.js';
 import { periodDays } from './charges/account-periods.js';
 import type { ChargePeriod, WithdrawalDays } from './charges/charge-derivation.js';
 import { addOnHoldOf, isRecord, type AddOnHold } from './charges/charge-entries.js';
@@ -42,15 +43,17 @@ import {
 } from './charges/discount-terms.js';
 import { discountNaming } from './charges/discount-titles.js';
 import {
+    cycleOf,
     discountOffPlan,
     type AgreedDiscount,
     type DiscountRun,
     type DiscountsCounted,
 } from './charges/running-discounts.js';
 import {
-    costOfDays,
+    costByDay,
     daysWithout,
-    reductionOfDays,
+    takenOffDays,
+    type CostByDay,
     type LineGrants,
 } from './charges/withdrawal-days.js';
 import { withdrawalReductionOf, type WithdrawalReductionMark } from './feature-withdrawal-lines.js';
@@ -139,6 +142,11 @@ export interface ReductionsCounted {
     readonly lineGrants: LineGrants;
 }
 
+/** A contract, and a day the cycles of its plan end on where that is not the `from` it is counted from. */
+interface ContractCountedFrom extends ContractPriced {
+    readonly planOpens?: Date;
+}
+
 /** From when the periods a contract prices are counted, and on which calendar. */
 export type PeriodsOpen = Pick<DiscountsCounted, 'from' | 'calendar'>;
 
@@ -153,9 +161,12 @@ export type PeriodsOpen = Pick<DiscountsCounted, 'from' | 'calendar'>;
  * Each counts as often as the account takes it off in one period of the
  * contract, the first it prices: for as long as it was agreed for, in the rhythm
  * of what it is on, and whole at once where that is charged in another rhythm
- * than the discount (`SC-PRIC-132`). A reduction counts for the days the
- * feature is missing, as far as they are known. The line keeps the amount agreed
- * for a period of its own rhythm, and records what comes off where that differs
+ * than the discount (`SC-PRIC-132`). A short period of an add-on counts as a
+ * whole one for what comes off it, as it does for its price
+ * (`contractTotalsOf`, `SC-BUN-097`): an add-on that costs nothing is stated at
+ * nothing. A reduction counts for the days the feature is missing, as far as
+ * they are known. The line keeps the amount agreed for a period of its own
+ * rhythm, and records what comes off where that differs
  * (`TakenOffInContractPeriod`).
  *
  * The reductions come last, whatever their place among the lines: each takes no
@@ -170,7 +181,7 @@ export function discountsBeside(
     agreedBeside: readonly PricedLine[],
     contract: ContractPriced,
 ): PricedContractLineItem[] {
-    const charged = chargedInOnePeriod(lines, contract.cycle);
+    const charged = chargedInOnePeriod(lines, contract);
     const priced = [...agreedBeside, ...lines];
     const isReduction = (discount: PricedContractLineItem) =>
         withdrawalReductionOf(discount) !== null;
@@ -187,10 +198,9 @@ export function discountsBeside(
             if (!item) continue;
             const taken = takes.map((takenOff, index) => {
                 const charge = item.charges[index] ?? NOTHING;
-                const off = takenOff(charge);
-                const left = charge.left - off;
-                item.charges[index] = { net: isReduction(discount) ? charge.net : left, left };
-                return off;
+                const { cents, leftOfDays = null } = takenOff(charge);
+                item.charges[index] = { left: charge.left - cents, leftOfDays };
+                return cents;
             });
             agreed += Math.min(perPeriod, sumOf(taken));
             if (item.cycle === contract.cycle) atOnce += sumOf(taken);
@@ -250,7 +260,9 @@ export function discountsRunningOn(
                 const next = addOn
                     ? offItems(opensNext(addOn, contract)).filter((item) => item.on === on)
                     : [{ takes }];
-                return next.some((item) => item.takes.some((takenOff) => takenOff(UNBOUNDED) > 0));
+                return next.some((item) =>
+                    item.takes.some((takenOff) => takenOff(UNBOUNDED).cents > 0),
+                );
             });
         };
         // The account takes a line that holds the price of a plan version off that version alone.
@@ -264,9 +276,27 @@ export function discountsRunningOn(
 }
 
 /** `contract` as if the first period it prices opened at `opens`. */
-function openingAt(opens: Date, contract: ContractPriced): ContractPriced {
+function openingAt(opens: Date, contract: ContractPriced): ContractCountedFrom {
     const { counted } = contract;
-    return { ...contract, from: opens, counted: counted && { ...counted, from: opens } };
+    return {
+        ...contract,
+        from: opens,
+        counted: counted && { ...counted, from: opens },
+        planOpens: opensIn(contract).from,
+    };
+}
+
+/** From when the periods `contract` prices are counted, and the cycles of its plan. */
+function opensIn({ counted, from, timeZone, planOpens }: ContractCountedFrom): {
+    readonly from: Date;
+    readonly plan: PlanCycles;
+} {
+    const opens = counted ?? opensAt(from, timeZone);
+    const { calendar } = counted ?? opensAt(planOpens ?? from, timeZone);
+    return {
+        from: opens.from,
+        plan: { calendar, currentPeriodEnd: planOpens ?? opens.from },
+    };
 }
 
 /**
@@ -274,11 +304,9 @@ function openingAt(opens: Date, contract: ContractPriced): ContractPriced {
  * the account opens it, an add-on's as its booking has it, which may be months
  * before a plan by the year.
  */
-function opensNext(
-    line: PricedContractLineItem | undefined,
-    { from, timeZone, counted, bookings = [] }: ContractPriced,
-): Date {
-    const { from: opens, calendar } = counted ?? opensAt(from, timeZone);
+function opensNext(line: PricedContractLineItem | undefined, contract: ContractCountedFrom): Date {
+    const { from, bookings = [] } = contract;
+    const { from: opens, plan } = opensIn(contract);
     if (line?.kind !== 'bundle') return opens;
     const cycle = cycleOf(line.billingCycle);
     const [first = opens, ...others] = runningOn(line.sourceVersionId, bookings, from).flatMap(
@@ -286,7 +314,7 @@ function opensNext(
             if (start && start >= from) return [start];
             let next = end;
             for (let step = 0; next && next < from && step < MAX_CYCLES; step++) {
-                next = advanceOneCycle(next, cycle, calendar);
+                next = bundleNextPeriodEnd(next, cycle, plan);
             }
             return next ? [next] : [];
         },
@@ -315,30 +343,31 @@ interface ChargedItem {
 
 /** One charge for an item, in cents. */
 interface OneCharge {
-    /** Less the discounts so far that are no reduction for a feature withdrawn. */
-    readonly net: number;
     /** Less all discounts so far. */
     readonly left: number;
+    /** What a reduction for a feature withdrawn left of each of its days; null before the first. */
+    readonly leftOfDays: CostByDay | null;
 }
 
-const NOTHING: OneCharge = { net: 0, left: 0 };
+const NOTHING: OneCharge = { left: 0, leftOfDays: null };
 
 /** A charge no discount is too much for, which says what one takes off by itself. */
-const UNBOUNDED: OneCharge = { net: Infinity, left: Infinity };
+const UNBOUNDED: OneCharge = { left: Infinity, leftOfDays: null };
 
 function chargedInOnePeriod(
     lines: readonly PricedContractLineItem[],
-    contractCycle: Cycle,
+    contract: ContractCountedFrom,
 ): Map<PricedAs, ChargedItem> {
     const charged = new Map<PricedAs, ChargedItem>();
     for (const line of lines) {
         const on = line.kind === 'bundle' ? line.sourceKey : PLAN;
-        const times = timesDueInOnePeriod(contractCycle, line.billingCycle);
-        const cents = toCents(line.priceNet);
-        const before = charged.get(on)?.charges ?? Array<OneCharge>(times).fill(NOTHING);
+        const before = charged.get(on)?.charges ?? [];
         charged.set(on, {
             cycle: line.billingCycle,
-            charges: before.map(({ net, left }) => ({ net: net + cents, left: left + cents })),
+            charges: periodsCharged(line, contract).map((_period, index) => {
+                const { left } = before[index] ?? NOTHING;
+                return { left: left + toCents(line.priceNet), leftOfDays: null };
+            }),
         });
     }
     return charged;
@@ -354,29 +383,29 @@ interface ComingOff {
 }
 
 /** What comes off one charge, in cents: no more than what is left of it. */
-type TakenOff = (charge: OneCharge) => number;
+type TakenOff = (charge: OneCharge) => {
+    readonly cents: number;
+    /** What is left of each day, where it comes off the days one by one. */
+    readonly leftOfDays?: CostByDay;
+};
 
 const atMost =
     (cents: number): TakenOff =>
-    ({ left }) =>
-        Math.min(cents, Math.max(0, left));
+    ({ left }) => ({ cents: Math.min(cents, Math.max(0, left)) });
 
 function comingOff(
     discount: PricedContractLineItem,
     lines: readonly PricedContractLineItem[],
     priced: readonly PricedLine[],
-    contract: ContractPriced,
+    contract: ContractCountedFrom,
 ): ComingOff[] {
     const reduction = withdrawalReductionOf(discount);
     if (reduction) return reductionOff(discount, reduction, lines, contract);
     const { counted } = contract;
-    const { from, calendar } = counted ?? opensAt(contract.from, contract.timeZone);
-    // An add-on is charged on its own days, the first of them once the plan's period is open.
-    const startsOf = (line: PricedContractLineItem): Date[] =>
-        periodsCharged(contract.cycle, line.billingCycle, {
-            from: opensNext(line, { ...contract, from }),
-            calendar,
-        }).map(({ start }) => start);
+    const {
+        from,
+        plan: { calendar },
+    } = opensIn(contract);
     // What was derived from the line of an add-on, for as long as it `applies`.
     const derivedFrom = (
         line: PricedContractLineItem | undefined,
@@ -385,7 +414,9 @@ function comingOff(
     ): ComingOff[] => {
         if (line?.billingCycle !== discount.billingCycle) return [];
         const perPeriod = toCents(amountNet);
-        const takes = startsOf(line).map((at) => atMost(applies(at) ? perPeriod : 0));
+        const takes = periodsCharged(line, contract).map(({ start }) =>
+            atMost(applies(start) ? perPeriod : 0),
+        );
         return [{ on: line.kind === 'bundle' ? line.sourceKey : PLAN, takes, perPeriod }];
     };
     const hold = addOnHoldOf(discount);
@@ -446,7 +477,7 @@ function comingOff(
             discountInAddOnPeriod(part, first, at, cycle, run.calendar);
         const amounts = () =>
             cycleOf(line.billingCycle) === cycle
-                ? startsOf(line).map(inPeriodFrom)
+                ? periodsCharged(line, contract).map(({ start }) => inPeriodFrom(start))
                 : [discountLeftAt(part, first, from, cycle, run.calendar, price)];
         return [
             agreed(
@@ -475,17 +506,31 @@ export function opensAt(from: Date, timeZone: string): PeriodsOpen {
     return { from, calendar: { timeZone, anchorDay: dayOfMonthInZone(from, timeZone) } };
 }
 
-/** The periods of `charges` in one period of a contract in the rhythm of `cycle`. */
+/**
+ * The periods of `line` that one period of `contract` prices, from the first it
+ * opens: as many as the price of the line is counted for (`contractTotalsOf`),
+ * so that a discount is counted for the same.
+ *
+ * An add-on is charged on its own days, the first of them once the plan's
+ * period is open, and each to the plan's next day: after a change that moved
+ * the day the first is short.
+ */
 function periodsCharged(
-    cycle: Cycle,
-    charges: Cycle,
-    { from, calendar }: PeriodsOpen,
+    line: PricedContractLineItem,
+    contract: ContractCountedFrom,
 ): ChargePeriod[] {
-    const next = (at: Date) => advanceOneCycle(at, cycleOf(charges), calendar);
-    const periods = [{ start: from, end: next(from) }];
-    while (periods.length < timesDueInOnePeriod(cycle, charges)) {
-        const start = periods.at(-1)?.end ?? from;
-        periods.push({ start, end: next(start) });
+    const { from, plan } = opensIn(contract);
+    const cycle = cycleOf(line.billingCycle);
+    const isAddOn = line.kind === 'bundle';
+    const periodFrom = (start: Date): ChargePeriod => ({
+        start,
+        end: isAddOn
+            ? bundleNextPeriodEnd(start, cycle, plan)
+            : advanceOneCycle(start, cycle, plan.calendar),
+    });
+    const periods = [periodFrom(isAddOn ? opensNext(line, { ...contract, from }) : from)];
+    while (periods.length < timesDueInOnePeriod(contract.cycle, line.billingCycle)) {
+        periods.push(periodFrom(periods.at(-1)?.end ?? from));
     }
     return periods;
 }
@@ -494,7 +539,8 @@ function periodsCharged(
 interface Reduced {
     readonly line: PricedContractLineItem;
     readonly withdrawal: WithdrawalDays;
-    readonly opens: PeriodsOpen;
+    /** The contract, counted from the first period a reduction is taken off in. */
+    readonly contract: ContractPriced;
 }
 
 /**
@@ -520,7 +566,11 @@ function reducedIn(
         const booked = { bundleVersionId: reduced.sourceVersionId, subscriptionBundleId };
         if (!isBookedAs(booked, contract.bookings ?? [], reductions.opens.from)) return null;
     }
-    return { line: reduced, withdrawal, opens: reductions.opens };
+    return {
+        line: reduced,
+        withdrawal,
+        contract: contract.counted ? contract : { ...contract, from: reductions.opens.from },
+    };
 }
 
 /**
@@ -536,12 +586,15 @@ function isReducedOn(
     const reduced = reducedIn(discount, reduction, lines, contract);
     if (!reduced) return false;
     const { effectiveFrom, liftedFrom } = reduced.withdrawal;
-    const { from } = reduced.opens;
-    const opens = opensNext(reduced.line, contract.counted ? contract : { ...contract, from });
+    const opens = opensNext(reduced.line, reduced.contract);
     return liftedFrom === null || (liftedFrom > opens && liftedFrom > effectiveFrom);
 }
 
-/** What the reduction on `discount` takes off the line it reduces, for the days without the feature. */
+/**
+ * What the reduction on `discount` takes off the line it reduces, for the days
+ * without the feature. Counted as a whole one, a short period of an add-on
+ * spreads what is named for a cycle over its own days, as it does the price.
+ */
 function reductionOff(
     discount: PricedContractLineItem,
     reduction: WithdrawalReductionMark,
@@ -551,20 +604,18 @@ function reductionOff(
     const reduced = reducedIn(discount, reduction, lines, contract);
     if (!reduced) return [];
     const { amountNet } = reduction;
-    const { withdrawal, line, opens } = reduced;
-    const takes = periodsCharged(contract.cycle, line.billingCycle, opens).map(
-        (period): TakenOff => {
-            const { effectiveFrom, liftedFrom } = withdrawal;
-            const { days } = daysWithout(period, effectiveFrom, liftedFrom);
-            return ({ net, left }) =>
-                reductionOfDays(amountNet, {
-                    days,
-                    cycleDays: periodDays(period),
-                    costCents: costOfDays(Math.max(0, net), days, period),
-                    roomCents: Math.max(0, left),
-                });
-        },
-    );
+    const { withdrawal, line } = reduced;
+    const takes = periodsCharged(line, reduced.contract).map((period): TakenOff => {
+        const { start: periodStart } = period;
+        const cycleDays = periodDays(period);
+        const without = daysWithout(period, withdrawal.effectiveFrom, withdrawal.liftedFrom);
+        return ({ left, leftOfDays }) => {
+            const cost =
+                leftOfDays ?? costByDay(period, [{ periodStart, amountNet: left / CENTS }]);
+            const off = takenOffDays({ amountNet, cycleDays }, without, period, cost);
+            return { cents: Math.min(off.cents, Math.max(0, left)), leftOfDays: off.left };
+        };
+    });
     const on = line.kind === 'bundle' ? line.sourceKey : PLAN;
     return [{ on, takes, perPeriod: toCents(amountNet) }];
 }
@@ -596,10 +647,6 @@ function runningOn(
         const endsAt = cancellationLandsAt(booking);
         return booking.bundleVersionId === bundleVersionId && (endsAt === null || endsAt > at);
     });
-}
-
-function cycleOf(rhythm: Cycle): BillingCycle {
-    return rhythm === 'yearly' ? 'YEARLY' : 'MONTHLY';
 }
 
 /**

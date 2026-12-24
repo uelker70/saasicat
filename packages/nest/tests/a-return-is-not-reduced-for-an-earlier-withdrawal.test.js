@@ -130,7 +130,7 @@ async function back(t, world, cycle, at = RETURN_AT) {
     return { shown, returned, booked, paid };
 }
 
-// @requirement SC-PRIC-073 — A line that loses a withdrawn feature is charged less for the time without it
+// @requirement SC-PRIC-142 — A missing feature takes its share off each day, and never more than the day costs
 // @requirement SC-PRIC-123 — A discount ends with the agreement it was made in
 describe('a return beside a feature withdrawn before it', () => {
     for (const cycle of ['MONTHLY', 'YEARLY']) {
@@ -172,7 +172,7 @@ describe('a return beside a feature withdrawn before it', () => {
 // announcement wrote a moment after an end at once, and the one a scheduled
 // change begins on the day of the end. It ends as it begins, with the agreement
 // it was written for.
-// @requirement SC-PRIC-073 — A line that loses a withdrawn feature is charged less for the time without it
+// @requirement SC-PRIC-142 — A missing feature takes its share off each day, and never more than the day costs
 // @requirement SC-PRIC-123 — A discount ends with the agreement it was made in
 describe('a return after a contract that ended as it began', () => {
     const A_MOMENT_AFTER = new Date(ENDED_ON_THE_10TH.getTime() + 1_000);
@@ -226,7 +226,7 @@ describe('a return after a contract that ended as it began', () => {
 
 // The trial wrote no contract, so only the recorded end says that the return is
 // an agreement of its own.
-// @requirement SC-PRIC-073 — A line that loses a withdrawn feature is charged less for the time without it
+// @requirement SC-PRIC-142 — A missing feature takes its share off each day, and never more than the day costs
 test('a return after a trial that ended without a contract is not reduced either: 59', async (t) => {
     const { withdrawn, notice } = withdrawal('fw-1', 'MONTHLY', 5);
     const world = await aChargedTenant({
@@ -245,7 +245,7 @@ test('a return after a trial that ended without a contract is not reduced either
     assert.deepEqual(paid, [59, 59, 59]);
 });
 
-// @requirement SC-PRIC-073 — A line that loses a withdrawn feature is charged less for the time without it
+// @requirement SC-PRIC-142 — A missing feature takes its share off each day, and never more than the day costs
 test('a return is not reduced for a feature withdrawn between the end and it, shown or concluded: 59', async (t) => {
     const world = await aChargedTenant();
     await endedAtOnce(world, ENDED_ON_THE_10TH);
@@ -261,7 +261,7 @@ test('a return is not reduced for a feature withdrawn between the end and it, sh
     assert.deepEqual(paid, [59, 59, 59]);
 });
 
-// @requirement SC-PRIC-073 — A line that loses a withdrawn feature is charged less for the time without it
+// @requirement SC-PRIC-142 — A missing feature takes its share off each day, and never more than the day costs
 describe('a return whose first contract is written later', () => {
     for (const [when, sinceTheReturn, reduced] of [
         ['a moment before the return', -1, []],
@@ -290,7 +290,7 @@ describe('a return whose first contract is written later', () => {
     }
 });
 
-// @requirement SC-PRIC-073 — A line that loses a withdrawn feature is charged less for the time without it
+// @requirement SC-PRIC-142 — A missing feature takes its share off each day, and never more than the day costs
 test('a tenant told in its trial is reduced by the contract it is converted with, whatever ended before: 54', async () => {
     const { withdrawn, notice } = withdrawal('fw-1', 'MONTHLY', 5);
     const { reductions, ends } = await aTenantThatEnded({
@@ -313,7 +313,7 @@ test('a tenant told in its trial is reduced by the contract it is converted with
     assert.deepEqual(reductionsIn({ lineItems: lines }), [['fw-1', -5]]);
 });
 
-// @requirement SC-PRIC-073 — A line that loses a withdrawn feature is charged less for the time without it
+// @requirement SC-PRIC-142 — A missing feature takes its share off each day, and never more than the day costs
 describe('a feature withdrawn once the tenant is back', () => {
     for (const cycle of ['MONTHLY', 'YEARLY']) {
         const { price, net } = CYCLES[cycle];

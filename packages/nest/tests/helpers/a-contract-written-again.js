@@ -115,7 +115,7 @@ export function reductionLine({ net, on = 'plan', cycle = 'monthly' }) {
 }
 
 /** The feature of the plan or of DMS withdrawn from `from`, which takes `net` a period off it. */
-function withdrawnFrom(account, { from, net, on, cycle }) {
+export function withdrawnFrom(account, { from, net, on, cycle }) {
     const { featureKey, reached } = REDUCED[on];
     const withdrawal = account.toldOfWithdrawal({
         id: 'fw-1',

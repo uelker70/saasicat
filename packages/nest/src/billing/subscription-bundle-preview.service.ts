@@ -74,9 +74,12 @@ import {
 import {
     bundleFirstPeriodEnd,
     bundleFirstPeriodStart,
-    resolvePlanCalendar,
+    bundleNextPeriodEnd,
+    planCyclesOf,
     DEFAULT_BUNDLE_MINIMUM_TERM_MONTHS,
+    type PlanCycles,
 } from './bundle-period.js';
+import { shareOfWholeCycle } from './bundle-period-share.js';
 import type { BillingCalendar } from './billing-period.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN, PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
 import type { PlanCatalogSource } from './plan-catalog-source.js';
@@ -256,7 +259,11 @@ export interface SubscriptionBundleCancelPreviewDto {
     billingCycle: string;
     /** Effective date = max(currentPeriodEnd, minimumTermEndsAt). */
     effectiveAt: Date;
-    /** Savings per period from the effective date; null = no price maintained. */
+    /**
+     * What the first period no longer paid for would have cost, net: from the
+     * effective date to the plan's next day, a whole one or its share
+     * (`SC-BUN-097`). Null where no price is maintained.
+     */
     nextPeriodSavingsNet: number | null;
     blockers: SubscriptionBundlePreviewIssue[];
     warnings: SubscriptionBundlePreviewIssue[];
@@ -426,13 +433,7 @@ export class SubscriptionBundlePreviewService {
         const priceNet = resolveBundlePriceNet(bundleVersion, ctx.currentPlanKey, billingCycle);
         // Resolved by the one function the booking route uses, so the two cannot
         // reach different days and quote a period the booking would not store.
-        const planCalendar = resolvePlanCalendar({
-            billingAnchorDay: ctx.planCalendar.anchorDay,
-            billingTimeZone: ctx.planCalendar.timeZone,
-            currentPeriodStart: ctx.currentPeriodStart,
-            currentPeriodEnd: ctx.currentPeriodEnd,
-            startedAt: ctx.startedAt,
-        });
+        const { calendar: planCalendar } = planOf(ctx);
         // The plan's actual boundary, or none. Projecting one from `startedAt`
         // quoted a first period for a subscription that has no paid window —
         // a trial, or one awaiting sales — while the booking passes the same
@@ -652,17 +653,15 @@ export class SubscriptionBundlePreviewService {
         // a year. Older rows predate the column and fall back to the plan's,
         // which is what they were booked in.
         const bookedCycle = existing.billingCycle ?? ctx.billingCycle;
+        const priceNet = resolveBundlePriceNet(bundleVersion, ctx.currentPlanKey, bookedCycle);
         return {
             action: 'cancel',
             subscriptionBundleId: existing.id,
             bundle: toSnapshot(bundleVersion),
             billingCycle: bookedCycle,
             effectiveAt,
-            nextPeriodSavingsNet: resolveBundlePriceNet(
-                bundleVersion,
-                ctx.currentPlanKey,
-                bookedCycle,
-            ),
+            nextPeriodSavingsNet:
+                priceNet === null ? null : savedFrom(effectiveAt, priceNet, bookedCycle, ctx),
             blockers,
             warnings,
         };
@@ -730,6 +729,34 @@ export class SubscriptionBundlePreviewService {
             (key) => !covered.has(key),
         );
     }
+}
+
+/** The cycles of the plan the booking hangs off, as the booking route resolves them. */
+function planOf(ctx: SubscriptionBundlePreviewContext): PlanCycles {
+    return planCyclesOf({
+        billingAnchorDay: ctx.planCalendar.anchorDay,
+        billingTimeZone: ctx.planCalendar.timeZone,
+        currentPeriodStart: ctx.currentPeriodStart,
+        currentPeriodEnd: ctx.currentPeriodEnd,
+        startedAt: ctx.startedAt,
+    });
+}
+
+/**
+ * What an add-on at `priceNet` a cycle would have cost from `effectiveAt` to the
+ * end of the period it would have been in. A whole cycle where the plan has no
+ * window whose days say otherwise.
+ */
+function savedFrom(
+    effectiveAt: Date,
+    priceNet: number,
+    cycle: BillingCycle,
+    ctx: SubscriptionBundlePreviewContext,
+): number {
+    if (ctx.currentPeriodEnd === null) return priceNet;
+    const plan = planOf(ctx);
+    const period = { start: effectiveAt, end: bundleNextPeriodEnd(effectiveAt, cycle, plan) };
+    return shareOfWholeCycle(priceNet, period, cycle, plan);
 }
 
 /** Each feature something else already holds, by the plan's key or the add-on's. */

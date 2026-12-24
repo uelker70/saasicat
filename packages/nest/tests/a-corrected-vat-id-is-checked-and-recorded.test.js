@@ -321,7 +321,7 @@ describe('checking the number held, again', () => {
     });
 });
 
-// @requirement SC-PRIC-133 — An issued invoice is never edited; a cancellation corrects it and its discounts
+// @requirement SC-PRIC-143 — An issued invoice is never edited; its cancellation reduces no day below its cost
 describe('the tax origin of a party an invoice names', () => {
     const party = (vatId, country = 'AT') => ({ country, vatId });
 

@@ -348,7 +348,7 @@ describe('what follows from the month it comes off in', () => {
         return { world, may, mayAsks };
     }
 
-    // @requirement SC-PRIC-133 — An issued invoice is never edited; a cancellation corrects it and its discounts
+    // @requirement SC-PRIC-143 — An issued invoice is never edited; its cancellation reduces no day below its cost
     for (const [what, owed, asks] of [
         ['the plan not owed', { plan: 0 }, 5],
         ['the plan owed in half', { plan: 24.5 }, 17],
@@ -431,7 +431,7 @@ describe('what follows from the month it comes off in', () => {
     }
 
     // May costs 59 less the code of 5 on the plan and the 3 held for the add-on, agreed on one line.
-    // @requirement SC-PRIC-133 — An issued invoice is never edited; a cancellation corrects it and its discounts
+    // @requirement SC-PRIC-143 — An issued invoice is never edited; its cancellation reduces no day below its cost
     describe('a price held for the add-on on the line of the code', () => {
         const held = dmsHeld(3, '2026-12-01').metadata.priceHold;
         const together = andHeld(discountLine(8, { promoCode: CODE }), {

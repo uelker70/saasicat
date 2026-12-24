@@ -350,7 +350,7 @@ describe('the covers a credit gave other reversals', () => {
     });
 });
 
-// @requirement SC-PRIC-133 — An issued invoice is never edited; a cancellation corrects it and its discounts
+// @requirement SC-PRIC-143 — An issued invoice is never edited; its cancellation reduces no day below its cost
 describe('what a reversal opened, gathered on the invoice that stands in its chain', () => {
     test('a give-back settles the replacement of a cancelled invoice the reversal opened', () => {
         assert.deepEqual(

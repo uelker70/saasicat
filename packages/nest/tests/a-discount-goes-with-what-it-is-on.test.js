@@ -33,6 +33,8 @@ const PLANS = {
 };
 const DMS_NET = 15;
 const DMS_PRICES = { monthly: DMS_NET, yearly: 150 };
+/** Of DMS's 150 a year, from 1 December to 16 November, where the plan's year ends: 350 of 365 days. */
+const UP_TO_THE_PLANS_YEAR = 143.84;
 
 const daysBetween = (from, to) => Math.round((to - from) / DAY_MS);
 
@@ -503,12 +505,13 @@ describe('what is left of a promotion on an add-on, the rhythm changed', () => {
         const account = await free(3);
         await turnsYearly(account, HALF, { follows: true });
         await renewedOn(account, '2026-12-01');
-        // Two months are left of the three: 30 off its year.
-        assert.equal(asks(account), PLAN + 120);
+        // Up to the day the plan's year ends, 350 of 365 days: 143.84 of 150.
+        // Two months are left of the three: 30 off it.
+        assert.equal(asks(account), PLAN + UP_TO_THE_PLANS_YEAR - 30);
         await writesNothingMore(account);
 
-        // Its first year runs up to the plan's day.
-        const year = { from: DECEMBER, to: utc('2027-12-16'), price: 150, off: 30 };
+        const to = utc('2027-11-16');
+        const year = { from: DECEMBER, to, price: UP_TO_THE_PLANS_YEAR, off: 30 };
         const ended = utc('2027-01-10');
         assert.deepEqual(account.ledger.rows.at(-1).periodEnd, year.to);
         await dmsCovered(account, ended, { planCycle: 'yearly' });
@@ -519,7 +522,7 @@ describe('what is left of a promotion on an add-on, the rhythm changed', () => {
         const account = await free(3, 20);
         await turnsYearly(account, HALF, { follows: true });
         await renewedOn(account, '2026-12-01');
-        assert.equal(asks(account), PLAN + 120);
+        assert.equal(asks(account), PLAN + UP_TO_THE_PLANS_YEAR - 30);
     });
 
     test('is what each month left costs, where the add-on costs less by then', async () => {
@@ -540,7 +543,7 @@ describe('what is left of a promotion on an add-on, the rhythm changed', () => {
         await turnsYearly(account, HALF, { follows: true });
         await renewedOn(account, '2026-12-01');
         // Twenty-three months of 5.
-        assert.equal(asks(account), 49 / 2 + 490 + 10 + 150 - 115);
+        assert.equal(asks(account), 49 / 2 + 490 + 10 + UP_TO_THE_PLANS_YEAR - 115);
         const ended = utc('2027-01-10');
         await dmsCovered(account, ended, { planCycle: 'yearly' });
         const before = asks(account);
@@ -653,9 +656,9 @@ describe('an entry that took a promotion on an add-on off the plan', () => {
     }
 
     for (const { what, net, onPlan, follows, dms } of [
-        { what: 'whole, the add-on keeping its months', net: 30, dms: 15 },
-        { what: 'whole, the add-on following', net: 30, follows: true, dms: 150 },
-        { what: 'whole, with the plan’s own', net: 70, onPlan: 20, dms: 15 },
+        { what: 'whole, the add-on keeping its months', net: 30, dms: 7.5 },
+        { what: 'whole, the add-on following', net: 30, follows: true, dms: UP_TO_THE_PLANS_YEAR },
+        { what: 'whole, with the plan’s own', net: 70, onPlan: 20, dms: 7.5 },
         { what: 'for the plan alone', net: 40, onPlan: 20, dms: 0 },
     ]) {
         test(`the rest taken ${what}: the add-on’s next period is charged ${dms}`, async () => {
@@ -692,11 +695,12 @@ describe('an entry that took a promotion on an add-on off the plan', () => {
         await turnsMonthly(account, FEBRUARY_16);
         const before = asks(account);
         await renewedOn(account, '2027-03-16', '2027-04-16');
-        assert.equal(asks(account), before + 2 * (49 + 15));
+        // DMS up to the plan's new day, 10 to 16 March: 3.21 of 15.
+        assert.equal(toCents(asks(account)), toCents(before + 2 * (49 + 15) + 3.21));
     });
 });
 
-// @requirement SC-PRIC-133 — An issued invoice is never edited; a cancellation corrects it and its discounts
+// @requirement SC-PRIC-143 — An issued invoice is never edited; its cancellation reduces no day below its cost
 describe('an invoice cancelled over an add-on given for free', () => {
     // April at 49 and the archive at 10, free: what is owed of each line after.
     for (const { owed, asks: left } of [

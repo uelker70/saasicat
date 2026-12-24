@@ -157,11 +157,12 @@ export interface SubscriptionBundleRecord {
     /**
      * The rhythm this booking is billed in, and the window it is billed for.
      *
-     * A bundle's periods end on the day its plan's do — the first one short,
-     * from the booking to the next occurrence of that day, and every one after
-     * it anchor to anchor. Null on a booking made before these fields existed,
-     * or on one whose plan has no period; readers fall back to the plan's
-     * cycle, which is what every booking used before.
+     * A bundle's periods end on the day its plan's do: each runs to the next
+     * day a cycle of the plan ends on. That is a whole cycle, except for the
+     * first, from the booking to that day, and for the one after a change that
+     * moved the day; those are short. `computeNextBundlePeriod` answers which
+     * one is next. Null on a booking made before these fields existed, or on
+     * one whose plan has no period; readers fall back to the plan's cycle.
      */
     billingCycle: BillingCycle | null;
     currentPeriodStart: Date | null;

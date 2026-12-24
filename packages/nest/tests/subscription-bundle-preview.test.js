@@ -656,6 +656,46 @@ describe('what a cancellation preview quotes', () => {
             `expected the term warning, got ${JSON.stringify(dto.warnings)}`,
         );
     });
+
+    // The plan moved from the 1st to the 16th while the booking's month was running.
+    // @requirement SC-BUN-097 — Where a plan's billing day moves, its add-on pays each day once
+    describe('where the plan moved to another day', () => {
+        const MOVED = {
+            ...CTX,
+            billingCycle: 'YEARLY',
+            currentPeriodStart: new Date('2026-05-16T00:00:00Z'),
+            currentPeriodEnd: new Date('2027-05-16T00:00:00Z'),
+            planCalendar: { timeZone: 'UTC', anchorDay: 16 },
+        };
+        // The short period is 15 of the 31 days since 16 May.
+        // [what, the running period, the minimum term, when it ends, what the period from then would cost]
+        for (const [what, [from, until], minimumTermEndsAt, effectiveAt, savedNet] of [
+            ['the first period saved is the short one', ['05-01', '06-01'], null, '06-01', 7.26],
+            ['the first after the short one is whole', ['06-01', '06-16'], null, '06-16', 15],
+            ['the rest of the short one, after a term', ['05-01', '06-01'], '06-10', '06-10', 2.9],
+        ]) {
+            test(`${what}: ${savedNet}`, async () => {
+                const on = (day) => new Date(`2026-${day}T00:00:00Z`);
+                const bv = await createPublishedBundle({ key: 'B-MOVED', monthlyNet: '15.00' });
+                const booking = await subBundleRepo.add({
+                    subscriptionId: SUB_A,
+                    bundleVersionId: bv.id,
+                    startedAt: on('04-01'),
+                    minimumTermEndsAt: minimumTermEndsAt && on(minimumTermEndsAt),
+                    billingCycle: 'MONTHLY',
+                    currentPeriodStart: on(from),
+                    currentPeriodEnd: on(until),
+                });
+                const dto = await buildService().previewCancel(
+                    MOVED,
+                    { subscriptionBundleId: booking.id },
+                    NOW,
+                );
+                assert.deepEqual(dto.effectiveAt, on(effectiveAt));
+                assert.equal(dto.nextPeriodSavingsNet, savedNet);
+            });
+        }
+    });
 });
 
 /**

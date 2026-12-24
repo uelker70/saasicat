@@ -85,9 +85,9 @@ export function shownTaxPeriod(asOf: Date, cycle: TaxRhythm, timeZone: string): 
 /**
  * The period of `cycle` from `periodEnd`, a boundary of a window already
  * running, on that window's own `calendar` (`billingCalendarOf`): the period
- * the renewal of a subscription (`computeNextPeriod`) and of a booking
- * (`computeNextBundlePeriod`) open there, and so the one the next invoice is
- * decided over. Not a window opened afresh: that would read the day of a
+ * the renewal of a subscription opens there (`computeNextPeriod`), and so the
+ * one the next invoice is decided over. An add-on's next period ends where
+ * `bundleNextPeriodEnd` says. Not a window opened afresh: that would read the day of a
  * boundary a short month has clamped and count it in the zone the
  * installation reads its days in now, so a subscription billed on the 31st
  * whose period ends on 28 February would be quoted a period to 28 March while

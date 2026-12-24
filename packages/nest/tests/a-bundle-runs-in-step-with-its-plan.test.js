@@ -23,20 +23,23 @@ import {
 //
 // The first period is short, from the booking to the next occurrence of the
 // plan's billing day, and is charged pro rata for exactly that stretch. Every
-// period after it runs anchor to anchor, in step with the plan for as long as
-// both live.
+// period after it runs to the plan's next day, in step with the plan for as long
+// as both live: a whole cycle, or a short one where a change moved that day.
 
 const at = (s) => new Date(`${s}T00:00:00.000Z`);
 const iso = (d) => (d === null ? null : d.toISOString().slice(0, 10));
 /** The calendar of a plan window counted in UTC, on `anchorDay` or on none. */
 const utc = (anchorDay = null) => ({ timeZone: 'UTC', anchorDay });
 
+/** The cycles of a plan in UTC that end on `anchorDay`, at the time of day of the boundary asked about. */
+const cycles = (anchorDay) => ({ calendar: utc(anchorDay), currentPeriodEnd: null });
+
 /** Walks the bundle's periods the way a billing job would. */
 function walk(firstEnd, cycle, anchor, steps) {
     const seen = [iso(firstEnd)];
     let end = firstEnd;
     for (let i = 0; i < steps; i += 1) {
-        end = bundleNextPeriodEnd(end, cycle, utc(anchor));
+        end = bundleNextPeriodEnd(end, cycle, cycles(anchor));
         seen.push(iso(end));
     }
     return seen;
@@ -183,7 +186,7 @@ describe('a plan whose periods do not end at midnight', () => {
     test('and every period after it keeps that time', () => {
         const end = first('2026-02-15T10:00:00.000', '2026-02-15T14:00:00.000');
         assert.equal(
-            bundleNextPeriodEnd(end, 'MONTHLY', utc(15)).toISOString(),
+            bundleNextPeriodEnd(end, 'MONTHLY', cycles(15)).toISOString(),
             '2026-03-15T14:00:00.000Z',
         );
     });
@@ -536,7 +539,7 @@ describe('what the short first period costs', () => {
         // is 29, so the step forward gives it back where the month allows.
         const back = retreatOneCycle(at('2028-02-29'), 'YEARLY', utc(29));
         assert.equal(iso(back), '2027-02-28');
-        assert.equal(iso(bundleNextPeriodEnd(back, 'YEARLY', utc(29))), '2028-02-29');
+        assert.equal(iso(bundleNextPeriodEnd(back, 'YEARLY', cycles(29))), '2028-02-29');
     });
 
     test('the start it gives back is the boundary that leads to that end', () => {
@@ -556,7 +559,7 @@ describe('what the short first period costs', () => {
                 const end = new Date(Date.UTC(2026, month, Math.min(anchor, daysInMonth)));
                 const start = retreatOneCycle(end, 'MONTHLY', utc(anchor));
                 assert.equal(
-                    iso(bundleNextPeriodEnd(start, 'MONTHLY', utc(anchor))),
+                    iso(bundleNextPeriodEnd(start, 'MONTHLY', cycles(anchor))),
                     iso(end),
                     `anchor ${anchor}, month ${month + 1}`,
                 );
@@ -1142,7 +1145,7 @@ describe('one answer for the plan’s billing day', () => {
         // …and the period after it lands on the 31st, which is the half a
         // clamped anchor would have lost.
         assert.equal(
-            iso(bundleNextPeriodEnd(at('2026-02-28'), 'MONTHLY', utc(anchor))),
+            iso(bundleNextPeriodEnd(at('2026-02-28'), 'MONTHLY', cycles(anchor))),
             '2026-03-31',
         );
     });

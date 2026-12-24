@@ -137,7 +137,7 @@ export function runningDiscounts(
             {
                 ...agreed,
                 first,
-                cycle: rhythm === 'yearly' ? 'YEARLY' : 'MONTHLY',
+                cycle: cycleOf(rhythm),
                 calendar,
                 rhythmChangedAt,
             },
@@ -332,7 +332,7 @@ function periodsAsAgreed(
         const last = periods.at(-1);
         const isRunningOn = last?.rhythm === rhythm;
         if (!isRunningOn) anchorDay = dayOfMonthInZone(begins, timeZone);
-        const cycle = rhythm === 'yearly' ? 'YEARLY' : 'MONTHLY';
+        const cycle = cycleOf(rhythm);
         const until = contracts[index + 1]?.effectiveFrom ?? from;
         let opens = isRunningOn ? last.charge.periodEnd : begins;
         for (let step = 0; step < MAX_CYCLES && opens < until; step++) {
@@ -362,7 +362,7 @@ function countedAfter(
     const calendar = opensAnew
         ? { timeZone, anchorDay: dayOfMonthInZone(from, timeZone) }
         : calendarOf(last, timeZone);
-    const billingCycle = cycle === 'yearly' ? 'YEARLY' : 'MONTHLY';
+    const billingCycle = cycleOf(cycle);
     let opens = opensAnew ? from : periodEnd;
     // A period that opened before the contract began is priced by the one before it.
     for (let step = 0; step < MAX_CYCLES && opens < from; step++) {
@@ -390,7 +390,10 @@ function countedAfter(
 }
 
 /** The calendar the plan `period` was charged on. */
-export function calendarOf({ charge }: PlanPeriod, timeZone: string): BillingCalendar {
+export function calendarOf(
+    { charge }: { readonly charge: Pick<NewSubscriberCharge, 'periodStart' | 'periodEnd'> },
+    timeZone: string,
+): BillingCalendar {
     // A month too short for the day the plan is billed on is beside one that has it.
     const days = [charge.periodStart, charge.periodEnd];
     return {
@@ -501,6 +504,10 @@ function firstPeriodStart(periods: readonly PlanPeriod[]): Date | null {
 
 export function rhythmOf(cycle: BillingCycle): Rhythm {
     return cycle === 'YEARLY' ? 'yearly' : 'monthly';
+}
+
+export function cycleOf(rhythm: Rhythm): BillingCycle {
+    return rhythm === 'yearly' ? 'YEARLY' : 'MONTHLY';
 }
 
 export function byEffectiveFrom(a: ContractCharged, b: ContractCharged): number {

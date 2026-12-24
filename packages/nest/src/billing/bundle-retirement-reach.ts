@@ -4,7 +4,7 @@
 // least three calendar months after the notice reached the subscriber, never
 // inside a period the customer has paid for — the lead and the notice are the
 // plan retirement's (`retirementReach`). A booking's periods end on the plan's
-// billing day in the booking's own rhythm; one without a rhythm or a period of
+// billing day in the booking's own rhythm (`bundleNextPeriodEnd`); one without a rhythm or a period of
 // its own is billed with the plan, so it ends with the plan's terms. Both are
 // counted in the calendar of the plan's window, and from the day a scheduled
 // change opens the plan a new one, in the calendar that window opens in, the
@@ -26,8 +26,8 @@ import {
 
 import { cancellationLandsAt } from '../entitlement/landed-cancellation.js';
 import type { PlanInRhythm, PlanInRhythmAhead } from './add-on-fits-plan.js';
-import { advanceOneCycle, withAnchorFrom, type BillingCalendar } from './billing-period.js';
-import { resolvePlanCalendar } from './bundle-period.js';
+import { advanceOneCycle } from './billing-period.js';
+import { bundleNextPeriodEnd, planCyclesOf, type PlanCycles } from './bundle-period.js';
 import {
     RETIREMENT_LEAD_MONTHS,
     effectiveDate,
@@ -170,23 +170,28 @@ export function bookingPeriodEndOf(
     if (!rhythm || !booking.currentPeriodEnd) {
         return effectiveDate(sub, earliest, timeZone)?.at ?? null;
     }
-    // In the calendar of the plan's window, which the booking's periods share.
-    let calendar: BillingCalendar = withAnchorFrom(
-        resolvePlanCalendar({ ...sub, startedAt: null }),
-        booking.currentPeriodEnd,
-    );
+    // To the days the plan's cycles end on, as the booking is rolled on.
+    let plan: PlanCycles = {
+        calendar: planCyclesOf({ ...sub, startedAt: null }).calendar,
+        currentPeriodEnd: sub.currentPeriodEnd ?? booking.currentPeriodEnd,
+    };
     // From its first end at or after the day a scheduled change opens the plan
-    // a new window, in that window's calendar: the booking is rolled on with
-    // the plan's row, which the change rewrites.
+    // a new window, to the days that window ends on: the booking is rolled on
+    // with the plan's row, which the change rewrites. Counted from its end as
+    // the roll counts, for a time of day the clocks skip on the way is not the
+    // same counted from its start.
     const opens = windowOpenedBy(sub, timeZone);
     let opened = false;
     let boundary = new Date(booking.currentPeriodEnd);
     while (boundary < earliest) {
         if (opens && !opened && boundary >= opens.at) {
-            calendar = opens.calendar;
+            plan = {
+                calendar: opens.calendar,
+                currentPeriodEnd: advanceOneCycle(opens.at, opens.cycle, opens.calendar),
+            };
             opened = true;
         }
-        boundary = advanceOneCycle(boundary, rhythm, calendar);
+        boundary = bundleNextPeriodEnd(boundary, rhythm, plan);
     }
     return boundary;
 }

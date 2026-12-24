@@ -18,15 +18,17 @@
 import type { ContractLineItemRecord, NewSubscriberCharge } from '@saasicat/core';
 import { prorate } from '@saasicat/core';
 
+import { cancellationLandsAt } from '../../entitlement/landed-cancellation.js';
 import {
     asOwed,
+    chargedDays,
     bookingPeriods,
     cents,
-    correctionsOf,
     laterOf,
-    othersOf,
+    owedOfOthers,
     planPeriods,
     remainingDays,
+    sumInCents,
     withdrawalReductionsIn,
     type AccountContracts,
     type ChargedPeriod,
@@ -60,7 +62,8 @@ export interface CreditedUnder {
  * How the subscription (null) or a booking ended with its rest credited, where
  * the account is told so and the end is the one recorded: the subscription's
  * end, or the booking's. A booking ends with its subscription as well, and the
- * earlier of the two is its end.
+ * earlier of the two is its end: one that ended before the subscription did has
+ * nothing left for that end to credit.
  */
 export function endingOf(
     input: ChargeDerivationInput,
@@ -81,8 +84,9 @@ export function endingOf(
                 one.subscriptionBundleId === subscriptionBundleId &&
                 booking?.canceledEffectiveAt?.getTime() === one.at.getTime(),
         ) ?? null;
-    if (!subscriptionEnd || !bookingEnd) return subscriptionEnd ?? bookingEnd;
-    return bookingEnd.at < subscriptionEnd.at ? bookingEnd : subscriptionEnd;
+    const endedAt = booking ? cancellationLandsAt(booking) : null;
+    if (!subscriptionEnd || (endedAt && endedAt < subscriptionEnd.at)) return bookingEnd;
+    return subscriptionEnd;
 }
 
 /**
@@ -153,15 +157,15 @@ export function unusedRestOf(
     entries: readonly AccountEntry[],
     input: AccountContracts,
 ): number {
-    const others = othersOf(period, entries, input);
-    const rest = [...others, ...correctionsOf(others, entries)].reduce(
+    const others = owedOfOthers(period, entries, input);
+    const rest = others.reduce(
         (sum, entry) =>
             sum +
             cents(
                 prorate(
                     entry.amountNet,
                     remainingDays(at, { ...period, start: entry.periodStart }),
-                    Math.max(1, remainingDays(entry.periodStart, period)),
+                    chargedDays(entry.periodStart, period),
                 ),
             ),
         0,
@@ -171,11 +175,8 @@ export function unusedRestOf(
     // invoices took back are counted: the rest and the reduction are each
     // rounded to the cent, and the two halves of one cent must not credit a
     // cent nobody paid.
-    const stillCosts = asOwed(
-        [...others, ...withdrawalReductionsIn(period, entries, input)],
-        entries,
-    );
-    return Math.min(rest, stillCosts);
+    const reductions = asOwed(withdrawalReductionsIn(period, entries, input), entries);
+    return Math.min(rest, sumInCents(others) + reductions);
 }
 
 /**

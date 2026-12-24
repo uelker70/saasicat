@@ -449,8 +449,9 @@ ALTER TABLE "subscription_bundles"
 
 The rule those columns carry is one sentence: **a bundle's periods end on the day the plan's do.**
 The first one is short — from the booking to the next occurrence of the plan's billing day — and is
-charged pro rata for exactly that stretch. Every period after it runs anchor to anchor, in step with
-the plan for as long as both live, and the last one lands on the day the plan ends.
+charged pro rata for exactly that stretch. Every period after it ends on the plan's next day: a whole
+cycle, in step with the plan for as long as both live, and once a short one where a plan change moved
+that day (`SC-BUN-097`). The last one lands on the day the plan ends.
 
 That is arithmetic at the start rather than a repair at the end, and the difference matters: a
 bundle whose period outlives its plan has to be trimmed, and a trimmed period is one somebody was
@@ -524,18 +525,19 @@ if (next) await bookings.update(booking.id, next);
 ```
 
 It answers two questions your job cannot tell apart from the outside, because both look like a
-booking whose window is not current. The ordinary one is rolling the next period, anchor to anchor.
-The other is opening the **first** one: a bundle booked while its plan had no period — during a
+booking whose window is not current. The ordinary one is rolling the next period, to the plan's next
+day. The other is opening the **first** one: a bundle booked while its plan had no period — during a
 trial, or before sales finished — was stored without a window, because there was nothing to align
 to. Once the plan has a paid period the booking joins it. Skip that and a monthly bundle booked on
 a yearly trial keeps granting its features and never acquires a window to bill them in.
 
-Pass the plan's own window for that reason; without it the first case cannot be answered and such
-bookings wait forever. `endsAt` is the plan's end — `canceledEffectiveAt ?? canceledAt`, the same
-reading every other platform reader applies — and without it a booking outlives the plan that pays
-for it, the one state the alignment exists to prevent. A job that never calls this at all leaves
-every booking on the period it was made in; nothing breaks visibly, and the second period is never
-billed.
+Pass the plan's own window on every call. A booking without a window waits forever where it is
+missing, and a yearly booking beside a plan opened anew in another month runs past the plan's year:
+only the end of the plan's window says in which month that year ends. `endsAt` is the plan's end —
+`canceledEffectiveAt ?? canceledAt`, the same reading every other platform reader applies — and
+without it a booking outlives the plan that pays for it, the one state the alignment exists to
+prevent. A job that never calls this at all leaves every booking on the period it was made in;
+nothing breaks visibly, and the second period is never billed.
 
 The window it returns already accounts for both dates that can end a booking — the plan's end and
 the booking's own declared cancellation, whichever comes first — and it is the one period that holds
@@ -5977,7 +5979,8 @@ months of the installation's calendar as well (`SC-SUB-053`): a minimum term of 
 | `resolvePlanAnchorDay(source)`, `PlanAnchorSource`                                   | `resolvePlanCalendar(source)`, `PlanCalendarSource`                                    |
 | `planAnchorDay` on `BundleFirstPeriodInput`, `AddBundleToSubscriptionInput`          | `planCalendar`                                                                         |
 | `SubscriptionBundlePreviewContext.planAnchorDay`                                     | `planCalendar`, required                                                               |
-| `bundleFirstPeriodStart`, `bundleNextPeriodEnd`: the anchor day third                | the plan's calendar third                                                              |
+| `bundleFirstPeriodStart`: the anchor day third                                       | the plan's calendar third                                                              |
+| `bundleNextPeriodEnd`: the anchor day third                                          | the cycles of the plan third, from `planCyclesOf(subscription)`                        |
 | `CancellationInput.billingAnchorDay`                                                 | `CancellationInput.calendar`                                                           |
 | `CancellationInput`                                                                  | `+ windowAChangeOpens`, the window a scheduled change opens, or null                   |
 | `decideCancellationFor(sub, now, noticePeriodDays)`                                  | `decideCancellationFor(sub, now, noticePeriodDays, timeZone)`, the installation's zone |
@@ -8361,7 +8364,7 @@ off: 5 instead of 25. Both come off now.
 A feature was withdrawn, the subscription ended, and the tenant came back on 20 October at a plan of
 59 a month. The return shows the price offered, but the account went on taking the earlier
 reduction of 5 off every month. A return is an agreement of its own, so it costs its 59, and a year
-its 590 (`SC-PRIC-123`, `SC-PRIC-073`). A feature withdrawn after the return reduces as before, and
+its 590 (`SC-PRIC-123`, `SC-PRIC-142`). A feature withdrawn after the return reduces as before, and
 so does one where an end was taken back before its day.
 
 A contract counted a reduction for a withdrawn feature for the whole period, also where the feature
@@ -8502,6 +8505,98 @@ What stays as it was, and where the contract still says something else than the 
   `SC-LANG-014`, `SC-ENTL-029` supersedes `SC-ENTL-028`, and `SC-ADM-074` supersedes `SC-ADM-037`.
 - **No codemod step**: what your code passes to these services, and what it reads from a contract,
   is yours.
+
+### An add-on pays each day once where its plan's day moves, and no day is reduced below its price
+
+A tenant pays 15 a month for an add-on, paid to 1 December, and on 16 November moves its plan to
+yearly billing, which bills it on the 16th from then on. The add-on's next period ran to 16 January:
+46 days for the price of a month. It ends on 16 December now, at 7.50 for 15 of its 30 days, and
+whole months follow from there (`SC-BUN-097`).
+
+A period already paid for was read by the subscription of today. An add-on billed with its plan had
+6 a month taken off while a feature was withdrawn. Once the plan moved into the year, the account
+measured each of those months by a year and took back almost all of the 6. A month is read now as it
+was charged, in its rhythm and on its day.
+
+A reduction for a withdrawn feature was spread over the whole period, also over days that cost
+nothing. A tenant pays nothing for its plan, moves up on the 16th to one at 50 a month and pays 25
+for that month. A feature is missing from the 5th, with 10 a month named for it. The month was
+reduced by 8.67. It is reduced by 5.00 now, for the 15 days that cost something, and asks 20.00
+(`SC-PRIC-142`). A month that costs the same every day is reduced as before.
+
+Three cases around a month that ended before its last day asked for a wrong amount:
+
+- April costs 49, and a feature is missing from the 20th, 49 a month off. The April invoice is
+  cancelled on the 5th, with 15 still owed. On the 10th the tenant moves up to a year at 490, or its
+  subscription ends at once. Nine days of April are 4.50, and the feature is missing on none of
+  them. The tenant was asked for 9.50, and is asked for 4.50 now, as the preview says.
+- A tenant whose month was ended at once on the 15th comes back on the 16th at 49, and on the 21st
+  moves up to a plan at 99. The preview said 41.67 for the 25 days left to the 16th of May. The
+  account charged 16.67, for the days to the end of April. It charges the 41.67 now.
+- A subscription that ended at once, came back and ended at once again in one month was credited a
+  second time for an add-on that had ended with it the first time. The add-on is credited once now.
+
+| before                                                                                                                           | after                                                                                                                                                                          |
+| -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| the period of an add-on after its plan's day moved runs to that day of the month after, at the price of one month                | to the plan's next day, at its share of the price; whole cycles follow                                                                                                         |
+| an add-on billed with a plan that moves into the year is paid past the end of the plan's year, at 150                            | runs to the day the plan's year ends, at its share: 143.84 for 350 of 365 days                                                                                                 |
+| a month nobody charged before the plan moved into the year is charged as a share of a year: 1.23 of 15                           | at its own price                                                                                                                                                               |
+| after a change of the plan's rhythm or day, the next run moves the reductions of periods already charged                         | they stay as they were                                                                                                                                                         |
+| a reduction takes its share of what the whole period costs                                                                       | its share off each day without the feature, and no more than that day costs                                                                                                    |
+| two reductions of one line over the same days: together no more than the period                                                  | together no more than each day costs                                                                                                                                           |
+| `nextPeriodSavingsNet` of a cancellation's preview: the price of a whole period                                                  | what the first period no longer paid for would have cost: a short one its share. `TenantPlanSection` says "Savings in the first period once effective"                         |
+| the day an add-on retirement is told for, and the period a tax is stated for, count whole cycles from the end of the period paid | to the plan's next day, as the booking is rolled on                                                                                                                            |
+| `currentPeriodStart` and `currentPeriodEnd` of `BundlePlanContext`, the plan `computeNextBundlePeriod` takes, are optional       | required, `null` while the plan has no paid period                                                                                                                             |
+| an add-on billed with its plan, whose month ends hours before the plan moves into the year that day, pays 15 for that year       | 150                                                                                                                                                                            |
+| `bundleNextPeriodEnd(currentPeriodEnd, cycle, calendar)`                                                                         | `bundleNextPeriodEnd(boundary, cycle, plan)`, `plan` being `PlanCycles`: the plan's calendar and the end of its window, which `planCyclesOf(subscription)` reads from your row |
+
+There is nothing to do where your job passes the plan's window to `computeNextBundlePeriod` and
+writes what it answers. Otherwise:
+
+1. **Where your job calls `computeNextBundlePeriod` without the plan's window**, pass
+   `currentPeriodStart` and `currentPeriodEnd` of the subscription, `null` where it has none.
+   TypeScript names the call. Left out, a yearly add-on is billed past the end of its plan's year.
+2. **Where you call `bundleNextPeriodEnd` yourself**, pass `planCyclesOf(subscription)` third. Both
+   come from `@saasicat/nest/billing`.
+3. **Where you work out the window of a booking yourself**, end it on the plan's next day. The account
+   charges a window longer than a month once, at the price of a month.
+4. **Where a page of your own shows `nextPeriodSavingsNet`**, call it the savings of the first period,
+   not of every one.
+5. **Where a test of yours pins an add-on's periods after a plan change**, or a reduction in a period
+   the plan became dearer in, correct what it expects.
+
+What the first run after the update does, on accounts this version takes over. **An installation that
+never withdrew a feature sees none of it**: no other account moves for a period already charged.
+
+- **Reductions of periods already charged are put right**, however long ago, by entries of their own
+  on the next invoice. An invoice already issued stays as it is, and a second run writes nothing.
+- **In the tenant's favour**, where an add-on billed with its plan moved with it into the year: what
+  was wrongly taken back is taken off again, for each month before the change. Of 6 a month that is
+  up to 5.54. Where the plan's day moved away from the end of the month, it is cents.
+- **At the tenant's cost**, where a plan became dearer inside a period with a reduction: the part that
+  was taken off days that did not cost it. And where an add-on was paid by the year with its plan and
+  the plan moved to months afterwards: at 150 a year with 60 taken off, the account had credited the
+  other 90 as well, so the year was free. Those 90 are asked again. Look at such a tenant before you
+  update, and tell it.
+- **An add-on whose long period is charged already** keeps it. From its end on it follows the plan's
+  day.
+- **What the three cases above charged or credited already** stays as it is. In the first the tenant
+  paid too much, and no line of its invoice can be lowered for it: a cancellation lowers what a plan
+  or an add-on costs, not a reduction taken back. Settle the difference with that tenant yourself.
+  In the other two the tenant paid too little, and the platform does not ask for it afterwards.
+
+Where it stops:
+
+- **A contract counts every period of an add-on as a whole one**, also a short one, and what comes
+  off it the same way (`SC-PRIC-012`, `SC-BUN-097`): in the example it states 7.50 more than the
+  account asks that year. An add-on that is free all year is stated at nothing.
+- **A renewal job that was out while the plan's day moved** cuts other periods than a punctual one:
+  up to the day the plan moved to, at their share. No day is charged twice, and none is left out.
+- **A short period may cost less than your payment provider collects.** An add-on at 12 a month costs
+  0.40 for one day, and Stripe collects nothing below 0.50 EUR.
+- **There is no migration.** `SC-PRIC-142` supersedes `SC-PRIC-073`, `SC-PRIC-143` supersedes
+  `SC-PRIC-133`, and `SC-BUN-097` is new.
+- **No codemod step**: what your code holds of the plan where it calls `bundleNextPeriodEnd` is yours.
 
 ## What the codemod leaves to you
 

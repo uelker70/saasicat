@@ -4,9 +4,9 @@
 // it. Pure, beside `charge-derivation.ts`.
 
 import type { BillingCycle, ContractLineItemRecord } from '@saasicat/core';
-import { movedChargeIdOf, toCents } from '@saasicat/core';
+import { dayInZone, monthsAfterInZone, movedChargeIdOf, toCents } from '@saasicat/core';
 
-import { wholeCycleStart } from '../bundle-period.js';
+import { wholeCycleStart, type PlanCycles } from '../bundle-period.js';
 import { coveredAddOnOf } from '../covered-add-on-lines.js';
 import { withdrawalReductionOf } from '../feature-withdrawal-lines.js';
 import type { ChargeDerivationInput, ChargePeriod } from './charge-derivation.js';
@@ -17,6 +17,7 @@ import {
     lineById,
     type AccountEntry,
 } from './charge-entries.js';
+import { calendarOf, cycleOf } from './running-discounts.js';
 
 const DAY_MS = 86_400_000;
 
@@ -122,9 +123,75 @@ export function planPeriods(
 }
 
 /**
+ * The cycles of the plan a period of an add-on that begins at `at` is cut by:
+ * those of the plan period it begins in, among `periods`. A change of the plan
+ * may bill it on another day since, and moves no period begun before it. Where
+ * none of `periods` holds `at`, those of the plan as it is billed `now`.
+ *
+ * The days that plan period begins and ends on tell the day it was billed on
+ * (`calendarOf`). A year begins and ends in one month, which may be too short
+ * for it: a year since 29 February ends on the 28th. The day on record says it
+ * where the plan was billed on it from that period to its window now
+ * (`isBilledOnTheDayOnRecordSince`).
+ */
+export function planCyclesAt(
+    at: Date,
+    periods: readonly PlanPeriodCharged[],
+    now: PlanCycles,
+): PlanCycles {
+    const [holding] = periods
+        .filter(({ charge }) => charge.periodStart <= at && at < charge.periodEnd)
+        .sort((a, b) => b.charge.periodStart.getTime() - a.charge.periodStart.getTime());
+    if (!holding) return now;
+    return {
+        calendar: isBilledOnTheDayOnRecordSince(holding, periods, now)
+            ? now.calendar
+            : calendarOf(holding, now.calendar.timeZone),
+        currentPeriodEnd: holding.charge.periodEnd,
+    };
+}
+
+/** A period of the plan, as its charge says it. */
+interface PlanPeriodCharged {
+    readonly charge: Pick<Entry, 'periodStart' | 'periodEnd'>;
+}
+
+/**
+ * Whether the plan has been billed on its day on record since `period`: each of
+ * its periods from that one on begins where the one before it ends, the last one
+ * ends with the plan's window `now`, and all of them do so on that day, or on
+ * the last of a shorter month. The two ends of one period alone do not say it:
+ * 30 September to 30 September is a year billed on the 30th, and as well one
+ * billed on the 31st.
+ */
+function isBilledOnTheDayOnRecordSince(
+    period: PlanPeriodCharged,
+    periods: readonly PlanPeriodCharged[],
+    { calendar, currentPeriodEnd }: PlanCycles,
+): boolean {
+    const { timeZone, anchorDay } = calendar;
+    if (anchorDay === null || currentPeriodEnd === null) return false;
+    const day = (at: Date) => dayInZone(at, timeZone);
+    const isOnIt = (at: Date) => day(monthsAfterInZone(at, 0, anchorDay, timeZone)) === day(at);
+    const { periodStart, periodEnd } = period.charge;
+    if (!isOnIt(periodStart)) return false;
+    let billedTo = periodEnd;
+    const after = periods
+        .map(({ charge }) => charge)
+        .filter((charge) => charge.periodStart > periodStart)
+        .sort((a, b) => a.periodStart.getTime() - b.periodStart.getTime());
+    for (const next of after) {
+        if (!isOnIt(billedTo) || day(next.periodStart) !== day(billedTo)) return false;
+        billedTo = next.periodEnd;
+    }
+    return isOnIt(billedTo) && day(billedTo) === day(currentPeriodEnd);
+}
+
+/**
  * The whole periods of one booking the account holds or is about to: its
- * first, short one priced as a share of the whole cycle it ends, and each
- * renewal.
+ * first and any other short one priced as a share of the whole cycle it ends,
+ * and each renewal. Each is read in the rhythm of the line that priced it and
+ * on the day the plan was billed on as it began: a change since moves neither.
  */
 export function bookingPeriods(
     input: ChargeDerivationInput,
@@ -134,12 +201,20 @@ export function bookingPeriods(
 ): LinePeriod[] {
     const booking = input.bookings.find((one) => one.id === subscriptionBundleId);
     if (!booking) return [];
-    const cycle: BillingCycle = booking.billingCycle ?? input.subscription.billingCycle;
-    return chargedBookingPeriods(subscriptionBundleId, entries).map((period) => ({
-        ...period,
-        due: dueSet.has(period.charge),
-        cycleDays: daysBetween(wholeCycleStart(period, cycle, input.subscription), period.end),
-    }));
+    const { contracts, subscription } = input;
+    const plan = chargedPlanPeriods(subscription.id, entries);
+    return chargedBookingPeriods(subscriptionBundleId, entries).map((period) => {
+        const priced = lineById(contracts, period.charge.contractLineItemId);
+        const cycle: BillingCycle = priced
+            ? cycleOf(priced.billingCycle)
+            : (booking.billingCycle ?? subscription.billingCycle);
+        const cycles = planCyclesAt(period.start, plan, subscription);
+        return {
+            ...period,
+            due: dueSet.has(period.charge),
+            cycleDays: daysBetween(wholeCycleStart(period, cycle, cycles), period.end),
+        };
+    });
 }
 
 /**
@@ -260,23 +335,25 @@ function discountLineOf(entry: Entry, input: AccountContracts): ContractLineItem
 }
 
 /**
- * What a period still costs after its other discounts, in cents: as owed, what
- * a cancellation took back of any of them counted.
+ * What a period still costs after its other discounts, entry by entry: as owed,
+ * what a cancellation took back of any of them counted.
  */
-export function netOfOthers(
-    period: LinePeriod,
+export function owedOfOthers(
+    period: ChargedPeriod,
     entries: readonly Entry[],
-    input: ChargeDerivationInput,
-): number {
-    return asOwed(othersOf(period, entries, input), entries);
+    input: AccountContracts,
+): Entry[] {
+    const others = othersOf(period, entries, input);
+    return [...others, ...correctionsOf(others, entries)];
 }
 
 /** What `moved` stands at in cents, each with every correction of it. */
 export function asOwed(moved: readonly Entry[], entries: readonly Entry[]): number {
-    return [...moved, ...correctionsOf(moved, entries)].reduce(
-        (sum, entry) => sum + cents(entry.amountNet),
-        0,
-    );
+    return sumInCents([...moved, ...correctionsOf(moved, entries)]);
+}
+
+export function sumInCents(entries: readonly Entry[]): number {
+    return entries.reduce((sum, entry) => sum + cents(entry.amountNet), 0);
 }
 
 /**
@@ -309,6 +386,11 @@ export function remainingDays(at: Date, period: ChargePeriod): number {
         0,
         Math.min(periodDays(period), Math.round((period.end.getTime() - at.getTime()) / DAY_MS)),
     );
+}
+
+/** The days of `period` an entry that starts at `start` is charged for: one at least. */
+export function chargedDays(start: Date, period: ChargePeriod): number {
+    return Math.max(1, remainingDays(start, period));
 }
 
 export function periodDays(period: ChargePeriod): number {
