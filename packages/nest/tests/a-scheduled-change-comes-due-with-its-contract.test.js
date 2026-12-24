@@ -161,6 +161,7 @@ describe('a scheduled change whose contract is written', () => {
                 't1',
                 { plan: 'STARTER', planVersionId: 'pv-starter-2' },
                 { effectiveFrom: NOW, cycle: 'MONTHLY', endsAt: null },
+                { endsAddOns: [] },
             ],
         ]);
     });

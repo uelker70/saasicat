@@ -148,6 +148,50 @@ describe('writing a successor', () => {
         );
     });
 
+    test("on a caller's transaction it opens none, and writes both there", async () => {
+        const t = contractsWith();
+        const previous = await inForce(t);
+        t.writes.length = 0;
+        const handed = { of: 'the caller' };
+
+        const next = await t.service.writeSuccessor(
+            previous,
+            contractData({ effectiveFrom: LATER }),
+            LATER,
+            {},
+            handed,
+        );
+
+        assert.deepEqual(t.writes, [
+            ['supersede', handed],
+            ['create', handed],
+        ]);
+        assert.equal(t.runner.runCount, 0);
+        assert.equal((await t.repo.findActiveByTenantId('t1', LATER)).id, next.id);
+    });
+
+    test("on a caller's transaction it is refused as on its own", async () => {
+        const t = contractsWith();
+        const previous = await inForce(t);
+        t.writes.length = 0;
+        const next = contractData({ effectiveFrom: LATER });
+        const write = (before, data, options = {}) =>
+            t.service.writeSuccessor(before, data, LATER, options, { of: 'the caller' });
+
+        await assert.rejects(
+            () => write(previous, { ...next, tenantId: 't2' }),
+            /which belongs to tenant 't1'/,
+        );
+        await assert.rejects(
+            () => write(null, { ...next, tenantId: 't2' }, { onlyAsSuccessor: true }),
+            (error) => error.getResponse().code === 'SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED',
+        );
+        assert.deepEqual(t.writes, [], 'nothing was written');
+
+        await write(previous, next);
+        assert.equal(await write(previous, next), null, 'it moved since it was read');
+    });
+
     test('without a runner the two are written one after the other', async () => {
         const t = contractsWith({ runner: null });
         const previous = await inForce(t);

@@ -504,6 +504,9 @@ describe('the contract a change made at once is checked against', () => {
                         leftOutBundleVersionIds: [],
                     };
                 },
+                async computeLimitsAfter() {
+                    return { plan: 'STARTER', quotas: {}, features: new Set() };
+                },
             },
             contractsWritten,
             {

@@ -666,12 +666,18 @@ export class SubscriptionContractService implements OnModuleInit {
      * write's own transaction, from the same read of the subscriber the
      * successor copies. A discount line counts as often as its rhythm falls due
      * (`asHandedOver`).
+     *
+     * With `tx`, both are written on the caller's transaction and none is
+     * opened here, so the change the contract records and the contract land
+     * together or not at all. Answered `null` or refused, the caller rolls it
+     * back with what it wrote beside them.
      */
     async writeSuccessor(
         previous: SubscriptionContractRecord | null,
         handedOver: CreateSubscriptionContractData,
         at: Date,
         options: SuccessorOptions = {},
+        tx?: TransactionContext,
     ): Promise<SubscriptionContractRecord | null> {
         const next = asHandedOver(handedOver, options);
         this.assertCreateData(next);
@@ -682,7 +688,8 @@ export class SubscriptionContractService implements OnModuleInit {
             );
         }
         if (previous) this.assertTerminable(previous, { effectiveUntil: at, status: 'superseded' });
-        const write = (tx?: TransactionContext) => this.succeed(previous, next, at, options, tx);
+        const write = (on?: TransactionContext) => this.succeed(previous, next, at, options, on);
+        if (tx !== undefined) return write(tx);
         return this.transactions ? this.transactions.run(write) : write();
     }
 

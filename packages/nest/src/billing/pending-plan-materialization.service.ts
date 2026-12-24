@@ -408,17 +408,6 @@ export class PendingPlanMaterializationService {
             endsAt: change.canceledEffectiveAt ?? change.canceledAt,
             agreed: read?.pendingAgreement ?? undefined,
         };
-        // Asked first, as every plan change asks it: what the contract refuses
-        // is answered while nothing has moved.
-        try {
-            await this.contractFreeze?.assertContractFor(
-                change.tenantId,
-                { plan: change.pendingPlan, planVersionId: change.pendingChangeVersionId ?? null },
-                { effectiveFrom: from, cycle, endsAt: terms.endsAt },
-            );
-        } catch (error) {
-            throw new DueChangeNotMade(read, refusalOf(error));
-        }
         let addOns: AddOnsOfAPlanChange;
         try {
             addOns = await this.addOnsAt(change, read, from, timeZone);
@@ -427,6 +416,18 @@ export class PendingPlanMaterializationService {
                 reason: 'add-ons-not-ended',
                 error: String(error),
             });
+        }
+        // Asked first, as every plan change asks it: what the contract refuses
+        // is answered while nothing has moved.
+        try {
+            await this.contractFreeze?.assertContractFor(
+                change.tenantId,
+                { plan: change.pendingPlan, planVersionId: change.pendingChangeVersionId ?? null },
+                { effectiveFrom: from, cycle, endsAt: terms.endsAt },
+                { endsAddOns: addOns.addOnsEnding.map((one) => one.subscriptionBundleId) },
+            );
+        } catch (error) {
+            throw new DueChangeNotMade(read, refusalOf(error));
         }
         const write: ImmediatePlanChangeInput = {
             planId: change.pendingPlan,

@@ -471,6 +471,8 @@ export function contractFreezeOver(
         plans.repository ?? null,
         account.notices,
         store,
+        undefined,
+        { findVersionById: async (id) => versionOf(id) },
     );
 }
 

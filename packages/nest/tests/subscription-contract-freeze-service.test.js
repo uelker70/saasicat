@@ -20,6 +20,7 @@ import { ENTITLEMENT_SERVICE_TOKEN } from '../dist/entitlement/index.js';
 import { SubscriptionContractService } from '../dist/subscription-contract/index.js';
 import { publishingCatalogue } from './helpers/publishing-catalogue.js';
 import { boundPlanVersion } from './helpers/subscription-fixtures.js';
+import { versionOf } from './helpers/covered-add-ons.js';
 import { discountsFromTheContract } from './helpers/discounts-as-charged.js';
 
 const CATALOG = {
@@ -61,6 +62,7 @@ function makeService({
     promoCodes = null,
     notices = null,
     bookings = null,
+    addOnVersions = null,
 } = {}) {
     const calls = { terminated: [], created: [], invalidated: 0, limitsFrom: [], options: [] };
     const entitlements = {
@@ -77,6 +79,9 @@ function makeService({
                 },
                 leftOutBundleVersionIds: [],
             };
+        },
+        async computeLimitsAfter() {
+            return { plan: 'STANDARD', quotas: {}, features: new Set() };
         },
     };
     const contracts = {
@@ -131,6 +136,8 @@ function makeService({
         null,
         notices,
         bookings,
+        undefined,
+        addOnVersions,
     );
     return { calls, service };
 }
@@ -1244,8 +1251,6 @@ describe('what the subscriber agreed to, on a contract a change writes', () => {
 describe('the line for an add-on a change ended', () => {
     const ENDED = new Date('2026-11-16T00:00:00.000Z');
     const KEY = `covered-add-on:sb-dms:${ENDED.toISOString()}`;
-    const dmsLine = { ...monthlyAddOn(15), sourceKey: 'DMS', sourceVersionId: 'bv-dms' };
-    const calendarLine = { ...monthlyAddOn(10), sourceKey: 'CALENDAR', sourceVersionId: 'bv-cal' };
 
     /** The record a change writes before it ends the booking. */
     const endedByChange = (fields = {}) => ({
@@ -1275,14 +1280,13 @@ describe('the line for an add-on a change ended', () => {
         told = [endedByChange()],
         bookings = [booking('sb-dms', 'bv-dms', ENDED)],
         recordedContracts = [],
-        bundles = { lineItems: [], bundleVersionIds: [] },
     } = {}) {
         return makeService({
-            bundles,
             recordedContracts,
             subscriptions: { findForTenant: async () => ({ id: 'sub-1' }) },
             notices: { listForSubscription: async () => told },
             bookings: { listBySubscription: async () => bookings },
+            addOnVersions: { findVersionById: async (id) => versionOf(id) },
         });
     }
 
@@ -1369,8 +1373,7 @@ describe('the line for an add-on a change ended', () => {
     test('the contract a change will write leaves out the add-on it ends, and keeps the rest', async () => {
         const { service } = withEnds({
             told: [],
-            bookings: [booking('sb-dms', 'bv-dms'), booking('sb-cal', 'bv-cal')],
-            bundles: { lineItems: [dmsLine, calendarLine], bundleVersionIds: ['bv-dms', 'bv-cal'] },
+            bookings: [booking('sb-dms', 'bv-dms'), booking('sb-calendar', 'bv-calendar')],
         });
         const target = { plan: 'STANDARD', planVersionId: null };
         const intended = { effectiveFrom: ENDED, cycle: 'MONTHLY', endsAt: null };
@@ -1383,7 +1386,7 @@ describe('the line for an add-on a change ended', () => {
                 .filter((line) => line.kind === 'bundle')
                 .map((line) => line.sourceKey);
         assert.deepEqual(addOns(ending), ['CALENDAR']);
-        assert.deepEqual(ending.originalBundleVersionIds, ['bv-cal']);
+        assert.deepEqual(ending.originalBundleVersionIds, ['bv-calendar']);
         assert.deepEqual(addOns(running), ['DMS', 'CALENDAR']);
     });
 });

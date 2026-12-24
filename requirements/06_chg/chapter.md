@@ -1052,6 +1052,7 @@ _Tested by:_
           nothing is recorded
         - one booked after the day, before a run that comes late, ends when it began and never
           before
+        - one that could not run beside the new plan ends with the change, and holds it up no day
         - one cancelled after the change was scheduled, for an earlier day, is left as it is
         - an add-on the plan ${what} runs on
         - a change of rhythm alone ends nothing it held twice before

@@ -455,7 +455,7 @@ function convertedFrom(
 }
 
 /** Whether `booking` still runs after `at`: one that ends at that very moment does not. */
-function runsPast(booking: SubscriptionBundleRecord, at: Date): boolean {
+export function runsPast(booking: SubscriptionBundleRecord, at: Date): boolean {
     const endsAt = cancellationLandsAt(booking);
     return endsAt === null || endsAt > at;
 }

@@ -91,6 +91,7 @@ const CATALOG = {
 };
 /** A newer version of STANDARD that includes DMS, as a version offer schedules it. */
 const STANDARD_2 = version({ id: 'pv-standard-2', version: 2, features: ['DMS'], quotas: {} });
+const NAMED_VERSIONS = [STANDARD_2, boundPlanVersion(PLANS.BUSINESS, 'pv-business')];
 const PLAN_WORLD = {
     catalog: CATALOG,
     boundVersionOf: (subscription) =>
@@ -167,7 +168,7 @@ async function aTenant(
     const plans = {
         ...PLAN_WORLD,
         repository: {
-            findVersionById: async (id) => (id === STANDARD_2.id ? STANDARD_2 : null),
+            findVersionById: async (id) => NAMED_VERSIONS.find((one) => one.id === id) ?? null,
         },
     };
     const store = bookingStore(account, storeOptions);
@@ -562,6 +563,27 @@ describe('the run that makes the change ends the add-ons it includes on its day'
 
         assert.deepEqual(cancellationOf(dms), [booked, booked]);
         assert.deepEqual(ends(account), [[dms.id, booked.toISOString()]]);
+    });
+
+    test('one that could not run beside the new plan ends with the change, and holds it up no day', async (t) => {
+        const { dmsStandardOnly } = ADD_ONS;
+        const tenant = await aTenant(t, { addOns: [dmsStandardOnly] });
+        // Scheduled where nothing asked whether the add-on can run there, as
+        // the platform's own route does.
+        Object.assign(tenant.account.subscription, {
+            pendingPlan: 'BUSINESS',
+            pendingBillingCycle: 'MONTHLY',
+            pendingEffectiveAt: TERM_END,
+            pendingChangeVersionId: 'pv-business',
+        });
+
+        assert.deepEqual(await tenant.run(), { applied: 1 });
+
+        const booking = tenant.booking(dmsStandardOnly);
+        endsAtTheTermEnd(booking);
+        assert.equal(tenant.account.subscription.plan, 'BUSINESS');
+        assert.equal(namesTheEnd(await contractInForce(tenant.account), booking), true);
+        assert.deepEqual(tenant.audited, []);
     });
 
     test('one cancelled after the change was scheduled, for an earlier day, is left as it is', async (t) => {

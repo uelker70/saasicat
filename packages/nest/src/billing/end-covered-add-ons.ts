@@ -338,6 +338,6 @@ export class CoveredAddOnEndService {
  * between running at that moment too, and a booking cannot end before it
  * began; ended when it began, it is never charged.
  */
-function endOf(booking: SubscriptionBundleRecord, at: Date): Date {
+export function endOf(booking: SubscriptionBundleRecord, at: Date): Date {
     return booking.startedAt > at ? booking.startedAt : at;
 }

@@ -60,8 +60,10 @@ export interface ContractFreezePort {
      * can refuse — the subscriber, the tax, a plan not sold in the rhythm, the
      * catalogue's rate — is asked before the change is written, so the change
      * is refused rather than written and taken back. The add-ons booked are
-     * priced by the source as it reads them before the change, less those
-     * `terms` says the change ends. `null` where the change ends in no
+     * priced beside `target`'s plan, less those `terms` says the change ends;
+     * one that runs on and is not offered beside that plan refuses it. Where
+     * the installation reads no bookings, the source says what is booked, as
+     * it reads it before the change. `null` where the change ends in no
      * contract now — a change in a trial — asks for the party alone, as
      * `assertPartyFor` does.
      */
