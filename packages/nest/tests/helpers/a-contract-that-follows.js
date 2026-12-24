@@ -9,6 +9,7 @@ import { askedToRefresh, reductionsOver, sumOf } from './a-contract-written-agai
 import { anAccount, line, utc } from './charge-journal.js';
 import {
     ADD_ONS,
+    LATER_VERSIONS,
     addOnLine,
     bookingStore,
     contractFreezeOver,
@@ -16,6 +17,7 @@ import {
 } from './covered-add-ons.js';
 import { boundPlanVersion } from './subscription-fixtures.js';
 
+const BOOKABLE = { ...ADD_ONS, ...LATER_VERSIONS };
 const HOUR = 3_600_000;
 const START = utc('2026-01-01');
 
@@ -78,12 +80,14 @@ export async function followed({
             liftedAt: withdrawal.until ? START : null,
         });
     }
-    const book = (at, { id }) =>
+    const book = (at, { id }, billingCycle = 'MONTHLY') =>
         account.book({
             bundleVersionId: id,
+            billingCycle,
             startedAt: at,
             currentPeriodStart: at,
-            currentPeriodEnd: firstOfNextMonth(at),
+            currentPeriodEnd:
+                billingCycle === 'YEARLY' ? subscription.currentPeriodEnd : firstOfNextMonth(at),
             createdAt: at,
         });
     const planLine = () => {
@@ -150,14 +154,14 @@ export async function followed({
         Object.assign(subscription, { plan: planId, planVersion: { id, planId } });
 
     const CHANGES = {
-        async books(at, addOnKey) {
-            book(at, ADD_ONS[addOnKey]);
+        async books(at, addOnKey, rhythm) {
+            book(at, BOOKABLE[addOnKey], rhythm);
             await written(at);
         },
         async ends(at, addOnKey) {
             const booking = account.bookings.find(
                 (one) =>
-                    one.bundleVersionId === ADD_ONS[addOnKey].id &&
+                    one.bundleVersionId === BOOKABLE[addOnKey].id &&
                     one.canceledEffectiveAt === null,
             );
             Object.assign(booking, { canceledAt: at, canceledEffectiveAt: at });

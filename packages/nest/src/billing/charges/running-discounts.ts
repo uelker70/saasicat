@@ -255,7 +255,7 @@ export function discountsCountedAsAgreed(
         contract,
         contracts,
         successor,
-        namesInTheOtherRhythm(own),
+        namesInTheOtherRhythm(own, successor.from),
     );
 }
 
@@ -281,21 +281,29 @@ function countedAfterRunning(
         charge: { contractId: pricedBy.id, periodStart: start, periodEnd: end },
         rhythm,
     };
-    const isRestTaken = namesInTheOtherRhythm([pricedBy]);
+    const isRestTaken = namesInTheOtherRhythm([pricedBy], successor.from);
     return countedAfter([period], contract, contracts, successor, isRestTaken);
 }
 
-/** Whether one of `contracts` names the add-on in the other rhythm than the discount was agreed in. */
+/**
+ * Whether one of `contracts` names the add-on in the other rhythm than the
+ * discount was agreed in, and was in force between the day the discount counts
+ * from and `until`.
+ */
 function namesInTheOtherRhythm(
     contracts: readonly ContractCharged[],
+    until: Date,
 ): DiscountsCounted['isRestTaken'] {
-    return (discount, addOnKey) =>
-        contracts.some(({ lineItems }) =>
-            lineItems.some(
-                (line) =>
-                    line.sourceKey === addOnKey && line.billingCycle !== discount.line.billingCycle,
-            ),
-        );
+    return ({ first, line }, addOnKey) =>
+        first < until &&
+        contracts
+            .filter(({ effectiveUntil }) => effectiveUntil === null || effectiveUntil > first)
+            .some(({ lineItems }) =>
+                lineItems.some(
+                    ({ sourceKey, billingCycle }) =>
+                        sourceKey === addOnKey && billingCycle !== line.billingCycle,
+                ),
+            );
 }
 
 /** The plan periods `contracts` name until `from`, each priced by the one in force as it opens. */

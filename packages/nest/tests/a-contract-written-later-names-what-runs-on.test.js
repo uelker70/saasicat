@@ -560,6 +560,94 @@ describe('the contract written later', () => {
     }
 });
 
+// An add-on is billed by the year beside a plan by the year alone. Five off a
+// month of DMS are agreed for three months, before or after its rhythm changes.
+// @requirement SC-PRIC-139 — A contract names the discounts its account takes off, each as often as it does
+describe('a discount on an add-on whose rhythm changed', () => {
+    const OFF_DMS = [onDmsAlone(5, 3)];
+    const turnsMonthly = (day) => [
+        [day, 'ends', 'dmsByTheYear'],
+        [day, 'books', 'dms'],
+    ];
+    const turnsYearly = (day) => [
+        [day, 'ends', 'dms'],
+        [day, 'books', 'dmsByTheYear', 'YEARLY'],
+    ];
+    const MONTHLY_SINCE_APRIL = [
+        { cycle: 'yearly' },
+        ['2026-01-10', 'books', 'dmsByTheYear', 'YEARLY'],
+        ...turnsMonthly('2026-04-01'),
+    ];
+    const PLAN_TOO = ['2026-04-01', 'paysBy', 'MONTHLY'];
+    const PLAN_AND_CALENDAR = 490 + 12 * 10;
+    const CHANGED = [
+        [
+            'agreed a month later runs on',
+            [...MONTHLY_SINCE_APRIL, PLAN_TOO, ['2026-05-01', 'concludes', OFF_DMS]],
+            '2026-06-10',
+            69,
+            { [DMS_OFF]: -5 },
+        ],
+        [
+            'agreed a month later is over after its three months',
+            [...MONTHLY_SINCE_APRIL, PLAN_TOO, ['2026-05-01', 'concludes', OFF_DMS]],
+            '2026-07-10',
+            74,
+            {},
+        ],
+        [
+            'agreed as the rhythm changes runs on',
+            [...MONTHLY_SINCE_APRIL, PLAN_TOO, ['2026-04-01', 'concludes', OFF_DMS]],
+            '2026-05-10',
+            69,
+            { [DMS_OFF]: -5 },
+        ],
+        [
+            'agreed beside a plan that stays by the year runs on',
+            [...MONTHLY_SINCE_APRIL, ['2026-05-01', 'concludes', OFF_DMS]],
+            '2026-06-10',
+            PLAN_AND_CALENDAR + 12 * 15 - 3 * 5,
+            { [DMS_OFF]: -5 },
+        ],
+        [
+            'agreed for the next year of the plan comes off the add-on by the year there',
+            [
+                { cycle: 'yearly', dms: true },
+                ['2026-01-20', 'concludes', OFF_DMS],
+                ...turnsYearly('2026-02-01'),
+            ],
+            '2026-02-12',
+            PLAN_AND_CALENDAR + 150 - 3 * 5,
+            { [DMS_OFF]: -5 },
+        ],
+        [
+            'agreed before went to the year, and does not come back',
+            [
+                { cycle: 'yearly', dms: true, lines: OFF_DMS },
+                ...turnsYearly('2026-02-01'),
+                ...turnsMonthly('2026-02-10'),
+            ],
+            '2026-02-11',
+            PLAN_AND_CALENDAR + 12 * 15,
+            {},
+        ],
+    ];
+    for (const keepsAnAccount of [true, false]) {
+        const journal = keepsAnAccount ? 'with' : 'without';
+        for (const [what, [terms, ...changes], day, total, names] of CHANGED) {
+            test(`${what}, ${journal} a charge journal: ${total}`, async () => {
+                const { contract } = await after({ ...terms, keepsAnAccount }, ...changes, [
+                    day,
+                    'books',
+                    'calendar',
+                ]);
+                assert.equal(contract.priceSnapshot.totalNet, total);
+                assert.deepEqual(namedBy(contract), names);
+            });
+        }
+    }
+});
+
 // Redeemed after the contract of 1 January, which was written without it.
 // @requirement SC-PROMO-033 — A code redeemed without an offer is in the contracts written after it while it runs
 describe('a code redeemed without an offer', () => {

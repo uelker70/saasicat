@@ -14117,6 +14117,8 @@ _Tested by:_
         - names nothing of another tenant
         - a return is an agreement of its own and names none
         - without a charge journal it counts from where it was agreed, on ${day}: ${total}
+    - a discount on an add-on whose rhythm changed
+        - ${what}, ${journal} a charge journal: ${total}
     - a contract written before the first period was charged
         - ${what}: ${total}
         - also where the tenant books an add-on, whose contract is written before the charges

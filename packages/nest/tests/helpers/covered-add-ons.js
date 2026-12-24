@@ -65,6 +65,8 @@ export const ADD_ONS = {
  * and a third adds storage. Versions 2 of Premium Allround and of DMS, below.
  */
 export const LATER_VERSIONS = {
+    // DMS priced by the year too, which it can be billed in beside a plan by the year.
+    dmsByTheYear: addOn('bv-dms-by-the-year', 'DMS', ['DMS'], 15, { yearlyNet: '150.00' }),
     archive2: addOn('bv-archive-2', 'Archive', ['DMS'], 12, {
         bundleId: 'b-bv-archive-1',
         version: 2,
