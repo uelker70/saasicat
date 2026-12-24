@@ -349,7 +349,7 @@ export class SubscriberChargeService {
         const isThePlans = (charge: NewSubscriberCharge) => {
             const line = lineById([contract], charge.contractLineItemId);
             if (charge.source !== 'discount' || !line) return charge.source === 'plan';
-            return comesOff(charge, line, plan);
+            return comesOff(charge, line, plan, charges);
         };
         return {
             dueNet: sumToCents(...invoiced.map((charge) => charge.amountNet)),

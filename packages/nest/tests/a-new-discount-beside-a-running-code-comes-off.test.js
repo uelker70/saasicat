@@ -313,13 +313,13 @@ describe('what follows from the month it comes off in', () => {
     const FIRST = beside(CODE, onArchive('three', 3));
     const LATER = beside(CODE, autumn(20, 3), onArchive('two', 2));
 
-    /** April and May charged and invoiced: May costs 59 less 5, 20, 3 and 2. */
-    async function mayInvoiced() {
+    /** April and May charged and invoiced: May costs 59 less 5, 20, 3 and 2, or `costs`. */
+    async function mayInvoiced({ first = FIRST, later = LATER, costs = 29 } = {}) {
         const items = [standard(), archive()];
-        const world = await anAprilInvoiced({ lines: [...items, FIRST], withdrawnFrom: null });
+        const world = await anAprilInvoiced({ lines: [...items, first], withdrawnFrom: null });
         const { account } = world;
         await account.supersede(on('04-16'));
-        await account.contract({ effectiveFrom: on('04-16'), lineItems: [...items, LATER] });
+        await account.contract({ effectiveFrom: on('04-16'), lineItems: [...items, later] });
         await world.run(on('04-16'));
         const before = world.asks();
         account.roll(MAY, on('06-01'));
@@ -327,7 +327,7 @@ describe('what follows from the month it comes off in', () => {
         Object.assign(account.bookings[0], window);
         const invoices = await world.run(MAY);
         const mayAsks = () => Math.round((world.asks() - before) * 100) / 100;
-        assert.equal(mayAsks(), 29);
+        assert.equal(mayAsks(), costs);
         const may = invoices.find(({ lines }) => lines.some(({ source }) => source === 'plan'));
         return { world, may, mayAsks };
     }
@@ -362,6 +362,57 @@ describe('what follows from the month it comes off in', () => {
         ]);
         assert.equal(mayAsks(), 14.03);
     });
+
+    // Lines an application wrote under one key, the later one for a price held
+    // that names no retirement: it is booked under a key made of theirs.
+    const ofTheDeal = (line) => ({ ...line, sourceKey: 'deal@acme' });
+    const heldFor = (on) => {
+        const priceHold = { ...on, until: '2026-08-01T00:00:00.000Z', resolvedAmountNet: 4 };
+        return andHeld(ofTheDeal(discountLine(4)), { metadata: { priceHold } });
+    };
+    // @requirement SC-PRIC-075 — Ending at once under a withdrawal credits the unused rest of what was charged
+    for (const { what, first, later, costs, plan, bundle } of [
+        {
+            what: 'a price held for the plan',
+            first: ofTheDeal(beside(CODE)),
+            later: heldFor({ planVersionId: 'pv-standard' }),
+            costs: 59 - 5 - 4,
+            // Sixteen of the 31 days of 40 and of 10.
+            plan: -20.65,
+            bundle: -5.16,
+        },
+        {
+            what: 'a price held for the add-on',
+            first: ofTheDeal(beside(CODE)),
+            later: heldFor({ subscriptionBundleId: 'booking-1', bundleVersionId: 'bv-archive' }),
+            costs: 59 - 5 - 4,
+            // Of 44 and of 6.
+            plan: -22.71,
+            bundle: -3.1,
+        },
+        {
+            what: 'a promotion on each',
+            first: FIRST,
+            later: beside(CODE, named('autumn@acme', onPlan(20, 3)), onArchive('two@acme', 2)),
+            costs: 29,
+            // Of 24 and of 5.
+            plan: -12.39,
+            bundle: -2.58,
+        },
+    ]) {
+        test(`an end at once credits each item its own rest, ${what} booked under a key that holds an @`, async () => {
+            const { world, may } = await mayInvoiced({ first, later, costs });
+            const isOnIt = ({ id }) => may.lines.some(({ chargeId }) => chargeId === id);
+            const booked = world.account.ledger.rows.filter(isOnIt);
+            assert.ok(booked.some(({ sourceRef }) => sourceRef.endsWith('@acme')));
+            world.account.toldOfWithdrawal({ ...EXPORT_WITHDRAWN, effectiveFrom: on('05-16') });
+            await world.endedAtOnce(on('05-16'));
+            assert.deepEqual(world.of('credit'), [
+                ['plan', '2026-05-16', plan],
+                ['bundle', '2026-05-16', bundle],
+            ]);
+        });
+    }
 
     // @requirement SC-PRIC-132 — A discount keeps to its rhythm, and what is left of it stays with what it is on
     test('the plan turns yearly in June: the year takes what is left of both', async () => {

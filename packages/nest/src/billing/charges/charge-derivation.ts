@@ -823,7 +823,9 @@ function isTakenWithThePlan(
                 if (one.source !== 'discount' || !agreed || withdrawalReductionOf(agreed)) {
                     return cents;
                 }
-                return comesOff(one, agreed, plan) ? cents + toCents(one.amountNet) : cents;
+                return comesOff(one, agreed, plan, input.written)
+                    ? cents + toCents(one.amountNet)
+                    : cents;
             }, 0);
         const part = toCents(discountOffPlan(discount, periodStart));
         return -toCents(entry.amountNet) > Math.min(part, Math.max(0, leftForIt));

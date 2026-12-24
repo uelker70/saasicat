@@ -195,31 +195,27 @@ export type ItemCharged = Pick<AccountEntry, 'source' | 'sourceRef'>;
  * Whether the discount `entry`, written for the contract line `line`, comes off
  * the charges of `item`: a price held for a booking, a feature withdrawal's
  * reduction of it and a promotion on its add-on off that booking's, every other
- * discount off the plan's. An entry on an add-on names the booking
- * (`addOnPromotionRefOf`), and any other is the plan's, whichever of the line's
- * discounts it is written under. An entry that holds a whole line, promotions on
- * add-ons among it, counts with the plan to the end of its period: it says
- * nothing of whose part is how much.
+ * discount off the plan's. An entry on an add-on names its booking
+ * (`addOnPromotionRefOf`), one of those `account` charges: it stands beside a
+ * charge of it. Any other is the plan's, whatever characters the key it is
+ * written under holds, an application's among them. An entry that holds a
+ * whole line, promotions on add-ons among it, counts with the plan to the end
+ * of its period: it says nothing of whose part is how much.
  */
 export function comesOff(
     entry: Pick<AccountEntry, 'sourceRef'>,
     line: Pick<ContractLineItemRecord, 'kind' | 'sourceKey' | 'metadata'>,
     item: ItemCharged,
+    account: readonly ItemCharged[],
 ): boolean {
+    const namesBooking = ({ source, sourceRef }: ItemCharged) =>
+        source === 'bundle' && entry.sourceRef.endsWith(addOnPromotionRefOf('', sourceRef));
     const booking =
         addOnHoldOf(line)?.subscriptionBundleId ??
         withdrawalReductionOf(line)?.subscriptionBundleId ??
         null;
-    if (item.source === 'bundle') {
-        return (
-            booking === item.sourceRef ||
-            entry.sourceRef.endsWith(addOnPromotionRefOf('', item.sourceRef))
-        );
-    }
-    // The key of a line an application wrote may hold the mark itself.
-    const isOnAddOn =
-        entry.sourceRef.includes(OFF_BOOKING) && !isMoveOf(entry.sourceRef, line.sourceKey);
-    return booking === null && !isOnAddOn;
+    if (item.source === 'bundle') return booking === item.sourceRef || namesBooking(item);
+    return booking === null && !account.some(namesBooking);
 }
 
 export function sameInstant(a: Date, b: Date | null): boolean {
