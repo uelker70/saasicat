@@ -28,7 +28,6 @@ import {
     SubscriptionContractService,
     withComposedLines,
 } from '../subscription-contract/subscription-contract.service.js';
-import { SUBSCRIBER_LEDGER_REPOSITORY_TOKEN } from './charges/subscriber-charge.tokens.js';
 import {
     featureChangeOf,
     moneyChangesOf,
@@ -41,7 +40,7 @@ import {
     type ContractVocabulary,
     withAgreedTerms,
 } from './contract-refresh.js';
-import { withDiscountsAsCharged, type AccountRead } from './discounts-as-charged.js';
+import { DiscountsAsCharged } from './discounts-as-charged.js';
 import { PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
 import type { PlanCatalogSource } from './plan-catalog-source.js';
 import { SubscriptionContractFreezeService } from './subscription-contract-freeze.service.js';
@@ -158,6 +157,7 @@ export class ContractRefreshService {
         @Inject(PLAN_CATALOG_SOURCE_TOKEN) private readonly catalogs: PlanCatalogSource,
         @Inject(SubscriptionContractFreezeService)
         private readonly freeze: SubscriptionContractFreezeService,
+        @Inject(DiscountsAsCharged) private readonly discounts: DiscountsAsCharged,
         @Optional()
         @Inject(DISCOVERY_SNAPSHOT_TOKEN)
         private readonly discovery: DiscoverySnapshot | null = null,
@@ -167,10 +167,6 @@ export class ContractRefreshService {
         @Optional()
         @Inject(AdminAuditService)
         private readonly audit: AdminAuditService | null = null,
-        // Optional: without a charge journal no discount has begun to run out.
-        @Optional()
-        @Inject(SUBSCRIBER_LEDGER_REPOSITORY_TOKEN)
-        private readonly account: AccountRead = null,
     ) {}
 
     /** The contracts in force whose frozen features hold unknown keys or lack granted ones. */
@@ -388,9 +384,7 @@ export class ContractRefreshService {
             return { lineItems: copied, priceSnapshot };
         }
         const lineItems = recordComposedLinesMoney(
-            await withDiscountsAsCharged(
-                this.contracts,
-                this.account,
+            await this.discounts.inSuccessorOf(
                 contract,
                 contract.lineItems.map(withoutMoney),
                 from,

@@ -117,6 +117,7 @@ import { CoveredAddOnEndService } from './end-covered-add-ons.js';
 import { AddOnsBesideAChangeService } from './add-ons-beside-a-change.service.js';
 import { BookingLock } from './booking-lock.js';
 import { ContractAheadService } from './contract-ahead.service.js';
+import { DiscountsAsCharged } from './discounts-as-charged.js';
 import { OnboardingAddOnsService } from './onboarding-add-ons.service.js';
 import { FeatureWithdrawalTenantController } from './feature-withdrawal-tenant.controller.js';
 import type { AddOnsAhead } from './add-on-fits-plan.js';
@@ -1031,6 +1032,7 @@ export class TenantBillingModule {
                 ),
                 ...subscriberProviders(options.contractFreeze.subscriberRepository),
                 SubscriptionContractService,
+                DiscountsAsCharged,
                 SubscriptionContractFreezeService,
                 {
                     provide: CONTRACT_FREEZE_PORT_TOKEN,

@@ -29,6 +29,7 @@ import {
     FakeTransactionRunner,
 } from '../../dist/testing/index.js';
 import { partiesNamed } from './contract-parties.js';
+import { discountsFromTheContract } from './discounts-as-charged.js';
 import { THIS_INSTALLATION } from './installation-mark.js';
 import { boundPlanVersion } from './subscription-fixtures.js';
 import { ENDED_AT, LockingHolds, ZONE, aDatabase, endedAt, setUp } from './tenant-deletion.js';
@@ -454,6 +455,7 @@ export async function aTenantThatEnded({
             subscription,
             contracts,
             entitlements,
+            discountsFromTheContract(contracts),
             bookings,
         ),
         plans,

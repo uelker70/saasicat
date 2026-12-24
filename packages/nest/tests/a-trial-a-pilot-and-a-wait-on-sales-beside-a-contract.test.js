@@ -28,6 +28,7 @@ import {
     FakeTransactionRunner,
 } from '../dist/testing/index.js';
 import { partiesNamed } from './helpers/contract-parties.js';
+import { discountsFromTheContract } from './helpers/discounts-as-charged.js';
 import { subscriptionBundleRoutes } from './helpers/subscription-bundle-routes.js';
 import { boundPlanVersion, usageRecord } from './helpers/subscription-fixtures.js';
 
@@ -242,6 +243,7 @@ async function tenantOnB(arrangement = IN_A_TRIAL, { concluded = true } = {}) {
         { findForTenant: async () => usage() },
         catalogs,
         freeze,
+        discountsFromTheContract(contracts),
         null,
         null,
         new AdminAuditService({ write: async () => {} }),

@@ -57,9 +57,8 @@ import {
 } from './contract-ahead.js';
 import { names } from './contract-grant.js';
 import type { AddOnSwitchContractTerms } from './contract-freeze.tokens.js';
-import { SUBSCRIBER_LEDGER_REPOSITORY_TOKEN } from './charges/subscriber-charge.tokens.js';
 import { coveredAddOnEndsOf, coveredAddOnLines } from './covered-add-on-lines.js';
-import { withDiscountsAsCharged, type AccountRead } from './discounts-as-charged.js';
+import { DiscountsAsCharged } from './discounts-as-charged.js';
 import { PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
 import type { PlanCatalogSource } from './plan-catalog-source.js';
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from './subscription-bundles.tokens.js';
@@ -114,15 +113,12 @@ export class ContractAheadService {
         @Inject(BookingLock) private readonly lock: BookingLock,
         @Inject(ENTITLEMENT_SERVICE_TOKEN)
         private readonly entitlements: Pick<EntitlementService, 'invalidateTenant'>,
+        @Inject(DiscountsAsCharged) private readonly discounts: DiscountsAsCharged,
         // Optional: without the record of the add-ons a booking ended, nothing
         // is credited for them, and the contract names no end.
         @Optional()
         @Inject(SUBSCRIPTION_NOTICE_REPOSITORY_TOKEN)
         private readonly notices: SubscriptionNoticeRepository | null = null,
-        // Optional: without a charge journal no discount has begun to run out.
-        @Optional()
-        @Inject(SUBSCRIBER_LEDGER_REPOSITORY_TOKEN)
-        private readonly account: AccountRead = null,
     ) {}
 
     /**
@@ -270,7 +266,7 @@ export class ContractAheadService {
         const lineItems = recordComposedLinesMoney(
             // A promotion on an add-on that went takes nothing, and all of
             // itself again where the add-on came back.
-            await withDiscountsAsCharged(this.contracts, this.account, contract, lines, from, tx),
+            await this.discounts.inSuccessorOf(contract, lines, from, tx),
             { currency, taxRate },
         );
         return {

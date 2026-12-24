@@ -34,8 +34,7 @@ import {
     withComposedLines,
 } from '../subscription-contract/subscription-contract.service.js';
 import { contractTaxPeriod } from '../tax/tax-treatments.js';
-import { SUBSCRIBER_LEDGER_REPOSITORY_TOKEN } from './charges/subscriber-charge.tokens.js';
-import { withDiscountsAsCharged, type AccountRead } from './discounts-as-charged.js';
+import { DiscountsAsCharged } from './discounts-as-charged.js';
 import { withdrawalReductionLines, type WithdrawalTold } from './feature-withdrawal-lines.js';
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from './subscription-bundles.tokens.js';
 import {
@@ -65,14 +64,11 @@ export class FeatureWithdrawalContractService {
         @Inject(SubscriptionContractService)
         private readonly contracts: SubscriptionContractService,
         @Inject(ENTITLEMENT_SERVICE_TOKEN) private readonly entitlements: EntitlementService,
+        @Inject(DiscountsAsCharged) private readonly discounts: DiscountsAsCharged,
         // Optional: without bookings there is no add-on line to reduce.
         @Optional()
         @Inject(SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN)
         private readonly bookings: SubscriptionBundleRepository | null = null,
-        // Optional: without a charge journal no discount has begun to run out.
-        @Optional()
-        @Inject(SUBSCRIBER_LEDGER_REPOSITORY_TOKEN)
-        private readonly account: AccountRead = null,
     ) {}
 
     /**
@@ -183,9 +179,7 @@ export class FeatureWithdrawalContractService {
                 ),
             )) ?? inForce.priceSnapshot.vatRate;
         const lineItems = recordComposedLinesMoney(
-            await withDiscountsAsCharged(
-                this.contracts,
-                this.account,
+            await this.discounts.inSuccessorOf(
                 inForce,
                 [...inForce.lineItems.map(withoutMoney), ...added],
                 now,

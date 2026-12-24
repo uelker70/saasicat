@@ -488,6 +488,7 @@ _Tested by:_
         - agreed again beside a code, ${what}: ${costs}
         - agreed again in two lines, the rest a year took off an add-on stays taken
         - without a charge journal it counts from the contract, as it was agreed
+        - reads the account and the bookings on the transaction of its caller
         - keeps on its line what was agreed, and the account books nothing twice
     - a contract that follows the bookings
         - states no discount that is over where a booking moved on

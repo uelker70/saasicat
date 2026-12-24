@@ -8,6 +8,7 @@ import {
 } from '../dist/billing/index.js';
 import { SubscriptionContractService } from '../dist/subscription-contract/index.js';
 import { FakeSubscriptionContractRepository } from '../dist/testing/index.js';
+import { discountsFromTheContract } from './helpers/discounts-as-charged.js';
 import { boundPlanVersion } from './helpers/subscription-fixtures.js';
 import { SUBSCRIBER_CATALOG, subscribersFor } from './helpers/subscribers.js';
 import { noticeRecord } from './helpers/version-notices.js';
@@ -142,6 +143,7 @@ async function aContractInForce({
                 invalidated += 1;
             },
         },
+        discountsFromTheContract(contracts),
         { listBySubscription: async () => [{ id: 'sb-t1', bundleVersionId: 'bv-export-1' }] },
     );
     return { repo, contracts, inForce, service, invalidations: () => invalidated };

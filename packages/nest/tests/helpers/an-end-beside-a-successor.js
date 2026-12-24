@@ -26,6 +26,7 @@ import {
     freezeOver,
     momentsFromNow,
 } from './a-contract-ends-with-its-subscription.js';
+import { discountsFromTheContract } from './discounts-as-charged.js';
 import { line } from './invoice-run.js';
 import { NOTHING_CACHED } from './subscription-bundle-routes.js';
 import { SUBSCRIPTION, TENANT, V3 } from './subscription-return.js';
@@ -59,6 +60,7 @@ async function refreshes(contracts, transactions, at) {
         {},
         { current: async () => ({ plans: [] }) },
         {},
+        discountsFromTheContract(service),
     ).apply({ tenantId: TENANT }, 'features', OPERATOR, at);
     assert.equal(outcome?.refusal ?? null, null);
     return outcome?.successorId ?? null;
@@ -94,6 +96,7 @@ async function recordsReductions(contracts, transactions, at) {
         { findForTenant: async () => ({ id: SUBSCRIPTION }) },
         service,
         NOTHING_CACHED,
+        discountsFromTheContract(service),
     ).recordReductions(TENANT, at);
     if (written !== 'written') return null;
     return (await contracts.findActiveByTenantId(TENANT, at)).id;

@@ -12,7 +12,11 @@ import assert from 'node:assert/strict';
 
 import { toCents } from '@saasicat/core';
 
-import { ContractRefreshService, FeatureWithdrawalContractService } from '../dist/billing/index.js';
+import {
+    ContractRefreshService,
+    DiscountsAsCharged,
+    FeatureWithdrawalContractService,
+} from '../dist/billing/index.js';
 import { SubscriptionContractService } from '../dist/subscription-contract/index.js';
 
 import {
@@ -25,6 +29,7 @@ import {
 import { anAccount, cancelledOwing, discountLine, line, utc } from './helpers/charge-journal.js';
 import { promotion as offered } from './helpers/checkout-catalogue.js';
 import { ADD_ONS, LATER_VERSIONS } from './helpers/covered-add-ons.js';
+import { discountsOverAccount } from './helpers/discounts-as-charged.js';
 import { NOTHING_CACHED } from './helpers/subscription-bundle-routes.js';
 import { subscribersFor } from './helpers/subscribers.js';
 
@@ -60,20 +65,22 @@ const codeFor = (net, durationType, durationValue) =>
     discountLine(net, {
         promoCode: { code: 'CODE', durationType, durationValue, resolvedAmountNet: net },
     });
-const dmsHeld = (net, until) =>
+const held = (on, net, until) =>
     line('discount', 'retirement-hold:r-1', -net, {
         metadata: {
             generated: true,
             source: 'retirement',
             priceHold: {
                 retirementId: 'r-1',
-                subscriptionBundleId: 'booking-1',
-                bundleVersionId: 'bv-dms',
+                ...on,
                 until: utc(until).toISOString(),
                 resolvedAmountNet: net,
             },
         },
     });
+const dmsHeld = (net, until, subscriptionBundleId = 'booking-1') =>
+    held({ subscriptionBundleId, bundleVersionId: 'bv-dms' }, net, until);
+const planHeld = (net, until, planVersionId = 'pv-standard') => held({ planVersionId }, net, until);
 
 const contractsOver = async (account) => {
     const { service: subscribers } = await subscribersFor(['t1']);
@@ -105,22 +112,24 @@ async function reductionAnnounced(account, { at, from, net, cycle, ledger }) {
             },
         ],
     };
+    const contracts = await contractsOver(account);
     const announcement = new FeatureWithdrawalContractService(
         { list: async () => [withdrawal] },
         account.notices,
         { findForTenant: async () => account.subscription },
-        await contractsOver(account),
+        contracts,
         NOTHING_CACHED,
+        discountsOverAccount(contracts, account, ledger),
         { listBySubscription: async () => account.bookings },
-        ledger,
     );
     assert.equal(await announcement.recordReductions('t1', at), 'written');
 }
 
 /** The operator carries a renamed feature into the contract in force at `at`. */
 async function refreshed(account, { at, ledger, renamed = 'EXPORT_ALL' }) {
+    const contracts = await contractsOver(account);
     const [outcome] = await new ContractRefreshService(
-        await contractsOver(account),
+        contracts,
         {
             ...NOTHING_CACHED,
             contractFeaturesFor: async () => ({
@@ -132,10 +141,7 @@ async function refreshed(account, { at, ledger, renamed = 'EXPORT_ALL' }) {
         {},
         { current: async () => ({ plans: [] }) },
         {},
-        null,
-        null,
-        null,
-        ledger,
+        discountsOverAccount(contracts, account, ledger),
     ).apply({}, 'features', OPERATOR, at);
     assert.equal(outcome.refusal, null);
     return outcome;
@@ -147,7 +153,8 @@ async function refreshed(account, { at, ledger, renamed = 'EXPORT_ALL' }) {
  * contract, and what the account asks for the first period it prices. With
  * `again`, an offer with those discounts was concluded a fortnight in. With
  * `owing`, the invoice of the period that runs was cancelled on its first day,
- * and the plan is owed at that much of its price.
+ * and the plan is owed at that much of its price. With `rebookedOn`, DMS ended
+ * then, and was booked again.
  */
 async function writtenAgain({
     at,
@@ -159,6 +166,7 @@ async function writtenAgain({
     lines = [],
     again = null,
     owing = null,
+    rebookedOn = null,
     reduction = 0,
     keepsAnAccount = true,
 }) {
@@ -215,6 +223,19 @@ async function writtenAgain({
         await chargedUntil(fortnightIn);
         await account.supersede(fortnightIn);
         await concluded(fortnightIn, again);
+    }
+    if (rebookedOn) {
+        const [ended] = account.bookings;
+        await chargedUntil(rebookedOn);
+        Object.assign(ended, { canceledAt: rebookedOn, canceledEffectiveAt: rebookedOn });
+        account.book({
+            bundleVersionId: 'bv-dms',
+            billingCycle: ended.billingCycle,
+            startedAt: rebookedOn,
+            currentPeriodStart: rebookedOn,
+            currentPeriodEnd: monthsAfter(rebookedOn, 1),
+            createdAt: rebookedOn,
+        });
     }
     let opens = paidFrom;
     for (let period = 1; opens < at; period++) opens = monthsAfter(paidFrom, period * months);
@@ -357,6 +378,52 @@ describe('a contract written while a discount runs out', () => {
             'a price held until a day long past',
             { dms: DMS, lines: [dmsHeld(3, '2026-02-01')], reduction: 10, at: '2026-05-15' },
             54,
+        ],
+        [
+            'the same, DMS booked again on the version it is held on',
+            {
+                dms: DMS,
+                lines: [dmsHeld(3, '2026-12-01')],
+                rebookedOn: utc('2026-03-01'),
+                reduction: 10,
+                at: '2026-03-15',
+            },
+            54,
+        ],
+        [
+            'held for the booking that runs, beside one that ended',
+            {
+                dms: DMS,
+                lines: [dmsHeld(3, '2026-12-01', 'booking-2')],
+                rebookedOn: utc('2026-03-01'),
+                reduction: 10,
+                at: '2026-03-15',
+            },
+            51,
+        ],
+        [
+            'the plan’s price held until the period begins',
+            { lines: [planHeld(4, '2026-04-01')], at: '2026-03-15' },
+            49,
+        ],
+        [
+            'the plan’s price held a day longer',
+            { lines: [planHeld(4, '2026-04-02')], at: '2026-03-15' },
+            45,
+        ],
+        [
+            'the plan’s price held on a version it is not on',
+            { lines: [planHeld(4, '2026-12-01', 'pv-replaced')], at: '2026-03-15' },
+            49,
+        ],
+        [
+            'the same beside a year',
+            {
+                cycle: 'yearly',
+                lines: [{ ...planHeld(40, '2028-01-01', 'pv-replaced'), billingCycle: 'yearly' }],
+                at: '2026-06-15',
+            },
+            490,
         ],
         [
             'billed on the 31st, written in a month that has no 31st',
@@ -525,6 +592,36 @@ describe('a contract written while a discount runs out', () => {
             keepsAnAccount: false,
         });
         assert.equal(contract.priceSnapshot.totalNet, 19);
+    });
+
+    test('reads the account and the bookings on the transaction of its caller', async () => {
+        const { account, contract } = await writtenAgain({
+            dms: DMS,
+            lines: [dmsHeld(3, '2026-12-01')],
+            at: utc('2026-03-15'),
+        });
+        const tx = {};
+        const on = [];
+        const recording = (port, method, handle) => ({
+            [method]: async (key, given) => {
+                on.push([method, given === tx]);
+                return handle ? handle(key) : port[method](key);
+            },
+        });
+        const contracts = await contractsOver(account);
+        const discounts = new DiscountsAsCharged(
+            { installationZone: 'UTC', ...recording(contracts, 'list') },
+            recording(null, 'findForTenant', () => account.subscription),
+            recording(account.ledger, 'listBySubscriber'),
+            recording(null, 'listBySubscription', () => account.bookings),
+        );
+        await discounts.inSuccessorOf(contract, contract.lineItems, utc('2026-04-15'), tx);
+        assert.deepEqual(on, [
+            ['list', true],
+            ['listBySubscriber', true],
+            ['findForTenant', true],
+            ['listBySubscription', true],
+        ]);
     });
 
     test('keeps on its line what was agreed, and the account books nothing twice', async () => {

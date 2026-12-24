@@ -36,6 +36,7 @@ import {
 } from './helpers/a-trial-to-convert.js';
 import { anAccount, discountLine, line, utc } from './helpers/charge-journal.js';
 import { addOn } from './helpers/covered-add-ons.js';
+import { discountsOverAccount } from './helpers/discounts-as-charged.js';
 import { subscribersFor } from './helpers/subscribers.js';
 import {
     RETURN_AT,
@@ -379,8 +380,8 @@ async function reduced({ plan = 49, lines = [], reductions }) {
         { findForTenant: async () => account.subscription },
         contracts,
         { invalidateTenant() {} },
+        discountsOverAccount(contracts, account),
         { listBySubscription: async () => account.bookings },
-        account.ledger,
     );
     assert.equal(await announcement.recordReductions('t1', ANNOUNCED), 'written');
     await account.renew(NOVEMBER);

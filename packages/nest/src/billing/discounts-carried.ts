@@ -21,8 +21,9 @@ import {
     type PricedContractLineItem,
     type TakenOffInContractPeriod,
 } from '../subscription-contract/contract-line-item-money.js';
+import { cancellationLandsAt } from '../entitlement/landed-cancellation.js';
 import { advanceOneCycle } from './billing-period.js';
-import { addOnHoldOf, isRecord } from './charges/charge-entries.js';
+import { addOnHoldOf, isRecord, type AddOnHold } from './charges/charge-entries.js';
 import {
     discountInAddOnPeriod,
     discountInPeriod,
@@ -105,6 +106,8 @@ export interface ContractPriced {
     readonly timeZone: string;
     /** How the account counts its discounts, where it is written while they run (`discountsCounted`). */
     readonly counted?: DiscountsCounted | null;
+    /** The bookings of the subscription, ended ones included: a price is held for one of them. */
+    readonly bookings?: readonly SubscriptionBundleRecord[];
 }
 
 /**
@@ -246,7 +249,13 @@ function comingOff(
     const hold = addOnHoldOf(discount);
     if (hold) {
         const held = lines.find(({ sourceVersionId }) => sourceVersionId === hold.bundleVersionId);
-        return derivedFrom(held, hold.amountNet, (start) => start < hold.until);
+        const isHeld = isBookedAs(hold, contract.bookings ?? [], from);
+        return derivedFrom(held, hold.amountNet, (start) => isHeld && start < hold.until);
+    }
+    const heldOn = planVersionHeldBy(discount);
+    if (heldOn !== null) {
+        const plan = lines.find(({ kind }) => kind === 'plan');
+        if (plan?.sourceVersionId !== heldOn) return [];
     }
     const reduction = withdrawalReductionOf(discount);
     if (reduction) {
@@ -321,6 +330,23 @@ function comingOff(
         ];
         return [...(offPlan ?? []), ...onAddOns.flatMap((onAddOn) => offAddOn(run, onAddOn))];
     });
+}
+
+/**
+ * Whether the line for `bundleVersionId` stands for the booking a price is held
+ * for: a contract names versions, not bookings, and another booking may run on
+ * that version by `at`, which the price is not held for.
+ */
+function isBookedAs(
+    { bundleVersionId, subscriptionBundleId }: AddOnHold,
+    bookings: readonly SubscriptionBundleRecord[],
+    at: Date,
+): boolean {
+    const running = bookings.filter((booking) => {
+        const endsAt = cancellationLandsAt(booking);
+        return booking.bundleVersionId === bundleVersionId && (endsAt === null || endsAt > at);
+    });
+    return running.length === 0 || running.some(({ id }) => id === subscriptionBundleId);
 }
 
 function cycleOf(rhythm: Cycle): BillingCycle {
