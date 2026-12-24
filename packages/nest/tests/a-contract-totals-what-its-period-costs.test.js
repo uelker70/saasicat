@@ -272,13 +272,13 @@ describe('a discount by the month in a contract by the year', () => {
     const INTRO = agreed(onCalendar(3.01, 1));
     const HELD = calendarHeld(1.02, '2028-01-01T00:00:00.000Z');
     // A third takes 2.37 off four of the months: 3.60 in the first, so 4.28, and 6.61, so 7.87.
-    const CODE = { ...agreed(onCalendar(2.37, 4)), sourceKey: 'promotion-other' };
+    const OTHER = agreed({ ...onCalendar(2.37, 4), id: 'promotion-other' });
     for (const [what, lines, gross] of [
         ['before the one that counts in every month', [INTRO, HELD], 707.79],
         ['after the one that counts in every month', [HELD, INTRO], 707.79],
-        ['twice, around the one that counts in every month', [INTRO, HELD, CODE], 696.51],
-        ['twice, before the one that counts in every month', [CODE, INTRO, HELD], 696.51],
-        ['twice, after the one that counts in every month', [HELD, CODE, INTRO], 696.51],
+        ['twice, around the one that counts in every month', [INTRO, HELD, OTHER], 696.51],
+        ['twice, before the one that counts in every month', [OTHER, INTRO, HELD], 696.51],
+        ['twice, after the one that counts in every month', [HELD, OTHER, INTRO], 696.51],
     ]) {
         test(`one that ends within the year, ${what}: ${gross} with the tax`, async (t) => {
             const { contract, account } = await converted(t, {

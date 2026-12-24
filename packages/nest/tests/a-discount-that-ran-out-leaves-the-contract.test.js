@@ -446,6 +446,64 @@ describe('a contract written while a discount runs out', () => {
         }
     }
 
+    // The code runs for a year from February, beside a promotion that began in January.
+    const CODE = { code: 'CODE', durationType: 'BILLING_CYCLES', durationValue: 12 };
+    const besideTheCode = (...promotions) => {
+        const without = agreed(...promotions);
+        return discountLine(2 - without.priceNet, {
+            promoCode: { ...CODE, resolvedAmountNet: 2 },
+            promotions,
+        });
+    };
+    const againBesideACode = [
+        [
+            'refreshed in the second month',
+            { lines: [agreed(onPlan(20, 3))], at: '2026-02-15' },
+            42,
+            [-22],
+        ],
+        [
+            'refreshed as the promotion ends',
+            { lines: [agreed(onPlan(20, 3))], at: '2026-03-15' },
+            62,
+            [-2],
+        ],
+        [
+            'reduced as the promotion ends',
+            { lines: [agreed(onPlan(20, 3))], reduction: 10, at: '2026-03-15' },
+            52,
+            [-2, -10],
+        ],
+        [
+            'refreshed as the one on the add-on ends, that on the plan begun with the code',
+            {
+                lines: [ofDms(onDms(5, 3))],
+                again: [besideTheCode(onPlan(20, 3), onDms(5, 3))],
+                at: '2026-03-15',
+            },
+            42,
+            [-22],
+        ],
+    ];
+    for (const [what, { at, again, ...world }, costs, discounts] of againBesideACode) {
+        test(`agreed again beside a code, ${what}: ${costs}`, async () => {
+            const { contract, asked } = await writtenAgain({
+                again: again ?? [besideTheCode(onPlan(20, 3))],
+                dms: DMS,
+                at: utc(at),
+                ...world,
+            });
+            assert.equal(asked, costs, 'what the account asks');
+            assert.equal(contract.priceSnapshot.totalNet, costs, 'what the contract states');
+            assert.deepEqual(
+                contract.lineItems
+                    .filter(({ kind }) => kind === 'discount')
+                    .map(({ priceNet }) => priceNet),
+                discounts,
+            );
+        });
+    }
+
     test('agreed again in two lines, the rest a year took off an add-on stays taken', async () => {
         const { contract, asked } = await writtenAgain({
             cycle: 'yearly',

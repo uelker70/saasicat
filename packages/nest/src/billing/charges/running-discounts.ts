@@ -13,10 +13,8 @@ import {
 } from '@saasicat/core';
 
 import { advanceOneCycle, type BillingCalendar } from '../billing-period.js';
-import { addOnDiscountKeyOf } from '../promotion-target.js';
 import {
     PERIOD_ORIGINS,
-    isRecord,
     isWholePlanPeriod,
     lineById,
     sameInstant,
@@ -26,8 +24,10 @@ import {
 import {
     MAX_CYCLES,
     discountInPeriod,
+    discountKeysOf,
     discountLeftAt,
     partsByItem,
+    withDiscountsKept,
     type DiscountParts,
 } from './discount-terms.js';
 
@@ -39,20 +39,18 @@ export interface PlanPeriod {
     rhythm: Rhythm;
 }
 
-/** A discount line, the contract it was agreed in, and when the agreement it is part of ends. */
-export interface AgreedDiscount {
+/**
+ * A discount line with those of its discounts that were agreed on it first, the
+ * contract that names it, and when the agreement it is part of ends.
+ */
+export interface AgreedDiscount extends DiscountParts {
     readonly contract: ContractCharged;
     readonly line: ContractLineItemRecord;
-    /**
-     * The keys of the lines a later contract may name it on: the line's own,
-     * and for each of its promotions on an add-on that of a line for it alone.
-     */
-    readonly keys: readonly string[];
     readonly endsAt: Date | null;
 }
 
-/** From when a discount counts, in which rhythm, and what of it comes off what. */
-export interface DiscountRun extends DiscountParts {
+/** From when a discount counts, and in which rhythm. */
+export interface DiscountRun {
     /** The start of the first plan period the agreement applies to, which durations count from. */
     readonly first: Date;
     /** The rhythm it was agreed in: its amount was resolved for a period of that length. */
@@ -135,7 +133,6 @@ export function runningDiscounts(
                 cycle: rhythm === 'yearly' ? 'YEARLY' : 'MONTHLY',
                 calendar,
                 rhythmChangedAt,
-                ...partsByItem(agreed.line, linesFrom(agreed.contract, contracts)),
             },
         ];
     });
@@ -146,8 +143,12 @@ export function runningDiscounts(
  * in a period of its rhythm, what is left of that whole in the plan's first
  * period of the other rhythm, and nothing after.
  */
-export function discountOffPlan(discount: DiscountRun, start: Date): number {
+export function discountOffPlan(
+    discount: DiscountRun & Pick<DiscountParts, 'onPlan'>,
+    start: Date,
+): number {
     const { onPlan, first, cycle, calendar, rhythmChangedAt } = discount;
+    if (!onPlan) return 0;
     if (sameInstant(start, rhythmChangedAt)) {
         return discountLeftAt(onPlan, first, start, cycle, calendar);
     }
@@ -253,11 +254,12 @@ export function linesFrom(
 }
 
 /**
- * Each discount line of each agreement, with the earliest contract of it that
- * was in force and records the line: one replaced before it began agreed to
- * nothing its successor does not say. A discount an earlier line of the
- * agreement holds is that one, whether it stood there alone or beside others:
- * one line may hold the discounts of the plan and of every add-on.
+ * Each discount line of each agreement with the discounts agreed on it first,
+ * and the contract that names it. Only one that was in force: one replaced
+ * before it began agreed to nothing its successor does not say. A discount an
+ * earlier line of the agreement holds is that one, whatever stands beside it on
+ * either (`discountKeysOf`), so it runs once, from there; a line that holds
+ * nothing else is left out.
  */
 export function discountsWhereAgreed(contracts: readonly ContractCharged[]): AgreedDiscount[] {
     const agreed: AgreedDiscount[] = [];
@@ -265,31 +267,22 @@ export function discountsWhereAgreed(contracts: readonly ContractCharged[]): Agr
     for (const contract of [...contracts].sort(byEffectiveFrom)) {
         if (neverInForce(contract)) continue;
         const endsAt = agreementEndOf(contract, contracts);
+        // The same code agreed again after an end is another discount,
+        // counted from its own first period.
+        const inThisAgreement = (key: string) => `${endsAt?.getTime() ?? 'runs on'} ${key}`;
         for (const line of contract.lineItems) {
-            // The same code agreed again after an end is another discount,
-            // counted from its own first period.
-            const inThisAgreement = (key: string) => `${endsAt?.getTime() ?? 'runs on'} ${key}`;
-            if (line.kind !== 'discount' || known.has(inThisAgreement(line.sourceKey))) continue;
-            const keys = [
-                line.sourceKey,
-                ...partsByItem(line, linesFrom(contract, contracts)).onAddOns.flatMap(ownKeysOf),
-            ];
+            if (line.kind !== 'discount') continue;
+            const parts = withDiscountsKept(
+                partsByItem(line, linesFrom(contract, contracts)),
+                (key) => !known.has(inThisAgreement(key)),
+            );
+            const keys = discountKeysOf(parts);
+            if (keys.length === 0) continue;
             for (const key of keys) known.add(inThisAgreement(key));
-            agreed.push({ contract, line, keys, endsAt });
+            agreed.push({ contract, line, ...parts, endsAt });
         }
     }
     return agreed;
-}
-
-/** The key each promotion of `part`, on the add-on `key`, has on a line of its own. */
-function ownKeysOf({ key, part: { metadata } }: DiscountParts['onAddOns'][number]): string[] {
-    const promotions: unknown = isRecord(metadata) ? metadata.promotionSnapshots : null;
-    if (!Array.isArray(promotions)) return [];
-    return promotions.flatMap((promotion: unknown) =>
-        isRecord(promotion) && typeof promotion.id === 'string'
-            ? [addOnDiscountKeyOf(promotion.id, key)]
-            : [],
-    );
 }
 
 /**

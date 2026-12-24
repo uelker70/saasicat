@@ -485,6 +485,7 @@ _Tested by:_
         - ${what}: ${costs}
         - the invoice of the period that runs cancelled, ${what}: ${costs}
         - agreed in ${form} and again in two, ${what}: ${costs}
+        - agreed again beside a code, ${what}: ${costs}
         - agreed again in two lines, the rest a year took off an add-on stays taken
         - without a charge journal it counts from the contract, as it was agreed
         - keeps on its line what was agreed, and the account books nothing twice
@@ -1174,6 +1175,13 @@ _Tested by:_
 - `packages/nest/tests/one-discount-line-or-several-charge-the-same.test.js`
     - a discount on an add-on nobody books takes nothing, not even off a year of the plan
     - agreed again after its agreement ended, a discount on an add-on runs anew
+    - a promotion agreed once beside a promo code and once without it
+        - ${what}: ${months.map((cents) =&gt; cents / 100).join(', ')} off the plan
+        - what is left of it is taken once where the plan turns yearly
+        - runs anew under an agreement made after the one it was in ended
+    - one line for the plan and an add-on, one of whose promotions runs already
+        - ${what}: it ends when it would, and the other runs its months
+        - the one on the plan, the add-on booked inside a month the plan is charged for
 
 <!-- END proof -->
 

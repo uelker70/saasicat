@@ -42,8 +42,10 @@ import {
 import {
     MAX_CYCLES,
     discountInAddOnPeriod,
+    discountKeysOf,
     discountLeftAt,
     discountSnapshotsOf,
+    partsByItem,
 } from './discount-terms.js';
 import {
     byEffectiveFrom,
@@ -796,8 +798,15 @@ function isTakenWithThePlan(
     discount: RunningDiscount,
     at: Date,
 ): boolean {
-    const { line, rhythmChangedAt } = discount;
+    const { line, onAddOns, rhythmChangedAt } = discount;
     const plan = { source: 'plan', sourceRef: input.subscription.id } as const;
+    // An earlier line of its key may hold the plan's part alone.
+    const promoted = discountKeysOf({ onPlan: null, onAddOns });
+    const holdsThem = ({ contractLineItemId }: AccountEntry) => {
+        const from = lineById(input.contracts, contractLineItemId);
+        const parts = from && partsByItem(from, linesFrom(discount.contract, input.contracts));
+        return parts !== null && discountKeysOf(parts).some((key) => promoted.includes(key));
+    };
     return input.written.some((entry) => {
         const { source, correction, sourceRef, origin, periodStart, periodEnd } = entry;
         if (source !== 'discount' || correction !== null || sourceRef !== line.sourceKey) {
@@ -805,6 +814,7 @@ function isTakenWithThePlan(
         }
         const isTheRest = sameInstant(periodStart, rhythmChangedAt);
         if (at < periodStart || (at >= periodEnd && !isTheRest)) return false;
+        if (!holdsThem(entry)) return false;
         const leftForIt = input.written
             .filter(
                 (one) =>

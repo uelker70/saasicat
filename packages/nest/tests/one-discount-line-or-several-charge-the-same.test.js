@@ -276,3 +276,175 @@ test('agreed again after its agreement ended, a discount on an add-on runs anew'
         );
     }
 });
+
+/** Twenty off the plan for three months, by itself or beside a code of ten per cent for two. */
+const promotionOnThePlan = (withCode, fields) =>
+    offeredLines({ addOns: [DMS], promotions: [planAt(29, fields)], withCode });
+/** `lines` with the code renamed. */
+const underAnotherCode = (lines, code) =>
+    lines.map((line) => {
+        const { promoCodeSnapshot, ...metadata } = line.metadata ?? {};
+        if (!promoCodeSnapshot) return line;
+        const renamed = { ...metadata, promoCodeSnapshot: { ...promoCodeSnapshot, code } };
+        return { ...line, sourceKey: code, metadata: renamed };
+    });
+/** What came off the plan or an add-on in each month, in cents, from November on. */
+const byTheMonth = ({ ledger }, on = 'plan') =>
+    ['2026-11-01', ...LATER_MONTHS].map((day) =>
+        ledger.rows
+            .filter(
+                ({ source, periodStart }) => source === 'discount' && +periodStart === +utc(day),
+            )
+            .filter(({ sourceRef }) => (sourceRef.split('@')[1] ?? 'plan') === on)
+            .reduce((cents, { amountNet }) => cents - toCents(amountNet), 0),
+    );
+
+// @requirement SC-PRIC-131 — A discount runs as concluded, off what it is on, and takes no more than that costs
+describe('a promotion agreed once beside a promo code and once without it', () => {
+    const PROMOTION = { withCode: false };
+    const BESIDE_CODE = { withCode: true };
+    const ANOTHER_CODE = { withCode: true, code: 'OTHER' };
+    // Twenty a month until January; the code takes 2.90 off two months from the
+    // one it is first charged beside.
+    const cases = [
+        {
+            what: 'with the code, then without',
+            agrees: [PROMOTION, BESIDE_CODE].reverse(),
+            months: [2290, 2290, 2000, 0, 0, 0],
+        },
+        {
+            what: 'without the code, then with it',
+            agrees: [PROMOTION, BESIDE_CODE],
+            months: [2000, 2290, 2290, 0, 0, 0],
+        },
+        {
+            what: 'beside one code, then beside another',
+            agrees: [BESIDE_CODE, ANOTHER_CODE],
+            months: [2290, 2580, 2290, 0, 0, 0],
+        },
+        {
+            what: 'with the code, without it and with it again',
+            agrees: [BESIDE_CODE, PROMOTION, BESIDE_CODE],
+            months: [2290, 2290, 2000, 0, 0, 0],
+        },
+        {
+            what: 'with the code in the last month of the promotion',
+            agrees: [PROMOTION, BESIDE_CODE],
+            at: ['2027-01-16'],
+            months: [2000, 2000, 2000, 290, 290, 0],
+        },
+        {
+            what: 'with the code once the promotion is over',
+            agrees: [PROMOTION, BESIDE_CODE],
+            at: ['2027-02-16'],
+            months: [2000, 2000, 2000, 0, 290, 290],
+        },
+        {
+            what: 'another promotion, without the code',
+            agrees: [BESIDE_CODE, { withCode: false, fields: { id: 'winter' } }],
+            // Both come off, for three months each.
+            months: [2290, 4290, 4000, 2000, 0, 0],
+        },
+    ];
+    for (const { what, agrees, at = ['2026-11-16', '2026-11-20'], months } of cases) {
+        test(`${what}: ${months.map((cents) => cents / 100).join(', ')} off the plan`, async () => {
+            const offers = [];
+            for (const { withCode, code, fields } of agrees) {
+                const lines = await promotionOnThePlan(withCode, fields);
+                offers.push(code ? underAnotherCode(lines, code) : lines);
+            }
+            const [first, ...later] = offers;
+            const account = await novemberCharged(first);
+            const changes = later.map((lines, index) => ({ at: utc(at[index]), lines }));
+            const events = [
+                ...changes.map(({ at: day, lines }) => [day, () => changedTo(account, day, lines)]),
+                ...LATER_MONTHS.map((day) => [utc(day), () => account.renew(utc(day))]),
+            ].sort(([a], [b]) => a - b);
+            for (const [, happens] of events) await happens();
+
+            assert.deepEqual(byTheMonth(account), months);
+            // Six months of the plan and DMS cost 384.
+            assert.equal(asks(account), (38400 - months.reduce((sum, one) => sum + one)) / 100);
+            const entries = account.entries();
+            await account.charge(utc('2027-04-01'));
+            assert.deepEqual(account.entries(), entries, 'a second run writes nothing');
+        });
+    }
+
+    test('what is left of it is taken once where the plan turns yearly', async () => {
+        const account = await novemberCharged(await promotionOnThePlan(true));
+        const lines = await promotionOnThePlan(false);
+        await changedTo(account, HALF, lines);
+        await turnsYearly(account, lines);
+        // Two months of the promotion and one of the code.
+        assert.deepEqual(byTheMonth(account), [2290, 4290, 0, 0, 0, 0]);
+    });
+
+    test('runs anew under an agreement made after the one it was in ended', async () => {
+        const account = await novemberCharged(await promotionOnThePlan(true));
+        const { id, tenantId } = await account.contracts.findActiveByTenantId('t1', NOVEMBER);
+        await account.contracts.terminate(id, { tenantId, effectiveUntil: DECEMBER });
+        await account.contract({
+            effectiveFrom: DECEMBER,
+            lineItems: await promotionOnThePlan(false),
+        });
+        await untilApril(account);
+        assert.deepEqual(byTheMonth(account), [2290, 2000, 2000, 2000, 0, 0]);
+    });
+});
+
+// @requirement SC-PRIC-131 — A discount runs as concluded, off what it is on, and takes no more than that costs
+describe('one line for the plan and an add-on, one of whose promotions runs already', () => {
+    const onDms = freeAddOns(['DMS']);
+    const both = async (withCode) =>
+        asOneLine(await offeredLines({ addOns: [DMS], promotions: [planAt(29), onDms], withCode }));
+    const cases = [
+        {
+            what: 'the one on the plan',
+            first: { promotions: [planAt(29)] },
+            plan: [2000, 2000, 2000, 0, 0, 0],
+            dms: [0, 1500, 1500, 1500, 0, 0],
+        },
+        {
+            what: 'the one on the add-on',
+            first: { promotions: [onDms] },
+            plan: [0, 2000, 2000, 2000, 0, 0],
+            dms: [1500, 1500, 1500, 0, 0, 0],
+        },
+        {
+            what: 'the one on the add-on, the other beside a code',
+            first: { promotions: [onDms] },
+            withCode: true,
+            plan: [0, 2290, 2290, 2000, 0, 0],
+            dms: [1500, 1500, 1500, 0, 0, 0],
+        },
+    ];
+    for (const { what, first, withCode = false, plan, dms } of cases) {
+        test(`${what}: it ends when it would, and the other runs its months`, async () => {
+            const account = await novemberCharged(await offeredLines({ addOns: [DMS], ...first }));
+            await changedTo(account, HALF, await both(withCode));
+            await untilApril(account);
+            assert.deepEqual(byTheMonth(account), plan);
+            assert.deepEqual(byTheMonth(account, 'booking-1'), dms);
+        });
+    }
+
+    test('the one on the plan, the add-on booked inside a month the plan is charged for', async () => {
+        const account = await novemberCharged(await offeredLines({ promotions: [planAt(29)] }));
+        await changedTo(account, HALF, await both(false));
+        await account.renew(DECEMBER);
+        const booked = utc('2026-12-16');
+        account.book({
+            bundleVersionId: DMS.id,
+            startedAt: booked,
+            currentPeriodStart: booked,
+            currentPeriodEnd: JANUARY,
+            createdAt: booked,
+        });
+        await account.charge(booked);
+        for (const day of LATER_MONTHS.slice(1)) await account.renew(utc(day));
+        assert.deepEqual(byTheMonth(account), [2000, 2000, 2000, 0, 0, 0]);
+        // DMS costs nothing from the middle of December until the end of February.
+        assert.equal(asks(account), 6 * 49 - 3 * 20 + 2 * 15);
+    });
+});
