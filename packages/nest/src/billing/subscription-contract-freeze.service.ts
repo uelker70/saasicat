@@ -128,8 +128,6 @@ export interface TrialAsConverted {
 /** The discounts a contract was concluded with: their lines, and what they were made from. */
 export interface DiscountsCarried {
     readonly lineItems: readonly ContractLineItemRecord[];
-    /** The lines they were agreed beside, which say what each promotion comes off (`addOnOfPromotion`). */
-    readonly agreedBeside: readonly ContractLineItemRecord[];
     readonly promotionSnapshots: readonly unknown[];
     readonly promoCodeSnapshots: readonly unknown[];
 }
@@ -635,10 +633,8 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
                     ...(held ? [held] : []),
                     ...reductions,
                 ],
-                agreedBeside: converted?.discounts?.agreedBeside ?? [],
-                // What a return concludes is an agreement of its own
-                // (`SC-PRIC-123`), and a conversion names what it repeats.
-                continues: !startsAgain && !converted,
+                // What a return concludes is an agreement of its own (`SC-PRIC-123`).
+                continues: !startsAgain,
             },
             { cycle, from: effectiveFrom },
         );

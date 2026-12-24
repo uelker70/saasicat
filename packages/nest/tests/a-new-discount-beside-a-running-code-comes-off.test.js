@@ -90,10 +90,9 @@ async function costsAfter(world, days) {
 // @requirement SC-PRIC-138 — A discount runs as concluded, off what it is on, and takes no more than that costs
 // @requirement SC-PRIC-137 — A contract counts each discount it names as often as its account takes it off
 describe('a promo code named again beside something new, while it runs', () => {
-    // From February to May. A contract states what it names: where the last
-    // offer leaves out a promotion that runs, it `states` more than the account
-    // asks.
-    for (const { what, asks, states = asks, ...world } of [
+    // From February to May, also where the last offer leaves out a promotion that
+    // runs.
+    for (const { what, asks, ...world } of [
         {
             what: 'a promotion',
             lines: [beside(CODE)],
@@ -117,7 +116,6 @@ describe('a promo code named again beside something new, while it runs', () => {
             lines: [beside(CODE, autumn(20, 3))],
             again: [beside(CODE, winter(10, 3))],
             asks: [14, 14, 39, 49],
-            states: [34, 34, 39, 49],
         },
         {
             what: 'the promotion beside it before, and another',
@@ -155,7 +153,6 @@ describe('a promo code named again beside something new, while it runs', () => {
             again: [beside(CODE, autumn(20, 3))],
             andAgain: [beside(CODE, winter(10, 3))],
             asks: [14, 14, 19, 49],
-            states: [34, 34, 39, 49],
         },
         {
             what: 'one promotion, and then that one and another',
@@ -170,7 +167,6 @@ describe('a promo code named again beside something new, while it runs', () => {
             again: [beside(CODE, autumn(20, 3))],
             andAgain: [alone(autumn(20, 3), winter(10, 3))],
             asks: [14, 14, 19, 49],
-            states: [19, 19, 19, 49],
         },
         {
             what: 'a promotion on the plan and one on an add-on, a line each',
@@ -199,7 +195,6 @@ describe('a promo code named again beside something new, while it runs', () => {
             lines: [beside(CODE, named('six', onDms(6, 3)))],
             again: [beside(CODE, named('four', onDms(4, 3)))],
             asks: [49, 49, 60, 64],
-            states: [55, 55, 60, 64],
         },
     ]) {
         test(`${what}: ${asks.join(', ')}`, async () => {
@@ -209,7 +204,7 @@ describe('a promo code named again beside something new, while it runs', () => {
                 '2026-03-15',
                 '2026-04-15',
             ]);
-            assert.deepEqual(costs, { asks, states });
+            assert.deepEqual(costs, { asks, states: asks });
         });
     }
 
@@ -437,7 +432,9 @@ describe('what follows from the month it comes off in', () => {
         // One month of the code, and two of the promotion.
         assert.deepEqual(takenFrom(account, JUNE), { WELCOME: 5, autumn: 40 });
         assert.equal(world.asks() - before, 990 - 45);
-        // Beside it a year of the add-on, less two months of the later promotion on it.
-        assert.equal(contractTotalsOf(written, 'yearly', 19).totalNet, 990 - 45 + 120 - 2 * 2);
+        // Beside it a year of the add-on, less one month of the first promotion on it and two of
+        // the later one.
+        const taxed = written.map((one) => ({ ...one, taxRate: 19 }));
+        assert.equal(contractTotalsOf(taxed, 'yearly').totalNet, 990 - 45 + 120 - 3 - 2 * 2);
     });
 });

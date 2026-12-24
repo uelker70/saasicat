@@ -8699,6 +8699,7 @@ _Tested by:_
           add-on is charged, and comes off the add-on beside a plan that costs nothing
         - a yearly discount takes no more than the month its trial converts into
         - a contract in force since the sign-up is succeeded at the start of paid time
+        - what a contract in force since the sign-up agreed to is taken off › ${what}: ${total}
         - a contract for another version of the plan is succeeded too
         - a contract whose plan line names no version stays
         - a smaller plan scheduled in the trial for ${what} is the only one charged
@@ -14046,6 +14047,9 @@ _Tested by:_
         - names nothing of another tenant
         - a return is an agreement of its own and names none
         - without a charge journal it counts from where it was agreed, on ${day}: ${total}
+    - a contract copied line for line for the features it grants
+        - names ${name}: ${total}
+        - without a discount keeps its lines as they are
 - `packages/nest/tests/a-discount-that-ran-out-is-read-where-the-platform-is-composed.test.js`
     - with a charge journal, everything that repeats a discount reads it
 - `packages/nest/tests/a-discount-that-ran-out-leaves-the-contract.test.js`
@@ -14057,7 +14061,7 @@ _Tested by:_
         - agreed again in two lines, the rest a year took off an add-on stays taken
         - without a charge journal it counts from the contract it was agreed in
         - reads the account, the bookings and the withdrawals on the transaction of its caller
-        - keeps on its line what was agreed, and the account books nothing twice
+        - names a discount that is over no longer, and the account books nothing twice
     - a contract that follows the bookings
         - states no discount that is over where a booking moved on
         - counts the two months left of fourteen where a booking of a year moved on
@@ -20941,6 +20945,10 @@ _Tested by:_
         - one contract refused or moved makes the exit code 6, after the others were written
         - the command runs the preview without --apply and the write with it, and sets the exit code
         - --contract repeats, and --output json prints the results as they are
+- `packages/nest/tests/a-contract-written-later-names-what-runs-on.test.js`
+    - a contract the operator writes again
+        - ${mode}: names a discount no longer that took nothing off it
+        - in full is refused where ${what}
 - `packages/nest/tests/a-discount-that-ran-out-leaves-the-contract.test.js`
     - a refresh of a contract whose discount ran out
         - says that the price it states changes
@@ -20976,6 +20984,8 @@ _Tested by:_
         - a contract that moves between the read and the write is left alone, and said so
 - `packages/nest/tests/what-a-contract-refresh-would-change.test.js`
     - money
+        - of the lines the successor lacks, ${what}
+        - a discount the successor adds is one, though it takes nothing off yet
         - a successor that charges the same is no change, whatever version its lines name
         - a price edited into the version is named, on the total and on the line
         - a tax rate and a currency are changes of their own

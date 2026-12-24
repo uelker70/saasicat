@@ -252,6 +252,10 @@ _Tested by:_
         - one contract refused or moved makes the exit code 6, after the others were written
         - the command runs the preview without --apply and the write with it, and sets the exit code
         - --contract repeats, and --output json prints the results as they are
+- `packages/nest/tests/a-contract-written-later-names-what-runs-on.test.js`
+    - a contract the operator writes again
+        - ${mode}: names a discount no longer that took nothing off it
+        - in full is refused where ${what}
 - `packages/nest/tests/a-discount-that-ran-out-leaves-the-contract.test.js`
     - a refresh of a contract whose discount ran out
         - says that the price it states changes
@@ -287,6 +291,8 @@ _Tested by:_
         - a contract that moves between the read and the write is left alone, and said so
 - `packages/nest/tests/what-a-contract-refresh-would-change.test.js`
     - money
+        - of the lines the successor lacks, ${what}
+        - a discount the successor adds is one, though it takes nothing off yet
         - a successor that charges the same is no change, whatever version its lines name
         - a price edited into the version is named, on the total and on the line
         - a tax rate and a currency are changes of their own

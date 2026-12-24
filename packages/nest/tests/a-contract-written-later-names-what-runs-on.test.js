@@ -545,3 +545,139 @@ describe('the contract written later', () => {
         });
     }
 });
+
+// @requirement SC-ENTL-028 — An operator carries a changed vocabulary into running contracts, seeing it first
+describe('a contract the operator writes again', () => {
+    const FULL = 'full';
+    /** The contract in force on `day`, its discounts replaced by `form` of them, as if concluded so. */
+    async function concludedWith(tenant, day, form) {
+        const contract = await tenant.contractAt(utc(day));
+        const lineItems = contract.lineItems.flatMap((one) =>
+            one.kind === 'discount' ? form(one) : [one],
+        );
+        const net = lineItems.reduce((sum, { priceNet }) => sum + priceNet, 0);
+        const gross = Math.round(net * 119) / 100;
+        const priceSnapshot = { ...contract.priceSnapshot, totalNet: net, totalGross: gross };
+        priceSnapshot.discountNet = priceSnapshot.subtotalNet - net;
+        // A feature by its old name, so there is something to carry over beside the money.
+        const entitlementSnapshot = { ...contract.entitlementSnapshot, features: ['OLD_EXPORT'] };
+        const concluded = { ...contract, lineItems, priceSnapshot, entitlementSnapshot };
+        tenant.account.contracts.byId.set(contract.id, concluded);
+        return contract;
+    }
+    /** Three months off, over, and still on the contract with nothing: it was written when they were. */
+    async function overAndStillNamed(form = (one) => [{ ...one, priceNet: 0, priceGross: 0 }]) {
+        const tenant = await followed({ lines: THREE_MONTHS });
+        await tenant.change('2026-02-15', 'writtenAgain');
+        await tenant.chargedUntil(utc('2026-05-01'));
+        await concludedWith(tenant, '2026-04-15', form);
+        return tenant;
+    }
+
+    for (const mode of ['features', FULL]) {
+        test(`${mode}: names a discount no longer that took nothing off it`, async () => {
+            const tenant = await overAndStillNamed();
+            const outcome = await tenant.change('2026-05-15', 'refreshes', mode);
+            assert.deepEqual([outcome.refusal, outcome.money], [null, []]);
+            const contract = await tenant.contractAt(utc('2026-05-15'));
+            assert.equal(contract.id, outcome.successorId);
+            assert.deepEqual(namedBy(contract), {});
+            const asked = await tenant.askedUnder(contract);
+            assert.equal(asked.total, 49);
+            assert.equal(contract.priceSnapshot.totalNet, 49);
+        });
+    }
+
+    for (const [what, day, form, before, after] of [
+        [
+            'a discount it names is over',
+            '2026-05-15',
+            (one) => [one],
+            [`line discount:${PLAN_OFF}`, -20],
+            null,
+        ],
+        [
+            'a discount it does not name runs on',
+            '2026-02-20',
+            () => [],
+            [`line discount:${PLAN_OFF}`, null],
+            -20,
+        ],
+        [
+            'one it names with nothing takes something off again',
+            '2026-02-20',
+            (one) => [{ ...one, priceNet: 0, priceGross: 0 }],
+            [`line discount:${PLAN_OFF} priceNet`, 0],
+            -20,
+        ],
+    ]) {
+        test(`in full is refused where ${what}`, async () => {
+            const tenant = await followed({ lines: THREE_MONTHS });
+            await tenant.change('2026-02-15', 'writtenAgain');
+            await tenant.chargedUntil(utc(day));
+            const contract = await concludedWith(tenant, day, form);
+            const outcome = await tenant.change(day, 'refreshes', FULL);
+            assert.deepEqual(outcome.refusal, { code: 'MONEY_WOULD_CHANGE' });
+            const [field, was] = before;
+            assert.deepEqual(
+                outcome.money.find((one) => one.field === field),
+                { field, before: was, after },
+            );
+            assert.equal((await tenant.contractAt(utc(day))).id, contract.id);
+        });
+    }
+});
+
+// @requirement SC-PRIC-137 — A contract counts each discount it names as often as its account takes it off
+describe('a contract copied line for line for the features it grants', () => {
+    const COPY = ['refreshes', 'features'];
+    for (const [name, terms, changes, total, names] of [
+        [
+            'a discount that runs',
+            { lines: THREE_MONTHS },
+            [['2026-02-15', ...COPY]],
+            29,
+            { [PLAN_OFF]: -20 },
+        ],
+        ['none that is over', { lines: THREE_MONTHS }, [['2026-03-15', ...COPY]], 49, {}],
+        [
+            'of one line the discount that runs on',
+            { dms: true, lines: [agreed(onPlan(20, 3), onDms(5, 5))] },
+            [['2026-03-15', ...COPY]],
+            59,
+            { [PLAN_OFF]: -5 },
+        ],
+        [
+            'one the contract it copies does not, which the account takes off',
+            { lines: [codeFor(10, 'BILLING_CYCLES', 12)] },
+            [
+                ['2026-01-15', 'concludes', THREE_MONTHS],
+                ['2026-02-15', ...COPY],
+            ],
+            19,
+            { [CODE]: -10, [PLAN_OFF]: -20 },
+        ],
+    ]) {
+        test(`names ${name}: ${total}`, async () => {
+            const { contract, asked } = await after(terms, ...changes);
+            assert.equal(asked.total, total, 'the account');
+            assert.equal(contract.priceSnapshot.totalNet, total, 'the contract');
+            assert.deepEqual(namedBy(contract), names);
+        });
+    }
+
+    test('without a discount keeps its lines as they are', async () => {
+        const tenant = await followed({ dms: true });
+        await tenant.change('2026-01-15', 'writtenAgain');
+        const day = '2026-02-15';
+        const saidOn = async () =>
+            (await tenant.contractAt(utc(day))).lineItems.map(
+                ({ kind, sourceKey, priceNet, priceGross }) =>
+                    [kind, sourceKey, priceNet, priceGross].join(' '),
+            );
+        const before = await saidOn();
+        const { successorId } = await tenant.change(day, ...COPY);
+        assert.notEqual(successorId, null);
+        assert.deepEqual(await saidOn(), before);
+    });
+});

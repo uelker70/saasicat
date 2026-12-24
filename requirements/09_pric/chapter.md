@@ -529,6 +529,9 @@ _Tested by:_
         - names nothing of another tenant
         - a return is an agreement of its own and names none
         - without a charge journal it counts from where it was agreed, on ${day}: ${total}
+    - a contract copied line for line for the features it grants
+        - names ${name}: ${total}
+        - without a discount keeps its lines as they are
 - `packages/nest/tests/a-discount-that-ran-out-is-read-where-the-platform-is-composed.test.js`
     - with a charge journal, everything that repeats a discount reads it
 - `packages/nest/tests/a-discount-that-ran-out-leaves-the-contract.test.js`
@@ -540,7 +543,7 @@ _Tested by:_
         - agreed again in two lines, the rest a year took off an add-on stays taken
         - without a charge journal it counts from the contract it was agreed in
         - reads the account, the bookings and the withdrawals on the transaction of its caller
-        - keeps on its line what was agreed, and the account books nothing twice
+        - names a discount that is over no longer, and the account books nothing twice
     - a contract that follows the bookings
         - states no discount that is over where a booking moved on
         - counts the two months left of fourteen where a booking of a year moved on

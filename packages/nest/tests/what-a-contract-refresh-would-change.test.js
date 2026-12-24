@@ -74,6 +74,35 @@ describe('quotas', () => {
 describe('money', () => {
     const contract = { priceSnapshot: PRICE, lineItems: [line()] };
 
+    for (const [what, gone, changes] of [
+        ['a discount that takes nothing off is none', { kind: 'discount', priceNet: 0 }, []],
+        [
+            'a discount that takes something off is one',
+            { kind: 'discount', priceNet: -0.01 },
+            [{ field: 'line discount:EXTRA', before: -0.01, after: null }],
+        ],
+        [
+            'an add-on that costs nothing is one',
+            { kind: 'bundle', priceNet: 0 },
+            [{ field: 'line bundle:EXTRA', before: 0, after: null }],
+        ],
+    ]) {
+        test(`of the lines the successor lacks, ${what}`, () => {
+            const named = {
+                ...contract,
+                lineItems: [line(), line({ sourceKey: 'EXTRA', ...gone })],
+            };
+            assert.deepEqual(moneyChangesOf(named, contract), changes);
+        });
+    }
+
+    test('a discount the successor adds is one, though it takes nothing off yet', () => {
+        const added = line({ sourceKey: 'EXTRA', kind: 'discount', priceNet: 0 });
+        assert.deepEqual(moneyChangesOf(contract, { ...contract, lineItems: [line(), added] }), [
+            { field: 'line discount:EXTRA', before: null, after: 0 },
+        ]);
+    });
+
     test('a successor that charges the same is no change, whatever version its lines name', () => {
         assert.deepEqual(
             moneyChangesOf(contract, {

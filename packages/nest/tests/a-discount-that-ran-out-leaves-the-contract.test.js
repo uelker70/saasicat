@@ -286,13 +286,17 @@ describe('a contract written while a discount runs out', () => {
         sourceKey: 'promotion-DMS:DMS',
     });
     const ON_EACH = [agreed(onPlan(20, 12)), ofDms(onDms(5, 3))];
+    const IN_ONE = 'one line';
+    // Each is named on the line it was agreed on first, as the account books it.
     const agreedAgain = [
         ['refreshed in the second month', { at: '2026-02-15' }, 39, [-20, -5]],
         ['reduced in the second', { reduction: { net: 10 }, at: '2026-02-15' }, 29, [-20, -5, -10]],
-        ['refreshed once the one on the add-on is over', { at: '2026-05-15' }, 44, [-20, 0]],
+        ['refreshed once the one on the add-on is over', { at: '2026-05-15' }, 44, [-20]],
     ];
-    for (const [what, { at, ...world }, costs, discounts] of agreedAgain) {
-        for (const [form, lines] of Object.entries({ 'one line': ON_BOTH, 'two lines': ON_EACH })) {
+    for (const [what, { at, ...world }, costs, onEach] of agreedAgain) {
+        for (const [form, lines] of Object.entries({ [IN_ONE]: ON_BOTH, 'two lines': ON_EACH })) {
+            const discounts =
+                form === IN_ONE && onEach.length > 1 ? [-25, ...onEach.slice(2)] : onEach;
             test(`agreed in ${form} and again in two, ${what}: ${costs}`, async () => {
                 const given = { ...world, lines, again: ON_EACH, dms: DMS, at: utc(at) };
                 const { contract, asked } = await writtenAgain(given);
@@ -322,7 +326,7 @@ describe('a contract written while a discount runs out', () => {
             'refreshed in the second month',
             { lines: [agreed(onPlan(20, 3))], at: '2026-02-15' },
             42,
-            [-22],
+            [-20, -2],
         ],
         [
             'refreshed as the promotion ends',
@@ -427,15 +431,17 @@ describe('a contract written while a discount runs out', () => {
         ]);
     });
 
-    test('keeps on its line what was agreed, and the account books nothing twice', async () => {
+    test('names a discount that is over no longer, and the account books nothing twice', async () => {
         const { account, contract } = await writtenAgain({
             lines: FREE,
             reduction: { net: 10 },
             at: utc('2026-05-15'),
         });
-        const [discount] = contract.lineItems.filter(({ kind }) => kind === 'discount');
-        assert.equal(discount.priceNet, 0);
-        assert.deepEqual(discount.metadata.promotionSnapshots, [onPlan(49, 3)]);
+        const discounts = contract.lineItems.filter(({ kind }) => kind === 'discount');
+        assert.deepEqual(
+            discounts.map(({ priceNet, metadata }) => [priceNet, metadata.reduction.withdrawalId]),
+            [[-10, 'fw-1']],
+        );
         const booked = account.ledger.rows.length;
         await account.renew(utc('2026-06-20'));
         assert.equal(account.ledger.rows.length, booked);

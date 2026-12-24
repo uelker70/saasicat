@@ -380,17 +380,18 @@ export class ContractRefreshService {
         from: Date,
     ): Promise<Pick<CreateSubscriptionContractData, 'lineItems' | 'priceSnapshot'>> {
         const { lineItems: copied, priceSnapshot } = this.contracts.dataOf(contract);
-        if (!copied.some((line) => line.kind === 'discount')) {
+        const lines = await this.discounts.inSuccessorOf(
+            contract,
+            contract.lineItems.map(withoutMoney),
+            from,
+        );
+        if (![...copied, ...lines].some((line) => line.kind === 'discount')) {
             return { lineItems: copied, priceSnapshot };
         }
-        const lineItems = recordComposedLinesMoney(
-            await this.discounts.inSuccessorOf(
-                contract,
-                contract.lineItems.map(withoutMoney),
-                from,
-            ),
-            { currency: priceSnapshot.currency, taxRate: priceSnapshot.vatRate },
-        );
+        const lineItems = recordComposedLinesMoney(lines, {
+            currency: priceSnapshot.currency,
+            taxRate: priceSnapshot.vatRate,
+        });
         const totals = contractTotalsOf(lineItems, priceSnapshot.billingCycle);
         return { lineItems, priceSnapshot: { ...priceSnapshot, ...totals } };
     }

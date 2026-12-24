@@ -5,7 +5,7 @@
 
 import { toCents } from '@saasicat/core';
 
-import { reductionsOver, sumOf } from './a-contract-written-again.js';
+import { askedToRefresh, reductionsOver, sumOf } from './a-contract-written-again.js';
 import { anAccount, line, utc } from './charge-journal.js';
 import {
     ADD_ONS,
@@ -197,6 +197,8 @@ export async function followed({
             await conclude(new Date(at.getTime() + 48 * HOUR), discounts);
         },
         writtenAgain: (at) => written(at),
+        /** The operator writes the contract again (`askedToRefresh`). */
+        refreshes: (at, mode) => askedToRefresh(account, { at, ledger, mode, freeze }),
     };
 
     return {
@@ -206,11 +208,11 @@ export async function followed({
         contractAt: (at) => account.contracts.findActiveByTenantId('t1', at),
         /**
          * Makes the change on `day`, a date or a moment: before the account
-         * charges what begins that day.
+         * charges what begins that day. Answers what the change does.
          */
         async change(day, name, ...given) {
             await chargedUntil(utc(day.slice(0, 10)));
-            await CHANGES[name](day.includes('T') ? new Date(day) : utc(day), ...given);
+            return CHANGES[name](day.includes('T') ? new Date(day) : utc(day), ...given);
         },
         /** What the account asks for the first plan period `contract` prices, and off what. */
         async askedUnder(contract) {

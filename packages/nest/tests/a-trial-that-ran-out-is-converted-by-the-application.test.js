@@ -519,12 +519,8 @@ describe('the plan a converted trial is paid on', () => {
             };
             const { contract, charged } = await converted(t, world, { from });
             assert.deepEqual(nets(charged()), [-20, 89]);
-            // Once in force, a contract has agreed to its discount for good;
-            // one that never was hands it on, with what it was made from.
-            const handedOn = from === TRIAL_ENDED;
-            assert.deepEqual(contract.promotionSnapshots, handedOn ? promotions : []);
-            const discounts = contract.lineItems.filter((one) => one.kind === 'discount');
-            assert.equal(discounts.length, handedOn ? 1 : 0);
+            assert.equal(contract.priceSnapshot.totalNet, 69);
+            assert.deepEqual(contract.promotionSnapshots, promotions);
         });
     }
 
@@ -831,6 +827,146 @@ describe('the plan a converted trial is paid on', () => {
         const [previous, next] = await trial.contracts();
         assert.deepEqual(previous.effectiveUntil, TWO_WEEKS_LATE);
         assert.deepEqual([next.id, next.effectiveFrom], [trial.contract.id, TWO_WEEKS_LATE]);
+    });
+
+    describe('what a contract in force since the sign-up agreed to is taken off', () => {
+        const inForce = (lines, overrides = {}) =>
+            contractOn(standard, { effectiveFrom: IN_THE_TRIAL, lines, ...overrides });
+        const promoted = (net, months = 3, on = [standard.key]) =>
+            discountLine(net, { promotions: [{ ...promotion(net, on), value: months }] });
+        const heldFor = (net, planVersionId) =>
+            line('discount', 'retirement-hold:r-1', -net, {
+                metadata: {
+                    generated: true,
+                    priceHold: {
+                        retirementId: 'r-1',
+                        planVersionId,
+                        until: NEXT_YEAR.toISOString(),
+                        resolvedAmountNet: net,
+                    },
+                },
+            });
+        const promoCode = codeOf(5);
+        const PLAN_OFF = 'promotion-STANDARD';
+        const over = { canceledAt: IN_THE_TRIAL, canceledEffectiveAt: IN_THE_TRIAL };
+
+        // [what, the trial and its contracts, what the contract names, its total]
+        const cases = [
+            [
+                'a promotion, on a larger plan',
+                { subscription: trialOn(business), contracts: [inForce([promoted(20)])] },
+                { [PLAN_OFF]: -20 },
+                69,
+            ],
+            [
+                'no more of it than the plan costs',
+                { subscription: trialOn(basic), contracts: [inForce([promoted(20)])] },
+                { [PLAN_OFF]: -19 },
+                0,
+            ],
+            [
+                'a code recorded there, once',
+                {
+                    subscription: trialOn(business),
+                    contracts: [inForce([discountLine(5, { promoCode })])].map((one) => ({
+                        ...one,
+                        promoCodeSnapshots: [promoCode],
+                    })),
+                    code: { ...code, code: promoCode.code },
+                },
+                { WELCOME: -5 },
+                84,
+            ],
+            [
+                'a promotion on an add-on that runs',
+                {
+                    subscription: trialOn(business),
+                    contracts: [inForce([promoted(4, 3, [calendar.bundleKey])])],
+                    bookings: [booked(calendar)],
+                },
+                { 'promotion-CALENDAR': -4 },
+                95,
+            ],
+            [
+                'none on an add-on that ended',
+                {
+                    subscription: trialOn(business),
+                    contracts: [
+                        inForce([promoted(4, 3, [calendar.bundleKey])], { addOns: [calendar] }),
+                    ],
+                    bookings: [booked(calendar, over)],
+                },
+                {},
+                89,
+            ],
+            [
+                'no price held on the version left',
+                {
+                    subscription: trialOn(business),
+                    contracts: [inForce([heldFor(9, standard.id)])],
+                },
+                {},
+                89,
+            ],
+            [
+                'nothing where it ended in the trial',
+                {
+                    subscription: trialOn(business),
+                    contracts: [
+                        inForce([promoted(20)], {
+                            status: 'terminated',
+                            effectiveUntil: utc('2026-11-11'),
+                        }),
+                    ],
+                },
+                {},
+                89,
+            ],
+            [
+                'a promotion beside that of an offer concluded for the end of the trial',
+                {
+                    subscription: trialOn(business),
+                    contracts: [
+                        inForce([discountLine(5, { promoCode })], {
+                            status: 'superseded',
+                            effectiveUntil: TRIAL_ENDED,
+                        }),
+                        contractOn(standard, { lines: [promoted(20)] }),
+                    ],
+                },
+                { WELCOME: -5, [PLAN_OFF]: -20 },
+                64,
+            ],
+            [
+                'one that the offer after it repeats, once',
+                {
+                    subscription: trialOn(business),
+                    contracts: [
+                        inForce([promoted(20)], {
+                            status: 'superseded',
+                            effectiveUntil: TRIAL_ENDED,
+                        }),
+                        contractOn(standard, { lines: [promoted(20)] }),
+                    ],
+                },
+                { [PLAN_OFF]: -20 },
+                69,
+            ],
+        ];
+        for (const [what, world, names, total] of cases) {
+            test(`${what}: ${total}`, async (t) => {
+                const { contract, charged } = await converted(t, world);
+                const asked = nets(charged()).reduce((sum, net) => sum + net, 0);
+                assert.equal(asked, total, 'the account');
+                assert.equal(contract.priceSnapshot.totalNet, total, 'the contract');
+                const discounts = contract.lineItems.filter((one) => one.kind === 'discount');
+                assert.deepEqual(
+                    Object.fromEntries(discounts.map((one) => [one.sourceKey, one.priceNet])),
+                    names,
+                );
+                assert.equal(discounts.length, Object.keys(names).length);
+            });
+        }
     });
 
     test('a contract for another version of the plan is succeeded too', async (t) => {
