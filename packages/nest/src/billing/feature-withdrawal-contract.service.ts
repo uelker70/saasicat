@@ -35,7 +35,6 @@ import {
 } from '../subscription-contract/subscription-contract.service.js';
 import { contractTaxPeriod } from '../tax/tax-treatments.js';
 import { DiscountsAsCharged } from './discounts-as-charged.js';
-import type { ContractPriced } from './discounts-carried.js';
 import { withdrawalReductionLines, type WithdrawalTold } from './feature-withdrawal-lines.js';
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from './subscription-bundles.tokens.js';
 import {
@@ -113,18 +112,6 @@ export class FeatureWithdrawalContractService {
         );
         const bookingVersions = await this.bookingVersionsOf(subscription.id);
         return withdrawalReductionLines(lines, told.map(asToldToReduce), recorded, bookingVersions);
-    }
-
-    /**
-     * What the reductions among `lines` count by in a contract of the tenant
-     * composed anew in the rhythm of `cycle` from `from` on.
-     */
-    countedIn(
-        tenantId: string,
-        lines: readonly PricedContractLineItem[],
-        written: Pick<ContractPriced, 'cycle' | 'from'>,
-    ): Promise<Pick<ContractPriced, 'bookings' | 'reductions'>> {
-        return this.discounts.ofReductionsIn(tenantId, lines, written);
     }
 
     /**

@@ -31,6 +31,7 @@ import {
     usageRecord,
 } from './helpers/subscription-fixtures.js';
 import { BOUND, NOW, V2, repositoryWith, subscription } from './helpers/version-offers.js';
+import { discountsFromTheContract } from './helpers/discounts-as-charged.js';
 
 const DAY_MS = 86_400_000;
 
@@ -481,6 +482,18 @@ describe('the contract a change made at once is checked against', () => {
 
     function freezeService({ plans } = {}) {
         const calls = { asked: [], written: [] };
+        const contractsWritten = {
+            async assertPartyFor(...args) {
+                calls.asked.push(args);
+            },
+            async writeSuccessor(...args) {
+                calls.written.push(args);
+                return { id: 'c' };
+            },
+            async findActiveByTenantId() {
+                return null;
+            },
+        };
         const service = new SubscriptionContractFreezeService(
             givenPlanCatalogSource(catalog),
             {
@@ -492,23 +505,13 @@ describe('the contract a change made at once is checked against', () => {
                     };
                 },
             },
-            {
-                async assertPartyFor(...args) {
-                    calls.asked.push(args);
-                },
-                async writeSuccessor(...args) {
-                    calls.written.push(args);
-                    return { id: 'c' };
-                },
-                async findActiveByTenantId() {
-                    return null;
-                },
-            },
+            contractsWritten,
             {
                 // Bound today: STANDARD, the plan being left.
                 findBoundPlanVersion: async () => boundPlanVersion(STANDARD, 'pv-standard'),
                 loadBookedBundles: async () => ({ lineItems: [], bundleVersionIds: [] }),
             },
+            discountsFromTheContract(contractsWritten),
             undefined,
             null,
             null,

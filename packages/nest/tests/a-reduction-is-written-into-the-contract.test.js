@@ -141,6 +141,7 @@ async function aContractInForce({
             ...withdrawal,
         },
     ];
+    const discounts = discountsFromTheContract(contracts, { withdrawals, subscription });
     const service = new FeatureWithdrawalContractService(
         { list: async () => withdrawals },
         notices,
@@ -151,10 +152,10 @@ async function aContractInForce({
                 invalidated += 1;
             },
         },
-        discountsFromTheContract(contracts, { withdrawals, subscription }),
+        discounts,
         { listBySubscription: async () => [{ id: 'sb-t1', bundleVersionId: 'bv-export-1' }] },
     );
-    return { repo, contracts, inForce, service, invalidations: () => invalidated };
+    return { repo, contracts, inForce, discounts, service, invalidations: () => invalidated };
 }
 
 const reductionsOf = (contract) =>
@@ -353,7 +354,7 @@ describe('the reductions of a withdrawal', () => {
             quotas: {},
             features: ['EXPORT'],
         };
-        const { contracts, service } = await aContractInForce();
+        const { contracts, discounts, service } = await aContractInForce();
         const freeze = new SubscriptionContractFreezeService(
             givenPlanCatalogSource({ ...SUBSCRIBER_CATALOG, plans: [STANDARD] }),
             {
@@ -368,6 +369,7 @@ describe('the reductions of a withdrawal', () => {
                 findBoundPlanVersion: async () => boundPlanVersion(STANDARD, 'pv-pro-1'),
                 loadBookedBundles: async () => ({ lineItems: [], bundleVersionIds: [] }),
             },
+            discounts,
             null,
             null,
             null,

@@ -85,7 +85,7 @@ import {
 } from './booked-add-on-line.js';
 import type { PlanInRhythm } from './add-on-fits-plan.js';
 import { priceHoldKeyOf } from './charges/discount-terms.js';
-import { discountsBeside } from './discounts-carried.js';
+import { DiscountsAsCharged } from './discounts-as-charged.js';
 import type { BookingToConvert } from './trial-conversion.js';
 import type { BundleBookingRefusal } from './bundle-version-not-on-sale.js';
 
@@ -183,6 +183,9 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
         private readonly contracts: SubscriptionContractService,
         @Inject(CONTRACT_FREEZE_SOURCE_PORT_TOKEN)
         private readonly source: ContractFreezeSourcePort,
+        // Required: without it a contract would name none of the discounts that
+        // run on, and state more than the account asks.
+        @Inject(DiscountsAsCharged) private readonly discounts: DiscountsAsCharged,
         @Optional()
         @Inject(SUBSCRIPTION_WRITE_PORT_TOKEN)
         writes: TenantSubscriptionWritePort | null = null,
@@ -602,8 +605,6 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
             ? null
             : await this.redeemedCodeNotYetRecorded(tenantId, planPriceNet, billingCycle, vatRate);
 
-        const codeLines = redeemed ? [redeemed.line] : [];
-
         // One recording for every line, plan and add-on alike: the currency,
         // the rate and each line's share of the tax are the installation's, so
         // the place that knows them writes them once rather than each source
@@ -624,33 +625,31 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
                   )
                 : priceHoldLine(cycle, retirement.retirementId, bound.id, retirement.priceHold)
             : null;
-        const discounts = [
-            ...(converted?.discounts?.lineItems ?? []).map(withoutMoney),
-            ...(held ? [held] : []),
-            ...reductions,
-        ];
-        const written = { cycle, from: effectiveFrom };
+        const discounts = await this.discounts.inContractComposed(
+            tenantId,
+            {
+                beside: [planLineItem, ...bundles.lineItems],
+                added: [
+                    ...(redeemed ? [redeemed.line] : []),
+                    ...(converted?.discounts?.lineItems ?? []).map(withoutMoney),
+                    ...(held ? [held] : []),
+                    ...reductions,
+                ],
+                agreedBeside: converted?.discounts?.agreedBeside ?? [],
+                // What a return concludes is an agreement of its own
+                // (`SC-PRIC-123`), and a conversion names what it repeats.
+                continues: !startsAgain && !converted,
+            },
+            { cycle, from: effectiveFrom },
+        );
         const lineItems = recordComposedLinesMoney(
             [
                 planLineItem,
                 ...bundles.lineItems.map((line) =>
                     markedForAddOnSwitch(markedForAddOnMove(line, retirement), addOnSwitch),
                 ),
-                ...codeLines,
-                ...discountsBeside(
-                    discounts,
-                    [planLineItem, ...bundles.lineItems, ...codeLines],
-                    converted?.discounts?.agreedBeside ?? [],
-                    {
-                        ...written,
-                        timeZone: this.contracts.installationZone,
-                        ...(await this.withdrawalReductions?.countedIn(
-                            tenantId,
-                            discounts,
-                            written,
-                        )),
-                    },
-                ),
+                ...discounts.runningOn,
+                ...discounts.added,
                 ...covered.lines,
             ],
             { currency: catalog.currency, taxRate: vatRate },
@@ -674,6 +673,7 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
         assertOnePlanLine(lineItems);
         assertNoNegativeDiscount({ priceSnapshot });
 
+        const snapshots = snapshotsNamedBy(discounts.runningOn);
         const data: CreateSubscriptionContractData = {
             tenantId,
             status: 'active',
@@ -692,8 +692,12 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
                 ...(leftOutBundleVersionIds.length > 0 ? { leftOutBundleVersionIds } : {}),
             },
             priceSnapshot,
-            promotionSnapshots: [...(converted?.discounts?.promotionSnapshots ?? [])],
+            promotionSnapshots: [
+                ...snapshots.promotions,
+                ...(converted?.discounts?.promotionSnapshots ?? []),
+            ],
             promoCodeSnapshots: [
+                ...snapshots.promoCodes,
                 ...(converted?.discounts?.promoCodeSnapshots ?? []),
                 ...(redeemed ? [redeemed.snapshot] : []),
             ],
@@ -823,9 +827,10 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
      *
      * The first contract written after a redemption records it — at onboarding,
      * or at the activation after a trial, where onboarding wrote none — and the
-     * ones after it do not repeat it: the discount runs from where it was first
-     * agreed, for the duration on its snapshot, counted from the first period
-     * that is paid. A contract concluded from an offer that carried the code
+     * ones after it name it as a discount that runs on
+     * (`DiscountsAsCharged.inContractComposed`): it runs from where it was
+     * first agreed, for the duration on its snapshot, counted from the first
+     * period that is paid. A contract concluded from an offer that carried the code
      * already records it. Nothing is recorded without the promo module, for a
      * reversed redemption, or where a contract written since the redemption
      * does not record it: that was the first one, written before contracts
@@ -927,6 +932,20 @@ function linesOfBookings(
             markedAsMovedBy(contractLineOfABooking(booking, version, plan), movedBy),
         ),
         bundleVersionIds: bookings.map(({ version }) => version.id),
+    };
+}
+
+/** The promotions and the promo codes behind discount lines, each of them on one line alone. */
+function snapshotsNamedBy(lines: readonly PricedContractLineItem[]): {
+    promotions: unknown[];
+    promoCodes: unknown[];
+} {
+    const named = lines.map(({ metadata }) => metadata ?? {});
+    return {
+        promotions: named.flatMap(({ promotionSnapshots }) =>
+            Array.isArray(promotionSnapshots) ? promotionSnapshots : [],
+        ),
+        promoCodes: named.flatMap(({ promoCodeSnapshot }) => promoCodeSnapshot ?? []),
     };
 }
 

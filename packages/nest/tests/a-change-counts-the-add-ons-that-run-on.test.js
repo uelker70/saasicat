@@ -34,6 +34,7 @@ import { addOn, pricedLine } from './helpers/covered-add-ons.js';
 import { bookingLockOver } from './helpers/subscription-bundle-routes.js';
 import { REQUEST, boundPlanVersion, usageRecord } from './helpers/subscription-fixtures.js';
 import { tenantBillingRoutes } from './helpers/tenant-billing-routes.js';
+import { discountsFromTheContract } from './helpers/discounts-as-charged.js';
 
 const NOVEMBER = utc('2026-11-01');
 const NOW = utc('2026-11-16');
@@ -204,16 +205,17 @@ async function aTenant(
                 })),
         },
     );
+    const contractService = new SubscriptionContractService(contracts, {
+        requireForTenant: async () => ({ id: 'subscriber-t1' }),
+        contractPartyFor: async () => ({
+            parties: partiesNamed('Autohaus Schmidt GmbH'),
+            origin: null,
+        }),
+    });
     const freeze = new SubscriptionContractFreezeService(
         catalogs,
         entitlements,
-        new SubscriptionContractService(contracts, {
-            requireForTenant: async () => ({ id: 'subscriber-t1' }),
-            contractPartyFor: async () => ({
-                parties: partiesNamed('Autohaus Schmidt GmbH'),
-                origin: null,
-            }),
-        }),
+        contractService,
         {
             findBoundPlanVersion: async () => row.planVersion,
             async loadBookedBundles() {
@@ -229,6 +231,7 @@ async function aTenant(
                 };
             },
         },
+        discountsFromTheContract(contractService),
         undefined,
         undefined,
         null,

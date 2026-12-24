@@ -4,6 +4,7 @@
 
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import type {
+    ContractLineItemRecord,
     FeatureWithdrawalRepository,
     SubscriberLedgerRepository,
     SubscriptionBundleRepository,
@@ -19,12 +20,20 @@ import type { PricedContractLineItem } from '../subscription-contract/contract-l
 import { SubscriptionContractService } from '../subscription-contract/subscription-contract.service.js';
 import {
     discountsCounted,
+    discountsCountedAsAgreed,
+    discountsOfTheAgreement,
+    type ContractWritten,
     type DiscountsCounted,
-    type Rhythm,
 } from './charges/running-discounts.js';
 import { SUBSCRIBER_LEDGER_REPOSITORY_TOKEN } from './charges/subscriber-charge.tokens.js';
 import { lineGrantsOf, withdrawalDaysOf } from './charges/withdrawal-days.js';
-import { opensAt, withDiscountsBeside, type ContractPriced } from './discounts-carried.js';
+import {
+    discountsBeside,
+    discountsRunningOn,
+    opensAt,
+    withDiscountsBeside,
+    type ContractPriced,
+} from './discounts-carried.js';
 import { withdrawalReductionOf } from './feature-withdrawal-lines.js';
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from './subscription-bundles.tokens.js';
 import {
@@ -32,10 +41,23 @@ import {
     SUBSCRIPTION_USAGE_PORT_TOKEN,
 } from './tenant-billing.tokens.js';
 
-/** A contract as its discounts are counted in it: its rhythm, and when it begins. */
-interface ContractWritten {
-    readonly cycle: Rhythm;
-    readonly from: Date;
+/** The lines a contract composed anew has its discounts beside, and those it adds itself. */
+export interface DiscountsComposed {
+    /** Its plan and its add-ons. */
+    readonly beside: readonly PricedContractLineItem[];
+    /** The discounts no contract of the agreement names yet, in the order they come off. */
+    readonly added: readonly PricedContractLineItem[];
+    /** The lines the added ones were agreed beside, where that was another contract. */
+    readonly agreedBeside: readonly ContractLineItemRecord[];
+    /** Whether it continues the contract in force as it begins, or is an agreement of its own. */
+    readonly continues: boolean;
+}
+
+/** The discounts of a contract composed anew, as it names them. */
+export interface DiscountsNamed {
+    /** Those that run on, agreed in a contract before it. */
+    readonly runningOn: readonly PricedContractLineItem[];
+    readonly added: readonly PricedContractLineItem[];
 }
 
 /** Counts the discounts a contract repeats by what the account of its tenant is charged by. */
@@ -49,7 +71,8 @@ export class DiscountsAsCharged {
         >,
         @Inject(SUBSCRIPTION_USAGE_PORT_TOKEN)
         private readonly subscriptions: Pick<SubscriptionUsagePort, 'findForTenant'>,
-        // Optional: without a charge journal no discount has begun to run out.
+        // Optional: without a charge journal a discount counts from the
+        // contract it was agreed in.
         @Optional()
         @Inject(SUBSCRIBER_LEDGER_REPOSITORY_TOKEN)
         private readonly ledger: Pick<SubscriberLedgerRepository, 'listBySubscriber'> | null = null,
@@ -73,8 +96,9 @@ export class DiscountsAsCharged {
     /**
      * `lines` of a contract that continues `contract` from `from` on, the
      * discounts among them taking off what the account takes off the first
-     * period it prices. Without an account, or before it charged a period, they
-     * count from `from`. Read on `tx` where the caller holds one.
+     * period it prices. Before it charged one they count from `from`, and
+     * where no account is kept from the contract they were agreed in. Read on
+     * `tx` where the caller holds one.
      */
     async inSuccessorOf(
         contract: SubscriptionContractRecord,
@@ -83,14 +107,16 @@ export class DiscountsAsCharged {
         tx?: TransactionContext,
     ): Promise<readonly PricedContractLineItem[]> {
         if (!lines.some((line) => line.kind === 'discount')) return lines;
-        const written = { cycle: contract.priceSnapshot.billingCycle, from };
-        const { counted, contracts } = await this.countedAfter(contract, written, tx);
+        const timeZone = this.contracts.installationZone;
+        const { billingCycle: cycle } = contract.priceSnapshot;
+        const written = { cycle, from, timeZone, lines };
+        const contracts = await this.contractsBeside(contract, tx);
+        const counted = await this.countedAfter(contract, contracts, written, tx);
         return withDiscountsBeside(
             lines,
             contracts.flatMap(({ lineItems }) => lineItems),
             {
                 ...written,
-                timeZone: this.contracts.installationZone,
                 counted,
                 ...(await this.ofTheSubscription(contract.tenantId, lines, { from, counted }, tx)),
             },
@@ -98,44 +124,63 @@ export class DiscountsAsCharged {
     }
 
     /**
-     * What the reductions among `lines` count by in a contract of `tenantId`
-     * composed anew, in place of the one in force as it begins: for the first
-     * period it prices, as the account takes them off there.
+     * The discounts of a contract of `tenantId` composed anew, in place of the
+     * one in force as it begins: those of the agreement it continues that the
+     * account still takes off, whichever contract named them last, and then
+     * those it adds. The account takes them off in that order, and as much of
+     * each in the first period the contract prices.
      */
-    async ofReductionsIn(
+    async inContractComposed(
         tenantId: string,
-        lines: readonly PricedContractLineItem[],
-        written: ContractWritten,
-    ): Promise<Pick<ContractPriced, 'bookings' | 'reductions'>> {
-        if (!lines.some(withdrawalReductionOf)) return {};
-        const replaced = await this.contracts.findActiveByTenantId(tenantId, written.from);
-        const { counted } = replaced
-            ? await this.countedAfter(replaced, written)
-            : { counted: null };
-        return this.ofTheSubscription(tenantId, lines, { from: written.from, counted });
+        { beside, added, agreedBeside, continues }: DiscountsComposed,
+        { cycle, from }: Pick<ContractWritten, 'cycle' | 'from'>,
+    ): Promise<DiscountsNamed> {
+        const timeZone = this.contracts.installationZone;
+        const written = { cycle, from, timeZone, lines: beside };
+        const replaced = continues
+            ? await this.contracts.findActiveByTenantId(tenantId, from)
+            : null;
+        const contracts = replaced ? await this.contractsBeside(replaced) : [];
+        const agreed = replaced ? discountsOfTheAgreement(replaced, contracts, beside) : [];
+        if (agreed.length === 0 && added.length === 0) return { runningOn: [], added };
+        const counted = replaced ? await this.countedAfter(replaced, contracts, written) : null;
+        const lines = [...agreed.map(({ line }) => line), ...added];
+        const contract: ContractPriced = {
+            ...written,
+            counted,
+            ...(await this.ofTheSubscription(tenantId, lines, { from, counted })),
+        };
+        const priced = [...agreedBeside, ...contracts.flatMap(({ lineItems }) => lineItems)];
+        const runningOn = discountsRunningOn(agreed, beside, priced, contract);
+        const named = discountsBeside([...runningOn, ...added], beside, priced, contract);
+        return {
+            runningOn: named.slice(0, runningOn.length),
+            added: named.slice(runningOn.length),
+        };
     }
 
-    /** How the account counts what `contract` names in one `written` after it, and the contracts read for that. */
+    /** `contract`, and then every contract of its tenant. */
+    private async contractsBeside(
+        contract: SubscriptionContractRecord,
+        tx?: TransactionContext,
+    ): Promise<readonly SubscriptionContractRecord[]> {
+        return [contract, ...(await this.contracts.list({ tenantId: contract.tenantId }, tx))];
+    }
+
+    /** How the account counts what `contract`, one of `contracts`, names in one `written` after it. */
     private async countedAfter(
         contract: SubscriptionContractRecord,
+        contracts: readonly SubscriptionContractRecord[],
         written: ContractWritten,
         tx?: TransactionContext,
-    ): Promise<{
-        counted: DiscountsCounted | null;
-        contracts: readonly SubscriptionContractRecord[];
-    }> {
-        const { tenantId } = contract;
-        const contracts = [contract, ...(await this.contracts.list({ tenantId }, tx))];
+    ): Promise<DiscountsCounted | null> {
+        if (!this.ledger) return discountsCountedAsAgreed(contract, contracts, written);
         const charges = [];
         for (const subscriberId of new Set(contracts.map((one) => one.subscriberId))) {
-            charges.push(...((await this.ledger?.listBySubscriber(subscriberId, tx)) ?? []));
+            charges.push(...(await this.ledger.listBySubscriber(subscriberId, tx)));
         }
         charges.sort((a, b) => a.periodStart.getTime() - b.periodStart.getTime());
-        const counted = discountsCounted(contract, contracts, charges, {
-            ...written,
-            timeZone: this.contracts.installationZone,
-        });
-        return { counted, contracts };
+        return discountsCounted(contract, contracts, charges, written);
     }
 
     /**

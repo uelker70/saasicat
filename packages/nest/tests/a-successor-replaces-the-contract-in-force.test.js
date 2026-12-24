@@ -23,6 +23,7 @@ import { anAccount, line, utc } from './helpers/charge-journal.js';
 import { partiesNamed } from './helpers/contract-parties.js';
 import { boundPlanVersion, usageRecord } from './helpers/subscription-fixtures.js';
 import { TransactionsHeldToTheirConnection } from './helpers/transactions-held-to-their-connection.js';
+import { discountsFromTheContract } from './helpers/discounts-as-charged.js';
 
 const SIGNED = new Date('2026-06-01T00:00:00.000Z');
 const LATER = new Date('2026-07-01T00:00:00.000Z');
@@ -462,6 +463,7 @@ function freezeOver(t, source = {}, subscriptions = null) {
             loadBookedBundles: async () => ({ lineItems: [], bundleVersionIds: [] }),
             ...source,
         },
+        discountsFromTheContract(t.service),
         null,
         subscriptions,
     );

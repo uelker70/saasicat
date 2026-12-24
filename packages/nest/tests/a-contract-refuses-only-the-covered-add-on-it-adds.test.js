@@ -13,6 +13,7 @@ import {
     givenPlanCatalogSource,
 } from '../dist/billing/index.js';
 import { boundPlanVersion } from './helpers/subscription-fixtures.js';
+import { discountsFromTheContract } from './helpers/discounts-as-charged.js';
 
 const STANDARD = {
     id: 'STANDARD',
@@ -62,6 +63,9 @@ function addOn(sourceKey, featuresSnapshot, { version = 1, title = sourceKey } =
 function carrying(...keys) {
     return {
         id: 'in-force',
+        status: 'active',
+        effectiveFrom: new Date('2026-01-01T00:00:00.000Z'),
+        effectiveUntil: null,
         lineItems: [
             { kind: 'plan', sourceKey: 'STANDARD' },
             ...keys.map((sourceKey) => ({ kind: 'bundle', sourceKey })),
@@ -82,6 +86,9 @@ function freezeOver({ plan = STANDARD, lines = [], cancelled = [], inForce = () 
         async findActiveByTenantId(_tenantId, at) {
             asked.push(at);
             return inForce(at);
+        },
+        async list() {
+            return [];
         },
         async writeSuccessor(_previous, data) {
             written.push(data);
@@ -113,6 +120,7 @@ function freezeOver({ plan = STANDARD, lines = [], cancelled = [], inForce = () 
         entitlements,
         contracts,
         source,
+        discountsFromTheContract(contracts),
     );
     const freeze = (terms) =>
         service.freezeOnPlanChange('t1', plan.id, 'MONTHLY', FROM, null, terms);

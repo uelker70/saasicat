@@ -31,6 +31,7 @@ import {
     partsByItem,
     withDiscountsKept,
     type DiscountParts,
+    type PricedLine,
 } from './discount-terms.js';
 
 export type Rhythm = 'monthly' | 'yearly';
@@ -85,20 +86,21 @@ export function writtenPlanPeriods(
  * earliest agreement first.
  *
  * Each is read from the contract it was agreed in — the earliest that records
- * it — not from the one in force: a contract written again later carries no
- * discount line, and the discount runs for the duration it was agreed with
+ * it — not from the one in force: a contract written later names it as long as
+ * it runs, and the discount runs for the duration it was agreed with
  * (`SC-PROMO-015`). A discount is agreed where an offer is concluded, or where
  * a code redeemed at onboarding is recorded in the first contract after it
- * (`SC-PROMO-025`); one an application carries forward into contracts it writes
- * itself still counts from where it first appeared. It ends with the agreement
+ * (`SC-PROMO-025`); one carried forward into the contracts after it still counts
+ * from where it first appeared. It ends with the agreement
  * it is part of (`SC-PRIC-123`).
  */
 export function runningDiscounts(
     subscription: { billingCycle: BillingCycle; calendar: BillingCalendar },
     contracts: readonly ContractCharged[],
     periods: readonly PlanPeriod[],
+    beside: readonly PricedLine[] = [],
 ): RunningDiscount[] {
-    return discountsWhereAgreed(contracts).flatMap((agreed) => {
+    return discountsWhereAgreed(contracts, beside).flatMap((agreed) => {
         const rhythm = agreed.line.billingCycle;
         // Counted from the first plan period the agreement applies to,
         // whichever contract prices it: an offer concluded during a trial is
@@ -175,6 +177,16 @@ export function isInTheOtherRhythm(
     );
 }
 
+/** A contract about to be written while its subscription runs. */
+export interface ContractWritten {
+    readonly cycle: Rhythm;
+    /** When it begins. */
+    readonly from: Date;
+    readonly timeZone: string;
+    /** Its lines, which may be the first to name the add-on a promotion is on. */
+    readonly lines: readonly PricedLine[];
+}
+
 /** How the discounts of a contract count that is written while its subscription runs. */
 export interface DiscountsCounted {
     /** The start of the first plan period the contract prices. */
@@ -198,18 +210,95 @@ export function discountsCounted(
     contract: ContractCharged,
     contracts: readonly ContractCharged[],
     written: readonly AccountEntry[],
-    { cycle, from, timeZone }: { cycle: Rhythm; from: Date; timeZone: string },
+    successor: ContractWritten,
 ): DiscountsCounted | null {
     const own = written.filter(({ contractId }) => contracts.some(({ id }) => id === contractId));
     const subscriptionId = own.at(-1)?.subscriptionId;
     if (subscriptionId === undefined) return null;
     const periods = writtenPlanPeriods(own, contracts, subscriptionId);
-    const last = periods.at(-1);
-    const pricedBy = contracts.find(({ id }) => id === last?.charge.contractId);
-    if (!last || !pricedBy) return null;
+    const pricedBy = contracts.find(({ id }) => id === periods.at(-1)?.charge.contractId);
+    if (!pricedBy) return null;
     const endsAt = agreementEndOf(contract, contracts);
     if (!isSameEnd(agreementEndOf(pricedBy, contracts), endsAt)) return null;
+    return countedAfter(periods, contract, contracts, successor, (discount, addOnKey) =>
+        own.some(
+            (charge) =>
+                PERIOD_ORIGINS.includes(charge.origin) &&
+                lineById(contracts, charge.contractLineItemId)?.sourceKey === addOnKey &&
+                isInTheOtherRhythm(charge, discount, contracts),
+        ),
+    );
+}
 
+/**
+ * The same where no account is kept: each discount counts from the contract it
+ * was agreed in, with one plan period after another from the day its rhythm was
+ * agreed. Null where the contract written begins with the agreement.
+ */
+export function discountsCountedAsAgreed(
+    contract: ContractCharged,
+    contracts: readonly ContractCharged[],
+    successor: ContractWritten,
+): DiscountsCounted | null {
+    const endsAt = agreementEndOf(contract, contracts);
+    const own = contracts
+        .filter((one) => !neverInForce(one) && one.effectiveFrom < successor.from)
+        .filter((one) => isSameEnd(agreementEndOf(one, contracts), endsAt))
+        .sort(byEffectiveFrom);
+    return countedAfter(
+        periodsAsAgreed(own, successor),
+        contract,
+        contracts,
+        successor,
+        (discount, addOnKey) =>
+            own.some(({ lineItems }) =>
+                lineItems.some(
+                    (line) =>
+                        line.sourceKey === addOnKey &&
+                        line.billingCycle !== discount.line.billingCycle,
+                ),
+            ),
+    );
+}
+
+/** The plan periods `contracts` name until `from`, each priced by the one in force as it opens. */
+function periodsAsAgreed(
+    contracts: readonly ContractCharged[],
+    { from, timeZone }: ContractWritten,
+): PlanPeriod[] {
+    const periods: PlanPeriod[] = [];
+    let anchorDay = 0;
+    for (const [index, { id, effectiveFrom, lineItems }] of contracts.entries()) {
+        const rhythm = lineItems.find(({ kind }) => kind === 'plan')?.billingCycle;
+        if (!rhythm) continue;
+        const last = periods.at(-1);
+        const isRunningOn = last?.rhythm === rhythm;
+        if (!isRunningOn) anchorDay = dayOfMonthInZone(effectiveFrom, timeZone);
+        const cycle = rhythm === 'yearly' ? 'YEARLY' : 'MONTHLY';
+        const until = contracts[index + 1]?.effectiveFrom ?? from;
+        let opens = isRunningOn ? last.charge.periodEnd : effectiveFrom;
+        for (let step = 0; step < MAX_CYCLES && opens < until; step++) {
+            const closes = advanceOneCycle(opens, cycle, { timeZone, anchorDay });
+            periods.push({
+                charge: { contractId: id, periodStart: opens, periodEnd: closes },
+                rhythm,
+            });
+            opens = closes;
+        }
+    }
+    return periods;
+}
+
+/** How the discounts of `contract` count in its `successor`, once `periods` were priced; null after none. */
+function countedAfter(
+    periods: readonly PlanPeriod[],
+    contract: ContractCharged,
+    contracts: readonly ContractCharged[],
+    { cycle, from, timeZone, lines }: ContractWritten,
+    isRestTaken: DiscountsCounted['isRestTaken'],
+): DiscountsCounted | null {
+    const last = periods.at(-1);
+    if (!last) return null;
     const { periodStart, periodEnd } = last.charge;
     const opensAnew = last.rhythm !== cycle && from < periodEnd;
     // A month too short for the day the plan is billed on is beside one that has it.
@@ -220,29 +309,45 @@ export function discountsCounted(
     };
     const billingCycle = cycle === 'yearly' ? 'YEARLY' : 'MONTHLY';
     let opens = opensAnew ? from : periodEnd;
-    let closes = advanceOneCycle(opens, billingCycle, calendar);
-    for (let step = 0; step < MAX_CYCLES && closes <= from; step++) {
-        opens = closes;
-        closes = advanceOneCycle(opens, billingCycle, calendar);
+    // A period that opened before the contract began is priced by the one before it.
+    for (let step = 0; step < MAX_CYCLES && opens < from; step++) {
+        opens = advanceOneCycle(opens, billingCycle, calendar);
     }
     const next = {
-        charge: { contractId: contract.id, periodStart: opens, periodEnd: closes },
+        charge: {
+            contractId: contract.id,
+            periodStart: opens,
+            periodEnd: advanceOneCycle(opens, billingCycle, calendar),
+        },
         rhythm: cycle,
     };
     return {
         from: opens,
         calendar,
-        running: runningDiscounts({ billingCycle, calendar }, contracts, [...periods, next]).filter(
-            (discount) => isSameEnd(discount.endsAt, endsAt),
-        ),
-        isRestTaken: (discount, addOnKey) =>
-            own.some(
-                (charge) =>
-                    PERIOD_ORIGINS.includes(charge.origin) &&
-                    lineById(contracts, charge.contractLineItemId)?.sourceKey === addOnKey &&
-                    isInTheOtherRhythm(charge, discount, contracts),
-            ),
+        running: runningDiscounts(
+            { billingCycle, calendar },
+            contracts,
+            [...periods, next],
+            lines,
+        ).filter(({ endsAt }) => isSameEnd(endsAt, agreementEndOf(contract, contracts))),
+        isRestTaken,
     };
+}
+
+/**
+ * The discounts of the agreement `contract` is part of, each where it was
+ * agreed first: those a contract that continues it may still name. `beside` are
+ * the lines of that contract.
+ */
+export function discountsOfTheAgreement(
+    contract: ContractCharged,
+    contracts: readonly ContractCharged[],
+    beside: readonly PricedLine[],
+): AgreedDiscount[] {
+    const agreementEnds = agreementEndOf(contract, contracts);
+    return discountsWhereAgreed(contracts, beside).filter(({ endsAt }) =>
+        isSameEnd(endsAt, agreementEnds),
+    );
 }
 
 /** The lines of `contract`, and then those of all `contracts`. */
@@ -259,9 +364,13 @@ export function linesFrom(
  * before it began agreed to nothing its successor does not say. A discount an
  * earlier line of the agreement holds is that one, whatever stands beside it on
  * either (`discountKeysOf`), so it runs once, from there; a line that holds
- * nothing else is left out.
+ * nothing else is left out. `beside` are the lines of a contract about to be
+ * written, which say what a promotion is on where `contracts` do not.
  */
-export function discountsWhereAgreed(contracts: readonly ContractCharged[]): AgreedDiscount[] {
+export function discountsWhereAgreed(
+    contracts: readonly ContractCharged[],
+    beside: readonly PricedLine[] = [],
+): AgreedDiscount[] {
     const agreed: AgreedDiscount[] = [];
     const known = new Set<string>();
     const booked = new Set<string>();
@@ -274,7 +383,7 @@ export function discountsWhereAgreed(contracts: readonly ContractCharged[]): Agr
         for (const line of contract.lineItems) {
             if (line.kind !== 'discount') continue;
             const parts = withDiscountsKept(
-                partsByItem(line, linesFrom(contract, contracts)),
+                partsByItem(line, [...linesFrom(contract, contracts), ...beside]),
                 (key) => !known.has(inThisAgreement(key)),
             );
             const keys = discountKeysOf(parts);

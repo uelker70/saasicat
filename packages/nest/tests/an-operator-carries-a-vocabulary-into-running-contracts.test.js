@@ -148,27 +148,33 @@ function installation({ replaces = null, taxes = null } = {}) {
         repo,
         discovery,
     );
-    const freeze = new SubscriptionContractFreezeService(catalogs, entitlements, contracts, {
-        findBoundPlanVersion: async () => boundPlanVersion(plan, subscription.planVersionId),
-        loadBookedBundles: async () => ({
-            lineItems: bookings.map((b) => ({
-                kind: 'bundle',
-                sourceKey: 'TEAM',
-                sourceVersionId: b.bundleVersionId,
-                titleSnapshot: 'Team',
-                descriptionSnapshot: null,
-                quantity: 1,
-                unit: null,
-                priceNet: 10,
-                billingCycle: 'monthly',
-                minimumTermUntil: null,
-                featuresSnapshot: TEAM.features,
-                quotaEffectsSnapshot: TEAM.quotas,
-                metadata: null,
-            })),
-            bundleVersionIds: bookings.map((b) => b.bundleVersionId),
-        }),
-    });
+    const freeze = new SubscriptionContractFreezeService(
+        catalogs,
+        entitlements,
+        contracts,
+        {
+            findBoundPlanVersion: async () => boundPlanVersion(plan, subscription.planVersionId),
+            loadBookedBundles: async () => ({
+                lineItems: bookings.map((b) => ({
+                    kind: 'bundle',
+                    sourceKey: 'TEAM',
+                    sourceVersionId: b.bundleVersionId,
+                    titleSnapshot: 'Team',
+                    descriptionSnapshot: null,
+                    quantity: 1,
+                    unit: null,
+                    priceNet: 10,
+                    billingCycle: 'monthly',
+                    minimumTermUntil: null,
+                    featuresSnapshot: TEAM.features,
+                    quotaEffectsSnapshot: TEAM.quotas,
+                    metadata: null,
+                })),
+                bundleVersionIds: bookings.map((b) => b.bundleVersionId),
+            }),
+        },
+        discountsFromTheContract(contracts),
+    );
     const audit = new RecordingAudit();
     const refresh = new ContractRefreshService(
         contracts,

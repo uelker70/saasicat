@@ -1,0 +1,547 @@
+// A tenant pays less for a while, and books an add-on, changes the plan or is
+// moved to another version in the meantime. The contract each of these writes
+// is what the tenant and the operator read the price from, so it names every
+// discount the account goes on taking off, takes as much off for it, and names
+// none that is over or was agreed in another agreement.
+//
+// Each total is held against the amount written out beside the case and against
+// what the account asks for the first period the contract prices.
+
+import { describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import { followed, namedBy } from './helpers/a-contract-that-follows.js';
+import {
+    agreed,
+    codeFor,
+    onDms,
+    onPlan,
+    planHeld,
+    dmsHeld,
+    promotion,
+    reductionLine,
+} from './helpers/a-contract-written-again.js';
+import { discountLine, line, utc } from './helpers/charge-journal.js';
+
+const PLAN_OFF = 'promotion-STANDARD';
+const DMS_OFF = 'promotion-DMS';
+const HELD = 'retirement-hold:r-1';
+const REDUCED = 'feature-withdrawal:fw-1:plan:STANDARD:MONTHLY';
+const CODE = 'CODE';
+
+const THREE_MONTHS = [agreed(onPlan(20, 3))];
+const onDmsAlone = (net, months) => ({ ...agreed(onDms(net, months)), sourceKey: DMS_OFF });
+/** The price `held` keeps on the line of `discount` too, as only an application writes it. */
+const onOneLine = (discount, held) => ({
+    ...discount,
+    priceNet: discount.priceNet + held.priceNet,
+    metadata: { ...discount.metadata, priceHold: held.metadata.priceHold },
+});
+const byTheYear = (net, months) => ({
+    ...agreed({ ...onPlan(net, months), billingCycle: 'yearly' }),
+    billingCycle: 'yearly',
+});
+const reduced = (from, until) => ({
+    lines: [reductionLine({ net: 10 })],
+    withdrawal: { from, until },
+});
+
+/** The contract the last of `changes` writes, what the account asks under it, and the tenant. */
+async function after(terms, ...changes) {
+    const tenant = await followed(terms);
+    for (const change of changes) await tenant.change(...change);
+    const [day] = changes.at(-1);
+    const contract = await tenant.contractAt(day.includes('T') ? new Date(day) : utc(day));
+    return { tenant, contract, asked: await tenant.askedUnder(contract) };
+}
+
+// The month a change is made in is paid for: its contract prices the next one.
+const CASES = {
+    'a promotion on the plan for three months': [
+        [
+            'in the first',
+            { lines: THREE_MONTHS },
+            [['2026-01-15', 'books', 'calendar']],
+            39,
+            { [PLAN_OFF]: -20 },
+        ],
+        [
+            'in the second',
+            { lines: THREE_MONTHS },
+            [['2026-02-15', 'books', 'calendar']],
+            39,
+            { [PLAN_OFF]: -20 },
+        ],
+        [
+            'in the third, the last',
+            { lines: THREE_MONTHS },
+            [['2026-03-15', 'books', 'calendar']],
+            59,
+            {},
+        ],
+        [
+            'as the third begins, which the contract prices',
+            { lines: THREE_MONTHS },
+            [['2026-03-01', 'books', 'calendar']],
+            39,
+            { [PLAN_OFF]: -20 },
+        ],
+        [
+            'after the third began, before the account charged it',
+            { lines: THREE_MONTHS },
+            [['2026-03-01T00:30:00.000Z', 'writtenAgain']],
+            49,
+            {},
+        ],
+        [
+            'after two contracts, the second written beside the first',
+            { lines: THREE_MONTHS },
+            [
+                ['2026-01-15', 'books', 'calendar'],
+                ['2026-02-10', 'books', 'dms'],
+            ],
+            54,
+            { [PLAN_OFF]: -20 },
+        ],
+        [
+            'after a third contract, when it is over',
+            { lines: THREE_MONTHS },
+            [
+                ['2026-01-15', 'books', 'calendar'],
+                ['2026-02-10', 'books', 'dms'],
+                ['2026-03-10', 'ends', 'calendar'],
+            ],
+            64,
+            {},
+        ],
+        [
+            'on a larger plan',
+            { lines: THREE_MONTHS },
+            [['2026-02-15', 'movesTo', 'pv-pro']],
+            79,
+            { [PLAN_OFF]: -20 },
+        ],
+        [
+            'once a cancellation was taken back',
+            { lines: THREE_MONTHS },
+            [['2026-02-15', 'cancelsAndTakesItBack']],
+            29,
+            { [PLAN_OFF]: -20 },
+        ],
+    ],
+    'a promo code': [
+        [
+            'redeemed once',
+            { lines: [codeFor(10, 'ONCE', null)] },
+            [['2026-01-15', 'books', 'calendar']],
+            59,
+            {},
+        ],
+        [
+            'for two months, in the first',
+            { lines: [codeFor(10, 'MONTHS', 2)] },
+            [['2026-01-15', 'books', 'calendar']],
+            49,
+            { [CODE]: -10 },
+        ],
+        [
+            'for two months, in the second',
+            { lines: [codeFor(10, 'MONTHS', 2)] },
+            [['2026-02-15', 'books', 'calendar']],
+            59,
+            {},
+        ],
+        [
+            'for three billing periods, on a larger plan',
+            { lines: [codeFor(10, 'BILLING_CYCLES', 3)] },
+            [['2026-02-15', 'movesTo', 'pv-pro']],
+            89,
+            { [CODE]: -10 },
+        ],
+        [
+            'for three billing periods, in the last of them',
+            { lines: [codeFor(10, 'BILLING_CYCLES', 3)] },
+            [['2026-03-15', 'movesTo', 'pv-pro']],
+            99,
+            {},
+        ],
+    ],
+    'a promotion on an add-on': [
+        [
+            'which ends',
+            { dms: true, lines: [onDmsAlone(5, 5)] },
+            [['2026-02-15', 'ends', 'dms']],
+            49,
+            {},
+        ],
+        [
+            'which is booked only now',
+            { lines: [onDmsAlone(5, 5)] },
+            [['2026-02-15', 'books', 'dms']],
+            59,
+            { [DMS_OFF]: -5 },
+        ],
+        [
+            'which ended and is booked again while it runs',
+            { dms: true, lines: [onDmsAlone(5, 5)] },
+            [
+                ['2026-02-15', 'ends', 'dms'],
+                ['2026-03-10', 'books', 'dms'],
+            ],
+            59,
+            { [DMS_OFF]: -5 },
+        ],
+        [
+            'which ended and is booked again once it is over',
+            { dms: true, lines: [onDmsAlone(5, 3)] },
+            [
+                ['2026-02-15', 'ends', 'dms'],
+                ['2026-04-10', 'books', 'dms'],
+            ],
+            64,
+            {},
+        ],
+    ],
+    'what is agreed without a duration': [
+        [
+            'a percentage, over with the first period',
+            { lines: [agreed(promotion('STANDARD', 9.8, 20, 'percent'))] },
+            [['2026-01-15', 'books', 'calendar']],
+            59,
+            {},
+        ],
+        [
+            'a line an application wrote itself, over with the first period',
+            { lines: [line('discount', 'goodwill', -7)] },
+            [['2026-01-15', 'books', 'calendar']],
+            59,
+            {},
+        ],
+    ],
+    'a price held': [
+        [
+            'on the plan, until a day after the next period begins',
+            { lines: [planHeld(4, '2026-04-02')] },
+            [['2026-03-15', 'books', 'calendar']],
+            55,
+            { [HELD]: -4 },
+        ],
+        [
+            'on the plan, until the next period begins',
+            { lines: [planHeld(4, '2026-04-01')] },
+            [['2026-03-15', 'books', 'calendar']],
+            59,
+            {},
+        ],
+        [
+            'on a version the subscription left',
+            { lines: [planHeld(4, '2026-12-01')] },
+            [['2026-02-15', 'movesTo', 'pv-standard-2']],
+            59,
+            {},
+        ],
+        [
+            'on a booking beside the one that is made',
+            { dms: true, lines: [dmsHeld(3, '2026-12-01')] },
+            [['2026-02-15', 'books', 'calendar']],
+            71,
+            { [HELD]: -3 },
+        ],
+    ],
+    'a reduction for a feature withdrawn': [
+        [
+            'whose end is not known',
+            reduced('2026-02-01', null),
+            [['2026-02-15', 'books', 'calendar']],
+            49,
+            { [REDUCED]: -10 },
+        ],
+        [
+            'for the first fifteen of 31 days',
+            reduced('2026-02-01', '2026-03-16'),
+            [['2026-02-15', 'books', 'calendar']],
+            54.16,
+            { [REDUCED]: -4.84 },
+        ],
+        [
+            'which begins with the last fifteen of 31 days',
+            reduced('2026-03-17', null),
+            [['2026-02-15', 'books', 'calendar']],
+            54.16,
+            { [REDUCED]: -4.84 },
+        ],
+        [
+            'for one more day',
+            reduced('2026-02-01', '2026-03-02'),
+            [['2026-02-15', 'books', 'calendar']],
+            58.68,
+            { [REDUCED]: -0.32 },
+        ],
+        [
+            'which is over as the next period begins',
+            reduced('2026-02-01', '2026-03-01'),
+            [['2026-02-15', 'books', 'calendar']],
+            59,
+            {},
+        ],
+    ],
+    'beside a plan by the year': [
+        [
+            'a promotion on an add-on by the month, which takes something off next month',
+            { cycle: 'yearly', dms: true, lines: [onDmsAlone(5, 3)] },
+            [['2026-02-15', 'books', 'calendar']],
+            790,
+            { [DMS_OFF]: 0 },
+        ],
+        [
+            'the same, in its last month',
+            { cycle: 'yearly', dms: true, lines: [onDmsAlone(5, 3)] },
+            [['2026-03-15', 'books', 'calendar']],
+            790,
+            {},
+        ],
+        [
+            'one on an add-on booked only now, over by the second year',
+            { cycle: 'yearly', lines: [onDmsAlone(5, 6)] },
+            [['2026-02-15', 'books', 'dms']],
+            670,
+            { [DMS_OFF]: 0 },
+        ],
+        [
+            'fourteen months on the plan, which reach into the second year',
+            { cycle: 'yearly', lines: [byTheYear(20, 14)] },
+            [['2026-02-15', 'books', 'calendar']],
+            590,
+            { [PLAN_OFF]: -20 },
+        ],
+        [
+            'the same, off the first month of a plan paid by the month from then on',
+            { cycle: 'yearly', lines: [byTheYear(20, 14)] },
+            [['2027-01-01', 'paysBy', 'MONTHLY']],
+            29,
+            { [PLAN_OFF]: -20 },
+        ],
+    ],
+    'more than one discount': [
+        [
+            'more off than the plan costs, and a second one beside it',
+            { lines: [agreed(onPlan(60, 4)), codeFor(10, 'BILLING_CYCLES', 6)] },
+            [['2026-02-15', 'books', 'calendar']],
+            10,
+            { [PLAN_OFF]: -49, [CODE]: 0 },
+        ],
+        [
+            'a promotion beside a code that ran before it, both on a line under the code',
+            { lines: [codeFor(10, 'BILLING_CYCLES', 12)] },
+            [
+                [
+                    '2026-01-15',
+                    'concludes',
+                    [
+                        discountLine(30, {
+                            promotions: [onPlan(20, 12)],
+                            promoCode: {
+                                code: CODE,
+                                durationType: 'BILLING_CYCLES',
+                                durationValue: 12,
+                                resolvedAmountNet: 10,
+                            },
+                        }),
+                    ],
+                ],
+                ['2026-02-15', 'books', 'calendar'],
+            ],
+            29,
+            { [CODE]: -10, [PLAN_OFF]: -20 },
+        ],
+        [
+            'a promotion on one line with the price of a version the subscription left',
+            { lines: [onOneLine(agreed(onPlan(20, 12)), planHeld(4, '2026-12-01'))] },
+            [['2026-02-15', 'movesTo', 'pv-standard-2']],
+            59,
+            {},
+        ],
+        [
+            'what a new offer adds, after what ran before it',
+            { lines: [codeFor(45, 'BILLING_CYCLES', 12)] },
+            [
+                ['2026-01-15', 'concludes', [agreed(onPlan(20, 12))]],
+                ['2026-02-15', 'books', 'calendar'],
+            ],
+            10,
+            { [CODE]: -45, [PLAN_OFF]: -4 },
+        ],
+    ],
+};
+
+for (const [about, cases] of Object.entries(CASES)) {
+    // @requirement SC-PRIC-137 — A contract counts each discount it names as often as its account takes it off
+    describe(`the contract written later names ${about}`, () => {
+        for (const [name, terms, changes, total, names] of cases) {
+            test(`${name}: ${total}`, async () => {
+                const { contract, asked } = await after(terms, ...changes);
+                assert.equal(asked.total, total, 'the account');
+                assert.equal(contract.priceSnapshot.totalNet, total, 'the contract');
+                assert.deepEqual(namedBy(contract), names);
+            });
+        }
+    });
+}
+
+// @requirement SC-PRIC-137 — A contract counts each discount it names as often as its account takes it off
+describe('the contract written later', () => {
+    test('names of one line only the discount that runs on, and records that one', async () => {
+        const { contract, asked } = await after(
+            { dms: true, lines: [agreed(onPlan(20, 3), onDms(5, 5))] },
+            ['2026-03-15', 'books', 'calendar'],
+        );
+        assert.equal(asked.total, 69);
+        assert.equal(contract.priceSnapshot.totalNet, 69);
+        const [off] = contract.lineItems.filter(({ kind }) => kind === 'discount');
+        assert.deepEqual(off.metadata.promotionSnapshots, [onDms(5, 5)]);
+        assert.deepEqual(contract.promotionSnapshots, [onDms(5, 5)]);
+    });
+
+    test('records each promotion and code once, however many contracts name them', async () => {
+        const code = codeFor(5, 'BILLING_CYCLES', 12);
+        const { tenant, contract, asked } = await after(
+            { lines: [agreed(onPlan(20, 12)), code] },
+            ['2026-01-15', 'books', 'calendar'],
+            ['2026-02-15', 'books', 'dms'],
+            ['2026-03-15', 'writtenAgain'],
+        );
+        assert.equal(asked.total, 49);
+        assert.equal(contract.priceSnapshot.totalNet, 49);
+        assert.deepEqual(contract.promotionSnapshots, [onPlan(20, 12)]);
+        assert.deepEqual(contract.promoCodeSnapshots, [code.metadata.promoCodeSnapshot]);
+        const april = tenant.account.discounts().filter(([opens]) => opens === '2026-04-01');
+        assert.deepEqual(
+            april.map(([, key, , amountNet]) => [key, amountNet]),
+            [
+                [CODE, -5],
+                [PLAN_OFF, -20],
+            ],
+        );
+    });
+
+    test('names what is left of fourteen months at once where the plan is paid by the year', async () => {
+        const { contract, asked } = await after({ lines: [agreed(onPlan(20, 14))] }, [
+            '2026-03-15',
+            'paysBy',
+            'YEARLY',
+        ]);
+        assert.equal(asked.off, 220);
+        assert.equal(contract.priceSnapshot.totalNet, 270);
+        const [off] = contract.lineItems.filter(({ kind }) => kind === 'discount');
+        assert.deepEqual(off.metadata.takenOffInContractPeriod, { atOnceNet: 220, monthlyNet: [] });
+    });
+
+    test('counts an add-on by the month from its own next month where the plan turns yearly', async () => {
+        const { contract, asked } = await after({ dms: true, lines: [onDmsAlone(5, 5)] }, [
+            '2026-04-15',
+            'paysBy',
+            'YEARLY',
+        ]);
+        assert.equal(asked.off, 5);
+        assert.equal(contract.priceSnapshot.totalNet, 490 + 12 * 15 - 5);
+    });
+
+    test('names the price a move holds after a promotion, for what that leaves of the plan', async () => {
+        const { contract, asked } = await after({ lines: [agreed(onPlan(55, 12))] }, [
+            '2026-02-15',
+            'movesTo',
+            'pv-standard-2',
+            {
+                retirementId: 'r-1',
+                kind: 'switch',
+                priceHold: { until: utc('2026-06-01'), lastDay: '2026-05-31', amountNet: 10 },
+            },
+        ]);
+        assert.equal(asked.total, 0);
+        assert.equal(contract.priceSnapshot.totalNet, 0);
+        assert.deepEqual(Object.entries(namedBy(contract)), [
+            [PLAN_OFF, -55],
+            [HELD, -4],
+        ]);
+    });
+
+    test('takes off both a code and the price held of an add-on that share a line', async () => {
+        const tenant = await followed({
+            dms: true,
+            lines: [onOneLine(codeFor(5, 'BILLING_CYCLES', 12), dmsHeld(3, '2026-12-01'))],
+        });
+        await tenant.change('2026-02-15', 'books', 'calendar');
+        const contract = await tenant.contractAt(utc('2026-02-15'));
+        const january = tenant.account.entries().filter(([opens]) => opens === '2026-01-01');
+        assert.equal(
+            january.reduce((sum, [, , , amountNet]) => sum + amountNet, 0),
+            49 + 15 - 5 - 3,
+        );
+        assert.equal(contract.priceSnapshot.totalNet, 49 + 15 + 10 - 5 - 3);
+        assert.deepEqual(namedBy(contract), { [CODE]: -8 });
+    });
+
+    test('names nothing of an agreement that ended', async () => {
+        const { contract, asked } = await after(
+            { lines: [agreed(onPlan(20, 12))] },
+            ['2026-02-10', 'endsAndComesBack'],
+            ['2026-02-15', 'books', 'calendar'],
+        );
+        assert.equal(asked.total, 59);
+        assert.equal(contract.priceSnapshot.totalNet, 59);
+        assert.deepEqual(namedBy(contract), {});
+        assert.deepEqual(contract.promotionSnapshots, []);
+    });
+
+    test('counts what is agreed again after an end from there', async () => {
+        const { contract, asked } = await after(
+            { lines: THREE_MONTHS },
+            ['2026-03-10', 'endsAndComesBack', THREE_MONTHS],
+            ['2026-04-15', 'books', 'calendar'],
+        );
+        assert.equal(asked.total, 39);
+        assert.equal(contract.priceSnapshot.totalNet, 39);
+        assert.deepEqual(namedBy(contract), { [PLAN_OFF]: -20 });
+    });
+
+    test('names nothing of another tenant', async () => {
+        const { contract, asked } = await after({ also: [agreed(onPlan(20, 12))] }, [
+            '2026-02-15',
+            'books',
+            'calendar',
+        ]);
+        assert.equal(asked.total, 59);
+        assert.equal(contract.priceSnapshot.totalNet, 59);
+        assert.deepEqual(namedBy(contract), {});
+    });
+
+    test('a return is an agreement of its own and names none', async () => {
+        const tenant = await followed({ lines: [agreed(onPlan(20, 12))] });
+        await tenant.change('2026-02-15', 'books', 'calendar');
+        const returned = (startsAgain) =>
+            tenant.freeze.composeFor(
+                't1',
+                { plan: 'STANDARD', planVersionId: 'pv-standard', startsAgain },
+                { effectiveFrom: utc('2026-02-20'), cycle: 'MONTHLY', endsAt: null },
+            );
+        assert.deepEqual(namedBy(await returned(false)), { [PLAN_OFF]: -20 });
+        assert.deepEqual(namedBy(await returned(true)), {});
+    });
+
+    // Three months from 1 January, whichever contracts are written meanwhile.
+    for (const [day, total, names] of [
+        ['2026-02-15', 54, { [PLAN_OFF]: -20 }],
+        ['2026-03-15', 74, {}],
+    ]) {
+        test(`without a charge journal it counts from where it was agreed, on ${day}: ${total}`, async () => {
+            const { contract, asked } = await after(
+                { lines: THREE_MONTHS, keepsAnAccount: false },
+                ['2026-01-15', 'books', 'calendar'],
+                [day, 'books', 'dms'],
+            );
+            assert.equal(asked.total, total);
+            assert.equal(contract.priceSnapshot.totalNet, total);
+            assert.deepEqual(namedBy(contract), names);
+        });
+    }
+});

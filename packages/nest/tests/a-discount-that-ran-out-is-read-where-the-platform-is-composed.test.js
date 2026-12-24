@@ -17,6 +17,7 @@ import {
     FeatureWithdrawalContractService,
     SUBSCRIBER_LEDGER_REPOSITORY_TOKEN,
     SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN,
+    SubscriptionContractFreezeService,
 } from '../dist/billing/index.js';
 import { ENTITLEMENT_SERVICE_TOKEN } from '../dist/entitlement/index.js';
 import { SaaSiCatModule } from '../dist/platform/index.js';
@@ -43,6 +44,7 @@ test('with a charge journal, everything that repeats a discount reads it', async
         ContractAheadService,
         ContractRefreshService,
         FeatureWithdrawalContractService,
+        SubscriptionContractFreezeService,
     ]) {
         assert.equal(of(service).discounts, discounts, service.name);
     }

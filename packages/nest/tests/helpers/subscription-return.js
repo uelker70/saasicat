@@ -456,6 +456,7 @@ export async function aTenantThatEnded({
                 };
             },
         },
+        discountsFromTheContract(contracts),
         subscription,
         subscription,
         null,

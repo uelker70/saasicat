@@ -22,6 +22,12 @@ export type DiscountTerms = Pick<
     'sourceKey' | 'priceNet' | 'billingCycle' | 'metadata'
 >;
 
+/** A line a promotion may have been resolved for. */
+export type PricedLine = Pick<
+    ContractLineItemRecord,
+    'kind' | 'sourceKey' | 'priceNet' | 'billingCycle'
+>;
+
 /** A discount line by what it comes off. */
 export interface DiscountParts {
     /** The line without its promotions on add-ons: what of it comes off the plan, if anything. */
@@ -136,6 +142,44 @@ function partKept(
             promotionSnapshots: promotionSnapshots.map(({ snapshot }) => snapshot),
             promoCodeSnapshot,
             ...(priceHold !== null && { priceHold }),
+        },
+    };
+}
+
+/**
+ * `line` with those of its discounts alone that `parts` holds, for a contract
+ * that names what is left of it.
+ */
+export function lineNaming<Line extends DiscountTerms>(
+    line: Line,
+    { onPlan, onAddOns }: DiscountParts,
+): Line {
+    const { metadata } = line;
+    if (!isRecord(metadata)) return line;
+    const { promotionSnapshots, promoCodeSnapshot, priceHold } = metadata;
+    const promotions = Array.isArray(promotionSnapshots) ? promotionSnapshots : [];
+    const held = [onPlan, ...onAddOns.map(({ part }) => part)].flatMap((part) =>
+        isRecord(part?.metadata) ? [part.metadata] : [],
+    );
+    const isHeld = (snapshot: unknown) =>
+        held.some(
+            (one) =>
+                one.promoCodeSnapshot === snapshot ||
+                one.priceHold === snapshot ||
+                (Array.isArray(one.promotionSnapshots) &&
+                    one.promotionSnapshots.includes(snapshot)),
+        );
+    const isGone = (snapshot: unknown) => isRecord(snapshot) && !isHeld(snapshot);
+    if (![...promotions, promoCodeSnapshot, priceHold].some(isGone)) return line;
+    // The gross was recorded for all of it.
+    const { discountGross: _gross, ...rest } = metadata;
+    return {
+        ...line,
+        metadata: {
+            ...rest,
+            promotionSnapshots: promotions.filter((snapshot) => !isGone(snapshot)),
+            ...(isGone(promoCodeSnapshot) && { promoCodeSnapshot: null }),
+            ...(isGone(priceHold) && { priceHold: null }),
         },
     };
 }

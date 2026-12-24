@@ -379,14 +379,14 @@ describe('a contract written while a discount runs out', () => {
         assert.equal(contract.priceSnapshot.totalNet, 540);
     });
 
-    test('without a charge journal it counts from the contract, as it was agreed', async () => {
+    test('without a charge journal it counts from the contract it was agreed in', async () => {
         const { contract } = await writtenAgain({
             lines: [agreed(onPlan(20, 3))],
             reduction: { net: 10, from: '2026-05-15' },
             at: utc('2026-05-15'),
             keepsAnAccount: false,
         });
-        assert.equal(contract.priceSnapshot.totalNet, 19);
+        assert.equal(contract.priceSnapshot.totalNet, 39);
     });
 
     test('reads the account, the bookings and the withdrawals on the transaction of its caller', async () => {

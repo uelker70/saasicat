@@ -514,6 +514,21 @@ _Tested by:_
         - counts as often as its rhythm falls due, ${what}
         - is refused at the total of the contract it comes from, which counted two months
         - has no way in the package to keep the record
+- `packages/nest/tests/a-contract-written-later-names-what-runs-on.test.js`
+    - the contract written later names ${about}
+        - ${name}: ${total}
+    - the contract written later
+        - names of one line only the discount that runs on, and records that one
+        - records each promotion and code once, however many contracts name them
+        - names what is left of fourteen months at once where the plan is paid by the year
+        - counts an add-on by the month from its own next month where the plan turns yearly
+        - names the price a move holds after a promotion, for what that leaves of the plan
+        - takes off both a code and the price held of an add-on that share a line
+        - names nothing of an agreement that ended
+        - counts what is agreed again after an end from there
+        - names nothing of another tenant
+        - a return is an agreement of its own and names none
+        - without a charge journal it counts from where it was agreed, on ${day}: ${total}
 - `packages/nest/tests/a-discount-that-ran-out-is-read-where-the-platform-is-composed.test.js`
     - with a charge journal, everything that repeats a discount reads it
 - `packages/nest/tests/a-discount-that-ran-out-leaves-the-contract.test.js`
@@ -523,7 +538,7 @@ _Tested by:_
         - agreed in ${form} and again in two, ${what}: ${costs}
         - agreed again beside a code, ${what}: ${costs}
         - agreed again in two lines, the rest a year took off an add-on stays taken
-        - without a charge journal it counts from the contract, as it was agreed
+        - without a charge journal it counts from the contract it was agreed in
         - reads the account, the bookings and the withdrawals on the transaction of its caller
         - keeps on its line what was agreed, and the account books nothing twice
     - a contract that follows the bookings

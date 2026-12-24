@@ -30,6 +30,7 @@ import {
     usageRecord,
 } from './helpers/subscription-fixtures.js';
 import { noticeRecord } from './helpers/version-notices.js';
+import { discountsFromTheContract } from './helpers/discounts-as-charged.js';
 
 // While a feature is withdrawn, a subscription it reached may end at once,
 // without notice — whatever cancellation was declared before — for as long as
@@ -1202,6 +1203,16 @@ describe('an add-on ended at once, and the contract without it', () => {
     test('of an add-on the source can no longer price is still ended, and the contract written after it names it no more', async () => {
         const bookings = [booking()];
         const written = [];
+        const contractsWritten = {
+            async assertPartyFor() {},
+            async writeSuccessor(previous, data) {
+                written.push(data);
+                return { id: 'c-without-the-add-on' };
+            },
+            async findActiveByTenantId() {
+                return null;
+            },
+        };
         const freeze = new SubscriptionContractFreezeService(
             givenPlanCatalogSource(CATALOG),
             {
@@ -1213,16 +1224,7 @@ describe('an add-on ended at once, and the contract without it', () => {
                     };
                 },
             },
-            {
-                async assertPartyFor() {},
-                async writeSuccessor(previous, data) {
-                    written.push(data);
-                    return { id: 'c-without-the-add-on' };
-                },
-                async findActiveByTenantId() {
-                    return null;
-                },
-            },
+            contractsWritten,
             {
                 findBoundPlanVersion: async () => boundPlanVersion(CATALOG.plans[0], 'pv-pro-1'),
                 // Prices every add-on running, and finds no price for this one's version any more.
@@ -1236,6 +1238,7 @@ describe('an add-on ended at once, and the contract without it', () => {
                     return { lineItems: [], bundleVersionIds: [] };
                 },
             },
+            discountsFromTheContract(contractsWritten),
             undefined,
             null,
             null,

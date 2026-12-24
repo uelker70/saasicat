@@ -165,30 +165,36 @@ async function tenantOnB(arrangement = IN_A_TRIAL, { concluded = true } = {}) {
         { findVersionById: async (id) => (id === 'bv-team' ? team : null) },
         repo,
     );
-    const freeze = new SubscriptionContractFreezeService(catalogs, entitlements, contracts, {
-        findBoundPlanVersion: async () =>
-            boundPlanVersion(plans[subscription.plan], subscription.planVersionId),
-        // Every booking that has not ended is billed, a cancelled one included.
-        loadBookedBundles: async () => ({
-            lineItems: bookings.map((b) => ({
-                kind: 'bundle',
-                sourceKey: 'TEAM',
-                sourceVersionId: lines.nameTheVersion ? b.bundleVersionId : null,
-                titleSnapshot: 'Team',
-                descriptionSnapshot: null,
-                quantity: 1,
-                unit: null,
-                priceNet: 10,
-                billingCycle: 'monthly',
-                minimumTermUntil: null,
-                // Copied, as a store reads them: a contract keeps what it recorded.
-                featuresSnapshot: [...team.features],
-                quotaEffectsSnapshot: { ...team.quotas },
-                metadata: null,
-            })),
-            bundleVersionIds: bookings.map((b) => b.bundleVersionId),
-        }),
-    });
+    const freeze = new SubscriptionContractFreezeService(
+        catalogs,
+        entitlements,
+        contracts,
+        {
+            findBoundPlanVersion: async () =>
+                boundPlanVersion(plans[subscription.plan], subscription.planVersionId),
+            // Every booking that has not ended is billed, a cancelled one included.
+            loadBookedBundles: async () => ({
+                lineItems: bookings.map((b) => ({
+                    kind: 'bundle',
+                    sourceKey: 'TEAM',
+                    sourceVersionId: lines.nameTheVersion ? b.bundleVersionId : null,
+                    titleSnapshot: 'Team',
+                    descriptionSnapshot: null,
+                    quantity: 1,
+                    unit: null,
+                    priceNet: 10,
+                    billingCycle: 'monthly',
+                    minimumTermUntil: null,
+                    // Copied, as a store reads them: a contract keeps what it recorded.
+                    featuresSnapshot: [...team.features],
+                    quotaEffectsSnapshot: { ...team.quotas },
+                    metadata: null,
+                })),
+                bundleVersionIds: bookings.map((b) => b.bundleVersionId),
+            }),
+        },
+        discountsFromTheContract(contracts),
+    );
     /** The subscription as the tenant routes read it. */
     const usage = () =>
         usageRecord({

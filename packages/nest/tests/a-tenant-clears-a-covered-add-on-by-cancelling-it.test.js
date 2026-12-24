@@ -27,6 +27,7 @@ import {
     FakeTransactionRunner,
 } from '../dist/testing/index.js';
 import { boundPlanVersion } from './helpers/subscription-fixtures.js';
+import { discountsFromTheContract } from './helpers/discounts-as-charged.js';
 
 const BUSINESS = {
     id: 'BUSINESS',
@@ -98,13 +99,14 @@ function tenantInATrial() {
     );
     // The source bills every booking that has not ended on the day it is
     // asked, a cancelled one included.
+    const contractService = new SubscriptionContractService(contracts, {
+        requireForTenant: async () => ({ id: PARTIES.subscriberId }),
+        contractPartyFor: async () => ({ parties: PARTIES, origin: null }),
+    });
     const freeze = new SubscriptionContractFreezeService(
         givenPlanCatalogSource(CATALOG),
         entitlements,
-        new SubscriptionContractService(contracts, {
-            requireForTenant: async () => ({ id: PARTIES.subscriberId }),
-            contractPartyFor: async () => ({ parties: PARTIES, origin: null }),
-        }),
+        contractService,
         {
             findBoundPlanVersion: async () => boundPlanVersion(BUSINESS, 'pv-business'),
             loadBookedBundles: async () => {
@@ -126,6 +128,7 @@ function tenantInATrial() {
                 return { lineItems: lines, bundleVersionIds: lines.map((l) => l.sourceVersionId) };
             },
         },
+        discountsFromTheContract(contractService),
     );
     return {
         clock,

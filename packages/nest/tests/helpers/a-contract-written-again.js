@@ -155,7 +155,7 @@ const WRITERS = {
             bookingStore(account),
             entitlementsOf(account, PLANS),
             PLANS,
-            { reductions: await reductionsOver(account, ledger) },
+            { reductions: await reductionsOver(account, ledger), ledger },
         );
         await freeze.freezeOnPlanChange('t1', 'STANDARD', account.subscription.billingCycle, at);
     },
