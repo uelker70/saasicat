@@ -171,7 +171,10 @@ export async function movedUpToStandard(world, at) {
     await journal.recordDueCharges(TENANT, new Date(at.getTime() + HOUR));
 }
 
-/** The operator ends the subscription at once at `at`, and the run records the end. */
+/**
+ * The operator ends the subscription at once at `at`, and the run records the
+ * end; `old` is null where the installation keeps no contracts.
+ */
 export async function endedAtOnce({ tenant, old, booking }, at) {
     Object.assign(tenant.subscription.row, {
         canceledAt: at,
@@ -184,11 +187,13 @@ export async function endedAtOnce({ tenant, old, booking }, at) {
             canceledEffectiveAt: at,
         });
     }
-    await tenant.contracts.terminate(old.id, {
-        tenantId: TENANT,
-        effectiveUntil: at,
-        status: 'terminated',
-    });
+    if (old) {
+        await tenant.contracts.terminate(old.id, {
+            tenantId: TENANT,
+            effectiveUntil: at,
+            status: 'terminated',
+        });
+    }
     await endedAt(tenant.run, TENANT, {
         subscriptionId: SUBSCRIPTION,
         endsAt: at,

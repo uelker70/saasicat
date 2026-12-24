@@ -6967,8 +6967,11 @@ _Tested by:_
     - a return after a contract that ended as it began
         - ${what}, ${cycle}: ${price}
     - a return after a trial that ended without a contract is not reduced either: 59
+    - a return is not reduced for a feature withdrawn between the end and it, shown or concluded: 59
     - a tenant told in its trial is reduced by the contract it is converted with, whatever ended
       before: 54
+    - a return whose first contract is written later
+        - a feature withdrawn ${when} ${reduced.length ? 'reduces' : 'does not reduce'} it
     - a feature withdrawn once the tenant is back
         - ${cycle}: reduces its plan, beside one withdrawn before that does not: ${price - net}
 - `packages/nest/tests/a-withdrawn-feature-is-charged-less.test.js`

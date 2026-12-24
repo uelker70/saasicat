@@ -1,7 +1,7 @@
 // Which contracts of a subscription are one agreement. Pure. What was agreed to
 // in one — a discount, a reduction for a feature withdrawn — ends with it.
 
-import { neverInForce } from '@saasicat/core';
+import { neverInForce, type SubscriptionEnd } from '@saasicat/core';
 
 import { sameInstant, type ContractCharged } from './charge-entries.js';
 
@@ -64,9 +64,22 @@ export function isSameEnd(a: Date | null, b: Date | null): boolean {
     return a === b || (a !== null && sameInstant(a, b));
 }
 
-/** The agreement a contract written from some moment on is part of. */
+/** When a subscription is recorded to have ended, and when it was started again since. */
+type EndRecorded = Pick<SubscriptionEnd, 'endsAt' | 'liftedAt'>;
+
+/** The moment an agreement is asked about. */
+export interface AgreementAsked {
+    readonly at: Date;
+    /**
+     * Whether a contract is being written from then on. It concludes the
+     * agreement where the subscription was not started again before.
+     */
+    readonly isBeingWritten: boolean;
+}
+
+/** The agreement a subscription is under at some moment. */
 export interface AgreementAt<T> {
-    /** Its contracts so far; none where the contract to be written concludes it. */
+    /** Its contracts so far; none before the first is written, or where none ever is. */
     readonly contracts: readonly T[];
     /** When it was concluded; null for the first of the subscription. */
     readonly concludedAt: Date | null;
@@ -76,25 +89,39 @@ export interface AgreementAt<T> {
  * The agreement a contract from `at` on is part of, among `contracts`; `ended`
  * is when the subscription is recorded to have ended, which is all that tells
  * of an agreement no contract was written for. A later one than the first was
- * concluded when the earliest of its contracts was agreed to, or at `at` where
- * that is still to be written.
+ * concluded when the earliest of its contracts was agreed to. Without one, it
+ * was as the subscription was started again, or at `at` by the contract being
+ * written. Where nothing says when, the end before it is the last moment known
+ * to lie before it: a withdrawal announced after that counts, though the tenant
+ * may have been shown it.
  */
 export function agreementAt<T extends ContractDated & { readonly agreedAt: Date }>(
     contracts: readonly T[],
-    at: Date,
-    ended: readonly Date[],
+    { at, isBeingWritten }: AgreementAsked,
+    ended: readonly EndRecorded[],
 ): AgreementAt<T> {
     const endsAt = firstEndAfter(at, contracts);
     const own = contracts.filter((one) => isSameEnd(agreementEndOf(one, contracts), endsAt));
-    const isLater =
-        ended.some((end) => end <= at) ||
-        contracts.some(
-            ({ status, effectiveUntil }) =>
-                status !== 'superseded' && effectiveUntil !== null && effectiveUntil <= at,
+    const recorded = ended.filter((end) => end.endsAt <= at);
+    const lastEnd = latestOf([
+        ...recorded.map((end) => end.endsAt),
+        ...contracts.flatMap(({ status, effectiveUntil: end }) =>
+            status !== 'superseded' && end !== null && end <= at ? [end] : [],
+        ),
+    ]);
+    if (!lastEnd) return { contracts: own, concludedAt: null };
+    if (own.length === 0) {
+        const startedAgain = latestOf(
+            recorded.flatMap(({ liftedAt }) => (liftedAt && liftedAt >= lastEnd ? [liftedAt] : [])),
         );
-    if (!isLater) return { contracts: own, concludedAt: null };
+        return { contracts: own, concludedAt: startedAgain ?? (isBeingWritten ? at : lastEnd) };
+    }
     const agreed = own.map(({ agreedAt, effectiveFrom }) =>
         Math.min(agreedAt.getTime(), effectiveFrom.getTime()),
     );
     return { contracts: own, concludedAt: new Date(Math.min(at.getTime(), ...agreed)) };
+}
+
+function latestOf(dates: readonly Date[]): Date | null {
+    return dates.reduce<Date | null>((last, date) => (last && last >= date ? last : date), null);
 }

@@ -17,7 +17,7 @@ import type {
 } from '@saasicat/core';
 
 import type { SubscriptionContractService } from '../subscription-contract/subscription-contract.service.js';
-import { agreementAt } from './charges/agreements.js';
+import { agreementAt, type AgreementAsked } from './charges/agreements.js';
 
 /** One withdrawal a subscription was told of, with the withdrawal as it stands. */
 export interface ToldWithdrawal {
@@ -41,12 +41,12 @@ export interface WithdrawalsToldIn {
 
 /**
  * The withdrawals `subscription` was told of that count in the agreement it is
- * under at `at`. An agreement is read only where it was told of any.
+ * under as `asked`. An agreement is read only where it was told of any.
  */
 export async function withdrawalsToldIn(
     { withdrawals, notices, contracts, ends }: WithdrawalsToldSources,
     { tenantId, id }: { readonly tenantId: string; readonly id: string },
-    at: Date,
+    asked: AgreementAsked,
 ): Promise<WithdrawalsToldIn> {
     const received = (await notices.listForSubscription(id)).filter(
         (record) => record.kind === 'feature-withdrawn',
@@ -57,10 +57,8 @@ export async function withdrawalsToldIn(
         contracts?.list({ tenantId }) ?? [],
         ends?.listEndsOfTenant(tenantId) ?? [],
     ]);
-    const ended = recordedEnds
-        .filter(({ subscriptionId }) => subscriptionId === id)
-        .map(({ endsAt }) => endsAt);
-    const agreement = agreementAt(ofTenant, at, ended);
+    const ended = recordedEnds.filter(({ subscriptionId }) => subscriptionId === id);
+    const agreement = agreementAt(ofTenant, asked, ended);
     const { concludedAt } = agreement;
     const counting = new Map(
         known

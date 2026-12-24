@@ -327,7 +327,7 @@ export class EndAtOnceService {
                 ends: this.ends,
             },
             { tenantId, id: subscription.id },
-            lastMomentOf(subscription, now),
+            { at: lastMomentOf(subscription, now), isBeingWritten: false },
         );
         const bookings =
             told.length > 0 && this.bookings

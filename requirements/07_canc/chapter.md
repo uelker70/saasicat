@@ -1495,6 +1495,13 @@ _Tested by:_
         - an end taken back before its day keeps it: the agreement is the same
         - ended and not back, it is refused as ended rather than as never reached
         - an offer ${what}, for after the end: ${offered ? 'may' : 'may not'} end at once
+    - a withdrawal around a return, with contracts and without
+        - ${where}, announced ${when}: ${opens ? 'opens' : 'does not open'} the end at once
+        - ${where}, back a second time, announced ${when}: ${opens ? 'opens' : 'does not open'} it
+        - without contracts, ended and not back, it is refused as ended
+        - without contracts, running on past an end that was never lifted, announced ${when}:
+          ${opens ? 'opens' : 'does not open'} it
+        - without contracts and without ends on record, every withdrawal opens it
 - `packages/nest/tests/a-subscriber-ends-at-once.test.js`
     - what the tenant sees of a withdrawal
         - says what is reduced, and what may end at once

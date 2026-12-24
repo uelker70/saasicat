@@ -21,6 +21,7 @@ import {
 import { line } from './helpers/charge-journal.js';
 import { partiesNamed } from './helpers/contract-parties.js';
 import {
+    ADMIN,
     CATALOG,
     RETURN_AT,
     STANDARD_MONTHLY,
@@ -47,11 +48,15 @@ const addOnLine = (booking) => ({
     reductionNet: 2,
 });
 
-/** The tenant on STANDARD, whose version grants REPORTS, charged for October. */
-async function aTenant({ cycle = 'MONTHLY', addOn = false } = {}) {
-    return aChargedTenant({
+/**
+ * The tenant on STANDARD, whose version grants REPORTS, charged for October —
+ * in an installation that keeps no contracts where `keepsContracts` is false.
+ */
+async function aTenant({ cycle = 'MONTHLY', addOn = false, keepsContracts = true } = {}) {
+    const world = await aChargedTenant({
         cycle,
         addOn,
+        bindsPlanVersion: keepsContracts,
         row: { planVersionId: V3.id },
         lines: [
             line('plan', 'STANDARD', 49, {
@@ -61,6 +66,22 @@ async function aTenant({ cycle = 'MONTHLY', addOn = false } = {}) {
             }),
         ],
     });
+    if (keepsContracts) return { ...world, keepsContracts };
+    world.tenant.contracts.byId.clear();
+    return { ...world, old: null, keepsContracts };
+}
+
+/** The subscription ends at once at `end`, and is started again at `back`. */
+async function endsAndComesBack(t, world, end, back) {
+    const { tenant } = world;
+    await endedAtOnce(world, end);
+    t.mock.timers.enable({ apis: ['Date'], now: back.getTime() });
+    await tenant.service.takeOut(TENANT, STANDARD_MONTHLY, ADMIN, back);
+    t.mock.timers.reset();
+    // Where the platform's write binds no version, the application binds it.
+    tenant.subscription.row.planVersionId ??= V3.id;
+    const contracts = await tenant.contracts.list({ tenantId: TENANT });
+    return { ...world, old: contracts.find(({ status }) => status === 'active') ?? null };
 }
 
 /** Records `withdrawn` and what the subscription was told of it. */
@@ -80,8 +101,11 @@ const concluded = ({ tenant, old }, { effectiveFrom, agreedAt }) =>
         parties: partiesNamed('Fahrschule Weber'),
     });
 
-/** The service a tenant ends at once through, over the stores of `world`. */
-function endingsOf({ tenant, told, withdrawals }) {
+/**
+ * The service a tenant ends at once through, over the stores of `world`;
+ * `recordsEnds` is false where the installation records no ends.
+ */
+function endingsOf({ tenant, told, withdrawals, keepsContracts }, { recordsEnds = true } = {}) {
     const { row } = tenant.subscription;
     const recorded = [];
     const service = new EndAtOnceService(
@@ -110,8 +134,8 @@ function endingsOf({ tenant, told, withdrawals }) {
         null,
         { timeZone: 'Europe/Berlin' },
         null,
-        tenant.contractService,
-        tenant.ends,
+        keepsContracts ? tenant.contractService : null,
+        recordsEnds ? tenant.ends : null,
     );
     return {
         service,
@@ -323,4 +347,108 @@ describe('the right to end at once beside an end and a return', () => {
             else await assertRefused(endings, NOT_REACHED, ONCE_BACK);
         });
     }
+});
+
+const msAfter = (at, ms) => new Date(at.getTime() + ms);
+const ENDED_AGAIN = daysAfter(RETURN_AT, 10);
+const BACK_AGAIN = daysAfter(RETURN_AT, 14);
+
+/** The withdrawal `fw-1` announced at `at`, and missing from then on. */
+const announcedAt = (at) =>
+    withdrawal('fw-1', 'MONTHLY', 5, { announcedAt: at, effectiveFrom: at });
+
+/** Asserts that the withdrawal is listed, shown and ends the subscription at `at`, or none of it. */
+async function assertOpens(world, opens, at) {
+    const endings = endingsOf(world);
+    const offered = [{ withdrawalId: 'fw-1', reduced: [true], endable: THE_PLAN }];
+    assert.deepEqual(await endings.offeredAt(at), opens ? offered : [], 'listed');
+    if (!opens) return assertRefused(endings, NOT_REACHED, at);
+    await endings.service.preview(TENANT, 'fw-1', null, at);
+    const ended = await endings.service.end(TENANT, 'fw-1', null, at, CONFIRMED);
+    assert.equal(ended.endsAt, at.toISOString());
+}
+
+// @requirement SC-CAT-018 — A withdrawn feature is marked wherever what includes it is shown or concluded
+// @requirement SC-CANC-024 — While a feature it holds is withdrawn, a subscription may end at once
+describe('a withdrawal around a return, with contracts and without', () => {
+    const KEEPS = { 'under contracts': true, 'in an installation without contracts': false };
+
+    for (const [where, keepsContracts] of Object.entries(KEEPS)) {
+        for (const [when, at, opens] of [
+            ['before the end', BEFORE_THE_END, false],
+            ['between the end and the return', daysAfter(ENDED_ON_THE_10TH, 1), false],
+            ['a moment before the return', msAfter(RETURN_AT, -1), false],
+            ['in the moment of the return', RETURN_AT, true],
+            ['a moment after the return', msAfter(RETURN_AT, 1), true],
+        ]) {
+            test(`${where}, announced ${when}: ${opens ? 'opens' : 'does not open'} the end at once`, async (t) => {
+                const world = await aTenant({ keepsContracts });
+                const back = await endsAndComesBack(t, world, ENDED_ON_THE_10TH, RETURN_AT);
+                announce(back, announcedAt(at));
+
+                await assertOpens(back, opens, daysAfter(ONCE_BACK, 1));
+            });
+        }
+
+        for (const [when, at, opens] of [
+            ['once back the first time', ONCE_BACK, false],
+            ['between the second end and the second return', daysAfter(ENDED_AGAIN, 1), false],
+            ['a moment before the second return', msAfter(BACK_AGAIN, -1), false],
+            ['in the moment of the second return', BACK_AGAIN, true],
+        ]) {
+            test(`${where}, back a second time, announced ${when}: ${opens ? 'opens' : 'does not open'} it`, async (t) => {
+                const world = await aTenant({ keepsContracts });
+                const once = await endsAndComesBack(t, world, ENDED_ON_THE_10TH, RETURN_AT);
+                const twice = await endsAndComesBack(t, once, ENDED_AGAIN, BACK_AGAIN);
+                announce(twice, announcedAt(at));
+
+                await assertOpens(twice, opens, daysAfter(BACK_AGAIN, 1));
+            });
+        }
+    }
+
+    test('without contracts, ended and not back, it is refused as ended', async () => {
+        const world = await aTenant({ keepsContracts: false });
+        announce(world, announcedAt(BEFORE_THE_END));
+        await endedAtOnce(world, ENDED_ON_THE_10TH);
+
+        await assertRefused(
+            endingsOf(world),
+            'FEATURE_WITHDRAWAL_ALREADY_ENDED',
+            daysAfter(ENDED_ON_THE_10TH, 1),
+        );
+    });
+
+    for (const [when, at, opens] of [
+        ['a moment before the last end', msAfter(ENDED_AGAIN, -1), false],
+        ['in the moment of the last end', ENDED_AGAIN, true],
+    ]) {
+        test(`without contracts, running on past an end that was never lifted, announced ${when}: ${opens ? 'opens' : 'does not open'} it`, async (t) => {
+            const world = await aTenant({ keepsContracts: false });
+            const once = await endsAndComesBack(t, world, ENDED_ON_THE_10TH, RETURN_AT);
+            const twice = await endsAndComesBack(t, once, ENDED_AGAIN, BACK_AGAIN);
+            const { ends } = twice.tenant;
+            const listed = ends.listEndsOfTenant.bind(ends);
+            ends.listEndsOfTenant = async (tenantId) =>
+                (await listed(tenantId)).map((end) =>
+                    end.endsAt < ENDED_AGAIN ? end : { ...end, liftedAt: null },
+                );
+            announce(twice, announcedAt(at));
+
+            await assertOpens(twice, opens, daysAfter(BACK_AGAIN, 1));
+        });
+    }
+
+    test('without contracts and without ends on record, every withdrawal opens it', async (t) => {
+        const world = await aTenant({ keepsContracts: false });
+        const back = await endsAndComesBack(t, world, ENDED_ON_THE_10TH, RETURN_AT);
+        announce(back, announcedAt(BEFORE_THE_END));
+        const endings = endingsOf(back, { recordsEnds: false });
+
+        assert.deepEqual(await endings.offeredAt(ONCE_BACK), [
+            { withdrawalId: 'fw-1', reduced: [true], endable: THE_PLAN },
+        ]);
+        await endings.service.preview(TENANT, 'fw-1', null, ONCE_BACK);
+        await endings.service.end(TENANT, 'fw-1', null, ONCE_BACK, CONFIRMED);
+    });
 });

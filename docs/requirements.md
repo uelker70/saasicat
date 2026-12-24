@@ -1153,6 +1153,13 @@ _Tested by:_
         - nor may the add-on that ended with the subscription
         - nor after a contract written a moment after the end, which ended as it began
         - nor after a trial that wrote no contract, whose end alone is on record
+    - a withdrawal around a return, with contracts and without
+        - ${where}, announced ${when}: ${opens ? 'opens' : 'does not open'} the end at once
+        - ${where}, back a second time, announced ${when}: ${opens ? 'opens' : 'does not open'} it
+        - without contracts, ended and not back, it is refused as ended
+        - without contracts, running on past an end that was never lifted, announced ${when}:
+          ${opens ? 'opens' : 'does not open'} it
+        - without contracts and without ends on record, every withdrawal opens it
 - `packages/nest/tests/an-operator-withdraws-a-feature.test.js`
     - the features a catalogue marks as withdrawn
         - are those withdrawn now or from a date ahead, until they are lifted
@@ -12538,6 +12545,13 @@ _Tested by:_
         - an end taken back before its day keeps it: the agreement is the same
         - ended and not back, it is refused as ended rather than as never reached
         - an offer ${what}, for after the end: ${offered ? 'may' : 'may not'} end at once
+    - a withdrawal around a return, with contracts and without
+        - ${where}, announced ${when}: ${opens ? 'opens' : 'does not open'} the end at once
+        - ${where}, back a second time, announced ${when}: ${opens ? 'opens' : 'does not open'} it
+        - without contracts, ended and not back, it is refused as ended
+        - without contracts, running on past an end that was never lifted, announced ${when}:
+          ${opens ? 'opens' : 'does not open'} it
+        - without contracts and without ends on record, every withdrawal opens it
 - `packages/nest/tests/a-subscriber-ends-at-once.test.js`
     - what the tenant sees of a withdrawal
         - says what is reduced, and what may end at once
@@ -20470,8 +20484,11 @@ _Tested by:_
     - a return after a contract that ended as it began
         - ${what}, ${cycle}: ${price}
     - a return after a trial that ended without a contract is not reduced either: 59
+    - a return is not reduced for a feature withdrawn between the end and it, shown or concluded: 59
     - a tenant told in its trial is reduced by the contract it is converted with, whatever ended
       before: 54
+    - a return whose first contract is written later
+        - a feature withdrawn ${when} ${reduced.length ? 'reduces' : 'does not reduce'} it
     - a feature withdrawn once the tenant is back
         - ${cycle}: reduces its plan, beside one withdrawn before that does not: ${price - net}
 - `packages/nest/tests/a-withdrawn-feature-is-charged-less.test.js`

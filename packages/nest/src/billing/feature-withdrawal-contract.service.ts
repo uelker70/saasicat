@@ -105,7 +105,7 @@ export class FeatureWithdrawalContractService {
                 ends: this.ends,
             },
             { tenantId, id: subscription.id },
-            from,
+            { at: from, isBeingWritten: true },
         );
         if (told.length === 0) return [];
         const recorded = new Set(

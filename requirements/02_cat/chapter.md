@@ -580,6 +580,13 @@ _Tested by:_
         - nor may the add-on that ended with the subscription
         - nor after a contract written a moment after the end, which ended as it began
         - nor after a trial that wrote no contract, whose end alone is on record
+    - a withdrawal around a return, with contracts and without
+        - ${where}, announced ${when}: ${opens ? 'opens' : 'does not open'} the end at once
+        - ${where}, back a second time, announced ${when}: ${opens ? 'opens' : 'does not open'} it
+        - without contracts, ended and not back, it is refused as ended
+        - without contracts, running on past an end that was never lifted, announced ${when}:
+          ${opens ? 'opens' : 'does not open'} it
+        - without contracts and without ends on record, every withdrawal opens it
 - `packages/nest/tests/an-operator-withdraws-a-feature.test.js`
     - the features a catalogue marks as withdrawn
         - are those withdrawn now or from a date ahead, until they are lifted

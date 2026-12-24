@@ -246,6 +246,51 @@ test('a return after a trial that ended without a contract is not reduced either
 });
 
 // @requirement SC-PRIC-073 — A line that loses a withdrawn feature is charged less for the time without it
+test('a return is not reduced for a feature withdrawn between the end and it, shown or concluded: 59', async (t) => {
+    const world = await aChargedTenant();
+    await endedAtOnce(world, ENDED_ON_THE_10TH);
+    const announcedAt = new Date(ENDED_ON_THE_10TH.getTime() + 86_400_000);
+    const { withdrawn, notice } = withdrawal('fw-1', 'MONTHLY', 5, { announcedAt });
+    world.withdrawals.push(withdrawn);
+    world.told.push(notice);
+
+    const { shown, returned, paid } = await back(t, world, 'MONTHLY');
+
+    assert.deepEqual(reductionsIn(returned), []);
+    assert.deepEqual([shown.price.totalNet, returned.priceSnapshot.totalNet], [59, 59]);
+    assert.deepEqual(paid, [59, 59, 59]);
+});
+
+// @requirement SC-PRIC-073 — A line that loses a withdrawn feature is charged less for the time without it
+describe('a return whose first contract is written later', () => {
+    for (const [when, sinceTheReturn, reduced] of [
+        ['a moment before the return', -1, []],
+        ['in the moment of the return', 0, [['fw-1', -5]]],
+        ['between the return and the contract', 86_400_000, [['fw-1', -5]]],
+    ]) {
+        test(`a feature withdrawn ${when} ${reduced.length ? 'reduces' : 'does not reduce'} it`, async (t) => {
+            const world = await aChargedTenant();
+            await endedAtOnce(world, ENDED_ON_THE_10TH);
+            const { returned } = await comesBack(t, world, RETURN_AT);
+            t.mock.timers.reset();
+            world.tenant.contracts.byId.clear();
+            const announcedAt = new Date(RETURN_AT.getTime() + sinceTheReturn);
+            const { withdrawn, notice } = withdrawal('fw-1', 'MONTHLY', 5, { announcedAt });
+            world.withdrawals.push(withdrawn);
+            world.told.push(notice);
+
+            const lineItems = await world.tenant.reductions.linesFor(
+                TENANT,
+                returned.lineItems,
+                new Date(RETURN_AT.getTime() + 10 * 86_400_000),
+            );
+
+            assert.deepEqual(reductionsIn({ lineItems }), reduced);
+        });
+    }
+});
+
+// @requirement SC-PRIC-073 — A line that loses a withdrawn feature is charged less for the time without it
 test('a tenant told in its trial is reduced by the contract it is converted with, whatever ended before: 54', async () => {
     const { withdrawn, notice } = withdrawal('fw-1', 'MONTHLY', 5);
     const { reductions, ends } = await aTenantThatEnded({
