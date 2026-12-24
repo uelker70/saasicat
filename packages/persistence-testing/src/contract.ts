@@ -8613,7 +8613,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
         });
 
         test('two discounts of one period, on the plan and on an add-on, are each written once', async (t) => {
-            // @requirement SC-PRIC-131
+            // @requirement SC-PRIC-138
             const account = await anAccount(t, 'tenant-ledger-discounts');
             if (!account) return;
             const { ledger, subscriptionId, discountLineId, addOnDiscountLineId, charge } = account;

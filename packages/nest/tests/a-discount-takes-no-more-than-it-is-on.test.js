@@ -102,7 +102,7 @@ async function chargedByMonth({
 
 const takenOff = (months) => Object.values(months).map((month) => month.discount ?? 0);
 
-// @requirement SC-PRIC-131 — A discount runs as concluded, off what it is on, and takes no more than that costs
+// @requirement SC-PRIC-138 — A discount runs as concluded, off what it is on, and takes no more than that costs
 describe('a discount beside a plan that costs less than the one it was agreed with', () => {
     const agreed = [STANDARD(), discountLine(20, { promoCode: code(20) })];
     for (const [net, off] of [
@@ -158,7 +158,7 @@ describe('a discount beside a plan that costs less than the one it was agreed wi
     });
 });
 
-// @requirement SC-PRIC-131 — A discount runs as concluded, off what it is on, and takes no more than that costs
+// @requirement SC-PRIC-138 — A discount runs as concluded, off what it is on, and takes no more than that costs
 describe('a promotion on an add-on', () => {
     const free = discountLine(10, { promotions: [promotion(10, 'ARCHIVE')] });
     const lineItems = [STANDARD(), ARCHIVE(), free];

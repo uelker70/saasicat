@@ -615,7 +615,7 @@ interface AddOnCharged {
 /**
  * What comes off a booking's charge, written beside it for its period: first
  * the promotions on its add-on, then the price a switch holds, all of them
- * together no more than the charge (`SC-PRIC-131`, `SC-BUN-096`).
+ * together no more than the charge (`SC-PRIC-138`, `SC-BUN-096`).
  */
 function discountsOffAddOn(
     input: ChargeDerivationInput,
