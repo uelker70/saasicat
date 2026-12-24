@@ -84,6 +84,7 @@ import {
     markedForAddOnSwitch,
 } from './booked-add-on-line.js';
 import type { PlanInRhythm } from './add-on-fits-plan.js';
+import { priceHoldKeyOf } from './charges/discount-terms.js';
 import { discountsBeside } from './discounts-carried.js';
 import type { BookingToConvert } from './trial-conversion.js';
 import type { BundleBookingRefusal } from './bundle-version-not-on-sale.js';
@@ -608,10 +609,11 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
         // the place that knows them writes them once rather than each source
         // carrying its own copy.
         const reductions =
-            (await this.withdrawalReductions?.linesFor(tenantId, [
-                planLineItem,
-                ...bundles.lineItems,
-            ])) ?? [];
+            (await this.withdrawalReductions?.linesFor(
+                tenantId,
+                [planLineItem, ...bundles.lineItems],
+                effectiveFrom,
+            )) ?? [];
         const held = retirement?.priceHold
             ? retirement.addOn
                 ? addOnPriceHoldLine(
@@ -622,6 +624,12 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
                   )
                 : priceHoldLine(cycle, retirement.retirementId, bound.id, retirement.priceHold)
             : null;
+        const discounts = [
+            ...(converted?.discounts?.lineItems ?? []).map(withoutMoney),
+            ...(held ? [held] : []),
+            ...reductions,
+        ];
+        const written = { cycle, from: effectiveFrom };
         const lineItems = recordComposedLinesMoney(
             [
                 planLineItem,
@@ -630,14 +638,18 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
                 ),
                 ...codeLines,
                 ...discountsBeside(
-                    [
-                        ...(converted?.discounts?.lineItems ?? []).map(withoutMoney),
-                        ...(held ? [held] : []),
-                        ...reductions,
-                    ],
+                    discounts,
                     [planLineItem, ...bundles.lineItems, ...codeLines],
                     converted?.discounts?.agreedBeside ?? [],
-                    { cycle, from: effectiveFrom, timeZone: this.contracts.installationZone },
+                    {
+                        ...written,
+                        timeZone: this.contracts.installationZone,
+                        ...(await this.withdrawalReductions?.countedIn(
+                            tenantId,
+                            discounts,
+                            written,
+                        )),
+                    },
                 ),
                 ...covered.lines,
             ],
@@ -993,7 +1005,7 @@ function addOnPriceHoldLine(
 ): PricedContractLineItem {
     return {
         kind: 'discount',
-        sourceKey: `retirement-hold:${retirementId}`,
+        sourceKey: priceHoldKeyOf(retirementId),
         sourceVersionId: null,
         titleSnapshot: addOnPriceHoldTitle(addOn.titleSnapshot, hold.lastDay),
         descriptionSnapshot: null,
@@ -1032,7 +1044,7 @@ function priceHoldLine(
 ): PricedContractLineItem {
     return {
         kind: 'discount',
-        sourceKey: `retirement-hold:${retirementId}`,
+        sourceKey: priceHoldKeyOf(retirementId),
         sourceVersionId: null,
         titleSnapshot: priceHoldTitle(hold.lastDay),
         descriptionSnapshot: null,

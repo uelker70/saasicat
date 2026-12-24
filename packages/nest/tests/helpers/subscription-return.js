@@ -29,6 +29,7 @@ import {
     FakeTransactionRunner,
 } from '../../dist/testing/index.js';
 import { partiesNamed } from './contract-parties.js';
+import { discountsFromTheContract } from './discounts-as-charged.js';
 import { THIS_INSTALLATION } from './installation-mark.js';
 import { boundPlanVersion } from './subscription-fixtures.js';
 import { ENDED_AT, LockingHolds, ZONE, aDatabase, endedAt, setUp } from './tenant-deletion.js';
@@ -417,6 +418,16 @@ export async function aTenantThatEnded({
         null,
         taxes,
     );
+    const reductions = new FeatureWithdrawalContractService(
+        { list: async () => withdrawals },
+        { listForSubscription: async () => told },
+        subscription,
+        contracts,
+        entitlements,
+        discountsFromTheContract(contracts, { withdrawals }),
+        bookings,
+        ports.ends,
+    );
     const freeze = new SubscriptionContractFreezeService(
         catalogs,
         entitlements,
@@ -448,14 +459,7 @@ export async function aTenantThatEnded({
         subscription,
         subscription,
         null,
-        new FeatureWithdrawalContractService(
-            { list: async () => withdrawals },
-            { listForSubscription: async () => told },
-            subscription,
-            contracts,
-            entitlements,
-            bookings,
-        ),
+        reductions,
         plans,
     );
     // An installation whose write binds no version keeps no contracts: the
@@ -541,6 +545,7 @@ export async function aTenantThatEnded({
         bookings,
         entitlements,
         freeze,
+        reductions,
         contractService: contracts,
         subscriber,
         state,

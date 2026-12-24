@@ -1388,7 +1388,7 @@ describe('an end at once, sent by the run', () => {
     });
 });
 
-// @requirement SC-CAT-017 — A withdrawn feature is marked wherever a plan or an add-on is shown with what it includes
+// @requirement SC-CAT-018 — A withdrawn feature is marked wherever what includes it is shown or concluded
 describe('the features a catalogue marks as withdrawn', () => {
     test('are those withdrawn now or from a date ahead, until they are lifted', () => {
         const marked = withdrawnFeaturesOf(
@@ -1419,7 +1419,7 @@ describe('the features a catalogue marks as withdrawn', () => {
     });
 });
 
-// @requirement SC-CAT-017 — A withdrawn feature is marked wherever a plan or an add-on is shown with what it includes
+// @requirement SC-CAT-018 — A withdrawn feature is marked wherever what includes it is shown or concluded
 describe('the public feature registry', () => {
     const REGISTRY = {
         EXPORT: { label: 'Data export', description: '', icon: 'download' },

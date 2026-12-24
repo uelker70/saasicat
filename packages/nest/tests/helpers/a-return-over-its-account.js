@@ -65,9 +65,13 @@ export async function aChargedTenant({
     reductions = { withdrawals: [], told: [] },
     ...services
 } = {}) {
+    // What the subscription was told, and the feature withdrawals on record.
+    const told = [...reductions.told];
+    const withdrawals = [...reductions.withdrawals];
     const tenant = await aTenantThatEnded({
         ...services,
-        ...reductions,
+        withdrawals,
+        told,
         ended: false,
         row: {
             billingCycle: cycle,
@@ -79,9 +83,6 @@ export async function aChargedTenant({
         },
     });
     const ledger = aJournal();
-    // What the subscription was told, and the feature withdrawals on record.
-    const told = [...reductions.told];
-    const withdrawals = [...reductions.withdrawals];
     const journal = new ChargesWrittenAtTheirRun(
         ledger,
         tenant.contracts,
@@ -91,6 +92,8 @@ export async function aChargedTenant({
         null,
         { listForSubscription: async () => told },
         { list: async () => withdrawals },
+        null,
+        tenant.reductions,
     );
     for (const asked of [
         'recordDueCharges',
@@ -168,7 +171,10 @@ export async function movedUpToStandard(world, at) {
     await journal.recordDueCharges(TENANT, new Date(at.getTime() + HOUR));
 }
 
-/** The operator ends the subscription at once at `at`, and the run records the end. */
+/**
+ * The operator ends the subscription at once at `at`, and the run records the
+ * end; `old` is null where the installation keeps no contracts.
+ */
 export async function endedAtOnce({ tenant, old, booking }, at) {
     Object.assign(tenant.subscription.row, {
         canceledAt: at,
@@ -181,16 +187,80 @@ export async function endedAtOnce({ tenant, old, booking }, at) {
             canceledEffectiveAt: at,
         });
     }
-    await tenant.contracts.terminate(old.id, {
-        tenantId: TENANT,
-        effectiveUntil: at,
-        status: 'terminated',
-    });
+    if (old) {
+        await tenant.contracts.terminate(old.id, {
+            tenantId: TENANT,
+            effectiveUntil: at,
+            status: 'terminated',
+        });
+    }
     await endedAt(tenant.run, TENANT, {
         subscriptionId: SUBSCRIPTION,
         endsAt: at,
         deletesOn: '2026-12-31',
     });
+}
+
+/**
+ * The contract that ended in `world` replaced from `from` on by one contract
+ * per list of `added` lines, each a copy of it with those, and in force on no
+ * day: the last ended as it began, with its subscription, and those before it
+ * were replaced.
+ */
+export async function replacedByNoneInForce({ tenant: { contracts }, old }, from, added) {
+    contracts.byId.set(old.id, { ...old, effectiveUntil: from, status: 'superseded' });
+    for (const [index, lines] of added.entries()) {
+        const { id } = await contracts.create({
+            ...old,
+            parties: partiesNamed('Fahrschule Weber'),
+            effectiveFrom: from,
+            lineItems: [...old.lineItems, ...lines],
+        });
+        await contracts.terminate(id, {
+            tenantId: TENANT,
+            effectiveUntil: from,
+            status: index === added.length - 1 ? 'terminated' : 'superseded',
+        });
+    }
+}
+
+/**
+ * The withdrawal `id` of REPORTS from 1 September, announced on 20 August, and
+ * what the subscription was told of it: `net` a period off its plan in `cycle`,
+ * or `lines` where a case names its own. Other dates are the case's.
+ */
+export function withdrawal(
+    id,
+    cycle,
+    net,
+    { subscriptionId = SUBSCRIPTION, featureKey = 'REPORTS', lines, ...dates } = {},
+) {
+    const plan = {
+        line: 'plan',
+        key: 'STANDARD',
+        label: 'Standard',
+        subscriptionBundleId: null,
+        billingCycle: cycle,
+        reductionNet: net,
+    };
+    return {
+        withdrawn: {
+            id,
+            featureKey,
+            announcedAt: new Date('2026-08-20T08:00:00.000Z'),
+            effectiveFrom: new Date('2026-09-01T00:00:00.000Z'),
+            liftedFrom: null,
+            liftedAt: null,
+            ...dates,
+        },
+        notice: {
+            kind: 'feature-withdrawn',
+            subject: id,
+            subscriptionId,
+            delivery: null,
+            content: { withdrawalId: id, featureLabel: 'Reports', lines: lines ?? [plan] },
+        },
+    };
 }
 
 /** The withdrawal `fw-1` of `featureKey` from `from`, recorded and told to the tenant. */
@@ -201,7 +271,7 @@ export function withdrawnAndTold({ withdrawals, told }, from, featureKey = 'EXPO
         subject: 'fw-1',
         subscriptionId: SUBSCRIPTION,
         delivery: null,
-        content: { withdrawalId: 'fw-1' },
+        content: { withdrawalId: 'fw-1', lines: [] },
     });
 }
 

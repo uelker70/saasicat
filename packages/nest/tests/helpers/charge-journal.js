@@ -366,6 +366,7 @@ export function anAccount({
         contracts,
         notices,
         told,
+        withdrawals,
         /**
          * Writes a contract for the tenant, with the lines given. A freeze
          * writes the version the subscription is bound to, so a plan line
@@ -467,7 +468,7 @@ export function anAccount({
                 subject: withdrawal.id,
                 subscriptionId: subscription.id,
                 delivery: null,
-                content: { withdrawalId: withdrawal.id },
+                content: { withdrawalId: withdrawal.id, lines: [] },
             });
             return withdrawal;
         },

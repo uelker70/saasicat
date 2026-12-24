@@ -881,7 +881,7 @@ function discountReductions(
                     'line that is not there.',
             );
         }
-        const booking = bookings.find((charge) => comesOff(discount, line, charge));
+        const booking = bookings.find((charge) => comesOff(discount, line, charge, bookings));
         const reduces: DiscountReduces = booking
             ? { source: 'bundle', subscriptionBundleId: booking.sourceRef }
             : { source: 'plan' };

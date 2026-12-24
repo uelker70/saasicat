@@ -183,7 +183,7 @@ export function othersOf(
         if (entry.source !== 'discount' || entry.origin === 'reductionTakenBack') return false;
         const line = discountLineOf(entry, input);
         if (!line || withdrawalReductionOf(line)) return false;
-        return comesOff(entry, line, period.charge);
+        return comesOff(entry, line, period.charge, entries);
     });
 }
 
@@ -239,7 +239,7 @@ export function withdrawalReductionsIn(
         if (entry.source !== 'discount' || !chargedIn(entry, period)) return false;
         const line = discountLineOf(entry, input);
         if (!line || !withdrawalReductionOf(line)) return false;
-        return comesOff(entry, line, period.charge);
+        return comesOff(entry, line, period.charge, entries);
     });
 }
 

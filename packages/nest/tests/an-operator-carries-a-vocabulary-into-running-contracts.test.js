@@ -26,6 +26,7 @@ import {
     FakeTransactionRunner,
 } from '../dist/testing/index.js';
 import { partiesNamed } from './helpers/contract-parties.js';
+import { discountsFromTheContract } from './helpers/discounts-as-charged.js';
 import { boundPlanVersion, usageRecord } from './helpers/subscription-fixtures.js';
 import { TAX_SETTINGS, originIn, taxesDeciding } from './helpers/tax-adapter.js';
 import { UnprocessableEntityException } from '@nestjs/common';
@@ -177,6 +178,7 @@ function installation({ replaces = null, taxes = null } = {}) {
         },
         catalogs,
         freeze,
+        discountsFromTheContract(contracts),
         discovery,
         null,
         new AdminAuditService(audit),

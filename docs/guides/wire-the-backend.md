@@ -1500,11 +1500,15 @@ before the code was redeemed — is that contract's, and the discount starts wit
 code redeemed at onboarding during a trial is recorded by the contract the conversion of that trial
 writes.
 
-Each discount comes off what it is on (`SC-PRIC-131`). What a promo code and a promotion on the plan
+Each discount comes off what it is on (`SC-PRIC-138`). What a promo code and a promotion on the plan
 take is an entry against the plan's period. A promotion on an add-on is an entry against that
 booking's period, in the share of its price the add-on is charged there, so an add-on given for free
 costs nothing, ends without a credit and leaves the plan its full price. The `sourceRef` of such an
 entry is the `sourceKey` of the contract's discount line, followed by `@` and the id of the booking.
+A promotion that one contract names beside a promo code and a later one without it is one discount
+and comes off once a period. Where a later contract names a running code again beside something new,
+what is new is an entry of its own, and its `sourceRef` is the key of the first new discount in place
+of the `sourceKey`, which the code's entry has. `contractLineItemId` always names the line.
 
 A contract names its discounts the same way (`SC-PRIC-135`): one line for the plan, with the
 promotion and the code on it, and one for each add-on with a promotion, titled with the add-on's
@@ -1513,7 +1517,7 @@ every line of `kind: 'discount'`; there is no single one. `priceNet` is what the
 period of its own rhythm. Where one period of the contract takes off another amount — 20 a month for
 two months off a year's plan —, the line says it in `metadata.takenOffInContractPeriod`: `atOnceNet`
 off what the contract charges in its own rhythm, `monthlyNet` off each month charged beside a year.
-The totals are summed from that (`SC-PRIC-134`), so a page that lists the lines beside the totals
+The totals are summed from that (`SC-PRIC-137`), so a page that lists the lines beside the totals
 shows it too.
 
 A discount line you write into a contract of your own counts in its totals as often as its rhythm
@@ -3583,7 +3587,8 @@ deletion begins; nothing else that holds a deletion opens that way, and a suspen
 come back before the day or after it. It lifts the end, its deletion day and the read-only state
 that end put the tenant in, in the moment it is concluded: no reminder follows, the export is no
 longer offered, and a later end of the new subscription gets a deletion day of its own.
-`TenantAccessBanner` offers it — "Subscribe again", in a dialog that states the price, the first
+`TenantAccessBanner` offers it — "Subscribe again", in a dialog that states the price, each feature
+of the plan chosen that is [withdrawn](#withdrawing-a-feature) now or from a day ahead, the first
 period, the notice and the deletion it lifts — to whoever the server says may (`mayReturn` in
 `GET billing/access`), and `TenantPlanSection` offers the same dialog on the plan card of the ended
 subscription, so where either is mounted there is nothing to wire. Everything of `@saasicat/ui-vue`
@@ -5029,9 +5034,13 @@ doing nothing costs the subscriber nothing.
 **What it costs.** The reductions are written into each subscription's contract as generated
 discount lines, at the announcement or into the next contract written for another reason
 (`SC-PRIC-073`). The journal charges each period less by the reduction for its days without the
-feature; where the date falls inside a period already charged, the rest of that period is credited.
+feature, and the contract counts it for the same days, as far as they are known when it is written
+(`SC-PRIC-137`); where the date falls inside a period already charged, the rest of that period is
+credited.
 A reduction stays with the line it reached — across a move to another version of the same plan or
-add-on that still grants the feature, not past a change of plan or rhythm the subscriber makes.
+add-on that still grants the feature, not past a change of plan or rhythm the subscriber makes, and
+not past the end of the subscription: a tenant that comes back, or concludes an offer, pays the price
+offered, and only a feature withdrawn after that reduces it (`SC-PRIC-123`).
 Where the days without it turn out fewer, the journal takes the difference back under the origin
 `reductionTakenBack` (`SC-PRIC-074`); where a cancellation leaves the period costing less than the
 reduction holds, it takes back the rest in the same step (`SC-PRIC-133`, `SC-PRIC-136`). A
@@ -5049,12 +5058,21 @@ shows the same notices above the add-ons. The routes are `GET /billing/feature-w
 `GET`/`POST /billing/feature-withdrawals/:id/end` and `…/:id/bookings/:subscriptionBundleId/end`,
 audited as `END_SUBSCRIPTION_AT_ONCE` and `END_ADD_ON_AT_ONCE`. Wherever the section names a feature
 as part of a plan or an add-on, a withdrawn one is marked with its reason and date rather than shown
-as included or not (`SC-CAT-017`). `OnboardingConfigurator` and `MySubscriptionBundlesPage` mark it
+as included or not (`SC-CAT-018`). `OnboardingConfigurator` and `MySubscriptionBundlesPage` mark it
 once you hand them the registry from `/billing/feature-registry` as `featureRegistry`; a marketing
 page of your own reads the same field there, `withdrawn` — a list, because a feature can be
 withdrawn again from the day it returns, each entry with `effectiveFromDays` and `liftedFromDays`,
-the days of its dates in the installation's zone (`SC-UI-028`). Whoever concludes while a feature is
-withdrawn does so at the price offered, without a reduction and without the right to end at once.
+the days of its dates in the installation's zone (`SC-UI-028`).
+
+**Who concludes while a feature is withdrawn** does so at the price offered, without a reduction and
+without the right to end at once, whether it is new or comes back after its subscription ended. So
+it is told before it agrees. The dialog a tenant [comes back](#a-tenant-comes-back) through marks
+each such feature of the plan chosen beside the price, and there is nothing to wire. A checkout
+offer is accepted on a page of your own: read `withdrawn` for each feature of the offer's plan and
+add-ons from `/billing/feature-registry`, and show it beside the price. After the conclusion,
+`GET /billing/feature-withdrawals` lists only what was announced since, and an end at once because
+of an earlier withdrawal is refused with `422 FEATURE_WITHDRAWAL_DOES_NOT_REACH`. An end taken back
+before its day concludes nothing anew: the reduction and the right stay.
 
 ## Admin Module
 

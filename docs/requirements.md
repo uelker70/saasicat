@@ -108,14 +108,14 @@ properties it has while doing it.
 | #   | Chapter                                      | Identifiers  | Entries |
 | --- | -------------------------------------------- | ------------ | ------- |
 | 1   | The product and its boundary                 | `SC-SCOPE-…` | 13      |
-| 2   | Capabilities, features and quotas            | `SC-CAT-…`   | 17      |
+| 2   | Capabilities, features and quotas            | `SC-CAT-…`   | 18      |
 | 3   | Plans and their versions                     | `SC-PLAN-…`  | 30      |
 | 4   | Add-on bundles                               | `SC-BUN-…`   | 96      |
 | 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 58      |
 | 6   | Changing a plan                              | `SC-CHG-…`   | 35      |
 | 7   | Cancelling                                   | `SC-CANC-…`  | 41      |
 | 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 13      |
-| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 136     |
+| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 138     |
 | 10  | What a tenant may do at runtime              | `SC-ENTL-…`  | 28      |
 | 11  | Promotional codes                            | `SC-PROMO-…` | 32      |
 | 12  | Self-registration                            | `SC-REG-…`   | 23      |
@@ -132,8 +132,8 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 858 entries: 🟢 716 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
-🔵 119 superseded, 🔴 8 withdrawn.
+Of 861 entries: 🟢 716 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
+🔵 122 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -151,7 +151,8 @@ Of 858 entries: 🟢 716 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-REG-021](#sc-reg-021--a-payment-confirmation-is-verified-before-anything-is-created-from-it),
 [SC-AUD-010](#sc-aud-010--a-charge-names-where-it-came-from-and-which-agreement-line-it-belongs-to)
 
-🔵 **Superseded** — [SC-PLAN-027](#sc-plan-027--the-catalogue-every-price-and-every-booking-name-the-same-version-at-the-same-moment),
+🔵 **Superseded** — [SC-CAT-017](#sc-cat-017--a-withdrawn-feature-is-marked-wherever-a-plan-or-an-add-on-is-shown-with-what-it-includes),
+[SC-PLAN-027](#sc-plan-027--the-catalogue-every-price-and-every-booking-name-the-same-version-at-the-same-moment),
 [SC-BUN-009](#sc-bun-009--an-add-on-can-be-cancelled-at-any-time-and-ends-with-the-period-it-is-in),
 [SC-BUN-063](#sc-bun-063--an-add-on-can-be-cancelled-at-any-time-and-ends-with-the-period-it-is-in),
 [SC-BUN-069](#sc-bun-069--an-add-on-can-be-cancelled-at-any-time-and-ends-with-the-period-it-is-in),
@@ -197,9 +198,11 @@ Of 858 entries: 🟢 716 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-PRIC-108](#sc-pric-108--no-charge-is-paid-back-except-the-unused-rest-of-what-ends-at-once),
 [SC-PRIC-008](#sc-pric-008--gross-net-and-tax-are-one-calculation-stated-once),
 [SC-PRIC-009](#sc-pric-009--an-installation-sells-in-one-currency-and-applies-one-tax-rate-both-named-once),
+[SC-PRIC-134](#sc-pric-134--a-contract-counts-each-discount-it-names-as-often-as-its-account-takes-it-off),
 [SC-PRIC-016](#sc-pric-016--a-tax-rate-has-a-validity-window),
 [SC-PRIC-057](#sc-pric-057--a-discount-is-charged-for-the-periods-it-was-concluded-for-and-no-others),
 [SC-PRIC-130](#sc-pric-130--a-discount-runs-as-concluded-and-takes-no-more-than-what-it-is-on-costs),
+[SC-PRIC-131](#sc-pric-131--a-discount-runs-as-concluded-off-what-it-is-on-and-takes-no-more-than-that-costs),
 [SC-PRIC-114](#sc-pric-114--what-came-before-is-charged-before-a-change-opens-a-billing-window),
 [SC-PRIC-059](#sc-pric-059--an-immediate-upgrade-is-charged-as-it-was-quoted),
 [SC-PRIC-060](#sc-pric-060--a-discount-keeps-to-its-rhythm-and-what-is-left-of-it-moves-to-the-new-period),
@@ -280,7 +283,7 @@ Of 858 entries: 🟢 716 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-ADM-006](#sc-adm-006--two-actions-require-a-written-reason-before-they-run),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 858 requirements. Do not edit by hand:
+Generated from `requirements/` — 861 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -1109,19 +1112,54 @@ _Tested by:_
 
 ### SC-CAT-017 — A withdrawn feature is marked wherever a plan or an add-on is shown with what it includes
 
-🟢 💰 With its reason and from when — and until when, where the withdrawal is lifted from a date ahead
-— beside the feature in the tenant's plan overview, the plan change, the add-on store and the
-booking preview, and the comparison of two versions; in the sign-up and the add-on page where the
-application hands them the feature registry; and as a field of the public feature registry, for a
-page the integrator writes. Whoever concludes while it is withdrawn does so knowing, at the price
-offered, without a reduction and without the right to end at once (`SC-PRIC-073`, `SC-CANC-024`).
+🔵 _(Superseded on 2026-12-24 by `SC-CAT-018`.)_ 💰 With its reason and from when — and until when,
+where the withdrawal is lifted from a date ahead — beside the feature in the tenant's plan overview,
+the plan change, the add-on store and the booking preview, and the comparison of two versions; in
+the sign-up and the add-on page where the application hands them the feature registry; and as a field
+of the public feature registry, for a page the integrator writes. Whoever concludes while it is
+withdrawn does so knowing, at the price offered, without a reduction and without the right to end at
+once (`SC-PRIC-073`, `SC-CANC-024`).
 
 _Source:_ #357
+
+### SC-CAT-018 — A withdrawn feature is marked wherever what includes it is shown or concluded
+
+🟢 💰 With its reason and from when — and until when, where the withdrawal is lifted from a date ahead
+— beside the feature in the tenant's plan overview, the plan change, the add-on store and the
+booking preview, and the comparison of two versions; beside the price in the dialog an ended tenant
+subscribes again through, for each such feature of the plan chosen; in the sign-up and the add-on
+page where the application hands them the feature registry; and as a field of the public feature
+registry, for a page the integrator writes, one that shows a checkout offer included.
+
+Whoever concludes while it is withdrawn does so knowing, at the price offered, without a reduction
+and without the right to end at once (`SC-PRIC-073`, `SC-CANC-024`). That holds for whoever comes
+back as for whoever comes new: once a subscription that ended is concluded anew, by a return or a
+checkout offer, a withdrawal announced before is not listed to its tenant any more, and an end at
+once because of it is refused with its code. One announced since then reduces and opens the end, and
+an end taken back before its day concludes nothing anew.
+
+Where it stops: a page marks what the feature registry said when the page read it, so a withdrawal
+announced while it stands open is not marked there until it is read again.
+
+_Source:_ #357 · #339 (decided 2026-12-24)
 
 <!-- BEGIN proof -->
 
 _Tested by:_
 
+- `packages/nest/tests/a-return-does-not-end-at-once-for-an-earlier-withdrawal.test.js`
+    - a tenant back while a feature withdrawn before is missing
+        - ${what}: is offered nothing for it, and may not end at once
+        - nor may the add-on that ended with the subscription
+        - nor after a contract written a moment after the end, which ended as it began
+        - nor after a trial that wrote no contract, whose end alone is on record
+    - a withdrawal around a return, with contracts and without
+        - ${where}, announced ${when}: ${opens ? 'opens' : 'does not open'} the end at once
+        - ${where}, back a second time, announced ${when}: ${opens ? 'opens' : 'does not open'} it
+        - without contracts, ended and not back, it is refused as ended
+        - without contracts, running on past an end that was never lifted, announced ${when}:
+          ${opens ? 'opens' : 'does not open'} it
+        - without contracts and without ends on record, every withdrawal opens it
 - `packages/nest/tests/an-operator-withdraws-a-feature.test.js`
     - the features a catalogue marks as withdrawn
         - are those withdrawn now or from a date ahead, until they are lifted
@@ -1132,6 +1170,16 @@ _Tested by:_
         - marks nothing once the withdrawal is lifted, or where none is kept
         - names the days of each mark in the zone the settings name
         - fails rather than show a withdrawn feature as available
+- `packages/ui-vue-tenant/tests/component/a-return-shows-the-feature-that-is-missing.test.ts`
+    - in the dialog a locked tenant opens from the banner
+        - says beside the price what is missing, since when and why, before the button that agrees
+        - what
+        - says nothing of it where nothing is withdrawn, or no plan is chosen
+        - is about the plan chosen: gone with a plan that never had it, back with one that has
+        - stays when the year is chosen
+        - is read by whoever may not enter a payment method, and beside what stands in the way
+        - speaks the language chosen
+    - in the dialog the plan section opens, from the registry the section read
 - `packages/ui-vue-tenant/tests/component/a-withdrawn-feature-is-told-beside-the-plan.test.ts`
     - a withdrawn feature, where the plan section names it
         - marks the feature as not available rather than as not included
@@ -4087,7 +4135,7 @@ The booking and that contract are written together, or neither is. What the cont
 its subscriber, the tax decided for them, an add-on its plan holds whole, one without a price in the
 rhythm asked for — refuses the booking, and the preview says so with the same reason. Undoing a
 cancellation is written the same way. A cancellation that ends the add-on by the contract's first
-day takes its line out, and what a promotion took off it (`SC-PRIC-131`); one that ends it later
+day takes its line out, and what a promotion took off it (`SC-PRIC-138`); one that ends it later
 leaves the line until then, and a newer version taken replaces the line; each is written first and
 the contract after it. The preview quotes no charge for a first period that is over when the
 contract begins, since none is made.
@@ -5848,7 +5896,7 @@ versions' prices for the plan the add-on runs beside, in the booking's rhythm, a
 prices them at the switch, and it stays as agreed: a change of plan after the switch prices the
 add-on anew, and the same difference comes off: in the share of it that the period is charged of the
 price, and after a promotion on the add-on, both together no more than the period costs
-(`SC-PRIC-131`). The journal takes it off every period of the booking on the replacement that starts
+(`SC-PRIC-138`). The journal takes it off every period of the booking on the replacement that starts
 before that date, also where a later contract was written in between; a period that starts on the
 date or after it is charged in full, and so is a period in another rhythm than the one it was agreed
 in, which only a booking billed in the plan's rhythm can come to.
@@ -9317,7 +9365,7 @@ whether the change lands before the date or after it. The preview lists that lin
 holds, the operator names a reduction for it as for any line, and the reduction applies to whichever
 of the two runs. A subscription scheduled away from the feature is still told, because the change
 can be taken back before it lands. A change scheduled after the announcement is concluded knowing
-(`SC-CAT-017`) and reaches nothing.
+(`SC-CAT-018`) and reaches nothing.
 
 _Source:_ #357
 
@@ -9357,7 +9405,7 @@ _Tested by:_
 ### SC-SUB-044 — Who a withdrawal reaches is read once it is recorded
 
 🟢 💰 Announcing a withdrawal records it first, and from then on it is shown wherever a plan or an
-add-on is (`SC-CAT-017`). Only then are the subscriptions it reaches read, and their notices are
+add-on is (`SC-CAT-018`). Only then are the subscriptions it reaches read, and their notices are
 recorded together with the mark that they were told. A change, a booking or a sign-up concluded
 while the withdrawal was being announced is therefore reached. Where recording them fails, or the
 announcement stops between the two steps, the quarter-hourly run tells them, reading the reach as it
@@ -12484,6 +12532,26 @@ _Tested by:_
 - `packages/nest/tests/a-read-only-tenant-may-still-leave.test.js`
     - a read-only tenant leaving
         - is let through ending its subscription at once, an invoice unpaid notwithstanding
+- `packages/nest/tests/a-return-does-not-end-at-once-for-an-earlier-withdrawal.test.js`
+    - a tenant back while a feature withdrawn before is missing
+        - ${what}: is offered nothing for it, and may not end at once
+        - nor may the add-on that ended with the subscription
+        - nor after a contract written a moment after the end, which ended as it began
+        - nor after a trial that wrote no contract, whose end alone is on record
+    - the right to end at once beside an end and a return
+        - a feature withdrawn once the tenant is back opens it, beside one withdrawn before that
+          does not
+        - so does one that takes away an add-on booked once back, for that booking
+        - an end taken back before its day keeps it: the agreement is the same
+        - ended and not back, it is refused as ended rather than as never reached
+        - an offer ${what}, for after the end: ${offered ? 'may' : 'may not'} end at once
+    - a withdrawal around a return, with contracts and without
+        - ${where}, announced ${when}: ${opens ? 'opens' : 'does not open'} the end at once
+        - ${where}, back a second time, announced ${when}: ${opens ? 'opens' : 'does not open'} it
+        - without contracts, ended and not back, it is refused as ended
+        - without contracts, running on past an end that was never lifted, announced ${when}:
+          ${opens ? 'opens' : 'does not open'} it
+        - without contracts and without ends on record, every withdrawal opens it
 - `packages/nest/tests/a-subscriber-ends-at-once.test.js`
     - what the tenant sees of a withdrawal
         - says what is reduced, and what may end at once
@@ -13866,13 +13934,13 @@ _Tested by:_
 
 ### SC-PRIC-134 — A contract counts each discount it names as often as its account takes it off
 
-🟢 💰 A contract totals one of its periods (`SC-PRIC-012`), and a discount counts in it for as long
-as it runs: 20 a month off for two months takes 40 off a plan at 490 a year, not 240, and 10 a month
-for eighteen months takes 180 off it, since a year is paid at once. Beside a year, an add-on billed
-by the month that is free for three months is counted for the other nine. Everything taken off one
-thing — promotions, the code, a price held, a reduction for a feature withdrawn — shares what that
-thing costs, as it does in the account (`SC-PRIC-131`), so no contract the platform writes states
-less than nothing.
+🔵 _(Superseded on 2026-12-24 by `SC-PRIC-137`.)_ 💰 A contract totals one of its periods
+(`SC-PRIC-012`), and a discount counts in it for as long as it runs: 20 a month off for two months
+takes 40 off a plan at 490 a year, not 240, and 10 a month for eighteen months takes 180 off it,
+since a year is paid at once. Beside a year, an add-on billed by the month that is free for three
+months is counted for the other nine. Everything taken off one thing — promotions, the code, a price
+held, a reduction for a feature withdrawn — shares what that thing costs, as it does in the account
+(`SC-PRIC-138`), so no contract the platform writes states less than nothing.
 
 A contract that repeats a discount while the subscription runs counts it from the first period it
 prices itself, the next one the account opens. A discount that ran out by then takes nothing off it.
@@ -13883,7 +13951,7 @@ amount, the line records that amount too.
 Where it stops: it counts what the contract names. A contract that an add-on booking, a change of
 plan or version, or a move to a replacement composes anew from the catalogue names no discount that
 runs on, except the price that move holds itself, so until those discounts are over its total is
-more than the account asks; the account takes them off all the same (`SC-PRIC-131`). The contract an
+more than the account asks; the account takes them off all the same (`SC-PRIC-138`). The contract an
 offer is concluded with states the total of the offer, also where the offer repeats a discount the
 account has taken for some or all of its periods. A reduction for a feature withdrawn counts for a
 whole period, where the account takes off the days without the feature (`SC-PRIC-073`). Without a
@@ -13892,6 +13960,44 @@ A discount line an application writes into a contract of its own counts as often
 due.
 
 _Source:_ #339 (decided 2026-12-23)
+
+### SC-PRIC-137 — A contract counts each discount it names as often as its account takes it off
+
+🟢 💰 A contract totals one of its periods (`SC-PRIC-012`), and a discount counts in it for as long
+as it runs: 20 a month off for two months takes 40 off a plan at 490 a year, not 240, and 10 a month
+for eighteen months takes 180 off it, since a year is paid at once. Beside a year, an add-on billed
+by the month that is free for three months is counted for the other nine. Everything taken off one
+thing — promotions, the code, a price held, a reduction for a feature withdrawn — shares what that
+thing costs, as it does in the account (`SC-PRIC-138`), so no contract the platform writes states
+less than nothing.
+
+A contract that repeats a discount while the subscription runs counts it from the first period it
+prices itself, the next one the account opens. A discount that ran out by then takes nothing off it.
+Its line stays, with what was agreed, because the account reads the discount there. The line keeps
+the amount agreed for a period of its own rhythm; where the period of the contract takes off another
+amount, the line records that amount too.
+
+A reduction for a feature withdrawn counts for the days of that period without the feature, as the
+account takes it off (`SC-PRIC-073`): 10 a month takes 5 off a month of 30 days in which the feature
+is missing for 15. The days are those known when the contract is written. Where no return is known,
+the feature is missing to the end of the period; before the day it is withdrawn from, and once it is
+back, the reduction takes nothing off. Nor does it where the version the contract names does not
+grant the feature. The amount named for a whole period stays in the record of the line.
+
+Where it stops: it counts what the contract names. A contract that an add-on booking, a change of
+plan or version, or a move to a replacement composes anew from the catalogue names no discount that
+runs on, except the price that move holds itself, so until those discounts are over its total is
+more than the account asks; the account takes them off all the same (`SC-PRIC-138`). The contract an
+offer is concluded with states the total of the offer, also where the offer repeats a discount the
+account has taken for some or all of its periods. A return of the feature recorded later changes the
+account and not the contract. The price that move holds counts from the day its contract begins, and
+beside a year the months of an add-on are counted from the plan's day, also where the account
+charges them from another. Without a charge journal, or before a period was charged, a discount
+counts from the day the contract begins, and a reduction from the first period that is paid. A
+discount line an application writes into a contract of its own counts as often as its rhythm falls
+due.
+
+_Source:_ #339 (decided 2026-12-24)
 
 <!-- BEGIN proof -->
 
@@ -13919,8 +14025,6 @@ _Tested by:_
         - is on its line what it takes off, and in its mark what was named
     - a contract a change writes in place of the one in force
         - counts a price held for three months of an add-on beside a year: 601
-    - the contract of a return beside a reduction that ends within its first period
-        - ${billingCycle}: is written, with the reduction at its price and nothing recorded
     - a record of what a discount takes off that no platform wrote
         - ${what} is not read: the line counts as often as it falls due
     - a discount line an application takes over from a contract of the platform
@@ -13934,8 +14038,10 @@ _Tested by:_
         - ${what}: ${costs}
         - the invoice of the period that runs cancelled, ${what}: ${costs}
         - agreed in ${form} and again in two, ${what}: ${costs}
+        - agreed again beside a code, ${what}: ${costs}
         - agreed again in two lines, the rest a year took off an add-on stays taken
         - without a charge journal it counts from the contract, as it was agreed
+        - reads the account, the bookings and the withdrawals on the transaction of its caller
         - keeps on its line what was agreed, and the account books nothing twice
     - a contract that follows the bookings
         - states no discount that is over where a booking moved on
@@ -13943,6 +14049,31 @@ _Tested by:_
         - states none either where an add-on is booked
         - begins with all of it where it begins with the first paid month
         - counts two months of a year where an add-on is booked before it begins
+- `packages/nest/tests/a-new-discount-beside-a-running-code-comes-off.test.js`
+    - a promo code named again beside something new, while it runs
+        - ${what}: ${asks.join(', ')}
+        - by the year, a promotion of fourteen months: 340, 390, 490
+        - the price of an add-on, held ${what}, is held once
+        - an account charged without it so far is charged with it from its next period on
+- `packages/nest/tests/a-reduction-counts-the-days-without-the-feature.test.js`
+    - a reduction in a contract written while the subscription runs
+        - ${what}: ${total}
+        - ${what}: ${total}
+        - names on its line what it takes off, and in its record what it was named at
+    - a reduction no contract names yet, in one composed anew
+        - ${what}: ${total}
+    - a reduction the contract in force names already
+        - ${what}: ${total}
+        - for a feature the version it is on now does not grant: takes nothing
+        - before a promotion that leaves 4 of the plan: no more than the days cost after it
+        - for a booking that ended, beside another one on the version: takes nothing
+        - the same booking still running: takes its days off
+    - a reduction in a contract that follows the bookings
+        - booked before it begins: counts the days of its first paid month
+        - moved on while it runs: counts the days of the next month the account opens
+- `packages/nest/tests/a-reduction-is-written-into-the-contract.test.js`
+    - the reductions of a withdrawal
+        - count in a trial for the days missing in the first period paid for
 
 <!-- END proof -->
 
@@ -14164,7 +14295,7 @@ Where it stops: a contract written before this keeps its one line, also where it
 and an invoice under it lists what came off the plan and what came off an add-on as two lines under
 that one title. A discount line an application puts into an offer of its own stays as it was
 written, and what no promotion and no code explains is one line without a name. A contract composed
-anew from the catalogue names no discount that runs on (`SC-PRIC-134`).
+anew from the catalogue names no discount that runs on (`SC-PRIC-137`).
 
 _Source:_ #339 (decided 2026-12-23)
 
@@ -14516,10 +14647,10 @@ _Source:_ #339
 
 ### SC-PRIC-131 — A discount runs as concluded, off what it is on, and takes no more than that costs
 
-🟢 💰 At the amount resolved when the contract was concluded (`SC-PROMO-015`), whatever contract is
-in force later: a promo code for its duration — once, a number of months or a number of billing
-periods — an intro price or free months for their months, and a percentage or an amount off, which
-states no duration, for the first period only.
+🔵 _(Superseded on 2026-12-24 by `SC-PRIC-138`.)_ 💰 At the amount resolved when the contract was
+concluded (`SC-PROMO-015`), whatever contract is in force later: a promo code for its duration —
+once, a number of months or a number of billing periods — an intro price or free months for their
+months, and a percentage or an amount off, which states no duration, for the first period only.
 
 A discount lowers a price and pays nothing out. On the plan it takes no more than the plan charged
 for the period costs, whichever plan that is by then and however many discounts are on it: a code
@@ -14546,6 +14677,41 @@ written: it counts with the plan until its period ends, and the add-on is not gi
 again.
 
 _Source:_ #339 (decided 2026-12-23)
+
+### SC-PRIC-138 — A discount runs as concluded, off what it is on, and takes no more than that costs
+
+🟢 💰 At the amount resolved when the contract was concluded (`SC-PROMO-015`), whatever contract is
+in force later: a promo code for its duration — once, a number of months or a number of billing
+periods — an intro price or free months for their months, and a percentage or an amount off, which
+states no duration, for the first period only.
+
+A discount lowers a price and pays nothing out. On the plan it takes no more than the plan charged
+for the period costs, whichever plan that is by then and however many discounts are on it: a code
+for 20 takes 19 off a plan at 19, what is left over is lost, and beside a plan that costs enough
+again it takes its 20.
+
+A promotion on an add-on comes off the charge of that add-on, never off the plan. It takes the share
+of its amount that the add-on is charged of its price, and together with a price held for the add-on
+(`SC-BUN-096`) no more than the charge. So the tenant given an add-on for free owes nothing for it
+and the plan in full. Where the add-on ends inside the month, nothing comes back for it, because
+nothing was paid; where the plan is replaced or ends, its rest is worth what was paid for the plan.
+An add-on nobody has booked is charged nothing, and nothing is taken off for it. One booked later,
+booked again or moved by its operator to a replacement takes what is left of its months, which are
+counted, as those of a discount on the plan are, from the first plan period the agreement applies
+to; one charged before it was made is not discounted. Where the plan or the add-on changes between
+monthly and yearly, `SC-PRIC-132` says what becomes of the rest.
+
+A promotion or a code is one discount of its agreement, whatever stands beside it and on however
+many lines: a promotion concluded beside a promo code, and named again without it or beside another,
+comes off once a period and runs from where it began.
+
+Where it stops: an offer that repeats a discount of the subscription while that runs does not start
+the discount anew, also where it has run out by then. An entry booked before the two were told apart
+stays as it was written: a promotion on an add-on that came off the plan counts with the plan until
+its period ends, and the add-on is not given the same months again; and one that came off twice in a
+period, for standing beside a promo code and without it, is not booked back.
+
+_Source:_ #339 (decided 2026-12-24)
 
 <!-- BEGIN proof -->
 
@@ -14602,6 +14768,14 @@ _Tested by:_
         - takes the days charged in the month the add-on is first booked in, run ${daysLate} days in
         - takes nothing off the plan where the add-on was ${what} before its contract began
         - on the plan, runs on when an add-on ends
+- `packages/nest/tests/a-new-discount-beside-a-running-code-comes-off.test.js`
+    - a promo code named again beside something new, while it runs
+        - ${what}: ${asks.join(', ')}
+        - by the year, a promotion of fourteen months: 340, 390, 490
+        - the price of an add-on, held ${what}, is held once
+        - an account charged without it so far is charged with it from its next period on
+    - what a discount is booked under
+        - what
 - `packages/nest/tests/a-subscriber-account-records-its-charges.test.js`
     - a discount is charged for the periods it was concluded for
         - a code for three months, in months one to three
@@ -14623,6 +14797,19 @@ _Tested by:_
 - `packages/nest/tests/one-discount-line-or-several-charge-the-same.test.js`
     - a discount on an add-on nobody books takes nothing, not even off a year of the plan
     - agreed again after its agreement ended, a discount on an add-on runs anew
+    - agreed again on the day everything ended at once, a discount on an add-on takes its first
+      month
+    - a promotion agreed once beside a promo code and once without it
+        - ${what}: ${months.map((cents) =&gt; cents / 100).join(', ')} off the plan
+        - and then on a line an application composed of it and a price held › the price is held
+          beside what is left of the promotion
+        - and then on a line an application composed of it and a price held › the price held on a
+          line of its own before is held once
+        - what is left of it is taken once where the plan turns yearly
+        - runs anew under an agreement made after the one it was in ended
+    - one line for the plan and an add-on, one of whose promotions runs already
+        - ${what}: it ends when it would, and the other runs its months
+        - the one on the plan, the add-on booked inside a month the plan is charged for
 
 <!-- END proof -->
 
@@ -15199,7 +15386,7 @@ _Source:_ #318
 
 ### SC-PRIC-132 — A discount keeps to its rhythm, and what is left of it stays with what it is on
 
-🟢 💰 A discount is charged on periods of the rhythm it was agreed in (`SC-PRIC-131`). The
+🟢 💰 A discount is charged on periods of the rhythm it was agreed in (`SC-PRIC-138`). The
 difference a same-rhythm upgrade adds carries none. When the plan changes between monthly and
 yearly, what is left of the discount on the plan is taken off its new period, once: what it would
 still have taken off the periods of its rhythm that start at or after the change, but no more than
@@ -15252,6 +15439,9 @@ _Tested by:_
     - what is left of a yearly promotion on an add-on as the plan turns monthly
         - in the trial: the add-on’s first month is free
         - after a year of two, beside ${what}
+- `packages/nest/tests/a-new-discount-beside-a-running-code-comes-off.test.js`
+    - what follows from the month it comes off in
+        - the plan turns yearly in June: the year takes what is left of both
 - `packages/nest/tests/a-plan-change-is-charged.test.js`
     - a discount and a plan change
         - the difference carries none; the discount runs on the whole periods for its duration
@@ -15305,6 +15495,17 @@ _Tested by:_
         - a year begun before an end that is already set: what is left of the code is taken off it
     - a plan changed in the middle of the month leaves a discount the months agreed
         - ${what}: November, December and January, and none after
+- `packages/nest/tests/a-return-is-not-reduced-for-an-earlier-withdrawal.test.js`
+    - a return beside a feature withdrawn before it
+        - ${cycle}, ${what}: ${price}
+    - a return after a contract that ended as it began
+        - ${what}, ${cycle}: ${price}
+    - the agreement a reduction belongs to
+        - runs on where an end is taken back before its day: April stays reduced
+        - is the one that runs on for a contract replaced before it began: April stays reduced
+        - is the next one for a contract replaced before it began, and written after one that ended
+          there
+        - what
 - `packages/nest/tests/an-offer-names-what-it-sets-off.test.js`
     - an offer of a tenant whose contract ended with months of its code left
         - ${what}: 59, and 59 at each renewal, none of the old code
@@ -20245,7 +20446,7 @@ the date is credited. The reduction is written into the contract as a generated 
 the announcement, or into the next contract written for another reason — and it stays with the line
 it reached: across a move to another version of the same plan or add-on that still grants the
 feature, and not past a change of plan or rhythm the subscriber makes, which ends it from the new
-plan's first period. What is concluded after the announcement is not reduced (`SC-CAT-017`).
+plan's first period. What is concluded after the announcement is not reduced (`SC-CAT-018`).
 
 _Source:_ #357
 
@@ -20267,6 +20468,7 @@ _Tested by:_
     - the reductions of a withdrawal
         - are written into a successor of the contract in force, which keeps everything else
         - are written once
+        - count in a trial for the days missing in the first period paid for
         - reduce a line no further than its price
         - keep the amount named for the periods to come, though the line takes off no more than its
           price
@@ -20276,6 +20478,19 @@ _Tested by:_
         - write nothing for a withdrawal lifted before its date
         - wait for a contract where none is in force
         - go into a contract a later change writes, where none records them yet
+- `packages/nest/tests/a-return-is-not-reduced-for-an-earlier-withdrawal.test.js`
+    - a return beside a feature withdrawn before it
+        - ${cycle}, ${what}: ${price}
+    - a return after a contract that ended as it began
+        - ${what}, ${cycle}: ${price}
+    - a return after a trial that ended without a contract is not reduced either: 59
+    - a return is not reduced for a feature withdrawn between the end and it, shown or concluded: 59
+    - a tenant told in its trial is reduced by the contract it is converted with, whatever ended
+      before: 54
+    - a return whose first contract is written later
+        - a feature withdrawn ${when} ${reduced.length ? 'reduces' : 'does not reduce'} it
+    - a feature withdrawn once the tenant is back
+        - ${cycle}: reduces its plan, beside one withdrawn before that does not: ${price - net}
 - `packages/nest/tests/a-withdrawn-feature-is-charged-less.test.js`
     - a period charged before the withdrawal takes effect
         - is credited from its date for the rest of the period, and not before the date
@@ -20386,6 +20601,9 @@ _Source:_ #357
 
 _Tested by:_
 
+- `packages/nest/tests/a-new-discount-beside-a-running-code-comes-off.test.js`
+    - what follows from the month it comes off in
+        - an end at once credits the rest of what was paid, not of what it cost
 - `packages/nest/tests/a-withdrawn-feature-is-charged-less.test.js`
     - ending at once while the feature is withdrawn
         - shows first what it then credits: ${name}
@@ -20680,7 +20898,7 @@ itself (`SC-ENTL-026`). For each contract the command first shows what it would 
 features, quotas, price, tax rate and currency. It writes only when asked a second time. By default
 it replaces the frozen features alone, with those the plan version and the add-on versions the
 contract covers grant today, and copies the lines, prices, terms and parties as they stand, except
-that a discount takes off what the account takes off from the next period on (`SC-PRIC-134`): one
+that a discount takes off what the account takes off from the next period on (`SC-PRIC-137`): one
 that ran out takes off nothing, and the total the command shows says so. A discount that ran out is
 no reason to write a contract by itself. Asked to re-freeze in full, it composes the features,
 quotas and lines the way a plan change would — which also leaves out an add-on whose cancellation is
@@ -33702,6 +33920,9 @@ _Tested by:_
         - and read again in another order, each still keeps its own
     - a reason against the plan of today reads as a sentence, not as data
         - naming the plan rather than the version, and the rhythm in words of its own
+- `packages/ui-vue-tenant/tests/component/a-return-shows-the-feature-that-is-missing.test.ts`
+    - in the dialog a locked tenant opens from the banner
+        - speaks the language chosen
 - `packages/ui-vue-tenant/tests/component/a-tenant-comes-back.test.ts`
     - a request that fails without a reason anybody worded
         - ${name}, where the terms would stand: a sentence, and the confirmation locked

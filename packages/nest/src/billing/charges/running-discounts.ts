@@ -13,10 +13,9 @@ import {
 } from '@saasicat/core';
 
 import { advanceOneCycle, type BillingCalendar } from '../billing-period.js';
-import { addOnDiscountKeyOf } from '../promotion-target.js';
+import { agreementEndOf, isSameEnd } from './agreements.js';
 import {
     PERIOD_ORIGINS,
-    isRecord,
     isWholePlanPeriod,
     lineById,
     sameInstant,
@@ -25,9 +24,12 @@ import {
 } from './charge-entries.js';
 import {
     MAX_CYCLES,
+    bookedKeyOf,
     discountInPeriod,
+    discountKeysOf,
     discountLeftAt,
     partsByItem,
+    withDiscountsKept,
     type DiscountParts,
 } from './discount-terms.js';
 
@@ -39,20 +41,20 @@ export interface PlanPeriod {
     rhythm: Rhythm;
 }
 
-/** A discount line, the contract it was agreed in, and when the agreement it is part of ends. */
-export interface AgreedDiscount {
+/**
+ * A discount line with those of its discounts that were agreed on it first, the
+ * contract that names it, and when the agreement it is part of ends.
+ */
+export interface AgreedDiscount extends DiscountParts {
     readonly contract: ContractCharged;
     readonly line: ContractLineItemRecord;
-    /**
-     * The keys of the lines a later contract may name it on: the line's own,
-     * and for each of its promotions on an add-on that of a line for it alone.
-     */
-    readonly keys: readonly string[];
+    /** What its entries are written under: no other line of the agreement has it (`bookedKeyOf`). */
+    readonly bookedKey: string;
     readonly endsAt: Date | null;
 }
 
-/** From when a discount counts, in which rhythm, and what of it comes off what. */
-export interface DiscountRun extends DiscountParts {
+/** From when a discount counts, and in which rhythm. */
+export interface DiscountRun {
     /** The start of the first plan period the agreement applies to, which durations count from. */
     readonly first: Date;
     /** The rhythm it was agreed in: its amount was resolved for a period of that length. */
@@ -135,7 +137,6 @@ export function runningDiscounts(
                 cycle: rhythm === 'yearly' ? 'YEARLY' : 'MONTHLY',
                 calendar,
                 rhythmChangedAt,
-                ...partsByItem(agreed.line, linesFrom(agreed.contract, contracts)),
             },
         ];
     });
@@ -146,8 +147,12 @@ export function runningDiscounts(
  * in a period of its rhythm, what is left of that whole in the plan's first
  * period of the other rhythm, and nothing after.
  */
-export function discountOffPlan(discount: DiscountRun, start: Date): number {
+export function discountOffPlan(
+    discount: DiscountRun & Pick<DiscountParts, 'onPlan'>,
+    start: Date,
+): number {
     const { onPlan, first, cycle, calendar, rhythmChangedAt } = discount;
+    if (!onPlan) return 0;
     if (sameInstant(start, rhythmChangedAt)) {
         return discountLeftAt(onPlan, first, start, cycle, calendar);
     }
@@ -240,10 +245,6 @@ export function discountsCounted(
     };
 }
 
-function isSameEnd(a: Date | null, b: Date | null): boolean {
-    return a === b || (a !== null && sameInstant(a, b));
-}
-
 /** The lines of `contract`, and then those of all `contracts`. */
 export function linesFrom(
     contract: ContractCharged,
@@ -253,64 +254,38 @@ export function linesFrom(
 }
 
 /**
- * Each discount line of each agreement, with the earliest contract of it that
- * was in force and records the line: one replaced before it began agreed to
- * nothing its successor does not say. A discount an earlier line of the
- * agreement holds is that one, whether it stood there alone or beside others:
- * one line may hold the discounts of the plan and of every add-on.
+ * Each discount line of each agreement with the discounts agreed on it first,
+ * and the contract that names it. Only one that was in force: one replaced
+ * before it began agreed to nothing its successor does not say. A discount an
+ * earlier line of the agreement holds is that one, whatever stands beside it on
+ * either (`discountKeysOf`), so it runs once, from there; a line that holds
+ * nothing else is left out.
  */
 export function discountsWhereAgreed(contracts: readonly ContractCharged[]): AgreedDiscount[] {
     const agreed: AgreedDiscount[] = [];
     const known = new Set<string>();
+    const booked = new Set<string>();
     for (const contract of [...contracts].sort(byEffectiveFrom)) {
         if (neverInForce(contract)) continue;
         const endsAt = agreementEndOf(contract, contracts);
+        // The same code agreed again after an end is another discount,
+        // counted from its own first period.
+        const inThisAgreement = (key: string) => `${endsAt?.getTime() ?? 'runs on'} ${key}`;
         for (const line of contract.lineItems) {
-            // The same code agreed again after an end is another discount,
-            // counted from its own first period.
-            const inThisAgreement = (key: string) => `${endsAt?.getTime() ?? 'runs on'} ${key}`;
-            if (line.kind !== 'discount' || known.has(inThisAgreement(line.sourceKey))) continue;
-            const keys = [
-                line.sourceKey,
-                ...partsByItem(line, linesFrom(contract, contracts)).onAddOns.flatMap(ownKeysOf),
-            ];
+            if (line.kind !== 'discount') continue;
+            const parts = withDiscountsKept(
+                partsByItem(line, linesFrom(contract, contracts)),
+                (key) => !known.has(inThisAgreement(key)),
+            );
+            const keys = discountKeysOf(parts);
+            if (keys.length === 0) continue;
             for (const key of keys) known.add(inThisAgreement(key));
-            agreed.push({ contract, line, keys, endsAt });
+            const bookedKey = bookedKeyOf(line, parts, (key) => booked.has(inThisAgreement(key)));
+            booked.add(inThisAgreement(bookedKey));
+            agreed.push({ contract, line, bookedKey, ...parts, endsAt });
         }
     }
     return agreed;
-}
-
-/** The key each promotion of `part`, on the add-on `key`, has on a line of its own. */
-function ownKeysOf({ key, part: { metadata } }: DiscountParts['onAddOns'][number]): string[] {
-    const promotions: unknown = isRecord(metadata) ? metadata.promotionSnapshots : null;
-    if (!Array.isArray(promotions)) return [];
-    return promotions.flatMap((promotion: unknown) =>
-        isRecord(promotion) && typeof promotion.id === 'string'
-            ? [addOnDiscountKeyOf(promotion.id, key)]
-            : [],
-    );
-}
-
-/**
- * When the agreement `contract` is part of ends: where it, or the last of the
- * contracts that replaced it, reaches an end of its own. Null where it runs
- * on. A contract that was replaced is `superseded` and ends nothing — a plan
- * change, a newer version, an offer taken while the subscription runs, an end
- * taken back before its day. One that ended by its date has no successor, and
- * a subscription started again after it is under another agreement, even from
- * that same moment (`agreementFromAnOffer` reads it the same).
- */
-function agreementEndOf(
-    contract: ContractCharged,
-    contracts: readonly ContractCharged[],
-): Date | null {
-    let endsAt: Date | null = null;
-    for (const { status, effectiveUntil: end } of contracts) {
-        if (status === 'superseded' || end === null || end <= contract.effectiveFrom) continue;
-        if (endsAt === null || end < endsAt) endsAt = end;
-    }
-    return endsAt;
 }
 
 /**

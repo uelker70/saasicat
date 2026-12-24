@@ -40,6 +40,7 @@ import {
     entitlementsOf,
     transactionsOver,
 } from './covered-add-ons.js';
+import { discountsOverAccount } from './discounts-as-charged.js';
 import { bookingLockOver, subscriptionBundleRoutes } from './subscription-bundle-routes.js';
 import { boundPlanVersion } from './subscription-fixtures.js';
 
@@ -254,8 +255,8 @@ export async function aTenantWithAContractAhead(
         bundles,
         lock,
         entitlements,
+        discountsOverAccount(contracts, account),
         account.notices,
-        account.ledger,
     );
     aheadOfJournal.contractsAhead = contractsAhead;
     const routes = subscriptionBundleRoutes({

@@ -1561,7 +1561,7 @@ The booking and that contract are written together, or neither is. What the cont
 its subscriber, the tax decided for them, an add-on its plan holds whole, one without a price in the
 rhythm asked for — refuses the booking, and the preview says so with the same reason. Undoing a
 cancellation is written the same way. A cancellation that ends the add-on by the contract's first
-day takes its line out, and what a promotion took off it (`SC-PRIC-131`); one that ends it later
+day takes its line out, and what a promotion took off it (`SC-PRIC-138`); one that ends it later
 leaves the line until then, and a newer version taken replaces the line; each is written first and
 the contract after it. The preview quotes no charge for a first period that is over when the
 contract begins, since none is made.
@@ -3322,7 +3322,7 @@ versions' prices for the plan the add-on runs beside, in the booking's rhythm, a
 prices them at the switch, and it stays as agreed: a change of plan after the switch prices the
 add-on anew, and the same difference comes off: in the share of it that the period is charged of the
 price, and after a promotion on the add-on, both together no more than the period costs
-(`SC-PRIC-131`). The journal takes it off every period of the booking on the replacement that starts
+(`SC-PRIC-138`). The journal takes it off every period of the booking on the replacement that starts
 before that date, also where a later contract was written in between; a period that starts on the
 date or after it is charged in full, and so is a period in another rhythm than the one it was agreed
 in, which only a booking billed in the plan's rhythm can come to.

@@ -30,22 +30,20 @@
 // line the end is credited under.
 
 import type { ContractLineItemRecord, NewSubscriberCharge } from '@saasicat/core';
-import { prorate } from '@saasicat/core';
 
 import {
     withdrawalReductionOf,
     type WithdrawalReductionMark,
 } from '../feature-withdrawal-lines.js';
+import { agreementEndOf, isSameEnd } from './agreements.js';
 import {
     asOwed,
     belongsTo,
     bookingPeriods,
-    cents,
     earliestOf,
     endOfPlanPeriod,
     laterOf,
     netOfOthers,
-    periodDays,
     planPeriods,
     remainingDays,
     restCreditsOf,
@@ -69,14 +67,23 @@ import {
     type CreditedUnder,
     type EndedAt,
 } from './unused-rest-credits.js';
+import {
+    costOfDays,
+    daysWithout,
+    grantsByItsSnapshot,
+    reductionOfDays,
+    type DaysWithout,
+} from './withdrawal-days.js';
 
 const CENTS = 100;
 
 /** An entry as the account holds it or is about to: written, or due in this derivation. */
 type Entry = AccountEntry;
 
-/** A reduction line, read from the earliest contract that records it. */
+/** A reduction line, read from the earliest contract of its agreement that records it. */
 interface ReductionLine {
+    /** When the agreement it is part of ends; null where it runs on. */
+    readonly agreementEndsAt: Date | null;
     readonly contract: ContractCharged;
     readonly line: ContractLineItemRecord;
     readonly mark: WithdrawalReductionMark;
@@ -213,11 +220,12 @@ function reductionMoves(
  */
 function reductionFor(slice: ReductionSlice, days: number, netCents: number, room: number): number {
     const { reduction, period } = slice;
-    return -Math.min(
-        cents(prorate(reduction.mark.amountNet, days, period.cycleDays)),
-        cents(prorate(netCents / CENTS, days, Math.max(1, periodDays(period)))),
-        room,
-    );
+    return -reductionOfDays(reduction.mark.amountNet, {
+        days,
+        cycleDays: period.cycleDays,
+        costCents: costOfDays(netCents, days, period),
+        roomCents: room,
+    });
 }
 
 /**
@@ -264,12 +272,9 @@ function madeAtOf(input: ChargeDerivationInput): (entry: Entry) => Date {
 }
 
 /** One reduction over one period of its line: from when to when the feature is missing. */
-interface ReductionSlice {
+interface ReductionSlice extends DaysWithout {
     readonly reduction: ReductionLine;
     readonly period: LinePeriod;
-    readonly from: Date;
-    readonly to: Date;
-    readonly days: number;
     readonly periodKey: string;
     /** How the line ended where it did, cutting the days short; null where it runs on. */
     readonly ending: EndedAt | null;
@@ -297,6 +302,7 @@ function reductionSlices(
         for (const period of periods) {
             const priced = lineById(input.contracts, period.charge.contractLineItemId);
             if (!priced || !reduces(reduction, priced, withdrawal.featureKey, input)) continue;
+            if (!isPricedUnder(reduction, period, input.contracts)) continue;
             // An end whose rest was credited cuts the days short for good: a
             // return after it does not give the reduction those days again.
             const until = earliestOf(
@@ -305,14 +311,12 @@ function reductionSlices(
                 restCreditedFrom(period, entries),
                 replacedAt(period, periods, reduction, opensAt),
             );
-            const from = laterOf(period.start, withdrawal.effectiveFrom);
-            const to = until && until < period.end ? until : period.end;
-            const days = to > from ? remainingDays(from, period) - remainingDays(to, period) : 0;
+            const without = daysWithout(period, withdrawal.effectiveFrom, until);
             const periodKey = `${reduction.mark.subscriptionBundleId ?? 'plan'}@${period.start.getTime()}`;
-            const liftRecordedAt = sameInstant(to, withdrawal.liftedFrom)
+            const liftRecordedAt = sameInstant(without.to, withdrawal.liftedFrom)
                 ? withdrawal.liftedAt
                 : null;
-            slices.push({ reduction, period, from, to, days, periodKey, ending, liftRecordedAt });
+            slices.push({ reduction, period, ...without, periodKey, ending, liftRecordedAt });
         }
     }
     return slices;
@@ -430,19 +434,34 @@ function restCreditedFrom(period: LinePeriod, entries: readonly Entry[]): Date |
     return earliestOf(...restCreditsOf(period, entries).map((entry) => entry.periodStart));
 }
 
-/** Each reduction line, with the earliest contract that records it. */
+/** Each reduction line of each agreement, with the earliest contract that records it. */
 function reductionLines(contracts: readonly ContractCharged[]): ReductionLine[] {
     const found = new Map<string, ReductionLine>();
     for (const contract of [...contracts].sort(
         (a, b) => a.effectiveFrom.getTime() - b.effectiveFrom.getTime(),
     )) {
+        const agreementEndsAt = agreementEndOf(contract, contracts);
         for (const line of contract.lineItems) {
             const mark = withdrawalReductionOf(line);
-            if (!mark || found.has(line.sourceKey)) continue;
-            found.set(line.sourceKey, { contract, line, mark });
+            const key = `${agreementEndsAt?.getTime() ?? 'runs on'} ${line.sourceKey}`;
+            if (!mark || found.has(key)) continue;
+            found.set(key, { contract, line, mark, agreementEndsAt });
         }
     }
     return [...found.values()];
+}
+
+/**
+ * Whether a contract of the reduction's own agreement priced `period`. What is
+ * concluded after an end is concluded with the feature missing, at its price.
+ */
+function isPricedUnder(
+    { agreementEndsAt }: ReductionLine,
+    { charge }: LinePeriod,
+    contracts: readonly ContractCharged[],
+): boolean {
+    const pricing = contracts.find(({ id }) => id === charge.contractId);
+    return pricing !== undefined && isSameEnd(agreementEndOf(pricing, contracts), agreementEndsAt);
 }
 
 /**
@@ -464,10 +483,6 @@ function reduces(
         return false;
     }
     return (input.lineGrants ?? grantsByItsSnapshot)(priced, featureKey);
-}
-
-function grantsByItsSnapshot(line: ContractLineItemRecord, featureKey: string): boolean {
-    return line.featuresSnapshot.includes(featureKey);
 }
 
 /**

@@ -777,7 +777,10 @@ describe('the plan a converted trial is paid on', () => {
         for (const [what, given, plan, subscription, bookings, isRepeated] of cases) {
             test(`${what} is ${isRepeated ? '' : 'not '}repeated`, async (t) => {
                 const contracts = [contractOn(plan, { lines: [given] })];
-                const { contract } = await converted(t, { subscription, contracts, bookings });
+                const featureKey = given === ofTheCalendar ? 'CALENDAR' : 'DASH';
+                const withdrawn = [{ id: 'w-1', featureKey }];
+                const world = { subscription, contracts, bookings, withdrawn };
+                const { contract } = await converted(t, world);
                 assert.deepEqual(
                     contract.lineItems
                         .filter((one) => one.kind === 'discount')

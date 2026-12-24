@@ -54,12 +54,14 @@ import {
     rhythmOf,
     runningDiscounts,
     writtenPlanPeriods,
+    type AgreedDiscount,
     type PlanPeriod,
     type RunningDiscount,
 } from './running-discounts.js';
 import { setOffOfAPeriodOpenedAt } from './period-set-off.js';
 import type { EndedAt } from './unused-rest-credits.js';
 import { deriveWithdrawalCharges } from './withdrawal-charges.js';
+import type { LineGrants } from './withdrawal-days.js';
 
 /** A billing period, start inclusive, end exclusive. */
 export interface ChargePeriod {
@@ -133,7 +135,7 @@ export interface ChargeDerivationInput {
      * Whether a contract line grants a feature, a `replaces` chain included.
      * Where left out, a line grants what its snapshot names.
      */
-    lineGrants?: (line: ContractLineItemRecord, featureKey: string) => boolean;
+    lineGrants?: LineGrants;
 }
 
 /** The days a feature withdrawal takes its feature away. */
@@ -612,7 +614,7 @@ interface AddOnCharged {
 /**
  * What comes off a booking's charge, written beside it for its period: first
  * the promotions on its add-on, then the price a switch holds, all of them
- * together no more than the charge (`SC-PRIC-131`, `SC-BUN-096`).
+ * together no more than the charge (`SC-PRIC-138`, `SC-BUN-096`).
  */
 function discountsOffAddOn(
     input: ChargeDerivationInput,
@@ -623,14 +625,14 @@ function discountsOffAddOn(
     const promoted = discounts.map((discount) => ({
         contract: discount.contract,
         line: discount.line,
-        sourceRef: addOnPromotionRefOf(discount.line.sourceKey, booking.id),
+        sourceRef: addOnPromotionRefOf(discount.bookedKey, booking.id),
         amountNet: promotionOffAddOn(input, discount, addOn),
     }));
-    const held = discountsWhereAgreed(input.contracts).map(({ contract, line }) => ({
-        contract,
-        line,
-        sourceRef: line.sourceKey,
-        amountNet: addOn.shareOf(priceHeldOffAddOn(line, addOn)),
+    const held = discountsWhereAgreed(input.contracts).map((agreed) => ({
+        contract: agreed.contract,
+        line: agreed.line,
+        sourceRef: agreed.bookedKey,
+        amountNet: addOn.shareOf(priceHeldOffAddOn(agreed, addOn)),
     }));
     let left = toCents(charge.amountNet);
     return [...promoted, ...held].flatMap(({ contract, line, sourceRef, amountNet }) => {
@@ -657,10 +659,11 @@ function discountsOffAddOn(
  * the contract pricing the period was written (`SC-BUN-096`).
  */
 function priceHeldOffAddOn(
-    agreed: ContractLineItemRecord,
+    { line: agreed, onPlan }: AgreedDiscount,
     { booking, charge, line }: AddOnCharged,
 ): number {
-    const hold = addOnHoldOf(agreed);
+    // What the line says, less a price an earlier line of the agreement holds.
+    const hold = onPlan && addOnHoldOf({ ...agreed, ...onPlan });
     if (
         !hold ||
         hold.subscriptionBundleId !== booking.id ||
@@ -796,13 +799,15 @@ function isTakenWithThePlan(
     discount: RunningDiscount,
     at: Date,
 ): boolean {
-    const { line, rhythmChangedAt } = discount;
+    const { line, bookedKey, rhythmChangedAt } = discount;
     const plan = { source: 'plan', sourceRef: input.subscription.id } as const;
     return input.written.some((entry) => {
         const { source, correction, sourceRef, origin, periodStart, periodEnd } = entry;
-        if (source !== 'discount' || correction !== null || sourceRef !== line.sourceKey) {
+        if (source !== 'discount' || correction !== null || sourceRef !== bookedKey) {
             return false;
         }
+        // An agreement that ended in this period may have booked one under the same key.
+        if (entry.contractLineItemId !== line.id) return false;
         const isTheRest = sameInstant(periodStart, rhythmChangedAt);
         if (at < periodStart || (at >= periodEnd && !isTheRest)) return false;
         const leftForIt = input.written
@@ -818,7 +823,9 @@ function isTakenWithThePlan(
                 if (one.source !== 'discount' || !agreed || withdrawalReductionOf(agreed)) {
                     return cents;
                 }
-                return comesOff(one, agreed, plan) ? cents + toCents(one.amountNet) : cents;
+                return comesOff(one, agreed, plan, input.written)
+                    ? cents + toCents(one.amountNet)
+                    : cents;
             }, 0);
         const part = toCents(discountOffPlan(discount, periodStart));
         return -toCents(entry.amountNet) > Math.min(part, Math.max(0, leftForIt));
@@ -1055,7 +1062,7 @@ function deriveDiscountCharges(
     // What a plan charge asks, in cents, less the discounts taken off it so far.
     const leftOf = new Map(due.map(({ charge }) => [charge, toCents(charge.amountNet)]));
     for (const discount of discounts) {
-        const { contract, line: agreed, endsAt } = discount;
+        const { contract, line: agreed, bookedKey, endsAt } = discount;
         // A price held by a retirement's switch is held on the version
         // switched to: a period priced on any other has no part of it.
         const heldOn = discountSnapshotsOf(agreed)?.priceHold?.planVersionId ?? null;
@@ -1076,7 +1083,7 @@ function deriveDiscountCharges(
                 chargeOf(input, contract, agreed, {
                     origin: planCharge.origin,
                     source: 'discount',
-                    sourceRef: agreed.sourceKey,
+                    sourceRef: bookedKey,
                     period: { start, end },
                     amountNet: -cents / CENTS,
                     bookedAt: planCharge.bookedAt,

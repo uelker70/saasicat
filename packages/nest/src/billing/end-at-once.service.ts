@@ -36,12 +36,11 @@ import {
     type EndAtOncePreview,
     type EndedAtOnce,
     type EndedAtOnceNotice,
-    type FeatureWithdrawalRecord,
     type FeatureWithdrawalRepository,
-    type FeatureWithdrawnNotice,
     type PlanCatalogSettings,
     type SubscriptionBundleRecord,
     type SubscriptionBundleRepository,
+    type SubscriptionEndPort,
     type SubscriptionNoticeRepository,
     type SubscriptionUsagePort,
     type SubscriptionUsageRecord,
@@ -54,6 +53,7 @@ import { BUNDLE_REPOSITORY_TOKEN } from '../catalog/catalog.tokens.js';
 import { cancellationHasLanded, cancellationLandsAt } from '../entitlement/landed-cancellation.js';
 import { EntitlementService } from '../entitlement/entitlement.service.js';
 import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
+import { SubscriptionContractService } from '../subscription-contract/subscription-contract.service.js';
 import { SubscriberChargeService } from './charges/subscriber-charge.service.js';
 import { CONTRACT_FREEZE_PORT_TOKEN, type ContractFreezePort } from './contract-freeze.tokens.js';
 import {
@@ -77,10 +77,12 @@ import {
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from './subscription-bundles.tokens.js';
 import {
     FEATURE_WITHDRAWAL_REPOSITORY_TOKEN,
+    SUBSCRIPTION_END_PORT_TOKEN,
     SUBSCRIPTION_NOTICE_REPOSITORY_TOKEN,
     SUBSCRIPTION_USAGE_PORT_TOKEN,
     SUBSCRIPTION_WRITE_PORT_TOKEN,
 } from './tenant-billing.tokens.js';
+import { withdrawalsToldIn, type ToldWithdrawal } from './withdrawals-told.js';
 
 /** Who confirms an end at once, and what their page showed. */
 export interface EndAtOnceConfirmation {
@@ -90,16 +92,11 @@ export interface EndAtOnceConfirmation {
     readonly expectedDeletesOn?: CalendarDay | null;
 }
 
-/** One withdrawal the subscription was told of, with the withdrawal as it stands. */
-interface Told {
-    readonly notice: FeatureWithdrawnNotice;
-    readonly withdrawal: FeatureWithdrawalRecord;
-}
-
 /** Everything the rights of one subscription are read from, read once. */
 interface Situation {
     readonly subscription: SubscriptionUsageRecord & { readonly id: string };
-    readonly told: readonly Told[];
+    /** The withdrawals it was told of that count in its agreement. */
+    readonly told: readonly ToldWithdrawal[];
     readonly bookings: readonly SubscriptionBundleRecord[];
     /** Whether the plan or the special terms grant a feature now, a `replaces` chain included. */
     readonly subscriptionGrants: (featureKey: string) => boolean;
@@ -149,6 +146,15 @@ export class EndAtOnceService {
         @Optional()
         @Inject(SubscriptionEndService)
         private readonly subscriptionEnds: SubscriptionEndService | null = null,
+        // Both optional: what says that the subscription ended before and was
+        // concluded anew. Where neither is there, every withdrawal it was told
+        // of counts.
+        @Optional()
+        @Inject(SubscriptionContractService)
+        private readonly contracts: Pick<SubscriptionContractService, 'list'> | null = null,
+        @Optional()
+        @Inject(SUBSCRIPTION_END_PORT_TOKEN)
+        private readonly ends: Pick<SubscriptionEndPort, 'listEndsOfTenant'> | null = null,
     ) {}
 
     /** The installation's zone, which every day handed out here is read in. */
@@ -157,13 +163,14 @@ export class EndAtOnceService {
     }
 
     /**
-     * The withdrawals the tenant's subscription was told of that are not over:
-     * what each takes away and from when, what each line is reduced by and
-     * whether that still holds, and what may end at once now — with the days
-     * of each moment, in the installation's zone.
+     * The withdrawals the tenant's subscription was told of that are not over,
+     * less those announced before it was concluded anew after an end: what each
+     * takes away and from when, what each line is reduced by and whether that
+     * still holds, and what may end at once now — with the days of each
+     * moment, in the installation's zone.
      */
     async withdrawalsOf(tenantId: string, now: Date): Promise<TenantFeatureWithdrawal[]> {
-        const situation = await this.situationOf(tenantId);
+        const situation = await this.situationOf(tenantId, now);
         if (!situation) return [];
         return situation.told
             .filter(
@@ -183,7 +190,7 @@ export class EndAtOnceService {
         subscriptionBundleId: string | null,
         now: Date,
     ): Promise<EndAtOncePreview> {
-        const situation = await this.situationOf(tenantId);
+        const situation = await this.situationOf(tenantId, now);
         const { booking } = this.assertMayEnd(situation, withdrawalId, subscriptionBundleId, now);
         this.declaredEndToBringForward(situation!.subscription, booking);
         if (booking) await this.assertPartyWithout(tenantId, situation!.subscription, now);
@@ -216,7 +223,7 @@ export class EndAtOnceService {
         now: Date,
         confirmation: EndAtOnceConfirmation,
     ): Promise<EndedAtOnce> {
-        const situation = await this.situationOf(tenantId);
+        const situation = await this.situationOf(tenantId, now);
         const { told, booking } = this.assertMayEnd(
             situation,
             withdrawalId,
@@ -274,16 +281,17 @@ export class EndAtOnceService {
 
     /**
      * Refuses an end the withdrawal does not open: one it did not reach, one
-     * while it does not take the feature away, one of what has ended already,
-     * and one of a subscription whose plan, or a booking whose version, no
-     * longer grants the feature.
+     * announced before the subscription was concluded anew, one while it does
+     * not take the feature away, one of what has ended already, and one of a
+     * subscription whose plan, or a booking whose version, no longer grants the
+     * feature.
      */
     private assertMayEnd(
         situation: Situation | null,
         withdrawalId: string,
         subscriptionBundleId: string | null,
         now: Date,
-    ): { told: Told; booking: SubscriptionBundleRecord | null } {
+    ): { told: ToldWithdrawal; booking: SubscriptionBundleRecord | null } {
         const told = situation?.told.find(({ withdrawal }) => withdrawal.id === withdrawalId);
         if (!situation || !told) throw doesNotReach();
         if (!isFeatureWithdrawnAt(told.withdrawal, now)) {
@@ -308,22 +316,19 @@ export class EndAtOnceService {
         return { told, booking };
     }
 
-    private async situationOf(tenantId: string): Promise<Situation | null> {
+    private async situationOf(tenantId: string, now: Date): Promise<Situation | null> {
         const subscription = await this.subscriptions.findForTenant(tenantId);
         if (!subscription?.id) return null;
-        const records = (await this.notices.listForSubscription(subscription.id)).filter(
-            (record) => record.kind === 'feature-withdrawn',
+        const { told } = await withdrawalsToldIn(
+            {
+                withdrawals: this.withdrawals,
+                notices: this.notices,
+                contracts: this.contracts,
+                ends: this.ends,
+            },
+            { tenantId, id: subscription.id },
+            { at: lastMomentOf(subscription, now), isBeingWritten: false },
         );
-        const withdrawals = new Map(
-            records.length > 0
-                ? (await this.withdrawals.list()).map((withdrawal) => [withdrawal.id, withdrawal])
-                : [],
-        );
-        const told = records.flatMap((record) => {
-            const notice = record.content as FeatureWithdrawnNotice;
-            const withdrawal = withdrawals.get(notice.withdrawalId);
-            return withdrawal ? [{ notice, withdrawal }] : [];
-        });
         const bookings =
             told.length > 0 && this.bookings
                 ? await this.bookings.listBySubscription(subscription.id)
@@ -451,7 +456,7 @@ export class EndAtOnceService {
      * subscriber's message can say them.
      */
     private async recordEnd(
-        { notice, withdrawal }: Told,
+        { notice, withdrawal }: ToldWithdrawal,
         subscription: Situation['subscription'],
         booking: SubscriptionBundleRecord | null,
         deletion: AnnouncedDeletion | null,
@@ -637,9 +642,19 @@ export class EndAtOnceService {
     }
 }
 
+/**
+ * The moment whose agreement decides: `now` while the subscription runs, and
+ * once it has ended the last one it ran in, so what has ended is still said to
+ * have ended rather than never to have been reached.
+ */
+function lastMomentOf(subscription: SubscriptionUsageRecord, now: Date): Date {
+    const landsAt = cancellationLandsAt(subscription);
+    return landsAt !== null && landsAt <= now ? new Date(landsAt.getTime() - 1) : now;
+}
+
 /** What the tenant sees of one withdrawal its subscription was told of, before its days are named. */
 function viewOf(
-    { notice, withdrawal }: Told,
+    { notice, withdrawal }: ToldWithdrawal,
     situation: Situation,
     now: Date,
 ): TenantFeatureWithdrawalAsRead {
@@ -718,7 +733,10 @@ function ahead(applies: boolean, at: Date | null, now: Date): string | null {
  * special terms still grant the feature. A change to a plan without it ends
  * the right with the feature it was about.
  */
-function subscriptionEndable({ notice, withdrawal }: Told, situation: Situation): boolean {
+function subscriptionEndable(
+    { notice, withdrawal }: ToldWithdrawal,
+    situation: Situation,
+): boolean {
     const reachedThroughThePlan =
         notice.specialTerms || notice.lines.some((line) => line.subscriptionBundleId === null);
     return reachedThroughThePlan && situation.subscriptionGrants(withdrawal.featureKey);

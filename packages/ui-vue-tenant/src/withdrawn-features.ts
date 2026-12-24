@@ -33,15 +33,21 @@ const NOTHING_WITHDRAWN: WithdrawnFeatures = {
     formatDate: (iso) => new Date(iso).toLocaleDateString(),
 };
 
-/** Makes the withdrawals `registry` marks known to every feature named below. */
+/**
+ * Makes the withdrawals `registry` marks known to every feature named below,
+ * and answers them for the component that provides them, which injects only
+ * what stands above it.
+ */
 export function provideWithdrawnFeatures(
     registry: () => FeatureUiRegistry | null | undefined,
     formatDate: (iso: string) => string,
-): void {
-    provide(WITHDRAWN_FEATURES_KEY, {
+): WithdrawnFeatures {
+    const withdrawn: WithdrawnFeatures = {
         of: (featureKey) => registry()?.[featureKey]?.withdrawn ?? [],
         formatDate,
-    });
+    };
+    provide(WITHDRAWN_FEATURES_KEY, withdrawn);
+    return withdrawn;
 }
 
 /** What was provided above; where nothing was, no feature is withdrawn. */

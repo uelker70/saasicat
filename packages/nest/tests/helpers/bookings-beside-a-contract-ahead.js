@@ -32,6 +32,7 @@ import {
     fakePlanRepo,
 } from './checkout-catalogue.js';
 import { ADD_ONS } from './covered-add-ons.js';
+import { discountsFromTheContract } from './discounts-as-charged.js';
 import { NOTHING_CACHED, subscriptionBundleRoutes } from './subscription-bundle-routes.js';
 import { CATALOG, SUBSCRIPTION, TENANT, V3 } from './subscription-return.js';
 import { assertWaits, followed, stoppedBefore, untilStopped } from './two-at-one-lock.js';
@@ -118,6 +119,7 @@ function theTenantsTabs({ ports, subscribers: customers }) {
                 bundles,
                 lock,
                 NOTHING_CACHED,
+                discountsFromTheContract(service),
                 notices,
             ),
         });

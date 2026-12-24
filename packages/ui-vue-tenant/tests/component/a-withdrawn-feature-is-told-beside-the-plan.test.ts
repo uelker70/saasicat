@@ -292,7 +292,7 @@ describe('a withdrawn feature, beside the plan', () => {
     });
 });
 
-// @requirement SC-CAT-017 — A withdrawn feature is marked wherever a plan or an add-on is shown with what it includes
+// @requirement SC-CAT-018 — A withdrawn feature is marked wherever what includes it is shown or concluded
 describe('a withdrawn feature, where the plan section names it', () => {
     test('marks the feature as not available rather than as not included', async () => {
         await aSection(aServer());
@@ -469,7 +469,7 @@ describe('the page of the tenant’s add-ons', () => {
     });
 });
 
-// @requirement SC-CAT-017 — A withdrawn feature is marked wherever a plan or an add-on is shown with what it includes
+// @requirement SC-CAT-018 — A withdrawn feature is marked wherever what includes it is shown or concluded
 describe('the mark beside a withdrawn feature, mounted on its own and so in the default language', () => {
     type MarkAsRead = Omit<FeatureWithdrawalMark, 'effectiveFromDays' | 'liftedFromDays'>;
 

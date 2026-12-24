@@ -8286,7 +8286,7 @@ off the plan. While both ran, the sum was right. Where one of them moved, it was
 the middle of the month to a plan that includes DMS, the tenant was credited 7.50 for an add-on it
 had paid nothing for; moved to a yearly plan on that day, it had the rest of 34 set off instead of
 the rest of 49. The promotion now comes off DMS, so the add-on costs nothing and the plan its 49
-(`SC-PRIC-131`), and the offer, the contract and the invoice say so: "DMS: 3 Monate gratis" is a
+(`SC-PRIC-138`), and the offer, the contract and the invoice say so: "DMS: 3 Monate gratis" is a
 line of its own (`SC-PRIC-135`).
 
 | before                                                                                                               | after                                                                                                                                                                                |
@@ -8299,7 +8299,6 @@ line of its own (`SC-PRIC-135`).
 | `promotionSnapshots`, `promoCodeSnapshot` and `discountNet` in that line's `metadata` name every discount            | they name what comes off the thing the line is on; the code stands on the plan's line, and in the contract's `promoCodeSnapshots`                                                    |
 | a contract counts a discount as often as its rhythm falls due: 20 a month for two months takes 240 off a year at 490 | as often as the account takes it off: 40, and the total is 450; the line says so in `metadata.takenOffInContractPeriod`                                                              |
 | a contract written again while the subscription runs repeats a discount that ran out, and counts it                  | keeps the line, and counts nothing for it                                                                                                                                            |
-| `ContractAheadService`, `FeatureWithdrawalContractService`                                                           | `+ account` as the last argument, the `SubscriberLedgerRepository`                                                                                                                   |
 
 1. **Where you show or add up a contract's or an offer's discounts**, read every line of
    `kind: 'discount'`. Code that takes the first one, or looks for it by its title, shows part of
@@ -8324,9 +8323,6 @@ line of its own (`SC-PRIC-135`).
 6. **Where you read the charge journal**, match an add-on's promotion by the part of `sourceRef`
    before the last `@`, and expect `reductionTakenBack` on a `discount` whose `sourceRef` names the
    cancelled invoice and the entry.
-7. **Where you construct one of the two services in the table by hand**, pass the ledger
-   repository last. Without it, a contract written again counts a discount from the day it begins,
-   also one that ran out. Nest injects it.
 
 - **Contracts you concluded before** keep their one line and are read by what it is made of: from
   the next period on, each part comes off what it is on. An invoice under one lists the parts as two
@@ -8353,6 +8349,88 @@ line of its own (`SC-PRIC-135`).
   `SC-PRIC-126`, `SC-PRIC-136` supersedes `SC-PRIC-119`, `SC-BUN-096` supersedes `SC-BUN-055`, and
   `SC-ENTL-028` supersedes `SC-ENTL-023`.
 - **No codemod step**: which of your lines you mean when you read "the" discount is yours to say.
+
+### A contract counts its discounts as the account does, and a return is not reduced for what went before
+
+Three things changed in what an account books or a contract states (`SC-PRIC-137`, `SC-PRIC-138`),
+and one in what a tenant that comes back is told and may do (`SC-CAT-018`).
+
+A promotion of 10 a month on the plan, concluded beside a promo code and named again by a later
+contract without it, came off twice: 25 in February instead of 15. It is one discount now, whatever
+stands beside it. An offer that named a running code again beside a new promotion took only the code
+off: 5 instead of 25. Both come off now.
+
+A feature was withdrawn, the subscription ended, and the tenant came back on 20 October at a plan of
+59 a month. The return shows the price offered, but the account went on taking the earlier
+reduction of 5 off every month. A return is an agreement of its own, so it costs its 59, and a year
+its 590 (`SC-PRIC-123`, `SC-PRIC-073`). A feature withdrawn after the return reduces as before, and
+so does one where an end was taken back before its day.
+
+A contract counted a reduction for a withdrawn feature for the whole period, also where the feature
+is missing for half of it. It counts the days now, as the account always did.
+
+After its return, that tenant was still told it pays less for the feature, and could end the new
+subscription at once because of it. It concluded at the price offered while the feature was missing,
+so it has neither. Instead the dialog it subscribes again through says beside the price which
+features of the plan are withdrawn, from when, until when and why.
+
+| before                                                                                     | after                                                                                                                                                  |
+| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| a promotion named once beside a promo code and once without it comes off twice a period    | once a period, from where it began                                                                                                                     |
+| a running promo code named again beside a new promotion: the promotion does not come off   | both come off, each as an entry of its own                                                                                                             |
+| after a return, the account takes off the reductions of withdrawals announced before it    | none of them; what was credited or taken back for the time before stays                                                                                |
+| an offer concluded after the end is reduced for a withdrawal announced before it           | not reduced; one concluded before the announcement is, also where it begins after the end                                                              |
+| a contract counts a reduction for a withdrawn feature for its whole period                 | for the days of the period without the feature, as far as they are known when it is written                                                            |
+| a contract repeats a held price past a change of the plan's version, or on another booking | counts it only on the version, or for the booking, it is held for                                                                                      |
+| after a return, `GET /billing/feature-withdrawals` lists withdrawals announced before it   | only those announced since                                                                                                                             |
+| after a return, a withdrawal announced before it still opens the end at once               | refused with `FEATURE_WITHDRAWAL_DOES_NOT_REACH`                                                                                                       |
+| `ContractAheadService`                                                                     | `DiscountsAsCharged` is required, before the optional `notices`                                                                                        |
+| `ContractRefreshService`                                                                   | `DiscountsAsCharged` is required, before the optional `discovery`                                                                                      |
+| `FeatureWithdrawalContractService`                                                         | `DiscountsAsCharged` is required, before the optional `bookings`; `+ ends` as the last argument, the `SubscriptionEndPort`, of which it reads the ends |
+| `EndAtOnceService`                                                                         | `+ contracts, ends` as the last arguments, the `SubscriptionContractService` and the `SubscriptionEndPort`, both optional                              |
+| `FeatureWithdrawalContractService.linesFor(tenantId, lines)`                               | `linesFor(tenantId, lines, from)`, `from` being when the contract begins                                                                               |
+
+1. **Where you construct one of these services by hand**, a test included, pass a
+   `DiscountsAsCharged` from `@saasicat/nest/billing`. It takes the `SubscriptionContractService`
+   and the `SubscriptionUsagePort`, and, each optional, the subscriber ledger, the bookings, the
+   feature withdrawals and the entitlements. Without the ledger, a contract written again counts a
+   discount from the day it begins, also one that ran out. Nest injects all of it.
+2. **Where you construct `FeatureWithdrawalContractService` by hand**, pass the
+   `SubscriptionEndPort` last. Without it, a return after a trial that wrote no contract is still
+   reduced for a withdrawal announced before it.
+3. **Where you construct `EndAtOnceService` by hand**, pass the `SubscriptionContractService` and the
+   `SubscriptionEndPort` last. Without them, a tenant that came back is still offered to end at once
+   for a withdrawal announced before its return.
+4. **Where you read the charge journal**, do not match a discount to its contract line by `sourceRef`;
+   the entry names the line in `contractLineItemId`. Where an earlier line of the same agreement is
+   booked under the line's `sourceKey`, `sourceRef` is the id of the first new discount on the line.
+5. **Where a tenant accepts a checkout offer on a page of your own**, show there which features of
+   the offer are withdrawn: [Withdrawing a Feature](wire-the-backend.md#withdrawing-a-feature) says
+   from where. The dialog of `@saasicat/ui-vue-tenant` needs nothing from you.
+
+What the first run after the update does, on accounts this version takes over:
+
+- **It books nothing for these changes.** No entry written before is changed or written a second
+  time.
+- **A return whose contract names no reduction** keeps the reduction booked for the period it is in,
+  also where the feature comes back within it. From its next period on it pays the price its
+  contract states: 59 instead of 54.
+- **A return whose contract names the reduction itself** — the withdrawal had been written into no
+  contract before the end — keeps it, as its contract says, until the feature is back. What was
+  taken off for the days after that is taken back, as before. Its tenant is no longer told of that
+  withdrawal, and can no longer end at once because of it.
+- **A promotion that came off twice** comes off once from the next period on. The second one is not
+  booked back.
+- **A promotion that did not come off** beside a running code comes off from the next period on, until
+  the month it was agreed to. What it did not take before is not booked back.
+
+- **Contracts written before** keep the total they state. A contract written from now on states the
+  one the account asks.
+- **There is no migration.**
+- **Requirement identifiers** you wrote down: `SC-PRIC-137` supersedes `SC-PRIC-134`,
+  `SC-PRIC-138` supersedes `SC-PRIC-131`, and `SC-CAT-018` supersedes `SC-CAT-017`.
+- **No codemod step**: only code that constructs these services changes, and what it passes is
+  yours.
 
 ## What the codemod leaves to you
 

@@ -75,6 +75,15 @@
                         :i18n="i18n"
                         :format-currency="formatCurrency"
                     />
+                    <div v-if="withdrawnInPlan.length > 0" class="sp-return__withdrawn">
+                        <p class="sp-return__heading">{{ i18n.returnWithdrawnFeatures }}</p>
+                        <ul>
+                            <li v-for="feature in withdrawnInPlan" :key="feature.key">
+                                {{ feature.label }}
+                                <WithdrawnFeatureMark :feature-key="feature.key" />
+                            </li>
+                        </ul>
+                    </div>
                     <p v-if="lines.earlierContract" class="sp-return__line">
                         {{ lines.earlierContract }}
                     </p>
@@ -151,6 +160,7 @@ import {
     type SubscriptionReturnPreviewShape,
     type SubscriptionReturnedShape,
 } from '@saasicat/ui-vue';
+import type { FeatureUiRegistry } from '@saasicat/core';
 import { computed, ref, watch } from 'vue';
 
 import { defaultQuotaValue } from '../plan/quota-value.js';
@@ -163,6 +173,8 @@ import TenantPaymentMethodCard from '../TenantPaymentMethodCard.vue';
 import TenantButton from '../ui/TenantButton.vue';
 import TenantDialog from '../ui/TenantDialog.vue';
 import '../ui/tenant-ui.css';
+import { provideWithdrawnFeatures } from '../withdrawn-features.js';
+import WithdrawnFeatureMark from '../WithdrawnFeatureMark.vue';
 import {
     catalogueNetOf,
     mayConfirmReturn,
@@ -203,6 +215,12 @@ const props = withDefaults(
         formatCurrency: (amount: number) => string;
         /** The plans on sale, where the page has read them already. Default: read when it opens. */
         plans?: CatalogPlan[];
+        /**
+         * The feature registry the page read with `plans`, which marks the
+         * features withdrawn. Handed over with them, since the dialog reads
+         * neither then. Default: read with the plans when it opens.
+         */
+        featureRegistry?: FeatureUiRegistry | null;
         /** A quota's label. Default: its key. */
         quotaLabel?: (key: string) => string;
         /** A quota's value. Default: unlimited as ∞, storage in GB, a count in the reader's locale. */
@@ -216,6 +234,7 @@ const props = withDefaults(
         http: undefined,
         apiPrefix: undefined,
         plans: undefined,
+        featureRegistry: undefined,
         quotaLabel: undefined,
         formatQuotaValue: undefined,
         holdsBillingPermission: false,
@@ -247,6 +266,11 @@ const submitError = ref<string | null>(null);
 const submitBlockers = ref<PlanChangePreviewIssueShape[]>([]);
 
 const plans = computed(() => props.plans ?? catalog.plans.value ?? []);
+const featureRegistry = computed(() => props.featureRegistry ?? catalog.featureRegistry.value);
+const withdrawn = provideWithdrawnFeatures(
+    () => featureRegistry.value,
+    (iso) => props.formatDate(iso),
+);
 const quotaKeys = computed(() => quotaKeysOf(plans.value));
 const terms = computed(() =>
     preview.value !== null && preview.value.refusal === null ? preview.value : null,
@@ -258,6 +282,12 @@ const refusedSentence = computed(() =>
 );
 const chosenPlan = computed(() => plans.value.find((entry) => entry.id === terms.value?.plan));
 const chosenPlanName = computed(() => chosenPlan.value?.name ?? terms.value?.plan);
+/** What the plan includes that is withdrawn now or from a day ahead, by the name a reader knows. */
+const withdrawnInPlan = computed(() =>
+    (chosenPlan.value?.features ?? [])
+        .filter((key) => withdrawn.of(key).length > 0)
+        .map((key) => ({ key, label: featureRegistry.value?.[key]?.label ?? key })),
+);
 const lines = computed(() => {
     const shown = terms.value;
     if (!shown) return null;
@@ -429,6 +459,13 @@ function close(): void {
 .sp-return__heading {
     margin: 0 0 var(--sa-space-2);
     font-weight: var(--sa-weight-semibold);
+}
+.sp-return__withdrawn {
+    margin-bottom: var(--sa-space-2);
+}
+.sp-return__withdrawn ul {
+    margin: 0;
+    padding-left: var(--sa-space-5);
 }
 .sp-return__blockers,
 .sp-return__payment {

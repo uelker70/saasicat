@@ -2421,7 +2421,7 @@ whether the change lands before the date or after it. The preview lists that lin
 holds, the operator names a reduction for it as for any line, and the reduction applies to whichever
 of the two runs. A subscription scheduled away from the feature is still told, because the change
 can be taken back before it lands. A change scheduled after the announcement is concluded knowing
-(`SC-CAT-017`) and reaches nothing.
+(`SC-CAT-018`) and reaches nothing.
 
 _Source:_ #357
 
@@ -2461,7 +2461,7 @@ _Tested by:_
 ### SC-SUB-044 — Who a withdrawal reaches is read once it is recorded
 
 🟢 💰 Announcing a withdrawal records it first, and from then on it is shown wherever a plan or an
-add-on is (`SC-CAT-017`). Only then are the subscriptions it reaches read, and their notices are
+add-on is (`SC-CAT-018`). Only then are the subscriptions it reaches read, and their notices are
 recorded together with the mark that they were told. A change, a booking or a sign-up concluded
 while the withdrawal was being announced is therefore reached. Where recording them fails, or the
 announcement stops between the two steps, the quarter-hourly run tells them, reading the reach as it

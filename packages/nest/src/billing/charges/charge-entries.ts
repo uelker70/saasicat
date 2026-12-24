@@ -24,10 +24,10 @@ const MOVE_NUMBER = '#';
 /** Between a discount's key and the booking its promotion comes off (`addOnPromotionRefOf`). */
 const OFF_BOOKING = '@';
 
-/** What a charge turns on of a contract: its window and its lines, not who it is between. */
+/** What a charge turns on of a contract: its window, its place and its lines, not who it is between. */
 export type ContractCharged = Pick<
     SubscriptionContractRecord,
-    'id' | 'status' | 'effectiveFrom' | 'effectiveUntil' | 'lineItems'
+    'id' | 'status' | 'effectiveFrom' | 'effectiveUntil' | 'lineItems' | 'createdAt'
 >;
 
 /** A charge as the account holds it, or as it is about to be written. */
@@ -180,9 +180,9 @@ export function isMoveOf(sourceRef: string, key: string): boolean {
 
 /**
  * What a promotion on an add-on is written under beside the add-on's charge:
- * the key of the discount line it is agreed in, and the booking it comes off.
- * One line may hold a promotion on the plan and one on an add-on, and the
- * account keeps one entry per key (`entryKeyOf`).
+ * the key its discount line is booked under (`bookedKeyOf`), and the booking it
+ * comes off. One line may hold a promotion on the plan and one on an add-on, and
+ * the account keeps one entry per key (`entryKeyOf`).
  */
 export function addOnPromotionRefOf(key: string, subscriptionBundleId: string): string {
     return `${key}${OFF_BOOKING}${subscriptionBundleId}`;
@@ -195,26 +195,27 @@ export type ItemCharged = Pick<AccountEntry, 'source' | 'sourceRef'>;
  * Whether the discount `entry`, written for the contract line `line`, comes off
  * the charges of `item`: a price held for a booking, a feature withdrawal's
  * reduction of it and a promotion on its add-on off that booking's, every other
- * discount off the plan's. An entry that holds a whole line, promotions on
- * add-ons among it, counts with the plan to the end of its period: it says
- * nothing of whose part is how much.
+ * discount off the plan's. An entry on an add-on names its booking
+ * (`addOnPromotionRefOf`), one of those `account` charges: it stands beside a
+ * charge of it. Any other is the plan's, whatever characters the key it is
+ * written under holds, an application's among them. An entry that holds a
+ * whole line, promotions on add-ons among it, counts with the plan to the end
+ * of its period: it says nothing of whose part is how much.
  */
 export function comesOff(
     entry: Pick<AccountEntry, 'sourceRef'>,
     line: Pick<ContractLineItemRecord, 'kind' | 'sourceKey' | 'metadata'>,
     item: ItemCharged,
+    account: readonly ItemCharged[],
 ): boolean {
+    const namesBooking = ({ source, sourceRef }: ItemCharged) =>
+        source === 'bundle' && entry.sourceRef.endsWith(addOnPromotionRefOf('', sourceRef));
     const booking =
         addOnHoldOf(line)?.subscriptionBundleId ??
         withdrawalReductionOf(line)?.subscriptionBundleId ??
         null;
-    if (item.source === 'bundle') {
-        return (
-            booking === item.sourceRef ||
-            entry.sourceRef === addOnPromotionRefOf(line.sourceKey, item.sourceRef)
-        );
-    }
-    return booking === null && isMoveOf(entry.sourceRef, line.sourceKey);
+    if (item.source === 'bundle') return booking === item.sourceRef || namesBooking(item);
+    return booking === null && !account.some(namesBooking);
 }
 
 export function sameInstant(a: Date, b: Date | null): boolean {

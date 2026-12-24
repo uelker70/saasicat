@@ -274,7 +274,7 @@ const yearFrom = (from, price) => ({
     price,
 });
 
-// @requirement SC-PRIC-131 — A discount runs as concluded, off what it is on, and takes no more than that costs
+// @requirement SC-PRIC-138 — A discount runs as concluded, off what it is on, and takes no more than that costs
 describe('a promotion on an add-on goes with the add-on', () => {
     const cases = [
         {
@@ -602,7 +602,7 @@ describe('what is left of a promotion on an add-on, the rhythm changed', () => {
     });
 });
 
-// @requirement SC-PRIC-131 — A discount runs as concluded, off what it is on, and takes no more than that costs
+// @requirement SC-PRIC-138 — A discount runs as concluded, off what it is on, and takes no more than that costs
 describe('an entry that took a promotion on an add-on off the plan', () => {
     /** November as it was charged with one entry for the plan's `onPlan` and DMS's 15. */
     async function chargedInOne({ onPlan = 0 } = {}) {
@@ -716,7 +716,7 @@ describe('an invoice cancelled over an add-on given for free', () => {
     }
 });
 
-// @requirement SC-PRIC-131 — A discount runs as concluded, off what it is on, and takes no more than that costs
+// @requirement SC-PRIC-138 — A discount runs as concluded, off what it is on, and takes no more than that costs
 // @requirement SC-BUN-096 — An early switch to a dearer replacement holds the add-on's price until the date
 test('whatever is discounted, held, reduced and ended, the account asks what is owed of each item', async () => {
     const FROM = utc('2026-11-05');
@@ -771,7 +771,7 @@ test('whatever is discounted, held, reduced and ended, the account asks what is 
     assert.deepEqual(off, []);
 });
 
-// @requirement SC-PRIC-131 — A discount runs as concluded, off what it is on, and takes no more than that costs
+// @requirement SC-PRIC-138 — A discount runs as concluded, off what it is on, and takes no more than that costs
 // @requirement SC-PRIC-132 — A discount keeps to its rhythm, and what is left of it stays with what it is on
 // @requirement SC-BUN-096 — An early switch to a dearer replacement holds the add-on's price until the date
 test('the second month asks what is owed of each item as well, however long the discounts run', async () => {
