@@ -24,10 +24,10 @@ const MOVE_NUMBER = '#';
 /** Between a discount's key and the booking its promotion comes off (`addOnPromotionRefOf`). */
 const OFF_BOOKING = '@';
 
-/** What a charge turns on of a contract: its window and its lines, not who it is between. */
+/** What a charge turns on of a contract: its window, its place and its lines, not who it is between. */
 export type ContractCharged = Pick<
     SubscriptionContractRecord,
-    'id' | 'status' | 'effectiveFrom' | 'effectiveUntil' | 'lineItems'
+    'id' | 'status' | 'effectiveFrom' | 'effectiveUntil' | 'lineItems' | 'createdAt'
 >;
 
 /** A charge as the account holds it, or as it is about to be written. */

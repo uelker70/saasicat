@@ -108,25 +108,36 @@ function partKept(
     isKept: (key: string) => boolean,
 ): DiscountTerms | null {
     if (keysOfPart(part, on).every(isKept)) return part;
-    const { promotions, code } = snapshotsByKey(part, on);
+    const { promotions, code, hold } = snapshotsByKey(part, on);
     const promotionSnapshots = promotions.filter(({ key }) => isKept(key));
     const promoCodeSnapshot = code && isKept(code.key) ? code.snapshot : null;
-    if (promotionSnapshots.length === 0 && !promoCodeSnapshot) return null;
+    const priceHold = hold && isKept(hold.key) ? hold.snapshot : null;
+    if (promotionSnapshots.length === 0 && !promoCodeSnapshot && !priceHold) return null;
     return {
         ...part,
         metadata: {
             generated: true,
             promotionSnapshots: promotionSnapshots.map(({ snapshot }) => snapshot),
             promoCodeSnapshot,
+            ...(priceHold !== null && { priceHold }),
         },
     };
 }
 
 function keysOfPart(part: DiscountTerms, on: string | null): string[] {
-    const { promotions, code } = snapshotsByKey(part, on);
-    // A price held, a reduction or a line an application wrote is one discount.
-    if (promotions.length === 0 && !code) return [part.sourceKey];
-    return [...(code ? [code.key] : []), ...promotions.map(({ key }) => key)];
+    const { promotions, code, hold } = snapshotsByKey(part, on);
+    const keys = [code, ...promotions, hold].flatMap((one) => (one ? [one.key] : []));
+    // A reduction or a line that names nothing it was built from is one discount.
+    return keys.length > 0 ? keys : [part.sourceKey];
+}
+
+/**
+ * The key of the price a retirement's switch holds: that of the line the
+ * platform writes for it alone, and its key too on a line an application
+ * composed of it and other discounts.
+ */
+export function priceHoldKeyOf(retirementId: string): string {
+    return `retirement-hold:${retirementId}`;
 }
 
 interface KeyedSnapshot {
@@ -134,13 +145,15 @@ interface KeyedSnapshot {
     readonly snapshot: unknown;
 }
 
-/** The promotions and the code a part was built from, by key; one that names no id goes by its line's. */
+/** What a part was built from, by key; a promotion, a code or a hold that names no id goes by its line's. */
 function snapshotsByKey(
     { sourceKey, metadata }: DiscountTerms,
     on: string | null,
-): { promotions: KeyedSnapshot[]; code: KeyedSnapshot | null } {
-    if (!isRecord(metadata) || metadata.generated !== true) return { promotions: [], code: null };
-    const { promotionSnapshots, promoCodeSnapshot } = metadata;
+): { promotions: KeyedSnapshot[]; code: KeyedSnapshot | null; hold: KeyedSnapshot | null } {
+    if (!isRecord(metadata) || metadata.generated !== true) {
+        return { promotions: [], code: null, hold: null };
+    }
+    const { promotionSnapshots, promoCodeSnapshot, priceHold } = metadata;
     const named = (value: unknown) => (typeof value === 'string' ? value : sourceKey);
     return {
         promotions: (Array.isArray(promotionSnapshots) ? promotionSnapshots : [])
@@ -151,6 +164,9 @@ function snapshotsByKey(
             }),
         code: isRecord(promoCodeSnapshot)
             ? { key: named(promoCodeSnapshot.code), snapshot: promoCodeSnapshot }
+            : null,
+        hold: isRecord(priceHold)
+            ? { key: priceHoldKeyOf(named(priceHold.retirementId)), snapshot: priceHold }
             : null,
     };
 }

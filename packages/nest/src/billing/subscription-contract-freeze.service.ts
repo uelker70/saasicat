@@ -84,6 +84,7 @@ import {
     markedForAddOnSwitch,
 } from './booked-add-on-line.js';
 import type { PlanInRhythm } from './add-on-fits-plan.js';
+import { priceHoldKeyOf } from './charges/discount-terms.js';
 import { discountsBeside } from './discounts-carried.js';
 import type { BookingToConvert } from './trial-conversion.js';
 import type { BundleBookingRefusal } from './bundle-version-not-on-sale.js';
@@ -1004,7 +1005,7 @@ function addOnPriceHoldLine(
 ): PricedContractLineItem {
     return {
         kind: 'discount',
-        sourceKey: `retirement-hold:${retirementId}`,
+        sourceKey: priceHoldKeyOf(retirementId),
         sourceVersionId: null,
         titleSnapshot: addOnPriceHoldTitle(addOn.titleSnapshot, hold.lastDay),
         descriptionSnapshot: null,
@@ -1043,7 +1044,7 @@ function priceHoldLine(
 ): PricedContractLineItem {
     return {
         kind: 'discount',
-        sourceKey: `retirement-hold:${retirementId}`,
+        sourceKey: priceHoldKeyOf(retirementId),
         sourceVersionId: null,
         titleSnapshot: priceHoldTitle(hold.lastDay),
         descriptionSnapshot: null,

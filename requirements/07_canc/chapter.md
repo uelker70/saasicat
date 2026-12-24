@@ -1486,6 +1486,7 @@ _Tested by:_
     - a tenant back while a feature withdrawn before is missing
         - ${what}: is offered nothing for it, and may not end at once
         - nor may the add-on that ended with the subscription
+        - nor after a contract written a moment after the end, which ended as it began
         - nor after a trial that wrote no contract, whose end alone is on record
     - the right to end at once beside an end and a return
         - a feature withdrawn once the tenant is back opens it, beside one withdrawn before that

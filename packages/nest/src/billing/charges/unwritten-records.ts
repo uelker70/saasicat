@@ -78,6 +78,7 @@ export function contractAsConcluded(data: ContractNotYetWritten, at: Date): Cont
     return {
         id,
         status: 'active',
+        createdAt: at,
         effectiveFrom: data.effectiveFrom,
         effectiveUntil: data.effectiveUntil ?? null,
         lineItems: data.lineItems.map((line, index) => ({

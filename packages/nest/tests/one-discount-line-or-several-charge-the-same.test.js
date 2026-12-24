@@ -371,6 +371,45 @@ describe('a promotion agreed once beside a promo code and once without it', () =
         });
     }
 
+    describe('and then on a line an application composed of it and a price held', () => {
+        const lineItems = async () => {
+            const lines = await promotionOnThePlan(false);
+            const promoted = lines.find(({ kind }) => kind === 'discount');
+            const priceHold = {
+                retirementId: 'r-1',
+                planVersionId: lines.find(({ kind }) => kind === 'plan').sourceVersionId,
+                until: utc('2027-03-01').toISOString(),
+                resolvedAmountNet: 5,
+            };
+            const lineOf = (sourceKey, metadata) => ({
+                ...promoted,
+                sourceKey,
+                metadata: { generated: true, ...metadata },
+            });
+            return {
+                items: withoutDiscounts(lines),
+                held: lineOf('retirement-hold:r-1', { priceHold }),
+                together: lineOf('loyalty', { ...promoted.metadata, priceHold }),
+            };
+        };
+
+        test('the price is held beside what is left of the promotion', async () => {
+            const { items, together } = await lineItems();
+            const account = await novemberCharged(await promotionOnThePlan(true));
+            await changedTo(account, HALF, [...items, together]);
+            await untilApril(account);
+            assert.deepEqual(byTheMonth(account), [2290, 2790, 2500, 500, 0, 0]);
+        });
+
+        test('the price held on a line of its own before is held once', async () => {
+            const { items, held, together } = await lineItems();
+            const account = await novemberCharged([...items, held]);
+            await changedTo(account, HALF, [...items, together]);
+            await untilApril(account);
+            assert.deepEqual(byTheMonth(account), [500, 2500, 2500, 2500, 0, 0]);
+        });
+    });
+
     test('what is left of it is taken once where the plan turns yearly', async () => {
         const account = await novemberCharged(await promotionOnThePlan(true));
         const lines = await promotionOnThePlan(false);

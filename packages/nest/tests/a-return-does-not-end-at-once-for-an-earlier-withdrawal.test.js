@@ -15,6 +15,7 @@ import {
     aChargedTenant,
     comesBack,
     endedAtOnce,
+    replacedByNoneInForce,
     withdrawal,
 } from './helpers/a-return-over-its-account.js';
 import { line } from './helpers/charge-journal.js';
@@ -185,6 +186,18 @@ describe('a tenant back while a feature withdrawn before is missing', () => {
 
         assert.deepEqual(await endings.offeredAt(ONCE_BACK), []);
         await assertRefused(endings, NOT_REACHED, ONCE_BACK, { booking: world.booking.id });
+    });
+
+    test('nor after a contract written a moment after the end, which ended as it began', async (t) => {
+        const world = await aTenant();
+        announce(world, withdrawal('fw-1', 'MONTHLY', 5));
+        await endedAtOnce(world, ENDED_ON_THE_10TH);
+        await replacedByNoneInForce(world, new Date(ENDED_ON_THE_10TH.getTime() + 1_000), [[]]);
+        await comesBack(t, world, RETURN_AT);
+        const endings = endingsOf(world);
+
+        assert.deepEqual(await endings.offeredAt(ONCE_BACK), []);
+        await assertRefused(endings, NOT_REACHED, ONCE_BACK);
     });
 
     test('nor after a trial that wrote no contract, whose end alone is on record', async (t) => {

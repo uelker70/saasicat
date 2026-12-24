@@ -197,6 +197,29 @@ export async function endedAtOnce({ tenant, old, booking }, at) {
 }
 
 /**
+ * The contract that ended in `world` replaced from `from` on by one contract
+ * per list of `added` lines, each a copy of it with those, and in force on no
+ * day: the last ended as it began, with its subscription, and those before it
+ * were replaced.
+ */
+export async function replacedByNoneInForce({ tenant: { contracts }, old }, from, added) {
+    contracts.byId.set(old.id, { ...old, effectiveUntil: from, status: 'superseded' });
+    for (const [index, lines] of added.entries()) {
+        const { id } = await contracts.create({
+            ...old,
+            parties: partiesNamed('Fahrschule Weber'),
+            effectiveFrom: from,
+            lineItems: [...old.lineItems, ...lines],
+        });
+        await contracts.terminate(id, {
+            tenantId: TENANT,
+            effectiveUntil: from,
+            status: index === added.length - 1 ? 'terminated' : 'superseded',
+        });
+    }
+}
+
+/**
  * The withdrawal `id` of REPORTS from 1 September, announced on 20 August, and
  * what the subscription was told of it: `net` a period off its plan in `cycle`,
  * or `lines` where a case names its own. Other dates are the case's.

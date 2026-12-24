@@ -1268,6 +1268,10 @@ _Tested by:_
     - agreed again after its agreement ended, a discount on an add-on runs anew
     - a promotion agreed once beside a promo code and once without it
         - ${what}: ${months.map((cents) =&gt; cents / 100).join(', ')} off the plan
+        - and then on a line an application composed of it and a price held › the price is held
+          beside what is left of the promotion
+        - and then on a line an application composed of it and a price held › the price held on a
+          line of its own before is held once
         - what is left of it is taken once where the plan turns yearly
         - runs anew under an agreement made after the one it was in ended
     - one line for the plan and an add-on, one of whose promotions runs already
@@ -1958,8 +1962,13 @@ _Tested by:_
 - `packages/nest/tests/a-return-is-not-reduced-for-an-earlier-withdrawal.test.js`
     - a return beside a feature withdrawn before it
         - ${cycle}, ${what}: ${price}
+    - a return after a contract that ended as it began
+        - ${what}, ${cycle}: ${price}
     - the agreement a reduction belongs to
         - runs on where an end is taken back before its day: April stays reduced
+        - is the one that runs on for a contract replaced before it began: April stays reduced
+        - is the next one for a contract replaced before it began, and written after one that ended
+          there
         - what
 - `packages/nest/tests/an-offer-names-what-it-sets-off.test.js`
     - an offer of a tenant whose contract ended with months of its code left
@@ -6936,6 +6945,8 @@ _Tested by:_
 - `packages/nest/tests/a-return-is-not-reduced-for-an-earlier-withdrawal.test.js`
     - a return beside a feature withdrawn before it
         - ${cycle}, ${what}: ${price}
+    - a return after a contract that ended as it began
+        - ${what}, ${cycle}: ${price}
     - a return after a trial that ended without a contract is not reduced either: 59
     - a tenant told in its trial is reduced by the contract it is converted with, whatever ended
       before: 54

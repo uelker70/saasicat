@@ -1,10 +1,15 @@
 // Which contracts of a subscription are one agreement. Pure. What was agreed to
 // in one — a discount, a reduction for a feature withdrawn — ends with it.
 
+import { neverInForce } from '@saasicat/core';
+
 import { sameInstant, type ContractCharged } from './charge-entries.js';
 
-/** What a contract says of when it runs. */
-type ContractDated = Pick<ContractCharged, 'status' | 'effectiveFrom' | 'effectiveUntil'>;
+/** What a contract says of when it runs, and which of two from one moment was written first. */
+type ContractDated = Pick<
+    ContractCharged,
+    'status' | 'effectiveFrom' | 'effectiveUntil' | 'createdAt'
+>;
 
 /**
  * When the agreement `contract` is part of ends: where it, or the last of the
@@ -16,12 +21,39 @@ type ContractDated = Pick<ContractCharged, 'status' | 'effectiveFrom' | 'effecti
  * that same moment (`agreementFromAnOffer` reads it the same).
  */
 export function agreementEndOf(
-    contract: Pick<ContractCharged, 'effectiveFrom'>,
+    contract: ContractDated,
     contracts: readonly ContractDated[],
 ): Date | null {
+    return endedWhereItBegan(contract, contracts)
+        ? contract.effectiveFrom
+        : firstEndAfter(contract.effectiveFrom, contracts);
+}
+
+/**
+ * Whether the agreement of a contract in force on no day ended where that
+ * contract begins: an end that lands no later than a contract's start ends it
+ * as it begins (`endAsItBegins`). One replaced before it began is part of what
+ * replaced it, so it ended there where one written after it did; one written
+ * after that is part of what was concluded from there on.
+ */
+function endedWhereItBegan(contract: ContractDated, contracts: readonly ContractDated[]): boolean {
+    return (
+        neverInForce(contract) &&
+        contracts.some(
+            (other) =>
+                other.status !== 'superseded' &&
+                neverInForce(other) &&
+                sameInstant(other.effectiveFrom, contract.effectiveFrom) &&
+                other.createdAt >= contract.createdAt,
+        )
+    );
+}
+
+/** The first end after `from` that a contract reaches by its own date. */
+function firstEndAfter(from: Date, contracts: readonly ContractDated[]): Date | null {
     let endsAt: Date | null = null;
     for (const { status, effectiveUntil: end } of contracts) {
-        if (status === 'superseded' || end === null || end <= contract.effectiveFrom) continue;
+        if (status === 'superseded' || end === null || end <= from) continue;
         if (endsAt === null || end < endsAt) endsAt = end;
     }
     return endsAt;
@@ -52,7 +84,7 @@ export function agreementAt<T extends ContractDated & { readonly agreedAt: Date 
     at: Date,
     ended: readonly Date[],
 ): AgreementAt<T> {
-    const endsAt = agreementEndOf({ effectiveFrom: at }, contracts);
+    const endsAt = firstEndAfter(at, contracts);
     const own = contracts.filter((one) => isSameEnd(agreementEndOf(one, contracts), endsAt));
     const isLater =
         ended.some((end) => end <= at) ||

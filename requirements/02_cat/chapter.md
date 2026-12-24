@@ -578,6 +578,7 @@ _Tested by:_
     - a tenant back while a feature withdrawn before is missing
         - ${what}: is offered nothing for it, and may not end at once
         - nor may the add-on that ended with the subscription
+        - nor after a contract written a moment after the end, which ended as it began
         - nor after a trial that wrote no contract, whose end alone is on record
 - `packages/nest/tests/an-operator-withdraws-a-feature.test.js`
     - the features a catalogue marks as withdrawn

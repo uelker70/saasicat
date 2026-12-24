@@ -12,12 +12,14 @@ import assert from 'node:assert/strict';
 import { toCents } from '@saasicat/core';
 
 import {
+    NOV_1,
     STANDARD_YEARLY,
     aChargedTenant,
     comesBack,
     endedAtOnce,
     renewedByTheMonth,
     renewedForAYear,
+    replacedByNoneInForce,
     withdrawal,
 } from './helpers/a-return-over-its-account.js';
 import { reductionsOver } from './helpers/a-contract-written-again.js';
@@ -83,7 +85,7 @@ const reductionsBooked = (rows) =>
 const sumOf = (rows) => rows.reduce((cents, row) => cents + toCents(row.amountNet), 0) / 100;
 
 /** The tenant of `cycle`, reduced since September, that ended on 10 October. */
-async function endedWhileReduced(cycle, { recorded, ...dates }) {
+async function endedWhileReduced(cycle, { recorded, endsAt = ENDED_ON_THE_10TH, ...dates }) {
     const { before, net } = CYCLES[cycle];
     const { withdrawn, notice } = withdrawal('fw-1', cycle, net, dates);
     const plan = line('plan', 'STANDARD', before, {
@@ -105,7 +107,7 @@ async function endedWhileReduced(cycle, { recorded, ...dates }) {
         world.withdrawals.push(withdrawn);
         world.told.push(notice);
     }
-    await endedAtOnce(world, ENDED_ON_THE_10TH);
+    await endedAtOnce(world, endsAt);
     return world;
 }
 
@@ -163,6 +165,62 @@ describe('a return beside a feature withdrawn before it', () => {
                 assert.deepEqual(paid, Array(paid.length).fill(price), 'what follows costs');
             });
         }
+    }
+});
+
+// An end reaches a contract that begins no sooner than it: the successor an
+// announcement wrote a moment after an end at once, and the one a scheduled
+// change begins on the day of the end. It ends as it begins, with the agreement
+// it was written for.
+// @requirement SC-PRIC-073 — A line that loses a withdrawn feature is charged less for the time without it
+// @requirement SC-PRIC-123 — A discount ends with the agreement it was made in
+describe('a return after a contract that ended as it began', () => {
+    const A_MOMENT_AFTER = new Date(ENDED_ON_THE_10TH.getTime() + 1_000);
+    const NOV_5 = new Date('2026-11-05T08:00:00.000Z');
+
+    for (const [what, cycle, { endsAt, from, reduced, at }] of [
+        [
+            'written a moment after an end at once',
+            'MONTHLY',
+            { endsAt: ENDED_ON_THE_10TH, from: A_MOMENT_AFTER, reduced: [true], at: RETURN_AT },
+        ],
+        [
+            'written a moment after an end at once',
+            'YEARLY',
+            { endsAt: ENDED_ON_THE_10TH, from: A_MOMENT_AFTER, reduced: [true], at: RETURN_AT },
+        ],
+        [
+            'scheduled for the day of the end',
+            'MONTHLY',
+            { endsAt: NOV_1, from: NOV_1, reduced: [true], at: NOV_5 },
+        ],
+        [
+            'scheduled for the day of the end, the reduction in no contract yet',
+            'MONTHLY',
+            { endsAt: NOV_1, from: NOV_1, reduced: [false], at: NOV_5 },
+        ],
+        [
+            'scheduled for the day of the end, and replaced before that by one that names none',
+            'MONTHLY',
+            { endsAt: NOV_1, from: NOV_1, reduced: [true, false], at: NOV_5 },
+        ],
+    ]) {
+        const { price } = CYCLES[cycle];
+        test(`${what}, ${cycle}: ${price}`, async (t) => {
+            const world = await endedWhileReduced(cycle, { recorded: false, endsAt });
+            const linesOf = (named) =>
+                named ? [reductionOf('fw-1', cycle, CYCLES[cycle].net)] : [];
+            await replacedByNoneInForce(world, from, reduced.map(linesOf));
+
+            const { shown, returned, paid } = await back(t, world, cycle, at);
+
+            assert.deepEqual(reductionsIn(returned), []);
+            assert.deepEqual(
+                [shown.price.totalNet, returned.priceSnapshot.totalNet],
+                [price, price],
+            );
+            assert.deepEqual(paid, Array(paid.length).fill(price), 'what follows costs');
+        });
     }
 });
 
@@ -248,7 +306,7 @@ describe('a feature withdrawn once the tenant is back', () => {
  * An account at 49 a month since January, its plan reduced by 10 for a feature
  * withdrawn on 1 February, `announced` before, and charged until March.
  */
-async function reducedByTen({ announced = '2026-01-20' } = {}) {
+async function reducedByTen({ announced = '2026-01-20', recorded = true } = {}) {
     const account = anAccount();
     const { withdrawn, notice } = withdrawal('fw-1', 'MONTHLY', 10, {
         subscriptionId: 'sub-1',
@@ -258,7 +316,7 @@ async function reducedByTen({ announced = '2026-01-20' } = {}) {
     account.withdrawals.push(withdrawn);
     account.told.push(notice);
     const contract = await account.contract({
-        lineItems: [PLAN, reductionOf('fw-1', 'MONTHLY', 10)],
+        lineItems: recorded ? [PLAN, REDUCED_BY_10] : [PLAN],
     });
     for (const month of ['2026-01-01', '2026-02-01', '2026-03-01']) {
         await account.renew(new Date(`${month}T01:00:00.000Z`));
@@ -281,6 +339,7 @@ async function reducedByTen({ announced = '2026-01-20' } = {}) {
     };
 }
 
+const REDUCED_BY_10 = reductionOf('fw-1', 'MONTHLY', 10);
 const PLAN = line('plan', 'STANDARD', 49, {
     sourceVersionId: 'pv-standard',
     featuresSnapshot: ['REPORTS'],
@@ -302,6 +361,47 @@ describe('the agreement a reduction belongs to', () => {
 
         assert.equal(outcome, 'nothing', 'recorded once in the agreement');
         assert.equal(costs, 39);
+    });
+
+    const RECORDED_ONCE = { outcome: 'nothing', costs: 39 };
+
+    /**
+     * The account's contract replaced from April on by one contract after the
+     * other, each written a day after the one before; answers what is written
+     * into the last in April, and what April costs.
+     */
+    async function followedBy(successors) {
+        const { account, contract, inApril } = await reducedByTen({ recorded: false });
+        const { byId } = account.contracts;
+        byId.set(contract.id, { ...contract, effectiveUntil: APRIL, status: 'superseded' });
+        for (const [day, { status, lineItems = [PLAN] }] of successors.entries()) {
+            const written = await account.contract({ effectiveFrom: APRIL, lineItems });
+            byId.set(written.id, {
+                ...written,
+                createdAt: new Date(utc('2026-03-10').getTime() + day * 86_400_000),
+                ...(status && { status, effectiveUntil: APRIL }),
+            });
+        }
+        const { outcome, costs } = await inApril();
+        return { outcome, costs };
+    }
+
+    test('is the one that runs on for a contract replaced before it began: April stays reduced', async () => {
+        assert.deepEqual(
+            await followedBy([{ status: 'superseded', lineItems: [PLAN, REDUCED_BY_10] }, {}]),
+            RECORDED_ONCE,
+        );
+    });
+
+    test('is the next one for a contract replaced before it began, and written after one that ended there', async () => {
+        assert.deepEqual(
+            await followedBy([
+                { status: 'terminated' },
+                { status: 'superseded', lineItems: [PLAN, REDUCED_BY_10] },
+                {},
+            ]),
+            RECORDED_ONCE,
+        );
     });
 
     // @requirement SC-CAT-018 — A withdrawn feature is marked wherever what includes it is shown or concluded
