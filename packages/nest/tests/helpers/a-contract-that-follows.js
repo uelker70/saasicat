@@ -53,7 +53,8 @@ const firstOfNextMonth = (day) => new Date(Date.UTC(day.getUTCFullYear(), day.ge
  * feature withdrawn from the plan. Without `keepsAnAccount` the freeze has no
  * journal to read. `also` are the discounts of another tenant's contract.
  * `redeemed` is a promo code redeemed once that contract stands, without an
- * offer, as the promo module answers it.
+ * offer, as the promo module answers it. `trialUntil` is the day a trial ends
+ * that the subscription begins with, instead of being paid at once.
  */
 export async function followed({
     cycle = 'monthly',
@@ -63,14 +64,25 @@ export async function followed({
     keepsAnAccount = true,
     also = null,
     redeemed = null,
+    trialUntil = null,
 }) {
+    const paidFrom = (at) => ({
+        status: 'ACTIVE',
+        currentPeriodStart: at,
+        currentPeriodEnd: cycle === 'yearly' ? utc('2027-01-01') : firstOfNextMonth(at),
+    });
     const account = anAccount({
-        subscription: {
-            billingCycle: cycle.toUpperCase(),
-            currentPeriodEnd: utc(cycle === 'yearly' ? '2027-01-01' : '2026-02-01'),
-        },
+        subscription: { billingCycle: cycle.toUpperCase(), ...paidFrom(START) },
     });
     const { subscription } = account;
+    if (trialUntil) {
+        Object.assign(subscription, {
+            status: 'TRIAL',
+            trialEndsAt: utc(trialUntil),
+            currentPeriodStart: null,
+            currentPeriodEnd: null,
+        });
+    }
     if (withdrawal) {
         account.toldOfWithdrawal({
             id: 'fw-1',
@@ -136,6 +148,7 @@ export async function followed({
     let next = START;
     const chargedUntil = async (until) => {
         for (; next < until; next = firstOfNextMonth(next)) {
+            if (subscription.status === 'TRIAL') continue;
             await account.renew(new Date(next.getTime() + HOUR));
         }
     };
@@ -206,6 +219,10 @@ export async function followed({
             await conclude(new Date(at.getTime() + 48 * HOUR), discounts);
         },
         writtenAgain: (at) => written(at),
+        /** The trial is over, and the first period is paid. */
+        async isPaid(at) {
+            Object.assign(subscription, paidFrom(at));
+        },
         /** The operator writes the contract again (`askedToRefresh`). */
         refreshes: (at, mode) => askedToRefresh(account, { at, ledger, mode, freeze }),
     };

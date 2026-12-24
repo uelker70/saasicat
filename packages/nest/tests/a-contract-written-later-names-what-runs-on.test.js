@@ -376,7 +376,7 @@ const CASES = {
 };
 
 for (const [about, cases] of Object.entries(CASES)) {
-    // @requirement SC-PRIC-139 — A contract names the discounts its account takes off, each as often as it does
+    // @requirement SC-PRIC-141 — A contract names the discounts its account takes off, each as often as it does
     describe(`the contract written later names ${about}`, () => {
         for (const [name, terms, changes, total, names] of cases) {
             test(`${name}: ${total}`, async () => {
@@ -389,7 +389,7 @@ for (const [about, cases] of Object.entries(CASES)) {
     });
 }
 
-// @requirement SC-PRIC-139 — A contract names the discounts its account takes off, each as often as it does
+// @requirement SC-PRIC-141 — A contract names the discounts its account takes off, each as often as it does
 describe('the contract written later', () => {
     test('names of one line only the discount that runs on, and records that one', async () => {
         const { contract, asked } = await after(
@@ -562,7 +562,7 @@ describe('the contract written later', () => {
 
 // An add-on is billed by the year beside a plan by the year alone. Five off a
 // month of DMS are agreed for three months, before or after its rhythm changes.
-// @requirement SC-PRIC-139 — A contract names the discounts its account takes off, each as often as it does
+// @requirement SC-PRIC-141 — A contract names the discounts its account takes off, each as often as it does
 describe('a discount on an add-on whose rhythm changed', () => {
     const OFF_DMS = [onDmsAlone(5, 3)];
     const turnsMonthly = (day) => [
@@ -648,6 +648,89 @@ describe('a discount on an add-on whose rhythm changed', () => {
     }
 });
 
+// Agreed on 1 January, in a trial until 1 February: the first month paid is February.
+// @requirement SC-PRIC-141 — A contract names the discounts its account takes off, each as often as it does
+describe('a discount agreed in a trial', () => {
+    const offFor = (months) => ({
+        lines: [agreed(onPlan(20, months))],
+        trialUntil: '2026-02-01',
+    });
+    const PAID = ['2026-02-01', 'isPaid'];
+    const IN_A_TRIAL = [
+        ['for one month is not begun', offFor(1), [['2026-01-15', 'writtenAgain']], 29, true],
+        [
+            'for one month is not begun after two contracts',
+            offFor(1),
+            [
+                ['2026-01-10', 'writtenAgain'],
+                ['2026-01-20', 'writtenAgain'],
+            ],
+            29,
+            true,
+        ],
+        [
+            'for one month is not begun while the trial is over and not converted',
+            offFor(1),
+            [['2026-02-15', 'writtenAgain']],
+            29,
+            true,
+        ],
+        [
+            'for one month is over in the first month paid',
+            offFor(1),
+            [PAID, ['2026-02-15', 'writtenAgain']],
+            49,
+            false,
+        ],
+        [
+            'for three months runs in the third month paid',
+            offFor(3),
+            [['2026-01-10', 'writtenAgain'], PAID, ['2026-03-15', 'writtenAgain']],
+            29,
+            true,
+        ],
+        [
+            'for three months is over after the third month paid',
+            offFor(3),
+            [['2026-01-10', 'writtenAgain'], PAID, ['2026-04-15', 'writtenAgain']],
+            49,
+            false,
+        ],
+    ];
+    for (const keepsAnAccount of [true, false]) {
+        const journal = keepsAnAccount ? 'with' : 'without';
+        for (const [what, terms, changes, total, isNamed] of IN_A_TRIAL) {
+            test(`${what}, ${journal} a charge journal: ${total}`, async () => {
+                const tenant = await followed({ ...terms, keepsAnAccount });
+                for (const change of changes) await tenant.change(...change);
+                const contract = await tenant.contractAt(utc(changes.at(-1)[0]));
+                assert.equal(contract.priceSnapshot.totalNet, total);
+                assert.deepEqual(namedBy(contract), isNamed ? { [PLAN_OFF]: -20 } : {});
+            });
+        }
+    }
+
+    // Three months paid from 10 February end on 10 May; counted from 1 February, on 1 May.
+    for (const [on, isNamed] of [
+        ['2026-03-25', true],
+        ['2026-04-05', false],
+    ]) {
+        const what = isNamed ? 'still names' : 'leaves out';
+        test(`paid from later than the trial ended, without a charge journal: ${on} ${what} it`, async () => {
+            const tenant = await followed({ ...offFor(3), keepsAnAccount: false });
+            Object.assign(tenant.account.subscription, {
+                status: 'ACTIVE',
+                billingAnchorDay: 10,
+                currentPeriodStart: utc('2026-03-10'),
+                currentPeriodEnd: utc('2026-04-10'),
+            });
+            await tenant.change(on, 'writtenAgain');
+            const contract = await tenant.contractAt(utc(on));
+            assert.deepEqual(namedBy(contract), isNamed ? { [PLAN_OFF]: -20 } : {});
+        });
+    }
+});
+
 // Redeemed after the contract of 1 January, which was written without it.
 // @requirement SC-PROMO-033 — A code redeemed without an offer is in the contracts written after it while it runs
 describe('a code redeemed without an offer', () => {
@@ -690,7 +773,7 @@ describe('a code redeemed without an offer', () => {
 });
 
 // The subscription began on 1 January at midnight, and its first period was not charged yet.
-// @requirement SC-PRIC-139 — A contract names the discounts its account takes off, each as often as it does
+// @requirement SC-PRIC-141 — A contract names the discounts its account takes off, each as often as it does
 describe('a contract written before the first period was charged', () => {
     const LATER = '2026-01-01T00:30:00.000Z';
     const ONCE = [
@@ -849,7 +932,7 @@ describe('a contract the operator writes again', () => {
     }
 });
 
-// @requirement SC-PRIC-139 — A contract names the discounts its account takes off, each as often as it does
+// @requirement SC-PRIC-141 — A contract names the discounts its account takes off, each as often as it does
 // @requirement SC-ENTL-029 — An operator carries a changed vocabulary into running contracts, and sees it first
 describe('a contract copied line for line for the features it grants', () => {
     const COPY = ['refreshes', 'features'];

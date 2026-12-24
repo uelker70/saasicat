@@ -8,7 +8,7 @@ A contract written later names the discounts that run on
 A tenant with the plan at 49 and 20 off for three months books an add-on at 15
 in the second month. The contract written for the booking said 64, while the
 account went on asking 44. It names the discount now and says 44, and one
-written after the discount ran out no longer names it (`SC-PRIC-139`). That
+written after the discount ran out no longer names it (`SC-PRIC-141`). That
 holds for a booking, a change of plan, version or rhythm, a move to a
 replacement, a withdrawn feature, `contracts refresh` and the conversion of a
 trial. A code redeemed at onboarding is named the same way (`SC-PROMO-033`).

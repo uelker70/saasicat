@@ -237,12 +237,14 @@ export function discountsCounted(
 
 /**
  * The same where no account is kept: each discount counts from the contract it
- * was agreed in, with one plan period after another from the day its rhythm was
- * agreed. Null where the contract written begins with the agreement.
+ * was agreed in, or from `trialEndsAt` where that is later, with one plan period
+ * after another from the day its rhythm was agreed. Null where the contract
+ * written begins no later than that.
  */
 export function discountsCountedAsAgreed(
     contract: ContractCharged,
     contracts: readonly ContractCharged[],
+    trialEndsAt: Date | null,
     successor: ContractWritten,
 ): DiscountsCounted | null {
     const endsAt = agreementEndOf(contract, contracts);
@@ -251,7 +253,7 @@ export function discountsCountedAsAgreed(
         .filter((one) => isSameEnd(agreementEndOf(one, contracts), endsAt))
         .sort(byEffectiveFrom);
     return countedAfter(
-        periodsAsAgreed(own, successor),
+        periodsAsAgreed(own, trialEndsAt, successor),
         contract,
         contracts,
         successor,
@@ -306,9 +308,13 @@ function namesInTheOtherRhythm(
             );
 }
 
-/** The plan periods `contracts` name until `from`, each priced by the one in force as it opens. */
+/**
+ * The plan periods `contracts` name from the end of a trial until `from`, each
+ * priced by the one in force as it opens.
+ */
 function periodsAsAgreed(
     contracts: readonly ContractCharged[],
+    trialEndsAt: Date | null,
     { from, timeZone }: ContractWritten,
 ): PlanPeriod[] {
     const periods: PlanPeriod[] = [];
@@ -316,12 +322,13 @@ function periodsAsAgreed(
     for (const [index, { id, effectiveFrom, lineItems }] of contracts.entries()) {
         const rhythm = lineItems.find(({ kind }) => kind === 'plan')?.billingCycle;
         if (!rhythm) continue;
+        const begins = trialEndsAt && trialEndsAt > effectiveFrom ? trialEndsAt : effectiveFrom;
         const last = periods.at(-1);
         const isRunningOn = last?.rhythm === rhythm;
-        if (!isRunningOn) anchorDay = dayOfMonthInZone(effectiveFrom, timeZone);
+        if (!isRunningOn) anchorDay = dayOfMonthInZone(begins, timeZone);
         const cycle = rhythm === 'yearly' ? 'YEARLY' : 'MONTHLY';
         const until = contracts[index + 1]?.effectiveFrom ?? from;
-        let opens = isRunningOn ? last.charge.periodEnd : effectiveFrom;
+        let opens = isRunningOn ? last.charge.periodEnd : begins;
         for (let step = 0; step < MAX_CYCLES && opens < until; step++) {
             const closes = advanceOneCycle(opens, cycle, { timeZone, anchorDay });
             periods.push({

@@ -227,7 +227,7 @@ describe('the reductions of a withdrawal', () => {
         );
     });
 
-    // @requirement SC-PRIC-139 — A contract names the discounts its account takes off, each as often as it does
+    // @requirement SC-PRIC-141 — A contract names the discounts its account takes off, each as often as it does
     test('count in a trial for the days missing in the first period paid for', async () => {
         // The trial runs out on 1 July; the feature is back on the 16th, after 15 of its 31 days.
         const { contracts, service } = await aContractInForce({

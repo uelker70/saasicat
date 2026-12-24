@@ -115,7 +115,7 @@ properties it has while doing it.
 | 6   | Changing a plan                              | `SC-CHG-…`   | 35      |
 | 7   | Cancelling                                   | `SC-CANC-…`  | 41      |
 | 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 13      |
-| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 140     |
+| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 141     |
 | 10  | What a tenant may do at runtime              | `SC-ENTL-…`  | 29      |
 | 11  | Promotional codes                            | `SC-PROMO-…` | 33      |
 | 12  | Self-registration                            | `SC-REG-…`   | 23      |
@@ -132,8 +132,8 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 867 entries: 🟢 716 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
-🔵 128 superseded, 🔴 8 withdrawn.
+Of 868 entries: 🟢 716 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
+🔵 129 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -200,6 +200,7 @@ Of 867 entries: 🟢 716 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-PRIC-009](#sc-pric-009--an-installation-sells-in-one-currency-and-applies-one-tax-rate-both-named-once),
 [SC-PRIC-134](#sc-pric-134--a-contract-counts-each-discount-it-names-as-often-as-its-account-takes-it-off),
 [SC-PRIC-137](#sc-pric-137--a-contract-counts-each-discount-it-names-as-often-as-its-account-takes-it-off),
+[SC-PRIC-139](#sc-pric-139--a-contract-names-the-discounts-its-account-takes-off-each-as-often-as-it-does),
 [SC-PRIC-016](#sc-pric-016--a-tax-rate-has-a-validity-window),
 [SC-PRIC-135](#sc-pric-135--an-offer-its-contract-and-its-invoices-name-a-discount-for-each-thing-it-is-on),
 [SC-PRIC-057](#sc-pric-057--a-discount-is-charged-for-the-periods-it-was-concluded-for-and-no-others),
@@ -289,7 +290,7 @@ Of 867 entries: 🟢 716 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-ADM-006](#sc-adm-006--two-actions-require-a-written-reason-before-they-run),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 867 requirements. Do not edit by hand:
+Generated from `requirements/` — 868 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -14014,10 +14015,11 @@ _Source:_ #339 (decided 2026-12-24)
 
 ### SC-PRIC-139 — A contract names the discounts its account takes off, each as often as it does
 
-🟢 💰 A customer pays 49 a month for the plan, less 20 for three months, and books an add-on at 15 in
-the second month. The account asks 44 for the third, and the contract written for the booking says
-44 too: the plan at 49, the add-on at 15 and the 20 off. A contract written in the third month names
-the discount no longer and says 64, which is what the account asks for the fourth.
+🔵 _(Superseded on 2026-12-24 by `SC-PRIC-141`.)_ 💰 A customer pays 49 a month for the plan, less 20
+for three months, and books an add-on at 15 in the second month. The account asks 44 for the third,
+and the contract written for the booking says 44 too: the plan at 49, the add-on at 15 and the 20
+off. A contract written in the third month names the discount no longer and says 64, which is what
+the account asks for the fourth.
 
 A contract that follows another of the same agreement names each discount the account takes off from
 the first period that contract prices, whatever it is written for: an add-on booked or ended,
@@ -14064,6 +14066,62 @@ one that counts. Without a charge journal a discount counts from where it was ag
 period after another, and one agreed in a trial counts the trial as well; a reduction counts from
 the first period that is paid. A discount line an application writes into a contract of its own
 counts as often as its rhythm falls due.
+
+_Source:_ #339 (decided 2026-12-24)
+
+### SC-PRIC-141 — A contract names the discounts its account takes off, each as often as it does
+
+🟢 💰 A customer pays 49 a month for the plan, less 20 for three months, and books an add-on at 15 in
+the second month. The account asks 44 for the third, and the contract written for the booking says
+44 too: the plan at 49, the add-on at 15 and the 20 off. A contract written in the third month names
+the discount no longer and says 64, which is what the account asks for the fourth.
+
+A contract that follows another of the same agreement names each discount the account takes off from
+the first period that contract prices, whatever it is written for: an add-on booked or ended,
+another plan, version or rhythm, a move to a replacement, a feature withdrawn, a refresh
+(`SC-ENTL-029`), or a trial converted beside a contract in force. That is a promotion, a promo code,
+a price held and a reduction for a feature withdrawn alike. The discount stands there as it was
+agreed, with the whole of its duration, and does not start again (`SC-PRIC-138`). One that is over
+is not repeated, and a line of which one part is over names the rest (`SC-PRIC-140`).
+
+A contract totals one of its periods (`SC-PRIC-012`), and a discount counts in it for as long as it
+runs: 20 a month off for two months takes 40 off a plan at 490 a year, not 240, and 10 a month for
+eighteen months takes 180 off it, since a year is paid at once. Beside a year, an add-on billed by
+the month that is free for three months is counted for the other nine. Everything taken off one
+thing — promotions, the code, a price held, a reduction for a feature withdrawn — shares what that
+thing costs, as it does in the account, so no contract the platform writes states less than nothing.
+The line keeps the amount agreed for a period of its own rhythm; where the period of the contract
+takes off another amount, the line records that amount too. A discount that runs on while others
+leave nothing for it, or that takes something off an add-on next month but nothing in the next year
+of the plan, is named with 0. So is the price a move to a replacement holds, in the contract of that
+move, where its date comes before that contract's first period.
+
+A contract counts from the next period the account opens. A period that began before the contract
+was written, and was not charged yet, is counted as gone: a discount for one month is over in a
+contract written an hour into that month, because the account takes it off there.
+
+A reduction for a feature withdrawn counts for the days of that period without the feature, as the
+account takes it off (`SC-PRIC-073`): 10 a month takes 5 off a month of 30 days in which the feature
+is missing for 15. The days are those known when the contract is written. Where no return is known,
+the feature is missing to the end of the period; before the day it is withdrawn from, and once it is
+back, the reduction takes nothing off. Nor does it where the version the contract names does not
+grant the feature. The amount named for a whole period stays in the record of the line.
+
+Where it stops: a return after an end is an agreement of its own and names no discount of the one
+before. A contract that was in force on no day passes all its discounts to the one that takes its
+place, since only that one can grant them. The contract an offer is concluded with states the total
+of the offer, also beside a discount that runs on, and where the offer repeats one the account has
+taken for some or all of its periods. A contract stays as it was written: one from before this rule
+names no discount that ran on, until another takes its place. A return of the feature recorded later
+changes the account and not the contract.
+
+It also stops where the account is silent. While a trial has run out and is not converted, a
+contract written in between counts its discounts from its own beginning; the conversion writes the
+one that counts. Without a charge journal a discount counts from where it was agreed, or from the end
+of the trial it was agreed in, one plan period after another: where the trial was converted to begin
+later than it ended, a contract leaves a discount out up to a period before it is over. A reduction
+counts there from the first period that is paid. A discount line an application writes into a
+contract of its own counts as often as its rhythm falls due.
 
 _Source:_ #339 (decided 2026-12-24)
 
@@ -14119,6 +14177,9 @@ _Tested by:_
         - without a charge journal it counts from where it was agreed, on ${day}: ${total}
     - a discount on an add-on whose rhythm changed
         - ${what}, ${journal} a charge journal: ${total}
+    - a discount agreed in a trial
+        - ${what}, ${journal} a charge journal: ${total}
+        - paid from later than the trial ended, without a charge journal: ${on} ${what} it
     - a contract written before the first period was charged
         - ${what}: ${total}
         - also where the tenant books an add-on, whose contract is written before the charges
@@ -14152,6 +14213,8 @@ _Tested by:_
         - ${what}: ${asks.join(', ')}
         - by the year, a promotion of fourteen months: 340, 390, 490
         - the price of an add-on, held ${what}, is held once
+        - a price held and booked under the code so far is booked once, under its own key from then
+          on
         - an account charged without it so far is charged with it from its next period on
 - `packages/nest/tests/a-reduction-counts-the-days-without-the-feature.test.js`
     - a reduction in a contract written while the subscription runs
@@ -14913,6 +14976,8 @@ _Tested by:_
         - ${what}: ${asks.join(', ')}
         - by the year, a promotion of fourteen months: 340, 390, 490
         - the price of an add-on, held ${what}, is held once
+        - a price held and booked under the code so far is booked once, under its own key from then
+          on
         - an account charged without it so far is charged with it from its next period on
     - what a discount is booked under
         - what
@@ -21068,7 +21133,7 @@ features, quotas, price, tax rate and currency. It writes only when asked a seco
 By default it replaces the frozen features alone, with those the plan version and the add-on
 versions the contract covers grant today, and copies the lines, prices, terms and parties as they
 stand, except the discounts: the successor names those the account takes off from the next period on
-(`SC-PRIC-139`). One that is over is left out, one that runs on and is missing from the contract is
+(`SC-PRIC-141`). One that is over is left out, one that runs on and is missing from the contract is
 named, and the total the command shows says so. A discount is no reason to write a contract by
 itself.
 
@@ -22350,7 +22415,7 @@ is the contract onboarding writes, or — where onboarding went into a trial and
 written when the subscription is activated; the discount runs for its duration from the first period
 that is paid, however long the trial was.
 
-The contracts after it name the code while it runs, and do not start it again (`SC-PRIC-139`): with
+The contracts after it name the code while it runs, and do not start it again (`SC-PRIC-141`): with
 10 off for three months, a contract written in the second month names the code and one written in
 the third does not, since the period it prices is the fourth.
 

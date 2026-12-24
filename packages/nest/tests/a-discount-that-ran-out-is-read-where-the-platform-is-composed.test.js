@@ -23,7 +23,7 @@ import { ENTITLEMENT_SERVICE_TOKEN } from '../dist/entitlement/index.js';
 import { SaaSiCatModule } from '../dist/platform/index.js';
 import { bootable } from './helpers/operator-routes.js';
 
-// @requirement SC-PRIC-139 — A contract names the discounts its account takes off, each as often as it does
+// @requirement SC-PRIC-141 — A contract names the discounts its account takes off, each as often as it does
 test('with a charge journal, everything that repeats a discount reads it', async () => {
     const moduleRef = await Test.createTestingModule({
         imports: [SaaSiCatModule.forRoot(bootable())],

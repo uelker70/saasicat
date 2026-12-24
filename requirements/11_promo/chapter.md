@@ -729,7 +729,7 @@ is the contract onboarding writes, or — where onboarding went into a trial and
 written when the subscription is activated; the discount runs for its duration from the first period
 that is paid, however long the trial was.
 
-The contracts after it name the code while it runs, and do not start it again (`SC-PRIC-139`): with
+The contracts after it name the code while it runs, and do not start it again (`SC-PRIC-141`): with
 10 off for three months, a contract written in the second month names the code and one written in
 the third does not, since the period it prices is the fourth.
 

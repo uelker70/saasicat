@@ -22,7 +22,7 @@ them up.
 
 A contract states what one of its periods costs. A discount of 20 a month for
 two months takes 40 off a year at 490, where the contract said 240, and one that
-has run out is not in a contract written later (`SC-PRIC-139`).
+has run out is not in a contract written later (`SC-PRIC-141`).
 
 Cancelling an invoice takes back a discount on the charge that stands on another
 invoice, in the same share, on the next invoice (`SC-PRIC-133`). The price held

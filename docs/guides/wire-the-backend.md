@@ -1517,7 +1517,7 @@ every line of `kind: 'discount'`; there is no single one. `priceNet` is what the
 period of its own rhythm. Where one period of the contract takes off another amount — 20 a month for
 two months off a year's plan —, the line says it in `metadata.takenOffInContractPeriod`: `atOnceNet`
 off what the contract charges in its own rhythm, `monthlyNet` off each month charged beside a year.
-The totals are summed from that (`SC-PRIC-139`), so a page that lists the lines beside the totals
+The totals are summed from that (`SC-PRIC-141`), so a page that lists the lines beside the totals
 shows it too.
 
 Every contract the platform writes later under the same agreement names the discounts the account
@@ -5050,7 +5050,7 @@ doing nothing costs the subscriber nothing.
 discount lines, at the announcement or into the next contract written for another reason
 (`SC-PRIC-073`). The journal charges each period less by the reduction for its days without the
 feature, and the contract counts it for the same days, as far as they are known when it is written
-(`SC-PRIC-139`); where the date falls inside a period already charged, the rest of that period is
+(`SC-PRIC-141`); where the date falls inside a period already charged, the rest of that period is
 credited.
 A reduction stays with the line it reached — across a move to another version of the same plan or
 add-on that still grants the feature, not past a change of plan or rhythm the subscriber makes, and

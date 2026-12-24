@@ -8350,7 +8350,7 @@ line of its own (`SC-PRIC-140`).
 
 ### A contract counts its discounts as the account does, and a return is not reduced for what went before
 
-Three things changed in what an account books or a contract states (`SC-PRIC-139`, `SC-PRIC-138`),
+Three things changed in what an account books or a contract states (`SC-PRIC-141`, `SC-PRIC-138`),
 and one in what a tenant that comes back is told and may do (`SC-CAT-018`).
 
 A promotion of 10 a month on the plan, concluded beside a promo code and named again by a later
@@ -8434,7 +8434,7 @@ What the first run after the update does, on accounts this version takes over:
 
 A tenant pays 49 for the plan, 20 off for three months, and books an add-on at 15 in the second
 month. The contract written for the booking named the plan and the add-on and said 64, while the
-account went on asking 44. The contract names the discount now and says 44 (`SC-PRIC-139`). One
+account went on asking 44. The contract names the discount now and says 44 (`SC-PRIC-141`). One
 written in the third month names it no longer and says 64, as the account then asks.
 
 An invoice called a discount what its whole contract line was called. Beside a promotion for three
@@ -8490,9 +8490,12 @@ What stays as it was, and where the contract still says something else than the 
 - **A trial that ran out and is not converted yet**: a contract written in between counts its
   discounts from its own beginning. The conversion writes the contract that counts.
 - **Without `chargeJournal`** nothing says what was charged: a discount counts from where it was
-  agreed, and one agreed in a trial counts the trial as well.
-- **There is no migration**, and the first run after the update books nothing for the time before.
-- **Requirement identifiers** you wrote down: `SC-PRIC-139` supersedes `SC-PRIC-137`, `SC-PRIC-140`
+  agreed, or from the end of the trial it was agreed in. Where the trial was converted to begin later
+  than it ended, a contract leaves a discount out up to a period before it is over.
+- **There is no migration**, and the first run after the update books nothing for the time before. On
+  a line of your own with a promo code and the price held of an add-on, what came off before stays
+  booked under the code. An end or a cancellation counts it with the plan.
+- **Requirement identifiers** you wrote down: `SC-PRIC-141` supersedes `SC-PRIC-137`, `SC-PRIC-140`
   supersedes `SC-PRIC-135`, `SC-PROMO-033` supersedes `SC-PROMO-025`, `SC-LANG-015` supersedes
   `SC-LANG-014`, `SC-ENTL-029` supersedes `SC-ENTL-028`, and `SC-ADM-074` supersedes `SC-ADM-037`.
 - **No codemod step**: what your code passes to these services, and what it reads from a contract,

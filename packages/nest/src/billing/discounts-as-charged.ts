@@ -130,8 +130,7 @@ export class DiscountsAsCharged {
         const written = { cycle, from, timeZone, lines };
         const contracts = await this.contractsBeside(contract, tx);
         const subscription = await this.subscriptions.findForTenant(contract.tenantId, tx);
-        const running = runningPeriodOf(subscription);
-        const counted = await this.countedAfter(contract, contracts, { written, running }, tx);
+        const counted = await this.countedAfter(contract, contracts, { written, subscription }, tx);
         return withDiscountsBeside(
             lines,
             contracts.flatMap(({ lineItems }) => lineItems),
@@ -182,9 +181,8 @@ export class DiscountsAsCharged {
         });
         if (agreed.length === 0 && added.length === 0) return { runningOn: [], added };
         const subscription = await this.subscriptions.findForTenant(tenantId, tx);
-        const running = runningPeriodOf(subscription);
         const counted = replaced
-            ? await this.countedAfter(replaced, contracts, { written, running }, tx)
+            ? await this.countedAfter(replaced, contracts, { written, subscription }, tx)
             : null;
         const lines = [...agreed.map(({ line }) => line), ...added];
         const contract: ContractPriced = {
@@ -212,16 +210,29 @@ export class DiscountsAsCharged {
     private async countedAfter(
         contract: SubscriptionContractRecord,
         contracts: readonly SubscriptionContractRecord[],
-        { written, running }: { written: ContractWritten; running: ChargePeriod | null },
+        {
+            written,
+            subscription,
+        }: { written: ContractWritten; subscription: SubscriptionUsageRecord | null },
         tx?: TransactionContext,
     ): Promise<DiscountsCounted | null> {
-        if (!this.ledger) return discountsCountedAsAgreed(contract, contracts, written);
+        if (!this.ledger) {
+            if (subscription?.status === 'TRIAL') return null;
+            const trialEndsAt = subscription?.trialEndsAt ?? null;
+            return discountsCountedAsAgreed(contract, contracts, trialEndsAt, written);
+        }
         const charges = [];
         for (const subscriberId of new Set(contracts.map((one) => one.subscriberId))) {
             charges.push(...(await this.ledger.listBySubscriber(subscriberId, tx)));
         }
         charges.sort((a, b) => a.periodStart.getTime() - b.periodStart.getTime());
-        return discountsCounted(contract, contracts, charges, running, written);
+        return discountsCounted(
+            contract,
+            contracts,
+            charges,
+            runningPeriodOf(subscription),
+            written,
+        );
     }
 
     /**

@@ -88,7 +88,7 @@ async function costsAfter(world, days) {
 }
 
 // @requirement SC-PRIC-138 — A discount runs as concluded, off what it is on, and takes no more than that costs
-// @requirement SC-PRIC-139 — A contract names the discounts its account takes off, each as often as it does
+// @requirement SC-PRIC-141 — A contract names the discounts its account takes off, each as often as it does
 describe('a promo code named again beside something new, while it runs', () => {
     // From February to May, also where the last offer leaves out a promotion that
     // runs.
@@ -233,6 +233,27 @@ describe('a promo code named again beside something new, while it runs', () => {
             assertNoneTurnedAway(account);
         });
     }
+
+    // Booked under the code: beside the code in the first month, and instead of it in the second.
+    test('a price held and booked under the code so far is booked once, under its own key from then on', async () => {
+        const { account } = await writtenAgain({
+            dms: DMS,
+            lines: [andHeld(beside(CODE), dmsHeld(3, '2026-06-01'))],
+            at: utc('2026-01-20'),
+        });
+        const { rows } = account.ledger;
+        const isHeld = ({ sourceRef }) => sourceRef === 'retirement-hold:r-1';
+        const [january, february] = rows.filter(isHeld);
+        january.sourceRef = 'WELCOME';
+        rows.splice(rows.indexOf(february), 1);
+        const before = account.entries();
+        await account.charge(utc('2026-02-20'));
+        assert.deepEqual(account.entries(), before);
+        await account.renew(utc('2026-03-01'));
+        const booked = { WELCOME: 5, 'retirement-hold:r-1': 3 };
+        assert.deepEqual(takenFrom(account, utc('2026-03-01')), booked);
+        assert.equal(rows.filter(isHeld).length, 1);
+    });
 
     test('an account charged without it so far is charged with it from its next period on', async () => {
         const { account } = await writtenAgain({

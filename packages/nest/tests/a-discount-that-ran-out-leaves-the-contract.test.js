@@ -41,7 +41,7 @@ import { ADD_ONS, LATER_VERSIONS } from './helpers/covered-add-ons.js';
 
 const FREE = [agreed(onPlan(49, 3))];
 
-// @requirement SC-PRIC-139 — A contract names the discounts its account takes off, each as often as it does
+// @requirement SC-PRIC-141 — A contract names the discounts its account takes off, each as often as it does
 describe('a contract written while a discount runs out', () => {
     const cases = [
         // The month it is written in is paid for: it prices the next one.
@@ -466,7 +466,7 @@ describe('a refresh of a contract whose discount ran out', () => {
     });
 });
 
-// @requirement SC-PRIC-139 — A contract names the discounts its account takes off, each as often as it does
+// @requirement SC-PRIC-141 — A contract names the discounts its account takes off, each as often as it does
 describe('a contract that follows the bookings', () => {
     const free = offered({ type: 'intro', value: { price: 0, months: 3 } });
     const MARCH = utc('2027-03-16');

@@ -222,7 +222,7 @@ describe('an add-on cancelled before the contract begins', () => {
 });
 
 // @requirement SC-PRIC-138 — A discount runs as concluded, off what it is on, and takes no more than that costs
-// @requirement SC-PRIC-139 — A contract names the discounts its account takes off, each as often as it does
+// @requirement SC-PRIC-141 — A contract names the discounts its account takes off, each as often as it does
 describe('an add-on the offer gives for free, cancelled before the contract begins', () => {
     const freeCalendar = promotion({
         id: 'free-calendar',

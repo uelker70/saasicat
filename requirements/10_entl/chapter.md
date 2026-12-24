@@ -245,7 +245,7 @@ features, quotas, price, tax rate and currency. It writes only when asked a seco
 By default it replaces the frozen features alone, with those the plan version and the add-on
 versions the contract covers grant today, and copies the lines, prices, terms and parties as they
 stand, except the discounts: the successor names those the account takes off from the next period on
-(`SC-PRIC-139`). One that is over is left out, one that runs on and is missing from the contract is
+(`SC-PRIC-141`). One that is over is left out, one that runs on and is missing from the contract is
 named, and the total the command shows says so. A discount is no reason to write a contract by
 itself.
 
