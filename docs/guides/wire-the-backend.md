@@ -1506,7 +1506,9 @@ booking's period, in the share of its price the add-on is charged there, so an a
 costs nothing, ends without a credit and leaves the plan its full price. The `sourceRef` of such an
 entry is the `sourceKey` of the contract's discount line, followed by `@` and the id of the booking.
 A promotion that one contract names beside a promo code and a later one without it is one discount
-and comes off once a period.
+and comes off once a period. Where a later contract names a running code again beside something new,
+what is new is an entry of its own, and its `sourceRef` is the key of the first new discount in place
+of the `sourceKey`, which the code's entry has. `contractLineItemId` always names the line.
 
 A contract names its discounts the same way (`SC-PRIC-135`): one line for the plan, with the
 promotion and the code on it, and one for each add-on with a promotion, titled with the add-on's

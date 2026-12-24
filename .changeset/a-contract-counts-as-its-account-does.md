@@ -18,6 +18,11 @@ plan are withdrawn, from when, until when and why (`SC-CAT-018`).
 A promotion concluded beside a promo code, and named again later without the
 code, came off twice a period. It comes off once (`SC-PRIC-138`).
 
+A tenant whose promo code ran, and who accepted an offer that names the code
+again beside a new promotion, was not given the promotion while the code ran. It
+is taken off from the next period on, as an entry of its own: its `sourceRef` is
+the promotion's id where the code already names an entry of that period.
+
 A contract counted the reduction for a withdrawn feature for its whole period.
 It counts the days without the feature, as the account does: 10 a month takes 5
 off a month in which the feature is missing for half of it (`SC-PRIC-137`). A

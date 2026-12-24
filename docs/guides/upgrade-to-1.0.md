@@ -8357,7 +8357,8 @@ and one in what a tenant that comes back is told and may do (`SC-CAT-018`).
 
 A promotion of 10 a month on the plan, concluded beside a promo code and named again by a later
 contract without it, came off twice: 25 in February instead of 15. It is one discount now, whatever
-stands beside it.
+stands beside it. An offer that named a running code again beside a new promotion took only the code
+off: 5 instead of 25. Both come off now.
 
 A feature was withdrawn, the subscription ended, and the tenant came back on 20 October at a plan of
 59 a month. The return shows the price offered, but the account went on taking the earlier
@@ -8376,6 +8377,7 @@ features of the plan are withdrawn, from when, until when and why.
 | before                                                                                     | after                                                                                                                                                  |
 | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | a promotion named once beside a promo code and once without it comes off twice a period    | once a period, from where it began                                                                                                                     |
+| a running promo code named again beside a new promotion: the promotion does not come off   | both come off, each as an entry of its own                                                                                                             |
 | after a return, the account takes off the reductions of withdrawals announced before it    | none of them; what was credited or taken back for the time before stays                                                                                |
 | an offer concluded after the end is reduced for a withdrawal announced before it           | not reduced; one concluded before the announcement is, also where it begins after the end                                                              |
 | a contract counts a reduction for a withdrawn feature for its whole period                 | for the days of the period without the feature, as far as they are known when it is written                                                            |
@@ -8399,7 +8401,10 @@ features of the plan are withdrawn, from when, until when and why.
 3. **Where you construct `EndAtOnceService` by hand**, pass the `SubscriptionContractService` and the
    `SubscriptionEndPort` last. Without them, a tenant that came back is still offered to end at once
    for a withdrawal announced before its return.
-4. **Where a tenant accepts a checkout offer on a page of your own**, show there which features of
+4. **Where you read the charge journal**, do not match a discount to its contract line by `sourceRef`;
+   the entry names the line in `contractLineItemId`. Where an earlier line of the same agreement is
+   booked under the line's `sourceKey`, `sourceRef` is the id of the first new discount on the line.
+5. **Where a tenant accepts a checkout offer on a page of your own**, show there which features of
    the offer are withdrawn: [Withdrawing a Feature](wire-the-backend.md#withdrawing-a-feature) says
    from where. The dialog of `@saasicat/ui-vue-tenant` needs nothing from you.
 
@@ -8416,6 +8421,8 @@ What the first run after the update does, on accounts this version takes over:
   withdrawal, and can no longer end at once because of it.
 - **A promotion that came off twice** comes off once from the next period on. The second one is not
   booked back.
+- **A promotion that did not come off** beside a running code comes off from the next period on, until
+  the month it was agreed to. What it did not take before is not booked back.
 
 - **Contracts written before** keep the total they state. A contract written from now on states the
   one the account asks.

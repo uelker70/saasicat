@@ -87,6 +87,22 @@ export function discountKeysOf({ onPlan, onAddOns }: DiscountParts): string[] {
     ];
 }
 
+/**
+ * What the account books `parts`, the discounts agreed on `line` first, under:
+ * the key of the line, or, where an earlier line of the agreement has taken it,
+ * that of its first discount, one on the plan before one on an add-on. A promo
+ * code keys every line it stands on, and the account keeps one entry per key and
+ * period (`entryKeyOf`).
+ */
+export function bookedKeyOf(
+    line: Pick<DiscountTerms, 'sourceKey'>,
+    parts: DiscountParts,
+    isTaken: (key: string) => boolean,
+): string {
+    const keys = [line.sourceKey, ...discountKeysOf(parts)];
+    return keys.find((key) => !isTaken(key)) ?? line.sourceKey;
+}
+
 /** `parts` with those of their discounts whose key `isKept` takes (`discountKeysOf`). */
 export function withDiscountsKept(
     { onPlan, onAddOns }: DiscountParts,

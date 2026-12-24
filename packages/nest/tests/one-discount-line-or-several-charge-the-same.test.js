@@ -277,6 +277,32 @@ test('agreed again after its agreement ended, a discount on an add-on runs anew'
     }
 });
 
+// @requirement SC-PRIC-138 — A discount runs as concluded, off what it is on, and takes no more than that costs
+test('agreed again on the day everything ended at once, a discount on an add-on takes its first month', async () => {
+    const promotions = [planAt(29), freeAddOns(['DMS'])];
+    const lines = await offeredLines({ addOns: [DMS], promotions });
+    for (const form of Object.values(FORMS)) {
+        const account = await novemberCharged(form(lines));
+        await EVENTS[ENDED](account);
+        account.endAtOnce(HALF, 'booking-1');
+        const window = { currentPeriodStart: HALF, currentPeriodEnd: utc('2026-12-16') };
+        Object.assign(account.subscription, {
+            ...window,
+            status: 'ACTIVE',
+            canceledAt: null,
+            canceledEffectiveAt: null,
+            billingAnchorDay: 16,
+        });
+        account.book({ bundleVersionId: DMS.id, startedAt: HALF, createdAt: HALF, ...window });
+        await account.contract({ effectiveFrom: HALF, lineItems: form(lines) });
+        await account.charge(HALF);
+        assert.deepEqual(
+            takenOff(account).filter((entry) => entry.startsWith('2026-11-16')),
+            ['2026-11-16 booking-2 bundleBooking -15', '2026-11-16 plan planChange -20'],
+        );
+    }
+});
+
 /** Twenty off the plan for three months, by itself or beside a code of ten per cent for two. */
 const promotionOnThePlan = (withCode, fields) =>
     offeredLines({ addOns: [DMS], promotions: [planAt(29, fields)], withCode });

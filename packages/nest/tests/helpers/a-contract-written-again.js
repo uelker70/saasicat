@@ -200,7 +200,8 @@ export async function refreshed(account, { at, ledger, renamed = 'EXPORT_ALL' })
  * A subscription paid since `starts`, its contract concluded with `lines`,
  * charged month by month until `at`, when `by` writes the contract again: that
  * contract, and what the account asks for the first period it prices. With
- * `again`, an offer with those discounts was concluded a fortnight in. With
+ * `again`, an offer with those discounts was concluded a fortnight in, and with
+ * `andAgain` another one the day after. With
  * `owing`, the invoice of the period that runs was cancelled on its first day,
  * and the plan is owed at that much of its price. With `rebookedOn`, DMS ended
  * then, and was booked again.
@@ -221,6 +222,7 @@ export async function writtenAgain({
     dms = null,
     lines = [],
     again = null,
+    andAgain = null,
     owing = null,
     rebookedOn = null,
     reduction = null,
@@ -283,11 +285,12 @@ export async function writtenAgain({
             await account.renew(new Date(monthsAfter(paidFrom, month).getTime() + HOUR));
         }
     };
-    if (again) {
-        const fortnightIn = new Date(starts.getTime() + 14 * 24 * HOUR);
-        await chargedUntil(fortnightIn);
-        await account.supersede(fortnightIn);
-        await concluded(fortnightIn, again);
+    for (const [day, discounts] of [again, andAgain].entries()) {
+        if (!discounts) continue;
+        const at = new Date(starts.getTime() + (14 + day) * 24 * HOUR);
+        await chargedUntil(at);
+        await account.supersede(at);
+        await concluded(at, discounts);
     }
     if (rebookedOn) {
         const [ended] = account.bookings;

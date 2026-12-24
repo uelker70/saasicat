@@ -180,9 +180,9 @@ export function isMoveOf(sourceRef: string, key: string): boolean {
 
 /**
  * What a promotion on an add-on is written under beside the add-on's charge:
- * the key of the discount line it is agreed in, and the booking it comes off.
- * One line may hold a promotion on the plan and one on an add-on, and the
- * account keeps one entry per key (`entryKeyOf`).
+ * the key its discount line is booked under (`bookedKeyOf`), and the booking it
+ * comes off. One line may hold a promotion on the plan and one on an add-on, and
+ * the account keeps one entry per key (`entryKeyOf`).
  */
 export function addOnPromotionRefOf(key: string, subscriptionBundleId: string): string {
     return `${key}${OFF_BOOKING}${subscriptionBundleId}`;
@@ -195,7 +195,9 @@ export type ItemCharged = Pick<AccountEntry, 'source' | 'sourceRef'>;
  * Whether the discount `entry`, written for the contract line `line`, comes off
  * the charges of `item`: a price held for a booking, a feature withdrawal's
  * reduction of it and a promotion on its add-on off that booking's, every other
- * discount off the plan's. An entry that holds a whole line, promotions on
+ * discount off the plan's. An entry on an add-on names the booking
+ * (`addOnPromotionRefOf`), and any other is the plan's, whichever of the line's
+ * discounts it is written under. An entry that holds a whole line, promotions on
  * add-ons among it, counts with the plan to the end of its period: it says
  * nothing of whose part is how much.
  */
@@ -211,10 +213,13 @@ export function comesOff(
     if (item.source === 'bundle') {
         return (
             booking === item.sourceRef ||
-            entry.sourceRef === addOnPromotionRefOf(line.sourceKey, item.sourceRef)
+            entry.sourceRef.endsWith(addOnPromotionRefOf('', item.sourceRef))
         );
     }
-    return booking === null && isMoveOf(entry.sourceRef, line.sourceKey);
+    // The key of a line an application wrote may hold the mark itself.
+    const isOnAddOn =
+        entry.sourceRef.includes(OFF_BOOKING) && !isMoveOf(entry.sourceRef, line.sourceKey);
+    return booking === null && !isOnAddOn;
 }
 
 export function sameInstant(a: Date, b: Date | null): boolean {

@@ -14035,6 +14035,12 @@ _Tested by:_
         - states none either where an add-on is booked
         - begins with all of it where it begins with the first paid month
         - counts two months of a year where an add-on is booked before it begins
+- `packages/nest/tests/a-new-discount-beside-a-running-code-comes-off.test.js`
+    - a promo code named again beside something new, while it runs
+        - ${what}: ${asks.join(', ')}
+        - by the year, a promotion of fourteen months: 340, 390, 490
+        - the price of an add-on, held ${what}, is held once
+        - an account charged without it so far is charged with it from its next period on
 - `packages/nest/tests/a-reduction-counts-the-days-without-the-feature.test.js`
     - a reduction in a contract written while the subscription runs
         - ${what}: ${total}
@@ -14748,6 +14754,14 @@ _Tested by:_
         - takes the days charged in the month the add-on is first booked in, run ${daysLate} days in
         - takes nothing off the plan where the add-on was ${what} before its contract began
         - on the plan, runs on when an add-on ends
+- `packages/nest/tests/a-new-discount-beside-a-running-code-comes-off.test.js`
+    - a promo code named again beside something new, while it runs
+        - ${what}: ${asks.join(', ')}
+        - by the year, a promotion of fourteen months: 340, 390, 490
+        - the price of an add-on, held ${what}, is held once
+        - an account charged without it so far is charged with it from its next period on
+    - what a discount is booked under
+        - what
 - `packages/nest/tests/a-subscriber-account-records-its-charges.test.js`
     - a discount is charged for the periods it was concluded for
         - a code for three months, in months one to three
@@ -14769,6 +14783,8 @@ _Tested by:_
 - `packages/nest/tests/one-discount-line-or-several-charge-the-same.test.js`
     - a discount on an add-on nobody books takes nothing, not even off a year of the plan
     - agreed again after its agreement ended, a discount on an add-on runs anew
+    - agreed again on the day everything ended at once, a discount on an add-on takes its first
+      month
     - a promotion agreed once beside a promo code and once without it
         - ${what}: ${months.map((cents) =&gt; cents / 100).join(', ')} off the plan
         - and then on a line an application composed of it and a price held › the price is held
@@ -15409,6 +15425,9 @@ _Tested by:_
     - what is left of a yearly promotion on an add-on as the plan turns monthly
         - in the trial: the add-on’s first month is free
         - after a year of two, beside ${what}
+- `packages/nest/tests/a-new-discount-beside-a-running-code-comes-off.test.js`
+    - what follows from the month it comes off in
+        - the plan turns yearly in June: the year takes what is left of both
 - `packages/nest/tests/a-plan-change-is-charged.test.js`
     - a discount and a plan change
         - the difference carries none; the discount runs on the whole periods for its duration
@@ -20565,6 +20584,9 @@ _Source:_ #357
 
 _Tested by:_
 
+- `packages/nest/tests/a-new-discount-beside-a-running-code-comes-off.test.js`
+    - what follows from the month it comes off in
+        - an end at once credits the rest of what was paid, not of what it cost
 - `packages/nest/tests/a-withdrawn-feature-is-charged-less.test.js`
     - ending at once while the feature is withdrawn
         - shows first what it then credits: ${name}

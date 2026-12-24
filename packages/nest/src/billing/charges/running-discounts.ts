@@ -24,6 +24,7 @@ import {
 } from './charge-entries.js';
 import {
     MAX_CYCLES,
+    bookedKeyOf,
     discountInPeriod,
     discountKeysOf,
     discountLeftAt,
@@ -47,6 +48,8 @@ export interface PlanPeriod {
 export interface AgreedDiscount extends DiscountParts {
     readonly contract: ContractCharged;
     readonly line: ContractLineItemRecord;
+    /** What its entries are written under: no other line of the agreement has it (`bookedKeyOf`). */
+    readonly bookedKey: string;
     readonly endsAt: Date | null;
 }
 
@@ -261,6 +264,7 @@ export function linesFrom(
 export function discountsWhereAgreed(contracts: readonly ContractCharged[]): AgreedDiscount[] {
     const agreed: AgreedDiscount[] = [];
     const known = new Set<string>();
+    const booked = new Set<string>();
     for (const contract of [...contracts].sort(byEffectiveFrom)) {
         if (neverInForce(contract)) continue;
         const endsAt = agreementEndOf(contract, contracts);
@@ -276,7 +280,9 @@ export function discountsWhereAgreed(contracts: readonly ContractCharged[]): Agr
             const keys = discountKeysOf(parts);
             if (keys.length === 0) continue;
             for (const key of keys) known.add(inThisAgreement(key));
-            agreed.push({ contract, line, ...parts, endsAt });
+            const bookedKey = bookedKeyOf(line, parts, (key) => booked.has(inThisAgreement(key)));
+            booked.add(inThisAgreement(bookedKey));
+            agreed.push({ contract, line, bookedKey, ...parts, endsAt });
         }
     }
     return agreed;
