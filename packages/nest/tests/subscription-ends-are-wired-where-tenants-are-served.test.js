@@ -11,6 +11,7 @@ import {
     EndAtOnceService,
     PlanCatalogModule,
     SubscriptionCancellationService,
+    SUBSCRIPTION_END_PORT_TOKEN,
     SubscriberShrinkService,
     SubscriptionEndCron,
     SubscriptionEndService,
@@ -32,6 +33,7 @@ import {
 } from '../dist/entitlement/index.js';
 import { TenantAccessService, storeSecretsInPlainText } from '../dist/index.js';
 import { SaaSiCatModule, findViolations } from '../dist/platform/index.js';
+import { SubscriptionContractService } from '../dist/subscription-contract/index.js';
 import {
     FakeSubscriptionBundleRepository,
     FakeSubscriptionEndRepository,
@@ -835,7 +837,12 @@ describe('the routes a tenant ends its subscription through', () => {
             moduleRef.get(SubscriptionCancellationService, { strict: false }).subscriptionEnds,
             service,
         );
-        assert.equal(moduleRef.get(EndAtOnceService, { strict: false }).subscriptionEnds, service);
+        const endAtOnce = moduleRef.get(EndAtOnceService, { strict: false });
+        assert.equal(endAtOnce.subscriptionEnds, service);
+        // What it tells an agreement concluded after an end from the one before by.
+        assert.ok(endAtOnce.ends);
+        assert.equal(endAtOnce.ends, moduleRef.get(SUBSCRIPTION_END_PORT_TOKEN, { strict: false }));
+        assert.ok(endAtOnce.contracts instanceof SubscriptionContractService);
         await moduleRef.close();
     });
 

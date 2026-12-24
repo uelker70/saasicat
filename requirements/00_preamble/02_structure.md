@@ -76,7 +76,7 @@ properties it has while doing it.
 | #   | Chapter                                      | Identifiers  | Entries |
 | --- | -------------------------------------------- | ------------ | ------- |
 | 1   | The product and its boundary                 | `SC-SCOPE-…` | 13      |
-| 2   | Capabilities, features and quotas            | `SC-CAT-…`   | 17      |
+| 2   | Capabilities, features and quotas            | `SC-CAT-…`   | 18      |
 | 3   | Plans and their versions                     | `SC-PLAN-…`  | 30      |
 | 4   | Add-on bundles                               | `SC-BUN-…`   | 96      |
 | 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 58      |
@@ -100,8 +100,8 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 860 entries: 🟢 716 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
-🔵 121 superseded, 🔴 8 withdrawn.
+Of 861 entries: 🟢 716 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
+🔵 122 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -119,7 +119,8 @@ Of 860 entries: 🟢 716 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-REG-021](#sc-reg-021--a-payment-confirmation-is-verified-before-anything-is-created-from-it),
 [SC-AUD-010](#sc-aud-010--a-charge-names-where-it-came-from-and-which-agreement-line-it-belongs-to)
 
-🔵 **Superseded** — [SC-PLAN-027](#sc-plan-027--the-catalogue-every-price-and-every-booking-name-the-same-version-at-the-same-moment),
+🔵 **Superseded** — [SC-CAT-017](#sc-cat-017--a-withdrawn-feature-is-marked-wherever-a-plan-or-an-add-on-is-shown-with-what-it-includes),
+[SC-PLAN-027](#sc-plan-027--the-catalogue-every-price-and-every-booking-name-the-same-version-at-the-same-moment),
 [SC-BUN-009](#sc-bun-009--an-add-on-can-be-cancelled-at-any-time-and-ends-with-the-period-it-is-in),
 [SC-BUN-063](#sc-bun-063--an-add-on-can-be-cancelled-at-any-time-and-ends-with-the-period-it-is-in),
 [SC-BUN-069](#sc-bun-069--an-add-on-can-be-cancelled-at-any-time-and-ends-with-the-period-it-is-in),

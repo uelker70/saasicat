@@ -1482,6 +1482,18 @@ _Tested by:_
 - `packages/nest/tests/a-read-only-tenant-may-still-leave.test.js`
     - a read-only tenant leaving
         - is let through ending its subscription at once, an invoice unpaid notwithstanding
+- `packages/nest/tests/a-return-does-not-end-at-once-for-an-earlier-withdrawal.test.js`
+    - a tenant back while a feature withdrawn before is missing
+        - ${what}: is offered nothing for it, and may not end at once
+        - nor may the add-on that ended with the subscription
+        - nor after a trial that wrote no contract, whose end alone is on record
+    - the right to end at once beside an end and a return
+        - a feature withdrawn once the tenant is back opens it, beside one withdrawn before that
+          does not
+        - so does one that takes away an add-on booked once back, for that booking
+        - an end taken back before its day keeps it: the agreement is the same
+        - ended and not back, it is refused as ended rather than as never reached
+        - an offer ${what}, for after the end: ${offered ? 'may' : 'may not'} end at once
 - `packages/nest/tests/a-subscriber-ends-at-once.test.js`
     - what the tenant sees of a withdrawal
         - says what is reduced, and what may end at once

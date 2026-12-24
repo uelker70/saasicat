@@ -365,6 +365,9 @@ _Tested by:_
         - and read again in another order, each still keeps its own
     - a reason against the plan of today reads as a sentence, not as data
         - naming the plan rather than the version, and the rhythm in words of its own
+- `packages/ui-vue-tenant/tests/component/a-return-shows-the-feature-that-is-missing.test.ts`
+    - in the dialog a locked tenant opens from the banner
+        - speaks the language chosen
 - `packages/ui-vue-tenant/tests/component/a-tenant-comes-back.test.ts`
     - a request that fails without a reason anybody worded
         - ${name}, where the terms would stand: a sentence, and the confirmation locked

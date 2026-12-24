@@ -539,19 +539,46 @@ _Tested by:_
 
 ### SC-CAT-017 — A withdrawn feature is marked wherever a plan or an add-on is shown with what it includes
 
-🟢 💰 With its reason and from when — and until when, where the withdrawal is lifted from a date ahead
-— beside the feature in the tenant's plan overview, the plan change, the add-on store and the
-booking preview, and the comparison of two versions; in the sign-up and the add-on page where the
-application hands them the feature registry; and as a field of the public feature registry, for a
-page the integrator writes. Whoever concludes while it is withdrawn does so knowing, at the price
-offered, without a reduction and without the right to end at once (`SC-PRIC-073`, `SC-CANC-024`).
+🔵 _(Superseded on 2026-12-24 by `SC-CAT-018`.)_ 💰 With its reason and from when — and until when,
+where the withdrawal is lifted from a date ahead — beside the feature in the tenant's plan overview,
+the plan change, the add-on store and the booking preview, and the comparison of two versions; in
+the sign-up and the add-on page where the application hands them the feature registry; and as a field
+of the public feature registry, for a page the integrator writes. Whoever concludes while it is
+withdrawn does so knowing, at the price offered, without a reduction and without the right to end at
+once (`SC-PRIC-073`, `SC-CANC-024`).
 
 _Source:_ #357
+
+### SC-CAT-018 — A withdrawn feature is marked wherever what includes it is shown or concluded
+
+🟢 💰 With its reason and from when — and until when, where the withdrawal is lifted from a date ahead
+— beside the feature in the tenant's plan overview, the plan change, the add-on store and the
+booking preview, and the comparison of two versions; beside the price in the dialog an ended tenant
+subscribes again through, for each such feature of the plan chosen; in the sign-up and the add-on
+page where the application hands them the feature registry; and as a field of the public feature
+registry, for a page the integrator writes, one that shows a checkout offer included.
+
+Whoever concludes while it is withdrawn does so knowing, at the price offered, without a reduction
+and without the right to end at once (`SC-PRIC-073`, `SC-CANC-024`). That holds for whoever comes
+back as for whoever comes new: once a subscription that ended is concluded anew, by a return or a
+checkout offer, a withdrawal announced before is not listed to its tenant any more, and an end at
+once because of it is refused with its code. One announced since then reduces and opens the end, and
+an end taken back before its day concludes nothing anew.
+
+Where it stops: a page marks what the feature registry said when the page read it, so a withdrawal
+announced while it stands open is not marked there until it is read again.
+
+_Source:_ #357 · #339 (decided 2026-12-24)
 
 <!-- BEGIN proof -->
 
 _Tested by:_
 
+- `packages/nest/tests/a-return-does-not-end-at-once-for-an-earlier-withdrawal.test.js`
+    - a tenant back while a feature withdrawn before is missing
+        - ${what}: is offered nothing for it, and may not end at once
+        - nor may the add-on that ended with the subscription
+        - nor after a trial that wrote no contract, whose end alone is on record
 - `packages/nest/tests/an-operator-withdraws-a-feature.test.js`
     - the features a catalogue marks as withdrawn
         - are those withdrawn now or from a date ahead, until they are lifted
@@ -562,6 +589,16 @@ _Tested by:_
         - marks nothing once the withdrawal is lifted, or where none is kept
         - names the days of each mark in the zone the settings name
         - fails rather than show a withdrawn feature as available
+- `packages/ui-vue-tenant/tests/component/a-return-shows-the-feature-that-is-missing.test.ts`
+    - in the dialog a locked tenant opens from the banner
+        - says beside the price what is missing, since when and why, before the button that agrees
+        - what
+        - says nothing of it where nothing is withdrawn, or no plan is chosen
+        - is about the plan chosen: gone with a plan that never had it, back with one that has
+        - stays when the year is chosen
+        - is read by whoever may not enter a payment method, and beside what stands in the way
+        - speaks the language chosen
+    - in the dialog the plan section opens, from the registry the section read
 - `packages/ui-vue-tenant/tests/component/a-withdrawn-feature-is-told-beside-the-plan.test.ts`
     - a withdrawn feature, where the plan section names it
         - marks the feature as not available rather than as not included

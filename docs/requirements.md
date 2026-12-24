@@ -108,7 +108,7 @@ properties it has while doing it.
 | #   | Chapter                                      | Identifiers  | Entries |
 | --- | -------------------------------------------- | ------------ | ------- |
 | 1   | The product and its boundary                 | `SC-SCOPE-…` | 13      |
-| 2   | Capabilities, features and quotas            | `SC-CAT-…`   | 17      |
+| 2   | Capabilities, features and quotas            | `SC-CAT-…`   | 18      |
 | 3   | Plans and their versions                     | `SC-PLAN-…`  | 30      |
 | 4   | Add-on bundles                               | `SC-BUN-…`   | 96      |
 | 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 58      |
@@ -132,8 +132,8 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 860 entries: 🟢 716 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
-🔵 121 superseded, 🔴 8 withdrawn.
+Of 861 entries: 🟢 716 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
+🔵 122 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -151,7 +151,8 @@ Of 860 entries: 🟢 716 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-REG-021](#sc-reg-021--a-payment-confirmation-is-verified-before-anything-is-created-from-it),
 [SC-AUD-010](#sc-aud-010--a-charge-names-where-it-came-from-and-which-agreement-line-it-belongs-to)
 
-🔵 **Superseded** — [SC-PLAN-027](#sc-plan-027--the-catalogue-every-price-and-every-booking-name-the-same-version-at-the-same-moment),
+🔵 **Superseded** — [SC-CAT-017](#sc-cat-017--a-withdrawn-feature-is-marked-wherever-a-plan-or-an-add-on-is-shown-with-what-it-includes),
+[SC-PLAN-027](#sc-plan-027--the-catalogue-every-price-and-every-booking-name-the-same-version-at-the-same-moment),
 [SC-BUN-009](#sc-bun-009--an-add-on-can-be-cancelled-at-any-time-and-ends-with-the-period-it-is-in),
 [SC-BUN-063](#sc-bun-063--an-add-on-can-be-cancelled-at-any-time-and-ends-with-the-period-it-is-in),
 [SC-BUN-069](#sc-bun-069--an-add-on-can-be-cancelled-at-any-time-and-ends-with-the-period-it-is-in),
@@ -282,7 +283,7 @@ Of 860 entries: 🟢 716 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-ADM-006](#sc-adm-006--two-actions-require-a-written-reason-before-they-run),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 860 requirements. Do not edit by hand:
+Generated from `requirements/` — 861 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -1111,19 +1112,46 @@ _Tested by:_
 
 ### SC-CAT-017 — A withdrawn feature is marked wherever a plan or an add-on is shown with what it includes
 
-🟢 💰 With its reason and from when — and until when, where the withdrawal is lifted from a date ahead
-— beside the feature in the tenant's plan overview, the plan change, the add-on store and the
-booking preview, and the comparison of two versions; in the sign-up and the add-on page where the
-application hands them the feature registry; and as a field of the public feature registry, for a
-page the integrator writes. Whoever concludes while it is withdrawn does so knowing, at the price
-offered, without a reduction and without the right to end at once (`SC-PRIC-073`, `SC-CANC-024`).
+🔵 _(Superseded on 2026-12-24 by `SC-CAT-018`.)_ 💰 With its reason and from when — and until when,
+where the withdrawal is lifted from a date ahead — beside the feature in the tenant's plan overview,
+the plan change, the add-on store and the booking preview, and the comparison of two versions; in
+the sign-up and the add-on page where the application hands them the feature registry; and as a field
+of the public feature registry, for a page the integrator writes. Whoever concludes while it is
+withdrawn does so knowing, at the price offered, without a reduction and without the right to end at
+once (`SC-PRIC-073`, `SC-CANC-024`).
 
 _Source:_ #357
+
+### SC-CAT-018 — A withdrawn feature is marked wherever what includes it is shown or concluded
+
+🟢 💰 With its reason and from when — and until when, where the withdrawal is lifted from a date ahead
+— beside the feature in the tenant's plan overview, the plan change, the add-on store and the
+booking preview, and the comparison of two versions; beside the price in the dialog an ended tenant
+subscribes again through, for each such feature of the plan chosen; in the sign-up and the add-on
+page where the application hands them the feature registry; and as a field of the public feature
+registry, for a page the integrator writes, one that shows a checkout offer included.
+
+Whoever concludes while it is withdrawn does so knowing, at the price offered, without a reduction
+and without the right to end at once (`SC-PRIC-073`, `SC-CANC-024`). That holds for whoever comes
+back as for whoever comes new: once a subscription that ended is concluded anew, by a return or a
+checkout offer, a withdrawal announced before is not listed to its tenant any more, and an end at
+once because of it is refused with its code. One announced since then reduces and opens the end, and
+an end taken back before its day concludes nothing anew.
+
+Where it stops: a page marks what the feature registry said when the page read it, so a withdrawal
+announced while it stands open is not marked there until it is read again.
+
+_Source:_ #357 · #339 (decided 2026-12-24)
 
 <!-- BEGIN proof -->
 
 _Tested by:_
 
+- `packages/nest/tests/a-return-does-not-end-at-once-for-an-earlier-withdrawal.test.js`
+    - a tenant back while a feature withdrawn before is missing
+        - ${what}: is offered nothing for it, and may not end at once
+        - nor may the add-on that ended with the subscription
+        - nor after a trial that wrote no contract, whose end alone is on record
 - `packages/nest/tests/an-operator-withdraws-a-feature.test.js`
     - the features a catalogue marks as withdrawn
         - are those withdrawn now or from a date ahead, until they are lifted
@@ -1134,6 +1162,16 @@ _Tested by:_
         - marks nothing once the withdrawal is lifted, or where none is kept
         - names the days of each mark in the zone the settings name
         - fails rather than show a withdrawn feature as available
+- `packages/ui-vue-tenant/tests/component/a-return-shows-the-feature-that-is-missing.test.ts`
+    - in the dialog a locked tenant opens from the banner
+        - says beside the price what is missing, since when and why, before the button that agrees
+        - what
+        - says nothing of it where nothing is withdrawn, or no plan is chosen
+        - is about the plan chosen: gone with a plan that never had it, back with one that has
+        - stays when the year is chosen
+        - is read by whoever may not enter a payment method, and beside what stands in the way
+        - speaks the language chosen
+    - in the dialog the plan section opens, from the registry the section read
 - `packages/ui-vue-tenant/tests/component/a-withdrawn-feature-is-told-beside-the-plan.test.ts`
     - a withdrawn feature, where the plan section names it
         - marks the feature as not available rather than as not included
@@ -9319,7 +9357,7 @@ whether the change lands before the date or after it. The preview lists that lin
 holds, the operator names a reduction for it as for any line, and the reduction applies to whichever
 of the two runs. A subscription scheduled away from the feature is still told, because the change
 can be taken back before it lands. A change scheduled after the announcement is concluded knowing
-(`SC-CAT-017`) and reaches nothing.
+(`SC-CAT-018`) and reaches nothing.
 
 _Source:_ #357
 
@@ -9359,7 +9397,7 @@ _Tested by:_
 ### SC-SUB-044 — Who a withdrawal reaches is read once it is recorded
 
 🟢 💰 Announcing a withdrawal records it first, and from then on it is shown wherever a plan or an
-add-on is (`SC-CAT-017`). Only then are the subscriptions it reaches read, and their notices are
+add-on is (`SC-CAT-018`). Only then are the subscriptions it reaches read, and their notices are
 recorded together with the mark that they were told. A change, a booking or a sign-up concluded
 while the withdrawal was being announced is therefore reached. Where recording them fails, or the
 announcement stops between the two steps, the quarter-hourly run tells them, reading the reach as it
@@ -12486,6 +12524,18 @@ _Tested by:_
 - `packages/nest/tests/a-read-only-tenant-may-still-leave.test.js`
     - a read-only tenant leaving
         - is let through ending its subscription at once, an invoice unpaid notwithstanding
+- `packages/nest/tests/a-return-does-not-end-at-once-for-an-earlier-withdrawal.test.js`
+    - a tenant back while a feature withdrawn before is missing
+        - ${what}: is offered nothing for it, and may not end at once
+        - nor may the add-on that ended with the subscription
+        - nor after a trial that wrote no contract, whose end alone is on record
+    - the right to end at once beside an end and a return
+        - a feature withdrawn once the tenant is back opens it, beside one withdrawn before that
+          does not
+        - so does one that takes away an add-on booked once back, for that booking
+        - an end taken back before its day keeps it: the agreement is the same
+        - ended and not back, it is refused as ended rather than as never reached
+        - an offer ${what}, for after the end: ${offered ? 'may' : 'may not'} end at once
 - `packages/nest/tests/a-subscriber-ends-at-once.test.js`
     - what the tenant sees of a withdrawal
         - says what is reduced, and what may end at once
@@ -20352,7 +20402,7 @@ the date is credited. The reduction is written into the contract as a generated 
 the announcement, or into the next contract written for another reason — and it stays with the line
 it reached: across a move to another version of the same plan or add-on that still grants the
 feature, and not past a change of plan or rhythm the subscriber makes, which ends it from the new
-plan's first period. What is concluded after the announcement is not reduced (`SC-CAT-017`).
+plan's first period. What is concluded after the announcement is not reduced (`SC-CAT-018`).
 
 _Source:_ #357
 
@@ -33818,6 +33868,9 @@ _Tested by:_
         - and read again in another order, each still keeps its own
     - a reason against the plan of today reads as a sentence, not as data
         - naming the plan rather than the version, and the rhythm in words of its own
+- `packages/ui-vue-tenant/tests/component/a-return-shows-the-feature-that-is-missing.test.ts`
+    - in the dialog a locked tenant opens from the banner
+        - speaks the language chosen
 - `packages/ui-vue-tenant/tests/component/a-tenant-comes-back.test.ts`
     - a request that fails without a reason anybody worded
         - ${name}, where the terms would stand: a sentence, and the confirmation locked

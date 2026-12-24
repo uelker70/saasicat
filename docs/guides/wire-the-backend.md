@@ -3585,7 +3585,8 @@ deletion begins; nothing else that holds a deletion opens that way, and a suspen
 come back before the day or after it. It lifts the end, its deletion day and the read-only state
 that end put the tenant in, in the moment it is concluded: no reminder follows, the export is no
 longer offered, and a later end of the new subscription gets a deletion day of its own.
-`TenantAccessBanner` offers it — "Subscribe again", in a dialog that states the price, the first
+`TenantAccessBanner` offers it — "Subscribe again", in a dialog that states the price, each feature
+of the plan chosen that is [withdrawn](#withdrawing-a-feature) now or from a day ahead, the first
 period, the notice and the deletion it lifts — to whoever the server says may (`mayReturn` in
 `GET billing/access`), and `TenantPlanSection` offers the same dialog on the plan card of the ended
 subscription, so where either is mounted there is nothing to wire. Everything of `@saasicat/ui-vue`
@@ -5055,12 +5056,21 @@ shows the same notices above the add-ons. The routes are `GET /billing/feature-w
 `GET`/`POST /billing/feature-withdrawals/:id/end` and `…/:id/bookings/:subscriptionBundleId/end`,
 audited as `END_SUBSCRIPTION_AT_ONCE` and `END_ADD_ON_AT_ONCE`. Wherever the section names a feature
 as part of a plan or an add-on, a withdrawn one is marked with its reason and date rather than shown
-as included or not (`SC-CAT-017`). `OnboardingConfigurator` and `MySubscriptionBundlesPage` mark it
+as included or not (`SC-CAT-018`). `OnboardingConfigurator` and `MySubscriptionBundlesPage` mark it
 once you hand them the registry from `/billing/feature-registry` as `featureRegistry`; a marketing
 page of your own reads the same field there, `withdrawn` — a list, because a feature can be
 withdrawn again from the day it returns, each entry with `effectiveFromDays` and `liftedFromDays`,
-the days of its dates in the installation's zone (`SC-UI-028`). Whoever concludes while a feature is
-withdrawn does so at the price offered, without a reduction and without the right to end at once.
+the days of its dates in the installation's zone (`SC-UI-028`).
+
+**Who concludes while a feature is withdrawn** does so at the price offered, without a reduction and
+without the right to end at once, whether it is new or comes back after its subscription ended. So
+it is told before it agrees. The dialog a tenant [comes back](#a-tenant-comes-back) through marks
+each such feature of the plan chosen beside the price, and there is nothing to wire. A checkout
+offer is accepted on a page of your own: read `withdrawn` for each feature of the offer's plan and
+add-ons from `/billing/feature-registry`, and show it beside the price. After the conclusion,
+`GET /billing/feature-withdrawals` lists only what was announced since, and an end at once because
+of an earlier withdrawal is refused with `422 FEATURE_WITHDRAWAL_DOES_NOT_REACH`. An end taken back
+before its day concludes nothing anew: the reduction and the right stay.
 
 ## Admin Module
 

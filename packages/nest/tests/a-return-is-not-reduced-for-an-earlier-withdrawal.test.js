@@ -18,19 +18,18 @@ import {
     endedAtOnce,
     renewedByTheMonth,
     renewedForAYear,
+    withdrawal,
 } from './helpers/a-return-over-its-account.js';
 import { reductionsOver } from './helpers/a-contract-written-again.js';
 import { anAccount, line, utc } from './helpers/charge-journal.js';
 import {
     RETURN_AT,
     STANDARD_MONTHLY,
-    SUBSCRIPTION,
     TENANT,
     V2,
     aTenantThatEnded,
 } from './helpers/subscription-return.js';
 
-const WITHDRAWN_FROM = new Date('2026-09-01T00:00:00.000Z');
 const ENDED_ON_THE_10TH = new Date('2026-10-10T08:00:00.000Z');
 const YEAR = {
     start: new Date('2026-03-31T22:00:00.000Z'),
@@ -69,36 +68,6 @@ const reductionOf = (id, cycle, net) =>
             },
         },
     });
-
-/** A withdrawal of REPORTS and what the subscription was told of it: `net` a period off its plan. */
-function withdrawal(id, cycle, net, { subscriptionId = SUBSCRIPTION, featureKey, ...dates } = {}) {
-    const reached = {
-        line: 'plan',
-        key: 'STANDARD',
-        label: 'Standard',
-        subscriptionBundleId: null,
-        billingCycle: cycle,
-        reductionNet: net,
-    };
-    return {
-        withdrawn: {
-            id,
-            featureKey: featureKey ?? 'REPORTS',
-            announcedAt: new Date('2026-08-20T08:00:00.000Z'),
-            effectiveFrom: WITHDRAWN_FROM,
-            liftedFrom: null,
-            liftedAt: null,
-            ...dates,
-        },
-        notice: {
-            kind: 'feature-withdrawn',
-            subject: id,
-            subscriptionId,
-            delivery: null,
-            content: { withdrawalId: id, featureLabel: 'Reports', lines: [reached] },
-        },
-    };
-}
 
 const reductionsIn = (contract) =>
     contract.lineItems
@@ -335,7 +304,7 @@ describe('the agreement a reduction belongs to', () => {
         assert.equal(costs, 39);
     });
 
-    // @requirement SC-CAT-017 — A withdrawn feature is marked wherever a plan or an add-on is shown with what it includes
+    // @requirement SC-CAT-018 — A withdrawn feature is marked wherever what includes it is shown or concluded
     for (const [what, given, expected] of [
         [
             'an offer concluded after the end is not reduced',

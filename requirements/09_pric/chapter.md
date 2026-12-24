@@ -6901,7 +6901,7 @@ the date is credited. The reduction is written into the contract as a generated 
 the announcement, or into the next contract written for another reason — and it stays with the line
 it reached: across a move to another version of the same plan or add-on that still grants the
 feature, and not past a change of plan or rhythm the subscriber makes, which ends it from the new
-plan's first period. What is concluded after the announcement is not reduced (`SC-CAT-017`).
+plan's first period. What is concluded after the announcement is not reduced (`SC-CAT-018`).
 
 _Source:_ #357
 

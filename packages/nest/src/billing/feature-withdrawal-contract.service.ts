@@ -12,7 +12,6 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import type {
     FeatureWithdrawalRepository,
-    FeatureWithdrawnNotice,
     NewContractLineItemData,
     SubscriptionBundleRepository,
     SubscriptionContractRecord,
@@ -35,7 +34,6 @@ import {
     withComposedLines,
 } from '../subscription-contract/subscription-contract.service.js';
 import { contractTaxPeriod } from '../tax/tax-treatments.js';
-import { agreementAt } from './charges/agreements.js';
 import { DiscountsAsCharged } from './discounts-as-charged.js';
 import type { ContractPriced } from './discounts-carried.js';
 import { withdrawalReductionLines, type WithdrawalTold } from './feature-withdrawal-lines.js';
@@ -46,6 +44,7 @@ import {
     SUBSCRIPTION_NOTICE_REPOSITORY_TOKEN,
     SUBSCRIPTION_USAGE_PORT_TOKEN,
 } from './tenant-billing.tokens.js';
+import { withdrawalsToldIn, type ToldWithdrawal } from './withdrawals-told.js';
 
 /** What writing the reductions into the contract in force did. */
 export type ReductionsRecorded =
@@ -98,25 +97,22 @@ export class FeatureWithdrawalContractService {
     ): Promise<PricedContractLineItem[]> {
         const subscription = await this.subscriptions.findForTenant(tenantId);
         if (!subscription?.id) return [];
-        const everTold = await this.toldOf(subscription.id);
-        if (everTold.length === 0) return [];
-        const [contracts, ends] = await Promise.all([
-            this.contracts.list({ tenantId }),
-            this.ends?.listEndsOfTenant(tenantId) ?? [],
-        ]);
-        const ended = ends
-            .filter(({ subscriptionId }) => subscriptionId === subscription.id)
-            .map(({ endsAt }) => endsAt);
-        const agreement = agreementAt(contracts, from, ended);
-        const { concludedAt } = agreement;
-        const told = everTold.filter(
-            ({ announcedAt }) => concludedAt === null || announcedAt >= concludedAt,
+        const { told, contracts } = await withdrawalsToldIn(
+            {
+                withdrawals: this.withdrawals,
+                notices: this.notices,
+                contracts: this.contracts,
+                ends: this.ends,
+            },
+            { tenantId, id: subscription.id },
+            from,
         );
+        if (told.length === 0) return [];
         const recorded = new Set(
-            agreement.contracts.flatMap(({ lineItems }) => lineItems.map((line) => line.sourceKey)),
+            contracts.flatMap(({ lineItems }) => lineItems.map((line) => line.sourceKey)),
         );
         const bookingVersions = await this.bookingVersionsOf(subscription.id);
-        return withdrawalReductionLines(lines, told, recorded, bookingVersions);
+        return withdrawalReductionLines(lines, told.map(asToldToReduce), recorded, bookingVersions);
     }
 
     /**
@@ -161,29 +157,6 @@ export class FeatureWithdrawalContractService {
             }
         }
         return 'moved';
-    }
-
-    /**
-     * The withdrawals the subscription was told of, when each was announced, and
-     * whether it ever took anything away.
-     */
-    private async toldOf(
-        subscriptionId: string,
-    ): Promise<(WithdrawalTold & { readonly announcedAt: Date })[]> {
-        const notices = (await this.notices.listForSubscription(subscriptionId))
-            .filter((record) => record.kind === 'feature-withdrawn')
-            .map((record) => record.content as FeatureWithdrawnNotice);
-        if (notices.length === 0) return [];
-        const withdrawals = new Map(
-            (await this.withdrawals.list()).map((withdrawal) => [withdrawal.id, withdrawal]),
-        );
-        return notices.flatMap((notice) => {
-            const withdrawal = withdrawals.get(notice.withdrawalId);
-            if (!withdrawal) return [];
-            const everInEffect =
-                withdrawal.liftedFrom === null || withdrawal.effectiveFrom < withdrawal.liftedFrom;
-            return [{ notice, everInEffect, announcedAt: withdrawal.announcedAt }];
-        });
     }
 
     /** The version each booking of the subscription is on, by booking. */
@@ -232,4 +205,13 @@ export class FeatureWithdrawalContractService {
             },
         };
     }
+}
+
+/** A withdrawal told of as the reduction lines ask it: whether it ever took anything away. */
+function asToldToReduce({ notice, withdrawal }: ToldWithdrawal): WithdrawalTold {
+    return {
+        notice,
+        everInEffect:
+            withdrawal.liftedFrom === null || withdrawal.effectiveFrom < withdrawal.liftedFrom,
+    };
 }

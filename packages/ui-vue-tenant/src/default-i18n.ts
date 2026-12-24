@@ -694,6 +694,11 @@ export interface TenantPlanSectionI18n extends TaxNoteI18n, IssueSentenceI18n {
      */
     returnPriceWithTax: string;
     /**
+     * Above the features of the plan chosen that are withdrawn, or will be from
+     * a day ahead, each with from when, until when and why.
+     */
+    returnWithdrawnFeatures: string;
+    /**
      * The unused rest of a period charged before, set off against the price:
      * `{amount}`, of the period whose last day is `{end}`, `{days}` of its
      * `{total}` days being left.
@@ -1240,6 +1245,7 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
     returnNoPlans: 'Hier lässt sich derzeit kein Plan abonnieren.',
     returnPriceNet: '{net} {unit}',
     returnPriceWithTax: 'Mit Umsatzsteuer: {gross} {per}',
+    returnWithdrawnFeatures: 'Eingeschränkte Verfügbarkeit in diesem Plan:',
     returnSetOff:
         'Abzüglich des nicht genutzten Rests Ihres bisherigen Abonnements bis einschließlich {end} ({days} von {total} Tagen): {amount}',
     returnSetOffCoversAll:
@@ -1752,6 +1758,7 @@ export const DEFAULT_I18N_EN: TenantPlanSectionI18n = {
     returnNoPlans: 'No plan can be subscribed to here at the moment.',
     returnPriceNet: '{net} {unit}',
     returnPriceWithTax: 'Including VAT: {gross} {per}',
+    returnWithdrawnFeatures: 'Limited availability in this plan:',
     returnSetOff:
         'Less the unused rest of your previous subscription to the end of {end} ({days} of {total} days): {amount}',
     returnSetOffCoversAll:

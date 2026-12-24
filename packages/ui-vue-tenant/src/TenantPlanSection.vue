@@ -220,6 +220,7 @@
                 :http="http"
                 :api-prefix="apiPrefix"
                 :plans="bookablePlans"
+                :feature-registry="featureRegistry"
                 :format-date="formatDate"
                 :format-currency="formatCurrency"
                 :quota-label="quotaLabelResolved"

@@ -196,6 +196,45 @@ export async function endedAtOnce({ tenant, old, booking }, at) {
     });
 }
 
+/**
+ * The withdrawal `id` of REPORTS from 1 September, announced on 20 August, and
+ * what the subscription was told of it: `net` a period off its plan in `cycle`,
+ * or `lines` where a case names its own. Other dates are the case's.
+ */
+export function withdrawal(
+    id,
+    cycle,
+    net,
+    { subscriptionId = SUBSCRIPTION, featureKey = 'REPORTS', lines, ...dates } = {},
+) {
+    const plan = {
+        line: 'plan',
+        key: 'STANDARD',
+        label: 'Standard',
+        subscriptionBundleId: null,
+        billingCycle: cycle,
+        reductionNet: net,
+    };
+    return {
+        withdrawn: {
+            id,
+            featureKey,
+            announcedAt: new Date('2026-08-20T08:00:00.000Z'),
+            effectiveFrom: new Date('2026-09-01T00:00:00.000Z'),
+            liftedFrom: null,
+            liftedAt: null,
+            ...dates,
+        },
+        notice: {
+            kind: 'feature-withdrawn',
+            subject: id,
+            subscriptionId,
+            delivery: null,
+            content: { withdrawalId: id, featureLabel: 'Reports', lines: lines ?? [plan] },
+        },
+    };
+}
+
 /** The withdrawal `fw-1` of `featureKey` from `from`, recorded and told to the tenant. */
 export function withdrawnAndTold({ withdrawals, told }, from, featureKey = 'EXPORT') {
     withdrawals.push({ id: 'fw-1', featureKey, effectiveFrom: from, liftedFrom: null });
