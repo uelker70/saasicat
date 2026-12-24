@@ -424,8 +424,8 @@ describe('a contract written while a discount runs out', () => {
         await discounts.inSuccessorOf(contract, lines, utc('2026-04-15'), tx);
         assert.deepEqual(on, [
             ['list', true],
-            ['listBySubscriber', true],
             ['findForTenant', true],
+            ['listBySubscriber', true],
             ['listBySubscription', true],
             ['withdrawals', true],
         ]);

@@ -17,6 +17,7 @@ import type { EntitlementService } from '../entitlement/entitlement.service.js';
 import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
 import type { PricedContractLineItem } from '../subscription-contract/contract-line-item-money.js';
 import { SubscriptionContractService } from '../subscription-contract/subscription-contract.service.js';
+import type { ChargePeriod } from './charges/charge-derivation.js';
 import { discountKeysOf, partsByItem, withDiscountsKept } from './charges/discount-terms.js';
 import {
     discountsCounted,
@@ -128,14 +129,16 @@ export class DiscountsAsCharged {
         const timeZone = this.contracts.installationZone;
         const written = { cycle, from, timeZone, lines };
         const contracts = await this.contractsBeside(contract, tx);
-        const counted = await this.countedAfter(contract, contracts, written, tx);
+        const subscription = await this.subscriptions.findForTenant(contract.tenantId, tx);
+        const running = runningPeriodOf(subscription);
+        const counted = await this.countedAfter(contract, contracts, { written, running }, tx);
         return withDiscountsBeside(
             lines,
             contracts.flatMap(({ lineItems }) => lineItems),
             {
                 ...written,
                 counted,
-                ...(await this.ofTheSubscription(contract.tenantId, lines, { from, counted }, tx)),
+                ...(await this.ofTheSubscription(subscription, lines, { from, counted }, tx)),
             },
         );
     }
@@ -178,12 +181,16 @@ export class DiscountsAsCharged {
             return discountKeysOf(others).length > 0 ? [{ ...one, ...others }] : [];
         });
         if (agreed.length === 0 && added.length === 0) return { runningOn: [], added };
-        const counted = replaced ? await this.countedAfter(replaced, contracts, written, tx) : null;
+        const subscription = await this.subscriptions.findForTenant(tenantId, tx);
+        const running = runningPeriodOf(subscription);
+        const counted = replaced
+            ? await this.countedAfter(replaced, contracts, { written, running }, tx)
+            : null;
         const lines = [...agreed.map(({ line }) => line), ...added];
         const contract: ContractPriced = {
             ...written,
             counted,
-            ...(await this.ofTheSubscription(tenantId, lines, { from, counted }, tx)),
+            ...(await this.ofTheSubscription(subscription, lines, { from, counted }, tx)),
         };
         const runningOn = discountsRunningOn(agreed, beside, priced, contract);
         const named = discountsBeside([...runningOn, ...added], beside, priced, contract);
@@ -205,7 +212,7 @@ export class DiscountsAsCharged {
     private async countedAfter(
         contract: SubscriptionContractRecord,
         contracts: readonly SubscriptionContractRecord[],
-        written: ContractWritten,
+        { written, running }: { written: ContractWritten; running: ChargePeriod | null },
         tx?: TransactionContext,
     ): Promise<DiscountsCounted | null> {
         if (!this.ledger) return discountsCountedAsAgreed(contract, contracts, written);
@@ -214,7 +221,7 @@ export class DiscountsAsCharged {
             charges.push(...(await this.ledger.listBySubscriber(subscriberId, tx)));
         }
         charges.sort((a, b) => a.periodStart.getTime() - b.periodStart.getTime());
-        return discountsCounted(contract, contracts, charges, written);
+        return discountsCounted(contract, contracts, charges, running, written);
     }
 
     /**
@@ -223,12 +230,11 @@ export class DiscountsAsCharged {
      * withdrawn.
      */
     private async ofTheSubscription(
-        tenantId: string,
+        subscription: SubscriptionUsageRecord | null,
         lines: readonly PricedContractLineItem[],
         { from, counted }: { from: Date; counted: DiscountsCounted | null },
         tx?: TransactionContext,
     ): Promise<Pick<ContractPriced, 'bookings' | 'reductions'>> {
-        const subscription = await this.subscriptions.findForTenant(tenantId, tx);
         const bookings = subscription?.id
             ? ((await this.bookings?.listBySubscription(subscription.id, tx)) ?? [])
             : [];
@@ -252,6 +258,13 @@ function keyIn(
 ): (key: string) => boolean {
     const keys = new Set(lines.flatMap((line) => discountKeysOf(partsByItem(line, priced))));
     return (key) => keys.has(key);
+}
+
+/** The plan's current period, which the account charges; null in a trial, whatever window it names. */
+function runningPeriodOf(subscription: SubscriptionUsageRecord | null): ChargePeriod | null {
+    if (!subscription || subscription.status === 'TRIAL') return null;
+    const { currentPeriodStart: start, currentPeriodEnd: end } = subscription;
+    return start && end ? { start, end } : null;
 }
 
 /**

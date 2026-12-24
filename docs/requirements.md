@@ -5907,6 +5907,12 @@ _Source:_ #357 · #339 (decided 2026-12-23)
 
 _Tested by:_
 
+- `packages/nest/tests/a-contract-written-later-names-what-runs-on.test.js`
+    - the contract written later
+        - a code and the price held of an add-on that share a line › both come off every period they
+          run in
+        - a code and the price held of an add-on that share a line › a contract written later takes
+          off both
 - `packages/nest/tests/a-discount-goes-with-what-it-is-on.test.js`
     - whatever is discounted, held, reduced and ended, the account asks what is owed of each item
     - the second month asks what is owed of each item as well, however long the discounts run
@@ -14041,12 +14047,22 @@ _Tested by:_
         - names what is left of fourteen months at once where the plan is paid by the year
         - counts an add-on by the month from its own next month where the plan turns yearly
         - names the price a move holds after a promotion, for what that leaves of the plan
-        - takes off both a code and the price held of an add-on that share a line
+        - a code and the price held of an add-on that share a line › both come off every period they
+          run in
+        - a code and the price held of an add-on that share a line › a contract written later takes
+          off both
         - names nothing of an agreement that ended
         - counts what is agreed again after an end from there
         - names nothing of another tenant
         - a return is an agreement of its own and names none
         - without a charge journal it counts from where it was agreed, on ${day}: ${total}
+    - a contract written before the first period was charged
+        - ${what}: ${total}
+        - also where the tenant books an add-on, whose contract is written before the charges
+        - counts an agreement concluded within a period from the next one: ${what}
+        - counts the period also where the contract began after it
+        - counts no period of a trial, though the subscription has a window
+        - counts the period a return opened, of which the account knows only the agreement before
     - a contract copied line for line for the features it grants
         - names ${name}: ${total}
         - without a discount keeps its lines as they are
@@ -16062,6 +16078,11 @@ _Tested by:_
         - stays where only the difference of an upgrade is not owed: it was on the old price
         - follows with the tenant deleted: the journal and the contracts say it
         - whatever is discounted, cancelled and ended: the month asks what is owed of each item
+- `packages/nest/tests/a-new-discount-beside-a-running-code-comes-off.test.js`
+    - what follows from the month it comes off in
+        - a price held for the add-on on the line of the code › the invoice cancelled, ${what}
+        - a price held for the add-on on the line of the code › an end at once credits each item its
+          own rest
 - `packages/nest/tests/a-replacement-names-the-issuer-of-its-own-day.test.js`
     - a replacement names the issuer as the file names it on the day it is issued
         - the same entity moved: the new address and footer on the replacement, the old ones on the

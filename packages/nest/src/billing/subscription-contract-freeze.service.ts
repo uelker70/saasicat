@@ -84,7 +84,7 @@ import {
     markedForAddOnSwitch,
 } from './booked-add-on-line.js';
 import type { PlanInRhythm } from './add-on-fits-plan.js';
-import { priceHoldKeyOf } from './charges/discount-terms.js';
+import { priceHoldKeyOf } from './charges/charge-entries.js';
 import { DiscountsAsCharged } from './discounts-as-charged.js';
 import type { BookingToConvert } from './trial-conversion.js';
 import type { BundleBookingRefusal } from './bundle-version-not-on-sale.js';

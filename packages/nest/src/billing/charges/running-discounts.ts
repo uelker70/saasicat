@@ -22,6 +22,7 @@ import {
     type AccountEntry,
     type ContractCharged,
 } from './charge-entries.js';
+import type { ChargePeriod } from './charge-derivation.js';
 import {
     MAX_CYCLES,
     bookedKeyOf,
@@ -202,24 +203,28 @@ export interface DiscountsCounted {
  * `from` on, in the rhythm of `cycle`: from the periods in `written`, the
  * charges of the account, and the next one the account opens. That is the one
  * after the last charged, or the one that opens at `from` where the rhythm
- * changes; the periods before it are another contract's to state. Null where
- * nothing was charged under the agreement of `contract` yet: its discounts then
- * count from the contract's own beginning.
+ * changes; the periods before it are another contract's to state. Where nothing
+ * was charged under the agreement of `contract` yet, the account charges the
+ * plan's period `running` next, or has charged it under the agreement before.
+ * Null where none runs, as in a trial: its discounts then count from the
+ * contract's own beginning.
  */
 export function discountsCounted(
     contract: ContractCharged,
     contracts: readonly ContractCharged[],
     written: readonly AccountEntry[],
+    running: ChargePeriod | null,
     successor: ContractWritten,
 ): DiscountsCounted | null {
     const own = written.filter(({ contractId }) => contracts.some(({ id }) => id === contractId));
     const subscriptionId = own.at(-1)?.subscriptionId;
-    if (subscriptionId === undefined) return null;
-    const periods = writtenPlanPeriods(own, contracts, subscriptionId);
+    const periods =
+        subscriptionId === undefined ? [] : writtenPlanPeriods(own, contracts, subscriptionId);
     const pricedBy = contracts.find(({ id }) => id === periods.at(-1)?.charge.contractId);
-    if (!pricedBy) return null;
     const endsAt = agreementEndOf(contract, contracts);
-    if (!isSameEnd(agreementEndOf(pricedBy, contracts), endsAt)) return null;
+    if (!pricedBy || !isSameEnd(agreementEndOf(pricedBy, contracts), endsAt)) {
+        return running && countedAfterRunning(running, contract, contracts, successor);
+    }
     return countedAfter(periods, contract, contracts, successor, (discount, addOnKey) =>
         own.some(
             (charge) =>
@@ -250,15 +255,47 @@ export function discountsCountedAsAgreed(
         contract,
         contracts,
         successor,
-        (discount, addOnKey) =>
-            own.some(({ lineItems }) =>
-                lineItems.some(
-                    (line) =>
-                        line.sourceKey === addOnKey &&
-                        line.billingCycle !== discount.line.billingCycle,
-                ),
-            ),
+        namesInTheOtherRhythm(own),
     );
+}
+
+/**
+ * How the discounts of `contract` count after the plan's period `running`, which
+ * the contract in force as it opened prices, or the first to begin in it. Null
+ * where the period does not open before the contract written.
+ */
+function countedAfterRunning(
+    { start, end }: ChargePeriod,
+    contract: ContractCharged,
+    contracts: readonly ContractCharged[],
+    successor: ContractWritten,
+): DiscountsCounted | null {
+    if (start >= successor.from) return null;
+    const pricedBy = contracts
+        .filter((one) => one.status !== 'scheduled' && !neverInForce(one))
+        .filter(({ effectiveUntil }) => effectiveUntil === null || effectiveUntil > start)
+        .sort(byEffectiveFrom)[0];
+    const rhythm = pricedBy?.lineItems.find(({ kind }) => kind === 'plan')?.billingCycle;
+    if (!pricedBy || !rhythm) return null;
+    const period = {
+        charge: { contractId: pricedBy.id, periodStart: start, periodEnd: end },
+        rhythm,
+    };
+    const isRestTaken = namesInTheOtherRhythm([pricedBy]);
+    return countedAfter([period], contract, contracts, successor, isRestTaken);
+}
+
+/** Whether one of `contracts` names the add-on in the other rhythm than the discount was agreed in. */
+function namesInTheOtherRhythm(
+    contracts: readonly ContractCharged[],
+): DiscountsCounted['isRestTaken'] {
+    return (discount, addOnKey) =>
+        contracts.some(({ lineItems }) =>
+            lineItems.some(
+                (line) =>
+                    line.sourceKey === addOnKey && line.billingCycle !== discount.line.billingCycle,
+            ),
+        );
 }
 
 /** The plan periods `contracts` name until `from`, each priced by the one in force as it opens. */

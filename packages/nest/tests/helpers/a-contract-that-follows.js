@@ -205,6 +205,9 @@ export async function followed({
         account,
         freeze,
         chargedUntil,
+        /** The contract written again at `at`, with nothing charged before. */
+        freezeAt: (at) =>
+            freeze.freezeOnPlanChange('t1', subscription.plan, subscription.billingCycle, at),
         contractAt: (at) => account.contracts.findActiveByTenantId('t1', at),
         /**
          * Makes the change on `day`, a date or a moment: before the account

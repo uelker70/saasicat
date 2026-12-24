@@ -20,6 +20,7 @@ import {
     dmsHeld,
     promotion,
     reductionLine,
+    sumOf,
 } from './helpers/a-contract-written-again.js';
 import { discountLine, line, utc } from './helpers/charge-journal.js';
 
@@ -465,20 +466,33 @@ describe('the contract written later', () => {
         ]);
     });
 
-    test('takes off both a code and the price held of an add-on that share a line', async () => {
-        const tenant = await followed({
+    // @requirement SC-BUN-096 — An early switch to a dearer replacement holds the add-on's price until the date
+    describe('a code and the price held of an add-on that share a line', () => {
+        const terms = () => ({
             dms: true,
-            lines: [onOneLine(codeFor(5, 'BILLING_CYCLES', 12), dmsHeld(3, '2026-12-01'))],
+            lines: [onOneLine(codeFor(5, 'BILLING_CYCLES', 12), dmsHeld(3, '2026-04-01'))],
         });
-        await tenant.change('2026-02-15', 'books', 'calendar');
-        const contract = await tenant.contractAt(utc('2026-02-15'));
-        const january = tenant.account.entries().filter(([opens]) => opens === '2026-01-01');
-        assert.equal(
-            january.reduce((sum, [, , , amountNet]) => sum + amountNet, 0),
-            49 + 15 - 5 - 3,
-        );
-        assert.equal(contract.priceSnapshot.totalNet, 49 + 15 + 10 - 5 - 3);
-        assert.deepEqual(namedBy(contract), { [CODE]: -8 });
+
+        test('both come off every period they run in', async () => {
+            const tenant = await followed(terms());
+            await tenant.chargedUntil(utc('2026-04-02'));
+            const asked = (month) =>
+                sumOf(tenant.account.ledger.rows.filter((row) => +row.periodStart === +utc(month)));
+            assert.deepEqual(
+                ['2026-01-01', '2026-02-01', '2026-03-01', '2026-04-01'].map(asked),
+                [56, 56, 56, 59],
+            );
+            const entries = tenant.account.entries();
+            await tenant.account.charge(utc('2026-04-02'));
+            assert.deepEqual(tenant.account.entries(), entries, 'a second run writes nothing');
+        });
+
+        test('a contract written later takes off both', async () => {
+            const { contract, asked } = await after(terms(), ['2026-02-15', 'books', 'calendar']);
+            assert.equal(asked.total, 49 + 15 + 10 - 5 - 3);
+            assert.equal(contract.priceSnapshot.totalNet, 49 + 15 + 10 - 5 - 3);
+            assert.deepEqual(namedBy(contract), { [CODE]: -8 });
+        });
     });
 
     test('names nothing of an agreement that ended', async () => {
@@ -544,6 +558,84 @@ describe('the contract written later', () => {
             assert.deepEqual(namedBy(contract), names);
         });
     }
+});
+
+// The subscription began on 1 January at midnight, and its first period was not charged yet.
+// @requirement SC-PRIC-137 — A contract counts each discount it names as often as its account takes it off
+describe('a contract written before the first period was charged', () => {
+    const LATER = '2026-01-01T00:30:00.000Z';
+    const ONCE = [
+        { ...agreed({ ...onPlan(100, 1), billingCycle: 'yearly' }), billingCycle: 'yearly' },
+    ];
+    const monthly = (months) => ({ lines: [agreed(onPlan(20, months))] });
+
+    for (const [what, terms, at, total] of [
+        ['a year with a discount for once', { cycle: 'yearly', lines: ONCE }, LATER, 490],
+        ['the same, begun with the year', { cycle: 'yearly', lines: ONCE }, '2026-01-01', 390],
+        ['a month with a promotion for one', monthly(1), LATER, 49],
+        ['a month with a promotion for two', monthly(2), LATER, 29],
+        ['the same, begun with the month', monthly(1), '2026-01-01', 29],
+    ]) {
+        test(`${what}: ${total}`, async () => {
+            const { contract, asked } = await after(terms, [at, 'writtenAgain']);
+            assert.equal(asked.total, total, 'the account');
+            assert.equal(contract.priceSnapshot.totalNet, total, 'the contract');
+        });
+    }
+
+    test('also where the tenant books an add-on, whose contract is written before the charges', async () => {
+        const { contract, asked } = await after(monthly(1), [LATER, 'books', 'calendar']);
+        assert.equal(asked.total, 59);
+        assert.equal(contract.priceSnapshot.totalNet, 59);
+        assert.deepEqual(namedBy(contract), {});
+    });
+
+    // Concluded on 12 January, in the period the agreement before it was charged for.
+    for (const [what, discount, total] of [
+        ['a promotion for a month', agreed(onPlan(20, 1)), 29],
+        ['a price held until the period ends', planHeld(20, '2026-01-31'), 49],
+    ]) {
+        test(`counts an agreement concluded within a period from the next one: ${what}`, async () => {
+            const tenant = await followed({});
+            await tenant.change('2026-01-10', 'endsAndComesBack', [discount]);
+            await tenant.change('2026-01-15', 'writtenAgain');
+            const contract = await tenant.contractAt(utc('2026-01-15'));
+            assert.equal((await tenant.askedUnder(contract)).total, total, 'the account');
+            assert.equal(contract.priceSnapshot.totalNet, total, 'the contract');
+        });
+    }
+
+    test('counts the period also where the contract began after it', async () => {
+        const tenant = await followed(monthly(1));
+        const { account } = tenant;
+        const [first] = account.contracts.byId.values();
+        const begins = new Date('2026-01-01T00:01:00.000Z');
+        account.contracts.byId.set(first.id, { ...first, effectiveFrom: begins });
+        await tenant.change(LATER, 'writtenAgain');
+        const contract = await tenant.contractAt(new Date(LATER));
+        assert.equal(contract.priceSnapshot.totalNet, 49);
+        assert.equal((await tenant.askedUnder(contract)).total, 49);
+    });
+
+    test('counts no period of a trial, though the subscription has a window', async () => {
+        const tenant = await followed(monthly(1));
+        const trial = { status: 'TRIAL', trialEndsAt: utc('2026-02-01') };
+        Object.assign(tenant.account.subscription, trial);
+        await tenant.change('2026-01-15T00:00:00.000Z', 'writtenAgain');
+        const contract = await tenant.contractAt(utc('2026-01-15'));
+        assert.equal(contract.priceSnapshot.totalNet, 29);
+    });
+
+    test('counts the period a return opened, of which the account knows only the agreement before', async () => {
+        const tenant = await followed({});
+        await tenant.change('2026-02-01', 'endsAndComesBack', [agreed(onPlan(20, 1))]);
+        const back = utc('2026-02-03');
+        const window = { currentPeriodStart: back, currentPeriodEnd: utc('2026-03-03') };
+        Object.assign(tenant.account.subscription, window);
+        await tenant.freezeAt(new Date(back.getTime() + 1_800_000));
+        const contract = await tenant.contractAt(utc('2026-02-04'));
+        assert.equal(contract.priceSnapshot.totalNet, 49);
+    });
 });
 
 // @requirement SC-ENTL-028 — An operator carries a changed vocabulary into running contracts, seeing it first

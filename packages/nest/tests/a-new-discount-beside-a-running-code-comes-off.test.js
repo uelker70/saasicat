@@ -409,6 +409,39 @@ describe('what follows from the month it comes off in', () => {
         });
     }
 
+    // May costs 59 less the code of 5 on the plan and the 3 held for the add-on, agreed on one line.
+    // @requirement SC-PRIC-133 — An issued invoice is never edited; a cancellation corrects it and its discounts
+    describe('a price held for the add-on on the line of the code', () => {
+        const held = dmsHeld(3, '2026-12-01').metadata.priceHold;
+        const together = andHeld(discountLine(8, { promoCode: CODE }), {
+            metadata: { priceHold: { ...held, bundleVersionId: 'bv-archive' } },
+        });
+        const invoiced = () => mayInvoiced({ first: together, later: together, costs: 51 });
+
+        for (const [what, owed, asks] of [
+            ['the plan not owed: the add-on keeps its price', { plan: 0 }, 7],
+            ['the add-on not owed: the plan keeps its code', { bundle: 0 }, 44],
+            ['nothing owed', { plan: 0, bundle: 0 }, 0],
+        ]) {
+            test(`the invoice cancelled, ${what}`, async () => {
+                const { world, may, mayAsks } = await invoiced();
+                await world.cancel(may, owed, on('05-10'));
+                assert.equal(mayAsks(), asks);
+            });
+        }
+
+        test('an end at once credits each item its own rest', async () => {
+            const { world } = await invoiced();
+            world.account.toldOfWithdrawal({ ...EXPORT_WITHDRAWN, effectiveFrom: on('05-16') });
+            await world.endedAtOnce(on('05-16'));
+            // Sixteen of the 31 days of 44 and of 7.
+            assert.deepEqual(world.of('credit'), [
+                ['plan', '2026-05-16', -22.71],
+                ['bundle', '2026-05-16', -3.61],
+            ]);
+        });
+    });
+
     // @requirement SC-PRIC-132 — A discount keeps to its rhythm, and what is left of it stays with what it is on
     test('the plan turns yearly in June: the year takes what is left of both', async () => {
         const { world } = await mayInvoiced();

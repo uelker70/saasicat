@@ -12,7 +12,7 @@ import {
 
 import { advanceOneCycle, type BillingCalendar } from '../billing-period.js';
 import { addOnDiscountKeyOf, addOnOfPromotion } from '../promotion-target.js';
-import { isRecord, numberOr0 } from './charge-entries.js';
+import { isRecord, numberOr0, priceHoldKeyOf } from './charge-entries.js';
 
 const CENTS = 100;
 
@@ -189,15 +189,6 @@ function keysOfPart(part: DiscountTerms, on: string | null): string[] {
     const keys = [code, ...promotions, hold].flatMap((one) => (one ? [one.key] : []));
     // A reduction or a line that names nothing it was built from is one discount.
     return keys.length > 0 ? keys : [part.sourceKey];
-}
-
-/**
- * The key of the price a retirement's switch holds: that of the line the
- * platform writes for it alone, and its key too on a line an application
- * composed of it and other discounts.
- */
-export function priceHoldKeyOf(retirementId: string): string {
-    return `retirement-hold:${retirementId}`;
 }
 
 interface KeyedSnapshot {
