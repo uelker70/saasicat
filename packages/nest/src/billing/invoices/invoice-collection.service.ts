@@ -1517,11 +1517,13 @@ export class InvoiceCollectionService implements OnModuleInit, OnApplicationBoot
      * today: joined into another since the notice was recorded (`SC-ADM-027`),
      * the one the notice names keeps neither a tenant nor an address.
      *
-     * Without either, a subscriber with a tenant can still enter an address, so
-     * the notice fails and waits for it. One without a tenant has nobody left
-     * to enter one, and a failure or a reversal is answered as told to nobody:
-     * recorded, and not tried again. An announcement never is — once it counts
-     * as sent, the debit it names is collected (`recordAnnounced`).
+     * Without either, a tenant can still enter an address, so the notice fails
+     * and waits for it. With no tenant left that does not happen by itself, and
+     * a failure or a reversal is answered as told to nobody: recorded, and not
+     * tried again, also where the operator enters an address later — they
+     * follow the open invoice up and tell the subscriber themselves. An
+     * announcement never is: once it counts as sent, the debit it names is
+     * collected (`recordAnnounced`).
      */
     private async mailNotice(notice: InvoiceCollectionNotice): Promise<SubscriptionNoticeDelivery> {
         const invoice = await this.invoices.findById(notice.invoiceId);

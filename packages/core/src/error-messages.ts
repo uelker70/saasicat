@@ -117,7 +117,7 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
     BUNDLE_NOT_FOUND: "Bundle '{bundleId}' not found",
     BUNDLE_DELETE_WHILE_RETIREMENT_MOVES_PENDING:
         '{count} bookings still move onto a version of {bundleKey}, as a retirement told them. The add-on can be deleted once they have.',
-    BUNDLE_VERSION_NOT_FOUND: "BundleVersion '{bundleVersionId}' not found",
+    BUNDLE_VERSION_NOT_FOUND: 'This version of the add-on was not found.',
     FEATURE_NOT_FOUND: "Feature '{featureKey}' not found",
     QUOTA_NOT_FOUND: "Quota '{quotaKey}' not found",
     PROMOTION_NOT_FOUND: "Promotion '{promotionId}' not found",

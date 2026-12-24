@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
     BILLING_ERROR_CODES,
     CATALOG_ERROR_CODES,
+    ERROR_MESSAGES_DE,
     ERROR_MESSAGES_EN,
     PersistenceRefusal,
     bundleKeyTaken,
@@ -62,24 +63,34 @@ describe('a catalogue version refused', () => {
 describe('a refusal reads as its message says', () => {
     // A client localizes by code and params. Where the refusal names its id
     // under another key than the code's message interpolates, the operator
-    // reads the placeholder itself — `BUNDLE_VERSION_NOT_FOUND` says
-    // `{bundleVersionId}`, the other three `{versionId}`. The expectation is
-    // read from the catalogue, so a reworded message cannot drift from this.
+    // reads the placeholder itself. The expectation is read from the
+    // catalogues, so a reworded message cannot drift from this.
     const placeholders = (template) =>
-        [...template.matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort();
+        [...template.matchAll(/\{(\w+)\}/g)].map((match) => match[1]);
 
     for (const kind of ['PlanVersion', 'BundleVersion']) {
         for (const refuse of [catalogVersionGone, catalogVersionAlreadyPublished]) {
             test(`${refuse.name} for a ${kind} fills every placeholder of its message`, () => {
-                const refusal = refuse(kind, 'v-1');
+                const { code, params } = refuse(kind, 'v-1');
 
-                assert.deepEqual(
-                    Object.keys(refusal.params).sort(),
-                    placeholders(ERROR_MESSAGES_EN[refusal.code]),
-                );
+                for (const catalogue of [ERROR_MESSAGES_EN, ERROR_MESSAGES_DE]) {
+                    for (const key of placeholders(catalogue[code])) {
+                        assert.ok(key in params, `{${key}} of ${code} stays unfilled`);
+                    }
+                }
             });
         }
     }
+
+    // The shipped sentence names no identifier, since a tenant booking the
+    // add-on reads it too; an application's own sentence may.
+    test('a BundleVersion that is not there gives its id under the key a sentence may name', () => {
+        const { code, params } = catalogVersionGone('BundleVersion', 'v-1');
+
+        assert.deepEqual(params, { bundleVersionId: 'v-1' });
+        assert.deepEqual(placeholders(ERROR_MESSAGES_EN[code]), []);
+        assert.deepEqual(placeholders(ERROR_MESSAGES_DE[code]), []);
+    });
 });
 
 // @requirement SC-OPS-016 — A request that loses a race reads what the check says, not a server error

@@ -300,6 +300,7 @@ _Tested by:_
 - `packages/nest/tests/a-covered-add-on-is-not-booked.test.js`
     - a sign-up choosing add-ons together
         - lets one the booking refuses cover nothing — ${name}: the one it holds is booked
+        - one the catalogue no longer holds is named by its version beside the sentence, not in it
 - `packages/nest/tests/onboarding-subscription.test.js`
     - what onboarding answers of what it did not do
         - ${store}: nothing out of the ordinary, nothing said

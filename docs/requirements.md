@@ -3760,6 +3760,7 @@ _Tested by:_
         - books none the plan covers, and says so
         - lets one not sold beside the plan cover nothing: the one that is sold is booked
         - lets one the booking refuses cover nothing — ${name}: the one it holds is booked
+        - one the catalogue no longer holds is named by its version beside the sentence, not in it
         - lets one the tenant holds already cover nothing: what holds both is named, not it
         - books every one where none covers another
 - `packages/nest/tests/a-plan-change-ends-the-add-on-it-includes.test.js`
@@ -18904,10 +18905,11 @@ _Tested by:_
 
 🟢 💰 A subscriber without a live tenant keeps no address once no claim is left (`SC-PRIV-032`). A
 payment the bank takes back after that still opens its invoice and is still recorded, but there is
-nobody to tell and nobody left who could enter an address. So the notice — of a reversal
+nobody to tell and no tenant left to enter an address. So the notice — of a reversal
 (`SC-PRIC-129`), of a failed collection (`SC-PRIC-101`) — is recorded once as told to nobody, said
 once in the log with the number of its invoice and why, and not tried again. The invoice is the
-operator's to follow up; the run does not count the notice among those told.
+operator's to follow up, and telling the subscriber with it: an address the operator enters later
+does not send the notice after all. The run does not count it among those told.
 
 Where an address is left it is used: the one a cancellation was given for its replacement, or the
 subscriber's own. A subscriber with a tenant and no address can still enter one, so its notice waits
@@ -23205,6 +23207,7 @@ _Tested by:_
 - `packages/nest/tests/a-covered-add-on-is-not-booked.test.js`
     - a sign-up choosing add-ons together
         - lets one the booking refuses cover nothing — ${name}: the one it holds is booked
+        - one the catalogue no longer holds is named by its version beside the sentence, not in it
 - `packages/nest/tests/onboarding-subscription.test.js`
     - what onboarding answers of what it did not do
         - ${store}: nothing out of the ordinary, nothing said

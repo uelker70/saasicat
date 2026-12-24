@@ -5263,10 +5263,11 @@ _Tested by:_
 
 🟢 💰 A subscriber without a live tenant keeps no address once no claim is left (`SC-PRIV-032`). A
 payment the bank takes back after that still opens its invoice and is still recorded, but there is
-nobody to tell and nobody left who could enter an address. So the notice — of a reversal
+nobody to tell and no tenant left to enter an address. So the notice — of a reversal
 (`SC-PRIC-129`), of a failed collection (`SC-PRIC-101`) — is recorded once as told to nobody, said
 once in the log with the number of its invoice and why, and not tried again. The invoice is the
-operator's to follow up; the run does not count the notice among those told.
+operator's to follow up, and telling the subscriber with it: an address the operator enters later
+does not send the notice after all. The run does not count it among those told.
 
 Where an address is left it is used: the one a cancellation was given for its replacement, or the
 subscriber's own. A subscriber with a tenant and no address can still enter one, so its notice waits

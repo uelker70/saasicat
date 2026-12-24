@@ -981,6 +981,31 @@ describe('a sign-up choosing add-ons together', () => {
         });
     }
 
+    // @requirement SC-REG-024 — What a sign-up could not do beside the plan is said by code, and recorded
+    test('one the catalogue no longer holds is named by its version beside the sentence, not in it', async () => {
+        const { booked, result } = await signUp([LEFT.id, 'bv-gone']);
+
+        assert.deepEqual(booked, [LEFT.id]);
+        const [{ message, ...uncaptioned }, ...others] = result.warnings;
+        assert.deepEqual(others, []);
+        assert.deepEqual(uncaptioned, {
+            code: 'BUNDLE_VERSION_NOT_FOUND',
+            params: { bundleVersionId: 'bv-gone', bundleName: 'bv-gone' },
+        });
+        assert.deepEqual(
+            [
+                message,
+                resolveErrorMessage(uncaptioned, {}, ERROR_MESSAGES_EN),
+                resolveErrorMessage(uncaptioned, {}, ERROR_MESSAGES_DE),
+            ],
+            [
+                'This version of the add-on was not found.',
+                'This version of the add-on was not found.',
+                'Diese Version des Add-ons wurde nicht gefunden.',
+            ],
+        );
+    });
+
     test('lets one the tenant holds already cover nothing: what holds both is named, not it', async () => {
         // Left Plus is covered by Held, which runs, so it is not booked;
         // Left is then covered by what runs, not by an add-on that never ran.

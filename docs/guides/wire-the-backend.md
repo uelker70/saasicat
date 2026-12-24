@@ -2832,7 +2832,8 @@ invoice email is told once it has one, and one
 one's address. A failure or a reversal of one with neither — a payment taken back after
 [the subscriber was reduced](#what-the-subscriber-keeps-afterwards) — is not handed to the port: it
 is recorded once as told to nobody, and the log says so once, with the invoice's number
-(`SC-PRIC-144`). The invoice is open again and yours to follow up. A direct debit nobody was told of
+(`SC-PRIC-144`). The invoice is open again and yours to follow up, and so is telling the subscriber:
+an email entered later does not send the notice. A direct debit nobody was told of
 is never collected. Where payment links are sent, the port is handed one kind more,
 `invoice-payment-link`
 ([its message](#a-link-a-former-customer-pays-by)).

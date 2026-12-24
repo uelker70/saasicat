@@ -16,6 +16,15 @@ export interface BundleBookingRefusal {
     dayParams?: readonly string[];
 }
 
+/** The refusal where the catalogue does not hold the version a tenant's booking names. */
+export function bundleVersionNotFound(bundleVersionId: string): BundleBookingRefusal {
+    return {
+        code: CATALOG_ERROR_CODES.BUNDLE_VERSION_NOT_FOUND,
+        message: 'This version of the add-on was not found.',
+        params: { bundleVersionId },
+    };
+}
+
 /**
  * Why a tenant cannot book `version` at `asOf`, or `null` when they can — by
  * the window `findActiveBundleVersion` reads, so the catalogue shows what a

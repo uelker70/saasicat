@@ -1176,6 +1176,7 @@ _Tested by:_
         - books none the plan covers, and says so
         - lets one not sold beside the plan cover nothing: the one that is sold is booked
         - lets one the booking refuses cover nothing — ${name}: the one it holds is booked
+        - one the catalogue no longer holds is named by its version beside the sentence, not in it
         - lets one the tenant holds already cover nothing: what holds both is named, not it
         - books every one where none covers another
 - `packages/nest/tests/a-plan-change-ends-the-add-on-it-includes.test.js`

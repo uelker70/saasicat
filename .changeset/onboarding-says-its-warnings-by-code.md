@@ -14,10 +14,10 @@ names the add-on by its name (`SC-REG-024`). German and English sentences ship
 for the six new codes. A refusal of a booking or of a promo code keeps its own
 code.
 
-Six of those refusals named the add-on by an identifier in both languages, on
-the booking and its preview as well: not published, superseded, not on sale yet,
-deleted, sold through a contract only, booked already. They say "this add-on"
-now; their codes and `params` are unchanged.
+Seven of those refusals named the add-on by an identifier in both languages, on
+the booking and its preview as well: not found, not published, superseded, not
+on sale yet, deleted, sold through a contract only, booked already. They say
+"this add-on" now; their codes and `params` are unchanged.
 
 What a store said when it failed no longer leaves the server: not in a warning,
 and not in `ONBOARDING_CREATE_FAILED`, whose `params` are empty now. A promo code

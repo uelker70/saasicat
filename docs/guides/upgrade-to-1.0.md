@@ -8649,10 +8649,11 @@ the refusal of an activation that could not be written; it is in the server's lo
 4. **Where you read the audit log**, a warning recorded before the update is a sentence, and one
    recorded after it an object.
 
-- **Six refusals of a booking** named the add-on by an identifier or a key in the shipped sentences,
-  on the booking and its preview too: `BUNDLE_VERSION_NOT_PUBLISHED`, `BUNDLE_VERSION_SUPERSEDED`,
-  `BUNDLE_VERSION_NOT_YET_ON_SALE`, `BUNDLE_DELETED`, `BUNDLE_NOT_SELF_SERVICE` and
-  `BUNDLE_ALREADY_SUBSCRIBED` say "this add-on" now. Their codes and `params` are unchanged, so a
+- **Seven refusals of a booking** named the add-on by an identifier or a key in the shipped
+  sentences, on the booking and its preview too: `BUNDLE_VERSION_NOT_FOUND`,
+  `BUNDLE_VERSION_NOT_PUBLISHED`, `BUNDLE_VERSION_SUPERSEDED`, `BUNDLE_VERSION_NOT_YET_ON_SALE`,
+  `BUNDLE_DELETED`, `BUNDLE_NOT_SELF_SERVICE` and `BUNDLE_ALREADY_SUBSCRIBED` say "this add-on" or
+  "this version of the add-on" now. Their codes and `params` are unchanged, so a
   sentence of your own keeps its values.
 - **No codemod step**: how your page shows a warning is yours. There is no migration, and
   `OnboardingConfigurator` needs nothing: it hands the answer on, as before. Where a store that
