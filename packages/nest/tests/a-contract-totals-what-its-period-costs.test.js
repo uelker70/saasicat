@@ -19,12 +19,6 @@ import * as contractsEntry from '../dist/subscription-contract/index.js';
 import { FakeSubscriptionContractRepository } from '../dist/testing/index.js';
 
 import {
-    STANDARD_YEARLY,
-    aChargedTenant,
-    comesBack,
-    endedAtOnce,
-} from './helpers/a-return-over-its-account.js';
-import {
     PLANS,
     TRIAL_ENDED,
     aTrial,
@@ -38,13 +32,7 @@ import { anAccount, discountLine, line, utc } from './helpers/charge-journal.js'
 import { addOn } from './helpers/covered-add-ons.js';
 import { discountsOverAccount } from './helpers/discounts-as-charged.js';
 import { subscribersFor } from './helpers/subscribers.js';
-import {
-    RETURN_AT,
-    STANDARD_MONTHLY,
-    SUBSCRIPTION,
-    TENANT,
-    aTenantThatEnded,
-} from './helpers/subscription-return.js';
+import { SUBSCRIPTION, TENANT, aTenantThatEnded } from './helpers/subscription-return.js';
 
 const { contractTotalsOf, recordContractLinesMoney, SubscriptionContractService } = contractsEntry;
 
@@ -467,55 +455,6 @@ describe('a contract a change writes in place of the one in force', () => {
         const { subtotalNet, discountNet, totalNet } = contract.priceSnapshot;
         assert.deepEqual([subtotalNet, discountNet, totalNet], [490 + 12 * 10, 9, 601]);
     });
-});
-
-// @requirement SC-PRIC-137 — A contract counts each discount it names as often as its account takes it off
-describe('the contract of a return beside a reduction that ends within its first period', () => {
-    const LIFTED = new Date('2026-11-05T00:00:00.000Z');
-    for (const { choice, reductionNet, stated } of [
-        // 16 of the days of its first period, from 20 October until 5 November.
-        { choice: STANDARD_MONTHLY, reductionNet: 5, stated: [59, 2.58, 56.42] },
-        { choice: STANDARD_YEARLY, reductionNet: 60, stated: [590, 2.63, 587.37] },
-    ]) {
-        const { billingCycle } = choice;
-        test(`${billingCycle}: is written, with the reduction for the days left of it and nothing recorded`, async (t) => {
-            const withdrawal = {
-                id: 'fw-1',
-                featureKey: 'REPORTS',
-                effectiveFrom: new Date('2026-09-01T00:00:00.000Z'),
-                liftedFrom: LIFTED,
-                liftedAt: new Date('2026-10-01T00:00:00.000Z'),
-            };
-            const reduced = {
-                line: 'plan',
-                key: 'STANDARD',
-                label: 'Standard',
-                subscriptionBundleId: null,
-                billingCycle,
-                reductionNet,
-            };
-            const notice = {
-                kind: 'feature-withdrawn',
-                subject: 'fw-1',
-                subscriptionId: SUBSCRIPTION,
-                delivery: null,
-                content: { withdrawalId: 'fw-1', featureLabel: 'Reports', lines: [reduced] },
-            };
-            const world = await aChargedTenant({
-                reductions: { withdrawals: [withdrawal], told: [notice] },
-            });
-            await endedAtOnce(world, new Date('2026-10-10T08:00:00.000Z'));
-
-            const { returned } = await comesBack(t, world, RETURN_AT, choice);
-
-            const { subtotalNet, discountNet, totalNet } = returned.priceSnapshot;
-            assert.deepEqual([subtotalNet, discountNet, totalNet], stated);
-            const [reduction] = discountsOf(returned);
-            assert.equal(reduction.priceNet, -discountNet);
-            assert.equal(reduction.metadata.reduction.amountNet, reductionNet);
-            assert.equal('takenOffInContractPeriod' in reduction.metadata, false);
-        });
-    }
 });
 
 // @requirement SC-PRIC-137 — A contract counts each discount it names as often as its account takes it off

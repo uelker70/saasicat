@@ -608,10 +608,11 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
         // the place that knows them writes them once rather than each source
         // carrying its own copy.
         const reductions =
-            (await this.withdrawalReductions?.linesFor(tenantId, [
-                planLineItem,
-                ...bundles.lineItems,
-            ])) ?? [];
+            (await this.withdrawalReductions?.linesFor(
+                tenantId,
+                [planLineItem, ...bundles.lineItems],
+                effectiveFrom,
+            )) ?? [];
         const held = retirement?.priceHold
             ? retirement.addOn
                 ? addOnPriceHoldLine(

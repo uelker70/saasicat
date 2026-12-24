@@ -161,7 +161,7 @@ const WRITERS = {
     },
 };
 
-async function reductionsOver(account, ledger) {
+export async function reductionsOver(account, ledger) {
     const contracts = await contractsOver(account);
     return new FeatureWithdrawalContractService(
         { list: async () => account.withdrawals },

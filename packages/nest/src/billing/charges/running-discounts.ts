@@ -13,6 +13,7 @@ import {
 } from '@saasicat/core';
 
 import { advanceOneCycle, type BillingCalendar } from '../billing-period.js';
+import { agreementEndOf, isSameEnd } from './agreements.js';
 import {
     PERIOD_ORIGINS,
     isWholePlanPeriod,
@@ -241,10 +242,6 @@ export function discountsCounted(
     };
 }
 
-function isSameEnd(a: Date | null, b: Date | null): boolean {
-    return a === b || (a !== null && sameInstant(a, b));
-}
-
 /** The lines of `contract`, and then those of all `contracts`. */
 export function linesFrom(
     contract: ContractCharged,
@@ -283,27 +280,6 @@ export function discountsWhereAgreed(contracts: readonly ContractCharged[]): Agr
         }
     }
     return agreed;
-}
-
-/**
- * When the agreement `contract` is part of ends: where it, or the last of the
- * contracts that replaced it, reaches an end of its own. Null where it runs
- * on. A contract that was replaced is `superseded` and ends nothing — a plan
- * change, a newer version, an offer taken while the subscription runs, an end
- * taken back before its day. One that ended by its date has no successor, and
- * a subscription started again after it is under another agreement, even from
- * that same moment (`agreementFromAnOffer` reads it the same).
- */
-function agreementEndOf(
-    contract: ContractCharged,
-    contracts: readonly ContractCharged[],
-): Date | null {
-    let endsAt: Date | null = null;
-    for (const { status, effectiveUntil: end } of contracts) {
-        if (status === 'superseded' || end === null || end <= contract.effectiveFrom) continue;
-        if (endsAt === null || end < endsAt) endsAt = end;
-    }
-    return endsAt;
 }
 
 /**

@@ -418,6 +418,16 @@ export async function aTenantThatEnded({
         null,
         taxes,
     );
+    const reductions = new FeatureWithdrawalContractService(
+        { list: async () => withdrawals },
+        { listForSubscription: async () => told },
+        subscription,
+        contracts,
+        entitlements,
+        discountsFromTheContract(contracts, { withdrawals }),
+        bookings,
+        ports.ends,
+    );
     const freeze = new SubscriptionContractFreezeService(
         catalogs,
         entitlements,
@@ -449,15 +459,7 @@ export async function aTenantThatEnded({
         subscription,
         subscription,
         null,
-        new FeatureWithdrawalContractService(
-            { list: async () => withdrawals },
-            { listForSubscription: async () => told },
-            subscription,
-            contracts,
-            entitlements,
-            discountsFromTheContract(contracts, { withdrawals }),
-            bookings,
-        ),
+        reductions,
         plans,
     );
     // An installation whose write binds no version keeps no contracts: the
@@ -543,6 +545,7 @@ export async function aTenantThatEnded({
         bookings,
         entitlements,
         freeze,
+        reductions,
         contractService: contracts,
         subscriber,
         state,

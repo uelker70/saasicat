@@ -508,9 +508,6 @@ _Tested by:_
         - is on its line what it takes off, and in its mark what was named
     - a contract a change writes in place of the one in force
         - counts a price held for three months of an add-on beside a year: 601
-    - the contract of a return beside a reduction that ends within its first period
-        - ${billingCycle}: is written, with the reduction for the days left of it and nothing
-          recorded
     - a record of what a discount takes off that no platform wrote
         - ${what} is not read: the line counts as often as it falls due
     - a discount line an application takes over from a contract of the platform
@@ -1923,6 +1920,12 @@ _Tested by:_
         - a year begun before an end that is already set: what is left of the code is taken off it
     - a plan changed in the middle of the month leaves a discount the months agreed
         - ${what}: November, December and January, and none after
+- `packages/nest/tests/a-return-is-not-reduced-for-an-earlier-withdrawal.test.js`
+    - a return beside a feature withdrawn before it
+        - ${cycle}, ${what}: ${price}
+    - the agreement a reduction belongs to
+        - runs on where an end is taken back before its day: April stays reduced
+        - what
 - `packages/nest/tests/an-offer-names-what-it-sets-off.test.js`
     - an offer of a tenant whose contract ended with months of its code left
         - ${what}: 59, and 59 at each renewal, none of the old code
@@ -6895,6 +6898,14 @@ _Tested by:_
         - write nothing for a withdrawal lifted before its date
         - wait for a contract where none is in force
         - go into a contract a later change writes, where none records them yet
+- `packages/nest/tests/a-return-is-not-reduced-for-an-earlier-withdrawal.test.js`
+    - a return beside a feature withdrawn before it
+        - ${cycle}, ${what}: ${price}
+    - a return after a trial that ended without a contract is not reduced either: 59
+    - a tenant told in its trial is reduced by the contract it is converted with, whatever ended
+      before: 54
+    - a feature withdrawn once the tenant is back
+        - ${cycle}: reduces its plan, beside one withdrawn before that does not: ${price - net}
 - `packages/nest/tests/a-withdrawn-feature-is-charged-less.test.js`
     - a period charged before the withdrawal takes effect
         - is credited from its date for the rest of the period, and not before the date

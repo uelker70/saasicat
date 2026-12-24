@@ -35,6 +35,7 @@ import {
     withdrawalReductionOf,
     type WithdrawalReductionMark,
 } from '../feature-withdrawal-lines.js';
+import { agreementEndOf, isSameEnd } from './agreements.js';
 import {
     asOwed,
     belongsTo,
@@ -79,8 +80,10 @@ const CENTS = 100;
 /** An entry as the account holds it or is about to: written, or due in this derivation. */
 type Entry = AccountEntry;
 
-/** A reduction line, read from the earliest contract that records it. */
+/** A reduction line, read from the earliest contract of its agreement that records it. */
 interface ReductionLine {
+    /** When the agreement it is part of ends; null where it runs on. */
+    readonly agreementEndsAt: Date | null;
     readonly contract: ContractCharged;
     readonly line: ContractLineItemRecord;
     readonly mark: WithdrawalReductionMark;
@@ -299,6 +302,7 @@ function reductionSlices(
         for (const period of periods) {
             const priced = lineById(input.contracts, period.charge.contractLineItemId);
             if (!priced || !reduces(reduction, priced, withdrawal.featureKey, input)) continue;
+            if (!isPricedUnder(reduction, period, input.contracts)) continue;
             // An end whose rest was credited cuts the days short for good: a
             // return after it does not give the reduction those days again.
             const until = earliestOf(
@@ -430,19 +434,34 @@ function restCreditedFrom(period: LinePeriod, entries: readonly Entry[]): Date |
     return earliestOf(...restCreditsOf(period, entries).map((entry) => entry.periodStart));
 }
 
-/** Each reduction line, with the earliest contract that records it. */
+/** Each reduction line of each agreement, with the earliest contract that records it. */
 function reductionLines(contracts: readonly ContractCharged[]): ReductionLine[] {
     const found = new Map<string, ReductionLine>();
     for (const contract of [...contracts].sort(
         (a, b) => a.effectiveFrom.getTime() - b.effectiveFrom.getTime(),
     )) {
+        const agreementEndsAt = agreementEndOf(contract, contracts);
         for (const line of contract.lineItems) {
             const mark = withdrawalReductionOf(line);
-            if (!mark || found.has(line.sourceKey)) continue;
-            found.set(line.sourceKey, { contract, line, mark });
+            const key = `${agreementEndsAt?.getTime() ?? 'runs on'} ${line.sourceKey}`;
+            if (!mark || found.has(key)) continue;
+            found.set(key, { contract, line, mark, agreementEndsAt });
         }
     }
     return [...found.values()];
+}
+
+/**
+ * Whether a contract of the reduction's own agreement priced `period`. What is
+ * concluded after an end is concluded with the feature missing, at its price.
+ */
+function isPricedUnder(
+    { agreementEndsAt }: ReductionLine,
+    { charge }: LinePeriod,
+    contracts: readonly ContractCharged[],
+): boolean {
+    const pricing = contracts.find(({ id }) => id === charge.contractId);
+    return pricing !== undefined && isSameEnd(agreementEndOf(pricing, contracts), agreementEndsAt);
 }
 
 /**

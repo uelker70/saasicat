@@ -65,9 +65,13 @@ export async function aChargedTenant({
     reductions = { withdrawals: [], told: [] },
     ...services
 } = {}) {
+    // What the subscription was told, and the feature withdrawals on record.
+    const told = [...reductions.told];
+    const withdrawals = [...reductions.withdrawals];
     const tenant = await aTenantThatEnded({
         ...services,
-        ...reductions,
+        withdrawals,
+        told,
         ended: false,
         row: {
             billingCycle: cycle,
@@ -79,9 +83,6 @@ export async function aChargedTenant({
         },
     });
     const ledger = aJournal();
-    // What the subscription was told, and the feature withdrawals on record.
-    const told = [...reductions.told];
-    const withdrawals = [...reductions.withdrawals];
     const journal = new ChargesWrittenAtTheirRun(
         ledger,
         tenant.contracts,
@@ -91,6 +92,8 @@ export async function aChargedTenant({
         null,
         { listForSubscription: async () => told },
         { list: async () => withdrawals },
+        null,
+        tenant.reductions,
     );
     for (const asked of [
         'recordDueCharges',
@@ -201,7 +204,7 @@ export function withdrawnAndTold({ withdrawals, told }, from, featureKey = 'EXPO
         subject: 'fw-1',
         subscriptionId: SUBSCRIPTION,
         delivery: null,
-        content: { withdrawalId: 'fw-1' },
+        content: { withdrawalId: 'fw-1', lines: [] },
     });
 }
 

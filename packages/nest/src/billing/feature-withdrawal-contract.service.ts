@@ -4,8 +4,8 @@
 // force: the same contract, line for line, with the reduction lines added and
 // the parties kept — what was agreed does not change, a reduction is added to
 // it. A contract written afterwards for another reason — a trial converting, a
-// booking, a plan change — carries the reductions no contract records yet,
-// which is how a subscription reached in its trial gets them. And the journal,
+// booking, a plan change — carries the reductions its agreement records nowhere
+// yet, which is how a subscription reached in its trial gets them. And the journal,
 // before it charges, writes any the announcement could not, so a reduction is
 // charged however late its contract is written.
 
@@ -16,6 +16,7 @@ import type {
     NewContractLineItemData,
     SubscriptionBundleRepository,
     SubscriptionContractRecord,
+    SubscriptionEndPort,
     SubscriptionNoticeRepository,
     SubscriptionUsagePort,
 } from '@saasicat/core';
@@ -34,12 +35,14 @@ import {
     withComposedLines,
 } from '../subscription-contract/subscription-contract.service.js';
 import { contractTaxPeriod } from '../tax/tax-treatments.js';
+import { agreementAt } from './charges/agreements.js';
 import { DiscountsAsCharged } from './discounts-as-charged.js';
 import type { ContractPriced } from './discounts-carried.js';
 import { withdrawalReductionLines, type WithdrawalTold } from './feature-withdrawal-lines.js';
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from './subscription-bundles.tokens.js';
 import {
     FEATURE_WITHDRAWAL_REPOSITORY_TOKEN,
+    SUBSCRIPTION_END_PORT_TOKEN,
     SUBSCRIPTION_NOTICE_REPOSITORY_TOKEN,
     SUBSCRIPTION_USAGE_PORT_TOKEN,
 } from './tenant-billing.tokens.js';
@@ -70,12 +73,20 @@ export class FeatureWithdrawalContractService {
         @Optional()
         @Inject(SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN)
         private readonly bookings: SubscriptionBundleRepository | null = null,
+        // Optional: without recorded ends only an earlier contract says that a
+        // subscription ended.
+        @Optional()
+        @Inject(SUBSCRIPTION_END_PORT_TOKEN)
+        private readonly ends: Pick<SubscriptionEndPort, 'listEndsOfTenant'> | null = null,
     ) {}
 
     /**
      * The reduction lines a contract of the tenant written with `lines` adds:
      * for each line its subscription was told of with a reduction, that the
-     * contract still carries and that no contract of the tenant records yet.
+     * contract still carries and that no contract of its agreement records
+     * yet. The contract runs from `from` on, which says what it is part of.
+     * What was concluded after an end is reduced for the withdrawals announced
+     * since then: one announced before was shown to whoever concluded.
      */
     async linesFor(
         tenantId: string,
@@ -83,15 +94,28 @@ export class FeatureWithdrawalContractService {
             NewContractLineItemData,
             'kind' | 'sourceKey' | 'sourceVersionId' | 'billingCycle' | 'priceNet'
         >[],
+        from: Date,
     ): Promise<PricedContractLineItem[]> {
         const subscription = await this.subscriptions.findForTenant(tenantId);
         if (!subscription?.id) return [];
-        const told = await this.toldOf(subscription.id);
-        if (told.length === 0) return [];
-        const [recorded, bookingVersions] = await Promise.all([
-            this.recordedKeysOf(tenantId),
-            this.bookingVersionsOf(subscription.id),
+        const everTold = await this.toldOf(subscription.id);
+        if (everTold.length === 0) return [];
+        const [contracts, ends] = await Promise.all([
+            this.contracts.list({ tenantId }),
+            this.ends?.listEndsOfTenant(tenantId) ?? [],
         ]);
+        const ended = ends
+            .filter(({ subscriptionId }) => subscriptionId === subscription.id)
+            .map(({ endsAt }) => endsAt);
+        const agreement = agreementAt(contracts, from, ended);
+        const { concludedAt } = agreement;
+        const told = everTold.filter(
+            ({ announcedAt }) => concludedAt === null || announcedAt >= concludedAt,
+        );
+        const recorded = new Set(
+            agreement.contracts.flatMap(({ lineItems }) => lineItems.map((line) => line.sourceKey)),
+        );
+        const bookingVersions = await this.bookingVersionsOf(subscription.id);
         return withdrawalReductionLines(lines, told, recorded, bookingVersions);
     }
 
@@ -119,7 +143,7 @@ export class FeatureWithdrawalContractService {
         for (let attempt = 0; attempt < SUCCESSOR_ATTEMPTS; attempt++) {
             const inForce = await this.contracts.findActiveByTenantId(tenantId, now);
             if (!inForce) return 'nothing';
-            const added = await this.linesFor(tenantId, inForce.lineItems);
+            const added = await this.linesFor(tenantId, inForce.lineItems, now);
             if (added.length === 0) return 'nothing';
             const successor = await this.successorOf(inForce, added, now);
             const written = await this.contracts.writeSuccessor(
@@ -139,8 +163,13 @@ export class FeatureWithdrawalContractService {
         return 'moved';
     }
 
-    /** The withdrawals the subscription was told of, and whether each ever took anything away. */
-    private async toldOf(subscriptionId: string): Promise<WithdrawalTold[]> {
+    /**
+     * The withdrawals the subscription was told of, when each was announced, and
+     * whether it ever took anything away.
+     */
+    private async toldOf(
+        subscriptionId: string,
+    ): Promise<(WithdrawalTold & { readonly announcedAt: Date })[]> {
         const notices = (await this.notices.listForSubscription(subscriptionId))
             .filter((record) => record.kind === 'feature-withdrawn')
             .map((record) => record.content as FeatureWithdrawnNotice);
@@ -153,16 +182,8 @@ export class FeatureWithdrawalContractService {
             if (!withdrawal) return [];
             const everInEffect =
                 withdrawal.liftedFrom === null || withdrawal.effectiveFrom < withdrawal.liftedFrom;
-            return [{ notice, everInEffect }];
+            return [{ notice, everInEffect, announcedAt: withdrawal.announcedAt }];
         });
-    }
-
-    /** The source keys every contract of the tenant records, superseded ones included. */
-    private async recordedKeysOf(tenantId: string): Promise<Set<string>> {
-        const contracts = await this.contracts.list({ tenantId });
-        return new Set(
-            contracts.flatMap((contract) => contract.lineItems.map((line) => line.sourceKey)),
-        );
     }
 
     /** The version each booking of the subscription is on, by booking. */

@@ -1,15 +1,15 @@
 // The discount lines a feature withdrawal adds to a subscription's contract.
 // Pure: the caller hands over the lines the contract is written with, what the
-// subscription was told at the announcement, and which lines any contract of
-// the tenant records already.
+// subscription was told at the announcement, and which lines the agreement
+// records already.
 //
 // A reduction is part of the agreement, so it is a line of the contract, as a
 // promotional code or a held price is: generated, keyed by the withdrawal and
-// what it reduces, and recorded once — the journal reads each from the earliest
-// contract that records it. It reduces the line the subscription was told of:
-// the plan in its rhythm, or one booking. Where that line is no longer in the
-// contract — the subscriber changed plan or rhythm, or the booking ended — the
-// reduction is not carried onto anything else.
+// what it reduces, and recorded once in an agreement — the journal reads each
+// from the earliest contract of it. It reduces the line the subscription was
+// told of: the plan in its rhythm, or one booking. Where that line is no longer
+// in the contract — the subscriber changed plan or rhythm, or the booking ended
+// — the reduction is not carried onto anything else.
 
 import type {
     FeatureWithdrawalNoticeLine,
@@ -65,7 +65,7 @@ export function reductionSourceKeyOf(
 /**
  * The reduction lines a contract written with `lines` adds: one for each line
  * the subscription was told of with a reduction, that the contract still
- * carries, and that no contract of the tenant records yet (`recorded`).
+ * carries, and that no contract of the agreement records yet (`recorded`).
  *
  * `bookingVersions` names the version each booking is on, which is how a
  * booking's line is found among the contract's: a contract names add-on
