@@ -181,8 +181,9 @@ are in [Maintaining releases](docs/guides/maintain-releases.md).
 - A PR is mergeable when `build`, `test`, `lint`, and `typecheck` are green.
 - Reference related issues in the PR description.
 
-A job of [`ci.yml`](.github/workflows/ci.yml) that fails ends no other one. Read the whole run before
-you correct anything, so one push corrects all of it.
+One run of [`ci.yml`](.github/workflows/ci.yml) names everything that is red: a check that fails
+keeps neither the later ones of its job nor another job from running. Read the whole run before you
+correct anything, so one push corrects all of it.
 
 CI runs on every pull request and again on the merge to `main`, which skips its checks where a
 successful pull request run tested the same tree

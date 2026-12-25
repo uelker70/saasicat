@@ -1,7 +1,7 @@
 // The checks that run no suite are jobs of their own beside the suites, so what
-// they find is known within minutes. A job that fails ends no other one: one run
-// names everything that is red, and a job run again leaves those that passed as
-// they are. That no job waits for the checks is held by
+// they find is known within minutes. One run names everything that is red: in a
+// job each check runs also after an earlier one failed, and a job that fails ends
+// no other one. That no job waits for the checks is held by
 // `a-push-to-main-skips-only-what-a-pull-request-tested.test.js`.
 //
 // Which commands are checks is read from the root `package.json`: every linter,
@@ -46,6 +46,26 @@ describe('the checks that run no suite', () => {
             .map((script) => [script, jobsThatRun(script)])
             .filter(([, where]) => where.length !== 1 || withSuites.includes(where[0]));
         assert.deepEqual(misplaced, []);
+    });
+});
+
+describe('a check that fails', () => {
+    const RUNS_ON = "${{ !cancelled() && steps.prepared.outcome == 'success' }}";
+    const afterItsPreparation = ({ steps }) =>
+        steps.slice(steps.findIndex(({ id }) => id === 'prepared') + 1);
+
+    test('keeps no later one of its job from running', () => {
+        const several = jobs.filter(([, { steps }]) => steps.some(({ id }) => id === 'prepared'));
+        const unprepared = checkScripts
+            .flatMap(jobsThatRun)
+            .filter((name) => !several.some(([prepared]) => prepared === name));
+        assert.deepEqual(unprepared, []);
+        const silenced = several.flatMap(([name, job]) =>
+            afterItsPreparation(job)
+                .filter((step) => step.run && step.if !== RUNS_ON)
+                .map((step) => `${name}: ${step.name}`),
+        );
+        assert.deepEqual(silenced, []);
     });
 });
 
