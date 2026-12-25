@@ -91,9 +91,9 @@ describe('the run decides a scheduled change and writes it under the lock', () =
         assert.deepEqual(await tenant.run(), { applied: 1 });
 
         const dms = bookingOf(tenant.account, ADD_ONS.dms);
-        // Again for the booking, and once more for the contract the journal
-        // writes for it before the change.
-        assert.equal(tenant.decisionsOfTheRun(), 3);
+        // Again for the booking. It started after the change's date, so what is
+        // charged before that date says nothing of it.
+        assert.equal(tenant.decisionsOfTheRun(), 2);
         assert.equal(tenant.account.subscription.plan, 'BUSINESS');
         assert.deepEqual(cancellationOf(dms), [dms.startedAt, dms.startedAt], 'DMS runs on');
         assert.deepEqual(ends(tenant.account), [[dms.id, dms.startedAt.toISOString()]]);
@@ -148,7 +148,7 @@ describe('the run decides a scheduled change and writes it under the lock', () =
         assert.deepEqual(ends(tenant.account), []);
     });
 
-    test('a contract written while the run decides is read under the lock: the run decides again, and the change takes effect after it', async (t) => {
+    test('a contract written while the run decides is read under the lock: the run decides again, and the contract of the change begins after it', async (t) => {
         const written = new Date('2026-12-01T02:00:00.000Z');
         const tenant = await aTenant(t, {
             whileTheRunDecides: async (account, decision) => {
@@ -165,7 +165,8 @@ describe('the run decides a scheduled change and writes it under the lock', () =
         assert.equal(tenant.decisionsOfTheRun(), 2);
         const contract = await contractInForce(tenant.account);
         assert.equal(contract.effectiveFrom.getTime(), ON_THE_DAY.getTime());
-        assert.ok(namesTheEnd(contract, bookingOf(tenant.account, ADD_ONS.dms), ON_THE_DAY));
+        // The add-on ends with the change, on the date it was scheduled for.
+        assert.ok(namesTheEnd(contract, bookingOf(tenant.account, ADD_ONS.dms), DECEMBER));
     });
 });
 

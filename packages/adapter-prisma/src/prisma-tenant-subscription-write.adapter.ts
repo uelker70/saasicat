@@ -215,6 +215,7 @@ export class PrismaTenantSubscriptionWriteAdapter implements TenantSubscriptionW
             // existing trialEndsAt untouched.
             ...(input.trialEndsAt ? { trialEndsAt: input.trialEndsAt } : {}),
         };
+        if (input.minimumTermUntil) data.minimumTermUntil = input.minimumTermUntil;
 
         // The binding this write decided from. The claim takes the row only
         // while it still holds, so a rebinding in between — a newer version

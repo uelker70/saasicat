@@ -220,7 +220,10 @@ export interface ContractTarget {
 export interface ChangeOfAContract extends Pick<ContractTarget, 'plan' | 'planVersionId'> {
     /**
      * Where the period the change opens begins, or its moment where it keeps
-     * the period: a version that cannot be booked then is not the one bound.
+     * the period: when it takes effect. A version that cannot be booked then is
+     * not the one bound. The contract may begin later, where one that began
+     * since is in force; it then records on its plan line that it prices from
+     * here (`metadata.pricedFrom`), and the account reads it so.
      */
     readonly boundAt: Date;
     /** The add-ons it ends, as its preview named them. */

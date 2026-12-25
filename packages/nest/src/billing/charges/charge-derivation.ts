@@ -40,6 +40,7 @@ import {
     type AccountEntry,
     type ContractCharged,
 } from './charge-entries.js';
+import { lateContracts } from './contracts-as-priced.js';
 import {
     MAX_CYCLES,
     discountInAddOnPeriod,
@@ -99,10 +100,25 @@ export interface ChargedSubscription {
 
 export interface ChargeDerivationInput {
     now: Date;
+    /**
+     * When the records were read, where that is after `now`: the subscription
+     * is bound then to what the contract in force then names, and is compared
+     * with no other (`contractNamingAnotherPlan`).
+     */
+    readAt?: Date;
     subscriberId: string;
     subscription: ChargedSubscription;
-    /** Every contract of the tenant, whatever its status. */
+    /**
+     * Every contract of the tenant, whatever its status, in the window it
+     * prices in (`contractsAsPriced`).
+     */
     contracts: readonly ContractCharged[];
+    /**
+     * The same contracts in the window each was in force in, which says what a
+     * booking made while a scheduled change was due was shown to cost. Where
+     * left out, they are as `contracts` has them.
+     */
+    contractsAsWritten?: readonly ContractCharged[];
     /** Every booking of the subscription, ended ones included. */
     bookings: readonly SubscriptionBundleRecord[];
     /** What the journal already holds for the subscription. */
@@ -251,7 +267,8 @@ export function contractNamingAnotherPlan(
  * contract is in force: a subscription without one gets no charges, and no
  * contract either, from here.
  *
- * Only a booking that started after that contract took effect. A contract
+ * Only a booking that started after that contract took effect, and by `now`:
+ * the contracts written since may name a later one. A contract
  * frozen after the booking that still does not name it came from a source that
  * does not name bookings (`sourceVersionId`), and freezing it again would write
  * the same contract on every call. One a booking moved away from without its
@@ -267,6 +284,7 @@ export function bookingsTheContractMisses(
     return bookings.filter(
         (booking) =>
             inForce.effectiveFrom < booking.startedAt &&
+            booking.startedAt <= now &&
             booking.currentPeriodEnd !== null &&
             (booking.canceledEffectiveAt === null || booking.canceledEffectiveAt > now) &&
             !inForce.lineItems.some(
@@ -320,9 +338,10 @@ interface DuePlanCharge {
 }
 
 function derivePlanCharges(input: ChargeDerivationInput): DuePlanCharge[] {
-    const { subscription } = input;
+    const { subscription, contracts, contractsAsWritten = contracts } = input;
     if (subscription.status === 'TRIAL') return [];
-    if (contractNamingAnotherPlan(input.contracts, subscription, input.now)) return [];
+    const readAt = input.readAt ?? input.now;
+    if (contractNamingAnotherPlan(contractsAsWritten, subscription, readAt)) return [];
     const window = windowOf(subscription.currentPeriodStart, subscription.currentPeriodEnd);
     if (!window) return [];
     const rhythm = rhythmOf(subscription.billingCycle);
@@ -576,7 +595,12 @@ function deriveBundleCharges(
         });
         const pricedPeriods: ChargePeriod[] = [];
         for (const period of periods) {
-            const priced = lineFor(input.contracts, period, isOfTheBooking, retiredBy);
+            const isFirst = !lastEnd && sameInstant(period.start, chainStart);
+            const priced = lineOfABookingsPeriod(input, period, isOfTheBooking, {
+                retiredBy,
+                leaves,
+                bookedAt: isFirst ? booking.startedAt : null,
+            });
             if (!priced) continue;
             const { contract, line } =
                 lineOfTheRhythmItWasCutIn(input.contracts, period, isOfTheBooking, {
@@ -595,8 +619,7 @@ function deriveBundleCharges(
                     planAt(period.start),
                 );
             const charge = chargeOf(input, contract, line, {
-                origin:
-                    !lastEnd && sameInstant(period.start, chainStart) ? 'bundleBooking' : 'renewal',
+                origin: isFirst ? 'bundleBooking' : 'renewal',
                 source: 'bundle',
                 sourceRef: booking.id,
                 period,
@@ -953,13 +976,15 @@ function switchDifferences(
             if (!period || !isChargeable({ start: at, end: period.end }, input, chain.endsAt)) {
                 continue;
             }
-            const before = contractInForce(
-                input.contracts,
-                new Date(at.getTime() - 1),
-            )?.lineItems.find(
-                (item) =>
-                    item.kind === 'bundle' && item.sourceVersionId === mark.fromBundleVersionId,
-            );
+            const namedBefore = (contracts: readonly ContractCharged[]) =>
+                contractInForce(contracts, new Date(at.getTime() - 1))?.lineItems.find(
+                    (item) =>
+                        item.kind === 'bundle' && item.sourceVersionId === mark.fromBundleVersionId,
+                );
+            // A contract that prices from before the switch, and was written
+            // after it, names only the version switched to.
+            const before =
+                namedBefore(input.contracts) ?? namedBefore(input.contractsAsWritten ?? []);
             if (!before || before.billingCycle !== line.billingCycle) continue;
             const cycle = cycleOf(before.billingCycle);
             const difference = computeProration({
@@ -1257,6 +1282,53 @@ function lineFor(
         if (prices) return { contract, line };
     }
     return null;
+}
+
+/**
+ * The line a period of a booking is priced from (`lineFor`), which a change made
+ * late does not reach in three cases, though its contract prices the days
+ * (`contractsAsPriced`): the period is then priced by the contract in force as
+ * it began.
+ *
+ * - The first period of a booking made since the change was due (`bookedAt`)
+ *   costs what the booking showed. The periods after it cost what the add-on
+ *   costs beside the new plan.
+ * - The late contract names the version the booking moved to later than the
+ *   period began, not the one it ran on.
+ * - It names none the period could be priced from: the move of a retirement
+ *   wrote that line, and marked it, in a contract that began in between.
+ */
+function lineOfABookingsPeriod(
+    { contracts, contractsAsWritten = contracts }: ChargeDerivationInput,
+    period: ChargePeriod,
+    matches: (line: ContractLineItemRecord) => boolean,
+    {
+        retiredBy,
+        leaves,
+        bookedAt,
+    }: {
+        readonly retiredBy: LeftBy;
+        readonly leaves: readonly BookingLeaves[];
+        /** When the booking was made, for its first period; null for a later one. */
+        readonly bookedAt: Date | null;
+    },
+): { contract: ContractCharged; line: ContractLineItemRecord } | null {
+    const priced = lineFor(contracts, period, matches, retiredBy);
+    const late = lateContracts(contractsAsWritten).find(
+        ({ contract, pricesFrom }) =>
+            pricesFrom <= period.start && period.start < contract.effectiveFrom,
+    );
+    if (!late) return priced;
+    const isMovedToLater = ({ sourceVersionId }: ContractLineItemRecord) =>
+        leaves.some(
+            (leave) =>
+                leave.replacementBundleVersionId === sourceVersionId &&
+                leave.bundleVersionId !== sourceVersionId &&
+                leave.from > period.start,
+        );
+    const isBookedSince = bookedAt !== null && bookedAt >= late.pricesFrom;
+    if (priced && !isBookedSince && !isMovedToLater(priced.line)) return priced;
+    return lineFor(contractsAsWritten, period, matches, retiredBy);
 }
 
 /**

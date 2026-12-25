@@ -48,6 +48,9 @@ export const PLACES = ['change', 'end', 'record', 'contract', 'commit'];
  * `binds(input)` names the version the store binds for a change, in place of
  * the one it is given, and `changesWritten` is what it was given.
  *
+ * `cancels()` declares the cancellation of the subscription, `endsAddOn(version)`
+ * that of its booking, each through its route.
+ *
  * A contract written on another transaction than the lock's outlives the
  * lock's rollback, as in a database.
  */
@@ -134,7 +137,14 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         transactions,
         versionIdOf: options.binds ?? asItIsGiven,
     });
-    const writes = clearingTheChange(account, store);
+    const writes = {
+        ...clearingTheChange(account, store),
+        async cancelSubscription(_tenantId, { canceledAt, effectiveAt: canceledEffectiveAt }) {
+            Object.assign(account.subscription, { canceledAt, canceledEffectiveAt });
+            const { status } = account.subscription;
+            return { canceledAt, canceledEffectiveAt, status, alreadyCanceled: false };
+        },
+    };
     const changePlanImmediate = writes.changePlanImmediate;
     writes.changePlanImmediate = async (...args) => {
         failsAt('change');
@@ -274,7 +284,16 @@ export async function aTenantChangingItsPlan(t, options = {}) {
                 planVersionId: tenant.onSale(plan),
             }),
         takeTheOffer: () => switches.take('t1', tenant.onSale('STANDARD'), new Date()),
-        book: (version) => addOnRoute.add(REQUEST, { bundleVersionId: version.id }),
+        book: (version) =>
+            addOnRoute.add(REQUEST, { bundleVersionId: version.id, billingCycle: 'MONTHLY' }),
+        cancels: () => routes.cancelSubscription(REQUEST, {}),
+        endsAddOn: ({ id }) =>
+            addOnRoute.cancel(
+                REQUEST,
+                account.bookings.find((one) => one.bundleVersionId === id && !one.canceledAt).id,
+            ),
+        preview: (plan, billingCycle = 'MONTHLY') =>
+            planPreview.preview('t1', plan, billingCycle, new Date()),
         /** Schedules the change to `plan` at the version `names`, as the route records one. */
         schedule({ plan, names, cycle = 'MONTHLY', at, agreement = null }) {
             Object.assign(account.subscription, {

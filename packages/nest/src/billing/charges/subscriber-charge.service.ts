@@ -26,6 +26,7 @@ import {
     SUBSCRIPTION_CONTRACT_REPOSITORY_TOKEN,
 } from '../../subscription-contract/subscription-contract.tokens.js';
 import { cancellationHasLanded } from '../../entitlement/landed-cancellation.js';
+import { dueChangeOf } from '../scheduled-change.js';
 import { resolvePlanCalendar } from '../bundle-period.js';
 import type { ProrationDto } from '../proration.js';
 import { CONTRACT_FREEZE_PORT_TOKEN, type ContractFreezePort } from '../contract-freeze.tokens.js';
@@ -50,6 +51,7 @@ import {
     type ChargeDerivationInput,
 } from './charge-derivation.js';
 import { comesOff, entryKeyOf, lineById } from './charge-entries.js';
+import { contractsAsPriced } from './contracts-as-priced.js';
 import { SUBSCRIBER_LEDGER_REPOSITORY_TOKEN } from './subscriber-charge.tokens.js';
 import {
     chargedPeriodRunningAt,
@@ -190,6 +192,12 @@ export class SubscriberChargeService {
     ) {}
 
     /**
+     * Whether something makes the changes subscribers schedule, so that a
+     * period from the date of one is worth waiting with.
+     */
+    private readonly makesScheduledChanges: boolean = true;
+
+    /**
      * Writes every charge the tenant's records give rise to by `now` that is
      * not written yet, and returns those.
      *
@@ -201,6 +209,12 @@ export class SubscriberChargeService {
      * for the contract the move writes, and is charged at the replacement's
      * price once it exists (`SC-PRIC-062`); so does a booking's period from
      * the date an add-on retirement moves that booking (`SC-BUN-050`).
+     *
+     * And while a scheduled change is due and not made yet, no period that
+     * starts on or after its date is charged, the add-ons' included: from
+     * there the subscriber was shown another price, and the run that makes the
+     * change charges what waited. So it does not matter whether the renewal or
+     * that run comes first, nor how often the run fails in between.
      *
      * A window that moved on before anything charged it is not charged
      * afterwards, so a job that renews periods calls this before it moves a
@@ -214,8 +228,31 @@ export class SubscriberChargeService {
      * that holds the subscriber's row.
      */
     async recordDueCharges(tenantId: string, now = new Date()): Promise<SubscriberChargeRecord[]> {
-        const input = await this.inputOfARun(tenantId, now);
-        if (!input) return [];
+        const rows = await this.rowsOf(tenantId);
+        if (!rows) return [];
+        const due = this.makesScheduledChanges ? dueChangeOf(rows.subscription, now) : null;
+        return this.record(rows, due ? justBefore(due) : now, now);
+    }
+
+    /**
+     * Writes what is still to charge of the periods begun before `movesAt`, for
+     * a change that opens a window of its own there: as `recordDueCharges`
+     * does, but waiting for no scheduled change. The change made is that one,
+     * or takes its place, and once the window has moved, a period left out
+     * here is not found again.
+     */
+    async recordChargesBefore(tenantId: string, movesAt: Date): Promise<SubscriberChargeRecord[]> {
+        const rows = await this.rowsOf(tenantId);
+        return rows ? this.record(rows, justBefore(movesAt), new Date()) : [];
+    }
+
+    /** Writes every charge `rows`, read at `readAt`, give rise to by `now` that is not written yet. */
+    private async record(
+        rows: AccountRows,
+        now: Date,
+        readAt: Date,
+    ): Promise<SubscriberChargeRecord[]> {
+        const input = await this.inputOfARun(rows, now, readAt);
         if (!this.transactions) return this.ledger.recordCharges(deriveDueCharges(input));
         return this.transactions.run(async (tx) => {
             await this.ledger.holdAccount(input.subscriberId, tx);
@@ -327,6 +364,7 @@ export class SubscriberChargeService {
             ...input,
             now: at,
             contracts: [...input.contracts, contract],
+            contractsAsWritten: [...(input.contractsAsWritten ?? input.contracts), contract],
             written: recordsOf(entries, at),
             subscription: {
                 ...input.subscription,
@@ -374,8 +412,7 @@ export class SubscriberChargeService {
         input: ChargeDerivationInput;
         entries: (SubscriberChargeRecord | NewSubscriberCharge)[];
     } | null> {
-        const before = new Date(at.getTime() - 1);
-        const input = await this.inputAsItStands(tenantId, before, { tx });
+        const input = await this.inputAsItStands(tenantId, justBefore(at), { tx });
         if (!input) return null;
         const written = new Set(input.written.map(entryKeyOf));
         const due = deriveDueCharges(input).filter((charge) => !written.has(entryKeyOf(charge)));
@@ -398,16 +435,18 @@ export class SubscriberChargeService {
     }
 
     /**
-     * Everything the derivation reads, or null where nothing can be charged;
-     * the contracts a booking, a reduction or a booking's end by a change
-     * lacks are written first.
+     * Everything the derivation reads beside `rows`; the contracts a booking, a
+     * reduction or a booking's end by a change lacks are written first.
      */
-    private async inputOfARun(tenantId: string, now: Date): Promise<ChargeDerivationInput | null> {
-        const rows = await this.rowsOf(tenantId);
-        if (!rows) return null;
-        await this.recordWithdrawalReductions(tenantId, rows.told, now);
-        const contracts = await this.contractsNamingWhatRuns(rows, now);
-        return this.inputFrom(rows, await this.contractsInStep(rows, contracts, now), now);
+    private async inputOfARun(
+        rows: AccountRows,
+        now: Date,
+        readAt: Date,
+    ): Promise<ChargeDerivationInput> {
+        await this.recordWithdrawalReductions(rows.tenantId, rows.told, now);
+        const contracts = await this.contractsNamingWhatRuns(rows, now, readAt);
+        const inStep = await this.contractsInStep(rows, contracts, now);
+        return { ...(await this.inputFrom(rows, inStep, now)), readAt };
     }
 
     /**
@@ -488,7 +527,8 @@ export class SubscriberChargeService {
                 endsAt: endedHere(null) ? end!.at : endOf(subscription),
                 planVersionId: subscription.planVersion?.id ?? null,
             },
-            contracts,
+            contracts: contractsAsPriced(contracts),
+            contractsAsWritten: contracts,
             bookings: bookings.map((booking) =>
                 endedHere(booking.id)
                     ? { ...booking, canceledAt: end!.at, canceledEffectiveAt: end!.at }
@@ -573,10 +613,14 @@ export class SubscriberChargeService {
      * credited its rest — so the journal writes the contract the way the
      * change would have. A failure here is logged and the rest is charged: the
      * next call tries again.
+     *
+     * What is bound and billed is compared as of `readAt`, when it was read,
+     * though the account may be brought up to an earlier `now`.
      */
     private async contractsNamingWhatRuns(
         { tenantId, subscription, bookings, told }: AccountRows,
         now: Date,
+        readAt: Date,
     ): Promise<SubscriptionContractRecord[]> {
         const contracts = await this.contracts.list({ tenantId });
         const missed = bookingsTheContractMisses(contracts, bookings, now);
@@ -586,7 +630,7 @@ export class SubscriberChargeService {
                 planVersionId: subscription.planVersion?.id ?? null,
                 billingCycle: planCycleOf(subscription),
             },
-            now,
+            readAt,
         );
         const uncredited = endsNoContractNames(contracts, bookings, coveredAddOnEndsOf(told), now);
         if (
@@ -605,7 +649,7 @@ export class SubscriberChargeService {
             {
                 plan: subscription.planVersion.planId,
                 cycle: planCycleOf(subscription),
-                effectiveFrom: stale ? changeMissedFrom(stale, subscription, now) : now,
+                effectiveFrom: stale ? changeMissedFrom(stale, subscription, readAt) : now,
                 endsAt: endOf(subscription),
                 agreed: latestAgreementOf(missed),
                 // Written in nobody's place: it heals the contract in force,
@@ -656,6 +700,11 @@ export class SubscriberChargeService {
         }
         return this.contracts.list({ tenantId });
     }
+}
+
+/** The last moment before `at`, to the millisecond the stores keep. */
+function justBefore(at: Date): Date {
+    return new Date(at.getTime() - 1);
 }
 
 /**

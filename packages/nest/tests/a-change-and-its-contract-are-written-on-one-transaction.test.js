@@ -477,16 +477,16 @@ describe('a booking made while a change holds the lock', () => {
 // Storage at 5 is booked between the run's decision and its lock, on the day
 // the run comes: on the date itself at a quarter past midnight, or six days
 // late, when 26 of the 31 days of December are left (4.19). The contract of
-// that booking began after the date, so the late change begins with the run
-// (`SC-CHG-028`) and the plan is billed on the 6th from then on: Storage pays
-// 5 of the 31 days of January to get there (0.81), and its month from there.
+// that booking began after the date, so the contract of the late change begins
+// with the run; the plan is billed from the date all the same (`SC-CHG-028`),
+// and Storage from January on by the month.
 // @requirement SC-CHG-037 — A scheduled plan change is made with its contract in one step, or stays due
 describe('Storage booked while the run makes a scheduled change', () => {
     const CASES = [
         ['BUSINESS to STANDARD on its date', DOWNGRADE, QUARTER_PAST, [99, 54, 54]],
-        ['BUSINESS to STANDARD six days late', DOWNGRADE, SIX_DAYS_LATE, [99, 53.19, 54.81]],
+        ['BUSINESS to STANDARD six days late', DOWNGRADE, SIX_DAYS_LATE, [99, 53.19, 54]],
         ['STANDARD to BUSINESS on its date', UPGRADE, QUARTER_PAST, [49, 104, 104]],
-        ['STANDARD to BUSINESS six days late', UPGRADE, SIX_DAYS_LATE, [49, 103.19, 104.81]],
+        ['STANDARD to BUSINESS six days late', UPGRADE, SIX_DAYS_LATE, [49, 103.19, 104]],
     ];
     for (const [name, change, at, charges] of CASES) {
         test(`${name}: made in the same run, each month at the new plan and Storage`, async (t) => {

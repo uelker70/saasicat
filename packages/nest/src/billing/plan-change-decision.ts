@@ -266,6 +266,7 @@ export async function decidePlanChange(
         timeZone: zone,
         nextStatus: wasTrial ? null : 'ACTIVE',
         trialEndsAt,
+        minimumTermUntil: period?.end ?? null,
         expectedCanceledAt: sub.canceledAt ?? null,
         ...claimsBinding,
         // A change that keeps the plan keeps the version bound

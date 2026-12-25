@@ -18,6 +18,7 @@ import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js'
 import type { PricedContractLineItem } from '../subscription-contract/contract-line-item-money.js';
 import { SubscriptionContractService } from '../subscription-contract/subscription-contract.service.js';
 import type { ChargePeriod } from './charges/charge-derivation.js';
+import { contractsAsPriced } from './charges/contracts-as-priced.js';
 import { discountKeysOf, partsByItem, withDiscountsKept } from './charges/discount-terms.js';
 import {
     discountsCounted,
@@ -147,17 +148,22 @@ export class DiscountsAsCharged {
      * one in force as it begins: those of the agreement it continues that the
      * account still takes off, whichever contract named them last, and then
      * those it adds. The account takes them off in that order, and as much of
-     * each in the first period the contract prices.
+     * each in the first period the contract prices, which for the contract of
+     * a change made late begins before the contract does (`pricesFrom`).
      */
     async inContractComposed(
         tenantId: string,
         { continues, ...discounts }: DiscountsComposed,
-        written: Pick<ContractWritten, 'cycle' | 'from'>,
+        {
+            cycle,
+            from,
+            pricesFrom = from,
+        }: Pick<ContractWritten, 'cycle' | 'from'> & { readonly pricesFrom?: Date },
     ): Promise<DiscountsNamed> {
         const replaced = continues
-            ? await this.contracts.findActiveByTenantId(tenantId, written.from)
+            ? await this.contracts.findActiveByTenantId(tenantId, from)
             : null;
-        return this.inPlaceOf(replaced, tenantId, discounts, written);
+        return this.inPlaceOf(replaced, tenantId, discounts, { cycle, from: pricesFrom });
     }
 
     /** `inContractComposed` for a contract that takes the place of `replaced`, or of none. */
@@ -198,12 +204,15 @@ export class DiscountsAsCharged {
         };
     }
 
-    /** `contract`, and then every contract of its tenant. */
+    /** `contract`, and then every contract of its tenant, each in the window it prices in. */
     private async contractsBeside(
         contract: SubscriptionContractRecord,
         tx?: TransactionContext,
     ): Promise<readonly SubscriptionContractRecord[]> {
-        return [contract, ...(await this.contracts.list({ tenantId: contract.tenantId }, tx))];
+        return contractsAsPriced([
+            contract,
+            ...(await this.contracts.list({ tenantId: contract.tenantId }, tx)),
+        ]);
     }
 
     /** How the account counts what `contract`, one of `contracts`, names in one `written` after it. */

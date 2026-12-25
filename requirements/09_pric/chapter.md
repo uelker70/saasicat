@@ -1614,12 +1614,15 @@ _Tested by:_
           change ends
         - a contract the account lacks is written first, and the change still takes effect on its
           day
-        - a change that a contract begun after its day moves to now charges up to now
+        - a change whose contract one begun on its day moves to now is charged from its day, and
+          nothing at the old price
         - where that fails nothing is changed, the change stays due, and the next run charges and
           makes it
     - where the platform keeps the account, the run of its scheduled changes reaches it
-        - started through the platform module, it asks the journal up to the moment before the
-          change
+        - started through the platform module, it asks the journal for what came before the change
+- `packages/nest/tests/the-account-waits-for-a-change-that-is-due.test.js`
+    - what the account charges while a scheduled change is due
+        - asked for what came before a change made now, it charges the periods running then
 
 <!-- END proof -->
 
@@ -7607,7 +7610,6 @@ _Tested by:_
         - a change not made, which stays due, charges nothing for the day it was to take effect
         - an installation that keeps no journal makes the change, and charges nothing
     - where the platform keeps the account, the run of its scheduled changes reaches it
-        - started through the platform module, it asks the journal up to the moment before the
-          change
+        - started through the platform module, it asks the journal for what came before the change
 
 <!-- END proof -->

@@ -597,6 +597,7 @@ export function createMemoryHarness() {
                 planVersionId: target.id,
             };
             if (input.nextStatus) columns.status = input.nextStatus;
+            if (input.minimumTermUntil) columns.minimumTermUntil = input.minimumTermUntil;
             Object.assign(
                 columns,
                 columnsOfPeriodOpened(input.periodStart, input.periodEnd, input.timeZone),

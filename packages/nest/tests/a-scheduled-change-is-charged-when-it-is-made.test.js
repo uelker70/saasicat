@@ -29,7 +29,6 @@ import { answersEverything, bootable, everythingOnOptions } from './helpers/oper
 import { schedulingThe } from './helpers/scheduled-change-run.js';
 
 const NOVEMBER_AT_49 = ['2026-11-01', 49];
-const DECEMBER_AT_49 = ['2026-12-01', 49];
 const DECEMBER_AT_99 = ['2026-12-01', 99];
 
 /** The plan's periods on the account: from which day, and at what price. */
@@ -70,13 +69,15 @@ function rolledIntoDecember(tenant) {
 /** The journal of `tenant` fails at each call `failsAt` names, counted from 1. */
 function journalFailing(t, tenant, failsAt) {
     const { service } = tenant.account;
-    const recordDueCharges = service.recordDueCharges.bind(service);
     let calls = 0;
-    t.mock.method(service, 'recordDueCharges', async (...args) => {
-        calls += 1;
-        if (failsAt.includes(calls)) throw new Error('the journal is down');
-        return recordDueCharges(...args);
-    });
+    for (const asked of ['recordDueCharges', 'recordChargesBefore']) {
+        const record = service[asked].bind(service);
+        t.mock.method(service, asked, async (...args) => {
+            calls += 1;
+            if (failsAt.includes(calls)) throw new Error('the journal is down');
+            return record(...args);
+        });
+    }
 }
 
 // @requirement SC-PRIC-146 — The period a scheduled plan change opens is charged as the run makes the change
@@ -197,7 +198,7 @@ describe('the run charges the window it ends before it moves it', () => {
         assert.deepEqual(planPeriodsOf(tenant), [NOVEMBER_AT_49, DECEMBER_AT_99]);
     });
 
-    test('a change that a contract begun after its day moves to now charges up to now', async (t) => {
+    test('a change whose contract one begun on its day moves to now is charged from its day, and nothing at the old price', async (t) => {
         const tenant = rolledIntoDecember(await dueForBusiness(t, { charged: false }));
         await tenant.account.contract({
             effectiveFrom: DECEMBER,
@@ -206,8 +207,7 @@ describe('the run charges the window it ends before it moves it', () => {
 
         assert.deepEqual(await tenant.run(utc('2026-12-03')), { applied: 1 });
 
-        // 99 less 29 of 31 days of the 49 paid for December.
-        assert.deepEqual(planPeriodsOf(tenant), [DECEMBER_AT_49, ['2026-12-03', 53.16]]);
+        assert.deepEqual(planPeriodsOf(tenant), [DECEMBER_AT_99]);
     });
 
     test('where that fails nothing is changed, the change stays due, and the next run charges and makes it', async (t) => {
@@ -231,7 +231,7 @@ describe('the run charges the window it ends before it moves it', () => {
 // @requirement SC-PRIC-146 — The period a scheduled plan change opens is charged as the run makes the change
 // @requirement SC-PRIC-115 — A change that opens a billing window first charges what came before it
 describe('where the platform keeps the account, the run of its scheduled changes reaches it', () => {
-    test('started through the platform module, it asks the journal up to the moment before the change', async (t) => {
+    test('started through the platform module, it asks the journal for what came before the change', async (t) => {
         t.mock.method(Logger.prototype, 'error', () => {});
         const due = {
             tenantId: 't1',
@@ -264,7 +264,7 @@ describe('where the platform keeps the account, the run of its scheduled changes
             .compile();
         const asked = t.mock.method(
             moduleRef.get(SubscriberChargeService, { strict: false }),
-            'recordDueCharges',
+            'recordChargesBefore',
             async () => {
                 throw new Error('far enough');
             },
@@ -276,7 +276,7 @@ describe('where the platform keeps the account, the run of its scheduled changes
 
         assert.deepEqual(
             asked.mock.calls.map((call) => call.arguments),
-            [['t1', new Date(DECEMBER.getTime() - 1)]],
+            [['t1', DECEMBER]],
         );
         await moduleRef.close();
     });

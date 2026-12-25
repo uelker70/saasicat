@@ -59,6 +59,11 @@ export class ChargesWrittenAtTheirRun extends SubscriberChargeService {
         return writingAt.run(now, () => super.recordDueCharges(tenantId, now));
     }
 
+    recordChargesBefore(tenantId, movesAt) {
+        const now = new Date(movesAt.getTime() - 1);
+        return writingAt.run(now, () => super.recordChargesBefore(tenantId, movesAt));
+    }
+
     recordDueChargesOn(tenantId, now, tx) {
         return writingAt.run(now, () => super.recordDueChargesOn(tenantId, now, tx));
     }

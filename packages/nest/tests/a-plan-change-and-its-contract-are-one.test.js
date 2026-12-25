@@ -155,6 +155,10 @@ function theRoute(subscription, { freeze, check } = {}) {
                 calls.charged.push(tenantId);
                 return [];
             },
+            async recordChargesBefore(tenantId) {
+                calls.charged.push(tenantId);
+                return [];
+            },
         },
     });
     const change = (plan, billingCycle) =>

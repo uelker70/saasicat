@@ -590,6 +590,7 @@ export function subscriptionStore(
                 input.periodEnd ?? null,
                 input.timeZone ?? 'UTC',
             ),
+            input.minimumTermUntil ? { minimumTermUntil: input.minimumTermUntil } : {},
         );
         t.mock.timers.tick(1);
         return { plan: input.planId, billingCycle: input.cycle, claimed: true };

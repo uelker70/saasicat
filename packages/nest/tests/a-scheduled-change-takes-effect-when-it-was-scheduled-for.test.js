@@ -384,20 +384,14 @@ describe('a scheduled change and a contract written after the moment it was sche
     // be superseded before it began.
     const BOOKED = at('2026-02-01T00:30:00.000Z');
 
-    test('takes effect when the run makes it, its window and its contract together', async (t) => {
+    test('opens its window at the moment it was scheduled for, and its contract begins when the run makes it', async (t) => {
         t.mock.timers.enable({ apis: ['Date'], now: at(AFTER_MIDNIGHT).getTime() });
         const { state, service } = theRun({ inForceAt: (moment) => moment >= BOOKED });
 
         const { applied } = await service.materializeDuePlanChanges(at(AFTER_MIDNIGHT));
 
         assert.equal(applied, 1);
-        assert.deepEqual(windowOf(state.row), {
-            currentPeriodStart: AFTER_MIDNIGHT,
-            // Two in the morning on 1 March in Berlin.
-            currentPeriodEnd: '2026-03-01T01:00:00.000Z',
-            billingAnchorDay: 1,
-            billingTimeZone: BERLIN,
-        });
+        assert.deepEqual(windowOf(state.row), OPENED_AT_THE_AGREED_MOMENT);
         assert.deepEqual(contractFrom(state), [AFTER_MIDNIGHT, AFTER_MIDNIGHT]);
         assert.ok(
             state.logged.some((entry) => entry.includes('t1') && entry.includes('contract')),

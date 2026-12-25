@@ -47,11 +47,15 @@ const entriesOf = ({ account }) =>
         charge.amountNet,
     ]);
 
-/** The journal of `tenant` fails at every call until the mock answered is restored. */
-const journalDown = (t, tenant) =>
-    t.mock.method(tenant.account.service, 'recordDueCharges', async () => {
-        throw new Error('the journal is down');
-    });
+/** The journal of `tenant` fails at every call until it is brought back up. */
+function journalDown(t, tenant) {
+    const calls = ['recordDueCharges', 'recordChargesBefore'].map((asked) =>
+        t.mock.method(tenant.account.service, asked, async () => {
+            throw new Error('the journal is down');
+        }),
+    );
+    return { up: () => calls.forEach(({ mock }) => mock.restore()) };
+}
 
 /** How a tenant takes another plan at once: by a change, or by activating it. */
 const WAYS = [
@@ -114,7 +118,7 @@ describe('a month nobody charged is charged before a change opens a window of it
         assert.equal(tenant.account.subscription.plan, 'BUSINESS');
         assert.deepEqual(entriesOf(tenant), [['activation', '2026-11-01', 49]]);
 
-        journal.mock.restore();
+        journal.up();
         await tenant.account.charge(new Date());
         assert.deepEqual(entriesOf(tenant), [
             ['activation', '2026-11-01', 49],
@@ -205,13 +209,16 @@ describe('a month nobody charged is charged before a change opens a window of it
 describe('a return charges what the subscription that ended still owes', () => {
     const YEARLY = { plan: 'STANDARD', planVersionId: 'pv-standard-3', billingCycle: 'YEARLY' };
 
-    /** The journal of `tenant`: the moment each call asks for, and the window it finds. */
+    /** The journal of `tenant`: what each call asks for, and the window it finds. */
     function askedOf(t, tenant, answers = async () => []) {
         const asked = [];
-        t.mock.method(tenant.charges, 'recordDueCharges', async (tenantId, moment) => {
-            asked.push([tenantId, moment ?? 'now', tenant.subscription.row.currentPeriodStart]);
-            return answers();
-        });
+        for (const what of ['recordDueCharges', 'recordChargesBefore']) {
+            t.mock.method(tenant.charges, what, async (tenantId, moment) => {
+                const { currentPeriodStart } = tenant.subscription.row;
+                asked.push([what, tenantId, moment ?? 'now', currentPeriodStart]);
+                return answers();
+            });
+        }
         return asked;
     }
 
@@ -224,8 +231,8 @@ describe('a return charges what the subscription that ended still owes', () => {
         await tenant.service.takeOut(TENANT, YEARLY, ADMIN, RETURN_AT);
 
         assert.deepEqual(asked, [
-            [TENANT, new Date(RETURN_AT.getTime() - 1), ended],
-            [TENANT, 'now', RETURN_AT],
+            ['recordChargesBefore', TENANT, RETURN_AT, ended],
+            ['recordDueCharges', TENANT, 'now', RETURN_AT],
         ]);
     });
 

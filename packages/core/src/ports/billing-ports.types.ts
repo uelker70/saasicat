@@ -2361,6 +2361,16 @@ export interface ImmediatePlanChangeInput {
      */
     trialEndsAt?: Date | null;
     /**
+     * Until when the subscription is committed, where the write opens a
+     * window: the end of that window, replacing whatever commitment the row
+     * records. A renewal that came before a scheduled change was made has
+     * committed the subscription to a term of the rhythm it leaves, and a
+     * cancellation would wait for the end of that one.
+     * `undefined`/`null` → the adapter leaves `minimumTermUntil` as it is: a
+     * write that opens no window moves no commitment.
+     */
+    minimumTermUntil?: Date | null;
+    /**
      * `canceledAt` as the caller read it, so the write can claim the row only
      * while that is still true.
      *

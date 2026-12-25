@@ -21,7 +21,7 @@ import { readAcrossTenants } from '../admin/read-across-tenants.js';
 
 import { EntitlementService } from '../entitlement/entitlement.service.js';
 import { initialPeriodWindow } from './billing-period.js';
-import { cancellationHasLanded } from '../entitlement/landed-cancellation.js';
+import { cancellationLandsAt, type CancellationDates } from '../entitlement/landed-cancellation.js';
 import {
     PENDING_PLAN_QUERY_PORT_TOKEN,
     SUBSCRIPTION_USAGE_PORT_TOKEN,
@@ -48,7 +48,7 @@ import { AddOnsBesideAChangeService } from './add-ons-beside-a-change.service.js
 import { noAddOnsOf, type AddOnsOfAPlanChange } from './add-ons-a-plan-change-ends.js';
 import { BOOKING_ATTEMPTS, BookingLock, type UnderTheBookingLock } from './booking-lock.js';
 import { CoveredAddOnEndService } from './end-covered-add-ons.js';
-import { rhythmTheChangeLandsIn } from './scheduled-change.js';
+import { isSettledByItsCancellation, rhythmTheChangeLandsIn } from './scheduled-change.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN } from './plan-catalog.module.js';
 
 // PendingPlanMaterializationService (#19) — materializes scheduled plan changes
@@ -124,7 +124,7 @@ type ChangeFailure =
 interface DueChangeDecided {
     /** The subscription as read for it; null where no usage port reads it. */
     readonly read: SubscriptionUsageRecord | null;
-    /** When it takes effect, as `takesEffectAt` reads it. */
+    /** When it takes effect: the moment it was scheduled for. */
     readonly from: Date;
     readonly write: ImmediatePlanChangeInput;
     readonly addOns: AddOnsOfAPlanChange;
@@ -230,10 +230,10 @@ export class PendingPlanMaterializationService {
         let declined = 0;
         for (const change of due) {
             // A change scheduled before the customer cancelled still comes due.
-            // Applying it here would restart the billing period and run the
-            // follow-up hooks — a contract freeze among them — on a
-            // subscription whose term is over.
-            if (cancellationHasLanded(change, now)) {
+            // Where the subscription was over by its date, nothing of it is
+            // left to make: applying it would open a billing period and write
+            // a contract on a subscription whose term is over.
+            if (isSettledByItsCancellation(change, change.pendingEffectiveAt)) {
                 declined += 1;
                 continue;
             }
@@ -259,7 +259,7 @@ export class PendingPlanMaterializationService {
             // never happens is something an operator may be asked about.
             this.logger.log(
                 `Pending plan materialisation: declined ${declined} change(s) on ` +
-                    `subscriptions whose cancellation has taken effect.`,
+                    `subscriptions whose cancellation took effect by their date.`,
             );
         }
         return { applied };
@@ -358,8 +358,10 @@ export class PendingPlanMaterializationService {
 
     /**
      * Decides the due `change` scheduled for `scheduledFor`, before the lock:
-     * the moment it takes effect, the window it opens, what the store writes,
-     * the add-ons it ends then and the contract it concludes. A change that
+     * the window it opens there, what the store writes, the add-ons it ends
+     * then and the contract it concludes. Everything the subscriber was shown
+     * counts from that moment, however late the run comes; only the contract
+     * may have to begin later (`contractBeginsAt`). A change that
      * cannot be made throws `DueChangeNotMade`; one its contract refuses
      * answers it instead, which is final only under the lock
      * (`RefusedByItsContract`).
@@ -372,8 +374,8 @@ export class PendingPlanMaterializationService {
         const cycle = rhythmTheChangeLandsIn(change);
         // Opened in the installation's zone, which the row records with it.
         const timeZone = installationZoneOf(this.settings);
-        const from = await this.takesEffectAt(change.tenantId, scheduledFor, now);
-        const period = initialPeriodWindow(from, cycle, timeZone);
+        const contractFrom = await this.contractBeginsAt(change, scheduledFor, now);
+        const period = initialPeriodWindow(scheduledFor, cycle, timeZone);
         // Read before the write that clears the change: what the subscriber
         // agreed to when they scheduled it.
         const read = (await this.usage?.findForTenant(change.tenantId)) ?? null;
@@ -407,7 +409,7 @@ export class PendingPlanMaterializationService {
         }
         let addOns: AddOnsOfAPlanChange;
         try {
-            addOns = await this.addOnsAt(change, read, from, timeZone);
+            addOns = await this.addOnsAt(change, read, scheduledFor, timeZone);
         } catch (error) {
             throw new DueChangeNotMade(read, {
                 reason: 'add-ons-not-ended',
@@ -426,10 +428,10 @@ export class PendingPlanMaterializationService {
                         addOnsEnding: addOns.addOnsEnding,
                     },
                     // The due change was declined above when the cancellation
-                    // had landed, so anything reaching here is a subscription
-                    // still running — with an ending the contract has to carry.
+                    // had landed by its date, so anything reaching here ran on
+                    // from there — with an ending the contract has to carry.
                     {
-                        effectiveFrom: from,
+                        effectiveFrom: contractFrom,
                         cycle,
                         endsAt: change.canceledEffectiveAt ?? change.canceledAt,
                     },
@@ -445,11 +447,11 @@ export class PendingPlanMaterializationService {
         const refused = await compose();
         if (refused instanceof DueChangeNotMade) return refused;
         // Once nothing refuses the change, and up to the moment it takes
-        // effect, which need not be the one it was scheduled for. Where this
-        // fails the change stays due, and the next run tries both again. Where
-        // the journal writes a contract the account lacked, the lock reads
-        // that as a move and the change is decided once more.
-        await recordChargesBefore(this.charges, change.tenantId, from);
+        // effect. Where this fails the change stays due, and the next run
+        // tries both again. Where the journal writes a contract the account
+        // lacked, the lock reads that as a move and the change is decided once
+        // more.
+        await recordChargesBefore(this.charges, change.tenantId, scheduledFor);
         // Composed again: a discount runs on for the periods the account has
         // not charged with it yet.
         const contract = await compose();
@@ -464,6 +466,9 @@ export class PendingPlanMaterializationService {
             // Status stays (ACTIVE/PAST_DUE etc.) — only the plan is materialized.
             nextStatus: null,
             expectedCanceledAt: change.canceledAt,
+            // The commitment of the new rhythm. A renewal that came before
+            // this run has committed the subscription to a term of the old one.
+            minimumTermUntil: committedUntil(period.end, change),
             // A change binds the version it was quoted at — another plan's
             // (`SC-CHG-022`), or a newer one of the same plan taken as an offer
             // (`SC-SUB-021`). One that names none leaves the plan as it is and
@@ -472,7 +477,7 @@ export class PendingPlanMaterializationService {
             quotedPlanVersionId: change.pendingChangeVersionId,
             ...(named && bindingOnly(named, read?.planVersion?.id ?? null)),
         };
-        return { read, from, write, addOns, contract };
+        return { read, from: scheduledFor, write, addOns, contract };
     }
 
     /**
@@ -572,25 +577,21 @@ export class PendingPlanMaterializationService {
     }
 
     /**
-     * When the change of `tenantId` scheduled for `scheduledFor` takes effect:
-     * the moment it was scheduled for (`scheduledMomentOf`), however late
-     * the run comes. The window it opens begins there, in the installation's
-     * zone, and so does the contract it ends in. That moment is the date the
-     * subscriber was shown, and every date shown in advance — when a
-     * retirement takes effect, when an add-on's period ends, when a late
-     * cancellation lands — is counted from it (`windowOpenedBy`). A run that
-     * comes an hour or a day later moves none of them, leaves no hours between
-     * the old window and the new one, and a change that stays due opens the
-     * same window in the next run.
+     * When the contract of `change`, scheduled for `scheduledFor`, begins: at
+     * that moment, however late the run comes, as the window it opens and
+     * everything the subscriber was shown for it do.
      *
      * Except where a contract that began at or after that moment is in force —
      * an add-on booked or a contract renewed while the change was due and not
      * yet made, or one concluded to begin at that very moment. A contract
      * cannot be ended before it began, nor at the moment it began, so the new
-     * one cannot reach back over it; the change then takes effect when the run
-     * makes it, window and contract together, and the log says so — a
-     * millisecond later where that contract began in this very one. Where no
-     * contract is in force at all, nothing stands in the way.
+     * one cannot reach back over it; it then begins when the run makes the
+     * change, and the log says so — a millisecond later where that contract
+     * began in this very one. Its plan line says that it prices from the
+     * moment scheduled for (`contractsAsPriced`), so the price does not wait
+     * with it. Where the subscription has ended by now, it begins at the last
+     * moment it was still running. Where no contract is in force at all,
+     * nothing stands in the way.
      *
      * The question is asked of the moment just before the one scheduled for:
      * a contract in force then is the one the change ends, as long as it is
@@ -598,21 +599,28 @@ export class PendingPlanMaterializationService {
      * moment, however early — the store reads which contract is live, not
      * which one was.
      */
-    private async takesEffectAt(tenantId: string, scheduledFor: Date, now: Date): Promise<Date> {
+    private async contractBeginsAt(
+        change: DuePendingPlanChange,
+        scheduledFor: Date,
+        now: Date,
+    ): Promise<Date> {
+        const { tenantId } = change;
         if (!this.contractFreeze) return scheduledFor;
         if (await this.contractFreeze.hasContractInForce(tenantId, momentBefore(scheduledFor))) {
             return scheduledFor;
         }
-        if (!(await this.contractFreeze.hasContractInForce(tenantId, now))) return scheduledFor;
+        const endsAt = cancellationLandsAt(change);
+        const latest = endsAt && endsAt <= now ? momentBefore(endsAt) : now;
+        if (!(await this.contractFreeze.hasContractInForce(tenantId, latest))) return scheduledFor;
         this.logger.log(
-            `The scheduled change of tenant ${tenantId} takes effect now rather than at ` +
-                `${scheduledFor.toISOString()}, the moment it was scheduled for: a contract ` +
+            `The contract of the scheduled change of tenant ${tenantId} begins now rather than ` +
+                `at ${scheduledFor.toISOString()}, the moment it was scheduled for: a contract ` +
                 'that began at or after that moment is in force, and the new one cannot begin ' +
-                'before it.',
+                'before it. The change is priced from the moment it was scheduled for.',
         );
-        return (await this.contractFreeze.hasContractInForce(tenantId, momentBefore(now)))
-            ? now
-            : new Date(now.getTime() + 1);
+        return (await this.contractFreeze.hasContractInForce(tenantId, momentBefore(latest)))
+            ? latest
+            : new Date(latest.getTime() + 1);
     }
 
     /**
@@ -775,6 +783,16 @@ function scheduledMomentOf(change: DuePendingPlanChange, now: Date): Date {
  */
 function momentBefore(moment: Date): Date {
     return new Date(moment.getTime() - 1);
+}
+
+/**
+ * Until when a change that opens a window to `periodEnd` commits the
+ * subscription: to there, or to where a cancellation declared after its notice
+ * deadline lands, which has bought the periods up to it.
+ */
+function committedUntil(periodEnd: Date, cancellation: CancellationDates): Date {
+    const landsAt = cancellationLandsAt(cancellation);
+    return landsAt && landsAt > periodEnd ? landsAt : periodEnd;
 }
 
 /** Why a contract was not concluded: what it refused with, or what a store threw. */

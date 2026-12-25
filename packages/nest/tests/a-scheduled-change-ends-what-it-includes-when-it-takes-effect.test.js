@@ -492,7 +492,7 @@ describe('the run that makes the change ends the add-ons it includes on its day'
         );
     });
 
-    test('a run that comes days late ends DMS on the day all the same, and credits its month charged from then on the invoice of the change', async (t) => {
+    test('a run that comes days late ends DMS on the day all the same, whose month from then was charged by no renewal before it', async (t) => {
         const { schedule, run, charge, account, booking } = await aTenant(t);
         await schedule('BUSINESS');
         rollAddOnsIntoTheNewTerm(account);
@@ -503,9 +503,30 @@ describe('the run that makes the change ends the add-ons it includes on its day'
 
         endsAtTheTermEnd(booking());
         assert.deepEqual(ends(account), [[booking().id, TERM_END.toISOString()]]);
-        assert.deepEqual(credits(account), [[booking().id, -15]]);
+        assert.deepEqual(credits(account), []);
+        const chargedFrom = account.ledger.rows
+            .filter((charge) => charge.periodStart >= TERM_END)
+            .map((charge) => [charge.source, charge.amountNet]);
+        assert.deepEqual(chargedFrom, [['plan', 99]]);
+    });
+
+    test('a month of DMS that began before the day is credited from it on the invoice of the change, however late the run comes', async (t) => {
+        const { schedule, run, charge, account, booking } = await aTenant(t);
+        await schedule('BUSINESS');
+        // Billed on the 15th: 14 of the 31 days are left on 1 November.
+        Object.assign(booking(), {
+            currentPeriodStart: utc('2027-10-15'),
+            currentPeriodEnd: utc('2027-11-15'),
+        });
+        await charge(utc('2027-10-15'));
+
+        await run(LATE);
+        await charge(at('2027-11-03T04:25:00.000Z'));
+
+        endsAtTheTermEnd(booking());
+        assert.deepEqual(credits(account), [[booking().id, -6.77]]);
         const invoice = invoiceAt(account, await contractInForce(account), TERM_END);
-        assert.deepEqual(invoice.charges.at(-1), ['credit', 'bundle', -15]);
+        assert.deepEqual(invoice.charges.at(-1), ['credit', 'bundle', -6.77]);
     });
 
     test('one held by a minimum term past that day ends all the same', async (t) => {

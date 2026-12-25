@@ -3490,8 +3490,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.deepEqual(await read(), { trialEndsAt, minimumTermUntil: null });
             assert.deepEqual(await readLocked(), { trialEndsAt, minimumTermUntil: null });
 
-            // The one write of the port that moves a commitment without an
-            // onboarding: a cancellation declared after its deadline.
+            // A cancellation declared after its deadline moves the commitment.
             const minimumTermUntil = new Date('2026-05-01T00:00:00.000Z');
             await writer.cancelSubscription(tenantId, {
                 canceledAt: new Date('2026-03-10T00:00:00.000Z'),
@@ -3502,6 +3501,98 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
 
             assert.deepEqual(await read(), { trialEndsAt, minimumTermUntil });
             assert.deepEqual(await readLocked(), { trialEndsAt, minimumTermUntil });
+        });
+
+        test('a plan change that opens a window commits the subscription to its end, and one that opens none leaves the commitment', async (t) => {
+            const { seed, adapter } = harness;
+            const writer = adapter.tenantSubscriptionWrite;
+            if (!writer) {
+                missing(t, 'atomicPlanBinding');
+                return;
+            }
+            const tenantId = 'tenant-commitment-of-a-change';
+            const { planVersionId } = await seed.createPlanVersion({
+                planKey: 'STARTER',
+                version: 1,
+                quotas: {},
+                features: [],
+                published: true,
+            });
+            await seed.createSubscription({ tenantId, plan: 'STARTER', planVersionId });
+            const read = async () => {
+                const record = await adapter.subscriptionRepository.findByTenantId(tenantId);
+                return {
+                    minimumTermUntil: record?.minimumTermUntil,
+                    canceledEffectiveAt: record?.canceledEffectiveAt,
+                };
+            };
+            const change = async (input: {
+                cycle: 'MONTHLY' | 'YEARLY';
+                periodStart: Date | null;
+                periodEnd: Date | null;
+                expectedCanceledAt: Date | null;
+                minimumTermUntil?: Date | null;
+            }) => {
+                const { claimed } = await writer.changePlanImmediate(tenantId, {
+                    planId: 'STARTER',
+                    timeZone: UTC_INSTALLATION,
+                    nextStatus: null,
+                    keepsBoundVersion: true,
+                    quotedPlanVersionId: null,
+                    ...input,
+                });
+                assert.equal(claimed, true, 'premise: the change was written');
+            };
+
+            // A renewal has committed the subscription to a year, and a change
+            // to months scheduled for its first day is made after it.
+            const aYear = {
+                periodStart: new Date('2027-01-01T00:00:00.000Z'),
+                periodEnd: new Date('2028-01-01T00:00:00.000Z'),
+            };
+            await change({
+                cycle: 'YEARLY',
+                ...aYear,
+                expectedCanceledAt: null,
+                minimumTermUntil: aYear.periodEnd,
+            });
+            // The subscription has ended meanwhile; the change leaves it so.
+            const canceledAt = new Date('2027-01-10T00:00:00.000Z');
+            const ended = new Date('2027-02-01T00:00:00.000Z');
+            await writer.cancelSubscription(tenantId, {
+                canceledAt,
+                effectiveAt: ended,
+                terminateNow: false,
+            });
+            assert.deepEqual(await read(), {
+                minimumTermUntil: aYear.periodEnd,
+                canceledEffectiveAt: ended,
+            });
+
+            await change({
+                cycle: 'MONTHLY',
+                periodStart: aYear.periodStart,
+                periodEnd: ended,
+                expectedCanceledAt: canceledAt,
+                minimumTermUntil: ended,
+            });
+            assert.deepEqual(await read(), {
+                minimumTermUntil: ended,
+                canceledEffectiveAt: ended,
+            });
+
+            const opensNoWindow = {
+                cycle: 'MONTHLY',
+                periodStart: null,
+                periodEnd: null,
+                expectedCanceledAt: canceledAt,
+            } as const;
+            await change(opensNoWindow);
+            await change({ ...opensNoWindow, minimumTermUntil: null });
+            assert.deepEqual(await read(), {
+                minimumTermUntil: ended,
+                canceledEffectiveAt: ended,
+            });
         });
 
         // @requirement SC-BUN-098

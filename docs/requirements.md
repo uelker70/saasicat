@@ -7082,7 +7082,7 @@ _Tested by:_
         - an add-on moved meanwhile onto a version the plan holds whole ends on that version
         - an add-on moved meanwhile onto a version the plan does not hold whole runs on
         - a contract written while the run decides is read under the lock: the run decides again,
-          and the change takes effect after it
+          and the contract of the change begins after it
     - a scheduled change the run cannot write stays due, with nothing of it written
         - where the add-ons move before every attempt, the change stays due, recorded as moved, and
           the next run makes it
@@ -10596,8 +10596,10 @@ _Tested by:_
     - the run that makes the change ends the add-ons it includes on its day
         - DMS ends on 1 November 2027, its end is recorded and named in the contract of the change,
           and nothing of it is billed from then (Example O)
-        - a run that comes days late ends DMS on the day all the same, and credits its month charged
-          from then on the invoice of the change
+        - a run that comes days late ends DMS on the day all the same, whose month from then was
+          charged by no renewal before it
+        - a month of DMS that began before the day is credited from it on the invoice of the change,
+          however late the run comes
         - one held by a minimum term past that day ends all the same
         - one cancelled after the change was scheduled, for a later day, has that day brought
           forward
@@ -10783,6 +10785,11 @@ _Source:_ #543
 
 _Tested by:_
 
+- `packages/nest/tests/a-late-contract-prices-from-the-date-it-names.test.js`
+    - which contract prices a period where one says it prices from before it began
+        - ${what}: February ${february}, March ${march}
+    - the plan a charged period is said to be of
+        - it is the one of the change made late, not of a contract written in between: ${name}
 - `packages/nest/tests/a-scheduled-change-beside-a-contract-written-while-it-was-due.test.js`
     - a scheduled change and the contract in force when it was scheduled for
         - a contract in force since long before: the change takes effect at the moment it was
@@ -10792,11 +10799,16 @@ _Tested by:_
         - a contract that had ended before that moment: the change takes effect at it, with its
           contract
     - a scheduled change and a contract that began at or after the moment it was scheduled for
-        - ${what}: the change takes effect when the run makes it, and is made once
+        - ${what}: the change takes effect at the moment it was scheduled for, its contract when the
+          run writes it, and is made once
         - the first contract, concluded ahead to begin at that very moment: the change takes effect
-          when the run makes it
+          at it all the same, its contract when the run writes it
         - the contract the change was scheduled under is in force at no moment once it was
           superseded
+- `packages/nest/tests/a-scheduled-change-costs-what-was-shown-in-any-order.test.js`
+    - a scheduled change costs the same whichever job comes first and however late its run is
+        - a date a millisecond into the next window, which no route writes, leaves the window a
+          renewal opened before it charged
 - `packages/nest/tests/a-scheduled-change-takes-effect-when-it-was-scheduled-for.test.js`
     - a scheduled change, whenever the run comes
         - opens its window and its contract at the moment it was scheduled for — run ${when}
@@ -10808,7 +10820,8 @@ _Tested by:_
     - a scheduled change whose contract cannot be written
         - leaves the subscription as it was read, and the next run opens the same window
     - a scheduled change and a contract written after the moment it was scheduled for
-        - takes effect when the run makes it, its window and its contract together
+        - opens its window at the moment it was scheduled for, and its contract begins when the run
+          makes it
         - but where no contract is in force at all, it takes effect at the moment it was scheduled
           for
     - what the tenant was shown before a scheduled change
@@ -10818,6 +10831,16 @@ _Tested by:_
     - a scheduled change, its contract and the journal
         - charges every period once, the new one from the moment it was scheduled for at its new
           price
+- `packages/nest/tests/the-account-waits-for-a-change-that-is-due.test.js`
+    - what the account charges while a scheduled change is due
+        - ${when}, no period of the old plan from the date
+        - ${what}: the account does not wait
+        - a cancellation that takes effect a millisecond after the date leaves the change to be
+          made: the account waits
+        - asked for what came before a change made now, it charges the periods running then
+        - an add-on booked meanwhile is charged with the change, for the days from its booking
+    - the moment a run finds a change due
+        - ${when}: ${applied} made, with the window and the contract from the date
 
 <!-- END proof -->
 
@@ -11213,6 +11236,10 @@ _Tested by:_
         - writes nothing where contracts are frozen, since what they agreed to is not known
     - the audit entry of a scheduled change not made
         - is declared, so the audit page can name it
+- `packages/nest/tests/a-scheduled-change-costs-what-was-shown-in-any-order.test.js`
+    - a scheduled change costs the same whichever job comes first and however late its run is
+        - a date a millisecond into the next window, which no route writes, leaves the window a
+          renewal opened before it charged
 - `packages/nest/tests/no-change-swallows-its-contract.test.js`
     - a freeze whose failure is only logged
         - is found where it is
@@ -15547,12 +15574,15 @@ _Tested by:_
           change ends
         - a contract the account lacks is written first, and the change still takes effect on its
           day
-        - a change that a contract begun after its day moves to now charges up to now
+        - a change whose contract one begun on its day moves to now is charged from its day, and
+          nothing at the old price
         - where that fails nothing is changed, the change stays due, and the next run charges and
           makes it
     - where the platform keeps the account, the run of its scheduled changes reaches it
-        - started through the platform module, it asks the journal up to the moment before the
-          change
+        - started through the platform module, it asks the journal for what came before the change
+- `packages/nest/tests/the-account-waits-for-a-change-that-is-due.test.js`
+    - what the account charges while a scheduled change is due
+        - asked for what came before a change made now, it charges the periods running then
 
 <!-- END proof -->
 
@@ -21540,8 +21570,7 @@ _Tested by:_
         - a change not made, which stays due, charges nothing for the day it was to take effect
         - an installation that keeps no journal makes the change, and charges nothing
     - where the platform keeps the account, the run of its scheduled changes reaches it
-        - started through the platform module, it asks the journal up to the moment before the
-          change
+        - started through the platform module, it asks the journal for what came before the change
 
 <!-- END proof -->
 

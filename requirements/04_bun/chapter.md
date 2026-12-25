@@ -4491,7 +4491,7 @@ _Tested by:_
         - an add-on moved meanwhile onto a version the plan holds whole ends on that version
         - an add-on moved meanwhile onto a version the plan does not hold whole runs on
         - a contract written while the run decides is read under the lock: the run decides again,
-          and the change takes effect after it
+          and the contract of the change begins after it
     - a scheduled change the run cannot write stays due, with nothing of it written
         - where the add-ons move before every attempt, the change stays due, recorded as moved, and
           the next run makes it

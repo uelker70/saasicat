@@ -130,6 +130,7 @@ export class DrizzleTenantSubscriptionWrite implements TenantSubscriptionWritePo
             // Null and undefined both mean "leave the trial as it is" — the
             // platform passes a carried-over end date or nothing at all.
             if (input.trialEndsAt) written.trialEndsAt = input.trialEndsAt;
+            if (input.minimumTermUntil) written.minimumTermUntil = input.minimumTermUntil;
             const claimed = await this.claim(db, tenantId, input.expectedCanceledAt, written);
             const after = await this.requireSubscription(db, tenantId);
             return {
