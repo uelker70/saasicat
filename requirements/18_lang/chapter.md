@@ -71,6 +71,7 @@ _Tested by:_
     - mergeMessages / resolveMessages
         - overrides replace only the given leaves
         - keys absent from the base catalog are ignored
+        - the application’s own page and section names are taken, whatever their keys
         - merging does not mutate the shared catalog
         - without overrides the shared catalog instance is returned
     - locale-aware navigation defaults
@@ -217,6 +218,7 @@ _Tested by:_
     - mergeMessages / resolveMessages
         - overrides replace only the given leaves
         - keys absent from the base catalog are ignored
+        - the application’s own page and section names are taken, whatever their keys
         - merging does not mutate the shared catalog
         - without overrides the shared catalog instance is returned
     - locale-aware navigation defaults
@@ -327,6 +329,7 @@ _Tested by:_
     - mergeMessages / resolveMessages
         - overrides replace only the given leaves
         - keys absent from the base catalog are ignored
+        - the application’s own page and section names are taken, whatever their keys
         - merging does not mutate the shared catalog
         - without overrides the shared catalog instance is returned
     - locale-aware navigation defaults

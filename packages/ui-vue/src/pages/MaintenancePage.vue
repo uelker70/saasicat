@@ -1,6 +1,6 @@
 <template>
     <AdminPage class="sa-maintenance">
-        <AdminHero :title="msg.title" :subtitle="msg.subtitle">
+        <AdminHero :title="nav.pages.maintenance" :subtitle="msg.subtitle">
             <template #actions>
                 <template v-if="overview && !open">
                     <q-btn flat no-caps icon="lock" :label="msg.lockNow" @click="lock({})" />
@@ -199,6 +199,7 @@ const STATUS_TONE: Readonly<Record<MaintenanceWindowStatus, PillTone>> = {
 };
 
 const msg = useSaMessages('maintenance');
+const nav = useSaMessages('nav');
 const { intlLocale } = useSuperAdminI18n();
 const mfa = useMfaPrompt();
 const { overview, loading, error, open, reload, announce, reschedule, cancel, lock, unlock } =

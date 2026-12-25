@@ -1,6 +1,6 @@
 <template>
     <AdminPage class="sa-contracts">
-        <AdminHero :title="msg.title" :subtitle="msg.subtitle">
+        <AdminHero :title="nav.pages.contracts" :subtitle="msg.subtitle">
             <template #actions>
                 <AdminRefreshBtn :loading="list.loading.value" @refresh="list.reload" />
             </template>
@@ -119,6 +119,7 @@ const props = defineProps<{
 }>();
 
 const msg = useSaMessages('contractRegister');
+const nav = useSaMessages('nav');
 const subscriberTexts = useSaMessages('subscribers');
 const common = useSaMessages('common');
 const { locale } = useSuperAdminI18n();

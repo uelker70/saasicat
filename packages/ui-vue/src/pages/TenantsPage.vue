@@ -1,6 +1,6 @@
 <template>
     <AdminPage class="sa-tenants">
-        <AdminHero :title="msg.list.title" :subtitle="options?.subtitle" />
+        <AdminHero :title="nav.pages.tenants" :subtitle="options?.subtitle" />
 
         <AdminBody>
             <AdminErrorBanner :error="error" />
@@ -339,6 +339,7 @@ const props = defineProps<{
 }>();
 
 const msg = useSaMessages('tenants');
+const nav = useSaMessages('nav');
 const subscriberMsg = useSaMessages('subscribers');
 const common = useSaMessages('common');
 const notify = useSuperAdminNotify();

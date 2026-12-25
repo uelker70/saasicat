@@ -1,7 +1,7 @@
 <template>
     <AdminPage class="sa-audit">
         <AdminHero
-            :title="msg.title"
+            :title="nav.pages.audit"
             :subtitle="formatMessage(msg.subtitle, { count: rows.length })"
         >
             <template #actions>
@@ -124,6 +124,7 @@ const props = defineProps<{
 const audit = useResource('audit', props.resources);
 
 const msg = useSaMessages('audit');
+const nav = useSaMessages('nav');
 const common = useSaMessages('common');
 const { intlLocale } = useSuperAdminI18n();
 

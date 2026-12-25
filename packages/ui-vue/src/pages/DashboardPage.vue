@@ -1,6 +1,6 @@
 <template>
     <AdminPage class="sa-dashboard">
-        <AdminHero :title="msg.title" :subtitle="opts.subtitle">
+        <AdminHero :title="nav.pages.dashboard" :subtitle="opts.subtitle">
             <template #actions>
                 <AdminRefreshBtn :loading="loading" @refresh="reload" />
             </template>
@@ -14,7 +14,7 @@
             <AdminErrorBanner :error="error" />
 
             <AdminSection v-if="cards.length">
-                <AdminStatistics :label="msg.title">
+                <AdminStatistics :label="nav.pages.dashboard">
                     <AdminKpi
                         v-for="card in cards"
                         :key="card.id"
@@ -201,8 +201,9 @@ const props = defineProps<{
 }>();
 
 const msg = useSaMessages('dashboard');
+const nav = useSaMessages('nav');
 
-const { locale, intlLocale } = useSuperAdminI18n();
+const { intlLocale } = useSuperAdminI18n();
 
 // Provided by createSuperAdminApp({ manifestGuard: { getManifest } }) — lets
 // the page work as a plain route component without a wrapper.
@@ -249,7 +250,7 @@ const resolvedShortcuts = computed<ShortcutDef[]>(() => {
     } else if (!manifestRef.value) {
         list = [];
     } else {
-        const routes = buildRoutes(manifestRef.value, { locale: locale.value });
+        const routes = buildRoutes(manifestRef.value, { nav: nav.value });
         list = routes.map((r) => ({
             id: r.id,
             label: r.label,

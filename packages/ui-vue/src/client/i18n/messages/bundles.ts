@@ -39,7 +39,6 @@ export const bundlesMessages = defineMessages(
                 'Diese Draft-Version verwerfen? Der bearbeitete Inhalt geht verloren und lässt sich nicht wiederherstellen.',
         },
         header: {
-            title: 'Bundles',
             subtitle:
                 'Produktgruppen aus Features & Quotas — verwendet in Plänen. Bundles werden im SuperAdmin kuratiert.',
             displayLocale: 'Anzeige-Sprache',
@@ -319,7 +318,6 @@ export const bundlesMessages = defineMessages(
                 'Discard this draft version? The edited content is lost and cannot be restored.',
         },
         header: {
-            title: 'Bundles',
             subtitle:
                 'Product groups made of features & quotas — used in plans. Bundles are curated in the SuperAdmin.',
             displayLocale: 'Display language',

@@ -7,7 +7,6 @@ export const emailMessages = defineMessages(
         recipient: 'Empfänger',
         errorAction: 'Aktion fehlgeschlagen',
         provider: {
-            title: 'Plattform-E-Mail',
             subtitle: 'Zentraler Absender für Registrierungs- und System-Mails dieser Plattform.',
             sendTestMail: 'Test-Mail senden',
             dialogCreateTitle: 'Absender anlegen',
@@ -35,7 +34,6 @@ export const emailMessages = defineMessages(
             deleted: 'Gelöscht.',
         },
         history: {
-            title: 'Plattform-E-Mail-Verlauf',
             subtitle:
                 'Über den Plattform-Absender versendete System-Mails — Empfänger, Status und Fehler.',
             searchLabel: 'Suche (Empfänger, Betreff, Inhalt …)',
@@ -68,7 +66,6 @@ export const emailMessages = defineMessages(
         recipient: 'Recipient',
         errorAction: 'Action failed',
         provider: {
-            title: 'Platform email',
             subtitle: 'Central sender for registration and system emails of this platform.',
             sendTestMail: 'Send test email',
             dialogCreateTitle: 'Create sender',
@@ -96,7 +93,6 @@ export const emailMessages = defineMessages(
             deleted: 'Deleted.',
         },
         history: {
-            title: 'Platform email history',
             subtitle: 'System emails sent via the platform sender — recipients, status and errors.',
             searchLabel: 'Search (recipient, subject, content …)',
             statusSent: 'Sent',

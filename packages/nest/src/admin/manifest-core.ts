@@ -11,9 +11,9 @@
 //     frontend automatically filters out the associated page/action.
 //   - dashboard.kpiCards — endpoints are app-specific (the path prefix differs;
 //     KPI data sources are app domains).
-//   - subscriptions/promoCodes StandardPages — both apps currently have an
-//     individual view of these areas. They must be declared app-locally in their own
-//     contribution.
+//   - whether an application has subscriptions and promo codes to show. Both
+//     pages have their place here and are switched off; whoever serves them
+//     contributes the page again, enabled.
 //
 // Apps do not register this contribution themselves — `AdminManifestModule.forRoot`
 // wires it automatically into the service constructor. If you don't want that, you can
@@ -23,27 +23,43 @@ import type { ManifestContribution } from '@saasicat/core';
 
 export const PLATFORM_CORE_MANIFEST_CONTRIBUTION: ManifestContribution = {
     navigation: {
-        // Key order is render order in the sidebar (within the
-        // section, see `DEFAULT_NAV_SECTIONS` in the nav-builder). The order per
-        // section is deliberately curated:
-        //   Overview: dashboard
-        //   Product catalog: discovery → bundles → plans →
-        //                   marketingCatalog → promoCodes
-        //                   (promoCodes is appended by the app contributions
-        //                   and therefore lands at the end of the section)
-        //   Customers: tenants → users → pilots
-        //   System: audit
+        // Key order is the order in the menu, within the section the page
+        // belongs to (`PAGE_SECTIONS` in the nav-builder of
+        // `@saasicat/ui-vue`). Another contribution to a page replaces its
+        // entry and keeps its place.
         standardPages: {
             dashboard: { enabled: true, requiredCapability: 'dashboard.read' },
-            // — discovery snapshot of the running backend.
-            // Apps must set `discovery.read` in their manifest capabilities
-            // to `true` so that the NavBuilder wires the page into the
-            // sidebar; otherwise it is filtered out automatically.
-            discovery: { enabled: true, requiredCapability: 'discovery.read' },
+
+            // Tenants
+            tenants: { enabled: true, requiredCapability: 'tenants.read' },
+            // Every subscriber and its record, whether its tenant lives or not.
+            // The capability is set where the subscribers' routes are served.
+            subscribers: { enabled: true, requiredCapability: 'subscribers.read' },
+            // Every contract of the installation, a former subscriber's too.
+            // Set where a subscriber's contracts are served.
+            contracts: { enabled: true, requiredCapability: 'contracts.read' },
+            subscriptions: { enabled: false, requiredCapability: 'subscriptions.read' },
+            users: { enabled: true, requiredCapability: 'users.read' },
+            pilots: { enabled: true, requiredCapability: 'pilots.read' },
+
+            // Billing
+            // Every invoice the installation issued, with its totals. The
+            // capability is set where the invoices' documents are served.
+            invoices: { enabled: true, requiredCapability: 'invoices.read' },
+            // The invoices that still owe and the credits still owed, across
+            // the installation. Set where the payments are recorded.
+            openItems: { enabled: true, requiredCapability: 'payments.read' },
+            // What the gateway reported and nothing matched, to reconcile. The
+            // capability is set where what collections bring is recorded,
+            // which is where the routes are served.
+            reconciliation: { enabled: true, requiredCapability: 'reconciliation.read' },
+
+            // Plans & add-ons
+            plans: { enabled: true, requiredCapability: 'plans.read' },
             // — Bundle editor in SuperAdmin.
             // Apps with a DB-driven catalog set `bundles.read = true`.
             bundles: { enabled: true, requiredCapability: 'bundles.read' },
-            plans: { enabled: true, requiredCapability: 'plans.read' },
+            promoCodes: { enabled: false, requiredCapability: 'promoCodes.read' },
             // — marketing catalog (locale pivot).
             // Apps that market a public catalog set
             // `marketingProjections.read = true`.
@@ -51,24 +67,26 @@ export const PLATFORM_CORE_MANIFEST_CONTRIBUTION: ManifestContribution = {
                 enabled: true,
                 requiredCapability: 'marketingProjections.read',
             },
-            tenants: { enabled: true, requiredCapability: 'tenants.read' },
-            // Every subscriber and its record, whether its tenant lives or not.
-            // The capability is set where the subscribers' routes are served.
-            subscribers: { enabled: true, requiredCapability: 'subscribers.read' },
-            // Every invoice the installation issued, with its totals. The
-            // capability is set where the invoices' documents are served.
-            invoices: { enabled: true, requiredCapability: 'invoices.read' },
-            // The invoices that still owe and the credits still owed, across
-            // the installation. Set where the payments are recorded.
-            openItems: { enabled: true, requiredCapability: 'payments.read' },
-            // Every contract of the installation, a former subscriber's too.
-            // Set where a subscriber's contracts are served.
-            contracts: { enabled: true, requiredCapability: 'contracts.read' },
-            users: { enabled: true, requiredCapability: 'users.read' },
-            pilots: { enabled: true, requiredCapability: 'pilots.read' },
-            // Audit log deliberately at the end — rarely needed, should
-            // not obscure the productive pages.
-            audit: { enabled: true, requiredCapability: 'audit.read' },
+            // — discovery snapshot of the running backend.
+            // Apps must set `discovery.read` in their manifest capabilities
+            // to `true` so that the NavBuilder wires the page into the
+            // sidebar; otherwise it is filtered out automatically.
+            discovery: { enabled: true, requiredCapability: 'discovery.read' },
+            // Features withdrawn for a reason outside the platform. The
+            // capability is set where the stores can list everybody a
+            // withdrawal reaches, which is where the routes are served.
+            featureWithdrawals: { enabled: true, requiredCapability: 'features.withdraw' },
+
+            // Operations
+            // The applied configuration, read-only. The platform grants
+            // `settings.read` unconditionally — see `compose/manifest.ts` —
+            // because the page is mounted and the route answers either way;
+            // `includeSettingsController` only says who serves it.
+            settings: { enabled: true, requiredCapability: 'settings.read' },
+            // Maintenance windows. The capability comes from the maintenance
+            // module itself, so the page appears exactly where windows are
+            // kept.
+            maintenance: { enabled: true, requiredCapability: 'maintenance.manage' },
             // Platform email sender (system/registration mails). Apps
             // set `platformEmail.read = true` so that the NavBuilder wires the page
             // in; otherwise it is filtered out automatically.
@@ -80,23 +98,9 @@ export const PLATFORM_CORE_MANIFEST_CONTRIBUTION: ManifestContribution = {
                 enabled: true,
                 requiredCapability: 'platformEmailHistory.read',
             },
-            // The applied configuration, read-only. The platform grants
-            // `settings.read` unconditionally — see `compose/manifest.ts` —
-            // because the page is mounted and the route answers either way;
-            // `includeSettingsController` only says who serves it.
-            settings: { enabled: true, requiredCapability: 'settings.read' },
-            // Maintenance windows. The capability comes from the maintenance
-            // module itself, so the page appears exactly where windows are
-            // kept.
-            maintenance: { enabled: true, requiredCapability: 'maintenance.manage' },
-            // Features withdrawn for a reason outside the platform. The
-            // capability is set where the stores can list everybody a
-            // withdrawal reaches, which is where the routes are served.
-            featureWithdrawals: { enabled: true, requiredCapability: 'features.withdraw' },
-            // What the gateway reported and nothing matched, to reconcile. The
-            // capability is set where what collections bring is recorded,
-            // which is where the routes are served.
-            reconciliation: { enabled: true, requiredCapability: 'reconciliation.read' },
+            // Audit log deliberately at the end — rarely needed, should
+            // not obscure the productive pages.
+            audit: { enabled: true, requiredCapability: 'audit.read' },
         },
     },
     tenants: {

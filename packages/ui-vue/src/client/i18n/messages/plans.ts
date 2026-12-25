@@ -72,7 +72,6 @@ export const plansMessages = defineMessages(
         },
         // PlanList — default plan overview with one row per plan.
         list: {
-            title: 'Alle Pläne',
             statPlans: 'Pläne',
             statOnSale: 'Im Verkauf',
             statDrafts: 'Offene Drafts',
@@ -325,7 +324,6 @@ export const plansMessages = defineMessages(
             bundlesAdded: 'Added bundles',
         },
         list: {
-            title: 'All plans',
             statPlans: 'Plans',
             statOnSale: 'On sale',
             statDrafts: 'Open drafts',

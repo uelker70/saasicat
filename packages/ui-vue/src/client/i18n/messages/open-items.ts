@@ -6,7 +6,6 @@ import { defineMessages } from '../define.js';
 
 export const openItemsMessages = defineMessages(
     {
-        title: 'Offene Posten',
         subtitle:
             'Was Vertragspartner noch schulden und was ihnen noch zusteht – über alle Mandanten, auch gelöschte.',
         loadFailed: 'Die offenen Posten konnten nicht geladen werden.',
@@ -70,7 +69,6 @@ export const openItemsMessages = defineMessages(
         more: 'Weitere laden',
     },
     {
-        title: 'Open items',
         subtitle:
             'What subscribers still owe and what they are still owed — across every tenant, deleted ones included.',
         loadFailed: 'The open items could not be loaded.',

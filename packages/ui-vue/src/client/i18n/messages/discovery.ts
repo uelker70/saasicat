@@ -3,7 +3,6 @@ import { defineMessages } from '../define.js';
 
 export const discoveryMessages = defineMessages(
     {
-        title: 'Discovery',
         subtitleLead: 'Capabilities, die der Code',
         subtitleEmphasis: 'aktuell',
         subtitleTail:
@@ -109,7 +108,6 @@ export const discoveryMessages = defineMessages(
         },
     },
     {
-        title: 'Discovery',
         subtitleLead: 'Capabilities the code',
         subtitleEmphasis: 'currently',
         subtitleTail:

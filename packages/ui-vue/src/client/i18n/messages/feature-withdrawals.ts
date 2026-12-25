@@ -3,7 +3,6 @@ import { defineMessages } from '../define.js';
 
 export const featureWithdrawalsMessages = defineMessages(
     {
-        title: 'Zurückgezogene Features',
         subtitle:
             'Ein Feature allen nehmen, die es haben, wenn ein äußerer Grund es wegnimmt — ein abgeschalteter Dienst, ein geändertes Gesetz.',
         withdraw: 'Feature zurückziehen',
@@ -76,7 +75,6 @@ export const featureWithdrawalsMessages = defineMessages(
         },
     },
     {
-        title: 'Withdrawn features',
         subtitle:
             'Take a feature from everybody who holds it when a reason outside the platform takes it away — a service switched off, a law changed.',
         withdraw: 'Withdraw a feature',

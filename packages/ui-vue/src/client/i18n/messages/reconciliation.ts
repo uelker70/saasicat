@@ -3,7 +3,6 @@ import { defineMessages } from '../define.js';
 
 export const reconciliationMessages = defineMessages(
     {
-        title: 'Abgleich',
         subtitle:
             'Was das Gateway meldete und zu nichts passte: eine Erstattung, die kein Guthaben deckt, eine Rückbuchung, die auf ein schon ausgezahltes Guthaben trifft. Jeder Fall wird mit einer Notiz geschlossen.',
         loadFailed: 'Die Fälle konnten nicht geladen werden.',
@@ -42,7 +41,6 @@ export const reconciliationMessages = defineMessages(
         },
     },
     {
-        title: 'Reconciliation',
         subtitle:
             'What the gateway reported and nothing matched: a refund no credit covers, a reversal that meets a credit already paid out. Each case is closed with a note.',
         loadFailed: 'The cases could not be loaded.',

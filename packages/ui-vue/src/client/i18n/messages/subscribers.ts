@@ -7,7 +7,6 @@ import { defineMessages } from '../define.js';
 export const subscribersMessages = defineMessages(
     {
         list: {
-            title: 'Vertragspartner',
             subtitle:
                 'Jeder Vertragspartner mit seiner Akte – auch wenn sein Mandant nicht mehr besteht.',
             searchLabel: 'Suche',
@@ -696,7 +695,6 @@ export const subscribersMessages = defineMessages(
     },
     {
         list: {
-            title: 'Subscribers',
             subtitle: 'Every subscriber with its record — also where its tenant is gone.',
             searchLabel: 'Search',
             searchPlaceholder: 'Customer number, name or VAT number …',

@@ -463,6 +463,10 @@ _Tested by:_
         - outside any shell, goes to each page’s default route
     - a tenant’s page
         - goes back to the list of tenants where the shell put it
+    - a record is linked to beside its list, wherever the shell put that
+        - a subscriber’s, from the list of subscribers
+        - a subscriber’s, from its tenant
+        - a tenant’s, from its subscriber
 - `packages/ui-vue/tests/component/an-operator-corrects-the-subscriber.test.ts`
     - the operator corrects the subscriber in its record
         - without the capability, nothing is offered and no history is shown

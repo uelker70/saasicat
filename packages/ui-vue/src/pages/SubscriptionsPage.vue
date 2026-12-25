@@ -1,6 +1,6 @@
 <template>
     <AdminPage class="sa-subscriptions">
-        <AdminHero :title="msg.subscriptions.title" :subtitle="heroSubtitle">
+        <AdminHero :title="nav.pages.subscriptions" :subtitle="heroSubtitle">
             <template #actions>
                 <slot name="head-actions" />
             </template>
@@ -119,6 +119,7 @@ const props = withDefaults(
 const subscriptions = useResource('subscriptions', props.resources);
 
 const msg = useSaMessages('tenants');
+const nav = useSaMessages('nav');
 const subscriberMsg = useSaMessages('subscribers');
 const common = useSaMessages('common');
 const { intlLocale } = useSuperAdminI18n();

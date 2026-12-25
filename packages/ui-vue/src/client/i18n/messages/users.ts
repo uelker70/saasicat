@@ -3,7 +3,6 @@ import { defineMessages } from '../define.js';
 
 export const usersMessages = defineMessages(
     {
-        title: 'Benutzer',
         filterQuery: 'E-Mail oder Name',
         filterTenant: 'Tenant-Slug',
         statusActive: 'aktiv',
@@ -41,7 +40,6 @@ export const usersMessages = defineMessages(
         },
     },
     {
-        title: 'Users',
         filterQuery: 'Email or name',
         filterTenant: 'Tenant slug',
         statusActive: 'active',

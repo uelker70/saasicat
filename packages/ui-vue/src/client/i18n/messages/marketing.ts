@@ -10,7 +10,6 @@ export const marketingMessages = defineMessages(
             promos: 'Aktionen',
         },
         header: {
-            title: 'Marketing-Catalog',
             subtitle:
                 'Öffentliche Marketing-Projektion · gefilterte Sicht für Website, Pricing-Page und Checkout',
             localesLabel: 'Sprachen:',
@@ -141,7 +140,6 @@ export const marketingMessages = defineMessages(
             promos: 'Promotions',
         },
         header: {
-            title: 'Marketing catalog',
             subtitle:
                 'Public marketing projection · filtered view for website, pricing page and checkout',
             localesLabel: 'Languages:',

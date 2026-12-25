@@ -106,7 +106,7 @@ describe('FeatureWithdrawalsPage', () => {
     test('a resource of the application’s own that answers another shape does not take the page down', async () => {
         const wrapper = mountPage(async () => ({ items: [IN_EFFECT] }));
         await settle();
-        expect(wrapper.text()).toMatch(/Withdrawn features|Zurückgezogene Features/);
+        expect(wrapper.text()).toMatch(/Withdrawn features|Zurückgezogene Funktionen/);
     });
 });
 

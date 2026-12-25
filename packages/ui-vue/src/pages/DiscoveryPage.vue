@@ -1,6 +1,6 @@
 <template>
     <AdminPage class="sa-discovery">
-        <AdminHero :title="msg.title">
+        <AdminHero :title="nav.pages.discovery">
             <template #subtitle>
                 {{ msg.subtitleLead }} <b>{{ msg.subtitleEmphasis }}</b> {{ msg.subtitleTail }}
             </template>
@@ -264,6 +264,7 @@ const expandedFeature = ref<string | null>(null);
 const expandedQuota = ref<string | null>(null);
 
 const msg = useSaMessages('discovery');
+const nav = useSaMessages('nav');
 const { intlLocale } = useSuperAdminI18n();
 
 const statusFilterOptions = computed<Array<{ label: string; value: DiscoveryStatus | 'all' }>>(

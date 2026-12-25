@@ -103,7 +103,7 @@
 
         <AdminDialog
             v-model="detailOpen"
-            :title="detail?.subject ?? msg.history.title"
+            :title="detail?.subject ?? nav.pages.platformEmailHistory"
             size="lg"
             :loading="detailLoading"
         >
@@ -276,12 +276,13 @@ const notify = useSuperAdminNotify();
 // at the path every consumer already calls.
 const history = useResource('emailHistory', props.resources);
 const msg = useSaMessages('email');
+const nav = useSaMessages('nav');
 const errorText = useAdminErrorText();
 const common = useSaMessages('common');
 const shell = useSaMessages('shell');
 const { intlLocale } = useSuperAdminI18n();
 
-const resolvedTitle = computed(() => props.title ?? msg.value.history.title);
+const resolvedTitle = computed(() => props.title ?? nav.value.pages.platformEmailHistory);
 
 const rows = ref<EmailHistoryRow[]>([]);
 const loading = ref(false);

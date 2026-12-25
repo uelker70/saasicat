@@ -1,0 +1,108 @@
+// One section of the menu is open: the page's, until the reader chooses
+// another, and the page's again when they go to another page.
+
+import { describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import { effectScope, nextTick, ref } from 'vue';
+
+import { useOpenNavSection } from '../dist/index.js';
+
+const section = (name, ...addresses) => ({ name, items: addresses.map((to) => ({ to })) });
+
+const CUSTOMERS = section('Tenants', '/admin/tenants', '/admin/subscribers');
+const BILLING = section('Billing', '/admin/invoices', '/admin/open-items');
+const OWN = section('Reference data', '/admin/makes', '/admin/models');
+
+/** The composable over a path and sections the test moves. */
+function menuAt(startPath, startSections = [CUSTOMERS, BILLING, OWN]) {
+    const path = ref(startPath);
+    const sections = ref(startSections);
+    const scope = effectScope();
+    const menu = scope.run(() =>
+        useOpenNavSection(
+            () => sections.value,
+            () => path.value,
+        ),
+    );
+    return {
+        /** The name of the open section, `null` while all are closed. */
+        opened: () => menu.open.value?.name ?? null,
+        entry: () => menu.place.value?.entry.to ?? null,
+        toggle: (name) => menu.toggle(sections.value.find((s) => s.name === name)),
+        async goTo(next) {
+            path.value = next;
+            await nextTick();
+        },
+        async show(next) {
+            sections.value = next;
+            await nextTick();
+        },
+    };
+}
+
+describe('the open section of the menu', () => {
+    test('is the page’s, on its records too, and none on a page the menu does not name', async () => {
+        const menu = menuAt('/admin/tenants');
+        assert.equal(menu.opened(), 'Tenants');
+        await menu.goTo('/admin/invoices/2026-1');
+        assert.equal(menu.opened(), 'Billing');
+        assert.equal(menu.entry(), '/admin/invoices');
+        await menu.goTo('/admin/unknown');
+        assert.equal(menu.opened(), null);
+    });
+
+    test('follows the manifest that arrives after the page', async () => {
+        const menu = menuAt('/admin/tenants', []);
+        assert.equal(menu.opened(), null);
+        await menu.show([CUSTOMERS, BILLING]);
+        assert.equal(menu.opened(), 'Tenants');
+    });
+
+    test('is the one the reader opened, and none once they close it', () => {
+        const menu = menuAt('/admin/tenants');
+        menu.toggle('Billing');
+        assert.equal(menu.opened(), 'Billing');
+        menu.toggle('Billing');
+        assert.equal(menu.opened(), null);
+        menu.toggle('Tenants');
+        assert.equal(menu.opened(), 'Tenants');
+    });
+
+    test('is the page’s again on every other page, and an earlier choice does not return', async () => {
+        const menu = menuAt('/admin/tenants');
+        menu.toggle('Billing');
+        await menu.goTo('/admin/makes');
+        assert.equal(menu.opened(), 'Reference data');
+        await menu.goTo('/admin/tenants');
+        assert.equal(menu.opened(), 'Tenants');
+    });
+
+    test('stays the same one while its name changes with the language', async () => {
+        const menu = menuAt('/admin/tenants');
+        menu.toggle('Reference data');
+        await menu.show([
+            { ...OWN, name: 'Referenzdaten' },
+            { ...CUSTOMERS, name: 'Mandanten' },
+            { ...BILLING, name: 'Abrechnung' },
+        ]);
+        assert.equal(menu.opened(), 'Referenzdaten');
+        menu.toggle('Referenzdaten');
+        await menu.show([CUSTOMERS, BILLING, OWN]);
+        assert.equal(menu.opened(), null, 'a closed menu stays closed');
+    });
+
+    test('gives way to the page’s when the reader may no longer see it', async () => {
+        const menu = menuAt('/admin/tenants');
+        menu.toggle('Billing');
+        await menu.show([CUSTOMERS, OWN]);
+        assert.equal(menu.opened(), 'Tenants');
+    });
+
+    test('is told from another that begins with the same page', () => {
+        const favourites = section('Favourites', '/admin/tenants', '/admin/invoices');
+        const menu = menuAt('/admin/makes', [CUSTOMERS, BILLING, OWN, favourites]);
+        menu.toggle('Favourites');
+        assert.equal(menu.opened(), 'Favourites');
+    });
+});

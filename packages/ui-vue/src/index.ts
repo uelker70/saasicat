@@ -88,6 +88,7 @@ export * from './vue/use-plans.js';
 export * from './vue/use-live-plan-versions.js';
 export * from './vue/use-manifest.js';
 export * from './vue/use-nav.js';
+export * from './vue/use-open-nav-section.js';
 export * from './vue/use-actions.js';
 export * from './vue/use-tenant-action-flow.js';
 export * from './vue/use-subscriber-account.js';

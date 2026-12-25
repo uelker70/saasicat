@@ -109,6 +109,8 @@ export const STANDARD_ADMIN_ROUTES: ReadonlyArray<{
     { path: 'promo-codes/:code', page: 'PromoCodeDetailPage' },
     { path: 'pilots', page: 'PilotsPage' },
     { path: 'platform-email', page: 'PlatformEmailPage' },
+    // Two addresses: the first is the one the menu goes to.
+    { path: 'platform-email-history', page: 'EmailHistoryPage' },
     { path: 'email-history', page: 'EmailHistoryPage' },
     { path: 'settings', page: 'SettingsPage' },
     { path: 'maintenance', page: 'MaintenancePage' },

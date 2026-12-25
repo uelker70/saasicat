@@ -1,6 +1,6 @@
 <template>
     <AdminPage class="sa-bundles">
-        <AdminHero :title="msg.header.title" :subtitle="msg.header.subtitle">
+        <AdminHero :title="nav.pages.bundles" :subtitle="msg.header.subtitle">
             <template #actions>
                 <BundlesToolbar
                     :loading="loading"
@@ -353,6 +353,7 @@ async function reload(): Promise<void> {
 onMounted(() => void reload());
 
 const msg = useSaMessages('bundles');
+const nav = useSaMessages('nav');
 const common = useSaMessages('common');
 const shell = useSaMessages('shell');
 const mfa = useMfaPrompt();

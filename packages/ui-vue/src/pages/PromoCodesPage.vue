@@ -1,6 +1,6 @@
 <template>
     <AdminPage class="sa-promo-codes">
-        <AdminHero :title="msg.title" :subtitle="options?.subtitle">
+        <AdminHero :title="nav.pages.promoCodes" :subtitle="options?.subtitle">
             <template #actions>
                 <slot name="head-options?.actions">
                     <q-btn
@@ -18,7 +18,7 @@
 
         <AdminBody>
             <AdminSection>
-                <AdminStatistics :label="msg.title">
+                <AdminStatistics :label="nav.pages.promoCodes">
                     <AdminKpi
                         v-for="tile in statTiles"
                         :key="tile.id"
@@ -251,6 +251,7 @@ const props = defineProps<{
 }>();
 
 const msg = useSaMessages('promos');
+const nav = useSaMessages('nav');
 const errorText = useAdminErrorText();
 const common = useSaMessages('common');
 const { intlLocale } = useSuperAdminI18n();
