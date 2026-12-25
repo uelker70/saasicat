@@ -222,10 +222,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, shallowRef, watch } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { computed, inject, onMounted, ref, shallowRef, watch } from 'vue';
+import { matchedRouteKey, useRoute, useRouter } from 'vue-router';
 import { providePlanWizard, type PlanDraftEditing } from '../vue/plan-wizard.js';
-import { PLAN_STEP_META, providePlanArea } from '../features/plan/plan-area-context.js';
+import {
+    planListAddress,
+    planRoutesBelow,
+    providePlanArea,
+} from '../features/plan/plan-area-context.js';
 import type { EditorFormPayload } from '../features/plan/plan-area-context.js';
 import { useResource } from '../vue/resource-registry.js';
 import {
@@ -233,6 +237,7 @@ import {
     useSuperAdminHttp,
     useSuperAdminManifest,
 } from '../vue/use-super-admin-context.js';
+import { useStandardPageRoute } from '../vue/standard-page-routes.js';
 import { useVersionRetirement } from '../vue/use-version-retirement.js';
 import AdminErrorBanner from '../ui/feedback/AdminErrorBanner.vue';
 import AdminBody from '../ui/page/AdminBody.vue';
@@ -365,14 +370,27 @@ const planCounts = computed(() =>
 // state that lives in those views — the publish checklist, the force flags, the
 // draft's validity — so the page steps aside rather than lifting all of it up.
 //
-// Read off the route, because that is what decides it. The two steps became
-// child routes in 4.11 and this condition kept asking a `mode` ref that nothing
-// assigns any more, so it was false on both of them: the page rendered its hero
-// and its body while `<router-view>` rendered the step underneath, putting two
-// complete plan views on one screen.
-const viewOwnsHero = computed(() =>
-    route.matched.some((record) => record.meta?.[PLAN_STEP_META] === true),
-);
+// A step is a child of this page's own route, so one is open while the route
+// goes on below that record. Vue Router provides the record to everything it
+// mounts there, also through a page of the application's own around this one.
+const ownRecord = inject(matchedRouteKey, null);
+const viewOwnsHero = computed(() => {
+    const own = route.matched.findIndex((record) => record === ownRecord?.value);
+    return own !== -1 && own < route.matched.length - 1;
+});
+
+// The steps are found below the address this page answers at, whichever that
+// is. A page mounted without a route has none, and answers where the shell puts
+// the plans.
+//
+// Kept rather than read when asked: once the operator goes elsewhere the route
+// is the next page's, and a save that ends after that still leads here. A
+// watcher that runs after the render has ended with this page by then.
+const standardPageRoute = useStandardPageRoute();
+const ownAddress = () => planListAddress(route, ownRecord?.value);
+const mountedAt = ref(ownAddress());
+watch(ownAddress, (address) => (mountedAt.value = address), { flush: 'post' });
+const planRoutes = computed(() => planRoutesBelow(mountedAt.value ?? standardPageRoute('plans')));
 
 // One page, one heading. Every view here — the list, the matrix, a single plan
 // — is a mode of the same page, so each swaps the hero's title and actions
@@ -553,7 +571,7 @@ async function onCreateSubmit(payload: PlanCreateSubmit): Promise<void> {
             formatMessage(msg.value.page.toastPlanCreated, { planKey: created.planKey }),
         );
         await onOpenPlan(created);
-        openCreateDraftWithPrefill({
+        openCreateDraftWithPrefill(created, {
             features: payload.initialFeatures,
             quotas: payload.initialQuotas,
             // Bundles from the master clone are already represented in `features`
@@ -676,7 +694,7 @@ async function onNewVersionFromList(plan: PlanRow, basis: PlanVersionRow): Promi
     await Promise.all([loadCockpitVersions(plan), loadAuditFor(plan)]);
     // Editor with a basis clone — new version (the next version number is
     // computed in the editor itself from the existing list).
-    openCreateDraftWithPrefill({
+    openCreateDraftWithPrefill(plan, {
         features: [...basis.features],
         quotas: quotasOfVersion(basis),
         monthlyNet: basis.monthlyNet,
@@ -692,7 +710,7 @@ async function onEditDraftFromList(plan: PlanRow, draft: PlanVersionRow): Promis
     selectedPlan.value = plan;
     mode.value = 'cockpit';
     await Promise.all([loadCockpitVersions(plan), loadAuditFor(plan)]);
-    openEditDraft(draft);
+    openEditDraft(draft, plan);
 }
 
 // The hero's detail actions only render while a plan is selected, but a
@@ -799,7 +817,6 @@ async function loadEditorSources(): Promise<void> {
 
 // ─── Draft editor (V2) — full-screen view, no modal ───
 const draftSaving = ref(false);
-const draftSaveError = ref<string | null>(null);
 
 interface ApiErrorShape {
     status?: number;
@@ -851,19 +868,31 @@ function todayIso(): string {
     return days.today();
 }
 
-function openCreateDraft(): void {
-    openCreateDraftWithPrefill({ features: [], quotas: {} });
+/** Leads into the wizard with a draft of `plan`; the steps show it under no other. */
+function enterWizard(plan: PlanRow, editing: PlanDraftEditing): void {
+    wizard.planKey.value = plan.planKey;
+    wizard.editing.value = editing;
+    reviewError.value = null;
+    void router.push(planRoutes.value.edit);
 }
 
-function openCreateDraftWithPrefill(prefill: {
-    features: string[];
-    quotas: Record<string, number>;
-    monthlyNet?: string;
-    yearlyNet?: string;
-    marketed?: boolean;
-}): void {
+function openCreateDraft(): void {
+    if (!selectedPlan.value) return;
+    openCreateDraftWithPrefill(selectedPlan.value, { features: [], quotas: {} });
+}
+
+function openCreateDraftWithPrefill(
+    plan: PlanRow,
+    prefill: {
+        features: string[];
+        quotas: Record<string, number>;
+        monthlyNet?: string;
+        yearlyNet?: string;
+        marketed?: boolean;
+    },
+): void {
     const nextVersion = (versions.value.reduce((m, v) => Math.max(m, v.version), 0) || 0) + 1;
-    wizard.editing.value = {
+    enterWizard(plan, {
         editingId: null,
         initialForm: {
             version: nextVersion,
@@ -877,13 +906,12 @@ function openCreateDraftWithPrefill(prefill: {
             validFrom: todayIso(),
             validUntil: null,
         },
-    };
-    draftSaveError.value = null;
-    void router.push('/admin/plans/version/edit');
+    });
 }
 
-function openEditDraft(row: PlanVersionRow): void {
-    wizard.editing.value = {
+function openEditDraft(row: PlanVersionRow, plan = selectedPlan.value): void {
+    if (!plan) return;
+    enterWizard(plan, {
         editingId: row.id,
         initialForm: {
             version: row.version,
@@ -897,9 +925,7 @@ function openEditDraft(row: PlanVersionRow): void {
             validFrom: row.validFrom ? storedDayOf(row.validFrom) : null,
             validUntil: row.validUntil ? storedDayOf(row.validUntil) : null,
         },
-    };
-    draftSaveError.value = null;
-    void router.push('/admin/plans/version/edit');
+    });
 }
 
 // Persists the review draft (createDraft for a new version, updateDraft for
@@ -922,10 +948,16 @@ async function persistDraft(): Promise<PlanVersionRow | null> {
     if (draftEditing.value.editingId) {
         result = await planVersions.value.updateDraft(draftEditing.value.editingId, body);
     } else {
+        const inTheWizard = wizard.editing.value;
         result = await planVersions.value.createDraft(body);
-        // Draft now has an ID — remember it in case it's published right
-        // after (otherwise a second createDraft is refused as a duplicate).
-        draftEditing.value = { ...draftEditing.value, editingId: result.planVersion.id };
+        // The draft exists from here on, whatever becomes of publishing it: a
+        // second attempt changes it, since creating another is refused. The
+        // wizard may be about another draft by the time the server answers.
+        const editingId = result.planVersion.id;
+        draftEditing.value = { ...draftEditing.value, editingId };
+        if (inTheWizard && wizard.editing.value === inTheWizard) {
+            wizard.editing.value = { ...inTheWizard, editingId };
+        }
     }
     await reloadCockpitVersions();
     return result.planVersion;
@@ -1190,6 +1222,7 @@ const publishing = ref(false);
 const wizard = providePlanWizard();
 
 providePlanArea({
+    routes: planRoutes,
     plan: selectedPlan,
     versions,
     availableFeatures,
@@ -1199,7 +1232,7 @@ providePlanArea({
     tenantCounts: tenantCountsByPlanKey,
     saving: draftSaving,
     publishing,
-    saveError: draftSaveError,
+    saveError: reviewError,
     // The wizard moved to its own routes; the persistence did not. Both steps
     // still write through the handlers this page already had, which is why the
     // review's synthetic version is assembled here rather than in the step.

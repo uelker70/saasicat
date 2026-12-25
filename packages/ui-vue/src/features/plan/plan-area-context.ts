@@ -17,6 +17,8 @@
 
 import { inject, provide, type ComputedRef, type InjectionKey, type Ref } from 'vue';
 
+import type { RouteLocationMatched, RouteLocationNormalizedLoaded } from 'vue-router';
+
 import type { PlanRow, PlanVersionRow } from '@saasicat/core';
 import type {
     BundleEntry,
@@ -38,7 +40,48 @@ export interface EditorFormPayload {
     validUntil: string | null;
 }
 
+/** Where the plans page and the two steps of its wizard answer. */
+export interface PlanRoutes {
+    list: string;
+    edit: string;
+    review: string;
+}
+
+/**
+ * The addresses of the wizard for a plans page mounted at `list`.
+ *
+ * The steps are children of the page and are left empty anywhere else, so
+ * their addresses follow from the page's.
+ */
+export function planRoutesBelow(list: string): PlanRoutes {
+    return { list, edit: `${list}/version/edit`, review: `${list}/version/review` };
+}
+
+/**
+ * The address of the plans page mounted at `record`, while `route` is on it or
+ * on one of the pages below it; `undefined` on any other route.
+ *
+ * Read from the address the browser is at, not from the record: the record
+ * holds a pattern, and `/:org/admin/plans` leads nowhere. What stands below
+ * the page is counted in segments, so a slash at the end of either the address
+ * or the pattern changes nothing.
+ */
+export function planListAddress(
+    route: RouteLocationNormalizedLoaded,
+    record: RouteLocationMatched | undefined,
+): string | undefined {
+    if (!record || !route.matched.includes(record)) return undefined;
+    const innermost = route.matched[route.matched.length - 1];
+    const below = segments(innermost.path.slice(record.path.length)).length;
+    const here = segments(route.path);
+    return `/${here.slice(0, here.length - below).join('/')}`;
+}
+
+const segments = (path: string): string[] => path.split('/').filter(Boolean);
+
 export interface PlanAreaContext {
+    /** Where this page and its steps answer, as the application mounted it. */
+    routes: ComputedRef<PlanRoutes>;
     /** The plan the wizard is in, or `null` when none is selected. */
     plan: Ref<PlanRow | null>;
     /** Every version of that plan, newest number last. */
@@ -81,17 +124,6 @@ export interface PlanAreaContext {
         options: { forceRegressive: boolean; allowZeroPrice: boolean },
     ) => Promise<boolean>;
 }
-
-/**
- * Route meta marking a record as a step rendered INSIDE the plan page.
- *
- * The page reads it to decide whether it still owns the hero. Meta rather than
- * a path comparison because the consumer chooses the admin base path, and
- * rather than a `mode` ref because the router already knows the answer — the
- * ref that used to hold it stopped being assigned when the steps became routes,
- * and a condition asking it was simply false forever.
- */
-export const PLAN_STEP_META = 'saasicatPlanStep';
 
 /** Vue inject key for the plan area (see the `Symbol.for` note in super-admin-context.ts). */
 export const PLAN_AREA_KEY: InjectionKey<PlanAreaContext> = Symbol.for('saasicat/ui-vue/PLAN_AREA');

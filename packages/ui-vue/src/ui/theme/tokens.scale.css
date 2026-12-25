@@ -9,6 +9,9 @@
  * Breakpoints are the one scale that CANNOT live here — custom properties are
  * not valid in a `@media` condition. They are in `_breakpoints.scss` for SCSS
  * blocks, and for plain CSS the five values are an allow-list the lint enforces.
+ *
+ * The one step that depends on the window is at the end of this file: what the
+ * page and the section keep free around their content on a phone.
  */
 
 :root {
@@ -103,4 +106,13 @@
     --sa-z-overlay: 5900;
     --sa-z-dialog: 6000;
     --sa-z-toast: 9500;
+}
+
+/* A phone, `$xs-max` in `_breakpoints.scss`. The page and the section each keep
+ * one margin, and the content has the rest: at 390px that leaves it 340. */
+@media (max-width: 599.98px) {
+    :root {
+        --sa-pad-page: var(--sa-space-4);
+        --sa-pad-section: var(--sa-space-4);
+    }
 }

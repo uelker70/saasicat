@@ -283,6 +283,8 @@ _Source:_ release 0.24.2
 
 _Tested by:_
 
+- `packages/ui-vue/tests/e2e/plan-list.spec.ts`
+    - nothing scrolls sideways or is cut off, from 320 to 1600 (${locale})
 - `packages/ui-vue/tests/wide-content-reaches-its-edge.test.js`
     - wide content reaches its edge rather than being cut off
         - every table either scrolls or is bound to its container

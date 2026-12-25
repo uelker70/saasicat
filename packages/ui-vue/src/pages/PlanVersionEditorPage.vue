@@ -13,20 +13,16 @@
         :save-error="area.saveError.value"
         :predecessor-version="predecessor"
         @save="onNext"
-        @cancel="onCancel"
+        @cancel="leaveWizard"
     />
-    <AdminEmptyState v-else :title="msg.list.emptyNoPlans" />
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue';
-import { useRouter } from 'vue-router';
 
 import PlanVersionEditor from '../features/plan/PlanVersionEditor.vue';
-import AdminEmptyState from '../ui/feedback/AdminEmptyState.vue';
-import { usePlanArea, type EditorFormPayload } from '../features/plan/plan-area-context.js';
-import { usePlanWizard } from '../vue/plan-wizard.js';
-import { useSaMessages } from '../vue/use-super-admin-i18n.js';
+import type { EditorFormPayload } from '../features/plan/plan-area-context.js';
+import { usePlanStep } from '../features/plan/plan-step.js';
 import type { PredecessorVersion } from '../features/plan/internal/plan-version-editor.types.js';
 
 // Step 2 of the plan-version wizard, as its own route.
@@ -36,10 +32,7 @@ import type { PredecessorVersion } from '../features/plan/internal/plan-version-
 // route provides. That is what lets an operator go forward to the review and
 // back again without losing what they typed — nothing has been saved yet at
 // either point.
-const router = useRouter();
-const area = usePlanArea();
-const wizard = usePlanWizard();
-const msg = useSaMessages('plans');
+const { router, area, wizard, leaveWizard } = usePlanStep();
 
 /**
  * The version this draft would supersede: the published one with the highest
@@ -71,15 +64,6 @@ function onNext(payload: EditorFormPayload): void {
         editingId: wizard.editing.value?.editingId ?? null,
         initialForm: { ...payload },
     };
-    void router.push(`${plansBase()}/version/review`);
-}
-
-function onCancel(): void {
-    wizard.reset();
-    void router.push(plansBase());
-}
-
-function plansBase(): string {
-    return '/admin/plans';
+    void router.push(area.routes.value.review);
 }
 </script>

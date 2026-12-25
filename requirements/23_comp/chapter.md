@@ -61,7 +61,7 @@ _Tested by:_
         - grouping is grouping, and a decoy is not a Symbol.for
         - an assertion may contain what a type contains
         - a key reached through a property is reported, not skipped
-        - a key declared outside the tree is reported, not skipped
+        - a key declared outside the tree is reported, unless a peer dependency declares it
         - a used key that is not declared as an InjectionKey
         - a local binding spelled Symbol is not the global Symbol
         - a comment and a string are not call sites

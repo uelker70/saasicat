@@ -279,6 +279,8 @@ _Tested by:_
         - German reads German
         - the flag a status raises follows it too
         - and so does the sentence for a feature with nothing behind it
+- `packages/ui-vue/tests/component/a-tenant-count-is-written-as-the-language-writes-it.test.ts`
+    - in %s writes %s
 - `packages/ui-vue/tests/component/pilot-dialogs.test.ts`
     - a pilot dialog shows what the route answered
         - creating › a refused address reads as the catalogue sentence, and the prompt closes

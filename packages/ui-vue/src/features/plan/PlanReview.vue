@@ -209,7 +209,7 @@
                     <div class="pr-card pr-card--impact">
                         <h3 class="pr-card-title">{{ msg.review.cardTenantImpact }}</h3>
                         <div class="pr-impact">
-                            <div class="pr-impact-num">{{ tenantImpactCount }}</div>
+                            <div class="pr-impact-num">{{ tenantImpact }}</div>
                             <div class="pr-impact-text">{{ impactText }}</div>
                         </div>
                     </div>
@@ -351,11 +351,13 @@ const bundleSectionTitle = computed(() =>
     formatMessage(msg.value.review.componentBundles, { count: bundleList.value.length }),
 );
 
+const tenantImpact = computed(() => props.tenantImpactCount.toLocaleString(intlLocale.value));
+
 const impactText = computed(() =>
     props.tenantImpactCount === 0
         ? msg.value.review.impactNone
         : formatMessage(msg.value.review.impactSome, {
-              count: props.tenantImpactCount,
+              count: tenantImpact.value,
               version: props.version.version,
           }),
 );

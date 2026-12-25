@@ -42,7 +42,7 @@ export interface PlanDraftEditing {
 }
 
 export interface PlanWizardState {
-    /** Which plan the wizard is in. Set when a step is entered. */
+    /** The plan the open draft belongs to. Set with it, and `null` when no draft is open. */
     planKey: Ref<string | null>;
     /** The editor's starting values, or `null` when no draft is open. */
     editing: Ref<PlanDraftEditing | null>;
@@ -84,8 +84,8 @@ export function providePlanWizard(): PlanWizardState {
  * The wizard state.
  *
  * Falls back to a fresh, unshared instance when nothing provided one, so a step
- * mounted on its own in a test renders instead of throwing — it simply starts
- * with an empty draft, which is what a deep link into the editor means anyway.
+ * mounted on its own in a test does not throw. It starts without a draft, as a
+ * deep link into the editor does.
  */
 export function usePlanWizard(): PlanWizardState {
     const provided = inject(PLAN_WIZARD_KEY, null);

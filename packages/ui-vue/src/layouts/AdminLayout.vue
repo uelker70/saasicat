@@ -551,6 +551,12 @@ const currentPageTitle = computed(() => {
     margin: 0 auto;
     padding: var(--sa-space-5) var(--sa-space-7) var(--sa-space-8);
 }
+/* A phone: one margin, which is the page's (see `.sa-page` in `base.css`). */
+@media (max-width: 599.98px) {
+    .sa-admin-content {
+        padding: var(--sa-pad-page) var(--sa-pad-page) var(--sa-space-8);
+    }
+}
 .sa-admin-content--fullbleed {
     max-width: none;
     padding: 0;

@@ -11,6 +11,13 @@
     padding-left: 20px;
     padding-right: 20px;
 }
+/* A phone has no room for a second inset: hero and sections share their edges. */
+@media (max-width: 599.98px) {
+    .sa-page-body {
+        padding-left: 0;
+        padding-right: 0;
+    }
+}
 .sa-page-body__state {
     padding: 32px 0;
     color: var(--sa-color-fg-muted);

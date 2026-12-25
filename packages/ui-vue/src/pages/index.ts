@@ -25,8 +25,6 @@
 
 import type { RouteRecordRaw } from 'vue-router';
 
-import { PLAN_STEP_META } from '../features/plan/plan-area-context.js';
-
 /** A lazily loaded SFC, the shape Vue Router takes as `component`. */
 export type PageLoader = () => Promise<unknown>;
 
@@ -146,30 +144,27 @@ export function standardAdminChildren(own: RouteRecordRaw[] = []): RouteRecordRa
                 ...(children ? { children: stepsOf(children) } : {}),
             }) as RouteRecordRaw,
     );
-    // A claimed route keeps the standard steps beneath it. Wrapping `PlansPage`
-    // is the documented way to bind it to an app's own client, and the wrapped
-    // page still navigates to `version/edit` — without the steps the router
-    // fell through to the admin catch-all. An own `children` list wins outright.
+    // An own route keeps the standard steps beneath it: at a claimed path, where
+    // an app wraps the page, and at any other, where it mounts the page as
+    // `adminPages` hands it out — an imported SFC cannot be told from any other.
+    // The page navigates to its steps below its own address, and without them
+    // the router falls through to the admin catch-all. An own `children` list
+    // wins outright.
     const adopted = own.map((route) => {
-        const steps = STANDARD_ADMIN_ROUTES.find((s) => s.path === route.path)?.children;
+        // The component says which page it is; a page around it only its path.
+        const mounted =
+            STANDARD_ADMIN_ROUTES.find(({ page }) => adminPages[page] === route.component) ??
+            STANDARD_ADMIN_ROUTES.find(({ path }) => path === route.path);
+        const steps = mounted?.children;
         if (!steps || route.children) return route;
         return { ...route, children: stepsOf(steps) } as RouteRecordRaw;
     });
     return [...adopted, ...standard];
 }
 
-/**
- * A nested standard route is a STEP of its parent: it renders in the parent's
- * `<router-view>` and takes the page chrome over while it does. The parent
- * reads the marker to know it should stand aside, which beats comparing paths
- * — the consumer picks the base path, not us.
- */
+/** The steps of a standard page, drawn in its `<router-view>` while it stands aside. */
 function stepsOf(
     children: ReadonlyArray<{ readonly path: string; readonly page: AdminPageName }>,
 ): RouteRecordRaw[] {
-    return children.map((child) => ({
-        path: child.path,
-        component: adminPages[child.page],
-        meta: { [PLAN_STEP_META]: true },
-    }));
+    return children.map(({ path, page }) => ({ path, component: adminPages[page] }));
 }

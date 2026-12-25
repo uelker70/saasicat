@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { VISUAL_CASES } from './visual/pages.js';
-import { reveal, visualReady } from './visual/collect.js';
+import { openCase, reveal, visualReady } from './visual/collect.js';
 
 declare global {
     interface Window {
@@ -35,6 +35,19 @@ declare global {
 // separate piece of work with its own findings.
 
 const CONTRAST_FLOOR = 3;
+
+/**
+ * Small text that says what nothing else on the screen does, held to what WCAG
+ * AA asks of text that size: the name of a value on a card — `1.284` alone is
+ * not a number of tenants — and the days and prices of a version.
+ */
+const SMALL_PRINT = [
+    '.sa-plan-list-label',
+    '.sa-plan-list-version-sub',
+    '.sa-plan-list-price-unit',
+    '.sa-plan-list-price-sub',
+];
+const SMALL_PRINT_FLOOR = 4.5;
 
 /**
  * Known offenders, each with the reason it is not fixed here.
@@ -282,6 +295,12 @@ const COLLECT = (): Reading => {
  * resolving.
  */
 async function read(page: Page): Promise<Reading> {
+    // A slow fade gives the same reading twice near its end, and neither is the
+    // page at rest: what ends by itself is brought to its end.
+    await page.evaluate(() => {
+        for (const animation of document.getAnimations())
+            if (animation.effect?.getComputedTiming().endTime !== Infinity) animation.finish();
+    });
     let previous = '';
     for (let attempt = 0; attempt < 40; attempt += 1) {
         // Sample after a paint, not just after a delay. `background: var(…)` is
@@ -307,9 +326,12 @@ async function read(page: Page): Promise<Reading> {
 
 const isAccepted = (path: string) => ACCEPTED.some((entry) => path.includes(entry.selector));
 
+const floorOf = (path: string) =>
+    SMALL_PRINT.some((name) => path.endsWith(name)) ? SMALL_PRINT_FLOOR : CONTRAST_FLOOR;
+
 const unreadable = (reading: Reading) =>
     reading.painted
-        .filter((p) => p.contrast < CONTRAST_FLOOR && !isAccepted(p.path))
+        .filter((p) => p.contrast < floorOf(p.path) && !isAccepted(p.path))
         .map((p) => `${p.path} — ${p.contrast}:1  "${p.text}"  ${p.color} on ${p.background}`);
 
 test.describe('both themes are readable', () => {
@@ -333,8 +355,7 @@ test.describe('both themes are readable', () => {
 
     for (const visualCase of VISUAL_CASES) {
         test(`${visualCase.id} — light and dark`, async ({ page }) => {
-            await page.goto(`/?page=${visualCase.id}`);
-            await visualReady(page);
+            await openCase(page, visualCase);
             await expect(page.locator('#visual-error')).toHaveCount(0);
 
             // The readiness marker says the PAGE rendered, not that the theme

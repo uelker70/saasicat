@@ -59,6 +59,13 @@
     align-items: center;
 }
 
+/* On a phone the title stands above the content it names, at the same inset. */
+@media (max-width: 599.98px) {
+    .sa-section__head {
+        padding: var(--sa-pad-section) var(--sa-pad-section) 0;
+    }
+}
+
 /* Key-value grid — the layout `KvBlock` is meant to sit in. */
 .sa-kv-grid {
     display: grid;

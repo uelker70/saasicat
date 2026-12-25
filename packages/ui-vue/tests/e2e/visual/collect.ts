@@ -11,7 +11,7 @@
  */
 import { expect, type Page } from '@playwright/test';
 
-import type { RevealStep } from './pages.js';
+import type { RevealStep, VisualCase } from './pages.js';
 
 export const COLLECT = ({ properties }: { properties: readonly string[] }) => {
     const lines: string[] = [];
@@ -126,6 +126,15 @@ export const COLLECT = ({ properties }: { properties: readonly string[] }) => {
  */
 export async function visualReady(page: Page): Promise<void> {
     await page.waitForSelector('body[data-visual-ready="true"]', { state: 'attached' });
+}
+
+/** Opens a case in the window it is measured in. */
+export async function openCase(page: Page, visualCase: VisualCase): Promise<void> {
+    const viewport = page.viewportSize();
+    if (visualCase.width && viewport)
+        await page.setViewportSize({ ...viewport, width: visualCase.width });
+    await page.goto(`/?page=${visualCase.id}`);
+    await visualReady(page);
 }
 
 export function structuralPaths(collected: string): Set<string> {

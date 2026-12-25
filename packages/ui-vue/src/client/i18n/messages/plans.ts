@@ -95,7 +95,6 @@ export const plansMessages = defineMessages(
             priceFree: 'Kostenlos',
             perMonthShort: '/ Mo',
             perYearShort: '/ Jahr',
-            tenantCount: '{count} Mandanten',
             noChangeNote: 'keine Change-Note',
             actionDeleteBlocked:
                 'Plan hat published Versionen — kann nicht gelöscht werden (Vertragsschutz P1)',
@@ -347,7 +346,6 @@ export const plansMessages = defineMessages(
             priceFree: 'Free',
             perMonthShort: '/ mo',
             perYearShort: '/ yr',
-            tenantCount: '{count} tenants',
             noChangeNote: 'no change note',
             actionDeleteBlocked:
                 'Plan has published versions — it cannot be deleted (contract protection P1)',

@@ -402,7 +402,9 @@ function versionChip(version: PlanVersionRow): string {
 }
 
 function tenantCountLabel(count: number): string {
-    return formatMessage(msg.value.matrix.tenantCount, { count });
+    return formatMessage(msg.value.matrix.tenantCount, {
+        count: count.toLocaleString(intlLocale.value),
+    });
 }
 
 function validFromLabel(validFrom: string): string {

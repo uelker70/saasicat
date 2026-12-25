@@ -124,18 +124,24 @@ _Tested by:_
     - TenantDetailPage follows the route param
         - navigating from one slug to another loads the second
 - `packages/ui-vue/tests/component/the-plan-page-steps-aside-for-its-steps.test.ts`
-    - the route table marks the plan steps as steps
-        - the plans route has the two steps as children
-        - every nested standard route carries the step marker
-        - a claimed plans route keeps the steps beneath it
-        - an own children list on a claimed route wins outright
-        - a top-level standard route is not marked
-    - the condition the page reads answers per route
-        - the paths resolve at all
-        - on the plans route itself the page owns the hero
-        - on the editor step the page stands aside
-        - on the review step the page stands aside
-        - and on a sibling page it owns the hero again
+    - shows its list where no step is open
+    - steps aside for a step, and is back when the step is left
+    - leads a step opened without a draft to the list
+    - leads through the wizard below its own address, with the draft
+    - comes back from the review once the draft is saved, for good
+    - the page follows from one of its addresses to another
+    - a save that ends after the operator went elsewhere still leads to the plans
+    - a step reached by the browser once its plan was left
+        - leads to the list, not to a page with nothing on it
+        - does not open the draft under the plan opened since
+    - a write the server refuses, in the review
+        - says why a draft was not saved, and no longer once it is opened again
+        - writes a new version once, however often publishing it is refused
+    - the standard pages bring the steps of the wizard
+        - below the plans page, at its own address and at another
+        - below the plans page at the address of another standard page
+        - and leave the children an application lists itself
+        - and give no other page any
 - `packages/ui-vue/tests/integration.test.js`
     - Full bootstrap flow: Boot → Manifest → Routes → Actions
         - Consumer login bootstrap sequence
@@ -169,8 +175,9 @@ _Tested by:_
         - the path parser finds the parameter
 - `packages/ui-vue/tests/plan-step-routes-exist.test.js`
     - every step of the plan wizard navigates to a registered route
-        - the plan pages and their routes are found
-        - ${page} pushes only to standard routes
+        - the addresses of the steps are the routes below the plans page
+        - the plan pages are found, and an address written in one would be too
+        - ${page} writes no address itself
 - `packages/ui-vue/tests/platform-loaders.test.js`
     - createPlatformLoaders
         - returns BootLoader + ManifestLoader instances
@@ -576,6 +583,9 @@ _Tested by:_
         - a focused invalid field keeps its negative label
         - an invalid field that was never focused keeps it too
         - a list item has no error state for the sibling rule to trample
+- `packages/ui-vue/tests/component/the-plan-page-steps-aside-for-its-steps.test.ts`
+    - a write the server refuses, in the review
+        - says why a draft was not saved, and no longer once it is opened again
 
 <!-- END proof -->
 
@@ -1120,6 +1130,11 @@ _Tested by:_
     - AdminFieldGrid
         - the column count reaches the DOM, because the layout is CSS
         - a field carries its span, so one wide input can sit in a narrow grid
+- `packages/ui-vue/tests/e2e/consumer-phone-margins.spec.ts`
+    - leaves the screen to its content, and nothing leaves the screen
+- `packages/ui-vue/tests/e2e/plan-list.spec.ts`
+    - nothing scrolls sideways or is cut off, from 320 to 1600 (${locale})
+    - a card offers every action that can be taken, each as large as a finger
 - `packages/ui-vue/tests/flex-direction-override.test.js`
     - a rule that changes flex-direction states its own main-axis alignment
         - the sweep found the stylesheets

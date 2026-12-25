@@ -609,6 +609,10 @@ buttons, active tabs and filled controls all read it.
 Named: `--sa-gap-inline` (8) · `--sa-gap-stack` (16) · `--sa-pad-page` (20) ·
 `--sa-pad-section` (20) · `--sa-pad-control` (8) · `--sa-pad-cell` (12).
 
+On a phone, below 600 px, `--sa-pad-page` and `--sa-pad-section` are 12: one
+margin around the page and one inside a section, and the content has the rest.
+The hero shares the edges of the sections below it.
+
 ### Type — nine steps
 
 | Token           | Size | For                                 |

@@ -65,6 +65,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import ts from 'typescript';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import {
@@ -342,6 +343,21 @@ function isProvideOrInject(node, localNames) {
     return !symbol || declaredIn(symbol, VUE.calls);
 }
 
+const PEERS = Object.keys(
+    JSON.parse(readFileSync(join(PACKAGE, 'package.json'), 'utf8')).peerDependencies,
+);
+
+/**
+ * Whether a declaration belongs to a package the consumer installs.
+ *
+ * A peer dependency is loaded once: `dist/` and `src/` import the consumer's
+ * copy alike, so a key of the router is one symbol however it was created.
+ */
+function isOfAPeer(declaration) {
+    const { fileName } = declaration.getSourceFile();
+    return PEERS.some((name) => fileName.includes(`/node_modules/${name}/`));
+}
+
 /** One `provide(…)`/`inject(…)` call, with whatever its first argument is. */
 function readSite(unit, file, node) {
     const argument = node.arguments[0];
@@ -443,7 +459,7 @@ function inspect(units) {
         loose: list([...keys, ...used].filter((declaration) => !isGlobalSymbolFor(declaration))),
         unannounced: list(used.filter((declaration) => !keys.has(declaration))),
         unplaceable: sites
-            .filter((site) => site.name && !site.declarations.some(mine))
+            .filter((site) => site.name && !site.declarations.some((d) => mine(d) || isOfAPeer(d)))
             .map((site) => `${site.where} — ${site.name}`),
         unread: sites
             .filter((site) => !site.name && !site.literal)
@@ -724,9 +740,11 @@ const outside = counterCheck(
     {
         'page.ts': `${HEAD}
 import { ELSEWHERE } from './neighbour.js';
+import { matchedRouteKey } from 'vue-router';
 import { MISSING } from './nowhere.js';
 provide(ELSEWHERE, 1);
 provide(MISSING, 1);
+inject(matchedRouteKey);
 `,
     },
     {
@@ -997,8 +1015,8 @@ describe('the guard fails on what it says it covers', () => {
         ]);
     });
 
-    test('a key declared outside the tree is reported, not skipped', () => {
-        assert.deepEqual(outside().unplaceable, ['page.ts:5 — ELSEWHERE', 'page.ts:6 — MISSING']);
+    test('a key declared outside the tree is reported, unless a peer dependency declares it', () => {
+        assert.deepEqual(outside().unplaceable, ['page.ts:6 — ELSEWHERE', 'page.ts:7 — MISSING']);
     });
 
     test('a used key that is not declared as an InjectionKey', () => {

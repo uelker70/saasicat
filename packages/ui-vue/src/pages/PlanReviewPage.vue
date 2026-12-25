@@ -15,18 +15,13 @@
         @save-and-exit="onSaveAndExit"
         @publish="onPublish"
     />
-    <AdminEmptyState v-else :title="msg.list.emptyNoPlans" />
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue';
-import { useRouter } from 'vue-router';
 
 import PlanReview from '../features/plan/PlanReview.vue';
-import AdminEmptyState from '../ui/feedback/AdminEmptyState.vue';
-import { usePlanArea } from '../features/plan/plan-area-context.js';
-import { usePlanWizard } from '../vue/plan-wizard.js';
-import { useSaMessages } from '../vue/use-super-admin-i18n.js';
+import { usePlanStep } from '../features/plan/plan-step.js';
 
 // Step 3 of the plan-version wizard, as its own route.
 //
@@ -34,10 +29,7 @@ import { useSaMessages } from '../vue/use-super-admin-i18n.js';
 // the server — nothing has been written at this point, and that is the whole
 // purpose of the step: look at the impact before committing to it. Going back
 // therefore returns to a form that still holds every value.
-const router = useRouter();
-const area = usePlanArea();
-const wizard = usePlanWizard();
-const msg = useSaMessages('plans');
+const { router, area, wizard, leaveWizard } = usePlanStep();
 
 /** The unsaved version the review renders, assembled from the wizard's form. */
 const reviewVersion = computed(() => {
@@ -80,7 +72,7 @@ const predecessor = computed(() => {
 
 /** Step 3 → step 2. The form is untouched, so nothing has to be restored. */
 function onBack(): void {
-    void router.push('/admin/plans/version/edit');
+    void router.push(area.routes.value.edit);
 }
 
 /**
@@ -119,10 +111,5 @@ async function onPublish(payload: {
     );
     if (!published) return;
     leaveWizard();
-}
-
-function leaveWizard(): void {
-    wizard.reset();
-    void router.push('/admin/plans');
 }
 </script>

@@ -47,3 +47,22 @@
     text-align: center;
     font-weight: 600;
 }
+
+/* On a phone the entries per page and the steps take a line each. In one line
+ * they are wider than the section, and a row aligned to its end runs out at its
+ * start, where nothing scrolls it back. */
+@media (max-width: 599.98px) {
+    .sa-paginator {
+        flex-wrap: wrap;
+    }
+    .sa-paginator::before {
+        content: '';
+        flex-basis: 100%;
+        order: 1;
+    }
+    .sa-paginator__step,
+    .sa-paginator__page,
+    .sa-paginator__input {
+        order: 2;
+    }
+}
