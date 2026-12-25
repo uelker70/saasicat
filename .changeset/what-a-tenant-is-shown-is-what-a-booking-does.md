@@ -19,14 +19,16 @@ What a tenant is shown is what a booking does
   others in `requires`. Add-ons that run already keep running.
 - What counts is what the tenant is granted, in the preview too. A feature
   agreed for the tenant alone counts, and one that was replaced counts as its
-  successors once each of them has code, and as itself until then; both were
-  refused in the preview before. A feature you have withdrawn still counts,
-  because it comes back. A feature without code (`plannedOnly`) does not count,
-  and neither does a plan granted only for a trial or a pilot.
+  successors once each of them (or what replaced it in turn) has code, and as
+  itself until then; both were refused in the preview before. A feature you have
+  withdrawn still counts, because it comes back. A feature without code
+  (`plannedOnly`) does not count, and neither does a plan granted only for a
+  trial or a pilot.
 - A tenant whose plan, add-on or own agreement names a feature that was
   replaced before it was ever built (`plannedOnly`) has the feature that
-  replaced it. Only a contract granted it before, so it was missing during a
-  trial.
+  replaced it. At most a contract granted it before, so it was missing during a
+  trial. A contract frozen by an earlier release without it gets it when it is
+  frozen again; a contract refresh in `features` mode does that.
 - A plan change made at the moment a withdrawal of a feature was announced could
   leave its tenant untold, or without the reduction on the plan it moved to.
 - The early switch to a plan's replacement states the tax rate of the period

@@ -64,8 +64,8 @@ export function expandReplacedFeatures(
 
 /**
  * The names `key` goes by today: its successors, followed to the end of their
- * chains, once every one of them has code — and `key` itself until then. A
- * split of which one part is not built yet leaves the old feature in place,
+ * chains, once every one of them has code or was itself replaced by ones that
+ * have — and `key` itself until then. A split of which one part is not built yet leaves the old feature in place,
  * since `replaces` does not say which part its code still does.
  */
 export function namesOfToday(

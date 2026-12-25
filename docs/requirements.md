@@ -4443,8 +4443,8 @@ cancelled for a later day still brings its own until then —, from the add-on i
 was agreed for this tenant alone (`SC-SPEC-008`). What counts is what these are granted as:
 
 - A feature that was replaced counts as the ones that replaced it, whether it is held or needed, once
-  every one of them has code. Until then it counts itself: the code does not say which part of it a
-  successor that is not built yet is to take over.
+  every one of them has code or was itself replaced by ones that have. Until then it counts itself:
+  the code does not say which part of it a successor that is not built yet is to take over.
 - A feature the catalogue marks as without code is brought by nothing (`SC-ENTL-003`).
 - A plan granted for a trial, a pilot or a wait on sales over the one booked brings nothing here:
   the add-on is paid for beyond it.

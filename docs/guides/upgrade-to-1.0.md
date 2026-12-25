@@ -8833,11 +8833,12 @@ for them; two are worth a look.
    longer be booked beside a plan that lacks what it needs, and its cancellation can no longer be
    taken back once what brought the feature has ended. The code is the one your page already handles
    from the preview. A feature agreed for the tenant alone (`customLimits.features`) counts, one
-   that was replaced counts as the ones that replaced it once each of them has code and as itself
-   until then, and one you have withdrawn still counts; a feature marked `plannedOnly` does not, and
-   neither does a plan granted for a trial or a pilot over the one booked. Chosen at onboarding,
-   such an add-on is left out and named among the warnings; two that need each other are booked
-   together, in whatever order they were chosen. Add-ons that run already keep running.
+   that was replaced counts as the ones that replaced it once each of them (or what replaced it in
+   turn) has code and as itself until then, and one you have withdrawn still counts; a feature
+   marked `plannedOnly` does not, and neither does a plan granted for a trial or a pilot over the
+   one booked. Chosen at onboarding, such an add-on is left out and named among the warnings; two
+   that need each other are booked together, in whatever order they were chosen. Add-ons that run
+   already keep running.
 2. **Code of your own that calls `SubscriptionBundlesService`** gets the same refusal. Read
    `featureNeedsOf(tenantId)` before you open a transaction and pass the answer as `featureNeeds`:
    it is read on no transaction, and without it a feature agreed for the tenant alone does not
