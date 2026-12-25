@@ -1280,6 +1280,11 @@ _Tested by:_
         - by the month from ${from}, ${days} days after the end
         - what
         - through an offer, ${billingCycle}
+        - where a contract from before it began at the hour of the return › ${billingCycle}, through
+          the return
+        - where a contract from before it began at the hour of the return › ${billingCycle}, through
+          an offer, first charged after its renewal
+        - where the renewal was missed before the end, December is charged from its first day
         - first charged after its first renewal, from the day of the return on
     - a contract written within a period, at the hour the period began
         - ${what}, by the month

@@ -1880,6 +1880,8 @@ _Tested by:_
         - where the page showed the day it lands on after the change too, it goes through at once
         - one that names no day is never refused
         - where ${why}, it lands as the subscription stands, on the day the page showed
+        - with an add-on ${what} since its date, it owes the notice of the contract the change
+          leaves
         - two at the same moment declare one cancellation after one change
         - one the port does not name, or that nothing makes, leaves it as the subscription stands
         - before its date it lands on it, settles it, and asks nothing

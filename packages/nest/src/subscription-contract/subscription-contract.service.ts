@@ -55,7 +55,7 @@ import {
     assertOnePlanLine,
     assertTaxRatePercent,
 } from './contract-refusals.js';
-import { earliestRunningFrom } from './contract-runs-from.js';
+import { earliestRunningFrom, inForceOrSucceededSince } from './contract-runs-from.js';
 import { CONTRACT_ERROR_CODES, isPersistenceRefusal } from '@saasicat/core';
 import { offerMoneyAtRate, type OfferMoney } from '../checkout-offer/offer-money-at-rate.js';
 import {
@@ -613,17 +613,7 @@ export class SubscriptionContractService implements OnModuleInit {
         endsAt: Date,
         tx?: TransactionContext,
     ): Promise<SubscriptionContractRecord | null> {
-        const inForce = await this.repo.findActiveByTenantId(tenantId, endsAt, tx);
-        if (inForce) return inForce;
-        const contracts = await this.repo.list({ tenantId }, tx);
-        const replacedSince = contracts.some(
-            (contract) =>
-                contract.status === 'superseded' &&
-                contract.effectiveFrom <= endsAt &&
-                contract.effectiveUntil !== null &&
-                contract.effectiveUntil > endsAt,
-        );
-        return replacedSince ? earliestRunningFrom(contracts, endsAt) : null;
+        return inForceOrSucceededSince(this.repo, tenantId, endsAt, tx);
     }
 
     /**

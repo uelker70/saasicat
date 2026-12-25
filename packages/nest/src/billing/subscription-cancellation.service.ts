@@ -53,6 +53,7 @@ import { actorTagOf } from '../core/web-audit.js';
 import { cancellationHasLanded } from '../entitlement/landed-cancellation.js';
 import { answeringRefusals } from '../errors/answering-refusals.js';
 import { SUBSCRIPTION_CONTRACT_REPOSITORY_TOKEN } from '../subscription-contract/subscription-contract.tokens.js';
+import { inForceOrSucceededSince } from '../subscription-contract/contract-runs-from.js';
 import { BookingLock, SUBSCRIPTION_CHANGED } from './booking-lock.js';
 import {
     decideCancellationFor,
@@ -209,7 +210,7 @@ export class SubscriptionCancellationService {
         @Inject(SUBSCRIPTION_CONTRACT_REPOSITORY_TOKEN)
         private readonly contracts: Pick<
             SubscriptionContractRepository,
-            'findActiveByTenantId'
+            'findActiveByTenantId' | 'list'
         > | null = null,
         // The zone a refusal names its days in; UTC where the file names none,
         // or where a test builds the service without it.
@@ -706,8 +707,10 @@ export class SubscriptionCancellationService {
     /**
      * The notice a cancellation declared at `now` is owed: what the contract
      * in force recorded when the subscriber concluded or changed it
-     * (`SC-CANC-026`), and
-     * never what the file names since. Without a contract in force — an
+     * (`SC-CANC-026`), and never what the file names since. Where a change of
+     * plan was due and has just been made for this cancellation, its contract
+     * may begin a moment after `now` (`madeWhatWasDue`), and it is the one that
+     * counts all the same. Without a contract in force — an
      * installation that keeps none, or a subscription nothing was confirmed
      * for — the file's, for the rhythm of the subscription rather than of the
      * plan somebody is looking at: a customer on a yearly subscription is owed
@@ -718,7 +721,8 @@ export class SubscriptionCancellationService {
         sub: SubscriptionUsageRecord,
         now: Date,
     ): Promise<number> {
-        const contract = await this.contracts?.findActiveByTenantId(tenantId, now);
+        const contract =
+            this.contracts && (await inForceOrSucceededSince(this.contracts, tenantId, now));
         return contract
             ? contract.cancellationNoticeDays
             : noticeDaysFor(this.cancellationNoticeDays, sub.billingCycle);

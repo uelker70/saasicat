@@ -119,6 +119,8 @@ _Tested by:_
         - where the page showed the day it lands on after the change too, it goes through at once
         - one that names no day is never refused
         - where ${why}, it lands as the subscription stands, on the day the page showed
+        - with an add-on ${what} since its date, it owes the notice of the contract the change
+          leaves
         - two at the same moment declare one cancellation after one change
         - one the port does not name, or that nothing makes, leaves it as the subscription stands
         - before its date it lands on it, settles it, and asks nothing
@@ -468,6 +470,10 @@ _Tested by:_
 - `packages/nest/tests/a-switch-taken-for-a-term-end-is-made.test.js`
     - the contract a switch taken for the end of the term is made in
         - records what the subscriber agreed to when they took it, and the schedule goes with it
+- `packages/nest/tests/a-tenant-acts-while-their-change-is-due.test.js`
+    - a cancellation while a change is due
+        - with an add-on ${what} since its date, it owes the notice of the contract the change
+          leaves
 - `packages/nest/tests/a-version-offer-is-taken.test.js`
     - one that takes something away is taken at the end of the term
         - with what taking it agrees to: the terms named and the notice of its rhythm, now

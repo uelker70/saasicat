@@ -58,6 +58,8 @@ export const PLACES = ['change', 'end', 'record', 'contract', 'commit'];
  * booking, under a withdrawal it was told of.
  *
  * `timeZone` is the zone the file names; left out, the routes read no file.
+ * `noticeInTheFile` is the notice a cancellation is owed where no contract is in
+ * force; none unless named.
  *
  * `scheduledChangesAreMade: false` is an installation without the run that
  * makes scheduled changes. `names(found, now)` is what the query port of that
@@ -279,6 +281,7 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         addOnBookings: weighs,
         bookingLock: lock,
         contracts: account.contracts,
+        noticeDays: options.noticeInTheFile,
         dueChanges,
         dueMoves: options.versionsAreRetired === false ? null : moves,
         settings: options.timeZone && { ...settings, ...AGREED_NOTICE },

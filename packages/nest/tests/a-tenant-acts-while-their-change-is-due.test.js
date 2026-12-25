@@ -77,6 +77,15 @@ const ONE_FAILURE = [['scheduled-plan-changes', 'SCHEDULED_PLAN_CHANGE_FAILED', 
 const oweNotice = (days) => (account) => {
     for (const contract of account.contracts.byId.values()) contract.cancellationNoticeDays = days;
 };
+/** Has the clock move on by a few milliseconds with every list of `contracts` read. */
+function theClockMovesOn(t, contracts) {
+    const list = contracts.list.bind(contracts);
+    contracts.list = (...args) => {
+        t.mock.timers.tick(3);
+        return list(...args);
+    };
+}
+
 /** Why a change cannot be made: what the contract or the store answers. */
 const REASONS = [
     [
@@ -286,6 +295,35 @@ describe('a cancellation while a change is due', () => {
 
             assert.deepEqual(canceledEffectiveAt, utc('2027-01-01'));
             assert.deepEqual(theRunRecorded(tenant), ONE_FAILURE);
+        });
+    }
+
+    // The contracts name no notice and the file 60 days since, which on
+    // 20 December would put the end on 1 March.
+    for (const [what, addOns, acts] of [
+        ['cancelled', [WAREHOUSE], (tenant) => tenant.endsAddOn(WAREHOUSE)],
+        ['booked', [], (tenant) => tenant.book(WAREHOUSE)],
+    ]) {
+        // @requirement SC-CANC-026 — A cancellation is judged by the notice period the subscriber agreed to
+        test(`with an add-on ${what} since its date, it owes the notice of the contract the change leaves`, async (t) => {
+            const tenant = await withAChangeDue(t, {
+                planVersionId: 'pv-business',
+                change: ['STANDARD', 'MONTHLY'],
+                addOns,
+                noticeInTheFile: { monthly: 60, yearly: 60 },
+                now: new Date('2026-12-05T09:00:00.000Z'),
+            });
+            await acts(tenant);
+            const now = new Date('2026-12-20T09:00:00.000Z');
+            tenant.at(now);
+            theClockMovesOn(t, tenant.account.contracts);
+
+            const { canceledEffectiveAt } = await tenant.cancels('2027-01-01T00:00:00.000Z');
+
+            assert.deepEqual(canceledEffectiveAt, utc('2027-01-01'));
+            const { effectiveFrom, lineItems } = await tenant.contractAt(new Date());
+            assert.equal(lineItems[0].sourceKey, 'STANDARD', 'premise: the change is made');
+            assert.ok(effectiveFrom > now, 'premise: its contract begins after the request');
         });
     }
 

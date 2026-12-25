@@ -1233,8 +1233,9 @@ function lastPlanPeriod(input: ChargeDerivationInput): ChargePeriod | null {
  * price.
  *
  * - Inside the last charged period: a change made late opened its first period
- *   there, periods before the window running now. `window` itself may open
- *   there too, by an upgrade into a longer rhythm or a return.
+ *   there, periods before the window running now. A pause since then breaks the
+ *   count: the window is the return's, whichever day it opened on. `window`
+ *   itself may open there too, by an upgrade into a longer rhythm or a return.
  * - After it, where no contract was in force as it ended: the tenant came back
  *   after a pause, and nothing is owed for the pause.
  *
@@ -1270,12 +1271,29 @@ function whereTheCountGoesOn(input: ChargeDerivationInput, window: ChargePeriod)
             periodRunningAt(start, billingCycle, window.start, calendar).start,
             window.start,
         );
-    const inside = starts.find((start) => start <= last.end && leadsToTheWindow(start));
+    const inside = starts.find(
+        (start) =>
+            start <= last.end &&
+            leadsToTheWindow(start) &&
+            inForceThroughout(contracts, start, window.start),
+    );
     if (inside) return inside;
     if (window.start <= last.end) return window.start;
     if (contractInForce(contracts, last.end)) return last.end;
     const next = starts.find((start) => start > last.end);
     return next && leadsToTheWindow(next) ? next : last.end;
+}
+
+/** Whether a contract was in force at every moment from `from` up to `to`. */
+function inForceThroughout(contracts: readonly ContractCharged[], from: Date, to: Date): boolean {
+    let at = from;
+    while (at < to) {
+        const inForce = contractInForce(contracts, at);
+        if (!inForce) return false;
+        if (inForce.effectiveUntil === null) return true;
+        at = inForce.effectiveUntil;
+    }
+    return true;
 }
 
 /** The end of the latest whole period charged for one booking. */

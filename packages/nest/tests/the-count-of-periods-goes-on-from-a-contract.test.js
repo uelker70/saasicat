@@ -15,11 +15,13 @@ import { describe, test } from 'node:test';
 
 import { Logger } from '@nestjs/common';
 
+import { aTenantChangingItsPlan } from './helpers/a-change-through-its-routes.js';
 import { comesBackTo } from './helpers/a-return-beside-a-due-change.js';
 import { anOfferBesideADueChange } from './helpers/an-offer-beside-a-due-change.js';
 import { utc } from './helpers/charge-journal.js';
 import {
     ORDERS,
+    SOLD,
     byTheYear,
     cancels,
     chargedFor,
@@ -145,6 +147,74 @@ describe('a return after a pause charges nothing for the pause', () => {
             assert.deepEqual(chargedFor(back.account), { plan: charged });
         });
     }
+
+    // A contract written anew inside the last period charged begins, to the
+    // millisecond, whole cycles before the return.
+    describe('where a contract from before it began at the hour of the return', () => {
+        for (const [billingCycle, tenant, writtenOn, on, charged] of [
+            ['monthly', onStandard, '2026-11-15', '2027-01-15', 2 * 49],
+            ['yearly', () => byTheYear('2025-12-01'), '2026-02-10', '2027-02-10', 2 * 490],
+        ]) {
+            const comesBack = (steps, until) => (t) =>
+                throughTheNights(t, {
+                    tenant: tenant(),
+                    steps: [writesTheContractAgain(`${writtenOn}T10:00`), CANCELS, ...steps],
+                    until,
+                    order: ON_TIME,
+                });
+            const nextDay = new Date(utc(on).getTime() + 86_400_000).toISOString().slice(0, 10);
+            const begins = ({ account }) => periodsOf({ account }).map(([start]) => start);
+            const FIRST = billingCycle === 'monthly' ? '2026-11-01' : '2025-12-01';
+
+            test(`${billingCycle}, through the return`, async (t) => {
+                const cycle = billingCycle.toUpperCase();
+                const steps = [comesBackTo('STANDARD', cycle, `${on}T10:00`)];
+                const back = await comesBack(steps, nextDay)(t);
+                assert.deepEqual(chargedFor(back.account), { plan: charged });
+                assert.deepEqual(begins(back), [FIRST, on]);
+            });
+
+            test(`${billingCycle}, through an offer, first charged after its renewal`, async (t) => {
+                const back = await comesBack([], on)(t);
+                back.at(new Date(`${on}T10:00:00.000Z`));
+                const { concludes } = await anOfferBesideADueChange(back, { billingCycle });
+                await concludes();
+                const { currentPeriodEnd } = back.account.subscription;
+                const renewed = new Date(currentPeriodEnd.getTime() + 86_400_000);
+                back.at(renewed);
+                await back.account.renew(renewed);
+                assert.deepEqual(chargedFor(back.account), { plan: charged * 1.5 });
+                assert.deepEqual(begins(back), [
+                    FIRST,
+                    on,
+                    currentPeriodEnd.toISOString().slice(0, 10),
+                ]);
+            });
+        }
+    });
+
+    test('where the renewal was missed before the end, December is charged from its first day', async (t) => {
+        const tenant = await aTenantChangingItsPlan(t, {
+            ...onStandard(),
+            heals: true,
+            onSale: SOLD,
+        });
+        const take = async ([moment, step]) => {
+            tenant.at(new Date(`${moment}:00.000Z`));
+            return step(tenant);
+        };
+        await take(writesTheContractAgain('2026-11-05T10:00'));
+        // The window is over, so the cancellation lands at once.
+        await take(cancels('2026-12-17T10:00'));
+        await take(comesBackTo('STANDARD', 'MONTHLY', '2027-01-05T10:00'));
+        await tenant.account.charge(new Date());
+
+        assert.deepEqual(
+            periodsOf(tenant).map(([start]) => start),
+            ['2026-11-01', '2026-12-01', '2027-01-05'],
+        );
+        assert.deepEqual(chargedFor(tenant.account), { plan: 3 * 49 });
+    });
 
     test('first charged after its first renewal, from the day of the return on', async (t) => {
         const { back } = await concludesAnOffer(t, {
