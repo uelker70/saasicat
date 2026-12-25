@@ -140,15 +140,13 @@ function aSignUp(
         findById: async () => ({ deletedAt: null }),
     };
     const invalidated = [];
-    const withReplacements = (features) =>
-        new Set([...features].flatMap((key) => [key, ...(replacedBy[key] ?? [])]));
     const entitlements = {
         invalidateTenant: (tenantId) => invalidated.push(tenantId),
         grantsBesideThePlanOf: async (tenantId) => ({
             agreed: tenantId === 't1' ? agreed : [],
-            asGranted: withReplacements,
+            asGranted: (features) =>
+                new Set([...features].flatMap((key) => [key, ...(replacedBy[key] ?? [])])),
         }),
-        withReplacements,
     };
     const before = structuredClone(account.subscription);
     let decided = false;

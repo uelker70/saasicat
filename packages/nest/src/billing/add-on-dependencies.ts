@@ -24,21 +24,15 @@ export interface SuppliersOfFeatures {
 export interface FeatureNeeds extends GrantsBesideThePlan {
     /** What each feature needs, as the catalogue says it. */
     readonly requires: FeatureRequiresIndex;
-    /** `features` with those that replaced one of them. */
-    readonly withReplacements: (features: ReadonlySet<string>) => ReadonlySet<string>;
 }
 
 /** Where the needs of an add-on read what a tenant is granted. */
-export type GrantsOfTenants = Pick<
-    EntitlementService,
-    'withReplacements' | 'grantsBesideThePlanOf'
->;
+export type GrantsOfTenants = Pick<EntitlementService, 'grantsBesideThePlanOf'>;
 
 const NOTHING_NEEDED: FeatureNeeds = {
     requires: new Map(),
     agreed: [],
     asGranted: (features) => features,
-    withReplacements: (features) => features,
 };
 
 /**
@@ -54,11 +48,7 @@ export async function featureNeedsOf(
     const requires = buildFeatureRequiresIndex(entries ? await entries.listFeatures({}) : []);
     if (requires.size === 0) return NOTHING_NEEDED;
     if (grants === null) return { ...NOTHING_NEEDED, requires };
-    return {
-        ...(await grants.grantsBesideThePlanOf(tenantId)),
-        requires,
-        withReplacements: (features) => grants.withReplacements(features),
-    };
+    return { ...(await grants.grantsBesideThePlanOf(tenantId)), requires };
 }
 
 /**
@@ -66,20 +56,19 @@ export async function featureNeedsOf(
  * sorted: neither by it, nor by `beside`, nor by what was agreed for the tenant.
  * An add-on cancelled for later still brings its own until it ends.
  *
- * Both sides are read by the names of today. A feature that was replaced needs
- * what its successors need, since its own needs stay in the catalogue after its
- * code is gone, and one needed by its old name is its successors.
+ * What it brings and what that needs are both read by the features that run
+ * today: a feature whose successor is granted with it is carried to the
+ * successor, since its own needs stay in the catalogue after its code is gone.
+ * One whose successor has no code yet still runs itself.
  */
 export function missingDependenciesOf(
     addOn: Pick<BundleFeatureShape, 'features'>,
     beside: SuppliersOfFeatures,
-    { requires, agreed, asGranted, withReplacements }: FeatureNeeds,
+    { requires, agreed, asGranted }: FeatureNeeds,
 ): string[] {
     if (requires.size === 0) return [];
-    const byTheirNamesToday = (features: readonly string[]): string[] =>
-        [...withReplacements(new Set(features))].filter(
-            (key) => withReplacements(new Set([key])).size === 1,
-        );
+    const runningToday = (key: string): string[] =>
+        [...asGranted(new Set([key]))].filter((one) => asGranted(new Set([one])).size === 1);
     const granted = asGranted(
         new Set([
             ...addOn.features,
@@ -88,8 +77,12 @@ export function missingDependenciesOf(
             ...beside.addOns.flatMap((other) => other.features),
         ]),
     );
-    const brings = byTheirNamesToday(addOn.features).filter((key) => granted.has(key));
-    return byTheirNamesToday(collectUnsatisfiedRequires(brings, requires))
+    const brings = addOn.features.flatMap(runningToday);
+    const needed = collectUnsatisfiedRequires(brings, requires).flatMap((key) => {
+        const today = runningToday(key);
+        return today.length > 0 ? today : [key];
+    });
+    return [...new Set(needed)]
         .filter((key) => !granted.has(key))
         .sort((a, b) => a.localeCompare(b));
 }

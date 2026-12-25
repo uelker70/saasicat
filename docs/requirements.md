@@ -4442,7 +4442,8 @@ says it requires; the tenant has it from the plan booked, from an add-on running
 cancelled for a later day still brings its own until then —, from the add-on itself, or because it
 was agreed for this tenant alone (`SC-SPEC-008`). What counts is what these are granted as:
 
-- A feature that was replaced counts as the ones that replaced it, whether it is held or needed.
+- A feature that was replaced counts as the ones that replaced it, whether it is held or needed, as
+  soon as they have code; until then it counts itself.
 - A feature the catalogue marks as without code is brought by nothing (`SC-ENTL-003`).
 - A plan granted for a trial, a pilot or a wait on sales over the one booked brings nothing here:
   the add-on is paid for beyond it.
