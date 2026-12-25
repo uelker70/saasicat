@@ -24,6 +24,7 @@ async function pagesOf(...contributions) {
     return (await service.getManifest()).navigation.standardPages;
 }
 
+// @requirement SC-UI-035 — The menu groups the pages by what they concern, and opens at the page shown
 describe('the order of the platform’s pages', () => {
     test('is the menu’s, section by section', async () => {
         assert.deepEqual(Object.keys(await pagesOf()), [

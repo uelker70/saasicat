@@ -102,8 +102,8 @@ version already reads it.
 
 ## On the day
 
-Announce the window in the administration (**Maintenance** in the sidebar), or from the command
-line. Times always carry their zone:
+Announce the window in the administration (**Maintenance**, under **Operations** in the menu), or
+from the command line. Times always carry their zone:
 
 ```bash
 myapp maintenance announce --starts 2026-10-02T22:00+02:00 --ends 2026-10-02T23:00+02:00 \

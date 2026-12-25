@@ -4,7 +4,7 @@
 
 Vue 3 components + composables for the SuperAdmin UI shell. Provides the
 boot loader, manifest loader (ETag cache), nav builder, action registry,
-standard pages (Dashboard, Tenants, Plans, Discovery, …) and the tenant
+standard pages (dashboard, tenants, plans, features, …) and the tenant
 self-service building blocks (`FeatureGate`, `useTenantManifest`,
 `PlanChangeWizard`).
 
@@ -210,12 +210,12 @@ for how the pieces fit.
 ## Language
 
 The UI ships German (reference) and English catalogs — plain typed objects, no
-`vue-i18n` dependency. German is the default:
+`vue-i18n` dependency. English is the default; an administration in German says so:
 
 ```ts
 createSuperAdminApp({
     // …
-    i18n: { locale: 'en' },
+    i18n: { locale: 'de' },
 });
 ```
 
@@ -223,8 +223,9 @@ Users switch languages themselves through the shell's `LocaleSwitcher` (header
 and login page); the pick is remembered. Which languages an app offers is its
 own call: `i18n.locales` narrows the set, `i18n.additionalLocales` adds
 languages the platform does not ship, `i18n.overrides` replaces individual
-strings, and `i18n.switcher: false` drops the control entirely. Components read
-the catalog via `useSaMessages('<namespace>')` / `useSuperAdminI18n()`.
+strings and names your own pages in the menu, and `i18n.switcher: false` drops
+the control entirely. Components read the catalog via
+`useSaMessages('<namespace>')` / `useSuperAdminI18n()`.
 See [UI language](https://github.com/uelker70/saasicat/blob/main/docs/guides/build-the-admin-frontend.md#ui-language-i18n).
 
 ## Build

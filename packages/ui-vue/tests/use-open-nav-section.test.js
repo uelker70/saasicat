@@ -1,6 +1,8 @@
 // One section of the menu is open: the page's, until the reader chooses
 // another, and the page's again when they go to another page.
 
+// @requirement SC-UI-035 — The menu groups the pages by what they concern, and opens at the page shown
+
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -166,5 +168,30 @@ describe('the open section of the menu', () => {
         const menu = menuAt('/admin/makes', [CUSTOMERS, BILLING, OWN, favourites]);
         menu.toggle('Favourites');
         assert.equal(menu.opened(), 'Favourites');
+    });
+
+    test('stays the reader’s while only the query, the hash or the spelling changes', async () => {
+        const menu = menuAt('/admin/tenants');
+        menu.toggle('Billing');
+        for (const address of [
+            '/admin/tenants?q=acme',
+            '/admin/tenants#top',
+            '/admin/%74enants/',
+        ]) {
+            await menu.goTo(address);
+            assert.equal(menu.opened(), 'Billing', address);
+        }
+        await menu.goTo('/admin/tenants/acme?q=acme');
+        assert.equal(menu.opened(), 'Tenants');
+    });
+
+    test('is the one whose entry has the query shown, of two with the same path', async () => {
+        const open = section('Open', '/admin/reports?view=open');
+        const closed = section('Closed', '/admin/reports?view=closed');
+        const menu = menuAt('/admin/reports?view=closed', [open, closed]);
+        assert.equal(menu.opened(), 'Closed');
+        assert.equal(menu.entry(), '/admin/reports?view=closed');
+        await menu.goTo('/admin/reports?view=open');
+        assert.equal(menu.opened(), 'Open');
     });
 });

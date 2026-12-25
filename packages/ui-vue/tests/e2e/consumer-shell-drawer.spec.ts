@@ -137,6 +137,7 @@ test.describe('the menu is one surface from top to bottom', () => {
             ['desktop', DESKTOP],
             ['phone', PHONE],
         ] as const) {
+            // @requirement SC-UI-034 — The administration's menu is one surface from top to bottom, however long it is
             test(`longer than the window, scrolled to its end — ${colorScheme}, ${size}`, async ({
                 page,
             }) => {
@@ -155,6 +156,7 @@ test.describe('the menu is one surface from top to bottom', () => {
                 expect(footed.endSurface).toBe(footed.menuColour);
             });
 
+            // @requirement SC-UI-034 — The administration's menu is one surface from top to bottom, however long it is
             test(`shorter than the window — ${colorScheme}, ${size}`, async ({ page }) => {
                 await page.emulateMedia({ colorScheme });
                 await openMenu(page, '/admin/own-1', manifestWith(1), viewport);
@@ -175,6 +177,8 @@ test.describe('the menu’s sections', () => {
     const head = (page: Page, name: string) =>
         page.locator('.sa-admin-drawer__list').getByRole('button', { name });
 
+    // @requirement SC-UI-019 — A row that opens is a control
+    // @requirement SC-A11Y-004 — Every control can be reached and operated from the keyboard
     test('open and close by keyboard, with the focus in sight', async ({ page }) => {
         await openMenu(page, '/admin/tenants', manifestWith(3), DESKTOP);
         const own = head(page, 'Own section');
@@ -200,6 +204,7 @@ test.describe('the menu’s sections', () => {
         await expect(page).toHaveURL(/\/admin\/tenants$/);
     });
 
+    // @requirement SC-UI-035 — The menu groups the pages by what they concern, and opens at the page shown
     test('are told from an entry of no section by where their own entries stand', async ({
         page,
     }) => {
@@ -213,6 +218,7 @@ test.describe('the menu’s sections', () => {
         expect(inSection).toBeGreaterThan(alone);
     });
 
+    // @requirement SC-UI-035 — The menu groups the pages by what they concern, and opens at the page shown
     test('keep the mark of the page to one head where the system picks the colours', async ({
         page,
     }) => {
@@ -244,6 +250,7 @@ test.describe('the menu’s sections', () => {
         );
     });
 
+    // @requirement SC-UI-035 — The menu groups the pages by what they concern, and opens at the page shown
     test('on a phone, a click on one leaves the menu open, and one on an entry closes it', async ({
         page,
     }) => {

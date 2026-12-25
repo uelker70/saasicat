@@ -7,7 +7,6 @@ export const discoveryMessages = defineMessages(
         subtitleEmphasis: 'aktuell',
         subtitleTail:
             'implementiert. Die Liste zeigt den Ist-Zustand — die Freigabe für Produkt & Marketing erfolgt im Review.',
-        runDiscovery: 'Code neu einlesen',
         lastScan: 'Letzter Scan',
         notScannedYet: 'noch nicht gescannt',
         tabFeatures: 'Funktionen ({count})',
@@ -112,7 +111,6 @@ export const discoveryMessages = defineMessages(
         subtitleEmphasis: 'currently',
         subtitleTail:
             'implements. The list shows the actual state — approval for product & marketing happens in the review.',
-        runDiscovery: 'Scan the code again',
         lastScan: 'Last scan',
         notScannedYet: 'not scanned yet',
         tabFeatures: 'Features ({count})',

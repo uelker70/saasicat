@@ -1,8 +1,8 @@
 # 3 — A page of your own
 
 **About 20 minutes.** At the end, a page that belongs to your application
-appears in the admin sidebar — and disappears when the capability behind it is
-switched off, without a deployment.
+appears in the menu of the administration — and disappears when the capability
+behind it is switched off, without a new build of the frontend.
 
 ## The idea
 
@@ -15,22 +15,29 @@ and a component the frontend can resolve by key.
 In the manifest contribution `saasicat init` wrote:
 
 ```ts
-projectPages: [
-    {
-        key: 'notesapp.reports',
-        path: 'reports',
-        label: 'Reports',
-        icon: 'insights',
-        componentKey: 'NotesReportPage',
-        requiredCapability: 'notes.reports.read',
-    },
-],
+capabilities: {
+    'dashboard.read': true,
+    'reports.read': true,
+},
+navigation: {
+    projectPages: [
+        {
+            id: 'notesapp.reports',
+            route: '/admin/reports',
+            label: 'Reports',
+            icon: 'insights',
+            componentKey: 'notesapp.reports',
+            requiredCapability: 'reports.read',
+        },
+    ],
+},
 ```
 
-`path` is relative to `/admin`, and `componentKey` is the name the frontend
-resolves. `requiredCapability` is the interesting one: the entry is only sent to
-clients whose tenant has that capability, so switching it off in the catalogue
-removes the page from the sidebar — for everyone, immediately, without a build.
+`route` is the address of the page, and `componentKey` is the name the frontend
+resolves. `requiredCapability` is the interesting one: the menu shows the page
+only while the manifest says `true` for that capability, so your backend decides
+which pages an operator sees, and the frontend needs no build for it. It decides
+what is shown and protects nothing: your endpoints check for themselves.
 
 ## Step 2 — Resolve the component
 
@@ -41,7 +48,7 @@ component:
 createSuperAdminApp({
     // …
     extensions: {
-        NotesReportPage: () => import('./pages/NotesReportPage.vue'),
+        'notesapp.reports': () => import('./pages/NotesReportPage.vue'),
     },
 });
 ```
@@ -74,14 +81,20 @@ are in [the reference](../reference/ui-primitives.md).
 
 ## The proof
 
-1. The page appears in the sidebar under `Reports`, at `/admin/reports`.
-2. Retire `notes.reports.read` in the discovery screen. Reload: the entry is
-   gone, and navigating to the path lands on the catch-all rather than a broken
-   page.
-3. Accept it again, and it comes back.
+1. `Reports` stands in the menu, and opens `/admin/reports`. It names no section,
+   so it stands above the dashboard, on its own.
+2. Add `navSection: 'billing'` to the page and restart the backend. Reload the
+   administration: `Reports` stands under **Billing**, beside the invoices. Where
+   the installation shows no invoices, it is the only page there and stands
+   without the heading, which appears from the second page on. A name of your
+   own, such as `'Analytics'`, makes a section of your own at the end of the
+   menu; its heading, too, appears with its second page.
+3. Set `'reports.read'` to `false` and restart the backend. Reload: the entry is
+   gone. Set it back to `true`, and it returns.
 
-That loop — code declares, the catalogue decides, the UI follows — is the same
-one that gated the 26th note in tutorial 1. It is the only mechanism here, and
-it works for pages, KPI cards and tenant actions alike.
+The backend says what there is and the administration follows. That is the only
+mechanism here, and it works for pages, KPI cards and tenant actions alike.
+[The menu](../guides/build-the-admin-frontend.md#the-menu) has the rest: the
+sections of the platform, their order, and your page's name in every language.
 
 Next: [going live](04-going-live.md).

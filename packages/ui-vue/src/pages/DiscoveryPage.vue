@@ -176,9 +176,8 @@ import { statusLabel } from '../internal/discovery-page/discovery-ui.js';
 // StatusControl (approval state machine pending → approved ↔ outdated · obsolete),
 // base data, translations and read-only code capabilities. Features are
 // grouped by owner (rollup from the capability decorators, #14).
-// Dumb component — the consumer wrapper wires up `useDiscovery` (snapshot)
-// + `useCatalogEntries` (review status, translations) and passes the
-// results through as props.
+// The page reads the snapshot, the review status and the translations itself;
+// an application that mounts it hands it no data.
 
 const props = defineProps<{
     /**
@@ -199,10 +198,6 @@ const props = defineProps<{
     };
 }>();
 
-// The data layer, reached by name. This page used to take fourteen props —
-// four lists, a loading flag, an error and seven callbacks — and every consumer
-// wired `useDiscovery` and `useCatalogEntries` by hand to produce them. Both
-// read the same endpoints these resources declare.
 // The pool this project declares, unless the app narrows it. See BundlesPage.
 const manifest = useSuperAdminManifest();
 const locales = computed(

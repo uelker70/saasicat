@@ -129,7 +129,7 @@ plans:
 
 This is the static path: plans in the file, loaded at boot. Applications that
 manage plans in the SuperAdmin UI leave the block out and use the database
-catalogue instead — [tutorial 2](02-admin-ui.md) shows that screen.
+catalogue instead — [tutorial 2](02-admin-ui.md) says where.
 
 ## The proof
 
@@ -148,5 +148,5 @@ Nothing in `NotesController` checks a limit. The decorator declared it, the plan
 sold it, and the platform enforced it — that is the whole loop, and everything
 after this tutorial is a variation on it.
 
-Next: [the admin UI](02-admin-ui.md), where a person can see and change all of
-this without touching the YAML.
+Next: [the admin UI](02-admin-ui.md), where a person sees what your code
+declares, and which tenant is on which plan.

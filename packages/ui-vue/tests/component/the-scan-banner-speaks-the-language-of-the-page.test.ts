@@ -13,6 +13,7 @@ afterEach(() => {
     while (mounted.length) mounted.pop()?.unmount();
 });
 
+// @requirement SC-LANG-005 — Every string on a screen follows the language that was chosen
 describe('the banner of the last scan', () => {
     test.each([
         ['en', 'Last scan'],

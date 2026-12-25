@@ -44,6 +44,7 @@ describe('every page the menu can hold', () => {
     });
 
     for (const [key, address] of pages) {
+        // @requirement SC-LANG-016 — A page or menu section has one name per language, the application's own too
         test(`${key} answers where the menu sends, under the menu’s name`, () => {
             const page = routes.get(address);
             assert.ok(page, `the menu sends to ${address}, which STANDARD_ADMIN_ROUTES lacks`);

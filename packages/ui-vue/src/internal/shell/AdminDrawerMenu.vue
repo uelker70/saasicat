@@ -65,7 +65,7 @@ const msg = useSaMessages('shell');
 const menuId = useId();
 const { place, open, toggle } = useOpenNavSection(
     () => props.sections,
-    () => route.path,
+    () => route.fullPath,
 );
 
 /** A head over a single entry only costs a click, and one without a name says nothing. */

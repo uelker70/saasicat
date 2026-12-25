@@ -96,6 +96,7 @@ import {
     navSectionName,
     standardPageRouteOf,
 } from '../client/nav-builder.js';
+import { navPlaceOf } from '../client/nav-place.js';
 import MaintenanceLockBanner from '../internal/maintenance/MaintenanceLockBanner.vue';
 import AdminDrawerMenu from '../internal/shell/AdminDrawerMenu.vue';
 import type { DrawerItem, DrawerSection } from '../internal/shell/types.js';
@@ -151,9 +152,9 @@ const props = withDefaults(
         localItems?: readonly SidebarItem[];
         /**
          * The section `localItems` stand in: a platform section by its word
-         * (`'billing'`), or an own one by name. Default `null`: in none. In
-         * none, or in a section nothing else is in, they stand at the end of
-         * the menu.
+         * (`'billing'`), or an own one by name. There they follow the pages of
+         * the manifest, and the section takes its place in the order of the
+         * menu. Default `null`: in none, at the end of the menu.
          */
         localItemsSection?: string | null;
         availableExtensions?: Set<string>;
@@ -276,33 +277,52 @@ function drawerSections(): DrawerSection[] {
         standardPageNavSection: props.standardPageNavSection,
         availableExtensions: props.availableExtensions,
     });
+    const localSection = props.localItemsSection
+        ? navSectionName(props.localItemsSection, nav)
+        : null;
+    // By an id that no page of the manifest can have: theirs hold no colon.
+    const localById = new Map(
+        localSection ? props.localItems.map((item, index) => [`local:${index}`, item]) : [],
+    );
+    for (const [id, item] of localById) {
+        routes.push({
+            id,
+            path: item.to,
+            label: item.label,
+            navSection: localSection ?? undefined,
+            componentKey: id,
+            requiredCapability: null,
+            isStandard: false,
+        });
+    }
     const result: DrawerSection[] = buildSidebar(routes, props.sectionOrder, nav).map((s) => ({
         title: s.section,
-        items: s.items.map((item) => ({
-            to: item.path,
-            icon: item.icon ?? 'circle',
-            label: item.label,
-            exact: item.path === props.adminPathPrefix || item.path === `${props.adminPathPrefix}/`,
-        })),
+        items: s.items.map(
+            (item) =>
+                localById.get(item.id) ?? {
+                    to: item.path,
+                    icon: item.icon ?? 'circle',
+                    label: item.label,
+                    exact:
+                        item.path === props.adminPathPrefix ||
+                        item.path === `${props.adminPathPrefix}/`,
+                },
+        ),
     }));
-    const target =
-        props.localItemsSection === null ? null : navSectionName(props.localItemsSection, nav);
-    const existing = target === null ? undefined : result.find((s) => s.title === target);
-    if (existing) existing.items.push(...props.localItems);
-    else result.push({ title: target, items: [...props.localItems] });
+    if (!localSection) result.push({ title: null, items: [...props.localItems] });
     return result;
 }
-
-const resolvedNav = computed<SidebarItem[]>(() => navSections.value.flatMap((s) => s.items));
 
 const currentPageTitle = computed(() => {
     if (props.pageTitleResolver) {
         const t = props.pageTitleResolver(route.path);
         if (t) return t;
     }
-    // Default: sidebar item label that matches the active route.
-    const item = resolvedNav.value.find((i) => i.to === route.path);
-    return item?.label ?? `${brand.value.name} SuperAdmin`;
+    // The entry the menu marks as the page shown. A page below it, such as one
+    // tenant's, is not what that entry is called.
+    const place = navPlaceOf(navSections.value, route.fullPath);
+    const item = place?.section.items.find((entry) => entry === place.entry);
+    return item && !place?.below ? item.label : `${brand.value.name} SuperAdmin`;
 });
 </script>
 

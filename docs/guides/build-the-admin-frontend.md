@@ -198,8 +198,7 @@ export const appRoutes: RouteRecordRaw[] = createAdminRoutes({
 ```
 
 Pass your own routes to `standardAdminChildren()` and yours win on a matching
-path — that is how you replace one standard page without giving up the other
-thirteen:
+path — that is how you replace one standard page without giving up the others:
 
 ```ts
 children: standardAdminChildren([{ path: 'tenants', component: MyTenantsPage }]);
@@ -335,84 +334,138 @@ Which colours change and which deliberately do not — the brand, the dark chrom
 is in the [design guide](../explanation/design-guide.md#dark-mode), along with the rule for
 overriding a role.
 
-## Wrapper Pages: Dumb Components with Data Composables
+## A Standard Page Loads Its Own Data
 
-Platform pages are deliberately _dumb_: they receive data + callbacks as props.
-In the consumer, a thin wrapper marries composables to the page.
-Example `AdminDiscoveryPage`:
+A standard page needs no data and no callbacks from you
+([why](../explanation/adr/0008-resource-ports-over-props.md)). It reads and writes through the
+platform's resources, with the `http` client of your bootstrap, and takes the languages of your
+project from the manifest. Mounting it is enough. What you want different goes on its route:
 
-```vue
-<template>
-    <PlatformDiscoveryPage
-        :snapshot="snapshot"
-        :capabilities="capabilities"
-        :features="features"
-        :quotas="quotas"
-        :loading="loading"
-        :error="error"
-        :active-locales="activeLocales"
-        :run-discovery="runDiscovery"
-        :review-capability="reviewCapability"
-        :set-feature-i18n="setFeatureI18n"
-        :set-quota-i18n="setQuotaI18n"
-        :set-feature-base="setFeatureBase"
-        :set-quota-base="setQuotaBase"
-    />
-</template>
+```ts
+import DiscoveryPage from '@saasicat/ui-vue/pages/DiscoveryPage.vue';
 
-<script setup lang="ts">
-import { computed, onMounted } from 'vue';
-import { useCatalogEntries, useDiscovery } from '@saasicat/ui-vue';
-import PlatformDiscoveryPage from '@saasicat/ui-vue/pages/DiscoveryPage.vue';
-import { platformHttpClient } from '../services/platform-loaders';
-import { useManifestStore } from '../stores/manifest';
-
-const {
-    snapshot,
-    loading: snapLoading,
-    error: snapError,
-    reload,
-    rescan,
-} = useDiscovery({ endpoint: '/api/v1/admin/discovery', http: platformHttpClient });
-
-const {
-    capabilities,
-    features,
-    quotas,
-    loading: entriesLoading,
-    error: entriesError,
-    load,
-    reviewCapability,
-    setFeatureI18n,
-    setQuotaI18n,
-    setFeatureBase,
-    setQuotaBase,
-    syncDiscovery,
-} = useCatalogEntries({
-    adminEndpoint: '/api/v1/admin',
-    http: platformHttpClient,
-});
-
-const manifestStore = useManifestStore();
-const activeLocales = computed(() => manifestStore.manifest?.project?.availableLocales ?? ['de']);
-const loading = computed(() => snapLoading.value || entriesLoading.value);
-const error = computed(() => snapError.value ?? entriesError.value);
-
-async function runDiscovery(): Promise<void> {
-    await rescan();
-    if (snapshot.value) await syncDiscovery(snapshot.value);
-}
-
-onMounted(() => {
-    void load();
-    void reload();
-});
-</script>
+children: standardAdminChildren([
+    {
+        path: 'discovery',
+        component: DiscoveryPage,
+        props: {
+            activeLocales: ['de', 'en'],
+            resources: { catalog: { context: { apiBase: '/api/v1/partner-admin' } } },
+        },
+    },
+]);
 ```
+
+- **`activeLocales`** narrows the languages a feature or a quota is translated into on this page.
+  Without it they are the manifest's `project.availableLocales`. `BundlesPage` takes it in its
+  `options`.
+- **`resources`** changes where this page gets its data: the address, the `http` client, or single
+  operations. A page that reads several resources takes them by name, as here; the props of each page
+  say which. A client with a `baseURL` of its own reaches only addresses below it, so for another one
+  hand the page its `http` as well.
+
+To change a resource for every page, use `resourceOverrides` in the bootstrap instead
+([Overriding one operation](#overriding-one-operation)). Both hold at once: what a page is given is
+added to what the application has overridden. Where a value has to be computed, mount a page of your
+own that renders the platform's and hands it its props.
+
+**The plans page and the pricing page are the exception.** They make most of their calls with the
+`http` client of the bootstrap directly, and neither `resources` nor `resourceOverrides` reaches
+those. Through the resources go only the audit trail and the retiring of a version on the plans page,
+and the settings of the pricing page. Divert the others, such as the publishing of a plan version, in
+that client.
 
 > **Anti-pattern:** Copying code from the standard pages into the consumer. Then the UI
 > drifts on platform updates and you lose the i18n/action synchronization. Shared
 > logic belongs in the platform packages — the app wrapper stays thin.
+
+## The Menu
+
+`AdminLayout` builds the menu from the manifest: the platform's pages where the manifest serves
+them, and the pages you contribute. It groups them into five sections. Each section has a word that
+is the same in every language, and a name that the language gives it:
+
+| Word        | In English      | What stands in it                                                       |
+| ----------- | --------------- | ----------------------------------------------------------------------- |
+| `overview`  | Overview        | the dashboard                                                           |
+| `customers` | Tenants         | tenants, subscribers, contracts, subscriptions, users, pilots           |
+| `billing`   | Billing         | invoices, open items, unmatched payments                                |
+| `catalog`   | Plans & add-ons | plans, add-ons, promo codes, pricing page, features, withdrawn features |
+| `system`    | Operations      | settings, maintenance, email sender, email history, audit log           |
+
+**One section is open at a time:** the one the page shown stands in, until somebody opens another.
+An entry stays marked on the pages below its list, such as `/admin/tenants/acme`. **A section with
+a single entry is that entry**, without a heading to open: the dashboard always, and the invoices
+where an installation has nothing else to show under Billing. The heading appears with the second
+entry.
+
+**Put a page of your own into a section** with `navSection` in your manifest contribution:
+
+```ts
+projectPages: [
+    {
+        id: 'myapp.exports',
+        route: '/admin/exports',
+        label: 'Accounting exports',
+        icon: 'ios_share',
+        navSection: 'billing',
+        componentKey: 'myapp.exports',
+        requiredCapability: 'exports.read',
+    },
+],
+```
+
+One of the five words is that section in every language. Anything else is the name of a section of
+your own, `'Reference data'` for instance, and pages that write the same name stand together. A page
+without `navSection` stands above all sections.
+
+**Order the sections, or move a standard page,** in a layout of your own that wraps the platform's.
+Hand it to `createAdminRoutes` as `adminLayout`:
+
+```vue
+<!-- layouts/MyAdminLayout.vue -->
+<template>
+    <AdminLayout :section-order="SECTION_ORDER" :standard-page-nav-section="MOVED" />
+</template>
+
+<script setup lang="ts">
+import AdminLayout from '@saasicat/ui-vue/layouts/AdminLayout.vue';
+
+const SECTION_ORDER = ['overview', 'customers', 'billing', 'Reference data', 'catalog', 'system'];
+const MOVED = { contracts: 'billing' };
+</script>
+```
+
+A section the order leaves out stands after the others, in alphabetical order. Entries that come
+from the frontend alone go through `localItems`, with `localItemsSection` for their section; without
+one they stand at the end of the menu.
+
+`navSection`, `sectionOrder`, `standardPageNavSection` and `localItemsSection` read a section alike.
+**Write the word, not the name.** `'Billing'` finds the platform's section only while the interface
+is English; in every other language it is a section of your own that happens to be called Billing.
+
+**A page is called what the menu calls it.** A standard page takes its title from `nav.pages`, the
+entry the menu reads, and so does its tile on the dashboard. Rename it there and all three follow
+([Change individual words](#ui-language-i18n)). These have a title of their own: a record opened
+from a list, the plans page while it shows something other than its list, and the pages you hand a
+title (`UsersPage` in its `options`, `PlatformEmailPage` and `EmailHistoryPage` as `title`). Leave
+that title out unless it should differ from the menu.
+
+**Move a standard page to another address** with `standardPageRoutes` on `AdminLayout`, and mount the
+page there. The menu, the links from other pages and the dashboard's tiles follow it. With `tenants`
+and `subscribers` the page of a single record moves as well, because every link to one is built from
+the address of its list. With `:standard-page-routes="{ tenants: '/admin/clubs' }"`, mount both:
+
+```ts
+children: standardAdminChildren([
+    { path: 'clubs', component: adminPages.TenantsPage },
+    { path: 'clubs/:slug', component: adminPages.TenantDetailPage },
+]);
+```
+
+`adminPages` comes from `@saasicat/ui-vue/pages`. For `subscribers` the two are `SubscribersPage` and,
+with `/:id`, `SubscriberRecordPage`. The plan editor and its review do not move: they are reached under
+`/admin/plans`.
 
 ## UI Language (i18n)
 
@@ -427,7 +480,7 @@ a compile error when a key is missing.
 setup card each render a `LocaleSwitcher` offering both languages by their own
 name. The pick is stored under `sa:locale` and survives reloads; when the browser
 denies storage access, switching still works for the session. Switching
-re-renders every catalog text, the sidebar labels and the drawer sections, and
+re-renders every catalog text, the menu and its sections, and
 `Intl` formatting follows along.
 
 **Offer fewer languages.** Narrow the set and the switcher disappears on its own
@@ -468,12 +521,66 @@ keeps the platform text:
 createSuperAdminApp({
     i18n: {
         overrides: {
-            en: { nav: { pages: { tenants: 'Dealerships' } } },
-            de: { nav: { pages: { tenants: 'Autohäuser' } } },
+            en: {
+                nav: {
+                    sections: { customers: 'Dealerships' },
+                    pages: { tenants: 'All dealerships' },
+                },
+            },
+            de: {
+                nav: {
+                    sections: { customers: 'Autohäuser' },
+                    pages: { tenants: 'Alle Autohäuser' },
+                },
+            },
         },
     },
 });
 ```
+
+A name under `nav.pages` is the entry in the menu, the title of the page and its tile on the
+dashboard at once.
+
+**Name your own pages and sections in each language** in the same place. `projectPages` takes the
+`id` of a page in the manifest, `projectSections` the section as `navSection` writes it:
+
+```ts
+createSuperAdminApp({
+    i18n: {
+        overrides: {
+            de: {
+                nav: {
+                    projectPages: { 'myapp.makes': 'Marken' },
+                    projectSections: { 'Reference data': 'Referenzdaten' },
+                },
+            },
+        },
+        additionalLocales: {
+            fr: {
+                label: 'Français',
+                intlLocale: 'fr-FR',
+                messages: {
+                    nav: {
+                        projectPages: { 'myapp.makes': 'Marques' },
+                        projectSections: { 'Reference data': 'Données de référence' },
+                    },
+                },
+            },
+        },
+    },
+});
+```
+
+Where a language names nothing, the manifest's text stands: the `label` of the page, and the section
+as it is written there. These two branches are the only ones that take keys of yours; everywhere else
+in the catalogue a key the platform does not know is a compile error, and is ignored where nothing
+compiles it. The title inside your page is yours: read `nav.projectPages` with
+`useSaMessages('nav')`, or word it yourself.
+
+**An added language does not read your overrides of another one.** `basedOn: 'en'` fills its gaps
+with the platform's English, not with what you wrote under `overrides.en`. Say it again for the
+added language, in its `messages` or under `overrides.fr`: the words you changed, and the names of
+your own pages and sections.
 
 **Refusals read in the chosen language too.** A refusal the platform answers with a code — a
 cancellation of an invoice whose document is not archived yet, say — is worded from `errors.codes`,
@@ -482,7 +589,7 @@ The server's English message shows instead where the code is not in that catalog
 of your own, or where a value the sentence names did not come with the refusal. An added language
 words the codes under `errors.codes` like any other key; one it leaves out reads in `basedOn`.
 
-**Choosing the starting language** — `'de'` when offered, otherwise the first
+**Choosing the starting language** — `'en'` when offered, otherwise the first
 entry of `locales`. This is the default for a user who has not picked yet; a
 stored pick outranks it. Three ways to take control:
 
@@ -522,8 +629,8 @@ const msg = useSaMessages('tenants'); // namespace-focused
 const { locale, intlLocale } = useSuperAdminI18n();
 ```
 
-In the template `{{ msg.list.title }}`, in the script `msg.value.list.title`.
-For placeholders use `formatMessage(msg.value.deleteConfirm, { name })`. Outside
+In the template `{{ msg.list.empty }}`, in the script `msg.value.list.empty`.
+For placeholders use `formatMessage(msg.value.detail.accessNote, { note })`. Outside
 a shell (isolated mounts, unit tests) the composables fall back to a default
 instance, so no setup is required.
 

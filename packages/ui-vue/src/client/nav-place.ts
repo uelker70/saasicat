@@ -3,6 +3,7 @@
 
 /** What the menu knows of an entry. */
 export interface NavPlaceEntry {
+    /** Where it leads, with the query and the hash that belong to it. */
     readonly to: string;
     /** Only this very address: `/admin/` would otherwise cover every page. */
     readonly exact?: boolean;
@@ -25,22 +26,92 @@ function withoutTrailingSlash(path: string): string {
     return path.slice(0, end);
 }
 
-/** Where in the menu `path` is: the entry with the longest address that covers it. */
+/**
+ * The letters a browser escapes in the address it shows, written out. An escaped
+ * slash stays one: it belongs to a name and parts nothing.
+ */
+function writtenOut(escaped: string): string {
+    try {
+        return decodeURI(escaped);
+    } catch {
+        // `decodeURI` refuses a lone `%`, which a link may hold all the same.
+        return escaped;
+    }
+}
+
+/** An address taken apart, each part in the one spelling that can be compared. */
+interface AddressParts {
+    readonly path: string;
+    /** One `name=value` each. */
+    readonly query: readonly string[];
+    readonly hash: string;
+}
+
+function partsOf(address: string): AddressParts {
+    const [beforeHash, hash] = splitAt(address, '#');
+    const [path, query] = splitAt(beforeHash, '?');
+    return {
+        path: withoutTrailingSlash(writtenOut(path)),
+        query: new URLSearchParams(query).toString().split('&').filter(Boolean),
+        hash: writtenOut(hash),
+    };
+}
+
+/** What stands before the first `mark` and what after it, blank without one. */
+function splitAt(text: string, mark: string): [before: string, after: string] {
+    const at = text.indexOf(mark);
+    return at === -1 ? [text, ''] : [text.slice(0, at), text.slice(at + 1)];
+}
+
+/** The page an address shows, whatever its query and hash say of it. */
+export function navPathOf(address: string): string {
+    return partsOf(address).path;
+}
+
+/** An entry that names a view of the page which is not the one shown. */
+const ANOTHER_VIEW = -1;
+
+/**
+ * How closely an entry names the page shown, among those with its path: the more
+ * of the query it asks for, the closer, and a hash decides between equals. One
+ * that asks for nothing names the page whatever is shown of it.
+ */
+function closenessOf(entry: AddressParts, shown: AddressParts): number {
+    const isShown =
+        entry.query.every((pair) => shown.query.includes(pair)) &&
+        (entry.hash === '' || entry.hash === shown.hash);
+    return isShown ? entry.query.length * 2 + (entry.hash === '' ? 0 : 1) : ANOTHER_VIEW;
+}
+
+/**
+ * Where in the menu `address` is: the entry with the longest path that covers
+ * it. Of several with the same path it is the one that asks for the most of the
+ * query and hash shown, and none that is not shown; a page below them belongs to
+ * the one that asks for neither. Where that leaves none, it is the first.
+ * `address` may be the path alone.
+ */
 export function navPlaceOf<S extends NavPlaceSection>(
     sections: readonly S[],
-    path: string,
+    address: string,
 ): NavPlace<S> | null {
-    const here = withoutTrailingSlash(path);
+    const here = partsOf(address);
+    const listAlone: AddressParts = { path: here.path, query: [], hash: '' };
     let best: NavPlace<S> | null = null;
     let bestLength = 0;
+    let bestCloseness = ANOTHER_VIEW;
     for (const section of sections) {
         for (const entry of section.items) {
-            const address = withoutTrailingSlash(entry.to);
-            const below = !entry.exact && here.startsWith(`${address}/`);
-            if (here !== address && !below) continue;
-            if (address.length <= bestLength) continue;
+            const parts = partsOf(entry.to);
+            const below = !entry.exact && here.path.startsWith(`${parts.path}/`);
+            if (here.path !== parts.path && !below) continue;
+            const closeness = closenessOf(parts, below ? listAlone : here);
+            const isBetter =
+                parts.path.length > bestLength ||
+                (parts.path.length === bestLength && closeness > bestCloseness);
+            if (!isBetter) continue;
             best = { section, entry, below };
-            bestLength = address.length;
+            bestLength = parts.path.length;
+            bestCloseness = closeness;
         }
     }
     return best;

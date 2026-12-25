@@ -82,9 +82,9 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
     PLAN_TERMINATE_WHILE_NOTICES_UNDELIVERED:
         '{count} Abonnements wissen noch nicht, dass sie auf Version {version} von {planKey} umziehen. Sie kann erst enden, wenn sie es erfahren haben.',
     BUNDLE_VERSION_ALREADY_PUBLISHED:
-        "BundleVersion '{versionId}' ist bereits veröffentlicht und wird weder erneut veröffentlicht noch verworfen.",
+        "Die Version '{versionId}' des Zusatzpakets ist bereits veröffentlicht und wird weder erneut veröffentlicht noch verworfen.",
     BUNDLE_VERSION_NOT_EDITABLE:
-        "BundleVersion '{versionId}' ist nicht bearbeitbar. Bearbeitbar sind nur Entwürfe sowie veröffentlichte Versionen, die letzte in der Kette sind, noch kein Abonnement binden und deren validFrom in der Zukunft liegt.",
+        "Die Version '{versionId}' des Zusatzpakets ist nicht bearbeitbar. Bearbeitbar sind nur Entwürfe sowie veröffentlichte Versionen, die letzte in der Kette sind, noch kein Abonnement binden und deren validFrom in der Zukunft liegt.",
     BUNDLE_VERSION_NOT_PUBLISHED:
         'Diese Version des Add-ons ist nicht veröffentlicht und lässt sich nicht buchen.',
     BUNDLE_VERSION_SUPERSEDED: 'Dieses Add-on wurde durch eine neuere Version abgelöst.',
@@ -139,7 +139,7 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
         "Quota '{quotaKey}' steht nicht im Discovery-Snapshot — eine Quota, die im Code nicht deklariert ist, lässt sich nicht freigeben",
     DISCOVERY_STATUS_TRANSITION_INVALID: "Der Übergang '{from}' → '{to}' ist nicht erlaubt",
     DISCOVERY_NOT_INITIALIZED:
-        'Die Freigabe braucht einen Discovery-Snapshot — Discovery ist nicht initialisiert (#25)',
+        'Die Freigabe braucht einen Discovery-Snapshot — Discovery ist nicht initialisiert',
     // ── catalogue import ──
     PLAN_CATALOG_UNREADABLE:
         'Diese Datei ist kein Plankatalog — sie ließ sich nicht als einer lesen. Prüfen Sie, ob es die YAML-Datei ist, in der Ihre App ihre Pläne deklariert.',

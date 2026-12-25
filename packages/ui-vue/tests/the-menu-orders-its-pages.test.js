@@ -90,6 +90,7 @@ const ALL_PAGES = [
     'audit',
 ];
 
+// @requirement SC-UI-035 — The menu groups the pages by what they concern, and opens at the page shown
 describe('the menu of the platform’s own pages', () => {
     test('names every page the platform has', () => {
         assert.deepEqual([...ALL_PAGES].sort(), Object.keys(DEFAULT_STANDARD_PAGE_ROUTES).sort());
@@ -154,6 +155,7 @@ describe('the menu of the platform’s own pages', () => {
         ]);
     });
 
+    // @requirement SC-LANG-016 — A page or menu section has one name per language, the application's own too
     test('in a language translated in part, the rest is English and nothing is blank', () => {
         const menu = menuOf(manifestOf(ALL_PAGES), wordsOf('xx'));
         assert.deepEqual(
@@ -183,6 +185,7 @@ describe('the menu of the platform’s own pages', () => {
     });
 });
 
+// @requirement SC-LANG-016 — A page or menu section has one name per language, the application's own too
 describe('a section written by its word', () => {
     test('is that section in every language, for a page of the application', () => {
         const manifest = manifestOf(
@@ -231,6 +234,7 @@ describe('a section written by its word', () => {
     });
 });
 
+// @requirement SC-UI-035 — The menu groups the pages by what they concern, and opens at the page shown
 describe('the order the application gives the sections', () => {
     const manifest = manifestOf(
         ['dashboard', 'tenants', 'invoices', 'plans', 'audit'],
@@ -291,6 +295,7 @@ describe('the order the application gives the sections', () => {
     });
 });
 
+// @requirement SC-LANG-016 — A page or menu section has one name per language, the application's own too
 describe('what the application calls its own pages and sections', () => {
     const manifest = manifestOf(
         ['dashboard'],
@@ -325,6 +330,31 @@ describe('what the application calls its own pages and sections', () => {
         assert.deepEqual(own({ xx: { nav: { projectPages: { models: 'Modeloj' } } } }, 'xx'), [
             'Referencoj',
             ['Markoj', 'Modeloj'],
+        ]);
+    });
+
+    test('what an added language leaves out is not taken from the overrides of another', () => {
+        const overrides = {
+            en: {
+                nav: {
+                    pages: { subscribers: 'Customers' },
+                    sections: { customers: 'Dealerships' },
+                    projectPages: { models: 'Models' },
+                    projectSections: { Klassen: 'Classes' },
+                },
+            },
+        };
+        const mixed = manifestOf(
+            ['subscribers'],
+            [{ id: 'models', label: 'Modelle', navSection: 'Klassen' }],
+        );
+        assert.deepEqual(menuOf(mixed, wordsOf('en', overrides)), [
+            ['Dealerships', ['Customers']],
+            ['Classes', ['Models']],
+        ]);
+        assert.deepEqual(menuOf(mixed, wordsOf('xx', overrides)), [
+            ['Tenants', ['Subscribers']],
+            ['Klassen', ['Modelle']],
         ]);
     });
 

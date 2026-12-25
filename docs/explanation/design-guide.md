@@ -57,6 +57,10 @@ deviates is saying something — make sure it is something.
 </template>
 ```
 
+A standard page takes its title from `nav.pages`, where the menu takes its name:
+`:title="nav.pages.invoices"` with `const nav = useSaMessages('nav')`. A page of
+your own can do the same with `nav.projectPages`, or keep a title of its own.
+
 `AdminPage` carries the frame, `AdminHero` the identity, `AdminSection` the
 surface. Nothing else in the package renders an `<h1>`, and no page writes its
 own `<q-table>` — both are enforced by `tests/component/admin-page-shell.test.ts`,
@@ -107,7 +111,7 @@ it reads every `.vue` under `src` for a click that flips a value the same
 template renders a body on, and for a view that declares itself a disclosure
 control with a hand-written `aria-expanded` or a native `<details>`.
 
-Three surfaces are deliberately not `AdminAccordion`, and each says why in its
+Four surfaces are deliberately not `AdminAccordion`, and each says why in its
 own source rather than in a list here. A note names the finding it excuses —
 ``sa-disclosure-exempt(writes `aria-expanded`): …`` — so it covers that one
 surface and nothing else. A second, unexplained disclosure in the same file is
@@ -124,11 +128,16 @@ still a failure, and so is a note left behind after its surface was migrated:
 - **`auth/SuperAdminSetupWizard.vue`** — a native `<details>`, already
   keyboard-operable and already announced. The screen is a centred first-run
   card outside `AdminLayout`, and the body it opens is one line of text.
+- **`internal/shell/AdminDrawerMenu.vue`** — the sections of the menu. Its heads
+  stand on the dark drawer, above entries set in under them, and a head has to
+  carry `aria-current` itself while the page shown is in its closed section,
+  which the accordion keeps on its frame.
 
-The first two still take the half of the recipe that is not layout: a `<button>`
-that reports `aria-expanded` and names the element it controls. `role="region"`
-is the part they leave — the accordion's body is named by a trigger carrying the
-row's title, and a bare chevron makes a poor name for a landmark.
+The first two and the menu still take the half of the recipe that is not layout:
+a `<button>` that reports `aria-expanded` and names the element it controls.
+`role="region"` is the part they leave — the accordion's body is named by a
+trigger carrying the row's title, a bare chevron makes a poor name for a
+landmark, and the menu is one landmark already.
 
 **A screen that cannot use `AdminPage`** — a login, a first-run wizard, a
 fail-closed error page, anything full-viewport with a frame of its own — still
@@ -372,7 +381,7 @@ would have surfaced it.
 
 `--sa-color-feature` (violet), `--sa-color-quota` (sky) and `--sa-color-bundle`
 (amber) say **what a row is**, not how it is doing. The plan editor, the matrix,
-the review and the discovery page all render the same dots; without shared roles
+the review and the features page all render the same dots; without shared roles
 the same colour meant two things on two screens.
 
 Each has the same three slots a tone has — the colour, a `-surface` tint, and an

@@ -6,6 +6,8 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { flushPromises } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
 
+import type { AdminManifest } from '@saasicat/core';
+
 import AdminLayout from '../../src/layouts/AdminLayout.vue';
 import DashboardPage from '../../src/pages/DashboardPage.vue';
 import SubscribersPage from '../../src/pages/SubscribersPage.vue';
@@ -137,6 +139,26 @@ async function openShell(
     };
 }
 
+/** What the dashboard's tiles are called, in the language of `i18n`. */
+async function tileNames(
+    manifest: AdminManifest,
+    i18n: ReturnType<typeof createSuperAdminI18n>,
+): Promise<string[]> {
+    const dashboard = mountWithQuasar(DashboardPage, {
+        props: { manifest },
+        global: {
+            provide: {
+                ...provideStubResources({ dashboard: { kpi: async () => ({ value: 0 }) } }),
+                [SUPER_ADMIN_I18N_KEY]: i18n,
+            },
+        },
+    });
+    mounted.push(dashboard);
+    await flushPromises();
+    return dashboard.findAll('.sa-dashboard__shortcut-title').map((tile) => tile.text());
+}
+
+// @requirement SC-UI-035 — The menu groups the pages by what they concern, and opens at the page shown
 describe('the menu of the administration', () => {
     test('opens at the section of the page, and at no other', async () => {
         const shell = await openShell('/admin/tenants');
@@ -194,6 +216,7 @@ describe('the menu of the administration', () => {
         expect(shell.openHeads()).toEqual(['Billing']);
     });
 
+    // @requirement SC-UI-019 — A row that opens is a control
     test('heads its sections with buttons that say what they open', async () => {
         const shell = await openShell('/admin/tenants');
         expect(shell.menu.attributes('aria-label')).toBe('Main menu');
@@ -208,6 +231,7 @@ describe('the menu of the administration', () => {
     });
 });
 
+// @requirement SC-UI-035 — The menu groups the pages by what they concern, and opens at the page shown
 describe('what stands in the menu without a head', () => {
     test('a section with a single entry is that entry', async () => {
         const shell = await openShell('/admin/invoices', {
@@ -218,6 +242,7 @@ describe('what stands in the menu without a head', () => {
         expect(shell.current()).toEqual(['A page']);
     });
 
+    // @requirement SC-ADM-015 — The administration only offers what the application actually has
     test('a section whose pages the operator may not see is not there', async () => {
         const shell = await openShell('/admin/tenants', {
             manifest: manifestOf(
@@ -259,6 +284,7 @@ describe('what stands in the menu without a head', () => {
     });
 });
 
+// @requirement SC-UI-035 — The menu groups the pages by what they concern, and opens at the page shown
 describe('entries the application adds beside the manifest', () => {
     const localItems = [
         { to: '/admin/help', icon: 'help', label: 'Help' },
@@ -279,6 +305,7 @@ describe('entries the application adds beside the manifest', () => {
         expect(shell.openHeads()).toEqual(['Links']);
     });
 
+    // @requirement SC-LANG-016 — A page or menu section has one name per language, the application's own too
     test('join a section of the platform by its word, in every language', async () => {
         const shell = await openShell('/admin/help', { localItems, localItemsSection: 'billing' });
         for (const [locale, name] of [
@@ -291,6 +318,105 @@ describe('entries the application adds beside the manifest', () => {
             expect(shell.openHeads()).toEqual([name]);
             expect(shell.shown()).toEqual(expect.arrayContaining(['Help', 'News']));
         }
+    });
+
+    test('stand after the pages of the manifest in a section both fill', async () => {
+        const shell = await openShell('/admin/help', { localItems, localItemsSection: 'billing' });
+        expect(shell.shown()).toEqual([
+            'Dashboard',
+            'Invoices',
+            'Open items',
+            'Help',
+            'News',
+            'Audit log',
+        ]);
+    });
+
+    test('stand in a section only they fill where the platform’s order puts it', async () => {
+        const manifest = manifestOf(['dashboard', 'tenants', 'subscribers', 'plans', 'bundles']);
+        const shell = await openShell('/admin/tenants', {
+            manifest,
+            localItems,
+            localItemsSection: 'billing',
+        });
+        expect(shell.headNames()).toEqual(['Tenants', 'Billing', 'Plans & add-ons']);
+    });
+
+    test('stand in a section only they fill where the application’s order puts it', async () => {
+        const order = { sectionOrder: ['overview', 'Links', 'catalog', 'customers', 'billing'] };
+        const shell = await openShell('/admin/help', {
+            localItems,
+            localItemsSection: 'Links',
+            ...order,
+        });
+        expect(shell.headNames()).toEqual(['Links', 'Plans & add-ons', 'Tenants', 'Billing']);
+        expect(shell.openHeads()).toEqual(['Links']);
+
+        const unnamed = await openShell('/admin/help', { localItems, ...order });
+        expect(unnamed.shown().slice(-2)).toEqual(['Help', 'News']);
+    });
+
+    test('stand after the fallback before the manifest is there, whatever their section', async () => {
+        const shell = await openShell('/admin/help', {
+            manifest: null,
+            staticNavFallback: [{ to: '/admin/tenants', icon: 'business', label: 'Tenants' }],
+            localItems,
+            localItemsSection: 'Links',
+            sectionOrder: ['Links', 'customers'],
+        });
+        expect(shell.headNames()).toEqual([]);
+        expect(shell.shown()).toEqual(['Tenants', 'Help', 'News']);
+    });
+});
+
+// @requirement SC-UI-035 — The menu groups the pages by what they concern, and opens at the page shown
+describe('an entry whose address holds more than a path', () => {
+    const reports = [
+        { to: '/admin/reports?view=open', icon: 'pending', label: 'Open reports' },
+        { to: '/admin/reports?view=closed', icon: 'done', label: 'Closed reports' },
+        { to: '/admin/reports/annual#totals', icon: 'functions', label: 'Annual totals' },
+        { to: '/admin/händler', icon: 'store', label: 'Dealers' },
+    ];
+    const openReports = (path: string) =>
+        openShell(path, { localItems: reports, localItemsSection: 'Reports' });
+    /** Each entry that carries `aria-current`, with its value. */
+    const marked = (shell: Awaited<ReturnType<typeof openShell>>) =>
+        shell.menu
+            .findAll('a[aria-current]')
+            .map((a) => [a.findAll('.q-item__section')[1]!.text(), a.attributes('aria-current')]);
+    const title = (shell: Awaited<ReturnType<typeof openShell>>) =>
+        shell.wrapper.find('.q-toolbar__title').text();
+
+    test('is marked once it is clicked, and its section stays open', async () => {
+        const shell = await openReports('/admin/tenants');
+        await shell.press('Reports');
+        for (const { label } of reports) {
+            const link = shell.menu.findAll('a').find((a) => a.text().includes(label))!;
+            await link.trigger('click');
+            await flushPromises();
+            expect(shell.openHeads()).toEqual(['Reports']);
+            expect(marked(shell)).toEqual([[label, 'page']]);
+            expect(title(shell)).toContain(label);
+        }
+    });
+
+    test('is found by a path the browser has escaped', async () => {
+        const shell = await openReports('/admin/h%C3%A4ndler');
+        expect(shell.openHeads()).toEqual(['Reports']);
+        expect(marked(shell)).toEqual([['Dealers', 'page']]);
+        expect(title(shell)).toContain('Dealers');
+    });
+
+    test('is the first of its path where none is the address shown', async () => {
+        const shell = await openReports('/admin/reports?view=all');
+        expect(marked(shell)).toEqual([['Open reports', 'page']]);
+    });
+
+    test('has the pages below it', async () => {
+        const shell = await openReports('/admin/reports/2026-7');
+        expect(shell.openHeads()).toEqual(['Reports']);
+        expect(marked(shell)).toEqual([['Open reports', 'true']]);
+        expect(title(shell)).not.toContain('Open reports');
     });
 });
 
@@ -309,6 +435,8 @@ describe('the menu in another language', () => {
         xx: { nav: { projectPages: { makes: 'Markoj' } } },
     };
 
+    // @requirement SC-UI-035 — The menu groups the pages by what they concern, and opens at the page shown
+    // @requirement SC-LANG-016 — A page or menu section has one name per language, the application's own too
     test('keeps the section open that the reader opened, a platform one or an own one', async () => {
         const shell = await openShell('/admin/tenants', { manifest }, { overrides });
         const inLanguage = async (locale: string) => {
@@ -327,6 +455,7 @@ describe('the menu in another language', () => {
         expect(await inLanguage('en')).toEqual(['Tenants']);
     });
 
+    // @requirement SC-LANG-016 — A page or menu section has one name per language, the application's own too
     test('names the application’s own page alike in the header and on the dashboard', async () => {
         const withDashboard = manifestOf(['dashboard'], [page('makes', undefined, 'Marken')]);
         for (const [locale, name] of [
@@ -343,22 +472,13 @@ describe('the menu in another language', () => {
             await shell.goTo('/admin/makes');
             expect(shell.wrapper.find('.q-toolbar__title').text()).toContain(name);
 
-            const dashboard = mountWithQuasar(DashboardPage, {
-                props: { manifest: withDashboard },
-                global: {
-                    provide: {
-                        ...provideStubResources({ dashboard: { kpi: async () => ({ value: 0 }) } }),
-                        [SUPER_ADMIN_I18N_KEY]: shell.i18n,
-                    },
-                },
-            });
-            mounted.push(dashboard);
-            await flushPromises();
-            expect(dashboard.find('.sa-dashboard__shortcut-title').text()).toBe(name);
+            expect(await tileNames(withDashboard, shell.i18n)).toEqual([name]);
         }
     });
 });
 
+// @requirement SC-UI-035 — The menu groups the pages by what they concern, and opens at the page shown
+// @requirement SC-LANG-016 — A page or menu section has one name per language, the application's own too
 describe('the order of the sections', () => {
     const manifest = manifestOf([
         'dashboard',
@@ -419,6 +539,7 @@ describe('the order of the sections', () => {
     });
 });
 
+// @requirement SC-LANG-016 — A page or menu section has one name per language, the application's own too
 describe('the title of a page', () => {
     test('is the menu’s name for it, in every language and where the application renames it', async () => {
         for (const [locale, overrides, name] of [
@@ -431,6 +552,7 @@ describe('the title of a page', () => {
             const shell = await openShell('/admin/subscribers', {}, { locale, overrides });
             expect(shell.wrapper.find('h1').text()).toBe(name);
             expect(shell.menu.find('[aria-current="page"]').text()).toContain(name);
+            expect(await tileNames(MANIFEST, shell.i18n)).toContain(name);
         }
     });
 });

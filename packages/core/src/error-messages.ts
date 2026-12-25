@@ -80,9 +80,9 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
     PLAN_TERMINATE_WHILE_NOTICES_UNDELIVERED:
         '{count} subscriptions have not yet been told that they move to version {version} of {planKey}, so it cannot end until they have been.',
     BUNDLE_VERSION_ALREADY_PUBLISHED:
-        "BundleVersion '{versionId}' is already published; it is not published again or discarded.",
+        "Add-on version '{versionId}' is already published; it is not published again or discarded.",
     BUNDLE_VERSION_NOT_EDITABLE:
-        "BundleVersion '{versionId}' is not editable. Only drafts and published versions are editable that are latest-in-chain, bind no subscription yet, and whose validFrom lies in the future.",
+        "Add-on version '{versionId}' is not editable. Only drafts and published versions are editable that are latest-in-chain, bind no subscription yet, and whose validFrom lies in the future.",
     BUNDLE_VERSION_NOT_PUBLISHED:
         'This version of the add-on is not published and cannot be booked.',
     BUNDLE_VERSION_SUPERSEDED: 'This add-on has been superseded by a newer version.',
@@ -136,7 +136,7 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
         "Quota '{quotaKey}' is not in the discovery snapshot — a quota that is not declared in code cannot be approved",
     DISCOVERY_STATUS_TRANSITION_INVALID: "Transition '{from}' → '{to}' is not allowed",
     DISCOVERY_NOT_INITIALIZED:
-        'Approval requires a discovery snapshot — discovery is not initialised (#25)',
+        'Approval requires a discovery snapshot — discovery is not initialised',
     // ── catalogue import ──
     PLAN_CATALOG_UNREADABLE:
         'That file is not a plan catalog — it could not be read as one. Check that it is the YAML your app declares its plans in.',

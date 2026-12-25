@@ -1,8 +1,8 @@
 # 2 — The admin panel
 
 **About 15 minutes.** At the end you are logged into a SuperAdmin panel that
-shows the plan from [tutorial 1](01-first-plan.md), the tenants on it, and the
-capability your endpoint declared — and you can switch it to dark mode.
+shows the capability your endpoint declared in [tutorial 1](01-first-plan.md) and
+the tenants on your plan — and you can switch it to dark mode.
 
 ## Step 1 — Scaffold it
 
@@ -11,8 +11,8 @@ pnpm create saasicat-admin admin --api-base /api/v1/admin
 ```
 
 One command writes a Vite + Vue 3 + Quasar application you own: routes, the
-platform loaders, an HTTP client with your auth header, and the fourteen
-standard pages mounted behind `AdminLayout`. Nothing in it is regenerated later
+platform loaders, an HTTP client with your auth header, and the standard pages
+mounted behind `AdminLayout`. Nothing in it is regenerated later
 — edit it freely.
 
 ```bash
@@ -41,10 +41,14 @@ and the secret is shown once.
 
 Signed in, you should see:
 
-- **Discovery** — `notes.create`, waiting for review. That is the decorator from
-  tutorial 1 arriving as product input.
-- **Plans** — `STARTER` with `notesMax: 25`, exactly what the YAML declares.
-- **Tenants** — the tenants your application has, with the plan each is on.
+- **Features**, under **Plans & add-ons** — the feature `NOTES` with
+  `notes.create`, waiting for approval. That is the decorator from tutorial 1
+  arriving as product input.
+- **Plans**, in the same section — no plan yet. The page manages the plans of a
+  catalog in the database, and yours come from `config/saas.yaml`. To manage them
+  here instead, [switch the catalog to the database](../quickstart.md#what-next).
+- **All tenants**, under **Tenants** — the tenants your application has, with
+  the plan each is on.
 - The theme switcher in the header. Light, dark, or follow the machine.
 
 ## What you just saw

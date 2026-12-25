@@ -290,6 +290,9 @@ _Tested by:_
         - creating › without a second factor, the refusal reads the same
         - editing › a refused code keeps the prompt open and says so; the next code saves
         - editing › a failure of the route closes the prompt and reads as the status sentence
+- `packages/ui-vue/tests/component/the-scan-banner-speaks-the-language-of-the-page.test.ts`
+    - the banner of the last scan
+        - in %s, says %s
 - `packages/ui-vue/tests/i18n.test.js`
     - i18n locales
         - German is the default locale
@@ -799,5 +802,71 @@ _Tested by:_
 - `packages/nest/tests/subscription-contract-service.test.js`
     - SubscriptionContractService
         - a discount an offer carries without saying what it is for is one in both languages
+
+<!-- END proof -->
+
+### SC-LANG-016 — A page or menu section has one name per language, the application's own too
+
+🟢 The menu, the title of the page and its tile on the dashboard read one name, so an operator told
+to look under "Unmatched payments" finds a page that calls itself that, in every language the
+interface is offered in. An installation that calls a page something else says so in one place,
+language by language, and all three follow. An application names its own pages and sections there
+too, and one it leaves unnamed in a language is called what its manifest calls it. A section of the
+platform goes by a word that holds in every language, such as `billing`: a page put there by that
+word stands there whichever language is read, and one put there by the name a language gives the
+section stands there in that language only.
+
+Where it stops: a page or section of the platform that an added language leaves unnamed has the
+platform's name in the language it is based on (`SC-LANG-003`), not the one the installation gives
+it there. A title an application hands a page, writes in a page of its own or gives a tile of its
+own is the application's. A page that shows one record, and the plans page while it shows a
+comparison or a single plan, is called what it shows. And a new name for a page does not reword the
+sentences elsewhere that mention it.
+
+_Source:_ #339 (decided 2026-12-25)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/ui-vue/tests/a-page-is-called-what-the-menu-calls-it.test.js`
+    - every page the menu can hold
+        - ${key} answers where the menu sends, under the menu’s name
+- `packages/ui-vue/tests/component/the-menu-opens-one-section-at-a-time.test.ts`
+    - entries the application adds beside the manifest
+        - join a section of the platform by its word, in every language
+    - the menu in another language
+        - keeps the section open that the reader opened, a platform one or an own one
+        - names the application’s own page alike in the header and on the dashboard
+    - the order of the sections
+        - is the platform’s in every language
+        - is the application’s where it gives one, with the pages it puts elsewhere
+    - the title of a page
+        - is the menu’s name for it, in every language and where the application renames it
+- `packages/ui-vue/tests/i18n.test.js`
+    - mergeMessages / resolveMessages
+        - the application’s own page and section names are taken, whatever their keys
+- `packages/ui-vue/tests/the-menu-orders-its-pages.test.js`
+    - the menu of the platform’s own pages
+        - in a language translated in part, the rest is English and nothing is blank
+    - a section written by its word
+        - is that section in every language, for a page of the application
+        - is that section for a page of the platform the application moves
+        - written by the name one language gives it, is that section in that language only
+        - a word that is no section’s stays the name of a section of its own
+    - what the application calls its own pages and sections
+        - is what the manifest says where no language names them
+        - is what the overrides of the language say, entry by entry
+        - is what an added language says, and overrides on top of it add to that
+        - what an added language leaves out is not taken from the overrides of another
+        - an entry left blank, and one an object inherits, name nothing
+        - a page or section the platform does not have cannot be added to its own words
+- `packages/ui-vue/tests/use-nav.test.js`
+    - the menu of a shell of the application’s own
+        - says the names the installation gives, in the platform’s order
+        - says the names of a language the application adds, and follows the switcher
+        - reads the platform’s words where the caller names a language
+        - reads the words the caller hands it, before any language
+        - is empty until the manifest is there
 
 <!-- END proof -->

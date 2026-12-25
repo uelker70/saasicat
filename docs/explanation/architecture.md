@@ -31,9 +31,9 @@ not yet distinct in your head.
                   ▼                                ▼
 ┌─────────────────────────────┐   ┌────────────────────────────────┐
 │ SuperAdmin-UI               │   │ AdminManifestService           │
-│  - Discovery page (review)  │   │  → /api/v1/admin/manifest      │
-│  - Marketing catalog page   │   │  (KPI cards, nav, actions)     │
-│  - Bundles page             │   └────────────────────────────────┘
+│  - Features page (review)   │   │  → /api/v1/admin/manifest      │
+│  - Pricing page             │   │  (KPI cards, nav, actions)     │
+│  - Add-ons page             │   └────────────────────────────────┘
 │  - Plans page               │
 └─────────────┬───────────────┘
               │ (publish)

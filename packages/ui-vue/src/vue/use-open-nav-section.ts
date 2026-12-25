@@ -4,7 +4,7 @@
 
 import { computed, shallowRef, watch, type ComputedRef } from 'vue';
 
-import { navPlaceOf, type NavPlace, type NavPlaceSection } from '../client/nav-place.js';
+import { navPathOf, navPlaceOf, type NavPlace, type NavPlaceSection } from '../client/nav-place.js';
 
 export interface UseOpenNavSectionResult<S extends NavPlaceSection> {
     /** Where the page shown stands in the menu, `null` where the menu does not name it. */
@@ -47,19 +47,21 @@ function sectionOf<S extends NavPlaceSection>(
 }
 
 /**
- * @param path the path alone, without query or hash: a filter that writes
- *   itself into the address is not another page.
+ * @param address the address shown, as `useRoute().fullPath` gives it. Its query
+ *   and hash tell entries of the same path apart. Where only they change, the
+ *   section the reader chose stays open: a filter that writes itself into the
+ *   address is not another page.
  */
 export function useOpenNavSection<S extends NavPlaceSection>(
     sections: () => readonly S[],
-    path: () => string,
+    address: () => string,
 ): UseOpenNavSectionResult<S> {
     // The addresses of the section the reader chose, `null` where they closed the
     // open one, and `undefined` while the page decides. They stay as they were
     // when it was chosen: a language that gives the section other entries is
     // often left again.
     const chosen = shallowRef<ReadonlySet<string> | null | undefined>(undefined);
-    const place = computed(() => navPlaceOf(sections(), path()));
+    const place = computed(() => navPlaceOf(sections(), address()));
 
     const open = computed<S | null>(() => {
         if (chosen.value === null) return null;
@@ -68,9 +70,12 @@ export function useOpenNavSection<S extends NavPlaceSection>(
         return sectionOf(chosen.value, sections()) ?? ofPage;
     });
 
-    watch(path, () => {
-        chosen.value = undefined;
-    });
+    watch(
+        () => navPathOf(address()),
+        () => {
+            chosen.value = undefined;
+        },
+    );
 
     function toggle(section: S): void {
         chosen.value = open.value === section ? null : addressesOf(section);

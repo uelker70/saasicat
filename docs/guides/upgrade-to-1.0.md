@@ -1,5 +1,6 @@
 <!-- naming-history: this guide names the pre-1.0 identifiers on purpose — they are what it tells
-you to replace. project-key-history: `projectKey` is one of them. -->
+you to replace. project-key-history: `projectKey` is one of them. translation-catalogue: the German
+names the menu had and has are quoted, and only what is quoted may be German. -->
 
 # Migrating to 1.0
 
@@ -839,7 +840,7 @@ order they were listed until now, so nothing changes place; where the column exi
 nothing. On the Prisma path the `SettingsChange` model carries
 `seq Int @unique @default(autoincrement())`.
 
-**A page appears:** `SettingsPage` at `/admin/settings`, under _System_ in the sidebar, mounted
+**A page appears:** `SettingsPage` at `/admin/settings`, under _Operations_ in the menu, mounted
 by `standardAdminChildren()` like the others. It shows what is running, since when and from
 where, and what changed at the last start, with the one action of marking a change as seen; it
 edits nothing. The sidebar entry stays whoever serves the route: an app that passes
@@ -2316,8 +2317,8 @@ which.
     allow. That is what the release before counted, and the database keeps nothing it could be
     corrected from: where a reversal grew after a give-back before the upgrade, a case it opened
     then reads as covered by that give-back. Look at the open cases of such a reversal on the
-    reconciliation page. It does nothing on a second run, and the part about payments nothing
-    where invoices are not collected.
+    page **Unmatched payments** (`/admin/reconciliation`). It does nothing on a second run, and the
+    part about payments nothing where invoices are not collected.
 
 3. The start refuses invoicing without `contractFreeze.transactionRunner`, the transaction a
    cancellation is written on, and without a `SubscriptionContractRepository`, which a
@@ -8849,6 +8850,127 @@ Until the renewal has come, the preview of an upgrade in the same rhythm names n
 the net one: the difference is then invoiced together with the period the renewal opens
 (`SC-PRIC-122`).
 
+### The menu groups its pages, and a page is called what the menu calls it
+
+The menu of the administration is ordered by what an operator works on: Overview, Tenants, Billing,
+Plans & add-ons, Operations. Invoices, open items and unmatched payments stand under **Billing**,
+which is new. One section is open at a time, the one of the page shown until somebody opens another,
+and a section with a single entry is that entry, without a heading (`SC-UI-035`). The title of a page
+is its name in the menu, in every language (`SC-LANG-016`). Addresses, routes, capabilities and the
+form of the manifest stay as they are. An application that names no section, no page and no title of
+the administration, neither in its code nor in its tests, moves no page with `standardPageRoutes` and
+pins no manifest hash, has nothing to change.
+
+These names changed. The German ones are quoted, and every other name stays:
+
+| Key in `nav`               | English, before    | English, now       | German, before            | German, now                 |
+| -------------------------- | ------------------ | ------------------ | ------------------------- | --------------------------- |
+| `sections.customers`       | Customers          | Tenants            | "Kunden"                  | "Mandanten"                 |
+| `sections.billing`         | none               | Billing            | none                      | "Abrechnung"                |
+| `sections.catalog`         | Product catalog    | Plans & add-ons    | "Produktkatalog"          | "Pläne & Pakete"            |
+| `sections.system`          | System             | Operations         | "System"                  | "Betrieb"                   |
+| `pages.tenants`            | Tenants            | All tenants        | "Mandanten"               | "Alle Mandanten"            |
+| `pages.reconciliation`     | Reconciliation     | Unmatched payments | "Abgleich"                | "Ungeklärte Zahlungen"      |
+| `pages.plans`              | Plans & versions   | Plans              | "Pläne & Versionen"       | "Pläne"                     |
+| `pages.bundles`            | Bundles            | Add-ons            | "Bundles"                 | "Zusatzpakete"              |
+| `pages.marketingCatalog`   | Marketing catalog  | Pricing page       | "Marketing-Catalog"       | "Preisseite"                |
+| `pages.discovery`          | Discovery          | Features           | "Discovery"               | "Funktionen"                |
+| `pages.featureWithdrawals` | Withdrawn features | Withdrawn features | "Zurückgezogene Features" | "Zurückgezogene Funktionen" |
+| `pages.platformEmail`      | Platform email     | Email sender       | "Plattform-E-Mail"        | "E-Mail-Absender"           |
+| `pages.audit`              | Audit log          | Audit log          | "Audit-Log"               | "Protokoll"                 |
+
+The texts of these pages say the same: an add-on where they said bundle and, in German, "Funktion"
+where they said feature. The switch that offers a plan or an add-on to the public says "Offered
+publicly" or "Offer publicly" where it said "public catalog". Four pages had a title that differed
+from the menu and lost it: "All plans", "Audit trail", "Pilot tenants" and "Platform email history"
+are now Plans, Audit log, Pilots and Email history.
+
+| before                                                                                                  | after                                                                                                                                                                                                              |
+| ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| a section named in `navSection`, `sectionOrder`, `standardPageNavSection` or `localItemsSection`        | by its word, `overview`, `customers`, `billing`, `catalog` or `system`, which holds in every language; a name works as before, for a section of your own and for a platform section in the language the name is in |
+| `nav.sections.customers` with the invoices, open items and unmatched payments                           | they stand in `nav.sections.billing`                                                                                                                                                                               |
+| `SaNavMessages`                                                                                         | `+ sections.billing`, `+ projectPages` and `+ projectSections`, all three required                                                                                                                                 |
+| `SaMessages['shell']['drawer']`                                                                         | `+ menu`, the name a screen reader gives the menu                                                                                                                                                                  |
+| `buildSidebar(routes, sectionOrder?)`                                                                   | a third argument, optional: the `nav` catalogue the routes were built with. Pass it where the order names sections by their words and the interface is not English                                                 |
+| `useNav(manifest)` called pages and sections by the platform's words only                               | by the words of the interface, with your overrides and languages; `locale` and `nav` in its options still come first                                                                                               |
+| `defaultSectionOrder(…)`                                                                                | five names, in the new order                                                                                                                                                                                       |
+| `platform-email-history`, which the menu opened, mounted by no route of `standardAdminChildren()`       | mounted, beside `email-history`                                                                                                                                                                                    |
+| a tile of the dashboard led to the page's default address                                               | to the address `standardPageRoutes` gives it                                                                                                                                                                       |
+| the links from a list or another record to a tenant's or a subscriber's record kept the default address | they lead below the address `standardPageRoutes` gives the list                                                                                                                                                    |
+| an entry of the menu was marked on its own page                                                         | also on the pages below its list; it carries `aria-current`                                                                                                                                                        |
+| `.sa-admin-drawer__section`, a `<div>` above its entries                                                | a `<button>` that opens them, only where there are two or more; the entries of a closed section are in the document and not displayed                                                                              |
+| `navigation.standardPages` in the manifest                                                              | also names `subscriptions` and `promoCodes`, switched off where nothing serves them, and lists the pages in the order of the menu                                                                                  |
+
+The titles that pages read before are gone from the catalogue. Each is replaced by the page's name
+in `nav.pages`:
+
+| gone                                                                                                                                                                                                               | now                              |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------- |
+| `audit.title`, `dashboard.title`, `discovery.title`, `featureWithdrawals.title`, `invoices.title`, `maintenance.title`, `openItems.title`, `pilots.title`, `reconciliation.title`, `settings.title`, `users.title` | `nav.pages.<the same namespace>` |
+| `bundles.header.title`                                                                                                                                                                                             | `nav.pages.bundles`              |
+| `contractRegister.title`                                                                                                                                                                                           | `nav.pages.contracts`            |
+| `email.provider.title`                                                                                                                                                                                             | `nav.pages.platformEmail`        |
+| `email.history.title`                                                                                                                                                                                              | `nav.pages.platformEmailHistory` |
+| `marketing.header.title`                                                                                                                                                                                           | `nav.pages.marketingCatalog`     |
+| `plans.list.title`                                                                                                                                                                                                 | `nav.pages.plans`                |
+| `promos.title`                                                                                                                                                                                                     | `nav.pages.promoCodes`           |
+| `subscribers.list.title`                                                                                                                                                                                           | `nav.pages.subscribers`          |
+| `tenants.list.title`                                                                                                                                                                                               | `nav.pages.tenants`              |
+| `tenants.subscriptions.title`                                                                                                                                                                                      | `nav.pages.subscriptions`        |
+| `discovery.runDiscovery`                                                                                                                                                                                           | nothing; no page showed it       |
+
+1. **Where you pass `sectionOrder`, add `'billing'`.** Until you do, Billing stands below the
+   sections you name. The platform's own order is
+   `['overview', 'customers', 'billing', 'catalog', 'system']`.
+2. **Where you wrote the name of a platform section, write its word.** This holds for `sectionOrder`,
+   `standardPageNavSection`, `localItemsSection` and the `navSection` of your project pages.
+   `'Customers'`, `'Product catalog'` and `'System'` name no section of the platform any more: in an
+   order they place nothing, and a page that names one stands in a section of its own at the end of
+   the menu. The other way round, a section of your own that is called `'Tenants'`, `'Billing'` or
+   `'Operations'`, or one of the five words, is now the platform's. The same holds in
+   German, where "Kunden" and "Produktkatalog" name no section any more and "Mandanten",
+   "Abrechnung" and "Betrieb" are the platform's, and for what a language of your own calls them.
+3. **Where your `i18n.overrides` or `additionalLocales` word a title that is gone, move the text to
+   `nav.pages`.** The compiler reports the old key; where nothing compiles it, it is ignored and the
+   page shows the platform's name. An override of `nav.pages` that you have renames the title as well
+   from now on. One of `nav.sections.customers`, `catalog` or `system` still applies: see whether you
+   want your word or the new one.
+4. **Where you hand `PlatformEmailPage`, `EmailHistoryPage` or `UsersPage` a title**, remove it unless
+   it is meant to differ from the menu.
+5. **Where you mount an `EmailHistoryPage` of your own at `email-history`, claim
+   `platform-email-history` as well.** That is the address the menu opens, and
+   `standardAdminChildren()` mounts the platform's page there unless you name it.
+6. **Where `standardPageRoutes` moves `tenants` or `subscribers`, mount the page of a single record
+   below that address too:** `<address>/:slug` with `TenantDetailPage`, `<address>/:id` with
+   `SubscriberRecordPage`. The links to a record lead there now. An example is at the end of
+   [The menu](build-the-admin-frontend.md#the-menu).
+7. **Look through the tests and the documentation that call a page by its name.** A browser test that
+   clicks an entry in a closed section opens the section first, or goes to the address.
+8. **In a language of your own, add `nav.sections.billing` and `shell.drawer.menu`**, and translate
+   the changed names again. What you leave out reads in the language it is based on. **Where you build
+   the whole catalogue instead**, the three keys of `SaNavMessages` are required, and `buildRoutes`
+   throws on a `nav` without them where no compiler has said so.
+9. **Where your pipeline pins the manifest's hash, take the new one** from `<your-app> manifest hash`.
+   The order of the pages is part of it.
+
+- **Your own pages and sections can have a name in each language**, under `nav.projectPages` and
+  `nav.projectSections`. Without one they are called what the manifest calls them. An added language
+  does not read what you wrote for the language it is based on.
+- **Refusals an operator reads** say add-on and unmatched payment as the pages do, and the German ones
+  "Zusatzpaket" and "Funktion". The codes and their fields are unchanged.
+- **The dashboard's tiles** for the platform's pages stand in the platform's order of the menu. Your
+  own pages follow them, and an order you give the menu does not reach the tiles.
+- **`localItems` in a section nothing else is in** stand where the order of the sections puts it.
+  Until now such a section stood at the end of the menu.
+- **A backend that is not updated yet** serves the pages in the old order. The sections are the same,
+  and only the order inside them is the old one.
+- **There is no migration**: no table, no route and no setting changes.
+- **No codemod step**: whether a text names a section of the platform or one of your own is yours to
+  say.
+
+The sections, their words and how to name your own are in
+[The menu](build-the-admin-frontend.md#the-menu).
+
 ## What the codemod leaves to you
 
 1. **`FEATURE_UI_REGISTRY_TOKEN` imported from `@saasicat/nest`** — pick the entry you mean.
@@ -8894,6 +9016,13 @@ the net one: the difference is then invoiced together with the period the renewa
    plans: a class that reads only settings takes `PLAN_CATALOG_SETTINGS_TOKEN`, one that reads plans
    or features takes `PLAN_CATALOG_SOURCE_TOKEN` and awaits `current()`. That is a decision about
    each class, not a rename, so the compiler lists the places and the section above says how.
+
+10. **The name of a menu section written out** — `'Customers'`, `'Product catalog'` or `'System'`, in
+    German "Kunden" or "Produktkatalog", or what a language of your own called them, in
+    `sectionOrder`, `standardPageNavSection`, `localItemsSection` or a page's `navSection`. The
+    words `'customers'`, `'catalog'` and `'system'` hold in every language; add `'billing'` to an
+    order of your own. A section of your own that is called "Mandanten", "Abrechnung" or "Betrieb" is
+    the platform's in German now.
 
 ## Order for a workspace with several apps
 

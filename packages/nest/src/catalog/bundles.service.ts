@@ -156,7 +156,7 @@ export class BundlesService {
         if (!bundle) {
             throw new NotFoundException({
                 code: CATALOG_ERROR_CODES.BUNDLE_NOT_FOUND,
-                message: `Bundle '${bundleId}' not found`,
+                message: `Add-on '${bundleId}' not found`,
                 params: { bundleId },
             });
         }
@@ -168,7 +168,7 @@ export class BundlesService {
         const taken = () =>
             new UnprocessableEntityException({
                 code: CATALOG_ERROR_CODES.BUNDLE_ALREADY_EXISTS,
-                message: `Bundle '${data.bundleKey}' already exists`,
+                message: `Add-on '${data.bundleKey}' already exists`,
                 params: { bundleKey: data.bundleKey },
             });
         if (await this.repo.findByKey(data.bundleKey)) throw taken();
@@ -182,7 +182,7 @@ export class BundlesService {
         if (!existing) {
             throw new NotFoundException({
                 code: CATALOG_ERROR_CODES.BUNDLE_NOT_FOUND,
-                message: `Bundle '${bundleId}' not found`,
+                message: `Add-on '${bundleId}' not found`,
                 params: { bundleId },
             });
         }
@@ -194,7 +194,7 @@ export class BundlesService {
         if (!existing) {
             throw new NotFoundException({
                 code: CATALOG_ERROR_CODES.BUNDLE_NOT_FOUND,
-                message: `Bundle '${bundleId}' not found`,
+                message: `Add-on '${bundleId}' not found`,
                 params: { bundleId },
             });
         }
@@ -213,14 +213,14 @@ export class BundlesService {
         if (!existing) {
             throw new NotFoundException({
                 code: CATALOG_ERROR_CODES.BUNDLE_VERSION_NOT_FOUND,
-                message: `BundleVersion '${versionId}' not found`,
+                message: `Add-on version '${versionId}' not found`,
                 params: { bundleVersionId: versionId },
             });
         }
         if (existing.publishedAt !== null) {
             throw new UnprocessableEntityException({
                 code: CATALOG_ERROR_CODES.BUNDLE_VERSION_ALREADY_PUBLISHED,
-                message: `BundleVersion '${versionId}' is already published and cannot be discarded.`,
+                message: `Add-on version '${versionId}' is already published and cannot be discarded.`,
                 params: { versionId },
             });
         }
@@ -249,7 +249,7 @@ export class BundlesService {
         if (!version) {
             throw new NotFoundException({
                 code: CATALOG_ERROR_CODES.BUNDLE_VERSION_NOT_FOUND,
-                message: `BundleVersion '${versionId}' not found`,
+                message: `Add-on version '${versionId}' not found`,
                 params: { bundleVersionId: versionId },
             });
         }
@@ -302,7 +302,7 @@ export class BundlesService {
         if (!bundle) {
             throw new NotFoundException({
                 code: CATALOG_ERROR_CODES.BUNDLE_NOT_FOUND,
-                message: `Bundle '${data.bundleId}' not found`,
+                message: `Add-on '${data.bundleId}' not found`,
                 params: { bundleId: data.bundleId },
             });
         }
@@ -311,7 +311,7 @@ export class BundlesService {
         if (existingDraft) {
             throw new UnprocessableEntityException({
                 code: CATALOG_ERROR_CODES.BUNDLE_DRAFT_ALREADY_EXISTS,
-                message: `Bundle '${bundle.bundleKey}' already has a draft version v${existingDraft.version}; publish or discard it first`,
+                message: `Add-on '${bundle.bundleKey}' already has a draft version v${existingDraft.version}; publish or discard it first`,
                 params: { bundleKey: bundle.bundleKey, draftVersion: existingDraft.version },
             });
         }
@@ -351,7 +351,7 @@ export class BundlesService {
         if (!existing) {
             throw new NotFoundException({
                 code: CATALOG_ERROR_CODES.BUNDLE_VERSION_NOT_FOUND,
-                message: `BundleVersion '${versionId}' not found`,
+                message: `Add-on version '${versionId}' not found`,
                 params: { bundleVersionId: versionId },
             });
         }
@@ -362,7 +362,7 @@ export class BundlesService {
             throw new UnprocessableEntityException({
                 code: CATALOG_ERROR_CODES.BUNDLE_VERSION_NOT_EDITABLE,
                 message:
-                    `BundleVersion '${versionId}' is not editable. ` +
+                    `Add-on version '${versionId}' is not editable. ` +
                     'Only drafts and published versions are editable that are latest-in-chain, ' +
                     'bind no subscription yet, and whose validFrom lies in the future.',
                 params: { versionId },
@@ -400,14 +400,14 @@ export class BundlesService {
         if (!draft) {
             throw new NotFoundException({
                 code: CATALOG_ERROR_CODES.BUNDLE_VERSION_NOT_FOUND,
-                message: `BundleVersion '${versionId}' not found`,
+                message: `Add-on version '${versionId}' not found`,
                 params: { bundleVersionId: versionId },
             });
         }
         if (draft.publishedAt !== null) {
             throw new UnprocessableEntityException({
                 code: CATALOG_ERROR_CODES.BUNDLE_VERSION_ALREADY_PUBLISHED,
-                message: `BundleVersion '${versionId}' is already published`,
+                message: `Add-on version '${versionId}' is already published`,
                 params: { versionId },
             });
         }
@@ -446,7 +446,7 @@ export class BundlesService {
             throw new UnprocessableEntityException({
                 code: CATALOG_ERROR_CODES.BUNDLE_VERSION_NO_PRICE,
                 message:
-                    'A bundle version cannot be published without a price: neither a base price ' +
+                    'An add-on version cannot be published without a price: neither a base price ' +
                     'nor any plan override resolves one, so a tenant booking it would be charged ' +
                     'nothing for what they receive.',
                 params: { versionId },
@@ -460,8 +460,8 @@ export class BundlesService {
                 throw new UnprocessableEntityException({
                     code: CATALOG_ERROR_CODES.BUNDLE_VERSION_ZERO_PRICE,
                     message:
-                        'A bundle version cannot be published with an explicit price of 0.00 (guard ' +
-                        'against seed placeholders). For free bundles leave it null, or set allowZeroPrice.',
+                        'An add-on version cannot be published with an explicit price of 0.00 (guard ' +
+                        'against seed placeholders). For free add-ons leave it null, or set allowZeroPrice.',
                     monthlyNet: draft.monthlyNet,
                     yearlyNet: draft.yearlyNet,
                 });
@@ -500,7 +500,7 @@ export class BundlesService {
             throw new UnprocessableEntityException({
                 code: CATALOG_ERROR_CODES.BUNDLE_VERSION_REGRESSION,
                 message:
-                    'This bundle version is regressive (feature removed / quota lowered / price raised). ' +
+                    'This add-on version is regressive (feature removed / quota lowered / price raised). ' +
                     'Publishing requires an explicit `forceRegressive: true` (UI confirmation dialog with MFA).',
                 changes: diff.changes,
             });
@@ -580,7 +580,7 @@ export class BundlesService {
                 throw new UnprocessableEntityException({
                     code: CATALOG_ERROR_CODES.BUNDLE_VERSION_NOT_PRICED_FOR_PLAN,
                     message:
-                        `This bundle is offered to plan '${plan.planKey}', which is sold ` +
+                        `This add-on is offered to plan '${plan.planKey}', which is sold ` +
                         `${cycle.toLowerCase()}, and no ${cycle.toLowerCase()} price resolves ` +
                         'for it — neither a base price nor a plan override. Price it, or take ' +
                         'that plan out of its compatibility.',
@@ -632,7 +632,7 @@ export class BundlesService {
                 throw new UnprocessableEntityException({
                     code: CATALOG_ERROR_CODES.BUNDLE_VERSION_VALID_FROM_REQUIRED,
                     message:
-                        'Published bundle versions must keep a validFrom. ' +
+                        'Published add-on versions must keep a validFrom. ' +
                         'Set a new future date, or edit the draft before publishing.',
                 });
             }
@@ -650,7 +650,7 @@ export class BundlesService {
                 code: CATALOG_ERROR_CODES.BUNDLE_VERSION_VALID_FROM_NOT_FUTURE,
                 message:
                     `validFrom (${validFrom.toISOString()}) must, for a published-but-future ` +
-                    'bundle version, still lie in the future.',
+                    'add-on version, still lie in the future.',
                 params: { validFrom: validFrom.toISOString() },
             });
         }

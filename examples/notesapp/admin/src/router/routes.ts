@@ -15,8 +15,8 @@ import AdminPromoCodesPage from '../pages/AdminPromoCodesPage.vue';
 // The backend enables SaaSiCat's complete standard Admin API, and most pages
 // need no wrapper at all: they read the platform's resource registry and take
 // their project and locales from the shell. `standardAdminChildren` fills in
-// everything this list does not claim — discovery, plans, bundles and the
-// marketing catalogue among them — and `createAdminRoutes` supplies the shell
+// everything this list does not claim — features, plans, add-ons and the
+// pricing page among them — and `createAdminRoutes` supplies the shell
 // every SuperAdmin app has (public `/login`, fail-closed `/admin-error`, the
 // `/admin` layout with its redirect and the manifest catch-all).
 //

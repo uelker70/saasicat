@@ -274,6 +274,7 @@ describe('mergeMessages / resolveMessages', () => {
         assert.deepEqual(merged, { a: 'A' });
     });
 
+    // @requirement SC-LANG-016 — A page or menu section has one name per language, the application's own too
     test('the application’s own page and section names are taken, whatever their keys', () => {
         const once = mergeMessages(SA_MESSAGES.en, {
             nav: { projectPages: { 'app.makes': 'Makes' } },
