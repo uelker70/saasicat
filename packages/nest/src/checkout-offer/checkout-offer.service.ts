@@ -297,6 +297,7 @@ export class CheckoutOfferService {
             | 'assertMayBeTakenBack'
             | 'makeWhatWasDueBeforeTheEnd'
             | 'recordWhatWaited'
+            | 'reportWhatIsLeftUncharged'
             | 'assertNotBesideAChargedPeriod'
             | 'planChargeOfAConclusion'
             | 'takeBackWithin'
@@ -520,10 +521,11 @@ export class CheckoutOfferService {
      * the application's subscription takes the place of the window it is for.
      * Where the change cannot be made, that is charged at the plan the tenant
      * was on, and the offer is concluded all the same. It needs a transaction
-     * of the conclusion's own: with `tx` neither happens, so an application
-     * concludes an offer for a tenant whose subscription ended without it, its
-     * own writes in `within`. An offer refused after the change was made leaves
-     * it made, as the run would have, and charges nothing at the old plan.
+     * of the conclusion's own: with `tx` neither happens, which the log says as
+     * an error where the account waits, so an application concludes an offer
+     * for a tenant whose subscription ended without it, its own writes in
+     * `within`. An offer refused after the change was made leaves it made, as
+     * the run would have, and charges nothing at the old plan.
      *
      * Starting the subscription again is the application's, in `within`: once
      * it ran, the subscription of a tenant taken back is read again on the
@@ -642,6 +644,9 @@ export class CheckoutOfferService {
         // be made this charges the plan the tenant was on, and a refused
         // conclusion leaves what waited to the next run.
         if (accountWaited) await this.returns?.recordWhatWaited(tenantId, now);
+        if (callersTransaction !== undefined) {
+            await this.returns?.reportWhatIsLeftUncharged(tenantId, now, callersTransaction);
+        }
         let consumeFailed = false;
         const concludeOn = async (tx: TransactionContext): Promise<ConcludedTakingBack> => {
             // Per attempt: a runner may run this again, and a consume refused

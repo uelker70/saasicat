@@ -669,8 +669,9 @@ export class PendingPlanMaterializationService {
 
     /**
      * When the contract of `change`, scheduled for `scheduledFor`, begins: at
-     * that moment, however late the run comes, as the window it opens and
-     * everything the subscriber was shown for it do.
+     * that moment, however late the run comes, as the count of its periods and
+     * everything the subscriber was shown for it do. The window the change
+     * opens is the period that runs by then, which may begin later.
      *
      * Except where a contract that began at or after that moment is in force —
      * an add-on booked or a contract renewed while the change was due and not
@@ -848,7 +849,7 @@ function scheduledMomentOf(change: DuePendingPlanChange, now: Date): Date {
         throw new Error(
             `The scheduled change of tenant ${change.tenantId} came without the moment it was ` +
                 'scheduled for: `PendingPlanQueryPort.findDuePendingPlanChanges` returns ' +
-                '`pendingEffectiveAt` on every change, and the window opens there.',
+                '`pendingEffectiveAt` on every change, and its periods are counted from there.',
         );
     }
     // Only the application's query keeps a change that is not yet due out of

@@ -484,6 +484,8 @@ _Tested by:_
         - on the last day to cancel, to its last moment, still in time
         - from the first moment of the next day, a whole period later
         - a monthly term moves by a month, not by a year
+    - too late for a term that ends beside a scheduled change
+        - what
 - `packages/nest/tests/a-cancellation-writes-what-it-decided.test.js`
     - a declaration made after the notice window closed
         - extends the stored commitment to the period it bought
@@ -533,6 +535,8 @@ _Tested by:_
         - on the last day to cancel, to its last moment, still in time
         - from the first moment of the next day, a whole period later
         - a monthly term moves by a month, not by a year
+    - too late for a term that ends beside a scheduled change
+        - what
 - `packages/nest/tests/a-notice-period-fits-its-cycle.test.js`
     - a notice longer than the period is served, not approximated
         - declaring on ${declaredOn} still buys 60 days

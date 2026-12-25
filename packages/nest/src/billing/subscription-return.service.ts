@@ -95,6 +95,7 @@ import {
     type SubscriptionReturnRefusal,
     type SubscriptionSpecialTerm,
     type SubscriptionUsagePort,
+    type SubscriptionUsageRecord,
     type TenantAccessHold,
     type TenantAccessHoldPort,
     type TenantSubscriptionWritePort,
@@ -789,12 +790,51 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
      * change waits for.
      */
     async makeWhatWasDueBeforeTheEnd(tenantId: string, now: Date): Promise<boolean> {
-        if (!this.dueChanges || !this.charges) return false;
-        const subscription = await this.subscriptions.findForTenant(tenantId);
-        if (!subscription || !cancellationHasLanded(subscription, now)) return false;
-        if (!dueChangeOf(subscription, now, installationZoneOf(this.settings))) return false;
-        await this.dueChanges.makeDueChangeOf(tenantId, subscription, now);
+        const waiting = await this.accountWaitingAtTheEnd(tenantId, now);
+        if (!waiting) return false;
+        await this.dueChanges?.makeDueChangeOf(tenantId, waiting.subscription, now);
         return true;
+    }
+
+    /**
+     * Says as an error, where a path concludes a new subscription for
+     * `tenantId` on `tx`, a transaction the caller has open, that the account
+     * still waits for a change `makeWhatWasDueBeforeTheEnd` would have made:
+     * the new subscription takes the place of the window it waits with, and no
+     * run finds what is owed for it afterwards. Says nothing where nothing
+     * waits.
+     */
+    async reportWhatIsLeftUncharged(
+        tenantId: string,
+        now: Date,
+        tx: TransactionContext,
+    ): Promise<void> {
+        const waiting = await this.accountWaitingAtTheEnd(tenantId, now, tx);
+        if (!waiting) return;
+        this.logger.error(
+            `Tenant ${tenantId} concludes on the caller's transaction while their change of plan ` +
+                `scheduled for ${waiting.since.toISOString()} is not made. What the ended ` +
+                'subscription owes from then on is not charged at the price of that change, and ' +
+                'no run makes up for it. Conclude for a tenant whose subscription ended without ' +
+                '`tx`, and pass your own writes as `within`; correct the account of this one.',
+        );
+    }
+
+    /**
+     * The subscription of `tenantId` where it is over at `now` and a change
+     * due before its end is not made yet, which its account waits for since
+     * the date of that change; null where nothing waits.
+     */
+    private async accountWaitingAtTheEnd(
+        tenantId: string,
+        now: Date,
+        tx?: TransactionContext,
+    ): Promise<{ readonly subscription: SubscriptionUsageRecord; readonly since: Date } | null> {
+        if (!this.dueChanges || !this.charges) return null;
+        const subscription = await this.subscriptions.findForTenant(tenantId, tx);
+        if (!subscription || !cancellationHasLanded(subscription, now)) return null;
+        const since = dueChangeOf(subscription, now, installationZoneOf(this.settings));
+        return since && { subscription, since };
     }
 
     /**

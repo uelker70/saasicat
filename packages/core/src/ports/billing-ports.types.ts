@@ -2348,7 +2348,10 @@ export interface ImmediatePlanChangeInput {
      * is made after its first period has ended. The window is then the period
      * that runs, and this the date the change was scheduled for, which is also
      * when it took effect: a write that resolves the version in effect resolves
-     * it then. NULL where the write opens no window.
+     * it then. NULL where the write opens no window. The platform names it with
+     * every write, but no compiler says that a store reads it: one that takes
+     * the day from `periodStart` instead bills a change made late on another
+     * day, and only the persistence contract tells.
      */
     periodsCountFrom: Date | null;
     /**
@@ -2376,9 +2379,10 @@ export interface ImmediatePlanChangeInput {
      * committed the subscription to a term of the rhythm it leaves, and a
      * cancellation would wait for the end of that one.
      * NULL → the adapter leaves `minimumTermUntil` as it is: a write that
-     * opens no window moves no commitment. Required rather than optional: a
-     * store that never heard of it would keep a subscriber who moved to months
-     * committed to the year before.
+     * opens no window moves no commitment. The platform names it with every
+     * write, but no compiler says that a store reads it: one that does not
+     * keeps a subscriber who moved to months committed to the year before, and
+     * only the persistence contract tells.
      */
     minimumTermUntil: Date | null;
     /**

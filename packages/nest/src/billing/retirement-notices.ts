@@ -111,8 +111,15 @@ export function groupByRetiredVersion<T extends Pick<VersionRetiredNotice, 'reti
 export async function bundleRetirementNoticesTold(
     notices: SubscriptionNoticeRepository,
 ): Promise<BundleVersionRetiredNotice[]> {
-    return (await notices.listOfKindSince(BUNDLE_KIND, new Date(0)))
-        .filter(reachedSomebody)
+    return toldBundleRetirementNotices(await notices.listOfKindSince(BUNDLE_KIND, new Date(0)));
+}
+
+/** The add-on retirement notices among `records` that reached their subscriber, as they were told. */
+export function toldBundleRetirementNotices(
+    records: readonly SubscriptionNoticeRecord[],
+): BundleVersionRetiredNotice[] {
+    return records
+        .filter((record) => record.kind === BUNDLE_KIND && reachedSomebody(record))
         .map((record) => record.content as BundleVersionRetiredNotice);
 }
 
@@ -185,16 +192,13 @@ export function retiredVersionsOf(
 export function retiredBundleVersionsOf(
     records: readonly SubscriptionNoticeRecord[],
 ): RetiredBundleVersion[] {
-    return records
-        .filter((record) => record.kind === BUNDLE_KIND && reachedSomebody(record))
-        .map((record) => record.content as BundleVersionRetiredNotice)
-        .map((notice) => ({
-            subscriptionBundleId: notice.subscriptionBundleId,
-            bundleVersionId: notice.retired.bundleVersionId,
-            replacementBundleVersionId: notice.replacement.bundleVersionId,
-            from: new Date(notice.effectiveAt),
-            retirementId: notice.retirementId,
-        }));
+    return toldBundleRetirementNotices(records).map((notice) => ({
+        subscriptionBundleId: notice.subscriptionBundleId,
+        bundleVersionId: notice.retired.bundleVersionId,
+        replacementBundleVersionId: notice.replacement.bundleVersionId,
+        from: new Date(notice.effectiveAt),
+        retirementId: notice.retirementId,
+    }));
 }
 
 /**

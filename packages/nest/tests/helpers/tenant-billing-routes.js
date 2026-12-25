@@ -56,8 +56,8 @@ export function onboardingAddOnsOver(ports) {
  * test holds the service it projects and declares through. Its changes of
  * plan are written under `ports.bookingLock`, or the lock
  * `bookingLockOver(ports)` builds; `ports.contracts` is the contract store an
- * activation reads, and `ports.dueChanges` the run that makes scheduled
- * changes.
+ * activation reads, `ports.dueChanges` the run that makes scheduled changes, and
+ * `ports.dueMoves` the one that makes the moves of retirements.
  */
 export function tenantBillingRoutes(ports) {
     const cancellations = ports.cancellations ?? cancellationsOver(ports);
@@ -87,5 +87,6 @@ export function tenantBillingRoutes(ports) {
         ports.bookingLock ?? bookingLockOver(ports),
         ports.contracts,
         ports.dueChanges,
+        ports.dueMoves,
     );
 }

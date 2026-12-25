@@ -51,6 +51,7 @@ import {
 } from './plan-change-preview.service.js';
 import { VersionOfferService } from './version-offer.service.js';
 import { VersionSwitchService } from './version-switch.service.js';
+import { RetirementMoveService } from './retirement-move.service.js';
 import { RetirementSwitchService } from './retirement-switch.service.js';
 import {
     SUBSCRIPTION_USAGE_PORT_TOKEN,
@@ -369,6 +370,12 @@ export class TenantBillingController {
         @Optional()
         @Inject(PendingPlanMaterializationService)
         private readonly dueChanges: PendingPlanMaterializationService | null = null,
+        // Appended last for the same reason. Present where plan versions are
+        // retired: a move that is due is made before a change of plan is
+        // decided.
+        @Optional()
+        @Inject(RetirementMoveService)
+        private readonly dueMoves: Pick<RetirementMoveService, 'makeDueMoveOf'> | null = null,
     ) {}
 
     /** The installation's zone, which every day handed out here is read in. */
@@ -753,6 +760,7 @@ export class TenantBillingController {
             trialProjection: this.trialProjection,
             settings: this.settings,
             dueChanges: this.dueChanges,
+            dueMoves: this.dueMoves,
         };
     }
 

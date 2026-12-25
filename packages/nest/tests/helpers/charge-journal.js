@@ -357,7 +357,8 @@ export function anAccount({
         originalOfferId: offer,
         priceSnapshot: {
             currency: 'EUR',
-            billingCycle: 'monthly',
+            // That of its plan, as a contract is composed.
+            billingCycle: lineItems.find(({ kind }) => kind === 'plan')?.billingCycle ?? 'monthly',
             subtotalNet: 0,
             discountNet: 0,
             totalNet: 0,

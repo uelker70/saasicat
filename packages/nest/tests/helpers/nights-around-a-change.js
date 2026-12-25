@@ -171,13 +171,16 @@ const refusals = new WeakMap();
 /** The codes `tenant` was refused with before a step went through. */
 export const refused = ({ account }) => refusals.get(account) ?? [];
 
+/** The refusals after which a page shows what stands now, and asks again. */
+const ASKED_AGAIN = ['SUBSCRIPTION_CHANGED', 'CANCELLATION_TERMS_CHANGED', 'VERSION_OFFER_CHANGED'];
+
 /** What `ask` answers, asked a second time where it was refused as changed. */
 export async function askedAgainWhereItMoved({ account }, ask) {
     try {
         return await ask();
     } catch (error) {
         const code = error.response?.code;
-        if (code !== 'SUBSCRIPTION_CHANGED' && code !== 'CANCELLATION_TERMS_CHANGED') throw error;
+        if (!ASKED_AGAIN.includes(code)) throw error;
         refusals.set(account, [...(refusals.get(account) ?? []), code]);
         return ask(error);
     }
@@ -210,6 +213,11 @@ export const looksAndChanges = (plan, billingCycle, at) => [
 export const cancels = (at) => [
     at,
     async (tenant) => (await tenant.cancels()).canceledEffectiveAt.toISOString().slice(0, 10),
+];
+/** Takes the version of STANDARD on sale, as the notice of the offer does. */
+export const takesTheOffer = (at) => [
+    at,
+    (tenant) => askedAgainWhereItMoved(tenant, () => tenant.takeTheOffer()),
 ];
 export const books = (version, at) => [at, (tenant) => tenant.book(version)];
 export const endsTheAddOn = (version, at) => [at, (tenant) => tenant.endsAddOn(version)];

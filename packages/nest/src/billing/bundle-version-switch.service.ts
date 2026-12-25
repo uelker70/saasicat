@@ -52,6 +52,7 @@ import { EntitlementService } from '../entitlement/entitlement.service.js';
 import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
 import { cancellationLandsAt } from '../entitlement/landed-cancellation.js';
 import { decidedAlike, subscriptionChanged, takeBackTheSwitch } from './booking-move-guards.js';
+import { BundleRetirementMoveService } from './bundle-retirement-move.service.js';
 import { BundleVersionOfferService } from './bundle-version-offer.service.js';
 import { recordChargesAfter } from './charges/record-charges-after.js';
 import { SubscriberChargeService } from './charges/subscriber-charge.service.js';
@@ -94,6 +95,11 @@ export class BundleVersionSwitchService {
         @Optional()
         @Inject(ContractAheadService)
         private readonly contractsAhead: ContractAheadService | null = null,
+        // Present where add-on versions are retired: a move that is due is
+        // made before a switch is decided.
+        @Optional()
+        @Inject(BundleRetirementMoveService)
+        private readonly dueMoves: Pick<BundleRetirementMoveService, 'makeDueMoveOf'> | null = null,
     ) {}
 
     /**
@@ -109,6 +115,13 @@ export class BundleVersionSwitchService {
         const sub = await this.subscriptions.findForTenant(tenantId);
         if (!sub?.id) throw subscriptionNotFound(tenantId);
         const booking = await this.ownBooking(sub, subscriptionBundleId);
+        // A retirement's move that is due and not made yet holds from its
+        // date, and nothing makes it once the booking is on the version
+        // offered. What was shown compares that version with the one retired,
+        // so the switch is asked again, beside the replacement.
+        if (await this.dueMoves?.makeDueMoveOf(tenantId, sub, booking, now)) {
+            throw await this.refusedAfterTheRead(tenantId, booking.id, bundleVersionId, now);
+        }
         const offer = await this.offers.offerFor(sub, booking, now);
         if (offer?.offered.bundleVersionId !== bundleVersionId) {
             throw offerChanged(bundleVersionId, offer);

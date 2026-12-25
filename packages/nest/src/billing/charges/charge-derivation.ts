@@ -18,7 +18,12 @@ import {
 } from '@saasicat/core';
 
 import { cancellationLandsAt } from '../../entitlement/landed-cancellation.js';
-import { advanceOneCycle, retreatOneCycle, type BillingCalendar } from '../billing-period.js';
+import {
+    advanceOneCycle,
+    periodRunningAt,
+    retreatOneCycle,
+    type BillingCalendar,
+} from '../billing-period.js';
 import { shareOfWholeCycle } from '../bundle-period-share.js';
 import { bundleNextPeriodEnd, wholeCycleStart, type PlanCycles } from '../bundle-period.js';
 import { bookingOverBy } from '../bundle-retirement-reach.js';
@@ -65,8 +70,6 @@ import { setOffOfAPeriodOpenedAt } from './period-set-off.js';
 import type { EndedAt } from './unused-rest-credits.js';
 import { deriveWithdrawalCharges } from './withdrawal-charges.js';
 import type { LineGrants } from './withdrawal-days.js';
-
-const DAY_MS = 86_400_000;
 
 /** A billing period, start inclusive, end exclusive. */
 export interface ChargePeriod {
@@ -350,20 +353,27 @@ function derivePlanCharges(input: ChargeDerivationInput): DuePlanCharge[] {
     const isPlanLine = (item: ContractLineItemRecord) =>
         item.kind === 'plan' && item.billingCycle === rhythm;
 
-    // The rest is set off from the moment the new period opens.
-    const setOff = setOffOfAPeriodOpenedAt(input, accountBefore(window.start, input), window.start);
-    if (setOff) return newPeriodAfterChange(input, window, setOff, isPlanLine);
     const retiredBy = retiredLines(input);
-
-    const priced = periodsToCharge({
+    const from = whereTheCountGoesOn(input, window);
+    const periods = periodsToCharge({
         window,
-        from: whereTheCountGoesOn(input, window),
+        from,
         nextEnd: (start) =>
             advanceOneCycle(start, subscription.billingCycle, subscription.calendar),
         calendar: subscription.calendar,
         input,
         endsAt: subscription.endsAt,
-    }).flatMap((period) => {
+    });
+    // The rest is set off from the moment the new period opens, which a change
+    // made late did periods before the window running now.
+    const setOff = setOffOfAPeriodOpenedAt(input, accountBefore(from, input), from);
+    const [first] = periods;
+    const opened =
+        setOff && first && sameInstant(first.start, from)
+            ? newPeriodAfterChange(input, first, setOff, isPlanLine)
+            : null;
+
+    const priced = (opened ? periods.slice(1) : periods).flatMap((period) => {
         const found = lineFor(input.contracts, period, isPlanLine, retiredBy);
         return found ? [{ period, ...found }] : [];
     });
@@ -376,7 +386,7 @@ function derivePlanCharges(input: ChargeDerivationInput): DuePlanCharge[] {
     const opensSubscription = (period: ChargePeriod) =>
         holds(period, subscription.startedAt) ||
         holds(period, firstContract?.effectiveFrom ?? null);
-    return priced.map(({ period, contract, line }) => {
+    const followingOn = priced.map(({ period, contract, line }) => {
         const charge = chargeOf(input, contract, line, {
             origin: opensSubscription(period) ? 'activation' : 'renewal',
             source: 'plan',
@@ -387,6 +397,7 @@ function derivePlanCharges(input: ChargeDerivationInput): DuePlanCharge[] {
         });
         return { charge, period: { charge, rhythm } };
     });
+    return [...(opened ?? []), ...followingOn];
 }
 
 // ── The plan change ──────────────────────────────────────────────────────
@@ -417,19 +428,18 @@ function accountBefore(at: Date, input: ChargeDerivationInput): AccountEntry[] {
  */
 function newPeriodAfterChange(
     input: ChargeDerivationInput,
-    window: ChargePeriod,
+    opened: ChargePeriod,
     setOff: { replaced: LinePeriod; restCents: number },
     isPlanLine: (item: ContractLineItemRecord) => boolean,
 ): DuePlanCharge[] {
     const { subscription } = input;
-    if (!isChargeable(window, input, subscription.endsAt)) return [];
-    const found = lineFor(input.contracts, window, isPlanLine, retiredLines(input));
+    const found = lineFor(input.contracts, opened, isPlanLine, retiredLines(input));
     if (!found) return [];
     const { replaced, restCents } = setOff;
     const proration = computeNewPeriodCharge({
         periodStart: replaced.start,
         periodEnd: replaced.end,
-        now: window.start,
+        now: opened.start,
         currentPriceNet: replaced.charge.amountNet,
         targetPriceNet: found.line.priceNet,
         remainderNet: restCents / CENTS,
@@ -438,9 +448,9 @@ function newPeriodAfterChange(
         origin: 'planChange',
         source: 'plan',
         sourceRef: subscription.id,
-        period: window,
+        period: opened,
         amountNet: proration.prorataDeltaNet,
-        bookedAt: window.start,
+        bookedAt: opened.start,
     });
     const period = { charge, rhythm: rhythmOf(subscription.billingCycle) };
     return [{ charge, period, setOff: proration }];
@@ -1204,37 +1214,68 @@ function isChargeable(
 }
 
 /**
- * Where the plan's periods charged so far end, each where it stopped being the
- * subscription's own (`endOfPlanPeriod`): a period a change replaced the rest
- * of ends where the change opened its own.
+ * The plan period charged last, up to where it stopped being the subscription's
+ * own (`endOfPlanPeriod`): a period a change replaced the rest of ends where the
+ * change opened its own.
  */
-function lastPlanPeriodEnd(input: ChargeDerivationInput): Date | null {
+function lastPlanPeriod(input: ChargeDerivationInput): ChargePeriod | null {
     const periods = planPeriods(input, input.written, new Set());
-    return periods.reduce<Date | null>((last, period) => {
+    return periods.reduce<ChargePeriod | null>((last, period) => {
         const end = endOfPlanPeriod(period, periods);
-        return !last || end > last ? end : last;
+        return !last || end > last.end ? { start: period.start, end } : last;
     }, null);
 }
 
 /**
- * Where the plan's periods not charged yet begin: where the last charged one
- * ends, or at `window` where none is. A change made late may have opened its
- * first period moments before the period it replaced ended, on the day before.
- * The count goes on from there, because one cycle on from the day after would
- * pass over a boundary of the change's own periods, and a period with it.
+ * Where the plan's periods not charged yet begin: at `window` where none was
+ * charged, and else where the last charged one ends, unless a contract says
+ * that the periods leading to `window` are counted from where it begins to
+ * price.
+ *
+ * - Inside the last charged period: a change made late opened its first period
+ *   there, periods before the window running now. `window` itself may open
+ *   there too, by an upgrade into a longer rhythm or a return.
+ * - After it, where no contract was in force as it ended: the tenant came back
+ *   after a pause, and nothing is owed for the pause.
+ *
+ * How near a boundary comes to the end of the last period says neither: a
+ * return may open its window on any day, and the periods counted back from it
+ * reach into the days before the end.
  */
 function whereTheCountGoesOn(input: ChargeDerivationInput, window: ChargePeriod): Date {
-    const last = lastPlanPeriodEnd(input);
-    if (!last || last >= window.start) return last ?? window.start;
-    const { billingCycle, calendar } = input.subscription;
-    let boundary = window.start;
-    for (let step = 0; step < MAX_CYCLES && boundary > last; step++) {
-        boundary = retreatOneCycle(boundary, billingCycle, calendar);
-    }
-    const isTheDayBefore =
-        last.getTime() - boundary.getTime() < DAY_MS &&
-        dayInZone(boundary, calendar.timeZone) !== dayInZone(last, calendar.timeZone);
-    return boundary < last && isTheDayBefore ? boundary : last;
+    const last = lastPlanPeriod(input);
+    if (!last) return window.start;
+    if (window.start <= last.start) return last.end;
+    const { contracts, subscription } = input;
+    const { billingCycle, calendar } = subscription;
+    const rhythm = rhythmOf(billingCycle);
+    const isInTheRhythm = (item: ContractLineItemRecord) =>
+        item.kind === 'plan' && item.billingCycle === rhythm;
+    const starts = [...contracts]
+        .sort(byEffectiveFrom)
+        .filter(({ status, lineItems }) => status !== 'scheduled' && lineItems.some(isInTheRhythm))
+        .filter((contract) => !neverInForce(contract))
+        .map(({ effectiveFrom }) => effectiveFrom)
+        .filter((start) => last.start < start && start <= window.start);
+    // A contract written within a period begins none: counted from there, the
+    // day the subscription is billed on would cut its first period short.
+    const isABoundary = (start: Date) =>
+        sameInstant(
+            retreatOneCycle(advanceOneCycle(start, billingCycle, calendar), billingCycle, calendar),
+            start,
+        );
+    const leadsToTheWindow = (start: Date) =>
+        isABoundary(start) &&
+        sameInstant(
+            periodRunningAt(start, billingCycle, window.start, calendar).start,
+            window.start,
+        );
+    const inside = starts.find((start) => start <= last.end && leadsToTheWindow(start));
+    if (inside) return inside;
+    if (window.start <= last.end) return window.start;
+    if (contractInForce(contracts, last.end)) return last.end;
+    const next = starts.find((start) => start > last.end);
+    return next && leadsToTheWindow(next) ? next : last.end;
 }
 
 /** The end of the latest whole period charged for one booking. */

@@ -133,6 +133,54 @@ describe('a cancellation declared before the change, too late for the end it fol
     );
 });
 
+describe('a cancellation declared while the change hangs, too late for the month that was renewed', () => {
+    const LATE = { ...failingFor(30), ...failingFor(60) };
+    /** Looks at the page and cancels at `at`, while the change due first cannot be made. */
+    const looksAndCancels = (at) => [
+        at,
+        async (tenant) => {
+            const shown = await tenant.wouldCancelTo();
+            tenant.failAt('change', new Error('the store is down'));
+            const { canceledEffectiveAt } = await tenant.cancels(shown.toISOString());
+            return canceledEffectiveAt.toISOString().slice(0, 10);
+        },
+    ];
+
+    // The renewal carried the month on to 1 January. On 25 December that end
+    // is past its fourteen days, and what follows is the year from 1 December.
+    costsInEveryOrder(
+        'they leave at the end of the year the change opened, as the page said',
+        () => ({
+            tenant: onStandard({ noticeDays: 14 }),
+            steps: [schedules('STANDARD', 'YEARLY'), looksAndCancels('2026-12-25T09:00')],
+            until: '2028-02-05',
+        }),
+        { plan: 49 + 490 },
+        {
+            orders: LATE,
+            also: (tenant) => {
+                assert.equal(tenant.answers.at(-1), '2027-12-01');
+                assert.deepEqual(tenant.account.subscription.minimumTermUntil, utc('2027-12-01'));
+            },
+        },
+    );
+
+    test('in time for the month, they leave with it, and the change is settled', async (t) => {
+        for (const order of Object.values(LATE)) {
+            t.mock.timers.reset();
+            const tenant = await throughTheNights(t, {
+                tenant: onStandard({ noticeDays: 14 }),
+                steps: [schedules('STANDARD', 'YEARLY'), looksAndCancels('2026-12-10T09:00')],
+                until: UNTIL,
+                order,
+            });
+            assert.equal(tenant.answers.at(-1), '2027-01-01');
+            assert.deepEqual(chargedFor(tenant.account), { plan: 2 * 49 });
+            neverMade(tenant, ['STANDARD', 'MONTHLY']);
+        }
+    });
+});
+
 describe('where the row and the installation count in different zones', () => {
     // The row names no zone, so the window running now is counted in UTC. The
     // change opens the next one in the installation's: a year from 01:00 in

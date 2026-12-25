@@ -94,6 +94,30 @@ async function concludes(tenant, given = {}, options = {}) {
     return offered;
 }
 
+/** What is logged as an error of an account a conclusion leaves waiting, once asked. */
+function errorsAboutTheAccount(t) {
+    const logged = t.mock.method(Logger.prototype, 'error', () => {});
+    return () =>
+        logged.mock.calls
+            .map(({ arguments: [line] }) => String(line))
+            .filter((line) => line.includes('caller'));
+}
+
+/** Concludes on a transaction the application has open, and what the log says of it. */
+async function onTheCallersTransaction(t, given) {
+    const said = errorsAboutTheAccount(t);
+    const tenant = await beside(
+        t,
+        async (reached) => {
+            const offered = await anOfferBesideADueChange(reached);
+            await offered.concludes({ tx: { over: 'the account' } });
+            return offered;
+        },
+        given,
+    );
+    return { tenant, said: said() };
+}
+
 const cannotBeMade = (tenant) => tenant.failAt('change', new Error('the store is down'));
 
 describe('an offer concluded for an ended tenant beside a change that is due', () => {
@@ -246,14 +270,29 @@ describe('an offer concluded where no change is to be made first', () => {
     });
 
     test('on the caller’s transaction, which may hold the subscription the change waits for', async (t) => {
-        const tenant = await beside(t, async (reached) => {
-            const offered = await anOfferBesideADueChange(reached);
-            await offered.concludes({ tx: { over: 'the account' } });
-            return offered;
-        });
+        const { tenant, said } = await onTheCallersTransaction(t);
 
         assert.deepEqual(tenant.changesWritten, []);
         assert.deepEqual(tenant.answers.at(-1).owed, [{ plan: 99 }]);
+        // Nothing charges December at its price any more, and only the log can say so.
+        assert.equal(said.length, 1);
+        assert.match(said[0], /Tenant t1 .*2026-12-01T00:00:00\.000Z.*without `tx`.*`within`/);
+    });
+
+    for (const [what, given] of [
+        ['no change is due', { before: FROM_BUSINESS.slice(1) }],
+        ['no run makes changes', { tenant: onBusiness({ scheduledChangesAreMade: false }) }],
+        ['the installation keeps no account', { tenant: onBusiness({ keepsAnAccount: false }) }],
+    ]) {
+        test(`on the caller’s transaction, nothing is said where ${what}`, async (t) => {
+            assert.deepEqual((await onTheCallersTransaction(t, given)).said, []);
+        });
+    }
+
+    test('without one, nothing is said: the change is made', async (t) => {
+        const said = errorsAboutTheAccount(t);
+        await beside(t, (reached) => concludes(reached));
+        assert.deepEqual(said(), []);
     });
 
     for (const [what, options, services, owed] of [

@@ -30,7 +30,7 @@ export function calendarOpenedAt(at: Date, timeZone: string): BillingCalendar {
     return { timeZone, anchorDay: billingAnchorDay(at, timeZone) };
 }
 
-/** The window a scheduled change opens when it lands. */
+/** The window a scheduled change opens when it lands: where its periods are counted from, and how. */
 export interface WindowAChangeOpens {
     readonly at: Date;
     readonly cycle: BillingCycle;
@@ -41,8 +41,9 @@ export interface WindowAChangeOpens {
  * The window the change scheduled on `sub` opens, in `timeZone`, the
  * installation's, or null where nothing is scheduled. Every change that comes
  * due opens one — to another plan, another rhythm or another version of this
- * one — at the moment it was scheduled for, however late the run that makes it
- * comes (`PendingPlanMaterializationService`).
+ * one — and its periods are counted, and priced, from the moment it was
+ * scheduled for, however late the run that makes it comes; that run leaves the
+ * subscription in the one that runs by then (`PendingPlanMaterializationService`).
  */
 export function windowOpenedBy(
     sub: {

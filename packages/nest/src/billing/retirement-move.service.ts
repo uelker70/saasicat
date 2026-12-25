@@ -5,10 +5,12 @@
 // a run every quarter of an hour finds every subscription whose date has come
 // and that is still on the retired version, and moves it — so a run that did not
 // happen, under a maintenance lock or on a stopped server, is caught up by the
-// next. What the subscription pays for the time between the date and the move
-// is the replacement's price all the same: the charge journal does not price a
-// period from the retired version's line once the date has come, and waits for
-// the contract the move writes (`SC-PRIC-062`).
+// next. A tenant who changes the plan or takes a version offered before that
+// run came is moved first, on their own (`makeDueMoveOf`). What the
+// subscription pays for the time between the date and the move is the
+// replacement's price all the same: the charge journal does not price a period
+// from the retired version's line once the date has come, and waits for the
+// contract the move writes (`SC-PRIC-062`).
 //
 // The move is written the way the subscriber's own changes are claimed: only
 // while the subscription is still bound to the retired version and its
@@ -70,7 +72,12 @@ import { isNoneToSucceed } from '../subscription-contract/subscription-contract.
 import { PLAN_CATALOG_SETTINGS_TOKEN } from './plan-catalog.module.js';
 import { bindReplacement, bindRetiredAgain } from './retirement-binding.js';
 import { leavesTheVersionBy } from './retirement-reach.js';
-import { groupByRetiredVersion, retirementNoticesDue } from './retirement-notices.js';
+import {
+    groupByRetiredVersion,
+    retirementNoticesDue,
+    retirementsOfItsVersion,
+    toldRetirementNotices,
+} from './retirement-notices.js';
 import {
     SUBSCRIPTION_NOTICE_REPOSITORY_TOKEN,
     SUBSCRIPTION_USAGE_PORT_TOKEN,
@@ -188,6 +195,48 @@ export class RetirementMoveService {
             }
             return { moved, failed };
         });
+    }
+
+    /**
+     * Moves the subscription of `tenantId` where the date it was told has come
+     * and no run has moved it yet, by the path of the run, before a change that
+     * takes it off that version is decided on `read`, the subscription as read
+     * for it: a change of plan, or a version offered. Answers whether it left
+     * the version retired — moved here, or by a run or a request at the same
+     * moment —, so `read` no longer stands and has to be read again.
+     *
+     * The period from that date waits for the contract the move writes. Once
+     * the subscription is off the version retired no run moves it, and nothing
+     * would charge that period any more. A trial is charged nothing, and waits
+     * for the run.
+     *
+     * Never throws: a move that cannot be made is recorded as the run records
+     * it, and the tenant's change goes on without it.
+     */
+    async makeDueMoveOf(
+        tenantId: string,
+        read: SubscriptionUsageRecord,
+        now: Date,
+    ): Promise<boolean> {
+        if (read.status === 'TRIAL' || !read.id) return false;
+        try {
+            const records = await this.notices.listForSubscription(read.id);
+            const due = retirementsOfItsVersion(toldRetirementNotices(records), read).filter(
+                (notice) => new Date(notice.effectiveAt) <= now && this.isMovable(read, notice),
+            );
+            if (due.length === 0) return false;
+            for (const notice of due) {
+                if ((await this.moveOrName(notice, now)) === 'moved') return true;
+            }
+            const stands = await this.subscriptions.findForTenant(tenantId);
+            return stands !== null && stands.planVersion?.id !== read.planVersion?.id;
+        } catch (error) {
+            this.logger.error(
+                `The retirement move of tenant ${tenantId} could not be made before the change ` +
+                    `they asked for, which goes on without it: ${String(error)}`,
+            );
+            return false;
+        }
     }
 
     /**

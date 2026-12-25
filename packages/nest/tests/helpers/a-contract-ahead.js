@@ -283,6 +283,16 @@ export async function aTenantWithAContractAhead(
         contractsAhead,
     });
 
+    const retirementMoves = new BundleRetirementMoveService(
+        store,
+        usage,
+        account.notices,
+        entitlements,
+        null,
+        freezeOfJournal.freeze,
+        account.service,
+    );
+
     const at = (moment) => t.mock.timers.setTime(moment.getTime());
     const all = () => account.contracts.list({ tenantId: 't1' });
     await beforeTheOffer({ account });
@@ -332,15 +342,15 @@ export async function aTenantWithAContractAhead(
         list: () => routes.list(REQUEST),
         /** Takes `version` for `booking` at once, as an offer of a newer version is taken. */
         switchTo(booking, version) {
-            const offered = {
+            const offerFor = async (_sub, { id, bundleVersionId }) => ({
                 class: 'improvement',
-                subscriptionBundleId: booking.id,
-                bound: { bundleVersionId: booking.bundleVersionId },
+                subscriptionBundleId: id,
+                bound: { bundleVersionId },
                 offered: { bundleVersionId: version.id },
                 takesEffectAt: new Date().toISOString(),
-            };
+            });
             const switches = new BundleVersionSwitchService(
-                { offerFor: async () => offered },
+                { offerFor },
                 usage,
                 store,
                 entitlements,
@@ -348,6 +358,7 @@ export async function aTenantWithAContractAhead(
                 account.service,
                 settings,
                 contractsAhead,
+                retirementMoves,
             );
             return switches.take('t1', booking.id, version.id);
         },
@@ -371,30 +382,27 @@ export async function aTenantWithAContractAhead(
                 account.service,
             ).switchDue(at);
         },
-        /**
-         * Runs the retirement `booking` was told of, off the version it is on
-         * and onto `replacement` at `at`, as the quarter-hourly step makes it.
-         */
-        async retireOnItsDate(booking, replacement, at) {
+        /** Tells the tenant that `booking` moves off its version onto `replacement` on `on`. */
+        tellsOfTheRetirement(booking, replacement, on) {
             account.toldOfAddOnRetirement(booking.id, {
                 retired: booking.bundleVersionId,
                 replacement: replacement.id,
-                effectiveAt: at,
+                effectiveAt: on,
             });
             Object.assign(account.told.at(-1).content, {
                 tenantId: 't1',
                 subscriptionId: booking.subscriptionId,
             });
+        },
+        runsTheMoves: () => retirementMoves.moveDue(new Date()),
+        /**
+         * Runs the retirement `booking` was told of, off the version it is on
+         * and onto `replacement` at `at`, as the quarter-hourly step makes it.
+         */
+        async retireOnItsDate(booking, replacement, at) {
+            this.tellsOfTheRetirement(booking, replacement, at);
             t.mock.timers.setTime(at.getTime());
-            return new BundleRetirementMoveService(
-                store,
-                usage,
-                account.notices,
-                entitlements,
-                null,
-                freezeOfJournal.freeze,
-                account.service,
-            ).moveDue(at);
+            return this.runsTheMoves();
         },
         /** The trial ends: the paid month opens, for the plan and every booking, and is charged. */
         async startsPaying(from = START, until = DECEMBER) {

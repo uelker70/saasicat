@@ -3,7 +3,9 @@
 // reaches that run through the platform module: the tenant's plan change, its
 // cancellation and its end at once have a due change made first, and the
 // account waits for it. Without it nothing makes a change, so nothing waits for
-// one, and the start says so once.
+// one, and the start says so once. What takes a subscription
+// off its version asks for the move of a retirement the same way, where plan
+// versions are retired.
 
 import 'reflect-metadata';
 
@@ -14,11 +16,15 @@ import { Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 
 import {
+    BundleRetirementMoveService,
+    BundleVersionSwitchService,
     EndAtOnceService,
     PendingPlanMaterializationService,
+    RetirementMoveService,
     SubscriberChargeService,
     SubscriptionCancellationService,
     TenantBillingController,
+    VersionSwitchService,
 } from '../dist/billing/index.js';
 import { SaaSiCatModule } from '../dist/platform/index.js';
 import { anAccount, line, utc } from './helpers/charge-journal.js';
@@ -99,6 +105,7 @@ async function started(t, tenantBilling, account = null) {
     });
     persistence.entitlement.subscriptionBundleRepository = answersEverything({
         listBySubscription: async () => [BOOKING],
+        findById: async () => BOOKING,
     });
     persistence.core.transactionRunner = { run: (work) => work({}) };
     persistence.core.subscriptionEnds = answersEverything({ listEndsOfTenant: async () => [] });
@@ -153,6 +160,60 @@ describe('started through the platform module with the port that names due chang
     test('the start says nothing about it', async (t) => {
         const { warned } = await started(t, NAMES_NONE);
         assert.deepEqual(aboutScheduledChanges(warned), []);
+    });
+});
+
+describe('a retirement whose move is due', () => {
+    const LEAVES_THE_VERSION = {
+        'the change of plan': ({ provided }) =>
+            provided(TenantBillingController).changePlan(
+                { user: { tenantId: 't1', sub: 'u1' }, headers: {} },
+                { plan: 'ECO', billingCycle: 'MONTHLY', planVersionId: 'pv-eco' },
+            ),
+        'taking the version offered': ({ provided }) =>
+            provided(VersionSwitchService).take('t1', 'pv-new', THE_TENTH),
+    };
+    for (const [action, act] of Object.entries(LEAVES_THE_VERSION)) {
+        test(`${action} asks for the move, where versions are retired`, async (t) => {
+            t.mock.timers.enable({ apis: ['Date'], now: THE_TENTH.getTime() });
+            const platform = await started(t, NAMES_NONE);
+            const asked = t.mock.method(
+                platform.provided(RetirementMoveService),
+                'makeDueMoveOf',
+                async () => {
+                    throw new Error('far enough');
+                },
+            );
+
+            await assert.rejects(act(platform), /far enough/);
+
+            const [tenantId, read, now] = asked.mock.calls[0].arguments;
+            assert.deepEqual([tenantId, read.id, now], ['t1', 'sub-t1', THE_TENTH]);
+        });
+    }
+});
+
+describe('an add-on retirement whose move is due', () => {
+    test('taking the newer version offered asks for the move, where add-on versions are retired', async (t) => {
+        const { provided } = await started(t, NAMES_NONE);
+        const asked = t.mock.method(
+            provided(BundleRetirementMoveService),
+            'makeDueMoveOf',
+            async () => {
+                throw new Error('far enough');
+            },
+        );
+
+        await assert.rejects(
+            provided(BundleVersionSwitchService).take('t1', BOOKING.id, 'bv-new', THE_TENTH),
+            /far enough/,
+        );
+
+        const [tenantId, read, booking, now] = asked.mock.calls[0].arguments;
+        assert.deepEqual(
+            [tenantId, read.id, booking.id, now],
+            ['t1', 'sub-t1', BOOKING.id, THE_TENTH],
+        );
     });
 });
 
