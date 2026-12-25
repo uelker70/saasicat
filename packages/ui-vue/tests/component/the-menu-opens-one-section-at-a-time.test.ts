@@ -359,6 +359,66 @@ describe('the menu in another language', () => {
     });
 });
 
+describe('the order of the sections', () => {
+    const manifest = manifestOf([
+        'dashboard',
+        'tenants',
+        'subscribers',
+        'invoices',
+        'openItems',
+        'plans',
+        'bundles',
+        'settings',
+        'maintenance',
+        'audit',
+    ]);
+
+    // None of these is alphabetical: that is how the sections stand when the
+    // order or its language does not arrive.
+    test('is the platform’s in every language', async () => {
+        for (const [locale, heads, entries] of [
+            [
+                'de',
+                ['Mandanten', 'Abrechnung', 'Pläne & Pakete', 'Betrieb'],
+                ['Dashboard', 'Alle Mandanten', 'Vertragspartner'],
+            ],
+            [
+                'xx',
+                ['Klientoj', 'Billing', 'Plans & add-ons', 'Operations'],
+                ['Dashboard', 'All tenants', 'Subscribers'],
+            ],
+        ] as const) {
+            const shell = await openShell('/admin/tenants', { manifest }, { locale });
+            expect(shell.headNames()).toEqual(heads);
+            expect(shell.shown()).toEqual(entries);
+        }
+    });
+
+    test('is the application’s where it gives one, with the pages it puts elsewhere', async () => {
+        const props = {
+            manifest,
+            sectionOrder: ['overview', 'catalog', 'customers', 'system', 'billing'],
+            standardPageNavSection: { audit: 'customers' },
+        };
+        for (const [locale, heads, entries] of [
+            [
+                'de',
+                ['Pläne & Pakete', 'Mandanten', 'Betrieb', 'Abrechnung'],
+                ['Dashboard', 'Alle Mandanten', 'Vertragspartner', 'Protokoll'],
+            ],
+            [
+                'xx',
+                ['Plans & add-ons', 'Klientoj', 'Operations', 'Billing'],
+                ['Dashboard', 'All tenants', 'Subscribers', 'Audit log'],
+            ],
+        ] as const) {
+            const shell = await openShell('/admin/tenants', props, { locale });
+            expect(shell.headNames()).toEqual(heads);
+            expect(shell.shown()).toEqual(entries);
+        }
+    });
+});
+
 describe('the title of a page', () => {
     test('is the menu’s name for it, in every language and where the application renames it', async () => {
         for (const [locale, overrides, name] of [

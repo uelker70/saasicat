@@ -16,12 +16,34 @@ export interface UseOpenNavSectionResult<S extends NavPlaceSection> {
 }
 
 /**
- * What tells one section from another while the language changes under it: its
- * name is translated and an own section has no other word, but the addresses of
- * its entries stay.
+ * What a section is remembered by. Its name is translated and an own section
+ * has no other word, but the addresses of its entries stay.
  */
-function addressesOf(section: NavPlaceSection): string {
-    return section.items.map((item) => item.to).join('\n');
+function addressesOf(section: NavPlaceSection): ReadonlySet<string> {
+    return new Set(section.items.map((item) => item.to));
+}
+
+/**
+ * The section with exactly the `remembered` addresses, otherwise the first of
+ * those that hold most of them, `null` where none holds any. Entries come and
+ * go with a right, a manifest or a language in which an own page meets another
+ * section by name.
+ */
+function sectionOf<S extends NavPlaceSection>(
+    remembered: ReadonlySet<string>,
+    sections: readonly S[],
+): S | null {
+    let best: S | null = null;
+    let mostShared = 0;
+    for (const section of sections) {
+        const addresses = addressesOf(section);
+        const shared = [...addresses].filter((address) => remembered.has(address)).length;
+        if (shared === remembered.size && shared === addresses.size) return section;
+        if (shared <= mostShared) continue;
+        best = section;
+        mostShared = shared;
+    }
+    return best;
 }
 
 /**
@@ -32,18 +54,18 @@ export function useOpenNavSection<S extends NavPlaceSection>(
     sections: () => readonly S[],
     path: () => string,
 ): UseOpenNavSectionResult<S> {
-    // The section the reader chose, `null` where they closed the open one, and
-    // `undefined` while the page decides.
-    const chosen = shallowRef<string | null | undefined>(undefined);
+    // The addresses of the section the reader chose, `null` where they closed the
+    // open one, and `undefined` while the page decides. They stay as they were
+    // when it was chosen: a language that gives the section other entries is
+    // often left again.
+    const chosen = shallowRef<ReadonlySet<string> | null | undefined>(undefined);
     const place = computed(() => navPlaceOf(sections(), path()));
 
     const open = computed<S | null>(() => {
         if (chosen.value === null) return null;
         const ofPage = place.value?.section ?? null;
         if (chosen.value === undefined) return ofPage;
-        // A section that is gone — a right withdrawn, another manifest — gives
-        // way to the page's.
-        return sections().find((section) => addressesOf(section) === chosen.value) ?? ofPage;
+        return sectionOf(chosen.value, sections()) ?? ofPage;
     });
 
     watch(path, () => {

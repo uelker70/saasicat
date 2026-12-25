@@ -18,6 +18,7 @@
                 v-show="!folds(section) || section === open"
                 :id="`${menuId}-${index}`"
                 class="sa-admin-drawer__entries"
+                :class="{ 'sa-admin-drawer__entries--headed': folds(section) }"
             >
                 <li v-for="item in section.items" :key="item.to">
                     <q-item
@@ -108,10 +109,6 @@ function currentMark(item: DrawerItem): 'page' | 'true' | undefined {
     justify-content: space-between;
     width: calc(100% - 2 * var(--sa-space-2));
     border: 0;
-    /* Says "the page shown is in here" without colour; the padding gives back
-     * its width, so the title stands where the entries' icons do. */
-    border-left: 2px solid transparent;
-    padding-left: calc(var(--sa-space-4) - var(--sa-space-1));
     background: none;
     font-family: inherit;
     font-weight: var(--sa-weight-semibold);
@@ -119,13 +116,22 @@ function currentMark(item: DrawerItem): 'page' | 'true' | undefined {
     color: var(--sa-admin-drawer-section-fg, var(--sa-color-inverse-fg-muted));
     cursor: pointer;
 }
+/* The edge says "the page shown is in here" without colour. Only this head has
+ * one: forced colours paint a transparent border as well. The padding gives
+ * back its width, so every title stands at the same place. */
 .sa-admin-drawer__section--current {
-    border-left-color: currentColor;
+    border-left: 2px solid currentColor;
+    padding-left: calc(var(--sa-space-4) - var(--sa-space-1));
     color: var(--sa-admin-drawer-active-fg, var(--sa-color-inverse-accent));
 }
 .sa-admin-drawer__list :deep(.q-item) {
     color: var(--sa-admin-drawer-item-fg, var(--sa-color-inverse-fg-muted));
     font-weight: var(--sa-weight-medium);
+}
+/* An entry without a head stands flush with the heads, so it does not read as
+ * the last one of the open section above it. */
+.sa-admin-drawer__entries--headed :deep(.q-item) {
+    padding-left: calc(var(--sa-space-4) + var(--sa-space-4));
 }
 .sa-admin-drawer__list :deep(.q-item__section--avatar) {
     min-width: 28px;

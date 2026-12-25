@@ -99,6 +99,68 @@ describe('the open section of the menu', () => {
         assert.equal(menu.opened(), 'Tenants');
     });
 
+    test('stays open while an entry is added to it or taken from it', async () => {
+        const menu = menuAt('/admin/tenants');
+        menu.toggle('Billing');
+        await menu.show([
+            CUSTOMERS,
+            section('Billing', '/admin/invoices', '/admin/open-items', '/admin/reconciliation'),
+            OWN,
+        ]);
+        assert.equal(menu.opened(), 'Billing');
+        await menu.show([CUSTOMERS, section('Billing', '/admin/open-items'), OWN]);
+        assert.equal(menu.opened(), 'Billing');
+        menu.toggle('Billing');
+        assert.equal(menu.opened(), null, 'a click on the open section closes it');
+        await menu.show([CUSTOMERS, BILLING, OWN]);
+        assert.equal(menu.opened(), null, 'a closed menu stays closed');
+    });
+
+    test('is found again where one language splits it and another does not', async () => {
+        // An own page names the section it stands in by the platform's German word.
+        const english = [CUSTOMERS, section('Abrechnung', '/admin/dunning'), BILLING];
+        const german = [
+            section('Mandanten', '/admin/tenants', '/admin/subscribers'),
+            section('Abrechnung', '/admin/invoices', '/admin/open-items', '/admin/dunning'),
+        ];
+        const menu = menuAt('/admin/tenants', german);
+        menu.toggle('Abrechnung');
+        await menu.show(english);
+        assert.equal(menu.opened(), 'Billing', 'the one that holds most of its entries');
+        await menu.show(german);
+        assert.equal(menu.opened(), 'Abrechnung');
+
+        await menu.show(english);
+        menu.toggle('Abrechnung');
+        await menu.show(german);
+        assert.equal(menu.opened(), 'Abrechnung');
+        await menu.show(english);
+        assert.equal(menu.opened(), 'Abrechnung', 'the choice is still the own section');
+    });
+
+    test('is the first of two that hold equally many of its entries', async () => {
+        const menu = menuAt('/admin/tenants');
+        menu.toggle('Billing');
+        await menu.show([
+            CUSTOMERS,
+            section('Open items', '/admin/open-items'),
+            section('Invoices', '/admin/invoices'),
+        ]);
+        assert.equal(menu.opened(), 'Open items');
+    });
+
+    test('is the one with the very same entries before one that holds them and more', async () => {
+        const everything = section(
+            'Everything',
+            '/admin/makes',
+            '/admin/invoices',
+            '/admin/open-items',
+        );
+        const menu = menuAt('/admin/tenants', [CUSTOMERS, everything, BILLING]);
+        menu.toggle('Billing');
+        assert.equal(menu.opened(), 'Billing');
+    });
+
     test('is told from another that begins with the same page', () => {
         const favourites = section('Favourites', '/admin/tenants', '/admin/invoices');
         const menu = menuAt('/admin/makes', [CUSTOMERS, BILLING, OWN, favourites]);

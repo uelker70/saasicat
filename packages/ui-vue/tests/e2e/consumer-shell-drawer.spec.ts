@@ -101,6 +101,13 @@ const readEnd = (page: Page, footer: boolean) =>
             return 'none';
         };
         drawer.scrollTop = 0;
+        // The token as this document resolves it, in the theme it shows.
+        const probe = document.createElement('div');
+        probe.style.background = 'var(--sa-color-inverse-bg)';
+        document.body.append(probe);
+        const menuColour = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+
         const topSurface = surfaceAt(brand.getBoundingClientRect().bottom - 4);
         drawer.scrollTop = drawer.scrollHeight;
 
@@ -118,6 +125,7 @@ const readEnd = (page: Page, footer: boolean) =>
             footerTop: withFooter
                 ? stack.querySelector('.sa-admin-drawer__footer')!.getBoundingClientRect().top
                 : null,
+            menuColour,
             topSurface,
             endSurface: surfaceAt(box.bottom - 2),
         };
@@ -138,12 +146,13 @@ test.describe('the menu is one surface from top to bottom', () => {
 
                 const bare = await readEnd(page, false);
                 expect(bare.scrolls, 'the menu is no longer than the window').toBe(true);
-                expect(bare.endSurface).toBe(bare.topSurface);
+                expect(bare.topSurface).toBe(bare.menuColour);
+                expect(bare.endSurface).toBe(bare.menuColour);
                 expect(bare.stackBottom).toBeGreaterThanOrEqual(bare.lastEntryBottom);
 
                 const footed = await readEnd(page, true);
                 expect(footed.footerTop).toBeGreaterThanOrEqual(footed.lastEntryBottom);
-                expect(footed.endSurface).toBe(footed.topSurface);
+                expect(footed.endSurface).toBe(footed.menuColour);
             });
 
             test(`shorter than the window — ${colorScheme}, ${size}`, async ({ page }) => {
@@ -155,7 +164,8 @@ test.describe('the menu is one surface from top to bottom', () => {
                 expect(short.scrolls).toBe(false);
                 expect(Math.abs(short.stackBottom - short.drawerBottom)).toBeLessThanOrEqual(1);
                 expect(short.footerTop).toBeGreaterThan(short.lastEntryBottom);
-                expect(short.endSurface).toBe(short.topSurface);
+                expect(short.topSurface).toBe(short.menuColour);
+                expect(short.endSurface).toBe(short.menuColour);
             });
         }
     }
@@ -188,6 +198,41 @@ test.describe('the menu’s sections', () => {
         await page.keyboard.press('Space');
         await expect(own).toHaveAttribute('aria-expanded', 'false');
         await expect(page).toHaveURL(/\/admin\/tenants$/);
+    });
+
+    test('are told from an entry of no section by where their own entries stand', async ({
+        page,
+    }) => {
+        await openMenu(page, '/admin/tenants', manifestWith(1), DESKTOP);
+        const leftOf = async (selector: string) =>
+            (await page.locator(selector).first().boundingBox())!.x;
+        const title = await leftOf('.sa-admin-drawer__section-title');
+        const alone = await leftOf('a[href="/admin/own-1"] .q-icon');
+        const inSection = await leftOf('a[href="/admin/users"] .q-icon');
+        expect(Math.abs(alone - title)).toBeLessThan(0.5);
+        expect(inSection).toBeGreaterThan(alone);
+    });
+
+    test('keep the mark of the page to one head where the system picks the colours', async ({
+        page,
+    }) => {
+        await page.emulateMedia({ forcedColors: 'active' });
+        await openMenu(page, '/admin/tenants', manifestWith(3), DESKTOP);
+        const current = page.locator('.sa-admin-drawer__section').first();
+        const other = page.locator('.sa-admin-drawer__section').nth(1);
+        await current.click();
+        await expect(current).toHaveAttribute('aria-current', 'true');
+
+        // Forced colours paint a transparent border too, so only its width says
+        // whether there is one.
+        const edgeOf = (section: typeof current) =>
+            section.evaluate((el) => parseFloat(getComputedStyle(el).borderLeftWidth));
+        expect(await edgeOf(current)).toBeGreaterThan(0);
+        expect(await edgeOf(other)).toBe(0);
+
+        const titleOf = async (section: typeof current) =>
+            (await section.locator('.sa-admin-drawer__section-title').boundingBox())!.x;
+        expect(await titleOf(other)).toBe(await titleOf(current));
     });
 
     test('are no smaller a target than an entry', async ({ page }) => {
