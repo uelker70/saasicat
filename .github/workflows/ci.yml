@@ -232,6 +232,10 @@ jobs:
             # the merge result compared against itself. The step ran, passed,
             # and proved nothing. The checkout stays on the merge result,
             # because that is what every other step here should be testing.
+            #
+            # On `main` it compares `main` with itself. What landed there was
+            # judged on its pull request, commit by commit, which the one commit
+            # of a squash no longer allows.
             - name: Guard the requirements against main
               if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
               run: pnpm run requirements:guard -- --head ${{ github.event.pull_request.head.sha || github.sha }}

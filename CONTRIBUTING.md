@@ -20,13 +20,13 @@ topological order. Tests run with `--workspace-concurrency=1` because every work
 NestJS test apps; serially, memory use stays sane.
 
 The lint and formatting configs at the repo root are binding. The typecheck, the linters and the
-formatting check are CI's: they run beside the suites with every push and answer within minutes, so
-you need not run them before you push. Before you push, run
+formatting check are CI's: they run beside the suites with every push to a pull request and answer
+within minutes, so you need not run them before you push. Before you push, run
 
 - the tests your change touches, and `pnpm run test:repo` where it touches documentation, promises or
   configuration;
-- `pnpm run requirements:guard` where it touches `requirements/`: it judges each commit, so what it
-  refuses is corrected in that commit and not by one after it.
+- `pnpm run requirements:guard` where it touches `requirements/`: it judges what each commit does to
+  a promise, and a commit that edits one into another is corrected itself, not by one after it.
 
 The command of a linter is the quickest way to see what is left of a finding you are correcting:
 
