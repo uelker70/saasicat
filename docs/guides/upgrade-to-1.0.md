@@ -8948,8 +8948,9 @@ in `nav.pages`:
    clicks an entry in a closed section opens the section first, or goes to the address.
 8. **In a language of your own, add `nav.sections.billing` and `shell.drawer.menu`**, and translate
    the changed names again. What you leave out reads in the language it is based on. **Where you build
-   the whole catalogue instead**, the three keys of `SaNavMessages` are required, and `buildRoutes`
-   throws on a `nav` without them where no compiler has said so.
+   the whole catalogue instead**, the three keys of `SaNavMessages` are required. Where no compiler
+   says so, `buildRoutes` throws on a `nav` without them once the manifest holds a page or a section
+   of your own, and the menu is gone with it.
 9. **Where your pipeline pins the manifest's hash, take the new one** from `<your-app> manifest hash`.
    The order of the pages is part of it.
 

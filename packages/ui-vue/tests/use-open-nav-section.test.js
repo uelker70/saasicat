@@ -151,6 +151,14 @@ describe('the open section of the menu', () => {
         assert.equal(menu.opened(), 'Open items');
     });
 
+    test('stays open when an entry goes and the one left is in another section too', async () => {
+        const favourites = section('Favourites', '/admin/invoices', '/admin/exports');
+        const menu = menuAt('/admin/tenants', [CUSTOMERS, BILLING, favourites]);
+        menu.toggle('Favourites');
+        await menu.show([CUSTOMERS, BILLING, section('Favourites', '/admin/invoices')]);
+        assert.equal(menu.opened(), 'Favourites');
+    });
+
     test('is the one with the very same entries before one that holds them and more', async () => {
         const everything = section(
             'Everything',

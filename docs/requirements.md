@@ -33657,6 +33657,7 @@ _Tested by:_
         - a page the application moved is found where it moved to
         - where an address holds more than a path › ${what}: ${address}
         - where one entry is the page and others are views of it › ${what}: ${address}
+        - a view of one record that is not shown leaves the record to its list
         - the root is an entry of its own and covers no page below it
 - `packages/ui-vue/tests/the-menu-orders-its-pages.test.js`
     - the menu of the platform’s own pages
@@ -33682,6 +33683,7 @@ _Tested by:_
         - stays open while an entry is added to it or taken from it
         - is found again where one language splits it and another does not
         - is the first of two that hold equally many of its entries
+        - stays open when an entry goes and the one left is in another section too
         - is the one with the very same entries before one that holds them and more
         - is told from another that begins with the same page
         - stays the reader’s while only the query, the hash or the spelling changes

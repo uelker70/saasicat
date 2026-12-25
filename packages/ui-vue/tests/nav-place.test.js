@@ -144,6 +144,24 @@ describe('the menu entry a path belongs to', () => {
         }
     });
 
+    test('a view of one record that is not shown leaves the record to its list', () => {
+        const menu = [
+            section('shortcuts', '/admin/tenants/acme?tab=invoices'),
+            section('customers', '/admin/tenants'),
+        ];
+        for (const order of [menu, [...menu].reverse()]) {
+            assert.equal(placed(order, '/admin/tenants/acme'), 'customers /admin/tenants below');
+            assert.equal(
+                placed(order, '/admin/tenants/acme?tab=invoices'),
+                'shortcuts /admin/tenants/acme?tab=invoices',
+            );
+        }
+        assert.equal(
+            placed(menu.slice(0, 1), '/admin/tenants/acme'),
+            'shortcuts /admin/tenants/acme?tab=invoices',
+        );
+    });
+
     test('the root is an entry of its own and covers no page below it', () => {
         const site = [section('links', '/')];
         assert.equal(placed(site, '/'), 'links /');

@@ -24,10 +24,11 @@ function addressesOf(section: NavPlaceSection): ReadonlySet<string> {
 }
 
 /**
- * The section with exactly the `remembered` addresses, otherwise the first of
- * those that hold most of them, `null` where none holds any. Entries come and
- * go with a right, a manifest or a language in which an own page meets another
- * section by name.
+ * The section that holds most of the `remembered` addresses, `null` where none
+ * holds any. Of several it is the first with the fewest others: an address may
+ * stand in two sections, and the one the reader chose holds nothing else.
+ * Entries come and go with a right, a manifest or a language in which an own
+ * page meets another section by name.
  */
 function sectionOf<S extends NavPlaceSection>(
     remembered: ReadonlySet<string>,
@@ -35,13 +36,16 @@ function sectionOf<S extends NavPlaceSection>(
 ): S | null {
     let best: S | null = null;
     let mostShared = 0;
+    let fewestOthers = 0;
     for (const section of sections) {
         const addresses = addressesOf(section);
         const shared = [...addresses].filter((address) => remembered.has(address)).length;
-        if (shared === remembered.size && shared === addresses.size) return section;
-        if (shared <= mostShared) continue;
+        const others = addresses.size - shared;
+        const isBetter = shared > mostShared || (shared === mostShared && others < fewestOthers);
+        if (shared === 0 || !isBetter) continue;
         best = section;
         mostShared = shared;
+        fewestOthers = others;
     }
     return best;
 }

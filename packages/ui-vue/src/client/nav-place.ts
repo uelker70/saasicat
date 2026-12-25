@@ -84,11 +84,11 @@ function closenessOf(entry: AddressParts, shown: AddressParts): number {
 }
 
 /**
- * Where in the menu `address` is: the entry with the longest path that covers
- * it. Of several with the same path it is the one that asks for the most of the
- * query and hash shown, and none that is not shown; a page below them belongs to
- * the one that asks for neither. Where that leaves none, it is the first.
- * `address` may be the path alone.
+ * Where in the menu `address` is: of the entries that cover it, the one with the
+ * longest path, and of several with that path the one that asks for the most of
+ * the query and hash shown. A page below an entry belongs to it only where the
+ * entry asks for neither. An entry that names another view of the page stands
+ * back behind all of these. `address` may be the path alone.
  */
 export function navPlaceOf<S extends NavPlaceSection>(
     sections: readonly S[],
@@ -105,9 +105,13 @@ export function navPlaceOf<S extends NavPlaceSection>(
             const below = !entry.exact && here.path.startsWith(`${parts.path}/`);
             if (here.path !== parts.path && !below) continue;
             const closeness = closenessOf(parts, below ? listAlone : here);
+            const isShown = closeness !== ANOTHER_VIEW;
+            const bestIsShown = bestCloseness !== ANOTHER_VIEW;
             const isBetter =
-                parts.path.length > bestLength ||
-                (parts.path.length === bestLength && closeness > bestCloseness);
+                isShown === bestIsShown
+                    ? parts.path.length > bestLength ||
+                      (parts.path.length === bestLength && closeness > bestCloseness)
+                    : isShown;
             if (!isBetter) continue;
             best = { section, entry, below };
             bestLength = parts.path.length;

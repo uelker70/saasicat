@@ -464,8 +464,8 @@ children: standardAdminChildren([
 ```
 
 `adminPages` comes from `@saasicat/ui-vue/pages`. For `subscribers` the two are `SubscribersPage` and,
-with `/:id`, `SubscriberRecordPage`. The plan editor and its review do not move: they are reached under
-`/admin/plans`.
+with `/:id`, `SubscriberRecordPage`. Leave `plans` where it is: its editor, its review and the way back
+from them are under `/admin/plans`.
 
 ## UI Language (i18n)
 
