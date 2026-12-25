@@ -93,12 +93,13 @@
 import { computed, inject, onMounted, reactive, ref, watch } from 'vue';
 import AdminBody from '../ui/page/AdminBody.vue';
 import AdminErrorBanner from '../ui/feedback/AdminErrorBanner.vue';
-import type { AdminManifest, KpiCardDef } from '@saasicat/core';
+import type { AdminManifest, KpiCardDef, StandardPageKey } from '@saasicat/core';
 import { useResource } from '../vue/resource-registry.js';
 import type { ResourceOverride } from '../vue/resource-registry.js';
 import type { KpiReading, dashboardResource } from '../client/resources/dashboard.resource.js';
 import { buildRoutes } from '../client/nav-builder.js';
 import { formatMessage } from '../client/i18n/format.js';
+import { useStandardPageRoute } from '../vue/standard-page-routes.js';
 import { SUPER_ADMIN_MANIFEST_KEY } from '../vue/super-admin-context.js';
 import { useSaMessages, useSuperAdminI18n } from '../vue/use-super-admin-i18n.js';
 import AdminRefreshBtn from '../ui/feedback/AdminRefreshBtn.vue';
@@ -202,6 +203,7 @@ const props = defineProps<{
 
 const msg = useSaMessages('dashboard');
 const nav = useSaMessages('nav');
+const standardPageRoute = useStandardPageRoute();
 
 const { intlLocale } = useSuperAdminI18n();
 
@@ -255,7 +257,8 @@ const resolvedShortcuts = computed<ShortcutDef[]>(() => {
             id: r.id,
             label: r.label,
             icon: r.icon,
-            to: r.path,
+            // SAFETY: a standard entry's `id` is its page key (`BuildRouteEntry`).
+            to: r.isStandard ? standardPageRoute(r.id as StandardPageKey) : r.path,
             sub: opts.value.shortcutDescriptions?.[r.id],
         }));
     }

@@ -90,31 +90,31 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
         'This version of the add-on goes on sale on {validFrom} and cannot be booked before.',
     BUNDLE_DELETED: 'This add-on has been deleted from the catalogue and cannot be booked.',
     BUNDLE_VERSION_REGRESSION:
-        'This bundle version is regressive (feature removed / quota lowered / price raised). Publishing requires an explicit `forceRegressive: true` (UI confirmation dialog with MFA).',
+        'This add-on version is regressive (feature removed / quota lowered / price raised). Publishing requires an explicit `forceRegressive: true` (UI confirmation dialog with MFA).',
     BUNDLE_VERSION_ZERO_PRICE:
-        'A bundle version cannot be published with an explicit price of 0.00 (guard against seed placeholders). For free bundles leave it null, or set allowZeroPrice.',
+        'An add-on version cannot be published with an explicit price of 0.00 (guard against seed placeholders). For free add-ons leave it null, or set allowZeroPrice.',
     BUNDLE_VERSION_NO_PRICE:
-        'This bundle version cannot be published without a price: neither a base price nor any plan override resolves one.',
+        'This add-on version cannot be published without a price: neither a base price nor any plan override resolves one.',
     BUNDLE_VERSION_NOT_PRICED_FOR_PLAN:
-        "This bundle is offered to plan '{planKey}', which is sold {billingCycle}, and no {billingCycle} price resolves for it — neither a base price nor a plan override.",
+        "This add-on is offered to plan '{planKey}', which is sold {billingCycle}, and no {billingCycle} price resolves for it — neither a base price nor a plan override.",
     BUNDLE_VERSION_DISCARD_NOT_IMPLEMENTED:
         'Discard is not implemented in the current repository. Implement BundleRepository.deleteDraft.',
     BUNDLE_VERSION_VALID_FROM_REQUIRED:
-        'Published bundle versions must keep a validFrom. Set a new future date, or edit the draft before publishing.',
+        'Published add-on versions must keep a validFrom. Set a new future date, or edit the draft before publishing.',
     BUNDLE_VERSION_VALID_FROM_INVALID: "validFrom '{validFrom}' is not a day (YYYY-MM-DD)",
     BUNDLE_VERSION_VALID_FROM_NOT_AFTER_PREVIOUS:
         'validFrom ({validFrom}) must be strictly after the validFrom of the previous version ({previousValidFrom}).',
     BUNDLE_VERSION_VALID_FROM_NOT_GAPLESS:
         'The predecessor has validUntil={previousValidUntil} — the successor must start seamlessly on the next day ({requiredValidFrom}). Received: {received}.',
     BUNDLE_VERSION_VALID_FROM_NOT_FUTURE:
-        'validFrom ({validFrom}) must, for a published-but-future bundle version, still lie in the future.',
+        'validFrom ({validFrom}) must, for a published-but-future add-on version, still lie in the future.',
     BUNDLE_VERSION_VALID_UNTIL_INVALID: "validUntil '{validUntil}' is not a day (YYYY-MM-DD)",
     BUNDLE_VERSION_VALID_UNTIL_BEFORE_FROM:
         'validUntil ({validUntil}) must be strictly after validFrom ({validFrom}).',
     STRICT_MODE_VIOLATIONS: 'The strict-mode check found drift against the discovery snapshot.',
     PLAN_NOT_FOUND: "Plan '{planId}' not found",
     PLAN_VERSION_NOT_FOUND: "PlanVersion '{versionId}' not found",
-    BUNDLE_NOT_FOUND: "Bundle '{bundleId}' not found",
+    BUNDLE_NOT_FOUND: "Add-on '{bundleId}' not found",
     BUNDLE_DELETE_WHILE_RETIREMENT_MOVES_PENDING:
         '{count} bookings still move onto a version of {bundleKey}, as a retirement told them. The add-on can be deleted once they have.',
     BUNDLE_VERSION_NOT_FOUND: 'This version of the add-on was not found.',
@@ -125,13 +125,13 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
         "The value of a '{type}' promotion is not one its type takes: a percentage above 0 and at most 100, an amount above 0, an intro price of at least 0 for a whole number of months, or a whole number of free months.",
     MARKETING_PROJECTION_NOT_FOUND: "MarketingProjection '{projectionId}' not found",
     PLAN_ALREADY_EXISTS: "Plan '{planKey}' already exists",
-    BUNDLE_ALREADY_EXISTS: "Bundle '{bundleKey}' already exists",
+    BUNDLE_ALREADY_EXISTS: "Add-on '{bundleKey}' already exists",
     MARKETING_PROJECTION_ALREADY_EXISTS:
         'Marketing projection for {targetType}/{targetVersionId}/{locale} already exists — use PATCH to edit it',
     PLAN_DRAFT_ALREADY_EXISTS:
         "Plan '{planKey}' already has a draft version v{draftVersion}; publish or discard it first",
     BUNDLE_DRAFT_ALREADY_EXISTS:
-        "Bundle '{bundleKey}' already has a draft version v{draftVersion}; publish or discard it first",
+        "Add-on '{bundleKey}' already has a draft version v{draftVersion}; publish or discard it first",
     QUOTA_NOT_IN_DISCOVERY_SNAPSHOT:
         "Quota '{quotaKey}' is not in the discovery snapshot — a quota that is not declared in code cannot be approved",
     DISCOVERY_STATUS_TRANSITION_INVALID: "Transition '{from}' → '{to}' is not allowed",
@@ -204,7 +204,7 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
     RETIREMENT_REPLACEMENT_NOT_SOLD_IN_RHYTHM:
         '{count} of these subscriptions are billed in a rhythm version {version} of {planKey} has no price for, so they cannot continue on it.',
     RETIREMENT_REPLACEMENT_CANNOT_CARRY_BUNDLES:
-        '{count} of these subscriptions hold a bundle that cannot run on version {version} of {planKey}, so they cannot continue on it.',
+        '{count} of these subscriptions hold an add-on that cannot run on version {version} of {planKey}, so they cannot continue on it.',
     RETIREMENT_REPLACEMENT_ENDS_ADD_ONS:
         '{count} of these subscriptions hold an add-on that version {version} of {planKey} includes whole; it ends on the date.',
     RETIREMENT_REPLACEMENT_IS_RETIRED: 'A version cannot be its own replacement.',
@@ -484,7 +484,7 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
         'The credit {creditId} still owes {open}; nothing beyond that is paid out, and nothing was recorded.',
     SUBSCRIBER_PAYOUT_NOT_MADE_YET:
         'A payout is recorded once it left: {paidOn} is after today, {today}.',
-    SUBSCRIBER_RECONCILIATION_CASE_NOT_FOUND: "No case to reconcile '{caseId}'.",
+    SUBSCRIBER_RECONCILIATION_CASE_NOT_FOUND: "Unmatched payment '{caseId}' not found",
     SUBSCRIBER_RECONCILIATION_CASE_CLOSED:
         'The case {caseId} was closed on {closedAt}; its note stands, and nothing was recorded.',
     CHECKOUT_OFFER_LINE_ITEMS_REQUIRED:

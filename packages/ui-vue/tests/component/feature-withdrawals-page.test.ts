@@ -81,8 +81,10 @@ describe('FeatureWithdrawalsPage', () => {
     test('with nothing withdrawn, it says what a withdrawal does and offers one', async () => {
         const wrapper = mountPage(async () => []);
         await settle();
-        expect(wrapper.text()).toMatch(/No feature withdrawn yet|Noch kein Feature zurückgezogen/);
-        expect(buttonLabels(wrapper).join(' ')).toMatch(/Withdraw a feature|Feature zurückziehen/);
+        expect(wrapper.text()).toMatch(
+            /No feature withdrawn yet|Noch keine Funktion zurückgezogen/,
+        );
+        expect(buttonLabels(wrapper).join(' ')).toMatch(/Withdraw a feature|Funktion zurückziehen/);
     });
 
     test('a withdrawal shows its reason, where it stands and how far it has come; only an unlifted one can be lifted', async () => {

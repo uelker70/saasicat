@@ -3,7 +3,7 @@ import { defineMessages } from '../define.js';
 
 export const pilotsMessages = defineMessages(
     {
-        subtitleCount: '{count} Pilot-Tenants insgesamt.',
+        subtitleCount: '{count} Pilot-Mandanten insgesamt.',
         createAction: 'Pilot anlegen',
         list: {
             tileExpiring: 'Läuft bald aus',

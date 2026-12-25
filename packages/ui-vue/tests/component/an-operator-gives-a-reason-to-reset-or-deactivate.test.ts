@@ -118,7 +118,7 @@ describe('a password reset and a deactivation from the users page', () => {
 
             expect(page.asked).toHaveLength(1);
             expect(page.asked[0]).toMatchObject({
-                message: 'Reason for the audit trail (required):',
+                message: 'Reason for the audit log (required):',
                 prompt: { type: 'text', required: true },
             });
             expect(page.sent).toEqual([]);

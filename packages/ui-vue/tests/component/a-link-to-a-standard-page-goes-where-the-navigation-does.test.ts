@@ -1,5 +1,5 @@
 // A page that links to another standard page — the record to the catalogue,
-// back to its list — resolves the link through the routes the shell's
+// back to its list, the dashboard's tiles — resolves the link through the routes the shell's
 // navigation is built from, so the two never disagree: the shell provides its
 // `standardPageRoutes`, and where nothing does, every page is at its default.
 
@@ -13,6 +13,7 @@ import { flushPromises } from '@vue/test-utils';
 
 import { standardPageRouteOf } from '../../src/client/nav-builder.js';
 import AdminLayout from '../../src/layouts/AdminLayout.vue';
+import DashboardPage from '../../src/pages/DashboardPage.vue';
 import SubscribersPage from '../../src/pages/SubscribersPage.vue';
 import TenantDetailPage from '../../src/pages/TenantDetailPage.vue';
 import { mountWithQuasar } from '../../src/testing/mount-with-quasar.js';
@@ -21,6 +22,7 @@ import {
     useStandardPageRoute,
 } from '../../src/vue/standard-page-routes.js';
 import { SUPER_ADMIN_MANIFEST_KEY } from '../../src/vue/super-admin-context.js';
+import { manifestOf } from './support/manifest-of-pages.js';
 import { provideStubResources, type ResourceStubs } from './support/stub-resources.js';
 import { mountRecord, RECORD, SUBSCRIBER } from './support/subscriber-record.js';
 
@@ -160,5 +162,52 @@ describe('a record is linked to beside its list, wherever the shell put that', (
         mounted.push(wrapper);
 
         expect(wrapper.find('a[href="/admin/clubs/northwind"]').exists()).toBe(true);
+    });
+});
+
+describe('a tile of the dashboard', () => {
+    // The application's own page is named like a standard page, and is still at
+    // the address the manifest gives it.
+    const MANIFEST = manifestOf(
+        ['dashboard', 'tenants', 'plans'],
+        [
+            {
+                id: 'plans',
+                label: 'Floor plans',
+                route: '/admin/floor-plans',
+                componentKey: 'floor-plans',
+            },
+        ],
+    );
+
+    async function tilesBelow(provide: Record<symbol, unknown>) {
+        const wrapper = mountWithQuasar(DashboardPage, {
+            props: { manifest: MANIFEST },
+            global: {
+                provide: {
+                    ...provideStubResources({ dashboard: { kpi: async () => ({ value: 0 }) } }),
+                    ...provide,
+                },
+            },
+        });
+        mounted.push(wrapper);
+        await flushPromises();
+        return wrapper.findAll('a.sa-dashboard__shortcut').map((tile) => tile.attributes('href'));
+    }
+
+    test('goes where the shell put the page, and an own page where the manifest puts it', async () => {
+        const routes = { tenants: '/admin/clubs', plans: '/admin/katalog/plaene' };
+
+        expect(
+            await tilesBelow({ [STANDARD_PAGE_ROUTES_KEY as symbol]: standardPageRouteOf(routes) }),
+        ).toEqual(['/admin/clubs', '/admin/katalog/plaene', '/admin/floor-plans']);
+    });
+
+    test('goes to the page’s default route where the shell put it nowhere else', async () => {
+        expect(await tilesBelow({})).toEqual([
+            '/admin/tenants',
+            '/admin/plans',
+            '/admin/floor-plans',
+        ]);
     });
 });

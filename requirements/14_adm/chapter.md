@@ -467,6 +467,9 @@ _Tested by:_
         - a subscriber’s, from the list of subscribers
         - a subscriber’s, from its tenant
         - a tenant’s, from its subscriber
+    - a tile of the dashboard
+        - goes where the shell put the page, and an own page where the manifest puts it
+        - goes to the page’s default route where the shell put it nowhere else
 - `packages/ui-vue/tests/component/an-operator-corrects-the-subscriber.test.ts`
     - the operator corrects the subscriber in its record
         - without the capability, nothing is offered and no history is shown

@@ -9,7 +9,7 @@ export const usersMessages = defineMessages(
         statusDeactivated: 'deaktiviert',
         badgePending: 'Pending',
         tenantFallback: '— (SuperAdmin)',
-        reasonPrompt: 'Grund für Audit (Pflichtfeld):',
+        reasonPrompt: 'Grund fürs Protokoll (Pflichtfeld):',
         reasonMissing: 'Nichts geändert: Bitte geben Sie einen Grund an.',
         errorAction: 'Aktion fehlgeschlagen',
         tiles: {
@@ -46,7 +46,7 @@ export const usersMessages = defineMessages(
         statusDeactivated: 'deactivated',
         badgePending: 'Pending',
         tenantFallback: '— (SuperAdmin)',
-        reasonPrompt: 'Reason for the audit trail (required):',
+        reasonPrompt: 'Reason for the audit log (required):',
         reasonMissing: 'Nothing changed: please give a reason.',
         errorAction: 'Action failed',
         tiles: {

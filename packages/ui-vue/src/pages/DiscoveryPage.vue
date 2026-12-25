@@ -297,7 +297,7 @@ const appKeyText = computed(() => {
 const appKey = computed(() => appKeyText.value || '—');
 const appLabel = computed(() => {
     const k = appKeyText.value;
-    return k ? k.charAt(0).toUpperCase() + k.slice(1) : 'Discovery';
+    return k ? k.charAt(0).toUpperCase() + k.slice(1) : '—';
 });
 const appVersion = computed(() => {
     const version = snapshot.value?.app?.version;

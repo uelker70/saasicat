@@ -24,7 +24,7 @@ export const contractRegisterMessages = defineMessages(
         empty: 'Kein Vertrag in diesem Stand.',
         columnSubscriber: 'Vertragspartner',
         columnTenant: 'Mandant',
-        columnPlan: 'Plan und Add-ons',
+        columnPlan: 'Plan und Zusatzpakete',
         columnPeriod: 'Laufzeit',
         columnStanding: 'Stand',
         columnPrice: 'Preis je Periode',

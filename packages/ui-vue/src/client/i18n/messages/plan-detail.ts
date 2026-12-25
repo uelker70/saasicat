@@ -55,7 +55,7 @@ export const planDetailMessages = defineMessages(
             tenants: 'Mandanten',
             preActiveChip: 'editierbar · noch nicht aktiv',
             preActiveTitle:
-                'Published, aber noch nicht aktiv — Features, Quotas und Preis können bis zum Aktivierungsdatum noch korrigiert werden',
+                'Published, aber noch nicht aktiv — Funktionen, Quotas und Preis können bis zum Aktivierungsdatum noch korrigiert werden',
             publishDraftTitle: 'Draft veröffentlichen',
             editFutureVersionTitle: 'Future-Version bearbeiten',
             editDraftTitle: 'Draft bearbeiten',
@@ -93,11 +93,11 @@ export const planDetailMessages = defineMessages(
             emptyText: 'v{selected} ist identisch zu v{predecessor}.',
             noChangesDetected: 'Keine Änderungen erkannt.',
             noComponentsTitle: 'Keine Komponenten',
-            noComponentsText: 'Diese Version enthält weder Features noch Quotas.',
-            sectionFeatures: 'Features · {count}',
+            noComponentsText: 'Diese Version enthält weder Funktionen noch Quotas.',
+            sectionFeatures: 'Funktionen · {count}',
             sectionQuotas: 'Quotas · {count}',
-            sectionBundles: 'Bundles · {count}',
-            sectionLabelFeatures: 'Features',
+            sectionBundles: 'Zusatzpakete · {count}',
+            sectionLabelFeatures: 'Funktionen',
             sectionLabelQuotas: 'Quotas',
             sectionLabelPrice: 'Preis',
             priceLabel: 'Preis (Monat / Jahr)',
@@ -114,9 +114,9 @@ export const planDetailMessages = defineMessages(
             stateConflict: 'Konflikt',
         },
         auditLog: {
-            title: 'Audit-Log',
+            title: 'Protokoll',
             subtitle: 'Letzte Änderungen an diesem Plan',
-            loading: 'Lade Audit-Log…',
+            loading: 'Lade Protokoll…',
             today: 'heute · {time}',
         },
         terminateDialog: {
@@ -144,7 +144,7 @@ export const planDetailMessages = defineMessages(
             replacement: 'Ersatz: {planKey} v{version}',
             priceChange: '{from} → {to}',
             notSold: 'nicht angeboten',
-            otherChanges: 'Dazu {count} Änderungen an Features oder Kontingenten.',
+            otherChanges: 'Dazu {count} Änderungen an Funktionen oder Kontingenten.',
             reachedTitle: 'Erreicht {count} Abonnements',
             dateRow: '{count} wechseln am {date} — ohne Frist kündbar bis {lastDay}',
             skippedTitle: 'Nicht erreicht',
@@ -168,13 +168,13 @@ export const planDetailMessages = defineMessages(
                 RETIREMENT_REPLACEMENT_NOT_SOLD_IN_RHYTHM:
                     '{count} dieser Abonnements werden in einem Rhythmus abgerechnet, für den v{version} von {planKey} keinen Preis hat — sie können darauf nicht weiterlaufen.',
                 RETIREMENT_REPLACEMENT_CANNOT_CARRY_BUNDLES:
-                    '{count} dieser Abonnements halten ein Bundle, das in v{version} von {planKey} nicht laufen kann — sie können darauf nicht weiterlaufen.',
+                    '{count} dieser Abonnements halten ein Zusatzpaket, das in v{version} von {planKey} nicht laufen kann — sie können darauf nicht weiterlaufen.',
                 RETIREMENT_WITHIN_TWELVE_MONTHS:
                     '{count} dieser Abonnements wurden in den letzten zwölf Monaten schon von einer Stilllegung erreicht. Ein Abonnement wird höchstens einmal im Jahr erreicht.',
             },
             warnings: {
                 RETIREMENT_REPLACEMENT_ENDS_ADD_ONS:
-                    '{count} dieser Abonnements halten ein Add-on, das v{version} von {planKey} ganz enthält. Es endet am Tag ihres Wechsels — geprüft wird an diesem Tag noch einmal. Ankündigen kannst du trotzdem.',
+                    '{count} dieser Abonnements halten ein Zusatzpaket, das v{version} von {planKey} ganz enthält. Es endet am Tag ihres Wechsels — geprüft wird an diesem Tag noch einmal. Ankündigen kannst du trotzdem.',
             },
             announce: 'Ankündigen',
             mfa: 'v{version} von {planKey} für laufende Abonnements stilllegen.',
@@ -277,7 +277,7 @@ export const planDetailMessages = defineMessages(
             noComponentsText: 'This version contains neither features nor quotas.',
             sectionFeatures: 'Features · {count}',
             sectionQuotas: 'Quotas · {count}',
-            sectionBundles: 'Bundles · {count}',
+            sectionBundles: 'Add-ons · {count}',
             sectionLabelFeatures: 'Features',
             sectionLabelQuotas: 'Quotas',
             sectionLabelPrice: 'Price',
@@ -348,7 +348,7 @@ export const planDetailMessages = defineMessages(
                 RETIREMENT_REPLACEMENT_NOT_SOLD_IN_RHYTHM:
                     '{count} of these subscriptions are billed in a rhythm v{version} of {planKey} has no price for, so they cannot continue on it.',
                 RETIREMENT_REPLACEMENT_CANNOT_CARRY_BUNDLES:
-                    '{count} of these subscriptions hold a bundle that cannot run on v{version} of {planKey}, so they cannot continue on it.',
+                    '{count} of these subscriptions hold an add-on that cannot run on v{version} of {planKey}, so they cannot continue on it.',
                 RETIREMENT_WITHIN_TWELVE_MONTHS:
                     '{count} of these subscriptions were reached by a retirement within the last twelve months. A subscription is reached at most once a year.',
             },

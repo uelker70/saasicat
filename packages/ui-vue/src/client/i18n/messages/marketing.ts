@@ -5,22 +5,21 @@ export const marketingMessages = defineMessages(
     {
         topFeatures: 'Top-Features',
         tabs: {
-            preview: 'Public-Catalog Vorschau',
-            admin: 'Marketing-Verwaltung',
+            preview: 'Vorschau',
+            admin: 'Verwaltung',
             promos: 'Aktionen',
         },
         header: {
-            subtitle:
-                'Öffentliche Marketing-Projektion · gefilterte Sicht für Website, Pricing-Page und Checkout',
+            subtitle: 'Was Interessenten sehen · Pläne für Website, Preisseite und Checkout',
             localesLabel: 'Sprachen:',
             defaultLocale: 'Default-Sprache',
             deactivateLocale: 'Sprache deaktivieren',
             addLocale: '+ Sprache',
         },
         page: {
-            loading: 'Lade Marketing-Catalog …',
+            loading: 'Lade Preisseite …',
             emptyPlansBefore:
-                'Noch keine Pläne angelegt — der Marketing-Catalog projiziert veröffentlichte Pläne. Lege zuerst unter',
+                'Noch keine Pläne angelegt — die Preisseite zeigt veröffentlichte Pläne. Lege zuerst unter',
             emptyPlansLink: 'Pläne',
             emptyPlansAfter: 'einen Plan mit Live-Version an.',
         },
@@ -30,11 +29,11 @@ export const marketingMessages = defineMessages(
             choosePlan: 'Plan wählen',
         },
         preview: {
-            eyebrow: 'Preise & Pakete',
+            eyebrow: 'Preise & Pläne',
             hero: 'Der passende Plan',
             sub: 'Flexibel skalieren, jederzeit upgraden. Kein Setup-Fee, monatlich kündbar.',
             emptyBefore:
-                'Kein Plan ist aktuell für den Public-Catalog sichtbar. Aktiviere die Sichtbarkeit im Tab',
+                'Kein Plan ist aktuell auf der Preisseite sichtbar. Aktiviere die Sichtbarkeit im Tab',
             emptyAfter: '.',
             priceOnRequest: 'Auf Anfrage',
             perMonth: '/ Monat',
@@ -66,7 +65,7 @@ export const marketingMessages = defineMessages(
             planNameSourceValue: '„{label}"',
             planNameFallbackHint: 'leer · Fallback auf „{label}" wird verwendet',
             teaserLabel: 'Teaser-Text',
-            teaserPlaceholder: 'Kurzbeschreibung für die Pricing-Page …',
+            teaserPlaceholder: 'Kurzbeschreibung für die Preisseite …',
             teaserHint: 'erscheint unter dem Plannamen in der Vorschau',
             trialLabel: 'Kostenlose Testphase',
             trialOn: 'Trial aktiv',
@@ -89,7 +88,7 @@ export const marketingMessages = defineMessages(
         promotionsTab: {
             title: 'Aktionen & Rabatte',
             subtitle:
-                'Zeitlich begrenzte Preis-Aktionen — überschreiben den regulären Preis auf der Pricing-Page.',
+                'Zeitlich begrenzte Preis-Aktionen — überschreiben den regulären Preis auf der Preisseite.',
             add: '+ Aktion anlegen',
             timelineHead: 'Aktions-Timeline · gestrichelt = heute',
             today: 'heute',
@@ -135,22 +134,21 @@ export const marketingMessages = defineMessages(
     {
         topFeatures: 'Top features',
         tabs: {
-            preview: 'Public catalog preview',
-            admin: 'Marketing administration',
+            preview: 'Preview',
+            admin: 'Manage',
             promos: 'Promotions',
         },
         header: {
-            subtitle:
-                'Public marketing projection · filtered view for website, pricing page and checkout',
+            subtitle: 'What prospects see · plans for website, pricing page and checkout',
             localesLabel: 'Languages:',
             defaultLocale: 'Default language',
             deactivateLocale: 'Deactivate language',
             addLocale: '+ Language',
         },
         page: {
-            loading: 'Loading marketing catalog …',
+            loading: 'Loading pricing page …',
             emptyPlansBefore:
-                'No plans created yet — the marketing catalog projects published plans. Go to',
+                'No plans created yet — the pricing page shows published plans. Go to',
             emptyPlansLink: 'Plans',
             emptyPlansAfter: 'first and create a plan with a live version.',
         },
@@ -164,7 +162,7 @@ export const marketingMessages = defineMessages(
             hero: 'The right plan for you',
             sub: 'Scale flexibly, upgrade anytime. No setup fee, cancel monthly.',
             emptyBefore:
-                'No plan is currently visible in the public catalog. Enable visibility in the',
+                'No plan is currently visible on the pricing page. Enable visibility in the',
             emptyAfter: ' tab.',
             priceOnRequest: 'On request',
             perMonth: '/ month',

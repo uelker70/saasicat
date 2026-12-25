@@ -453,7 +453,7 @@ describe('an add-on retirement whose replacement the plan and add-ons beside it 
         const text = await previewing([COVERED], 'de');
 
         expect(text).toContain(
-            '2 dieser Buchungen laufen neben einem Plan oder Add-ons, die schon alle Funktionen von v2 von SEATS enthalten — darauf würden sie sie doppelt bezahlen.',
+            '2 dieser Buchungen laufen neben einem Plan oder Zusatzpaketen, die schon alle Funktionen von v2 von SEATS enthalten — darauf würden sie sie doppelt bezahlen.',
         );
         expect(dialogButton('Ankündigen').disabled).toBe(true);
     });

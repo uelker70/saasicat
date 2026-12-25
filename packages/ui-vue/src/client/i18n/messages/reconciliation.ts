@@ -8,7 +8,7 @@ export const reconciliationMessages = defineMessages(
         loadFailed: 'Die Fälle konnten nicht geladen werden.',
         open: 'Offen',
         closed: 'Geschlossen',
-        emptyOpen: 'Nichts abzugleichen.',
+        emptyOpen: 'Keine ungeklärten Zahlungen.',
         emptyClosed: 'Noch kein Fall geschlossen.',
         more: 'Weitere laden',
         kinds: {
@@ -46,7 +46,7 @@ export const reconciliationMessages = defineMessages(
         loadFailed: 'The cases could not be loaded.',
         open: 'Open',
         closed: 'Closed',
-        emptyOpen: 'Nothing to reconcile.',
+        emptyOpen: 'No unmatched payments.',
         emptyClosed: 'No case closed yet.',
         more: 'Load more',
         kinds: {

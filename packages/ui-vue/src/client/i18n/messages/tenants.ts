@@ -174,7 +174,7 @@ export const tenantsMessages = defineMessages(
             slugMismatch: 'Muss exakt „{slug}“ sein',
             extendUntilLabel: 'Verlängern bis (Datum)',
             dateFutureError: 'Bitte ein Datum in der Zukunft wählen.',
-            reasonLabel: 'Grund (Pflicht für Audit-Log, mindestens 5 Zeichen)',
+            reasonLabel: 'Grund (Pflicht fürs Protokoll, mindestens 5 Zeichen)',
             reasonError: 'Bitte einen Grund mit mindestens 5 Zeichen angeben.',
             mfaDescription: '{action} — Tenant „{tenant}". TOTP-Code aus Authenticator eingeben.',
             successNotify: '{action}: erfolgreich.',
@@ -209,7 +209,7 @@ export const tenantsMessages = defineMessages(
             noticeOne: '{count} Abonnement läuft ohne Vertrag',
             noticeMany: '{count} Abonnements laufen ohne Vertrag',
             noticeBody:
-                'Ohne Vertrag wird nichts berechnet. Ein Vertrag entsteht, wenn der Vertragspartner einen Planwechsel oder ein Add-on bestätigt oder wenn die Anwendung ihn schreibt.',
+                'Ohne Vertrag wird nichts berechnet. Ein Vertrag entsteht, wenn der Vertragspartner einen Planwechsel oder ein Zusatzpaket bestätigt oder wenn die Anwendung ihn schreibt.',
             onlyThese: 'Nur diese anzeigen',
         },
         draft: {
