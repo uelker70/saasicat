@@ -32,6 +32,7 @@ function buildSub() {
 function buildController() {
     const captured = {};
     const service = {
+        featureRequires: async () => new Map(),
         addBundleToSubscription: async (input) => {
             captured.add = input;
             return { id: 'sb-1', ...input };

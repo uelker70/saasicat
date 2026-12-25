@@ -46,6 +46,7 @@ import {
 } from './onboarding-warnings.js';
 import {
     SubscriptionBundlesService,
+    type AddBundleToSubscriptionInput,
     type AddOnSelectionInput,
 } from './subscription-bundles.service.js';
 import { SUBSCRIPTION_USAGE_PORT_TOKEN } from './tenant-billing.tokens.js';
@@ -210,8 +211,8 @@ export class OnboardingAddOnsService {
 
     /**
      * What booking the add-ons chosen asks, as the subscription reads now: the
-     * input each is booked with, those refused — on their own, or covered by the
-     * plan and the others —, and what each of the rest ends in its turn. Those in `notBooked` are left
+     * input each is booked with, those refused — on their own, for a feature
+     * nothing brings, or covered by the plan and the others —, and what each of the rest ends in its turn. Those in `notBooked` are left
      * out. Throws `NotAsActivated` where the subscription moved on.
      */
     private async decide(
@@ -222,12 +223,16 @@ export class OnboardingAddOnsService {
     ): Promise<SelectionDecided> {
         const now = await this.subscriptionUsage.findForTenant(activation.tenantId);
         if (!now || !isAsActivated(now, activation)) throw new NotAsActivated();
-        const input = selectionInput(activation, now.planVersion.features);
+        const input = {
+            ...selectionInput(activation, now.planVersion.features),
+            featureRequires: await bookings.featureRequires(),
+        };
         const chosen = [...bundleVersionIds.entries()].filter(([place]) => !notBooked.has(place));
         // Chosen together, the add-ons are judged together, by the rule the
         // browser priced the choice by: one the plan and the others cover is
         // not booked, and where two cover each other the one the browser left
-        // out of the price is the one left out here. One refused on its own is
+        // out of the price is the one left out here. One may bring what
+        // another needs, whichever was chosen first. One refused on its own is
         // left out before the lock, so the selection is not written twice for
         // it; its booking refuses it again only where the catalogue moved in
         // between.
@@ -274,8 +279,12 @@ export class OnboardingAddOnsService {
     ): Promise<number> {
         const beside = besideOf(activation, selection.input);
         const chosenBooked = new Map<number, SubscriptionBundleRecord>();
+        const input = {
+            ...selection.input,
+            bookedWith: selection.turns.map((turn) => turn.bundleVersionId),
+        };
         for (const { place, bundleVersionId, ends } of selection.turns) {
-            const booked = await this.bookOne(bookings, selection.input, place, bundleVersionId, {
+            const booked = await this.bookOne(bookings, input, place, bundleVersionId, {
                 at: activation.at,
                 tx: lock.tx,
             });
@@ -296,7 +305,7 @@ export class OnboardingAddOnsService {
     /** Books one add-on of the selection on `tx`, or throws `ChosenAddOnNotWritten` with its refusal. */
     private async bookOne(
         bookings: SubscriptionBundlesService,
-        input: AddOnSelectionInput,
+        input: Omit<AddBundleToSubscriptionInput, 'bundleVersionId'>,
         place: number,
         bundleVersionId: string,
         on: { readonly at: Date; readonly tx: TransactionContext },

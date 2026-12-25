@@ -6925,6 +6925,7 @@ _Tested by:_
           first it is invoiced for, and no gross
         - an early switch states the rate of the invoice of the next period, on a subscription
           ${calendar}
+        - an early switch asks for the period after the one that runs by now, ${when}: ${order}
         - without a subscriber service, ${answer} states no tax
 - `packages/nest/tests/an-upgrade-before-the-renewal-costs-what-was-shown.test.js`
     - the tax of a change made once the period is over
@@ -7069,6 +7070,9 @@ _Tested by:_
         - is not stated beside an add-on charged for periods of its own
         - is not stated for a contract that begins later
         - is the offer’s own where no period charged runs
+- `packages/nest/tests/an-upgrade-before-the-renewal-costs-what-was-shown.test.js`
+    - the gross of a change made once the period is over
+        - ${change}, ${order}: ${due[1] ?? 'none'} beside ${due[0]}
 - `packages/nest/tests/subscription-bundle-preview.test.js`
     - a booking states the tax it is charged at
         - the rate decided for the subscriber, and the gross of the one invoice of its first charge

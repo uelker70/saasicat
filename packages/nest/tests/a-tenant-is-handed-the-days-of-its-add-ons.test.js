@@ -26,6 +26,7 @@ function routeIn(settings, booking = {}) {
     });
     const service = {
         listForSubscription: async () => [{ ...record, bundleKey: 'REPORTS', label: 'Reports' }],
+        featureRequires: async () => new Map(),
         addBundleToSubscription: async () => record,
         cancelBundleFromSubscription: async () => record,
         reactivateBundle: async () => record,

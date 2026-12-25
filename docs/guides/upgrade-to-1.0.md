@@ -8818,6 +8818,32 @@ Composed through `SaaSiCatModule.forRoot` with the shipped adapters, points 1 to
 How the pieces fit together is in
 [A scheduled plan change comes due](wire-the-backend.md#a-scheduled-plan-change-comes-due).
 
+### What a tenant is shown is what a booking does
+
+Three things a tenant was shown did not match what happened next. Nothing in your code has to change
+for them; two are worth a look.
+
+| what the tenant does                                                                                               | before                                         | now                                                                            |
+| ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------- | ------------------------------------------------------------------------------ |
+| moves from 49 to 99 a month on 21 December, before your renewal job has come for the month paid to 1 December      | was shown 0 and charged 17.74                  | is shown 17.74 and charged 17.74 (`SC-CHG-044`)                                |
+| books Signing, which needs document management, while neither the plan nor another add-on brings it                | the preview refused it, the booking charged it | both refuse it with `422 BUNDLE_FEATURE_DEPENDENCY_UNSATISFIED` (`SC-BUN-099`) |
+| has a change from 99 to 49 a month made just while you announce that a feature is withdrawn and prices are reduced | could be left out of the announcement          | is told, and the plan it moved to is reduced                                   |
+
+1. **Look for features that name others in `requires`.** An add-on that brings one of them can no
+   longer be booked beside a plan that lacks what it needs, and its cancellation can no longer be
+   taken back once what brought the feature has ended. The code is the one your page already handles
+   from the preview. Chosen at onboarding, such an add-on is left out and named among the warnings;
+   two that need each other are booked together, in whatever order they were chosen. Add-ons that run
+   already keep running.
+2. **Code of your own that calls `SubscriptionBundlesService`** gets the same refusal. If it books on
+   a transaction, read `featureRequires()` before you open it and pass the answer as
+   `featureRequires`: the catalogue is read on no transaction. A selection booked on one transaction
+   names all its versions in `bookedWith`, so that each may bring what another needs.
+
+Until the renewal has come, the preview of an upgrade in the same rhythm names no gross amount beside
+the net one: the difference is then invoiced together with the period the renewal opens
+(`SC-PRIC-122`).
+
 ## What the codemod leaves to you
 
 1. **`FEATURE_UI_REGISTRY_TOKEN` imported from `@saasicat/nest`** — pick the entry you mean.

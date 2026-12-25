@@ -1,0 +1,26 @@
+---
+'@saasicat/nest': patch
+---
+
+What a tenant is shown is what a booking does
+
+- An upgrade made after a period ended and before your renewal job came was
+  shown as free and charged the difference: from 49 to 99 a month on 21
+  December, with the month paid to 1 December, 17.74. The preview and the offer
+  of a newer version of the plan now show it (`SC-CHG-044`). They name no gross
+  amount until the renewal has come, because the difference is invoiced together
+  with the period it opens. A yearly add-on booked in that gap was free too
+  where more than a year had passed, and is charged now.
+- **Behaviour change:** an add-on that needs a feature neither the plan nor
+  another add-on brings is refused when it is booked, when its cancellation is
+  taken back and when it is chosen at onboarding, as its preview already said:
+  `422 BUNDLE_FEATURE_DEPENDENCY_UNSATISFIED`, or a warning at onboarding
+  (`SC-BUN-099`). It was booked and charged before. Look for features that name
+  others in `requires`. Add-ons that run already keep running.
+- A plan change made at the moment a withdrawal of a feature was announced could
+  leave its tenant untold, or without the reduction on the plan it moved to.
+- The early switch to a plan's replacement states the tax rate of the period
+  after the one that runs, also where the renewal is still to come.
+
+See "What a tenant is shown is what a booking does" in
+`docs/guides/upgrade-to-1.0.md`.

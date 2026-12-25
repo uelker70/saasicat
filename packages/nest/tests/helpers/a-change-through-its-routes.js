@@ -45,6 +45,9 @@ export const PLACES = ['change', 'end', 'record', 'contract', 'commit'];
  *   add-ons it ends and is about to compose its contract.
  * - `beforeTheLock(work)`: `work(attempt)` runs each time a change is decided
  *   and about to take the lock, counted from 1.
+ * - `beforeABookingLocks(work)`: `work()` runs once, when the booking of an
+ *   add-on, or the undoing of a cancellation, is decided and about to take the
+ *   lock.
  * - `whileItWrites(work)`: `work(beside)` runs once, when the change has
  *   written the plan and holds the lock; `beside(write)` commits `write` on
  *   another connection.
@@ -74,6 +77,9 @@ export const PLACES = ['change', 'end', 'record', 'contract', 'commit'];
  * `subscribers` is the subscriber service the preview of a change and the offer
  * of a version state the tax from; none unless named.
  *
+ * `catalogEntries` is the catalogue that says what each feature needs; none
+ * unless named.
+ *
  * A contract written on another transaction than the lock's outlives the
  * lock's rollback, as in a database.
  */
@@ -83,8 +89,14 @@ export async function aTenantChangingItsPlan(t, options = {}) {
     const { catalogs, entitlements, bookings, bundles, notices, plans } = platform;
     account.subscription.tenantId = 't1';
     const charges = options.keepsAnAccount === false ? null : account.service;
-    const { subscribers = null } = options;
-    const hooks = { beforeItComposes: null, beforeTheLock: null, whileItWrites: null, fault: null };
+    const { subscribers = null, catalogEntries = null } = options;
+    const hooks = {
+        beforeItComposes: null,
+        beforeTheLock: null,
+        beforeABookingLocks: null,
+        whileItWrites: null,
+        fault: null,
+    };
     const freeze = new Proxy(tenant.freeze, {
         get(target, key) {
             const member = target[key];
@@ -126,6 +138,11 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         return new BookingLock(
             {
                 async run(work) {
+                    if (who === 'booking') {
+                        const meanwhile = hooks.beforeABookingLocks;
+                        hooks.beforeABookingLocks = null;
+                        await meanwhile?.();
+                    }
                     if (who === 'change') {
                         attempts += 1;
                         await hooks.beforeTheLock?.(attempts);
@@ -343,11 +360,20 @@ export async function aTenantChangingItsPlan(t, options = {}) {
     );
     const addOnsOnSale = { ...bundles, findById: async () => ({ deletedAt: null }) };
     const addOnRoute = subscriptionBundleRoutes({
-        service: new SubscriptionBundlesService(bookings, addOnsOnSale),
+        service: new SubscriptionBundlesService(
+            bookings,
+            addOnsOnSale,
+            {},
+            null,
+            null,
+            null,
+            null,
+            catalogEntries,
+        ),
         previewService: new SubscriptionBundlePreviewService(
             bookings,
             addOnsOnSale,
-            null,
+            catalogEntries,
             null,
             {},
             settings,
@@ -381,6 +407,7 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         attempts: () => attempts,
         beforeItComposes: (work) => (hooks.beforeItComposes = work),
         beforeTheLock: (work) => (hooks.beforeTheLock = work),
+        beforeABookingLocks: (work) => (hooks.beforeABookingLocks = work),
         whileItWrites: (work) => (hooks.whileItWrites = work),
         failAt: (place, error) => (hooks.fault = { place, error }),
         /** Changes to `plan` at the version its preview shows, as the page does. */
@@ -413,6 +440,12 @@ export async function aTenantChangingItsPlan(t, options = {}) {
             addOnRoute.cancel(
                 REQUEST,
                 account.bookings.find((one) => one.bundleVersionId === id && !one.canceledAt).id,
+            ),
+        /** Undoes the cancellation of its booking of `version`, through its route. */
+        undoesTheEndOf: ({ id }) =>
+            addOnRoute.reactivate(
+                REQUEST,
+                account.bookings.find((one) => one.bundleVersionId === id && one.canceledAt).id,
             ),
         preview: (plan, billingCycle = 'MONTHLY') =>
             planPreview.preview('t1', plan, billingCycle, new Date()),

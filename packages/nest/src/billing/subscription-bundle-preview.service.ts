@@ -46,9 +46,7 @@ import type {
 import {
     BILLING_ERROR_CODES,
     assertBillingCycle,
-    buildFeatureRequiresIndex,
     calendarMonthsAfterInZone,
-    collectUnsatisfiedRequires,
     installationZoneOf,
 } from '@saasicat/core';
 
@@ -64,6 +62,11 @@ import {
     stayingBundleVersionsToday,
 } from './add-on-already-booked.js';
 import { addOnCoverage, coveredRefusal, planNamed, plansAheadNamed } from './add-on-covered.js';
+import {
+    dependencyRefusal,
+    featureRequiresIn,
+    missingDependenciesOf,
+} from './add-on-dependencies.js';
 import {
     addOnMisfits,
     misfitRefusal,
@@ -408,20 +411,13 @@ export class SubscriptionBundlePreviewService {
             blockers.push(beside);
         }
 
-        const missingRequires = await this.collectMissingRequires(
+        const missingRequires = missingDependenciesOf(
             bundleVersion,
-            new Set(ctx.planFeatures),
-            activeBundleVersions,
+            { plan, addOns: activeBundleVersions },
+            await featureRequiresIn(this.catalogEntries),
         );
-        if (missingRequires.length > 0) {
-            blockers.push({
-                code: BILLING_ERROR_CODES.BUNDLE_FEATURE_DEPENDENCY_UNSATISFIED,
-                message:
-                    `The bundle requires [${missingRequires.join(', ')}] — present neither in the plan ` +
-                    'nor in the active bundles.',
-                params: { features: missingRequires.join(', ') },
-            });
-        }
+        const lacksWhatItNeeds = dependencyRefusal(missingRequires);
+        if (lacksWhatItNeeds) blockers.push(lacksWhatItNeeds);
 
         // Null where the plan has no price in that rhythm, which the rule above
         // has already refused; there is then nothing to prorate either.
@@ -698,27 +694,6 @@ export class SubscriptionBundlePreviewService {
                 params: { bundleKey: bundleVersion.bundleKey },
             });
         }
-    }
-
-    /**
-     * requires of the new bundle that neither the bundle itself nor plan ∪
-     * active bundles cover (#35). Empty without CatalogEntryRepository.
-     */
-    private async collectMissingRequires(
-        bundleVersion: BundleVersionRow,
-        planFeatures: ReadonlySet<string>,
-        activeBundleVersions: BundleVersionRow[],
-    ): Promise<string[]> {
-        if (!this.catalogEntries) return [];
-        const entries = await this.catalogEntries.listFeatures({});
-        const requiresIndex = buildFeatureRequiresIndex(entries);
-        const covered = new Set<string>([
-            ...planFeatures,
-            ...activeBundleVersions.flatMap((bv) => bv.features ?? []),
-        ]);
-        return collectUnsatisfiedRequires(bundleVersion.features ?? [], requiresIndex).filter(
-            (key) => !covered.has(key),
-        );
     }
 }
 

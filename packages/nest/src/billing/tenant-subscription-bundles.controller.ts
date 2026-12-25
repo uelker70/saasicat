@@ -455,6 +455,7 @@ export function buildTenantSubscriptionBundlesController(
                 planCalendar: resolvePlanCalendar(sub),
                 billingCycle: dto.billingCycle,
                 plansAhead: await this.plansAheadOf(sub),
+                featureRequires: await this.service.featureRequires(),
                 startedAt: at,
             };
             return { sub, at, ...contract, beside, addOns, input };
@@ -750,6 +751,7 @@ export function buildTenantSubscriptionBundlesController(
                 planCycle: planCycleOf(sub),
                 parentEndsAt: sub.canceledEffectiveAt ?? sub.canceledAt ?? null,
                 plansAhead: await this.plansAheadOf(sub),
+                featureRequires: await this.service.featureRequires(),
             };
             const addOns = reactivation?.addOns ?? null;
             return { sub, at, ...contract, beside, addOns, input };

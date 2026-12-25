@@ -97,11 +97,12 @@ const VERSIONS = [
  * booked from the 1st, and the service that books the add-ons it chose.
  * `store` is what the booking store does (`bookingStore`); `afterActivation`
  * changes the subscription as another tab would before the add-ons are
- * decided; `trial` keeps it in its trial, which opens no window.
+ * decided; `trial` keeps it in its trial, which opens no window. `needs` names
+ * the features each feature needs, as the catalogue says it.
  */
 function aSignUp(
     t,
-    { running = [], store: storeOptions = {}, afterActivation, trial = false } = {},
+    { running = [], store: storeOptions = {}, afterActivation, trial = false, needs = {} } = {},
 ) {
     t.mock.timers.enable({ apis: ['Date'], now: BOOKED_AT.getTime() });
     const account = anAccount({
@@ -156,7 +157,10 @@ function aSignUp(
             new CoveredAddOnEndService(transactions, store, account.notices),
             entitlements,
         ),
-        new SubscriptionBundlesService(store, catalogue),
+        new SubscriptionBundlesService(store, catalogue, {}, null, null, null, null, {
+            listFeatures: async () =>
+                Object.entries(needs).map(([featureKey, requires]) => ({ featureKey, requires })),
+        }),
     );
     const activation = {
         tenantId: 't1',
@@ -275,6 +279,124 @@ describe('the add-ons chosen at onboarding', () => {
         ]);
         assert.deepEqual(bookedNow(), [ADD_ONS.calendar.id]);
         assert.deepEqual([transactions.runs, transactions.rolledBack], [1, 0]);
+    });
+
+    // The calendar add-on needs DMS, which another of those chosen may bring.
+    const CALENDAR_NEEDS_DMS = { CALENDAR: ['DMS'] };
+    const lacking = (version, features) =>
+        notBooked(version, 'BUNDLE_FEATURE_DEPENDENCY_UNSATISFIED', { features });
+
+    for (const chosen of [
+        [ADD_ONS.dms, ADD_ONS.calendar],
+        [ADD_ONS.calendar, ADD_ONS.dms],
+    ]) {
+        const [first, second] = chosen.map(({ label }) => label);
+        // @requirement SC-BUN-099 — An add-on that needs a feature nothing brings is refused as its preview says
+        test(`one that needs what another of them brings is booked with it: ${first}, then ${second}`, async (t) => {
+            const { choose, bookedNow, transactions } = aSignUp(t, { needs: CALENDAR_NEEDS_DMS });
+
+            const done = await choose(chosen);
+
+            assert.deepEqual(done, { bundlesAdded: 2, warnings: [] });
+            assert.deepEqual(
+                bookedNow(),
+                chosen.map(({ id }) => id),
+            );
+            assert.deepEqual([transactions.runs, transactions.rolledBack], [1, 0]);
+        });
+    }
+
+    // @requirement SC-BUN-099 — An add-on that needs a feature nothing brings is refused as its preview says
+    test('two that need each other are booked together', async (t) => {
+        const { choose, bookedNow } = aSignUp(t, {
+            needs: { ...CALENDAR_NEEDS_DMS, DMS: ['CALENDAR'] },
+        });
+
+        const done = await choose([ADD_ONS.calendar, ADD_ONS.dms]);
+
+        assert.deepEqual(done, { bundlesAdded: 2, warnings: [] });
+        assert.deepEqual(bookedNow(), [ADD_ONS.calendar.id, ADD_ONS.dms.id]);
+    });
+
+    // @requirement SC-BUN-099 — An add-on that needs a feature nothing brings is refused as its preview says
+    test('one that needs what an add-on running brings is booked', async (t) => {
+        const { choose, bookedNow } = aSignUp(t, {
+            running: [ADD_ONS.dms],
+            needs: CALENDAR_NEEDS_DMS,
+        });
+
+        const done = await choose([ADD_ONS.calendar]);
+
+        assert.deepEqual(done, { bundlesAdded: 1, warnings: [] });
+        assert.deepEqual(bookedNow(), [ADD_ONS.calendar.id]);
+    });
+
+    for (const [when, chosen, booked, needs, warnings] of [
+        [
+            'chosen alone',
+            [ADD_ONS.calendar],
+            [],
+            CALENDAR_NEEDS_DMS,
+            [lacking(ADD_ONS.calendar, 'DMS')],
+        ],
+        [
+            'beside one that brings something else, which is booked',
+            [ADD_ONS.calendar, ADD_ONS.storage],
+            [ADD_ONS.storage],
+            CALENDAR_NEEDS_DMS,
+            [lacking(ADD_ONS.calendar, 'DMS')],
+        ],
+        [
+            'where the one that brings it lacks something itself, both fall',
+            [ADD_ONS.calendar, ADD_ONS.dms],
+            [],
+            { ...CALENDAR_NEEDS_DMS, DMS: ['SCAN'] },
+            [lacking(ADD_ONS.calendar, 'DMS'), lacking(ADD_ONS.dms, 'SCAN')],
+        ],
+        [
+            // Premium holds DMS whole, and lacks what its audit needs: left
+            // out, it does not keep DMS from being booked.
+            'one that would have held another whole keeps nothing from it',
+            [ADD_ONS.premium, ADD_ONS.dms],
+            [ADD_ONS.dms],
+            { AUDIT: ['SCAN'] },
+            [lacking(ADD_ONS.premium, 'SCAN')],
+        ],
+    ]) {
+        // @requirement SC-BUN-099 — An add-on that needs a feature nothing brings is refused as its preview says
+        test(`one that needs what nothing brings is left out before the lock and named: ${when}`, async (t) => {
+            const { choose, bookedNow, transactions } = aSignUp(t, { needs });
+
+            const done = await choose(chosen);
+
+            assert.equal(done.bundlesAdded, booked.length);
+            assert.deepEqual(said(done.warnings), warnings);
+            assert.deepEqual(
+                bookedNow(),
+                booked.map(({ id }) => id),
+            );
+            assert.equal(transactions.rolledBack, 0);
+        });
+    }
+
+    // @requirement SC-BUN-099 — An add-on that needs a feature nothing brings is refused as its preview says
+    test('where the one that brings it cannot be written, neither is booked, and each says why', async (t) => {
+        // Premium brings the audit; the end of the calendar, which it holds whole, is refused.
+        const { choose, account, bookedNow } = aSignUp(t, {
+            running: [ADD_ONS.calendar],
+            store: { refused: { 'booking-1': subscriptionBundleAlreadyCancelled } },
+            needs: { SIGN: ['AUDIT'] },
+        });
+
+        const done = await choose([ADD_ONS.premium, DMS_AND_SIGN]);
+
+        assert.equal(done.bundlesAdded, 0);
+        assert.deepEqual(said(done.warnings), [
+            notBooked(ADD_ONS.premium, MOVED),
+            lacking(DMS_AND_SIGN, 'AUDIT'),
+        ]);
+        assert.deepEqual(bookedNow(), []);
+        assert.deepEqual(cancellationOf(account.bookings[0]), [null, null]);
     });
 
     // Decision a1: one whose end cannot be written is not booked; the others are.

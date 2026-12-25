@@ -837,6 +837,7 @@ function buildSubscriptionBundlesStub({
         async refusedInSelection() {
             return new Map();
         },
+        featureRequires: async () => new Map(),
         async addBundleToSubscription(input) {
             this.addCalls.push(input);
             if (failOn && input.bundleVersionId === failOn) throw failsWith(failOn);

@@ -2467,6 +2467,14 @@ _Source:_ #357
 
 _Tested by:_
 
+- `packages/nest/tests/a-change-made-while-a-withdrawal-is-announced-is-reduced.test.js`
+    - a due change made while a withdrawal is announced
+        - to Standard, after the read of ${read}, ${order}: Standard is reduced by 4, 252.52 in all
+        - to Business, after the read of ${read}, ${order}: Business is reduced by 9, 334.16 in all
+        - and made only after the announcement: both plans are told of, 252.52 in all
+        - from a plan without the feature onto Business, after the read of ${read}: 314.16 in all
+        - from Business onto a plan without the feature, after the read of ${read}: nothing is taken
+          off, 204 in all
 - `packages/nest/tests/an-operator-withdraws-a-feature.test.js`
     - announcing a withdrawal
         - reaches a subscription that changed onto the feature while it was being announced

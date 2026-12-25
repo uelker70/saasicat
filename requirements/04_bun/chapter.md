@@ -1781,15 +1781,50 @@ _Tested by:_
 
 ### SC-BUN-021 — An add-on whose own dependencies nothing covers cannot be booked
 
-🟢 If it needs a feature that neither the plan nor another active booking supplies, it would not
-work.
+🔵 _(Superseded on 2026-12-25 by `SC-BUN-099`.)_ If it needs a feature that neither the plan nor
+another active booking supplies, it would not work.
 
 _Source:_ `docs/reference/error-codes.md`
+
+### SC-BUN-099 — An add-on that needs a feature nothing brings is refused as its preview says
+
+🟢 💰 A tenant would pay for an add-on that does not work. What a feature needs is what the catalogue
+says it requires; it is brought by the plan, by an add-on running beside it — one cancelled for a
+later day still brings its own until then — or by the add-on itself. The preview, the booking and
+the withdrawal of a cancellation answer a missing one with `BUNDLE_FEATURE_DEPENDENCY_UNSATISFIED`
+and name it, and nothing is written: a cancellation stays as declared. The booking and the
+withdrawal decide it by what runs when they are written, not by what ran when the page was loaded.
+
+Add-ons chosen together at onboarding may bring what another of them needs, in whatever order they
+were chosen. One that still lacks something is left out and named with that reason, the others are
+booked and the plan stands. An offer answers with a code of its own
+(`CHECKOUT_OFFER_FEATURE_DEPENDENCY_UNSATISFIED`).
+
+It is asked where an add-on is taken, not of one that runs: neither the end of what brought a
+feature nor another plan ends the add-on that needed it, and the offer of a newer version is not
+held to what that version needs. Where no catalogue is bound that says what a feature requires,
+nothing is refused for it.
+
+_Source:_ `docs/reference/error-codes.md` · #339
 
 <!-- BEGIN proof -->
 
 _Tested by:_
 
+- `packages/nest/tests/an-add-on-is-booked-only-beside-what-it-needs.test.js`
+    - booking an add-on that needs a feature it does not bring
+        - ${when}: refused as its preview says, and nothing charged
+        - booked where ${where}, and charged 6 for half the month
+        - what brought it ends between the decision and the lock: refused, nothing written
+        - what each feature needs is read before the lock, on no transaction
+    - undoing the cancellation of an add-on that needs a feature it does not bring
+        - what brought it has ended: refused, and the cancellation stands
+        - what brought it ends between the decision and the lock: refused, and the cancellation
+          stands
+        - what brings it ${where}: undone
+    - the booking service, as its module composes it
+        - reads what each feature needs from the catalogue bound
+        - holds no feature to need another where none is bound
 - `packages/nest/tests/subscription-bundle-preview.test.js`
     - SubscriptionBundlePreviewService — previewAdd
         - proration: prorated amount until period end + next-period price
@@ -1806,6 +1841,13 @@ _Tested by:_
         - self-service policy: sales-only bundle → blocker BUNDLE_NOT_SELF_SERVICE
         - blocker: plan-incompatible + already booked
         - unknown bundle version → NotFound
+- `packages/nest/tests/the-add-ons-chosen-at-onboarding-are-written-together.test.js`
+    - the add-ons chosen at onboarding
+        - one that needs what another of them brings is booked with it: ${first}, then ${second}
+        - two that need each other are booked together
+        - one that needs what an add-on running brings is booked
+        - one that needs what nothing brings is left out before the lock and named: ${when}
+        - where the one that brings it cannot be written, neither is booked, and each says why
 
 <!-- END proof -->
 

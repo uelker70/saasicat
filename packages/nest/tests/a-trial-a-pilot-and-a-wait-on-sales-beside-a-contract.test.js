@@ -212,6 +212,7 @@ async function tenantOnB(arrangement = IN_A_TRIAL, { concluded = true } = {}) {
     const askedAbout = [];
     const routes = subscriptionBundleRoutes({
         service: {
+            featureRequires: async () => new Map(),
             addBundleToSubscription: async (input) => {
                 bookings.push({
                     id: 'sb-team',
