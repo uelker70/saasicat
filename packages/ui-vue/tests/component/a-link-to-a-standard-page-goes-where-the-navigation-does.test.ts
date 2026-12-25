@@ -180,13 +180,13 @@ describe('a tile of the dashboard', () => {
         ],
     );
 
-    async function tilesBelow(provide: Record<symbol, unknown>) {
+    async function tilesBelow(routes?: Partial<Record<StandardPageKey, string>>) {
         const wrapper = mountWithQuasar(DashboardPage, {
             props: { manifest: MANIFEST },
             global: {
                 provide: {
                     ...provideStubResources({ dashboard: { kpi: async () => ({ value: 0 }) } }),
-                    ...provide,
+                    ...(routes && { [STANDARD_PAGE_ROUTES_KEY]: standardPageRouteOf(routes) }),
                 },
             },
         });
@@ -196,15 +196,13 @@ describe('a tile of the dashboard', () => {
     }
 
     test('goes where the shell put the page, and an own page where the manifest puts it', async () => {
-        const routes = { tenants: '/admin/clubs', plans: '/admin/katalog/plaene' };
-
         expect(
-            await tilesBelow({ [STANDARD_PAGE_ROUTES_KEY as symbol]: standardPageRouteOf(routes) }),
+            await tilesBelow({ tenants: '/admin/clubs', plans: '/admin/katalog/plaene' }),
         ).toEqual(['/admin/clubs', '/admin/katalog/plaene', '/admin/floor-plans']);
     });
 
     test('goes to the page’s default route where the shell put it nowhere else', async () => {
-        expect(await tilesBelow({})).toEqual([
+        expect(await tilesBelow()).toEqual([
             '/admin/tenants',
             '/admin/plans',
             '/admin/floor-plans',

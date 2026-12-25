@@ -23,7 +23,7 @@ describe('the banner of the last scan', () => {
             props: { appLabel: 'Demo', appKey: 'demo', appVersion: '1.0.0', scanLabel: 'today' },
             global: {
                 provide: {
-                    [SUPER_ADMIN_I18N_KEY as symbol]: createSuperAdminI18n({ locale: ref(locale) }),
+                    [SUPER_ADMIN_I18N_KEY]: createSuperAdminI18n({ locale: ref(locale) }),
                 },
             },
         });

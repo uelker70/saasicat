@@ -27,14 +27,21 @@ async function pagesOf(...contributions) {
 // @requirement SC-UI-035 — The menu groups the pages by what they concern, and opens at the page shown
 describe('the order of the platform’s pages', () => {
     test('is the menu’s, section by section', async () => {
-        assert.deepEqual(Object.keys(await pagesOf()), [
-            'dashboard',
-            ...['tenants', 'subscribers', 'contracts', 'subscriptions', 'users', 'pilots'],
-            ...['invoices', 'openItems', 'reconciliation'],
-            ...['plans', 'bundles', 'promoCodes', 'marketingCatalog'],
-            ...['discovery', 'featureWithdrawals'],
-            ...['settings', 'maintenance', 'platformEmail', 'platformEmailHistory', 'audit'],
-        ]);
+        const sections = [
+            ['dashboard'],
+            ['tenants', 'subscribers', 'contracts', 'subscriptions', 'users', 'pilots'],
+            ['invoices', 'openItems', 'reconciliation'],
+            [
+                'plans',
+                'bundles',
+                'promoCodes',
+                'marketingCatalog',
+                'discovery',
+                'featureWithdrawals',
+            ],
+            ['settings', 'maintenance', 'platformEmail', 'platformEmailHistory', 'audit'],
+        ];
+        assert.deepEqual(Object.keys(await pagesOf()), sections.flat());
     });
 
     test('holds subscriptions and promo codes switched off until somebody serves them', async () => {

@@ -61,7 +61,7 @@ const THIRD_LANGUAGE: SuperAdminI18nOptions['additionalLocales'] = {
 
 async function openShell(
     path: string,
-    props: Record<string, unknown> = {},
+    props: Partial<InstanceType<typeof AdminLayout>['$props']> = {},
     i18nOptions: SuperAdminI18nOptions = {},
 ) {
     const router = createRouter({

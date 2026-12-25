@@ -1,6 +1,9 @@
 <template>
     <nav class="sa-admin-drawer__list" :aria-label="msg.drawer.menu">
         <template v-for="(section, index) in sections" :key="index">
+            <!-- @optionSurface
+                 The disclosure trigger of a section: it owns `aria-expanded`,
+                 `aria-controls` and `aria-current`. -->
             <button
                 v-if="folds(section)"
                 type="button"
