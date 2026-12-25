@@ -116,8 +116,8 @@ build pass.
 
 ## Codegen: never edit generated types
 
-The DTO types in `@saasicat/core` are **generated** from the JSON Schemas in `@saasicat/spec` —
-about 7% of the package; [ADR 0006](docs/explanation/adr/0006-spec-to-types-codegen.md) says which
+The DTO types in `@saasicat/core` are **generated** from the JSON Schemas in `@saasicat/spec` — a
+small part of the package; [ADR 0006](docs/explanation/adr/0006-spec-to-types-codegen.md) says which
 and why the rest is hand-written. Edit the schema, run `pnpm --filter @saasicat/core gen:types`, and
 commit **both**. Hand-editing generated files is never correct: `codegen-drift.test.js` regenerates
 them in CI and fails the PR on any difference.
