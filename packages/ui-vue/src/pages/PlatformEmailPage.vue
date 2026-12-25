@@ -248,13 +248,14 @@ const providers = useResource('platformEmail', props.resources);
 // `confirm` is taken — `window.confirm` shadows it.
 const askConfirm = useSuperAdminConfirm();
 const msg = useSaMessages('email');
+const nav = useSaMessages('nav');
 const errorText = useAdminErrorText();
 const common = useSaMessages('common');
 const shell = useSaMessages('shell');
 const rows = ref<PlatformEmailProvider[]>([]);
 const loading = ref(false);
 
-const resolvedTitle = computed(() => props.title ?? msg.value.provider.title);
+const resolvedTitle = computed(() => props.title ?? nav.value.pages.platformEmail);
 
 const encryptionOptions = ['NONE', 'SSL', 'TLS', 'STARTTLS'];
 

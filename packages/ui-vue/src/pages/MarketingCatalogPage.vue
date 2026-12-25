@@ -17,7 +17,7 @@
 -->
 <template>
     <AdminPage class="sa-marketing">
-        <AdminHero :title="msg.header.title" :subtitle="msg.header.subtitle">
+        <AdminHero :title="nav.pages.marketingCatalog" :subtitle="msg.header.subtitle">
             <template #actions>
                 <MarketingCatalogHeader
                     v-model:locale-picker-open="localePickerOpen"
@@ -205,6 +205,7 @@ const props = defineProps<{
 }>();
 
 const msg = useSaMessages('marketing');
+const nav = useSaMessages('nav');
 const common = useSaMessages('common');
 const days = useInstallationDays();
 const errorText = useAdminErrorText();

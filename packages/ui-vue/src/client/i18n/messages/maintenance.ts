@@ -3,7 +3,6 @@ import { defineMessages } from '../define.js';
 
 export const maintenanceMessages = defineMessages(
     {
-        title: 'Wartung',
         subtitle: 'Mandanten vorab informieren und die Anwendung für einen Deploy sperren.',
         announce: 'Wartungsfenster ankündigen',
         lockNow: 'Jetzt sperren',
@@ -91,7 +90,6 @@ export const maintenanceMessages = defineMessages(
         },
     },
     {
-        title: 'Maintenance',
         subtitle: 'Tell the tenants ahead of time, and lock the application for a deploy.',
         announce: 'Announce a window',
         lockNow: 'Lock now',

@@ -3,7 +3,6 @@ import { defineMessages } from '../define.js';
 
 export const settingsMessages = defineMessages(
     {
-        title: 'Einstellungen',
         subtitle: 'Was diese Installation ausführt — und seit wann.',
         applied: {
             title: 'Angewendete Konfiguration',
@@ -38,7 +37,6 @@ export const settingsMessages = defineMessages(
         acknowledgeFailed: 'Die Änderung konnte nicht als gesehen markiert werden.',
     },
     {
-        title: 'Settings',
         subtitle: 'What this installation is running on — and since when.',
         applied: {
             title: 'Applied configuration',

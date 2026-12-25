@@ -337,6 +337,7 @@ const router = useRouter();
 const route = useRoute();
 const notify = useSuperAdminNotify();
 const msg = useSaMessages('plans');
+const nav = useSaMessages('nav');
 const days = useInstallationDays();
 // The plan detail's own strings: its header moved into this page's hero.
 const planDetailMsg = useSaMessages('planDetail');
@@ -379,7 +380,7 @@ const viewOwnsHero = computed(() =>
 // do the latter, which put a competing <h1> on the page.
 const heroTitle = computed(() => {
     if (mode.value === 'cockpit' && selectedPlan.value) return selectedPlan.value.label;
-    return mode.value === 'matrix' ? msg.value.matrix.title : msg.value.list.title;
+    return mode.value === 'matrix' ? msg.value.matrix.title : nav.value.pages.plans;
 });
 
 const heroSubtitle = computed(() => {

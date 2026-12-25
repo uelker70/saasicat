@@ -1,6 +1,6 @@
 <template>
     <AdminPage class="sa-reconciliation">
-        <AdminHero :title="msg.title" :subtitle="msg.subtitle">
+        <AdminHero :title="nav.pages.reconciliation" :subtitle="msg.subtitle">
             <template #actions>
                 <q-btn-toggle
                     v-model="state"
@@ -99,6 +99,7 @@ const props = defineProps<{
 }>();
 
 const msg = useSaMessages('reconciliation');
+const nav = useSaMessages('nav');
 const { intlLocale, locale } = useSuperAdminI18n();
 const mfa = useMfaPrompt();
 const manifest = useSuperAdminManifest();

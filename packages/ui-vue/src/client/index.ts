@@ -14,6 +14,7 @@
 //   - boot-loader:          BootLoader + BootLoadError
 //   - manifest-loader:      ManifestLoader with ETag cache + ManifestLoadError
 //   - nav-builder:          buildRoutes, buildSidebar, resolveExtension
+//   - nav-place:            navPlaceOf — the entry and section of the menu a path belongs to
 //   - action-registry:      ActionRegistry, MissingHandlerError, ActionDefNotInManifestError
 //   - batch-column-fetcher: BatchColumnFetcher + BatchColumnDriftError
 //   - i18n:                 SaLocale, typed DE/EN catalogs, formatMessage
@@ -35,6 +36,8 @@ export * from './http-json.js';
 export * from './boot-loader.js';
 export * from './manifest-loader.js';
 export * from './nav-builder.js';
+export { navPlaceOf } from './nav-place.js';
+export type { NavPlace, NavPlaceEntry, NavPlaceSection } from './nav-place.js';
 export * from './settings-view.js';
 export * from './maintenance-times.js';
 export * from './promo-days.js';

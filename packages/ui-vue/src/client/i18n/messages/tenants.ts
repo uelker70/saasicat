@@ -7,7 +7,6 @@ export const tenantsMessages = defineMessages(
         tenant: 'Mandant',
         plan: 'Plan',
         list: {
-            title: 'Mandanten',
             searchPlaceholder: 'Slug oder Name …',
             allStatuses: 'Alle Aktiv-Status',
             allPlans: 'Alle Pläne',
@@ -175,7 +174,7 @@ export const tenantsMessages = defineMessages(
             slugMismatch: 'Muss exakt „{slug}“ sein',
             extendUntilLabel: 'Verlängern bis (Datum)',
             dateFutureError: 'Bitte ein Datum in der Zukunft wählen.',
-            reasonLabel: 'Grund (Pflicht für Audit-Log, mindestens 5 Zeichen)',
+            reasonLabel: 'Grund (Pflicht fürs Protokoll, mindestens 5 Zeichen)',
             reasonError: 'Bitte einen Grund mit mindestens 5 Zeichen angeben.',
             mfaDescription: '{action} — Tenant „{tenant}". TOTP-Code aus Authenticator eingeben.',
             successNotify: '{action}: erfolgreich.',
@@ -196,7 +195,6 @@ export const tenantsMessages = defineMessages(
             },
         },
         subscriptions: {
-            title: 'Abonnements',
             subtitle: 'Der aktuelle Stand je Mandant, wie die Anwendung ihn führt.',
             subtitleWithRegister:
                 'Der aktuelle Stand je Mandant, wie die Anwendung ihn führt. Jeden abgeschlossenen Vertrag, auch früherer Vertragspartner und gelöschter Mandanten, zeigt die Seite „Verträge“.',
@@ -211,7 +209,7 @@ export const tenantsMessages = defineMessages(
             noticeOne: '{count} Abonnement läuft ohne Vertrag',
             noticeMany: '{count} Abonnements laufen ohne Vertrag',
             noticeBody:
-                'Ohne Vertrag wird nichts berechnet. Ein Vertrag entsteht, wenn der Vertragspartner einen Planwechsel oder ein Add-on bestätigt oder wenn die Anwendung ihn schreibt.',
+                'Ohne Vertrag wird nichts berechnet. Ein Vertrag entsteht, wenn der Vertragspartner einen Planwechsel oder ein Zusatzpaket bestätigt oder wenn die Anwendung ihn schreibt.',
             onlyThese: 'Nur diese anzeigen',
         },
         draft: {
@@ -222,7 +220,6 @@ export const tenantsMessages = defineMessages(
         tenant: 'Tenant',
         plan: 'Plan',
         list: {
-            title: 'Tenants',
             searchPlaceholder: 'Slug or name …',
             allStatuses: 'All active states',
             allPlans: 'All plans',
@@ -403,7 +400,6 @@ export const tenantsMessages = defineMessages(
             },
         },
         subscriptions: {
-            title: 'Subscriptions',
             subtitle: 'The current state per tenant, as the application keeps it.',
             subtitleWithRegister:
                 "The current state per tenant, as the application keeps it. Every contract concluded, former subscribers' and deleted tenants' included, is on the Contracts page.",

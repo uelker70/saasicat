@@ -1,6 +1,6 @@
 <template>
     <AdminPage class="sa-feature-withdrawals">
-        <AdminHero :title="msg.title" :subtitle="msg.subtitle">
+        <AdminHero :title="nav.pages.featureWithdrawals" :subtitle="msg.subtitle">
             <template #actions>
                 <q-btn
                     flat
@@ -130,6 +130,7 @@ const STATUS_TONE: Readonly<Record<FeatureWithdrawalStatus, PillTone>> = {
 };
 
 const msg = useSaMessages('featureWithdrawals');
+const nav = useSaMessages('nav');
 const { intlLocale } = useSuperAdminI18n();
 const mfa = useMfaPrompt();
 const withdrawals = useResource('featureWithdrawals', props.resources?.featureWithdrawals);

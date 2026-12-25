@@ -3,14 +3,13 @@ import { defineMessages } from '../define.js';
 
 export const usersMessages = defineMessages(
     {
-        title: 'Benutzer',
         filterQuery: 'E-Mail oder Name',
         filterTenant: 'Tenant-Slug',
         statusActive: 'aktiv',
         statusDeactivated: 'deaktiviert',
         badgePending: 'Pending',
         tenantFallback: '— (SuperAdmin)',
-        reasonPrompt: 'Grund für Audit (Pflichtfeld):',
+        reasonPrompt: 'Grund fürs Protokoll (Pflichtfeld):',
         reasonMissing: 'Nichts geändert: Bitte geben Sie einen Grund an.',
         errorAction: 'Aktion fehlgeschlagen',
         tiles: {
@@ -41,14 +40,13 @@ export const usersMessages = defineMessages(
         },
     },
     {
-        title: 'Users',
         filterQuery: 'Email or name',
         filterTenant: 'Tenant slug',
         statusActive: 'active',
         statusDeactivated: 'deactivated',
         badgePending: 'Pending',
         tenantFallback: '— (SuperAdmin)',
-        reasonPrompt: 'Reason for the audit trail (required):',
+        reasonPrompt: 'Reason for the audit log (required):',
         reasonMissing: 'Nothing changed: please give a reason.',
         errorAction: 'Action failed',
         tiles: {

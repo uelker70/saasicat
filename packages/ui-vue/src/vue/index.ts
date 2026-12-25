@@ -64,6 +64,7 @@ export * from './use-plans.js';
 export * from './use-live-plan-versions.js';
 export * from './use-manifest.js';
 export * from './use-nav.js';
+export * from './use-open-nav-section.js';
 export * from './use-actions.js';
 export * from './use-tenant-action-flow.js';
 export * from './use-subscriber-account.js';

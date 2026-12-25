@@ -274,6 +274,19 @@ describe('mergeMessages / resolveMessages', () => {
         assert.deepEqual(merged, { a: 'A' });
     });
 
+    // @requirement SC-LANG-016 — A page or menu section has one name per language, the application's own too
+    test('the application’s own page and section names are taken, whatever their keys', () => {
+        const once = mergeMessages(SA_MESSAGES.en, {
+            nav: { projectPages: { 'app.makes': 'Makes' } },
+        });
+        const twice = mergeMessages(once, {
+            nav: { projectPages: { 'app.models': 'Models', broken: 7 }, projectSections: null },
+        });
+        assert.deepEqual(twice.nav.projectPages, { 'app.makes': 'Makes', 'app.models': 'Models' });
+        assert.deepEqual(twice.nav.projectSections, {});
+        assert.deepEqual(SA_MESSAGES.en.nav.projectPages, {}, 'the shared catalog stays');
+    });
+
     test('merging does not mutate the shared catalog', () => {
         const before = SA_MESSAGES.de.common.save;
         const merged = resolveMessages('de', { common: { save: 'Sichern' } });
@@ -304,14 +317,14 @@ describe('locale-aware navigation defaults', () => {
 
     test('English labels and sections are the default', () => {
         const routes = buildRoutes(manifest);
-        assert.equal(routes.find((r) => r.id === 'tenants').label, 'Tenants');
-        assert.equal(routes.find((r) => r.id === 'tenants').navSection, 'Customers');
+        assert.equal(routes.find((r) => r.id === 'tenants').label, 'All tenants');
+        assert.equal(routes.find((r) => r.id === 'tenants').navSection, 'Tenants');
     });
 
     test('German locale switches labels and sections', () => {
         const routes = buildRoutes(manifest, { locale: 'de' });
-        assert.equal(routes.find((r) => r.id === 'tenants').label, 'Mandanten');
-        assert.equal(routes.find((r) => r.id === 'tenants').navSection, 'Kunden');
+        assert.equal(routes.find((r) => r.id === 'tenants').label, 'Alle Mandanten');
+        assert.equal(routes.find((r) => r.id === 'tenants').navSection, 'Mandanten');
     });
 
     test('explicit label overrides still win over the locale defaults', () => {
@@ -325,15 +338,17 @@ describe('locale-aware navigation defaults', () => {
     test('defaultSectionOrder matches the drawer order per locale', () => {
         assert.deepEqual(defaultSectionOrder('de'), [
             'Übersicht',
-            'Produktkatalog',
-            'Kunden',
-            'System',
+            'Mandanten',
+            'Abrechnung',
+            'Pläne & Pakete',
+            'Betrieb',
         ]);
         assert.deepEqual(defaultSectionOrder('en'), [
             'Overview',
-            'Product catalog',
-            'Customers',
-            'System',
+            'Tenants',
+            'Billing',
+            'Plans & add-ons',
+            'Operations',
         ]);
     });
 
@@ -344,7 +359,7 @@ describe('locale-aware navigation defaults', () => {
         );
         assert.deepEqual(
             sidebar.map((s) => s.section),
-            ['Overview', 'Customers', 'System'],
+            ['Overview', 'Tenants', 'Operations'],
         );
     });
 });

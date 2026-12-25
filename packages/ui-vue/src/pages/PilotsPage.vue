@@ -1,7 +1,7 @@
 <template>
     <AdminPage class="sa-pilots">
         <AdminHero
-            :title="msg.title"
+            :title="nav.pages.pilots"
             :subtitle="formatMessage(msg.subtitleCount, { count: rows.length })"
         >
             <template #actions>
@@ -20,7 +20,7 @@
         </AdminHero>
 
         <AdminBody>
-            <AdminStatistics :label="msg.title">
+            <AdminStatistics :label="nav.pages.pilots">
                 <AdminKpi
                     v-for="tile in statTiles"
                     :key="tile.id"
@@ -208,6 +208,7 @@ const props = defineProps<{
 }>();
 
 const msg = useSaMessages('pilots');
+const nav = useSaMessages('nav');
 const errorText = useAdminErrorText();
 const common = useSaMessages('common');
 const { intlLocale } = useSuperAdminI18n();

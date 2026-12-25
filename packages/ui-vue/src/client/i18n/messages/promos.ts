@@ -3,7 +3,6 @@ import { defineMessages } from '../define.js';
 
 export const promosMessages = defineMessages(
     {
-        title: 'Promo-Codes',
         createAction: 'Promo-Code anlegen',
         list: {
             searchLabel: 'Suche (Code)',
@@ -102,7 +101,6 @@ export const promosMessages = defineMessages(
         },
     },
     {
-        title: 'Promo codes',
         createAction: 'Create promo code',
         list: {
             searchLabel: 'Search (code)',

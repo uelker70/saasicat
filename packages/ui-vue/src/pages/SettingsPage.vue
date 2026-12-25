@@ -1,6 +1,6 @@
 <template>
     <AdminPage class="sa-settings">
-        <AdminHero :title="msg.title" :subtitle="msg.subtitle">
+        <AdminHero :title="nav.pages.settings" :subtitle="msg.subtitle">
             <template #actions>
                 <AdminRefreshBtn :loading="loading" @refresh="reload" />
             </template>
@@ -122,6 +122,7 @@ const props = withDefaults(
 );
 
 const msg = useSaMessages('settings');
+const nav = useSaMessages('nav');
 const { intlLocale } = useSuperAdminI18n();
 // The data layer, reached by name — no endpoint to pass in.
 const { view, loading, error, acknowledging, reload, acknowledge } = useAppliedSettings(

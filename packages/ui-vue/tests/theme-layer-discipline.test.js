@@ -441,8 +441,10 @@ describe('the token layers only point one way', () => {
             'the brand chain was not detected — the rule would pass vacuously',
         );
 
+        // The drawer itself is reached through the layout: `QDrawer` hands its
+        // class to an element without the layout's scope attribute.
         const INVARIANT_SURFACE =
-            /^\s*\.sa-(admin-header|admin-drawer|admin-banner|login-wrap|login-logo|setup-wrap|setup-badge|pv-diff__hero)/;
+            /^\s*(?:\.sa-admin-layout :deep\()?\.sa-(admin-header|admin-drawer|admin-banner|login-wrap|login-logo|setup-wrap|setup-badge|pv-diff__hero)/;
         const offenders = [];
 
         for (const file of consumers) {

@@ -1,6 +1,6 @@
 <template>
     <AdminPage class="sa-open-items">
-        <AdminHero :title="msg.title" :subtitle="msg.subtitle">
+        <AdminHero :title="nav.pages.openItems" :subtitle="msg.subtitle">
             <template #actions>
                 <AdminRefreshBtn :loading="loading" @refresh="open.reload" />
             </template>
@@ -86,6 +86,7 @@ const props = defineProps<{
 }>();
 
 const msg = useSaMessages('openItems');
+const nav = useSaMessages('nav');
 const { locale } = useSuperAdminI18n();
 const shellManifest = useSuperAdminManifest();
 const mfa = useMfaPrompt();

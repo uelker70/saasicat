@@ -8,7 +8,14 @@
 
         <q-header elevated class="sa-admin-header">
             <q-toolbar class="q-py-sm">
-                <q-btn flat dense round icon="menu" @click="leftDrawerOpen = !leftDrawerOpen" />
+                <q-btn
+                    flat
+                    dense
+                    round
+                    icon="menu"
+                    :aria-label="msg.drawer.menu"
+                    @click="leftDrawerOpen = !leftDrawerOpen"
+                />
                 <q-toolbar-title class="text-weight-bold">
                     {{ currentPageTitle }}
                     <div class="sa-admin-header__sub">{{ msg.header.subtitle }}</div>
@@ -51,25 +58,7 @@
                     </div>
                 </div>
 
-                <q-list class="sa-admin-drawer__list">
-                    <template v-for="section in navSections" :key="section.title ?? '__default'">
-                        <div v-if="section.title" class="sa-admin-drawer__section">
-                            {{ section.title }}
-                        </div>
-                        <q-item
-                            v-for="item in section.items"
-                            :key="item.to"
-                            v-ripple
-                            clickable
-                            :to="item.to"
-                            :exact="item.exact"
-                            active-class="sa-admin-drawer__item--active"
-                        >
-                            <q-item-section avatar><q-icon :name="item.icon" /></q-item-section>
-                            <q-item-section>{{ item.label }}</q-item-section>
-                        </q-item>
-                    </template>
-                </q-list>
+                <AdminDrawerMenu :sections="navSections" />
 
                 <div v-if="docUrl || $slots['drawer-footer']" class="sa-admin-drawer__footer">
                     <slot name="drawer-footer">
@@ -104,10 +93,13 @@ import { MAINTENANCE_CAPABILITY, type AdminManifest, type StandardPageKey } from
 import {
     buildRoutes,
     buildSidebar,
-    defaultSectionOrder,
+    navSectionName,
     standardPageRouteOf,
 } from '../client/nav-builder.js';
+import { navPlaceOf } from '../client/nav-place.js';
 import MaintenanceLockBanner from '../internal/maintenance/MaintenanceLockBanner.vue';
+import AdminDrawerMenu from '../internal/shell/AdminDrawerMenu.vue';
+import type { DrawerItem, DrawerSection } from '../internal/shell/types.js';
 import LocaleSwitcher from '../ui/page/LocaleSwitcher.vue';
 import ThemeSwitcher from '../ui/page/ThemeSwitcher.vue';
 import { SUPER_ADMIN_BRAND_KEY, SUPER_ADMIN_MANIFEST_KEY } from '../vue/super-admin-context.js';
@@ -143,12 +135,7 @@ import { ADMIN_UI_VERSION } from '../client/version.js';
 //                           (e.g. NotificationBell)
 //   - `#drawer-footer`    : custom footer (overrides default doc link)
 
-export interface SidebarItem {
-    to: string;
-    icon: string;
-    label: string;
-    exact?: boolean;
-}
+export type SidebarItem = DrawerItem;
 
 const props = withDefaults(
     defineProps<{
@@ -164,21 +151,23 @@ const props = withDefaults(
         staticNavFallback?: readonly SidebarItem[];
         localItems?: readonly SidebarItem[];
         /**
-         * Section label under which `localItems` are grouped in the drawer.
-         * Default `null` ⇒ without section header (pinned at the top, as before).
+         * The section `localItems` stand in: a platform section by its word
+         * (`'billing'`), or an own one by name. There they follow the pages of
+         * the manifest, and the section takes its place in the order of the
+         * menu. Default `null`: in none, at the end of the menu.
          */
         localItemsSection?: string | null;
         availableExtensions?: Set<string>;
         standardPageRoutes?: Partial<Record<StandardPageKey, string>>;
         /**
-         * Override for `navSection` per StandardPage. The platform default follows
-         * the plan-simulation layout (Overview / Product catalog / Customers /
-         * System) and usually needs no adjustment.
+         * The section a standard page stands in, where it is not the
+         * platform's choice; written as in `localItemsSection`.
          */
         standardPageNavSection?: Partial<Record<StandardPageKey, string>>;
         /**
-         * Order of the section headers. Sections not listed here are
-         * appended alphabetically afterwards.
+         * The sections from top to bottom, written as in `localItemsSection`:
+         * `overview`, `customers`, `billing`, `catalog`, `system` and your own.
+         * Sections not listed follow alphabetically.
          */
         sectionOrder?: readonly string[];
         pageTitleResolver?: (path: string) => string | null;
@@ -265,12 +254,13 @@ const userEmail = computed(() => props.userEmail ?? '');
 
 const isFullbleed = computed(() => route.meta.fullbleed === true);
 
-interface NavSection {
-    title: string | null;
-    items: SidebarItem[];
-}
+// Without a manifest, a fallback or local items there is a section and nothing
+// in it, and nothing is what the menu shows then.
+const navSections = computed<DrawerSection[]>(() =>
+    drawerSections().filter((section) => section.items.length > 0),
+);
 
-const navSections = computed<NavSection[]>(() => {
+function drawerSections(): DrawerSection[] {
     const m = activeManifest.value;
     if (!m) {
         // Pre-manifest: static fallback + local items as one unnamed
@@ -287,42 +277,52 @@ const navSections = computed<NavSection[]>(() => {
         standardPageNavSection: props.standardPageNavSection,
         availableExtensions: props.availableExtensions,
     });
-    const sections = buildSidebar(routes, props.sectionOrder ?? defaultSectionOrder(nav));
-    const result: NavSection[] = sections.map((s) => ({
-        title: s.section,
-        items: s.items.map((item) => ({
-            to: item.path,
-            icon: item.icon ?? 'circle',
+    const localSection = props.localItemsSection
+        ? navSectionName(props.localItemsSection, nav)
+        : null;
+    // By an id that no page of the manifest can have: theirs hold no colon.
+    const localById = new Map(
+        localSection ? props.localItems.map((item, index) => [`local:${index}`, item]) : [],
+    );
+    for (const [id, item] of localById) {
+        routes.push({
+            id,
+            path: item.to,
             label: item.label,
-            exact: item.path === props.adminPathPrefix || item.path === `${props.adminPathPrefix}/`,
-        })),
-    }));
-    if (props.localItems.length > 0) {
-        const target = props.localItemsSection;
-        if (target === null) {
-            result.push({ title: null, items: [...props.localItems] });
-        } else {
-            const existing = result.find((s) => s.title === target);
-            if (existing) {
-                existing.items.push(...props.localItems);
-            } else {
-                result.push({ title: target, items: [...props.localItems] });
-            }
-        }
+            navSection: localSection ?? undefined,
+            componentKey: id,
+            requiredCapability: null,
+            isStandard: false,
+        });
     }
+    const result: DrawerSection[] = buildSidebar(routes, props.sectionOrder, nav).map((s) => ({
+        title: s.section,
+        items: s.items.map(
+            (item) =>
+                localById.get(item.id) ?? {
+                    to: item.path,
+                    icon: item.icon ?? 'circle',
+                    label: item.label,
+                    exact:
+                        item.path === props.adminPathPrefix ||
+                        item.path === `${props.adminPathPrefix}/`,
+                },
+        ),
+    }));
+    if (!localSection) result.push({ title: null, items: [...props.localItems] });
     return result;
-});
-
-const resolvedNav = computed<SidebarItem[]>(() => navSections.value.flatMap((s) => s.items));
+}
 
 const currentPageTitle = computed(() => {
     if (props.pageTitleResolver) {
         const t = props.pageTitleResolver(route.path);
         if (t) return t;
     }
-    // Default: sidebar item label that matches the active route.
-    const item = resolvedNav.value.find((i) => i.to === route.path);
-    return item?.label ?? `${brand.value.name} SuperAdmin`;
+    // The entry the menu marks as the page shown. A page below it, such as one
+    // tenant's, is not what that entry is called.
+    const place = navPlaceOf(navSections.value, route.fullPath);
+    const item = place?.section.items.find((entry) => entry === place.entry);
+    return item && !place?.below ? item.label : `${brand.value.name} SuperAdmin`;
 });
 </script>
 
@@ -480,16 +480,16 @@ const currentPageTitle = computed(() => {
     }
 }
 
-.sa-admin-drawer :deep(.q-drawer),
-.sa-admin-drawer :deep(.q-drawer__content),
-.sa-admin-drawer__stack {
+/* `QDrawer` hands `class` to its scrolling content, an element without this
+ * component's scope attribute, so the rule starts at the layout. */
+.sa-admin-layout :deep(.sa-admin-drawer) {
     background: var(--sa-admin-drawer-bg, var(--sa-color-inverse-bg));
     color: var(--sa-admin-drawer-fg, var(--sa-color-inverse-fg-muted));
 }
 .sa-admin-drawer__stack {
     display: flex;
     flex-direction: column;
-    height: 100%;
+    min-height: 100%;
 }
 
 .sa-admin-drawer__brand {
@@ -526,53 +526,6 @@ const currentPageTitle = computed(() => {
     color: var(--sa-admin-drawer-brand-tag, var(--sa-color-inverse-accent));
     text-transform: uppercase;
     letter-spacing: var(--sa-tracking-wider);
-}
-
-.sa-admin-drawer__list {
-    flex: 1;
-    padding: var(--sa-space-2) var(--sa-space-2);
-}
-.sa-admin-drawer__section {
-    font-size: var(--sa-text-2xs);
-    text-transform: uppercase;
-    letter-spacing: var(--sa-tracking-wider);
-    color: var(--sa-admin-drawer-section-fg, var(--sa-color-inverse-fg-muted));
-    padding: var(--sa-space-4) var(--sa-space-5) var(--sa-space-2);
-    font-weight: 600;
-}
-.sa-admin-drawer__list :deep(.q-item) {
-    color: var(--sa-admin-drawer-item-fg, var(--sa-color-inverse-fg-muted));
-    border-radius: var(--sa-radius-control);
-    margin: var(--sa-space-0) var(--sa-space-2);
-    min-height: 36px;
-    padding: var(--sa-space-2) var(--sa-space-4);
-    font-size: var(--sa-text-md);
-    font-weight: 500;
-}
-.sa-admin-drawer__list :deep(.q-item__section--avatar) {
-    min-width: 28px;
-    padding-right: var(--sa-space-3);
-}
-.sa-admin-drawer__list :deep(.q-item .q-icon) {
-    color: var(--sa-color-inverse-fg-subtle);
-}
-.sa-admin-drawer__list :deep(.q-item:hover) {
-    background: var(--sa-admin-drawer-hover-bg, var(--sa-color-inverse-accent-surface));
-    color: var(--sa-admin-drawer-hover-fg, var(--sa-color-inverse-accent));
-}
-.sa-admin-drawer__list :deep(.q-item:hover .q-icon) {
-    color: var(--sa-admin-drawer-hover-fg, var(--sa-color-inverse-accent));
-}
-.sa-admin-drawer__list :deep(.sa-admin-drawer__item--active) {
-    background: var(
-        --sa-admin-drawer-active-bg,
-        var(--sa-color-inverse-accent-surface-strong)
-    ) !important;
-    color: var(--sa-admin-drawer-active-fg, var(--sa-color-inverse-accent)) !important;
-    font-weight: 600;
-}
-.sa-admin-drawer__list :deep(.sa-admin-drawer__item--active .q-icon) {
-    color: var(--sa-admin-drawer-active-fg, var(--sa-color-inverse-accent));
 }
 
 .sa-admin-drawer__footer {

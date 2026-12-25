@@ -1,6 +1,6 @@
 <template>
     <AdminPage class="sa-invoices">
-        <AdminHero :title="msg.title" :subtitle="msg.subtitle">
+        <AdminHero :title="nav.pages.invoices" :subtitle="msg.subtitle">
             <template #actions>
                 <q-btn
                     flat
@@ -184,6 +184,7 @@ const props = defineProps<{
 }>();
 
 const msg = useSaMessages('invoices');
+const nav = useSaMessages('nav');
 const common = useSaMessages('common');
 const subscriberTexts = useSaMessages('subscribers');
 const texts = computed(() => subscriberTexts.value.payments);

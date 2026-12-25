@@ -3035,10 +3035,11 @@ gateway an invoice is paid on, and the payment links that lead to them:
   back again, and becomes a credit where the invoice was collected meanwhile. A payment on its way
   stays so until the gateway says what became of it. The start refuses an account that holds such a
   page and is no longer in `config/saas.yaml`.
-- **What matched nothing** stands on the administration's reconciliation page and on the tenant's
-  page beside its invoices with what each still owes; the operator closes each case with a note,
-  behind the second factor (`reconciliation.read`, `reconciliation.close`, `payments.read`,
-  `SC-ADM-039`). A refund that fails and a reversal given back close the cases they opened.
+- **What matched nothing** stands on the administration's page **Unmatched payments**
+  (`/admin/reconciliation`) and on the tenant's page beside its invoices with what each still owes;
+  the operator closes each case with a note, behind the second factor (`reconciliation.read`,
+  `reconciliation.close`, `payments.read`, `SC-ADM-039`). A refund that fails and a reversal given
+  back close the cases they opened.
 - **The audit log** records each payment (`SUBSCRIPTION_INVOICE_PAYMENT_RECORDED`), each credit
   (`SUBSCRIBER_CREDIT_RECORDED`), each refund (`SUBSCRIBER_REFUND_RECORDED`, and
   `SUBSCRIBER_REFUND_GIVEN_BACK` when it fails), each payout (`SUBSCRIBER_CREDIT_PAID_OUT`), each
@@ -5341,6 +5342,8 @@ export const MYAPP_CORE_MANIFEST_CONTRIBUTION: ManifestContribution = {
         'plans.read': true,
         'plans.write': true,
         'discovery.read': true,
+        'reports.read': true,
+        'myapp.tenants.export': true,
     },
 
     navigation: {
@@ -5350,11 +5353,12 @@ export const MYAPP_CORE_MANIFEST_CONTRIBUTION: ManifestContribution = {
         projectPages: [
             {
                 id: 'myapp.report',
-                path: '/admin/report',
+                route: '/admin/report',
                 label: 'Reports',
                 icon: 'analytics',
+                navSection: 'billing', // a section of the menu; leave it out for none
                 requiredCapability: 'reports.read',
-                component: 'MyAppReportPage', // resolved in the UI via lazy loader
+                componentKey: 'myapp.report', // the key in your admin's `extensions` map
             },
         ],
     },
@@ -5372,16 +5376,17 @@ export const MYAPP_CORE_MANIFEST_CONTRIBUTION: ManifestContribution = {
         ],
     },
 
-    tenantActions: [
-        {
-            id: 'myapp.tenants.export',
-            label: 'Export data',
-            endpoint: '/api/v1/admin/tenants/:slug/export',
-            method: 'POST',
-            requiresMfa: true,
-            requiredCapability: 'tenants.export',
-        },
-    ],
+    tenants: {
+        actions: [
+            {
+                id: 'myapp.tenants.export',
+                label: 'Export data',
+                actionKey: 'myapp.tenants.export', // the key in your admin's `actions` map
+                requiresMfa: true,
+                requiredCapability: 'myapp.tenants.export',
+            },
+        ],
+    },
 };
 ```
 
@@ -5475,7 +5480,7 @@ it runs before the platform's; the order Nest runs them in is in
 
 > After adding/changing any decorator, the app must restart so the
 > discovery snapshot is rewritten. Only then do the entries appear on the
-> SuperAdmin discovery page.
+> administration's **Features** page (`/admin/discovery`).
 
 ## `AdminManifestConfigFactory`
 

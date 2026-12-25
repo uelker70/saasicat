@@ -3,7 +3,6 @@ import { defineMessages } from '../define.js';
 
 export const auditMessages = defineMessages(
     {
-        title: 'Audit-Trail',
         subtitle: '{count} Einträge · plattformweit.',
         filterButton: 'Filtern',
         detailActorPrefix: 'Actor:',
@@ -22,7 +21,6 @@ export const auditMessages = defineMessages(
         },
     },
     {
-        title: 'Audit trail',
         subtitle: '{count} entries · platform-wide.',
         filterButton: 'Filter',
         detailActorPrefix: 'Actor:',

@@ -496,7 +496,7 @@ describe('a retirement whose replacement includes an add-on some subscriptions h
         expect(banners()).toEqual([
             {
                 tone: 'sa-banner--warning',
-                text: '3 dieser Abonnements halten ein Add-on, das v2 von STANDARD ganz enthält. Es endet am Tag ihres Wechsels — geprüft wird an diesem Tag noch einmal. Ankündigen kannst du trotzdem.',
+                text: '3 dieser Abonnements halten ein Zusatzpaket, das v2 von STANDARD ganz enthält. Es endet am Tag ihres Wechsels — geprüft wird an diesem Tag noch einmal. Ankündigen kannst du trotzdem.',
             },
         ]);
     });

@@ -11,10 +11,10 @@
 // component, it takes the route down: the admin shell rendered and the content
 // area was blank.
 //
-// The three fallbacks in that file (`'—'`, `'Discovery'`, `'0.0.0'`) say exactly
-// what should happen instead, which is what makes the half-guard a defect rather
-// than a design: the intent was already written down, and the chain did not
-// carry it far enough.
+// The fallbacks in that file (`'—'` for the name and the key, `'0.0.0'` for the
+// version) say exactly what should happen instead, which is what makes the
+// half-guard a defect rather than a design: the intent was already written down,
+// and the chain did not carry it far enough.
 //
 // This is the class, not the instance: any page whose props arrive from an
 // unvalidated HTTP boundary has to survive a shape that is not its type.

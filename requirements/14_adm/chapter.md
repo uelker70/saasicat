@@ -463,6 +463,13 @@ _Tested by:_
         - outside any shell, goes to each page’s default route
     - a tenant’s page
         - goes back to the list of tenants where the shell put it
+    - a record is linked to beside its list, wherever the shell put that
+        - a subscriber’s, from the list of subscribers
+        - a subscriber’s, from its tenant
+        - a tenant’s, from its subscriber
+    - a tile of the dashboard
+        - goes where the shell put the page, and an own page where the manifest puts it
+        - goes to the page’s default route where the shell put it nowhere else
 - `packages/ui-vue/tests/component/an-operator-corrects-the-subscriber.test.ts`
     - the operator corrects the subscriber in its record
         - without the capability, nothing is offered and no history is shown
@@ -575,6 +582,9 @@ _Tested by:_
         - a tenant without a subscriber says so, and offers no record
         - a read that fails says so
         - without the capability, nothing is asked and no section is shown
+- `packages/ui-vue/tests/component/the-menu-opens-one-section-at-a-time.test.ts`
+    - what stands in the menu without a head
+        - a section whose pages the operator may not see is not there
 - `packages/ui-vue/tests/manifest-loader.test.js`
     - ManifestLoader.load — first call
         - GET without If-None-Match, persists body + ETag
@@ -3571,8 +3581,8 @@ _Tested by:_
 
 🟢 💰 The contract register lists every contract of the installation,
 a former subscriber's and a deleted tenant's included: a register that forgets a subscriber once its
-tenant is gone answers the one question it exists for wrongly. It stands beside the open items
-(`SC-ADM-066`).
+tenant is gone answers the one question it exists for wrongly. The open items (`SC-ADM-066`) are a
+list of their own.
 
 _Source:_ #276 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md` · #335
 

@@ -3,21 +3,19 @@ import { defineMessages } from '../define.js';
 
 export const discoveryMessages = defineMessages(
     {
-        title: 'Discovery',
         subtitleLead: 'Capabilities, die der Code',
         subtitleEmphasis: 'aktuell',
         subtitleTail:
-            'implementiert. Discovery ist Ist-Zustand — die Freigabe für Produkt & Marketing erfolgt im Review.',
-        runDiscovery: 'Discovery neu ausführen',
+            'implementiert. Die Liste zeigt den Ist-Zustand — die Freigabe für Produkt & Marketing erfolgt im Review.',
         lastScan: 'Letzter Scan',
         notScannedYet: 'noch nicht gescannt',
-        tabFeatures: 'Features ({count})',
+        tabFeatures: 'Funktionen ({count})',
         tabQuotas: 'Quotas ({count})',
-        searchPlaceholder: 'Feature-Key, Label oder Capability suchen …',
+        searchPlaceholder: 'Key, Label oder Capability suchen …',
         statusFilterAll: 'Alle Status',
-        noFeaturesMatchFilters: 'Keine Features entsprechen den Filtern.',
+        noFeaturesMatchFilters: 'Keine Funktionen entsprechen den Filtern.',
         noQuotasDeclared: 'Keine Quotas im Code deklariert.',
-        orphansTitle: 'Capabilities ohne Feature',
+        orphansTitle: 'Capabilities ohne zugeordnete Funktion',
         noOwner: 'Ohne Owner',
         owner: 'Besitzer',
         unit: 'Einheit',
@@ -26,7 +24,7 @@ export const discoveryMessages = defineMessages(
         reapproveEmphasis: 'erneut freigeben',
         capList: {
             orphanFeature:
-                'Feature im Katalog ohne implementierende Capability — blockiert im blocking-Strict-Mode das Plan-Publish.',
+                'Funktion im Katalog ohne implementierende Capability — blockiert im blocking-Strict-Mode das Plan-Publish.',
             flagNew: 'neu',
             flagExperimental: 'experimentell',
             flagDeprecated: 'veraltet',
@@ -34,7 +32,7 @@ export const discoveryMessages = defineMessages(
             implementedAt: 'implementiert in',
         },
         kpi: {
-            featuresTotal: 'Features gesamt',
+            featuresTotal: 'Funktionen gesamt',
             featuresTotalSub: 'aggregiert aus {count} Capabilities',
             approved: 'Freigegeben',
             approvedSub: 'planungsbereit',
@@ -47,7 +45,7 @@ export const discoveryMessages = defineMessages(
         orphanHint: {
             before: 'Diesen Capabilities fehlt der',
             middle: '-Tag im',
-            after: '-Decorator — Feature-Zuordnung im Code nachziehen, sonst sind sie nicht verkaufbar.',
+            after: '-Decorator — Zuordnung zur Funktion im Code nachziehen, sonst sind sie nicht verkaufbar.',
         },
         statusLabels: {
             pending: 'Pending',
@@ -58,7 +56,7 @@ export const discoveryMessages = defineMessages(
         statusHints: {
             pending:
                 'Im Code gefunden, noch nicht freigegeben — steht der Planung nicht zur Verfügung.',
-            approved: 'Für Pläne, Bundles & Marketing freigegeben.',
+            approved: 'Für Pläne, Zusatzpakete & Preisseite freigegeben.',
             outdated:
                 'Code hat sich seit der Freigabe geändert — bitte erneut prüfen und freigeben.',
             obsolete: 'Abgekündigt — nicht mehr verwenden, in neuen Plänen ausblenden.',
@@ -79,7 +77,7 @@ export const discoveryMessages = defineMessages(
             outdatedBanner:
                 'Die Implementierung hat sich seit der letzten Freigabe geändert. Bitte Stammdaten & Capabilities prüfen und',
             obsoleteBanner:
-                'Dieses Feature ist abgekündigt. Es sollte in neuen Plänen nicht mehr verwendet werden.',
+                'Diese Funktion ist abgekündigt. Sie sollte in neuen Plänen nicht mehr verwendet werden.',
             tabBaseData: 'Stammdaten',
             tabTranslations: 'Übersetzungen',
             settings: 'Einstellungen',
@@ -105,21 +103,19 @@ export const discoveryMessages = defineMessages(
             copyFromDefaultHint: 'Leere Felder aus der Default-Locale übernehmen',
             fallbackPlaceholder: 'Fallback: „{value}“',
             noOtherLocales:
-                'Keine weiteren Sprachen aktiv — Sprachen werden im Marketing-Catalog aktiviert.',
+                'Keine weiteren Sprachen aktiv — Sprachen werden unter „Preisseite“ aktiviert.',
         },
     },
     {
-        title: 'Discovery',
         subtitleLead: 'Capabilities the code',
         subtitleEmphasis: 'currently',
         subtitleTail:
-            'implements. Discovery is the actual state — approval for product & marketing happens in the review.',
-        runDiscovery: 'Run discovery again',
+            'implements. The list shows the actual state — approval for product & marketing happens in the review.',
         lastScan: 'Last scan',
         notScannedYet: 'not scanned yet',
         tabFeatures: 'Features ({count})',
         tabQuotas: 'Quotas ({count})',
-        searchPlaceholder: 'Search feature key, label or capability …',
+        searchPlaceholder: 'Search key, label or capability …',
         statusFilterAll: 'All statuses',
         noFeaturesMatchFilters: 'No features match the filters.',
         noQuotasDeclared: 'No quotas declared in the code.',
@@ -163,7 +159,7 @@ export const discoveryMessages = defineMessages(
         },
         statusHints: {
             pending: 'Found in the code, not approved yet — not available for planning.',
-            approved: 'Approved for plans, bundles & marketing.',
+            approved: 'Approved for plans, add-ons & the pricing page.',
             outdated: 'The code has changed since the approval — please review and approve again.',
             obsolete: 'Deprecated — do not use any more, hide in new plans.',
         },
@@ -208,7 +204,7 @@ export const discoveryMessages = defineMessages(
             copyFromDefaultHint: 'Fill empty fields from the default locale',
             fallbackPlaceholder: 'Fallback: “{value}”',
             noOtherLocales:
-                'No other languages active — languages are activated in the marketing catalog.',
+                'No other languages active — languages are activated under “Pricing page”.',
         },
     },
 );

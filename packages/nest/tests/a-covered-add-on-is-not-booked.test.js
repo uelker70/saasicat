@@ -1001,7 +1001,7 @@ describe('a sign-up choosing add-ons together', () => {
             [
                 'This version of the add-on was not found.',
                 'This version of the add-on was not found.',
-                'Diese Version des Add-ons wurde nicht gefunden.',
+                'Diese Version des Zusatzpakets wurde nicht gefunden.',
             ],
         );
     });

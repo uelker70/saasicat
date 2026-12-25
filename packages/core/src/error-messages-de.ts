@@ -52,7 +52,7 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
     PLAN_VERSION_NOT_EDITABLE:
         "PlanVersion '{versionId}' ist nicht bearbeitbar. Bearbeitbar sind nur Entwürfe sowie veröffentlichte Versionen, die letzte in der Kette sind, noch kein Abonnement binden und deren validFrom in der Zukunft liegt.",
     PLAN_VERSION_REGRESSION:
-        'Diese Planversion ist regressiv (Feature entfernt / Quota gesenkt / Preis erhöht). Das Veröffentlichen erfordert ein ausdrückliches `forceRegressive: true` (Bestätigungsdialog in der UI mit MFA).',
+        'Diese Planversion ist regressiv (Funktion entfernt / Quota gesenkt / Preis erhöht). Das Veröffentlichen erfordert ein ausdrückliches `forceRegressive: true` (Bestätigungsdialog in der UI mit MFA).',
     PLAN_VERSION_ZERO_PRICE:
         'Eine Planversion lässt sich nicht mit einem Preis von 0,00 veröffentlichen (Schutz vor Seed-Platzhaltern). Für bewusst kostenlose Sonderverträge setzen Sie allowZeroPrice.',
     PLAN_VERSION_DISCARD_NOT_IMPLEMENTED:
@@ -82,9 +82,9 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
     PLAN_TERMINATE_WHILE_NOTICES_UNDELIVERED:
         '{count} Abonnements wissen noch nicht, dass sie auf Version {version} von {planKey} umziehen. Sie kann erst enden, wenn sie es erfahren haben.',
     BUNDLE_VERSION_ALREADY_PUBLISHED:
-        "BundleVersion '{versionId}' ist bereits veröffentlicht und wird weder erneut veröffentlicht noch verworfen.",
+        "Die Version '{versionId}' des Zusatzpakets ist bereits veröffentlicht und wird weder erneut veröffentlicht noch verworfen.",
     BUNDLE_VERSION_NOT_EDITABLE:
-        "BundleVersion '{versionId}' ist nicht bearbeitbar. Bearbeitbar sind nur Entwürfe sowie veröffentlichte Versionen, die letzte in der Kette sind, noch kein Abonnement binden und deren validFrom in der Zukunft liegt.",
+        "Die Version '{versionId}' des Zusatzpakets ist nicht bearbeitbar. Bearbeitbar sind nur Entwürfe sowie veröffentlichte Versionen, die letzte in der Kette sind, noch kein Abonnement binden und deren validFrom in der Zukunft liegt.",
     BUNDLE_VERSION_NOT_PUBLISHED:
         'Diese Version des Add-ons ist nicht veröffentlicht und lässt sich nicht buchen.',
     BUNDLE_VERSION_SUPERSEDED: 'Dieses Add-on wurde durch eine neuere Version abgelöst.',
@@ -92,24 +92,24 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
         'Diese Version des Add-ons ist ab {validFrom} im Verkauf und kann vorher nicht gebucht werden.',
     BUNDLE_DELETED: 'Dieses Add-on wurde aus dem Katalog gelöscht und lässt sich nicht buchen.',
     BUNDLE_VERSION_REGRESSION:
-        'Diese Bundle-Version ist regressiv (Feature entfernt / Quota gesenkt / Preis erhöht). Das Veröffentlichen erfordert ein ausdrückliches `forceRegressive: true` (Bestätigungsdialog in der UI mit MFA).',
+        'Diese Version des Zusatzpakets ist regressiv (Funktion entfernt / Quota gesenkt / Preis erhöht). Das Veröffentlichen erfordert ein ausdrückliches `forceRegressive: true` (Bestätigungsdialog in der UI mit MFA).',
     BUNDLE_VERSION_ZERO_PRICE:
-        'Eine Bundle-Version lässt sich nicht mit einem ausdrücklichen Preis von 0,00 veröffentlichen (Schutz vor Seed-Platzhaltern). Kostenlose Bundles lassen Sie auf null, oder Sie setzen allowZeroPrice.',
+        'Eine Zusatzpaket-Version lässt sich nicht mit einem ausdrücklichen Preis von 0,00 veröffentlichen (Schutz vor Seed-Platzhaltern). Kostenlose Zusatzpakete lassen Sie auf null, oder Sie setzen allowZeroPrice.',
     BUNDLE_VERSION_NO_PRICE:
-        'Diese Bundle-Version kann ohne Preis nicht veröffentlicht werden: weder ein Grundpreis noch eine Plan-Überschreibung ergibt einen.',
+        'Diese Version des Zusatzpakets kann ohne Preis nicht veröffentlicht werden: weder ein Grundpreis noch eine Plan-Überschreibung ergibt einen.',
     BUNDLE_VERSION_NOT_PRICED_FOR_PLAN:
-        "Dieses Bundle wird dem Plan '{planKey}' angeboten, der {billingCycle} verkauft wird, und dafür ergibt sich kein {billingCycle} Preis — weder als Grundpreis noch als Plan-Überschreibung.",
+        "Dieses Zusatzpaket wird dem Plan '{planKey}' angeboten, der {billingCycle} verkauft wird, und dafür ergibt sich kein {billingCycle} Preis — weder als Grundpreis noch als Plan-Überschreibung.",
     BUNDLE_VERSION_DISCARD_NOT_IMPLEMENTED:
         'Das Verwerfen ist im aktuellen Repository nicht implementiert. Implementieren Sie BundleRepository.deleteDraft.',
     BUNDLE_VERSION_VALID_FROM_REQUIRED:
-        'Veröffentlichte Bundle-Versionen müssen ein validFrom behalten. Setzen Sie ein neues Datum in der Zukunft, oder bearbeiten Sie den Entwurf vor dem Veröffentlichen.',
+        'Veröffentlichte Versionen eines Zusatzpakets müssen ein validFrom behalten. Setzen Sie ein neues Datum in der Zukunft, oder bearbeiten Sie den Entwurf vor dem Veröffentlichen.',
     BUNDLE_VERSION_VALID_FROM_INVALID: "validFrom '{validFrom}' ist kein Tag (JJJJ-MM-TT)",
     BUNDLE_VERSION_VALID_FROM_NOT_AFTER_PREVIOUS:
         'validFrom ({validFrom}) muss strikt nach dem validFrom der Vorgängerversion ({previousValidFrom}) liegen.',
     BUNDLE_VERSION_VALID_FROM_NOT_GAPLESS:
         'Der Vorgänger hat validUntil={previousValidUntil} — der Nachfolger muss lückenlos am Folgetag ({requiredValidFrom}) beginnen. Erhalten: {received}.',
     BUNDLE_VERSION_VALID_FROM_NOT_FUTURE:
-        'validFrom ({validFrom}) muss bei einer veröffentlichten, aber zukünftigen Bundle-Version weiterhin in der Zukunft liegen.',
+        'validFrom ({validFrom}) muss bei einer veröffentlichten, aber zukünftigen Version des Zusatzpakets weiterhin in der Zukunft liegen.',
     BUNDLE_VERSION_VALID_UNTIL_INVALID: "validUntil '{validUntil}' ist kein Tag (JJJJ-MM-TT)",
     BUNDLE_VERSION_VALID_UNTIL_BEFORE_FROM:
         'validUntil ({validUntil}) muss strikt nach validFrom ({validFrom}) liegen.',
@@ -117,29 +117,29 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
         'Die Strict-Mode-Prüfung hat eine Abweichung gegenüber dem Discovery-Snapshot gefunden.',
     PLAN_NOT_FOUND: "Plan '{planId}' nicht gefunden",
     PLAN_VERSION_NOT_FOUND: "PlanVersion '{versionId}' nicht gefunden",
-    BUNDLE_NOT_FOUND: "Bundle '{bundleId}' nicht gefunden",
+    BUNDLE_NOT_FOUND: "Zusatzpaket '{bundleId}' nicht gefunden",
     BUNDLE_DELETE_WHILE_RETIREMENT_MOVES_PENDING:
-        '{count} Buchungen ziehen noch auf eine Version von {bundleKey} um, wie eine Stilllegung es ihnen mitgeteilt hat. Das Add-on lässt sich löschen, sobald sie umgezogen sind.',
-    BUNDLE_VERSION_NOT_FOUND: 'Diese Version des Add-ons wurde nicht gefunden.',
-    FEATURE_NOT_FOUND: "Feature '{featureKey}' nicht gefunden",
+        '{count} Buchungen ziehen noch auf eine Version von {bundleKey} um, wie eine Stilllegung es ihnen mitgeteilt hat. Das Zusatzpaket lässt sich löschen, sobald sie umgezogen sind.',
+    BUNDLE_VERSION_NOT_FOUND: 'Diese Version des Zusatzpakets wurde nicht gefunden.',
+    FEATURE_NOT_FOUND: "Funktion '{featureKey}' nicht gefunden",
     QUOTA_NOT_FOUND: "Quota '{quotaKey}' nicht gefunden",
     PROMOTION_NOT_FOUND: "Promotion '{promotionId}' nicht gefunden",
     PROMOTION_VALUE_INVALID:
         "Der Wert einer Aktion vom Typ '{type}' passt nicht zu ihrem Typ: ein Prozentsatz über 0 und höchstens 100, ein Betrag über 0, ein Einführungspreis ab 0 für eine ganze Zahl von Monaten oder eine ganze Zahl von Gratismonaten.",
     MARKETING_PROJECTION_NOT_FOUND: "MarketingProjection '{projectionId}' nicht gefunden",
     PLAN_ALREADY_EXISTS: "Plan '{planKey}' gibt es bereits",
-    BUNDLE_ALREADY_EXISTS: "Bundle '{bundleKey}' gibt es bereits",
+    BUNDLE_ALREADY_EXISTS: "Zusatzpaket '{bundleKey}' gibt es bereits",
     MARKETING_PROJECTION_ALREADY_EXISTS:
         'Für {targetType}/{targetVersionId}/{locale} gibt es bereits eine Marketing-Projektion — bearbeiten Sie sie per PATCH',
     PLAN_DRAFT_ALREADY_EXISTS:
         "Plan '{planKey}' hat bereits die Entwurfsversion v{draftVersion}; veröffentlichen oder verwerfen Sie sie zuerst",
     BUNDLE_DRAFT_ALREADY_EXISTS:
-        "Bundle '{bundleKey}' hat bereits die Entwurfsversion v{draftVersion}; veröffentlichen oder verwerfen Sie sie zuerst",
+        "Zusatzpaket '{bundleKey}' hat bereits die Entwurfsversion v{draftVersion}; veröffentlichen oder verwerfen Sie sie zuerst",
     QUOTA_NOT_IN_DISCOVERY_SNAPSHOT:
         "Quota '{quotaKey}' steht nicht im Discovery-Snapshot — eine Quota, die im Code nicht deklariert ist, lässt sich nicht freigeben",
     DISCOVERY_STATUS_TRANSITION_INVALID: "Der Übergang '{from}' → '{to}' ist nicht erlaubt",
     DISCOVERY_NOT_INITIALIZED:
-        'Die Freigabe braucht einen Discovery-Snapshot — Discovery ist nicht initialisiert (#25)',
+        'Die Freigabe braucht einen Discovery-Snapshot — Discovery ist nicht initialisiert',
     // ── catalogue import ──
     PLAN_CATALOG_UNREADABLE:
         'Diese Datei ist kein Plankatalog — sie ließ sich nicht als einer lesen. Prüfen Sie, ob es die YAML-Datei ist, in der Ihre App ihre Pläne deklariert.',
@@ -208,9 +208,9 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
     RETIREMENT_REPLACEMENT_NOT_SOLD_IN_RHYTHM:
         '{count} dieser Abonnements werden in einem Rhythmus abgerechnet, für den Version {version} von {planKey} keinen Preis hat. Sie können nicht auf ihr weiterlaufen.',
     RETIREMENT_REPLACEMENT_CANNOT_CARRY_BUNDLES:
-        '{count} dieser Abonnements halten ein Bundle, das in Version {version} von {planKey} nicht laufen kann. Sie können nicht auf ihr weiterlaufen.',
+        '{count} dieser Abonnements halten ein Zusatzpaket, das in Version {version} von {planKey} nicht laufen kann. Sie können nicht auf ihr weiterlaufen.',
     RETIREMENT_REPLACEMENT_ENDS_ADD_ONS:
-        '{count} dieser Abonnements halten ein Add-on, das Version {version} von {planKey} ganz enthält; es endet am Datum.',
+        '{count} dieser Abonnements halten ein Zusatzpaket, das Version {version} von {planKey} ganz enthält; es endet am Datum.',
     RETIREMENT_REPLACEMENT_IS_RETIRED: 'Eine Version kann nicht ihr eigener Ersatz sein.',
     RETIREMENT_NOTHING_AFFECTED:
         'Kein laufendes Abonnement nutzt Version {version} von {planKey}. Es gibt niemanden zu benachrichtigen.',
@@ -223,11 +223,11 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
     BUNDLE_RETIREMENT_REPLACEMENT_NOT_ON_SALE:
         'Version {version} von {bundleKey} wird nicht verkauft. Buchungen können nicht auf ihr weiterlaufen.',
     BUNDLE_RETIREMENT_REPLACEMENT_OF_ANOTHER_BUNDLE:
-        'Der Ersatz ist eine Version von {replacementBundleKey}, nicht von {bundleKey}. Eine Buchung läuft auf einer Version ihres eigenen Add-ons weiter.',
+        'Der Ersatz ist eine Version von {replacementBundleKey}, nicht von {bundleKey}. Eine Buchung läuft auf einer Version ihres eigenen Zusatzpakets weiter.',
     BUNDLE_RETIREMENT_REPLACEMENT_CANNOT_RUN:
         '{count} dieser Buchungen laufen neben einem Plan, neben dem Version {version} von {bundleKey} nicht laufen kann. Sie können nicht auf ihr weiterlaufen.',
     BUNDLE_RETIREMENT_REPLACEMENT_COVERED:
-        '{count} dieser Buchungen laufen neben einem Plan oder Add-ons, die alle Funktionen von Version {version} von {bundleKey} schon enthalten. Auf ihr würden sie sie doppelt bezahlen.',
+        '{count} dieser Buchungen laufen neben einem Plan oder Zusatzpaketen, die alle Funktionen von Version {version} von {bundleKey} schon enthalten. Auf ihr würden sie sie doppelt bezahlen.',
     BUNDLE_RETIREMENT_NOTHING_AFFECTED:
         'Keine laufende Buchung nutzt Version {version} von {bundleKey}. Es gibt niemanden zu benachrichtigen.',
     BUNDLE_RETIREMENT_REINSTATE_REFUSED:
@@ -247,10 +247,10 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
     BUNDLE_VERSION_OFFER_CHANGED:
         'Das Angebot hat sich seit der Anzeige geändert. Bitte sehen Sie sich das aktuelle an, bevor Sie wechseln.',
     FEATURE_WITHDRAWAL_UNAVAILABLE:
-        'Ein Feature zurückzuziehen ist hier nicht möglich: Die Speicher können nicht alle auflisten, die ein Rückzug erreicht.',
-    FEATURE_WITHDRAWAL_FEATURE_UNKNOWN: 'Der Katalog kennt kein Feature {featureKey}.',
+        'Eine Funktion zurückzuziehen ist hier nicht möglich: Die Speicher können nicht alle auflisten, die ein Rückzug erreicht.',
+    FEATURE_WITHDRAWAL_FEATURE_UNKNOWN: 'Der Katalog kennt keine Funktion {featureKey}.',
     FEATURE_WITHDRAWAL_DATE_IN_PAST:
-        'Ein Feature wird ab jetzt oder ab einem späteren Datum zurückgezogen, nie ab einem vergangenen.',
+        'Eine Funktion wird ab jetzt oder ab einem späteren Datum zurückgezogen, nie ab einem vergangenen.',
     FEATURE_WITHDRAWAL_OPEN:
         '{featureKey} ist bereits zurückgezogen, und dieser Rückzug ist nicht aufgehoben. Heben Sie ihn auf, bevor Sie einen weiteren ankündigen.',
     FEATURE_WITHDRAWAL_OVERLAPS:
@@ -492,7 +492,7 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
         'Vom Guthaben {creditId} sind noch {open} offen; mehr wird nicht ausgezahlt, und nichts wurde erfasst.',
     SUBSCRIBER_PAYOUT_NOT_MADE_YET:
         'Eine Auszahlung wird erfasst, wenn sie erfolgt ist: {paidOn} liegt nach heute, {today}.',
-    SUBSCRIBER_RECONCILIATION_CASE_NOT_FOUND: "Kein abzugleichender Fall '{caseId}'.",
+    SUBSCRIBER_RECONCILIATION_CASE_NOT_FOUND: "Ungeklärte Zahlung '{caseId}' nicht gefunden",
     SUBSCRIBER_RECONCILIATION_CASE_CLOSED:
         'Der Fall {caseId} wurde am {closedAt} geschlossen; seine Notiz bleibt, und nichts wurde erfasst.',
     CHECKOUT_OFFER_LINE_ITEMS_REQUIRED:

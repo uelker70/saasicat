@@ -121,10 +121,10 @@ properties it has while doing it.
 | 12  | Self-registration                            | `SC-REG-…`   | 24      |
 | 13  | The public catalogue, checkout and contracts | `SC-MKT-…`   | 36      |
 | 14  | Administration and access to it              | `SC-ADM-…`   | 74      |
-| 15  | Working in the interface                     | `SC-UI-…`    | 33      |
+| 15  | Working in the interface                     | `SC-UI-…`    | 35      |
 | 16  | Configuring and running an installation      | `SC-CFG-…`   | 39      |
 | 17  | Accessibility                                | `SC-A11Y-…`  | 12      |
-| 18  | Language and wording                         | `SC-LANG-…`  | 15      |
+| 18  | Language and wording                         | `SC-LANG-…`  | 16      |
 | 19  | Security and keeping tenants apart           | `SC-SEC-…`   | 22      |
 | 20  | What is kept, and what is never written down | `SC-PRIV-…`  | 32      |
 | 21  | Answering the question afterwards            | `SC-AUD-…`   | 25      |
@@ -132,7 +132,7 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 894 entries: 🟢 723 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
+Of 897 entries: 🟢 726 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
 🔵 148 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
@@ -309,7 +309,7 @@ Of 894 entries: 🟢 723 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-ADM-006](#sc-adm-006--two-actions-require-a-written-reason-before-they-run),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 894 requirements. Do not edit by hand:
+Generated from `requirements/` — 897 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -26067,6 +26067,13 @@ _Tested by:_
         - outside any shell, goes to each page’s default route
     - a tenant’s page
         - goes back to the list of tenants where the shell put it
+    - a record is linked to beside its list, wherever the shell put that
+        - a subscriber’s, from the list of subscribers
+        - a subscriber’s, from its tenant
+        - a tenant’s, from its subscriber
+    - a tile of the dashboard
+        - goes where the shell put the page, and an own page where the manifest puts it
+        - goes to the page’s default route where the shell put it nowhere else
 - `packages/ui-vue/tests/component/an-operator-corrects-the-subscriber.test.ts`
     - the operator corrects the subscriber in its record
         - without the capability, nothing is offered and no history is shown
@@ -26179,6 +26186,9 @@ _Tested by:_
         - a tenant without a subscriber says so, and offers no record
         - a read that fails says so
         - without the capability, nothing is asked and no section is shown
+- `packages/ui-vue/tests/component/the-menu-opens-one-section-at-a-time.test.ts`
+    - what stands in the menu without a head
+        - a section whose pages the operator may not see is not there
 - `packages/ui-vue/tests/manifest-loader.test.js`
     - ManifestLoader.load — first call
         - GET without If-None-Match, persists body + ETag
@@ -29175,8 +29185,8 @@ _Tested by:_
 
 🟢 💰 The contract register lists every contract of the installation,
 a former subscriber's and a deleted tenant's included: a register that forgets a subscriber once its
-tenant is gone answers the one question it exists for wrongly. It stands beside the open items
-(`SC-ADM-066`).
+tenant is gone answers the one question it exists for wrongly. The open items (`SC-ADM-066`) are a
+list of their own.
 
 _Source:_ #276 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md` · #335
 
@@ -32577,6 +32587,11 @@ _Tested by:_
         - a row without a live version has no handle
         - a focusable ancestor does not silence the row
         - the plan cell opens the row exactly once
+- `packages/ui-vue/tests/component/the-menu-opens-one-section-at-a-time.test.ts`
+    - the menu of the administration
+        - heads its sections with buttons that say what they open
+- `packages/ui-vue/tests/e2e/consumer-shell-drawer.spec.ts`
+    - open and close by keyboard, with the focus in sight
 
 <!-- END proof -->
 
@@ -33544,6 +33559,135 @@ _Tested by:_
         - hands the application the currency the refusal names
         - and only the values it names as amounts
         - a hook that failed with such a refusal says it the same way
+
+<!-- END proof -->
+
+### SC-UI-034 — The administration's menu is one surface from top to bottom, however long it is
+
+🟢 A menu longer than the window scrolls as a whole, and its surface reaches behind the last entry
+and a footer under it; a shorter one fills the window to its lower edge, with the footer there. That
+holds in the light and the dark theme, beside the page in a wide window and over it on a phone. An
+operator who scrolls to the end would otherwise read the menu's light text on a white ground, and
+the last entries are the ones that run the installation. Where it stops: what an application puts
+into the footer brings its own colours.
+
+_Source:_ #339 (decided 2026-12-25)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/ui-vue/tests/e2e/consumer-shell-drawer.spec.ts`
+    - longer than the window, scrolled to its end — ${colorScheme}, ${size}
+    - shorter than the window — ${colorScheme}, ${size}
+
+<!-- END proof -->
+
+### SC-UI-035 — The menu groups the pages by what they concern, and opens at the page shown
+
+🟢 An operator looks for a page by its subject: the tenants and their contracts, what is billed and
+paid, what is sold, what runs the installation. Each subject is a section of the menu, and the
+section of the page shown stands open, on a record below a list as on the list itself. Opening
+another closes it and leads to no page; that one then stays open, while the language changes and
+while entries are added to it or taken from it, until the operator goes to another page. A closed
+section that holds the page shown says so, and no other does.
+
+What is in the menu is what the operator is offered (`SC-ADM-015`): a section with one page stands
+there as that page, set apart from the entries of an open section, and one with none is not there.
+An application's own pages join a section of the platform or form one of their own, which opens and
+closes alike. The application may order the sections, and one its order leaves out stands at the end
+rather than disappearing; within a section the pages keep the order the manifest lists them in.
+
+Where it stops: a page the menu does not name opens no section, and an entry without a section
+stands in the menu by itself.
+
+_Source:_ #339 (decided 2026-12-25)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/the-menu-order-comes-from-the-platform.test.js`
+    - the order of the platform’s pages
+        - is the menu’s, section by section
+        - holds subscriptions and promo codes switched off until somebody serves them
+- `packages/ui-vue/tests/component/the-menu-opens-one-section-at-a-time.test.ts`
+    - the menu of the administration
+        - opens at the section of the page, and at no other
+        - opens another section on a click, closes the first and goes nowhere
+        - closes the open section on a click, which still says that the page is in it
+        - opens the section of a page the reader goes to, whatever they had opened
+        - keeps the section the reader opened while the page only changes its query
+        - counts a record below a list to its entry
+        - opens nothing for a page it does not name
+        - heads its sections with buttons that say what they open
+    - what stands in the menu without a head
+        - a section with a single entry is that entry
+        - a section whose pages the operator may not see is not there
+        - entries whose section has no name
+        - everything before the manifest is there, and nothing where nothing is given
+    - entries the application adds beside the manifest
+        - stand at the end as they are, without a section or with a blank one
+        - fold like any other under a section of their own
+        - join a section of the platform by its word, in every language
+        - stand after the pages of the manifest in a section both fill
+        - stand in a section only they fill where the platform’s order puts it
+        - stand in a section only they fill where the application’s order puts it
+        - stand after the fallback before the manifest is there, whatever their section
+    - an entry whose address holds more than a path
+        - is marked once it is clicked, and its section stays open
+        - is found by a path the browser has escaped
+        - is the first of its path where none is the address shown
+        - has the pages below it
+    - the menu in another language
+        - keeps the section open that the reader opened, a platform one or an own one
+    - the order of the sections
+        - is the platform’s in every language
+        - is the application’s where it gives one, with the pages it puts elsewhere
+- `packages/ui-vue/tests/e2e/consumer-shell-drawer.spec.ts`
+    - are told from an entry of no section by where their own entries stand
+    - keep the mark of the page to one head where the system picks the colours
+    - on a phone, a click on one leaves the menu open, and one on an entry closes it
+- `packages/ui-vue/tests/nav-place.test.js`
+    - the menu entry a path belongs to
+        - ${what}: ${path}
+        - of two entries that cover a path, the longer address wins, in either order
+        - an exact entry covers its own address only
+        - no section, and a section without entries, hold nothing
+        - a page the application moved is found where it moved to
+        - where an address holds more than a path › ${what}: ${address}
+        - where one entry is the page and others are views of it › ${what}: ${address}
+        - a view of one record that is not shown leaves the record to its list
+        - the root is an entry of its own and covers no page below it
+- `packages/ui-vue/tests/the-menu-orders-its-pages.test.js`
+    - the menu of the platform’s own pages
+        - names every page the platform has
+        - in English
+        - in German
+        - in a language translated in part, the rest is English and nothing is blank
+        - billing is there only where something is in it
+        - a backend that lists the pages in another order changes the order in a section only
+    - the order the application gives the sections
+        - by word, by name and mixed, in every language
+        - that does not know billing leaves it at the end, and loses nothing
+        - that names a section twice shows it once
+        - the platform’s own is the same by its names and by its words
+- `packages/ui-vue/tests/use-open-nav-section.test.js`
+    - the open section of the menu
+        - is the page’s, on its records too, and none on a page the menu does not name
+        - follows the manifest that arrives after the page
+        - is the one the reader opened, and none once they close it
+        - is the page’s again on every other page, and an earlier choice does not return
+        - stays the same one while its name changes with the language
+        - gives way to the page’s when the reader may no longer see it
+        - stays open while an entry is added to it or taken from it
+        - is found again where one language splits it and another does not
+        - is the first of two that hold equally many of its entries
+        - stays open when an entry goes and the one left is in another section too
+        - is the one with the very same entries before one that holds them and more
+        - is told from another that begins with the same page
+        - stays the reader’s while only the query, the hash or the spelling changes
+        - is the one whose entry has the query shown, of two with the same path
 
 <!-- END proof -->
 
@@ -35127,6 +35271,8 @@ _Tested by:_
         - a row without a live version has no handle
         - a focusable ancestor does not silence the row
         - the plan cell opens the row exactly once
+- `packages/ui-vue/tests/e2e/consumer-shell-drawer.spec.ts`
+    - open and close by keyboard, with the focus in sight
 
 <!-- END proof -->
 
@@ -35356,6 +35502,7 @@ _Tested by:_
     - mergeMessages / resolveMessages
         - overrides replace only the given leaves
         - keys absent from the base catalog are ignored
+        - the application’s own page and section names are taken, whatever their keys
         - merging does not mutate the shared catalog
         - without overrides the shared catalog instance is returned
     - locale-aware navigation defaults
@@ -35502,6 +35649,7 @@ _Tested by:_
     - mergeMessages / resolveMessages
         - overrides replace only the given leaves
         - keys absent from the base catalog are ignored
+        - the application’s own page and section names are taken, whatever their keys
         - merging does not mutate the shared catalog
         - without overrides the shared catalog instance is returned
     - locale-aware navigation defaults
@@ -35573,6 +35721,9 @@ _Tested by:_
         - creating › without a second factor, the refusal reads the same
         - editing › a refused code keeps the prompt open and says so; the next code saves
         - editing › a failure of the route closes the prompt and reads as the status sentence
+- `packages/ui-vue/tests/component/the-scan-banner-speaks-the-language-of-the-page.test.ts`
+    - the banner of the last scan
+        - in %s, says %s
 - `packages/ui-vue/tests/i18n.test.js`
     - i18n locales
         - German is the default locale
@@ -35612,6 +35763,7 @@ _Tested by:_
     - mergeMessages / resolveMessages
         - overrides replace only the given leaves
         - keys absent from the base catalog are ignored
+        - the application’s own page and section names are taken, whatever their keys
         - merging does not mutate the shared catalog
         - without overrides the shared catalog instance is returned
     - locale-aware navigation defaults
@@ -36081,6 +36233,72 @@ _Tested by:_
 - `packages/nest/tests/subscription-contract-service.test.js`
     - SubscriptionContractService
         - a discount an offer carries without saying what it is for is one in both languages
+
+<!-- END proof -->
+
+### SC-LANG-016 — A page or menu section has one name per language, the application's own too
+
+🟢 The menu, the title of the page and its tile on the dashboard read one name, so an operator told
+to look under "Unmatched payments" finds a page that calls itself that, in every language the
+interface is offered in. An installation that calls a page something else says so in one place,
+language by language, and all three follow. An application names its own pages and sections there
+too, and one it leaves unnamed in a language is called what its manifest calls it. A section of the
+platform goes by a word that holds in every language, such as `billing`: a page put there by that
+word stands there whichever language is read, and one put there by the name a language gives the
+section stands there in that language only.
+
+Where it stops: a page or section of the platform that an added language leaves unnamed has the
+platform's name in the language it is based on (`SC-LANG-003`), not the one the installation gives
+it there. A title an application hands a page, writes in a page of its own or gives a tile of its
+own is the application's. A page that shows one record, and the plans page while it shows a
+comparison or a single plan, is called what it shows. And a new name for a page does not reword the
+sentences elsewhere that mention it.
+
+_Source:_ #339 (decided 2026-12-25)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/ui-vue/tests/a-page-is-called-what-the-menu-calls-it.test.js`
+    - every page the menu can hold
+        - ${key} answers where the menu sends, under the menu’s name
+- `packages/ui-vue/tests/component/the-menu-opens-one-section-at-a-time.test.ts`
+    - entries the application adds beside the manifest
+        - join a section of the platform by its word, in every language
+    - the menu in another language
+        - keeps the section open that the reader opened, a platform one or an own one
+        - names the application’s own page alike in the header and on the dashboard
+    - the order of the sections
+        - is the platform’s in every language
+        - is the application’s where it gives one, with the pages it puts elsewhere
+    - the title of a page
+        - is the menu’s name for it, in every language and where the application renames it
+- `packages/ui-vue/tests/i18n.test.js`
+    - mergeMessages / resolveMessages
+        - the application’s own page and section names are taken, whatever their keys
+- `packages/ui-vue/tests/the-menu-orders-its-pages.test.js`
+    - the menu of the platform’s own pages
+        - in a language translated in part, the rest is English and nothing is blank
+    - a section written by its word
+        - is that section in every language, for a page of the application
+        - is that section for a page of the platform the application moves
+        - written by the name one language gives it, is that section in that language only
+        - a word that is no section’s stays the name of a section of its own
+    - what the application calls its own pages and sections
+        - is what the manifest says where no language names them
+        - is what the overrides of the language say, entry by entry
+        - is what an added language says, and overrides on top of it add to that
+        - what an added language leaves out is not taken from the overrides of another
+        - an entry left blank, and one an object inherits, name nothing
+        - a page or section the platform does not have cannot be added to its own words
+- `packages/ui-vue/tests/use-nav.test.js`
+    - the menu of a shell of the application’s own
+        - says the names the installation gives, in the platform’s order
+        - says the names of a language the application adds, and follows the switcher
+        - reads the platform’s words where the caller names a language
+        - reads the words the caller hands it, before any language
+        - is empty until the manifest is there
 
 <!-- END proof -->
 
@@ -43213,6 +43431,18 @@ _Source:_ ADR 0008 · #217
 
 _Tested by:_
 
+- `packages/ui-vue/tests/the-administration-says-what-the-menu-says.test.js`
+    - the sentences of the administration
+        - every built-in language has its retired names
+        - ${locale}: no sentence says a name the menu has retired
+        - ${locale}: every exception still covers a sentence
+    - what the check finds
+        - “${text}”
+        - not “${text}”
+        - it names the key, the sentence and the menu’s word
+        - an exception holds for its own word only
+        - an exception without its word is reported
+        - a leaf that is not text fails instead of being passed over
 - `tests/agent-worktrees-are-not-linted.test.js`
     - agent worktrees under .claude/ stay out of the repo-wide gates
         - git ignores them — this keeps `git status` clean and Prettier out

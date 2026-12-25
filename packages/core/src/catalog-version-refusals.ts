@@ -50,12 +50,7 @@ export function catalogVersionAlreadyPublished(
     versionId: string,
 ): PersistenceRefusal {
     const { code, param } = CASES[kind].published;
-    return new PersistenceRefusal(
-        code,
-        'moved',
-        `${kind} '${versionId}' is already published; it is not published again or discarded.`,
-        { [param]: versionId },
-    );
+    return refusal(code, 'moved', { [param]: versionId });
 }
 
 /**

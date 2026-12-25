@@ -57,7 +57,7 @@ export interface BuildRouteEntry {
     /** Visible for the UI. */
     label: string;
     icon?: string;
-    /** Sort key for drawer groups. */
+    /** The section it stands in, by the name the active language gives it. */
     navSection?: string;
     /** Lookup key in the `extensions:` map (project) or the platform standard map. */
     componentKey: string;
@@ -71,9 +71,9 @@ export interface BuildRouteEntry {
 
 export interface NavBuilderOptions {
     /**
-     * UI locale for the default labels and section names, default `'de'`.
-     * Pass the same locale to `buildSidebar()`'s `sectionOrder` (via
-     * `defaultSectionOrder(locale)`) — section names are compared as strings.
+     * UI locale for the default labels and section names, default `'en'`.
+     * Hand `buildSidebar()` the same language: the routes carry their sections
+     * by name.
      *
      * Only resolves the two catalogs the platform ships. Prefer `nav`, which
      * carries app overrides and app-supplied languages as well.
@@ -96,7 +96,10 @@ export interface NavBuilderOptions {
     standardPageLabels?: Partial<Record<StandardPageKey, string>>;
     /** Default icons for standard pages. */
     standardPageIcons?: Partial<Record<StandardPageKey, string>>;
-    /** Default `navSection` for standard pages. */
+    /**
+     * The section a standard page stands in, where it is not the platform's
+     * choice: a platform section by its word (`'billing'`), or an own one.
+     */
     standardPageNavSection?: Partial<Record<StandardPageKey, string>>;
     /**
      * Optional: set of known `componentKey`s from the shell's `extensions:`
@@ -132,30 +135,43 @@ const DEFAULT_ICONS: Record<StandardPageKey, string> = {
     reconciliation: 'rule',
 };
 
-type SectionKey = keyof (typeof navMessages)['de']['sections'];
+/**
+ * The word a platform section goes by, whatever the language calls it:
+ * `overview`, `customers`, `billing`, `catalog`, `system`.
+ */
+type SectionKey = keyof SaNavMessages['sections'];
 
-const PAGE_SECTIONS: Partial<Record<StandardPageKey, SectionKey>> = {
+/** The platform's sections, from top to bottom of the menu. */
+const SECTION_ORDER: readonly SectionKey[] = [
+    'overview',
+    'customers',
+    'billing',
+    'catalog',
+    'system',
+];
+
+const PAGE_SECTIONS: Record<StandardPageKey, SectionKey> = {
     dashboard: 'overview',
-    discovery: 'catalog',
-    bundles: 'catalog',
-    plans: 'catalog',
-    marketingCatalog: 'catalog',
-    promoCodes: 'catalog',
-    featureWithdrawals: 'catalog',
     tenants: 'customers',
     subscribers: 'customers',
-    invoices: 'customers',
-    openItems: 'customers',
     contracts: 'customers',
     subscriptions: 'customers',
     users: 'customers',
     pilots: 'customers',
-    reconciliation: 'customers',
-    audit: 'system',
-    platformEmail: 'system',
-    platformEmailHistory: 'system',
+    invoices: 'billing',
+    openItems: 'billing',
+    reconciliation: 'billing',
+    plans: 'catalog',
+    bundles: 'catalog',
+    promoCodes: 'catalog',
+    marketingCatalog: 'catalog',
+    discovery: 'catalog',
+    featureWithdrawals: 'catalog',
     settings: 'system',
     maintenance: 'system',
+    platformEmail: 'system',
+    platformEmailHistory: 'system',
+    audit: 'system',
 };
 
 /**
@@ -172,18 +188,35 @@ function builtinNav(locale: SaLocale | undefined): SaNavMessages {
     return navMessages[isSaBuiltinLocale(locale) ? locale : DEFAULT_SA_LOCALE];
 }
 
+/** The entry a caller-supplied word has in `entries`, never one it inherits. */
+function ownEntry(entries: Readonly<Record<string, string>>, word: string): string | undefined {
+    return Object.prototype.hasOwnProperty.call(entries, word) ? entries[word] : undefined;
+}
+
 /**
- * Localized default section names in drawer order (Overview → Product catalog
- * → Customers → System). Pass the result to `buildSidebar()` when building routes
- * with a non-default locale, or hand it the resolved `nav` catalog directly —
- * section names are compared as strings, so both sides must come from the same
- * source.
+ * What the menu calls the section somebody wrote down — in the manifest's
+ * `navSection`, in `standardPageNavSection`, `sectionOrder` or
+ * `localItemsSection`. All four are read by this one rule: a platform section's
+ * word gives that section in every language; anything else is the name of a
+ * section, translated where `nav.projectSections` knows it. Written as the name
+ * a language gives a platform section, it therefore meets that section in that
+ * language only.
+ */
+export function navSectionName(written: string, nav: SaNavMessages): string {
+    return ownEntry(nav.sections, written) ?? (ownEntry(nav.projectSections, written) || written);
+}
+
+/**
+ * The platform's section names from top to bottom of the menu, in the language
+ * of `locale` or of a resolved `nav` catalog. For an order of your own, name the
+ * sections by their words instead (`'customers'`, `'billing'`, …): those hold in
+ * every language.
  */
 export function defaultSectionOrder(
     locale: SaLocale | SaNavMessages = DEFAULT_SA_LOCALE,
 ): readonly string[] {
-    const sections = typeof locale === 'string' ? builtinNav(locale).sections : locale.sections;
-    return [sections.overview, sections.catalog, sections.customers, sections.system];
+    const { sections } = typeof locale === 'string' ? builtinNav(locale) : locale;
+    return SECTION_ORDER.map((key) => sections[key]);
 }
 
 /**
@@ -227,13 +260,12 @@ export function buildRoutes(
     // StandardPages
     const standard = manifest.navigation?.standardPages ?? {};
     const nav = resolveNav(options);
-    const defaultNavSections: Partial<Record<StandardPageKey, string>> = Object.fromEntries(
-        Object.entries(PAGE_SECTIONS).map(([page, section]) => [page, nav.sections[section]]),
-    );
     const routeOf = standardPageRouteOf(options.standardPageRoutes);
     const overrideLabels = { ...nav.pages, ...options.standardPageLabels };
     const overrideIcons = { ...DEFAULT_ICONS, ...options.standardPageIcons };
-    const overrideNavSection = { ...defaultNavSections, ...options.standardPageNavSection };
+    const pageSections = { ...PAGE_SECTIONS, ...options.standardPageNavSection };
+    const sectionName = (written: string | undefined): string | undefined =>
+        written === undefined ? undefined : navSectionName(written, nav);
 
     for (const key of Object.keys(standard)) {
         // Runtime manifests can come from an older/newer backend or the ETag
@@ -247,7 +279,7 @@ export function buildRoutes(
             path: routeOf(key),
             label: overrideLabels[key],
             icon: overrideIcons[key],
-            navSection: overrideNavSection[key],
+            navSection: sectionName(pageSections[key]),
             componentKey: `platform-${key}`,
             requiredCapability: cap,
             isStandard: true,
@@ -264,9 +296,9 @@ export function buildRoutes(
         routes.push({
             id: p.id,
             path: p.route,
-            label: p.label,
+            label: ownEntry(nav.projectPages, p.id) || p.label,
             icon: p.icon,
-            navSection: p.navSection,
+            navSection: sectionName(p.navSection),
             componentKey: p.componentKey,
             requiredCapability: cap,
             isStandard: false,
@@ -295,15 +327,17 @@ export interface SidebarSection {
  *
  * Section order:
  *   1. Default section (`null`) — items without `navSection`.
- *   2. Sections from `sectionOrder` in exactly this order.
+ *   2. Sections from `sectionOrder` in exactly this order, each written as in
+ *      `navSectionName`; by default the platform's own order.
  *   3. Remaining sections alphabetically.
  *
- * The default order matches the plan simulation layout (Overview → Product
- * catalog → Customers → System); consumers can override it.
+ * `nav` is the catalog the routes were built with, the platform's default
+ * language where they were built without one.
  */
 export function buildSidebar(
     routes: BuildRouteEntry[],
-    sectionOrder: readonly string[] = defaultSectionOrder(),
+    sectionOrder: readonly string[] = SECTION_ORDER,
+    nav: SaNavMessages = builtinNav(undefined),
 ): SidebarSection[] {
     const bySection = new Map<string | null, SidebarItem[]>();
     for (const r of routes) {
@@ -313,22 +347,20 @@ export function buildSidebar(
         bySection.set(section, list);
     }
     const sections: SidebarSection[] = [];
-    if (bySection.has(null)) {
-        sections.push({ section: null, items: bySection.get(null)! });
-    }
-    const ordered = new Set<string>();
-    for (const name of sectionOrder) {
-        if (bySection.has(name)) {
-            sections.push({ section: name, items: bySection.get(name)! });
-            ordered.add(name);
-        }
-    }
-    const remaining = [...bySection.entries()]
-        .filter(([s]) => s !== null && !ordered.has(s as string))
-        .sort((a, b) => (a[0] as string).localeCompare(b[0] as string));
-    for (const [section, items] of remaining) {
-        sections.push({ section: section as string, items });
-    }
+    // Taken out once placed, so a section written twice — by its word and by
+    // its name — still stands in the menu once.
+    const place = (section: string | null): void => {
+        const items = bySection.get(section);
+        if (!items) return;
+        sections.push({ section, items });
+        bySection.delete(section);
+    };
+    place(null);
+    for (const written of sectionOrder) place(navSectionName(written, nav));
+    const remaining = [...bySection.keys()]
+        .filter((section): section is string => section !== null)
+        .sort((a, b) => a.localeCompare(b));
+    for (const section of remaining) place(section);
     return sections;
 }
 

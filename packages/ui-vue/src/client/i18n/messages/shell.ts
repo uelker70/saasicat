@@ -20,6 +20,7 @@ export const shellMessages = defineMessages(
             },
         },
         drawer: {
+            menu: 'Hauptmenü',
             docs: 'Doku öffnen',
         },
         manifestError: {
@@ -98,6 +99,7 @@ export const shellMessages = defineMessages(
             },
         },
         drawer: {
+            menu: 'Main menu',
             docs: 'Open documentation',
         },
         manifestError: {

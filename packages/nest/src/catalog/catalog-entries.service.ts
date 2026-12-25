@@ -267,7 +267,7 @@ export class CatalogEntriesService implements OnApplicationBootstrap {
                 throw new UnprocessableEntityException({
                     code: CATALOG_ERROR_CODES.DISCOVERY_NOT_INITIALIZED,
                     message:
-                        'Approval requires a discovery snapshot — discovery is not initialised (#25)',
+                        'Approval requires a discovery snapshot — discovery is not initialised',
                 });
             }
             return {

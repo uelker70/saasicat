@@ -192,8 +192,10 @@ curl -X POST -H "Authorization: Bearer <tenant-token>" \
 ```
 
 Admin UI: `http://localhost:9100/admin/login` → log in → MFA code →
-dashboard. The **Discovery page** shows `notes.create` as "discovered", the
-**Plans page** lists `starter` and `pro`.
+dashboard. Open **Plans & add-ons** in the menu: the **Features** page shows the
+feature `NOTES` with `notes.create`, waiting for approval. The **Plans** page has
+none yet: it manages the plans of a catalog in the database, and yours come from
+`config/saas.yaml`. The first step under [What next?](#what-next) changes that.
 
 **You are SaaS-ready.**
 
@@ -208,7 +210,10 @@ Add these in this order:
 1. **Switch the runtime catalog to the database:** replace `planCatalog` with
    `dbCatalog: { path: 'config/saas.yaml' }`. The persistence bundle already
    supplies the read sink and catalog repositories, and the settings keep
-   coming from the file — the platform reads it itself.
+   coming from the file — the platform reads it itself. Its `plans:` block is no
+   longer read, so before you switch, approve your features and quotas on the
+   **Features** page, then create your plans on the **Plans** page and publish
+   them. A plan with a feature or a quota that is not approved is refused.
 
 2. **Manifest contributions** for your own SuperAdmin KPI cards, tenant
    actions and project pages. **Tenant navigation** contributions via
@@ -244,7 +249,7 @@ Add these in this order:
 | `@RequireFeature` lets everything through               | Enable `tenantBilling`, or provide `defaultPlanId`/`adapters.planResolver` for a lightweight setup. |
 | `@EnforceQuota` never blocks                            | The `QuotaProvider` class is not listed in `quotaProviders: [...]`.                                 |
 | `@RequireFeature('NOTES')` throws 403                   | The tenant has no active/trial subscription, or its plan does not include `NOTES`.                  |
-| Discovery tabs stay empty                               | Vite cache holding a stale build. `rm -rf node_modules/.vite && pnpm dev`.                          |
+| The **Features** page stays empty                       | Vite cache holding a stale build. `rm -rf node_modules/.vite && pnpm dev`.                          |
 | Setup wizard does not appear / `403 SETUP_DISABLED`     | The `SETUP_TOKEN` env variable is not set, or a SUPER_ADMIN already exists (self-disable).          |
 | Boot stops with `The secret sealer needs a key`         | `SECRET_SEALER_KEY` is unset, or is not 32 bytes of base64 — see step 5.                            |
 | `tenantManifest` throws at boot                         | Enable `tenantBilling`, or provide `defaultPlanId`/`adapters.planResolver`.                         |

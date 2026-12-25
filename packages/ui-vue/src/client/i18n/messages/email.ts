@@ -7,7 +7,6 @@ export const emailMessages = defineMessages(
         recipient: 'Empfänger',
         errorAction: 'Aktion fehlgeschlagen',
         provider: {
-            title: 'Plattform-E-Mail',
             subtitle: 'Zentraler Absender für Registrierungs- und System-Mails dieser Plattform.',
             sendTestMail: 'Test-Mail senden',
             dialogCreateTitle: 'Absender anlegen',
@@ -35,9 +34,8 @@ export const emailMessages = defineMessages(
             deleted: 'Gelöscht.',
         },
         history: {
-            title: 'Plattform-E-Mail-Verlauf',
             subtitle:
-                'Über den Plattform-Absender versendete System-Mails — Empfänger, Status und Fehler.',
+                'Über den E-Mail-Absender dieser Plattform versendete System-Mails — Empfänger, Status und Fehler.',
             searchLabel: 'Suche (Empfänger, Betreff, Inhalt …)',
             statusSent: 'Gesendet',
             statusFailed: 'Fehlgeschlagen',
@@ -55,9 +53,9 @@ export const emailMessages = defineMessages(
             smtpResponse: 'SMTP-Antwort',
             confirmRemoveTitle: 'E-Mail entfernen',
             confirmRemoveMessage:
-                'Diese E-Mail aus dem Verlauf entfernen? Der Eintrag wird ausgeblendet, bleibt aber für das Audit erhalten.',
-            mfaResend: 'Plattform-Mail erneut senden',
-            mfaRemove: 'Plattform-Mail aus Verlauf entfernen',
+                'Diese E-Mail aus dem Verlauf entfernen? Der Eintrag wird ausgeblendet, bleibt aber für eine Prüfung erhalten.',
+            mfaResend: 'E-Mail erneut senden',
+            mfaRemove: 'E-Mail aus Verlauf entfernen',
             sendFailed: 'Versand fehlgeschlagen',
             resendSuccess: 'E-Mail erneut versendet',
             removeSuccess: 'Aus Verlauf entfernt',
@@ -68,7 +66,6 @@ export const emailMessages = defineMessages(
         recipient: 'Recipient',
         errorAction: 'Action failed',
         provider: {
-            title: 'Platform email',
             subtitle: 'Central sender for registration and system emails of this platform.',
             sendTestMail: 'Send test email',
             dialogCreateTitle: 'Create sender',
@@ -96,8 +93,8 @@ export const emailMessages = defineMessages(
             deleted: 'Deleted.',
         },
         history: {
-            title: 'Platform email history',
-            subtitle: 'System emails sent via the platform sender — recipients, status and errors.',
+            subtitle:
+                "System emails sent via this platform's email sender — recipients, status and errors.",
             searchLabel: 'Search (recipient, subject, content …)',
             statusSent: 'Sent',
             statusFailed: 'Failed',
@@ -115,9 +112,9 @@ export const emailMessages = defineMessages(
             smtpResponse: 'SMTP response',
             confirmRemoveTitle: 'Remove email',
             confirmRemoveMessage:
-                'Remove this email from the history? The entry is hidden but kept for the audit trail.',
-            mfaResend: 'Resend platform email',
-            mfaRemove: 'Remove platform email from history',
+                'Remove this email from the history? The entry is hidden but kept for an audit.',
+            mfaResend: 'Resend email',
+            mfaRemove: 'Remove email from history',
             sendFailed: 'Sending failed',
             resendSuccess: 'Email resent',
             removeSuccess: 'Removed from history',

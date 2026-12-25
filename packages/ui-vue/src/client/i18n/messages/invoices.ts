@@ -7,7 +7,6 @@ import { defineMessages } from '../define.js';
 
 export const invoicesMessages = defineMessages(
     {
-        title: 'Rechnungen',
         subtitle:
             'Jede ausgestellte Rechnung der gewählten Monate – mit ihren Summen je Monat, Steuerbehandlung und Satz, so wie sie die Steuerberatung braucht.',
         from: 'Von (Monat)',
@@ -50,7 +49,6 @@ export const invoicesMessages = defineMessages(
             'Der Export wurde heruntergeladen. Sein Dateiname nennt die Monate, den Stand und die Sprache.',
     },
     {
-        title: 'Invoices',
         subtitle:
             'Every invoice issued in the months picked — with what it adds up to per month, tax treatment and rate, as a tax advisor needs it.',
         from: 'From (month)',

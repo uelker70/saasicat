@@ -34,9 +34,18 @@ export function defineMessages<T extends MessageTree>(
 }
 
 /**
+ * The branches whose keys are the application's and not the platform's: the
+ * names of its own pages and sections in `nav`. Named, rather than told by
+ * being empty: once a language the application adds has filled one, the
+ * overrides layered on top still have to be able to add to it.
+ */
+const OPEN_BRANCHES: ReadonlySet<string> = new Set(['projectPages', 'projectSections']);
+
+/**
  * Recursively overlays `overrides` onto `base` without mutating either side.
  * Only string leaves are replaced; keys not present in `base` are ignored —
- * the catalog structure is fixed by the platform.
+ * the catalog structure is fixed by the platform, except in the branches the
+ * application fills with its own keys (`OPEN_BRANCHES`).
  */
 export function mergeMessages<T extends MessageTree>(
     base: T,
@@ -48,6 +57,8 @@ export function mergeMessages<T extends MessageTree>(
         const override = (overrides as Record<string, unknown>)[key];
         if (typeof baseValue === 'string') {
             result[key] = typeof override === 'string' ? override : baseValue;
+        } else if (OPEN_BRANCHES.has(key)) {
+            result[key] = { ...baseValue, ...stringEntriesOf(override) };
         } else {
             result[key] = mergeMessages(
                 baseValue,
@@ -56,4 +67,14 @@ export function mergeMessages<T extends MessageTree>(
         }
     }
     return result as T;
+}
+
+/** What an override gives an open branch: its strings, whatever their keys. */
+function stringEntriesOf(override: unknown): Record<string, string> {
+    if (typeof override !== 'object' || override === null) return {};
+    return Object.fromEntries(
+        Object.entries(override).filter(
+            (entry): entry is [string, string] => typeof entry[1] === 'string',
+        ),
+    );
 }

@@ -1,6 +1,6 @@
 <template>
     <AdminPage class="sa-discovery">
-        <AdminHero :title="msg.title">
+        <AdminHero :title="nav.pages.discovery">
             <template #subtitle>
                 {{ msg.subtitleLead }} <b>{{ msg.subtitleEmphasis }}</b> {{ msg.subtitleTail }}
             </template>
@@ -176,9 +176,8 @@ import { statusLabel } from '../internal/discovery-page/discovery-ui.js';
 // StatusControl (approval state machine pending → approved ↔ outdated · obsolete),
 // base data, translations and read-only code capabilities. Features are
 // grouped by owner (rollup from the capability decorators, #14).
-// Dumb component — the consumer wrapper wires up `useDiscovery` (snapshot)
-// + `useCatalogEntries` (review status, translations) and passes the
-// results through as props.
+// The page reads the snapshot, the review status and the translations itself;
+// an application that mounts it hands it no data.
 
 const props = defineProps<{
     /**
@@ -199,10 +198,6 @@ const props = defineProps<{
     };
 }>();
 
-// The data layer, reached by name. This page used to take fourteen props —
-// four lists, a loading flag, an error and seven callbacks — and every consumer
-// wired `useDiscovery` and `useCatalogEntries` by hand to produce them. Both
-// read the same endpoints these resources declare.
 // The pool this project declares, unless the app narrows it. See BundlesPage.
 const manifest = useSuperAdminManifest();
 const locales = computed(
@@ -264,6 +259,7 @@ const expandedFeature = ref<string | null>(null);
 const expandedQuota = ref<string | null>(null);
 
 const msg = useSaMessages('discovery');
+const nav = useSaMessages('nav');
 const { intlLocale } = useSuperAdminI18n();
 
 const statusFilterOptions = computed<Array<{ label: string; value: DiscoveryStatus | 'all' }>>(
@@ -296,7 +292,7 @@ const appKeyText = computed(() => {
 const appKey = computed(() => appKeyText.value || '—');
 const appLabel = computed(() => {
     const k = appKeyText.value;
-    return k ? k.charAt(0).toUpperCase() + k.slice(1) : 'Discovery';
+    return k ? k.charAt(0).toUpperCase() + k.slice(1) : '—';
 });
 const appVersion = computed(() => {
     const version = snapshot.value?.app?.version;

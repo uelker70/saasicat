@@ -19,9 +19,9 @@ export const planVersionsMessages = defineMessages(
         },
         diff: {
             legend: 'Vergleich',
-            plansChanged: 'Pakete geändert',
+            plansChanged: 'Pläne geändert',
             regressions: 'Regressionen',
-            sectionPlans: 'Pakete',
+            sectionPlans: 'Pläne',
             changeCountOne: '{count} Änderung',
             changeCountMany: '{count} Änderungen',
         },
@@ -32,8 +32,8 @@ export const planVersionsMessages = defineMessages(
             neutral: 'Neutral',
         },
         diffFields: {
-            featuresAdded: 'Hinzugefügte Features',
-            featuresRemoved: 'Entfernte Features',
+            featuresAdded: 'Hinzugefügte Funktionen',
+            featuresRemoved: 'Entfernte Funktionen',
             quota: 'Kontingent „{key}"',
             monthlyNet: 'Preis monatlich (netto)',
             yearlyNet: 'Preis jährlich (netto)',

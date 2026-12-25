@@ -22,7 +22,7 @@ What it demonstrates:
 | Countable quota declaration                  | [`src/saas/notes-quota.provider.ts`](src/saas/notes-quota.provider.ts) — `@DefinesQuota`                                                                                    |
 | Enforcement decorators                       | [`src/notes/notes.controller.ts`](src/notes/notes.controller.ts) — `@ImplementsCapability`, `@RequireFeature`, `@EnforceQuota`                                              |
 | Full standard Admin backend                  | `adminResources: true` + `promoCodes: true` in [`src/saasicat.config.ts`](src/saasicat.config.ts)                                                                           |
-| Full SuperAdmin UI                           | [`admin/src/pages`](admin/src/pages) — discovery, catalog, plans, bundles, tenants, users, audit, subscriptions and promos                                                  |
+| Full SuperAdmin UI                           | [`admin/src/pages`](admin/src/pages) — features, plans, add-ons, pricing page, tenants, users, audit, subscriptions and promos                                              |
 | 402 quota responses                          | `LimitExceededFilter` as `APP_FILTER` in `app.module.ts`                                                                                                                    |
 | Auth ordering (global guard!)                | [`src/auth/demo-auth.guard.ts`](src/auth/demo-auth.guard.ts) + `DemoAuthModule`                                                                                             |
 | Contracts and invoices                       | `tenantBilling.contractFreeze` and `chargeJournal` in [`src/saasicat.config.ts`](src/saasicat.config.ts), `invoicing` and `terms` in [`config/saas.yaml`](config/saas.yaml) |
@@ -149,9 +149,9 @@ curl -s $BASE/admin/invoices -H 'x-demo-tenant: admin' \
      -H 'x-demo-role: SUPER_ADMIN' | jq '.invoices[].number'   # → "NOTES-2026-000001"
 ```
 
-The SuperAdmin UI shows it under Invoices, with the subscriber's record, the
-contracts, the open items and the reconciliation beside it; the tenant sees it
-on the billing page of the web UI.
+The SuperAdmin UI shows it under **Billing**, with the open items and the
+unmatched payments beside it; the subscriber's record and the contracts stand
+under **Tenants**. The tenant sees it on the billing page of the web UI.
 
 What stands as it is: the numbers, the documents, the archive and every record
 the platform keeps. What a real application replaces:
@@ -292,8 +292,8 @@ resolver, subscription/usage forwarding ports and the 471-line Admin resource
 service. The remaining 164 lines are NotesApp decisions: its quota counter,
 feature labels and three dashboard KPIs.
 
-No Admin feature was removed to get there. The demo still exposes discovery,
-plans, bundles, the marketing catalog, tenants with detail and
+No Admin feature was removed to get there. The demo still exposes the features,
+plans, add-ons, the pricing page, tenants with detail and
 suspend/reactivate actions, users, audit, subscriptions and promo-code CRUD.
 Their standard backend now comes from SaaSiCat; the small Vue wrappers only add
 NotesApp labels, columns and plan choices.

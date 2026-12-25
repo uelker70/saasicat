@@ -214,7 +214,7 @@ showing where an application can still overrule the platform.
 
 ### NAP-ADMIN-001 — An operator gets the complete administrative surface, not a demo subset
 
-Discovery, catalogue, plans, bundles, tenants, users, audit, subscriptions and promotional
+Features, plans, add-ons, the pricing page, tenants, users, audit, subscriptions and promotional
 codes are all present and usable. A reader deciding whether the platform is enough for them
 can see the whole of it.
 

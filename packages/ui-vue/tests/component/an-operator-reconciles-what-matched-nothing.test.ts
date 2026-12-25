@@ -116,7 +116,7 @@ describe('the reconciliation page', () => {
     test('with nothing open, says so', async () => {
         const { wrapper } = await mountReconciliation(() => []);
 
-        expect(wrapper.text()).toContain('Nothing to reconcile.');
+        expect(wrapper.text()).toContain('No unmatched payments.');
     });
 
     test('closes a case with its note behind the second factor', async () => {
@@ -227,6 +227,7 @@ describe("the subscriber's payments in its record", () => {
         expect(asked).toEqual(['s-1']);
         const text = wrapper.text();
         expect(text).toContain('AHP-2026-000002');
+        expect(text).toContain('Unmatched payments');
         expect(text).toContain('Reversal without a credit');
         expect(text).toContain('du_1');
     });
@@ -235,7 +236,7 @@ describe("the subscriber's payments in its record", () => {
         const { wrapper, asked } = await mountTheRecord({ capabilities: {} });
 
         expect(asked).toEqual([]);
-        expect(wrapper.text()).not.toContain('Open cases');
+        expect(wrapper.text()).not.toContain('Unmatched payments');
     });
 
     // @requirement SC-PRIC-086 — A dispute won takes its reversal back, and what was paid meanwhile becomes a credit

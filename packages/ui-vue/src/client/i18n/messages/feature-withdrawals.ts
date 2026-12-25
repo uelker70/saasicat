@@ -3,17 +3,16 @@ import { defineMessages } from '../define.js';
 
 export const featureWithdrawalsMessages = defineMessages(
     {
-        title: 'Zurückgezogene Features',
         subtitle:
-            'Ein Feature allen nehmen, die es haben, wenn ein äußerer Grund es wegnimmt — ein abgeschalteter Dienst, ein geändertes Gesetz.',
-        withdraw: 'Feature zurückziehen',
+            'Eine Funktion allen nehmen, die sie haben, wenn ein äußerer Grund sie wegnimmt — ein abgeschalteter Dienst, ein geändertes Gesetz.',
+        withdraw: 'Funktion zurückziehen',
         loadFailed: 'Die Rückzüge konnten nicht geladen werden.',
-        empty: 'Noch kein Feature zurückgezogen.',
+        empty: 'Noch keine Funktion zurückgezogen.',
         emptyHint:
-            'Ab dem genannten Datum gewährt die Plattform das Feature niemandem mehr. Wer es hat, wird sofort informiert, zahlt ab dann die genannte Minderung weniger und darf sofort kündigen, solange es fehlt.',
+            'Ab dem genannten Datum gewährt die Plattform die Funktion niemandem mehr. Wer sie hat, wird sofort informiert, zahlt ab dann die genannte Minderung weniger und darf sofort kündigen, solange sie fehlt.',
         listTitle: 'Rückzüge',
         columns: {
-            feature: 'Feature',
+            feature: 'Funktion',
             reason: 'Grund',
             effectiveFrom: 'Zurückgezogen ab',
             liftedFrom: 'Wieder gewährt ab',
@@ -28,17 +27,17 @@ export const featureWithdrawalsMessages = defineMessages(
         progress: '{reached} Abonnements, {told} informiert, {endedAtOnce} sofort beendet',
         lift: 'Aufheben',
         dialog: {
-            title: 'Feature zurückziehen',
-            intro: 'Ab dem Datum gewährt die Plattform das Feature niemandem mehr — gleich, welcher Plan, welches Zusatzpaket oder welcher Vertrag es gewährt. Wer es hat, wird sofort informiert.',
-            feature: 'Feature',
+            title: 'Funktion zurückziehen',
+            intro: 'Ab dem Datum gewährt die Plattform die Funktion niemandem mehr — gleich, welcher Plan, welches Zusatzpaket oder welcher Vertrag sie gewährt. Wer sie hat, wird sofort informiert.',
+            feature: 'Funktion',
             effectiveFrom: 'Zurückgezogen ab',
-            effectiveFromHint: 'Leer lassen, um es sofort zurückzuziehen. Zeiten in {zone}.',
+            effectiveFromHint: 'Leer lassen, um sie sofort zurückzuziehen. Zeiten in {zone}.',
             reason: 'Grund — so lesen ihn die Vertragspartner',
             reachedTitle: 'Erreicht {count} Abonnements',
             nothingReached:
-                'Gerade hat niemand dieses Feature. Wer während des Rückzugs abschließt, sieht es vorher als nicht verfügbar gekennzeichnet.',
+                'Gerade hat niemand diese Funktion. Wer während des Rückzugs abschließt, sieht sie vorher als nicht verfügbar gekennzeichnet.',
             specialTerms:
-                '{count} davon haben das Feature nur über Sonderkonditionen: Sie werden informiert und dürfen sofort kündigen; eine Minderung gilt dort nicht von selbst.',
+                '{count} davon haben die Funktion nur über Sonderkonditionen: Sie werden informiert und dürfen sofort kündigen; eine Minderung gilt dort nicht von selbst.',
             endingBefore: '{count} Abonnements enden vor dem Datum und werden nicht informiert.',
             reductionsTitle: 'Minderungen',
             reductionsIntro:
@@ -76,7 +75,6 @@ export const featureWithdrawalsMessages = defineMessages(
         },
     },
     {
-        title: 'Withdrawn features',
         subtitle:
             'Take a feature from everybody who holds it when a reason outside the platform takes it away — a service switched off, a law changed.',
         withdraw: 'Withdraw a feature',

@@ -179,6 +179,8 @@ _Tested by:_
         - a row without a live version has no handle
         - a focusable ancestor does not silence the row
         - the plan cell opens the row exactly once
+- `packages/ui-vue/tests/e2e/consumer-shell-drawer.spec.ts`
+    - open and close by keyboard, with the focus in sight
 
 <!-- END proof -->
 

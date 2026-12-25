@@ -1850,6 +1850,11 @@ _Tested by:_
         - a row without a live version has no handle
         - a focusable ancestor does not silence the row
         - the plan cell opens the row exactly once
+- `packages/ui-vue/tests/component/the-menu-opens-one-section-at-a-time.test.ts`
+    - the menu of the administration
+        - heads its sections with buttons that say what they open
+- `packages/ui-vue/tests/e2e/consumer-shell-drawer.spec.ts`
+    - open and close by keyboard, with the focus in sight
 
 <!-- END proof -->
 
@@ -2817,5 +2822,134 @@ _Tested by:_
         - hands the application the currency the refusal names
         - and only the values it names as amounts
         - a hook that failed with such a refusal says it the same way
+
+<!-- END proof -->
+
+### SC-UI-034 — The administration's menu is one surface from top to bottom, however long it is
+
+🟢 A menu longer than the window scrolls as a whole, and its surface reaches behind the last entry
+and a footer under it; a shorter one fills the window to its lower edge, with the footer there. That
+holds in the light and the dark theme, beside the page in a wide window and over it on a phone. An
+operator who scrolls to the end would otherwise read the menu's light text on a white ground, and
+the last entries are the ones that run the installation. Where it stops: what an application puts
+into the footer brings its own colours.
+
+_Source:_ #339 (decided 2026-12-25)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/ui-vue/tests/e2e/consumer-shell-drawer.spec.ts`
+    - longer than the window, scrolled to its end — ${colorScheme}, ${size}
+    - shorter than the window — ${colorScheme}, ${size}
+
+<!-- END proof -->
+
+### SC-UI-035 — The menu groups the pages by what they concern, and opens at the page shown
+
+🟢 An operator looks for a page by its subject: the tenants and their contracts, what is billed and
+paid, what is sold, what runs the installation. Each subject is a section of the menu, and the
+section of the page shown stands open, on a record below a list as on the list itself. Opening
+another closes it and leads to no page; that one then stays open, while the language changes and
+while entries are added to it or taken from it, until the operator goes to another page. A closed
+section that holds the page shown says so, and no other does.
+
+What is in the menu is what the operator is offered (`SC-ADM-015`): a section with one page stands
+there as that page, set apart from the entries of an open section, and one with none is not there.
+An application's own pages join a section of the platform or form one of their own, which opens and
+closes alike. The application may order the sections, and one its order leaves out stands at the end
+rather than disappearing; within a section the pages keep the order the manifest lists them in.
+
+Where it stops: a page the menu does not name opens no section, and an entry without a section
+stands in the menu by itself.
+
+_Source:_ #339 (decided 2026-12-25)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/the-menu-order-comes-from-the-platform.test.js`
+    - the order of the platform’s pages
+        - is the menu’s, section by section
+        - holds subscriptions and promo codes switched off until somebody serves them
+- `packages/ui-vue/tests/component/the-menu-opens-one-section-at-a-time.test.ts`
+    - the menu of the administration
+        - opens at the section of the page, and at no other
+        - opens another section on a click, closes the first and goes nowhere
+        - closes the open section on a click, which still says that the page is in it
+        - opens the section of a page the reader goes to, whatever they had opened
+        - keeps the section the reader opened while the page only changes its query
+        - counts a record below a list to its entry
+        - opens nothing for a page it does not name
+        - heads its sections with buttons that say what they open
+    - what stands in the menu without a head
+        - a section with a single entry is that entry
+        - a section whose pages the operator may not see is not there
+        - entries whose section has no name
+        - everything before the manifest is there, and nothing where nothing is given
+    - entries the application adds beside the manifest
+        - stand at the end as they are, without a section or with a blank one
+        - fold like any other under a section of their own
+        - join a section of the platform by its word, in every language
+        - stand after the pages of the manifest in a section both fill
+        - stand in a section only they fill where the platform’s order puts it
+        - stand in a section only they fill where the application’s order puts it
+        - stand after the fallback before the manifest is there, whatever their section
+    - an entry whose address holds more than a path
+        - is marked once it is clicked, and its section stays open
+        - is found by a path the browser has escaped
+        - is the first of its path where none is the address shown
+        - has the pages below it
+    - the menu in another language
+        - keeps the section open that the reader opened, a platform one or an own one
+    - the order of the sections
+        - is the platform’s in every language
+        - is the application’s where it gives one, with the pages it puts elsewhere
+- `packages/ui-vue/tests/e2e/consumer-shell-drawer.spec.ts`
+    - are told from an entry of no section by where their own entries stand
+    - keep the mark of the page to one head where the system picks the colours
+    - on a phone, a click on one leaves the menu open, and one on an entry closes it
+- `packages/ui-vue/tests/nav-place.test.js`
+    - the menu entry a path belongs to
+        - ${what}: ${path}
+        - of two entries that cover a path, the longer address wins, in either order
+        - an exact entry covers its own address only
+        - no section, and a section without entries, hold nothing
+        - a page the application moved is found where it moved to
+        - where an address holds more than a path › ${what}: ${address}
+        - where one entry is the page and others are views of it › ${what}: ${address}
+        - a view of one record that is not shown leaves the record to its list
+        - the root is an entry of its own and covers no page below it
+- `packages/ui-vue/tests/the-menu-orders-its-pages.test.js`
+    - the menu of the platform’s own pages
+        - names every page the platform has
+        - in English
+        - in German
+        - in a language translated in part, the rest is English and nothing is blank
+        - billing is there only where something is in it
+        - a backend that lists the pages in another order changes the order in a section only
+    - the order the application gives the sections
+        - by word, by name and mixed, in every language
+        - that does not know billing leaves it at the end, and loses nothing
+        - that names a section twice shows it once
+        - the platform’s own is the same by its names and by its words
+- `packages/ui-vue/tests/use-open-nav-section.test.js`
+    - the open section of the menu
+        - is the page’s, on its records too, and none on a page the menu does not name
+        - follows the manifest that arrives after the page
+        - is the one the reader opened, and none once they close it
+        - is the page’s again on every other page, and an earlier choice does not return
+        - stays the same one while its name changes with the language
+        - gives way to the page’s when the reader may no longer see it
+        - stays open while an entry is added to it or taken from it
+        - is found again where one language splits it and another does not
+        - is the first of two that hold equally many of its entries
+        - stays open when an entry goes and the one left is in another section too
+        - is the one with the very same entries before one that holds them and more
+        - is told from another that begins with the same page
+        - stays the reader’s while only the query, the hash or the spelling changes
+        - is the one whose entry has the query shown, of two with the same path
 
 <!-- END proof -->

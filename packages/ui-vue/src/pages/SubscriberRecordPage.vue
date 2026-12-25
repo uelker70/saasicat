@@ -397,9 +397,9 @@ function recordRoute(subscriberId: string): RouteLocationRaw {
     return `${standardPageRoute('subscribers')}/${encodeURIComponent(subscriberId)}`;
 }
 
-/** Where a tenant's page answers — beside this page, under the same base. */
+/** Where a tenant's page answers — beside its list, wherever the shell put that. */
 function tenantRoute(slug: string): RouteLocationRaw {
-    return `/admin/tenants/${encodeURIComponent(slug)}`;
+    return `${standardPageRoute('tenants')}/${encodeURIComponent(slug)}`;
 }
 
 /**

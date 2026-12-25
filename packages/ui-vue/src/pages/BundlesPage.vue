@@ -1,6 +1,6 @@
 <template>
     <AdminPage class="sa-bundles">
-        <AdminHero :title="msg.header.title" :subtitle="msg.header.subtitle">
+        <AdminHero :title="nav.pages.bundles" :subtitle="msg.header.subtitle">
             <template #actions>
                 <BundlesToolbar
                     :loading="loading"
@@ -212,10 +212,9 @@ import type {
     BundlesStatusFilterOption,
 } from '../internal/bundles-page/types.js';
 
-// Platform standard page: Bundles (§11.1 M6 Pack 2c +
-// Pack 2d inline editor after plan simulation). Dumb component —
-// the consumer wrapper supplies the composable results + plan-root
-// list + live PlanVersion index as props.
+// Platform standard page: the add-ons, with their versions edited in place. The
+// page reads the add-ons, their versions and the plans they go with itself; an
+// application that mounts it hands it no data.
 
 /**
  * What an app may change about this page.
@@ -301,10 +300,9 @@ async function loadVersionsMap(rows: readonly BundleRow[]): Promise<void> {
 
 /**
  * The live version of every plan, for the Plan↔Bundle overlap check in the
- * compat picker. The wrapper used to supply this through `useLivePlanVersions`;
- * after 4.10 the page owns it, and a map that is never filled turns the
- * warning off without anything on screen looking wrong. One plan failing to
- * load does not take the others with it, as the composable had it.
+ * compat picker. A map that is never filled turns the warning off without
+ * anything on screen looking wrong. One plan failing to load does not take the
+ * others with it.
  */
 async function loadLivePlanVersions(planRows: PlanRow[]): Promise<void> {
     const entries = await Promise.all(
@@ -353,6 +351,7 @@ async function reload(): Promise<void> {
 onMounted(() => void reload());
 
 const msg = useSaMessages('bundles');
+const nav = useSaMessages('nav');
 const common = useSaMessages('common');
 const shell = useSaMessages('shell');
 const mfa = useMfaPrompt();
@@ -386,9 +385,8 @@ const query = ref('');
 const statusFilter = ref<BundlesStatusFilter>('all');
 
 function versionsOf(bundleId: string): BundleVersionRow[] {
-    // Prefers the versionsByBundle supplied by the wrapper; falls back to
-    // detailVersions when the open bundle was just loaded
-    // (between wrapper refresh and map update).
+    // The versions of all bundles are read together; until they hold the open
+    // bundle's, those read for it alone stand in.
     const fromMap = versionsByBundle.value[bundleId];
     if (fromMap && fromMap.length > 0) return fromMap;
     if (openKey.value === bundleId) return detailVersions.value;

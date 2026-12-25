@@ -151,12 +151,12 @@ describe('Full bootstrap flow: Boot → Manifest → Routes → Actions', () => 
         assert.ok(routes.find((r) => r.id === 'cf.datev'));
 
         const sidebar = buildSidebar(routes);
-        // StandardPages inherit default sections (tenants→Customers, audit→System);
+        // StandardPages inherit default sections (tenants→Tenants, audit→Operations);
         // the ProjectPages section "DemoApp" is appended alphabetically at the end.
         // The names follow DEFAULT_SA_LOCALE; this case is about their order.
-        assert.equal(sidebar[0].section, 'Customers');
+        assert.equal(sidebar[0].section, 'Tenants');
         assert.equal(sidebar[0].items[0].id, 'tenants');
-        assert.equal(sidebar[1].section, 'System');
+        assert.equal(sidebar[1].section, 'Operations');
         assert.equal(sidebar[1].items[0].id, 'audit');
         assert.equal(sidebar[2].section, 'DemoApp');
         assert.equal(sidebar[2].items.length, 1); // datev

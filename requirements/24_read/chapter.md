@@ -371,6 +371,18 @@ _Source:_ ADR 0008 · #217
 
 _Tested by:_
 
+- `packages/ui-vue/tests/the-administration-says-what-the-menu-says.test.js`
+    - the sentences of the administration
+        - every built-in language has its retired names
+        - ${locale}: no sentence says a name the menu has retired
+        - ${locale}: every exception still covers a sentence
+    - what the check finds
+        - “${text}”
+        - not “${text}”
+        - it names the key, the sentence and the menu’s word
+        - an exception holds for its own word only
+        - an exception without its word is reported
+        - a leaf that is not text fails instead of being passed over
 - `tests/agent-worktrees-are-not-linted.test.js`
     - agent worktrees under .claude/ stay out of the repo-wide gates
         - git ignores them — this keeps `git status` clean and Prettier out

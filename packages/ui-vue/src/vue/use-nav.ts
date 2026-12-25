@@ -26,14 +26,20 @@ export function useNav(
     manifest: Ref<AdminManifest | null>,
     options: NavBuilderOptions = {},
 ): UseNavResult {
-    const { locale } = useSuperAdminI18n();
-    const activeLocale = computed(() => options.locale ?? locale.value);
+    const { messages } = useSuperAdminI18n();
+    // The words of the interface carry the application's overrides and languages.
+    // A language the caller names instead has the platform's words only.
+    const nav = computed(
+        () => options.nav ?? (options.locale === undefined ? messages.value.nav : undefined),
+    );
     const routes = computed<BuildRouteEntry[]>(() => {
         if (!manifest.value) return [];
-        return buildRoutes(manifest.value, { ...options, locale: activeLocale.value });
+        return buildRoutes(manifest.value, { ...options, nav: nav.value });
     });
     const sidebar = computed<SidebarSection[]>(() =>
-        buildSidebar(routes.value, defaultSectionOrder(activeLocale.value)),
+        nav.value
+            ? buildSidebar(routes.value, undefined, nav.value)
+            : buildSidebar(routes.value, defaultSectionOrder(options.locale)),
     );
     return { routes, sidebar };
 }

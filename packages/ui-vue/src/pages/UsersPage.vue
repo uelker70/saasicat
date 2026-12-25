@@ -225,13 +225,14 @@ const users = useResource('users', props.resources);
 // it, would throw that value away.
 const otpMessage = ref<string | null>(null);
 const msg = useSaMessages('users');
+const nav = useSaMessages('nav');
 const errorText = useAdminErrorText();
 const common = useSaMessages('common');
 const shell = useSaMessages('shell');
 const { intlLocale } = useSuperAdminI18n();
 const days = useInstallationDays();
 
-const resolvedTitle = computed(() => props.options?.title ?? msg.value.title);
+const resolvedTitle = computed(() => props.options?.title ?? nav.value.pages.users);
 const rows = ref<UserRow[]>([]);
 const loading = ref(false);
 const filter = reactive({ q: '', tenant: '' });

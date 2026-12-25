@@ -1,6 +1,6 @@
 <template>
     <AdminPage class="sa-subscribers">
-        <AdminHero :title="msg.list.title" :subtitle="msg.list.subtitle">
+        <AdminHero :title="nav.pages.subscribers" :subtitle="msg.list.subtitle">
             <template #actions>
                 <AdminRefreshBtn :loading="loading" @refresh="reload" />
             </template>
@@ -83,6 +83,7 @@ import AdminHero from '../ui/page/AdminHero.vue';
 import AdminPage from '../ui/page/AdminPage.vue';
 import AdminSection from '../ui/page/AdminSection.vue';
 import { type ResourceOverride, useResource } from '../vue/resource-registry.js';
+import { useStandardPageRoute } from '../vue/standard-page-routes.js';
 import { useSubscribers } from '../vue/use-subscribers.js';
 import { useSaMessages } from '../vue/use-super-admin-i18n.js';
 
@@ -101,13 +102,15 @@ const props = defineProps<{
 }>();
 
 const msg = useSaMessages('subscribers');
+const nav = useSaMessages('nav');
 const { query, withoutLiveTenant, rows, loading, error, hasMore, reload, more } = useSubscribers(
     useResource('subscribers', props.resources?.subscribers),
 );
+const standardPageRoute = useStandardPageRoute();
 
-/** Where a subscriber's record answers — beside this page, under the same base. */
+/** Where a subscriber's record answers — beside its list, wherever the shell put that. */
 function recordRoute(subscriberId: string): RouteLocationRaw {
-    return `/admin/subscribers/${encodeURIComponent(subscriberId)}`;
+    return `${standardPageRoute('subscribers')}/${encodeURIComponent(subscriberId)}`;
 }
 
 /** The tenant a row names: its live one by name, or why it names none. */

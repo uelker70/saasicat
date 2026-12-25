@@ -209,21 +209,27 @@ describe('buildSidebar — section grouping', () => {
             componentKey: 'a',
             navSection: 'ASection',
         });
-        // StandardPages inherit default sections (tenants→Customers, audit→System);
-        // ProjectPages bring their own navSection. DEFAULT_SECTION_ORDER
-        // prioritizes Customers over System; after that, unknown ones come
+        // StandardPages inherit default sections (tenants→Tenants, audit→Operations);
+        // ProjectPages bring their own navSection. The platform's order puts
+        // Tenants before Operations; after that, unknown ones come
         // alphabetically. The names are the shipped catalog's, so they follow
         // DEFAULT_SA_LOCALE — this case is about the order, not the wording.
         const sidebar = buildSidebar(buildRoutes(m));
         const sectionNames = sidebar.map((s) => s.section);
-        assert.deepEqual(sectionNames, ['Customers', 'System', 'ASection', 'DemoApp', 'ZSection']);
+        assert.deepEqual(sectionNames, [
+            'Tenants',
+            'Operations',
+            'ASection',
+            'DemoApp',
+            'ZSection',
+        ]);
     });
 
     test('sectionOrder override via second parameter', () => {
-        const sidebar = buildSidebar(buildRoutes(buildManifest()), ['System', 'Customers']);
+        const sidebar = buildSidebar(buildRoutes(buildManifest()), ['Operations', 'Tenants']);
         assert.deepEqual(
             sidebar.map((s) => s.section),
-            ['System', 'Customers', 'DemoApp'],
+            ['Operations', 'Tenants', 'DemoApp'],
         );
     });
 

@@ -305,9 +305,9 @@ const subscriber = useTenantSubscriber(tenantSlug, servedBy, tenants);
 const deletion = useTenantDeletion(tenantSlug, servedBy, tenants);
 const release = useDeletionHoldRelease(servedBy, tenants);
 
-/** Where the subscriber's record answers — beside this page, under the same base. */
+/** Where the subscriber's record answers — beside its list, wherever the shell put that. */
 function subscriberRecordRoute(subscriberId: string): RouteLocationRaw {
-    return `/admin/subscribers/${encodeURIComponent(subscriberId)}`;
+    return `${standardPageRoute('subscribers')}/${encodeURIComponent(subscriberId)}`;
 }
 
 // ── Manifest-driven Action Flow (Suspend/Reactivate, Default) ──────────
@@ -417,7 +417,7 @@ const manifestActions = computed(() => {
 });
 
 const router = useRouter();
-// Where the shell put the list of tenants — the navigation's own mapping.
+// Where the shell put the other standard pages — the navigation's own mapping.
 const standardPageRoute = useStandardPageRoute();
 
 /**

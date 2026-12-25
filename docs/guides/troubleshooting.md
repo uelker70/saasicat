@@ -28,9 +28,11 @@ dependencies of the X (?, ...)` errors. NestJS 11+ is stricter here than 9/10.
    work looks for, and that reads as nothing: an empty list, a count of 0, an update of no row.
 
 6. **Discovery snapshot is a boot cache.** Decorator changes only become
-   visible on the _next start_. In the dev container a `restart` suffices; in the UI you then
-   have to click "Discovery starten" on the discovery page (or
-   call `myapp doctor`, if built in).
+   visible on the _next start_. In the dev container a `restart` suffices: the start also takes
+   what it found into the catalogue, so a new feature stands on the **Features** page (under
+   **Plans & add-ons**) once you load it again. Where the start does not do that, because
+   `catalog.autoSyncDiscoveryAtBoot` is `false` or the log says that the sync failed, press the
+   reload button at the top right of that page: it scans the running code and takes the result over.
 
 7. **`SubscriptionContract` is immutable.** Plan change = new contract + the old one becomes
    `superseded`. Never update directly — otherwise historical invoices break.

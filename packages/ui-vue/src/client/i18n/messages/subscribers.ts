@@ -7,7 +7,6 @@ import { defineMessages } from '../define.js';
 export const subscribersMessages = defineMessages(
     {
         list: {
-            title: 'Vertragspartner',
             subtitle:
                 'Jeder Vertragspartner mit seiner Akte – auch wenn sein Mandant nicht mehr besteht.',
             searchLabel: 'Suche',
@@ -233,7 +232,7 @@ export const subscribersMessages = defineMessages(
         payments: {
             title: 'Zahlungen',
             subtitle:
-                'Die Rechnungen des Kunden mit dem, was jede noch schuldet, und was abzugleichen ist: eine Erstattung oder Rückbuchung, zu der kein Guthaben passt.',
+                'Die Rechnungen des Kunden mit dem, was jede noch schuldet, und seine ungeklärten Zahlungen: eine Erstattung oder Rückbuchung, zu der kein Guthaben passt.',
             loadFailed: 'Die Zahlungen konnten nicht geladen werden.',
             invoicesTitle: 'Rechnungen',
             invoicesEmpty: 'Keine Rechnung.',
@@ -242,8 +241,8 @@ export const subscribersMessages = defineMessages(
             columnDue: 'Fällig am',
             columnTotal: 'Betrag',
             columnOwed: 'Offen',
-            casesTitle: 'Offene Fälle',
-            casesEmpty: 'Nichts abzugleichen.',
+            casesTitle: 'Ungeklärte Zahlungen',
+            casesEmpty: 'Keine ungeklärten Zahlungen.',
             columnStanding: 'Bezug',
             columnPayment: 'Zahlung',
             cancellationOf: 'Stornorechnung zu {number}',
@@ -419,7 +418,7 @@ export const subscribersMessages = defineMessages(
         contracts: {
             title: 'Verträge',
             subtitle:
-                'Jeder Vertrag des Kunden je Mandant, der späteste Beginn zuerst, so wie er eingefroren wurde – mit der Bestätigung, die er erhalten hat. Warum eine Bestätigung wartet, steht im Audit-Log.',
+                'Jeder Vertrag des Kunden je Mandant, der späteste Beginn zuerst, so wie er eingefroren wurde – mit der Bestätigung, die er erhalten hat. Warum eine Bestätigung wartet, zeigt die Seite „Protokoll“.',
             loadFailed: 'Die Verträge konnten nicht geladen werden.',
             empty: 'Kein Vertrag.',
             asOf: 'In Kraft am',
@@ -439,8 +438,8 @@ export const subscribersMessages = defineMessages(
                 planUpgraded: 'Plan hochgestuft',
                 planDowngraded: 'Plan herabgestuft',
                 planChanged: 'Plan gewechselt',
-                bundleAdded: 'Zusatz {title} hinzugebucht',
-                bundleRemoved: 'Zusatz {title} abgebucht',
+                bundleAdded: 'Zusatzpaket {title} hinzugebucht',
+                bundleRemoved: 'Zusatzpaket {title} abgebucht',
                 frozenAnew: 'Neu eingefroren',
                 frozenAnewAtNewPrice: 'Neu eingefroren, zu neuem Preis',
                 cancelled: 'Gekündigt',
@@ -484,9 +483,9 @@ export const subscribersMessages = defineMessages(
                 totalsOf:
                     'Zwischensumme {subtotal}, Rabatt {discount}, netto {net}, brutto {gross}',
                 linesTitle: 'Positionen',
-                filter: 'Features und Quoten filtern',
-                noMatch: 'Keine Position mit einem Feature oder einer Quote „{text}“.',
-                kinds: { plan: 'Plan', bundle: 'Zusatz', discount: 'Rabatt' },
+                filter: 'Funktionen und Quoten filtern',
+                noMatch: 'Keine Position mit einer Funktion oder einer Quote „{text}“.',
+                kinds: { plan: 'Plan', bundle: 'Zusatzpaket', discount: 'Rabatt' },
                 sources: {
                     'in-catalog': 'im Katalog',
                     removed: 'aus dem Katalog entfernt',
@@ -498,7 +497,7 @@ export const subscribersMessages = defineMessages(
                 tax: 'Steuer',
                 taxAt: '{rate} % USt. {amount}, brutto {gross}',
                 price: '{net} netto, {cycle}',
-                features: 'Features',
+                features: 'Funktionen',
                 quotas: 'Quoten',
                 none: 'keine',
                 invoicesTitle: 'Rechnungen unter diesem Vertrag',
@@ -507,12 +506,12 @@ export const subscribersMessages = defineMessages(
                 contractId: 'Vertrag',
                 offerId: 'Angebot',
                 planVersionId: 'Planversion',
-                bundleVersionId: 'Zusatzversion',
+                bundleVersionId: 'Zusatzpaket-Version',
                 copyId: '{label} {id} kopieren',
                 integrity: {
                     intact: 'Die archivierte Bestätigung stimmt mit ihrer Prüfsumme überein.',
                     mismatch:
-                        'Die archivierte Bestätigung stimmt nicht mehr mit der Prüfsumme überein, die beim Erstellen festgehalten wurde. Sie wird nicht ausgegeben; das Audit-Log nennt den Befund.',
+                        'Die archivierte Bestätigung stimmt nicht mehr mit der Prüfsumme überein, die beim Erstellen festgehalten wurde. Sie wird nicht ausgegeben; die Seite „Protokoll“ nennt den Befund.',
                     waiting: 'Die Bestätigung ist noch nicht archiviert.',
                     'not-due': 'Vor den Bestätigungen geschlossen – es gibt keine Bestätigung.',
                 },
@@ -652,7 +651,7 @@ export const subscribersMessages = defineMessages(
                 keep: 'Ausgebucht lassen',
                 reason: 'Grund für das Ausgebucht-Lassen',
                 reasonHint:
-                    'Eine Zeile. Der Datensatz der Zusammenführung und das Audit-Protokoll behalten ihn; schreiben Sie keine Personendaten über das Nötige hinaus.',
+                    'Eine Zeile. Sie bleibt im Datensatz der Zusammenführung und auf der Seite „Protokoll“ stehen; schreiben Sie keine Personendaten über das Nötige hinaus.',
                 reasonProblem: {
                     missing: 'Geben Sie einen Grund an, damit die Rechnung ausgebucht bleibt.',
                     'too-long': 'Der Grund hat höchstens {max} Zeichen.',
@@ -688,7 +687,7 @@ export const subscribersMessages = defineMessages(
                 subscriber_credits: 'Guthaben',
                 subscriber_refunds: 'Erstattungen',
                 subscriber_reversals: 'Rückbuchungen',
-                subscriber_reconciliation_cases: 'Abgleichsfälle',
+                subscriber_reconciliation_cases: 'Ungeklärte Zahlungen',
                 subscriber_tenant_deletions: 'Löschprotokolle',
                 subscriber_shrinks: 'Protokolle der Datenminimierung',
             },
@@ -696,7 +695,6 @@ export const subscribersMessages = defineMessages(
     },
     {
         list: {
-            title: 'Subscribers',
             subtitle: 'Every subscriber with its record — also where its tenant is gone.',
             searchLabel: 'Search',
             searchPlaceholder: 'Customer number, name or VAT number …',
@@ -912,7 +910,7 @@ export const subscribersMessages = defineMessages(
         payments: {
             title: 'Payments',
             subtitle:
-                "The customer's invoices with what each still owes, and what is to reconcile: a refund or a reversal no credit matches.",
+                "The customer's invoices with what each still owes, and the unmatched payments: a refund or a reversal no credit matches.",
             loadFailed: 'The payments could not be loaded.',
             invoicesTitle: 'Invoices',
             invoicesEmpty: 'No invoice.',
@@ -921,8 +919,8 @@ export const subscribersMessages = defineMessages(
             columnDue: 'Due on',
             columnTotal: 'Amount',
             columnOwed: 'Open',
-            casesTitle: 'Open cases',
-            casesEmpty: 'Nothing to reconcile.',
+            casesTitle: 'Unmatched payments',
+            casesEmpty: 'No unmatched payments.',
             columnStanding: 'Relation',
             columnPayment: 'Payment',
             cancellationOf: 'Cancellation invoice for {number}',
@@ -1364,7 +1362,7 @@ export const subscribersMessages = defineMessages(
                 subscriber_credits: 'Credits',
                 subscriber_refunds: 'Refunds',
                 subscriber_reversals: 'Reversals',
-                subscriber_reconciliation_cases: 'Cases to reconcile',
+                subscriber_reconciliation_cases: 'Unmatched payments',
                 subscriber_tenant_deletions: 'Deletion records',
                 subscriber_shrinks: 'Reduction records',
             },

@@ -251,7 +251,7 @@ test.describe('Platform UI Bundle — Browser Smoke', () => {
         // would pass again the moment someone set `i18n.locale`, and fail for
         // the app that names none, which is the case this drives.
         // Unknown sections follow alphabetically after the sectionOrder.
-        expect(result.sidebarSections[0].section).toBe('Customers');
+        expect(result.sidebarSections[0].section).toBe('Tenants');
         expect(result.sidebarSections[1].section).toBe('MyApp');
     });
 
