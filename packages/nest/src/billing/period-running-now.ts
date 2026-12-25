@@ -23,3 +23,13 @@ export function periodRunningNow(sub: PeriodOfARow, now: Date): { start: Date; e
         ? { start: next.currentPeriodStart, end: next.currentPeriodEnd }
         : { start: sub.currentPeriodStart ?? sub.startedAt ?? now, end: sub.currentPeriodEnd };
 }
+
+/**
+ * Whether the renewal that opens the period `sub` is in at `now` is still to
+ * come. A change made until then in the same rhythm is charged together with
+ * that period, on one invoice, so no gross of its own can be named beside its
+ * net.
+ */
+export function awaitsItsRenewal(sub: Pick<PeriodOfARow, 'currentPeriodEnd'>, now: Date): boolean {
+    return sub.currentPeriodEnd !== null && sub.currentPeriodEnd <= now;
+}

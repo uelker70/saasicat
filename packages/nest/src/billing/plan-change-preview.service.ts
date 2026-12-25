@@ -68,7 +68,7 @@ import {
     type CycleDirection,
     type PlanDirection,
 } from './plan-change-direction.js';
-import { periodRunningNow, type PeriodOfARow } from './period-running-now.js';
+import { awaitsItsRenewal, periodRunningNow, type PeriodOfARow } from './period-running-now.js';
 import { planPricePaid } from './plan-price-paid.js';
 import { computeNewPeriodCharge, computeProration, type ProrationDto } from './proration.js';
 import { subscriptionNotFound } from './subscription-not-found.js';
@@ -819,13 +819,14 @@ export class PlanChangePreviewService {
             ...(tax && {
                 tax,
                 // One invoice: the change's own charge, with no credit beside
-                // it. An activation is charged the window it opens, not this
-                // difference.
+                // it, and no period of a renewal still to come. An activation
+                // is charged the window it opens, not this difference.
                 dueGross:
                     proration &&
                     options.appliedAt === undefined &&
                     blockers.length === 0 &&
-                    addOns.addOnsEnding.length === 0
+                    addOns.addOnsEnding.length === 0 &&
+                    !(cycleDirection === 'SAME' && awaitsItsRenewal(sub, now))
                         ? this.subscribers!.grossOfOneInvoice(tax, addOns.dueNet)
                         : null,
             }),

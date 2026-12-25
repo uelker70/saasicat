@@ -288,6 +288,35 @@ describe('the tax of a change made once the period is over', () => {
     }
 });
 
+// @requirement SC-PRIC-122 — A gross amount due is quoted only where it is the total of its invoice
+describe('the gross of a change made once the period is over', () => {
+    const subscribers = {
+        quotedTaxFor: async () => ({ basis: 'decided', kind: 'standard', rate: 19 }),
+        refusalOfQuoted: () => null,
+        grossOfOneInvoice: (tax, net) => toCents((net * (100 + tax.rate)) / 100) / 100,
+    };
+    // Before its renewal the difference is booked together with the month the
+    // renewal opens, and one invoice charges both. A year opens at once.
+    for (const [change, act, order, due] of [
+        ['an upgrade', toBusiness('MONTHLY'), CHANGE_FIRST, [17.74, null]],
+        ['an upgrade', toBusiness('MONTHLY'), RENEWAL_FIRST, [17.74, 21.11]],
+        ['a newer version of the plan', toTheNewerVersion, CHANGE_FIRST, [1.06, null]],
+        ['a newer version of the plan', toTheNewerVersion, RENEWAL_FIRST, [1.06, 1.26]],
+        ['an upgrade into the year', toBusiness('YEARLY'), CHANGE_FIRST, [990, 1178.1]],
+    ]) {
+        test(`${change}, ${order}: ${due[1] ?? 'none'} beside ${due[0]}`, async (t) => {
+            const { shown } = await actingAt(
+                t,
+                { cycle: 'MONTHLY', now: utc('2026-12-21'), options: { subscribers } },
+                order,
+                act,
+            );
+
+            assert.deepEqual([shown.dueNet, shown.dueGross], due);
+        });
+    }
+});
+
 // @requirement SC-CHG-020 — An immediate upgrade in the same rhythm runs inside the period already paid
 describe('what is charged nothing now stays so once the period is over', () => {
     const TRIAL_ENDS = utc('2027-01-01');

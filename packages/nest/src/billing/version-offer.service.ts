@@ -67,7 +67,7 @@ import {
 import { AddOnsBesideAChangeService } from './add-ons-beside-a-change.service.js';
 import { termEndOf } from './billing-period.js';
 import { leftToTheRetirement } from './offer-beside-a-retirement.js';
-import { periodRunningNow } from './period-running-now.js';
+import { awaitsItsRenewal, periodRunningNow } from './period-running-now.js';
 import { listPriceNet } from './plan-helpers.js';
 import { planPricePaid } from './plan-price-paid.js';
 import { computeProration } from './proration.js';
@@ -175,7 +175,8 @@ export class VersionOfferService {
      * covers, and the refusal of the subscriber its contract would meet —
      * named here, before the tenant confirms. A switch made now in a trial
      * ends in no contract, and nothing refuses it. Its gross where what it
-     * charges now is one invoice: none with a credit beside it.
+     * charges now is one invoice: none with a credit beside it, and none with
+     * the period of a renewal still to come.
      */
     private async taxOfTaking(
         tenantId: string,
@@ -199,7 +200,9 @@ export class VersionOfferService {
             tax,
             blockers,
             dueGross:
-                blockers.length === 0 && addOns.addOnsEnding.length === 0
+                blockers.length === 0 &&
+                addOns.addOnsEnding.length === 0 &&
+                !awaitsItsRenewal(sub, now)
                     ? subscribers.grossOfOneInvoice(tax, addOns.dueNet)
                     : null,
         };
