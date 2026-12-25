@@ -1,7 +1,7 @@
 // The contracts of a tenant as they price its account, where one of them began
 // later than the change it records.
 //
-// A scheduled change opens its window, and its price, on the date the
+// A scheduled change counts its periods, and its price, from the date the
 // subscriber was shown, however late the run comes that makes it. Its contract
 // cannot always begin there: one that began since — an add-on booked or
 // cancelled in between — is in force, and nothing is written over what was

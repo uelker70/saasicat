@@ -66,7 +66,7 @@ import { CONTRACT_FREEZE_PORT_TOKEN, type ContractFreezePort } from './contract-
 import { endContractAfter } from './freeze-contract-after.js';
 import { PendingPlanMaterializationService } from './pending-plan-materialization.service.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN } from './plan-catalog.module.js';
-import { isSettledByItsCancellation } from './scheduled-change.js';
+import { takesEffectByTheChange } from './scheduled-change.js';
 import {
     deletionDayDiffersFromShown,
     SubscriptionEndService,
@@ -469,7 +469,7 @@ export class SubscriptionCancellationService {
     ): Promise<boolean> {
         const cancelled = { canceledAt: now, canceledEffectiveAt: effectiveAt };
         const { pendingEffectiveAt } = sub;
-        if (pendingEffectiveAt && isSettledByItsCancellation(cancelled, pendingEffectiveAt)) {
+        if (pendingEffectiveAt && takesEffectByTheChange(cancelled, pendingEffectiveAt)) {
             return false;
         }
         return (await this.dueChanges?.makeDueChangeOf(tenantId, sub, now)) ?? false;

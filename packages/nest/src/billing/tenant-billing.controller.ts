@@ -990,7 +990,13 @@ export class TenantBillingController {
                         tenantId,
                         // Onboarding sells the chosen plan at the version in
                         // effect, as the atomic path does.
-                        { ...input, keepsBoundVersion: false, quotedPlanVersionId: null },
+                        {
+                            ...input,
+                            periodsCountFrom: input.periodStart,
+                            minimumTermUntil: null,
+                            keepsBoundVersion: false,
+                            quotedPlanVersionId: null,
+                        },
                         tx,
                     ),
                 {},

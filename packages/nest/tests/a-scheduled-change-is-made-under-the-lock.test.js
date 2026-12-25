@@ -285,7 +285,7 @@ describe('a scheduled change the run cannot write stays due, with nothing of it 
         ]);
     });
 
-    test('where a port the decision reads fails, the run logs it, the change stays due, and no entry names the add-ons', async (t) => {
+    test('where a port the decision reads fails, the run logs it, the change stays due, and the entry blames no add-on', async (t) => {
         const logged = t.mock.method(Logger.prototype, 'error', () => {});
         const tenant = await aTenant(t, {
             asTheRunReadsIt: () => {
@@ -296,6 +296,10 @@ describe('a scheduled change the run cannot write stays due, with nothing of it 
 
         assert.deepEqual(await tenant.run(), { applied: 0 });
 
+        assert.deepEqual(failureOf(tenant.audited.pop()), [
+            'SCHEDULED_PLAN_CHANGE_FAILED',
+            'failed',
+        ]);
         nothingWritten(tenant);
         assert.equal(tenant.account.subscription.pendingPlan, 'BUSINESS');
         assert.match(String(logged.mock.calls.at(-1).arguments[0]), /the usage store is down/);

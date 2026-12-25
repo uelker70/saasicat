@@ -109,6 +109,8 @@ function rebind(
         // The period and the term stay as they are: no window opens.
         periodStart: null,
         periodEnd: null,
+        periodsCountFrom: null,
+        minimumTermUntil: null,
         timeZone: options.timeZone,
         nextStatus: null,
         expectedCanceledAt: sub.canceledAt ?? null,

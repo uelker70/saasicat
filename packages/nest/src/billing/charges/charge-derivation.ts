@@ -18,7 +18,7 @@ import {
 } from '@saasicat/core';
 
 import { cancellationLandsAt } from '../../entitlement/landed-cancellation.js';
-import { advanceOneCycle, type BillingCalendar } from '../billing-period.js';
+import { advanceOneCycle, retreatOneCycle, type BillingCalendar } from '../billing-period.js';
 import { shareOfWholeCycle } from '../bundle-period-share.js';
 import { bundleNextPeriodEnd, wholeCycleStart, type PlanCycles } from '../bundle-period.js';
 import { bookingOverBy } from '../bundle-retirement-reach.js';
@@ -65,6 +65,8 @@ import { setOffOfAPeriodOpenedAt } from './period-set-off.js';
 import type { EndedAt } from './unused-rest-credits.js';
 import { deriveWithdrawalCharges } from './withdrawal-charges.js';
 import type { LineGrants } from './withdrawal-days.js';
+
+const DAY_MS = 86_400_000;
 
 /** A billing period, start inclusive, end exclusive. */
 export interface ChargePeriod {
@@ -355,7 +357,7 @@ function derivePlanCharges(input: ChargeDerivationInput): DuePlanCharge[] {
 
     const priced = periodsToCharge({
         window,
-        from: lastPlanPeriodEnd(input) ?? window.start,
+        from: whereTheCountGoesOn(input, window),
         nextEnd: (start) =>
             advanceOneCycle(start, subscription.billingCycle, subscription.calendar),
         calendar: subscription.calendar,
@@ -678,7 +680,10 @@ function discountsOffAddOn(
         sourceRef: addOnPromotionRefOf(discount.bookedKey, booking.id),
         amountNet: promotionOffAddOn(input, discount, addOn),
     }));
-    const held = discountsWhereAgreed(input.contracts).map((agreed) => ({
+    // A price is held for what was agreed when the booking switched, also where a
+    // contract made late since prices the days that agreement was in force for.
+    const agreements = input.contractsAsWritten ?? input.contracts;
+    const held = discountsWhereAgreed(agreements).map((agreed) => ({
         contract: agreed.contract,
         line: agreed.line,
         sourceRef: addOnHoldOf(agreed.line)?.ownKey ?? agreed.bookedKey,
@@ -1209,6 +1214,27 @@ function lastPlanPeriodEnd(input: ChargeDerivationInput): Date | null {
         const end = endOfPlanPeriod(period, periods);
         return !last || end > last ? end : last;
     }, null);
+}
+
+/**
+ * Where the plan's periods not charged yet begin: where the last charged one
+ * ends, or at `window` where none is. A change made late may have opened its
+ * first period moments before the period it replaced ended, on the day before.
+ * The count goes on from there, because one cycle on from the day after would
+ * pass over a boundary of the change's own periods, and a period with it.
+ */
+function whereTheCountGoesOn(input: ChargeDerivationInput, window: ChargePeriod): Date {
+    const last = lastPlanPeriodEnd(input);
+    if (!last || last >= window.start) return last ?? window.start;
+    const { billingCycle, calendar } = input.subscription;
+    let boundary = window.start;
+    for (let step = 0; step < MAX_CYCLES && boundary > last; step++) {
+        boundary = retreatOneCycle(boundary, billingCycle, calendar);
+    }
+    const isTheDayBefore =
+        last.getTime() - boundary.getTime() < DAY_MS &&
+        dayInZone(boundary, calendar.timeZone) !== dayInZone(last, calendar.timeZone);
+    return boundary < last && isTheDayBefore ? boundary : last;
 }
 
 /** The end of the latest whole period charged for one booking. */

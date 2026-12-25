@@ -117,27 +117,29 @@ export interface DuePendingPlanChange {
      */
     pendingChangeVersionId: string | null;
     /**
-     * The moment the change was scheduled for (`pendingEffectiveAt`). The
-     * window it opens and the contract it ends in begin there, however late
-     * the run that finds it comes: it is the date the subscriber was shown,
-     * and every date shown in advance is counted from it. Required: a query
-     * that leaves it out leaves the run no moment to open the window at, and
-     * the change is not made.
+     * The moment the change was scheduled for (`pendingEffectiveAt`). Its
+     * price and the periods of its rhythm count from there, however late the
+     * run that finds it comes: it is the date the subscriber was shown, and
+     * every date shown in advance is counted from it. The subscription is left
+     * in the one of those periods that runs as the change is made. Required: a
+     * query that leaves it out leaves the run no moment to count from, and the
+     * change is not made.
      */
     pendingEffectiveAt: Date;
     /**
      * The subscription's cancellation, so materialization can decline.
      *
-     * A change scheduled before the customer cancelled comes due anyway, and
-     * applying it to a subscription that has already ended restarts the billing
-     * period and runs the plan-change follow-up hooks on a contract that is
-     * over. Required, and required together, for the reason the same pair is
-     * required on `SubscriptionRecord`: a record that omits them cannot answer
-     * the question, and the silent answer is to go ahead.
+     * A change scheduled before the customer cancelled comes due anyway. One
+     * whose date the subscription does not live past is declined: no day of the
+     * new plan is left. So is one into a longer rhythm where the subscription
+     * ends before the first period of it would: nobody buys a year to leave
+     * within it. Required, and required together, for the reason the same pair
+     * is required on `SubscriptionRecord`: a record that omits them cannot
+     * answer the question, and the silent answer is to go ahead.
      *
-     * A cancellation that has NOT landed does not decline anything — a customer
-     * who bought a further period by cancelling late may still choose the plan
-     * they spend it on.
+     * Any other cancellation declines nothing, whether or not it has taken
+     * effect by the time of the run: the days from the change's date to the end
+     * are the new plan's, and are charged at its price.
      */
     canceledAt: Date | null;
     canceledEffectiveAt: Date | null;
@@ -150,9 +152,11 @@ export interface PendingPlanQueryPort {
      * `pendingPlan != null AND pendingEffectiveAt <= now AND status != 'TRIAL'`.
      * TRIAL is excluded — there the trial lifecycle drives the transition.
      *
-     * Cancelled subscriptions are NOT excluded by the query: whether a landed
-     * cancellation declines the change is a decision, and it is taken above
-     * this port, from the two dates on the record.
+     * Cancelled subscriptions are NOT excluded by the query, those that have
+     * ended by `now` included: whether a cancellation declines the change is a
+     * decision, and it is taken above this port. A change left out because the
+     * subscription is over is never made, and the days between its date and the
+     * end are never charged.
      */
     findDuePendingPlanChanges(now: Date): Promise<DuePendingPlanChange[]>;
 }

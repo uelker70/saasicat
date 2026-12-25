@@ -2,9 +2,15 @@ import type { BillingCycle } from '@saasicat/core';
 
 import {
     cancellationHasLanded,
+    cancellationLandsAt,
     type CancellationDates,
 } from '../entitlement/landed-cancellation.js';
-import { billingAnchorDay, type BillingCalendar } from './billing-period.js';
+import {
+    advanceOneCycle,
+    billingAnchorDay,
+    billingCalendarOf,
+    type BillingCalendar,
+} from './billing-period.js';
 
 /**
  * The rhythm a scheduled change lands in: the one it names, or monthly for a
@@ -60,14 +66,49 @@ export function windowOpenedBy(
 }
 
 /**
- * Whether the cancellation of a subscription settles a change scheduled for
- * `scheduledFor`, which is then never made: one that takes effect by that
- * moment, so that no day of the change is left. One that takes effect later
- * settles nothing, even where it has taken effect by the time the run comes:
- * the days in between are the new plan's, as the subscriber was shown.
+ * Whether a cancellation takes effect by `scheduledFor`, the date of a
+ * scheduled change, so that no day of the change is left. What a cancellation
+ * being declared asks: any other makes the change that is due first, and lands
+ * where that leaves the subscription, as after a run that came on time.
  */
-export function isSettledByItsCancellation(sub: CancellationDates, scheduledFor: Date): boolean {
-    return cancellationHasLanded(sub, scheduledFor);
+export function takesEffectByTheChange(
+    cancellation: CancellationDates,
+    scheduledFor: Date,
+): boolean {
+    return cancellationHasLanded(cancellation, scheduledFor);
+}
+
+/** What tells whether the cancellation on record settles the change scheduled on a subscription. */
+export interface CancelledBesideAChange extends CancellationDates {
+    readonly billingCycle: string;
+    readonly pendingBillingCycle: string | null;
+    /** The zone the row counts its window in; UTC where it records none. */
+    readonly billingTimeZone?: string | null;
+}
+
+/**
+ * Whether the cancellation on record settles the change `sub` schedules for
+ * `scheduledFor`, which is then never made: one that takes effect by that
+ * moment, and, where the change moves the subscription into a longer rhythm,
+ * one that takes effect before the first period of it would end. Nobody buys a
+ * year to leave within it, and a subscriber whose cancellation could make the
+ * change first leaves at the end of that year. Any other cancellation settles
+ * nothing, even where it has taken effect by the time the run comes: the days
+ * in between are the new plan's, as the subscriber was shown.
+ */
+export function isSettledByItsCancellation(
+    sub: CancelledBesideAChange,
+    scheduledFor: Date,
+): boolean {
+    if (takesEffectByTheChange(sub, scheduledFor)) return true;
+    const landsAt = cancellationLandsAt(sub);
+    const cycle = rhythmTheChangeLandsIn(sub);
+    if (!landsAt || cycle !== 'YEARLY' || sub.billingCycle !== 'MONTHLY') return false;
+    const { timeZone } = billingCalendarOf({
+        billingTimeZone: sub.billingTimeZone ?? null,
+        billingAnchorDay: null,
+    });
+    return landsAt < advanceOneCycle(scheduledFor, cycle, calendarOpenedAt(scheduledFor, timeZone));
 }
 
 /**
@@ -76,7 +117,7 @@ export function isSettledByItsCancellation(sub: CancellationDates, scheduledFor:
  * conversion makes.
  */
 export function dueChangeOf(
-    sub: CancellationDates & {
+    sub: CancelledBesideAChange & {
         readonly status: string;
         readonly pendingPlan: string | null;
         readonly pendingEffectiveAt: Date | null;

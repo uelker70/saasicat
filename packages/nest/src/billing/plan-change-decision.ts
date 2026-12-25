@@ -276,6 +276,7 @@ export async function decidePlanChange(
         cycle: dto.billingCycle,
         periodStart: period?.start ?? null,
         periodEnd: period?.end ?? null,
+        periodsCountFrom: period?.start ?? null,
         timeZone: zone,
         nextStatus: wasTrial ? null : 'ACTIVE',
         trialEndsAt,

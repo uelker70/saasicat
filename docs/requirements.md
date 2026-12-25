@@ -7093,8 +7093,8 @@ _Tested by:_
         - where the write claims nothing, nothing is written and nothing is recorded
         - where the contract cannot be written, the change and the end of DMS roll back with it, and
           it stays due
-        - where a port the decision reads fails, the run logs it, the change stays due, and no entry
-          names the add-ons
+        - where a port the decision reads fails, the run logs it, the change stays due, and the
+          entry blames no add-on
     - a change the subscriber schedules anew while the run makes it
         - scheduled for another plan once the run found it is not made as found; the next run makes
           the one scheduled now
@@ -7386,6 +7386,7 @@ _Tested by:_
     - a window opened
         - in Berlin at half past midnight is billed on the day it is there, and records Berlin
         - in UTC at the same moment is billed on the day it is in UTC
+        - after the first of its periods is billed on the day they count from
         - without a zone is refused rather than counted in UTC
 - `packages/nest/tests/a-billing-window-counts-in-its-own-calendar.test.js`
     - a window counted in Berlin
@@ -10812,6 +10813,8 @@ _Tested by:_
 - `packages/nest/tests/a-scheduled-change-takes-effect-when-it-was-scheduled-for.test.js`
     - a scheduled change, whenever the run comes
         - opens its window and its contract at the moment it was scheduled for — run ${when}
+        - more than a period later, leaves the row in the period that runs, counted from that moment
+          as its contract is
         - keeps the time of day it was scheduled for when the clocks change before the run
         - in an installation that names no zone, opens it in UTC at that moment
         - opens it in the installation’s zone, whatever zone the window it ends recorded
@@ -10838,6 +10841,8 @@ _Tested by:_
         - a cancellation that takes effect a millisecond after the date leaves the change to be
           made: the account waits
         - asked for what came before a change made now, it charges the periods running then
+        - it says that it waits, for whom and since when, once in each run that finds it waiting
+        - where ${what}, it says nothing of waiting
         - an add-on booked meanwhile is charged with the change, for the days from its booking
     - the moment a run finds a change due
         - ${when}: ${applied} made, with the window and the contract from the date
@@ -11217,6 +11222,12 @@ _Tested by:_
         - is applied, and its contract records what was agreed when it was scheduled
         - is composed whole first: the plan, the version quoted, the rhythm, from the moment it was
           scheduled for
+    - from when the contract of a change prices
+        - one that has to begin later says on its plan line that it prices from the date, whatever
+          the freeze port says
+        - one that begins on the date is written as the port composed it
+    - a scheduled change whose subscription cannot be read
+        - ${what}: nothing is written, it stays due, and is audited once in the runs that find it so
     - a scheduled change whose contract is refused before it is written
         - is not written, stays due, and is audited with the contract’s reason
         - is tried again by every run, and audited once

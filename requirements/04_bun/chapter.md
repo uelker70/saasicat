@@ -4502,8 +4502,8 @@ _Tested by:_
         - where the write claims nothing, nothing is written and nothing is recorded
         - where the contract cannot be written, the change and the end of DMS roll back with it, and
           it stays due
-        - where a port the decision reads fails, the run logs it, the change stays due, and no entry
-          names the add-ons
+        - where a port the decision reads fails, the run logs it, the change stays due, and the
+          entry blames no add-on
     - a change the subscriber schedules anew while the run makes it
         - scheduled for another plan once the run found it is not made as found; the next run makes
           the one scheduled now

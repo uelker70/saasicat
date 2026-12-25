@@ -302,6 +302,8 @@ export async function aTenantChangingItsPlan(t, options = {}) {
 
     return {
         ...tenant,
+        /** What the services a test composes itself read and write through. */
+        ports: { usage, writes, planPreview, dueChanges, charges },
         locks,
         audited,
         changesWritten: store.calls.changes,

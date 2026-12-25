@@ -2343,6 +2343,15 @@ export interface ImmediatePlanChangeInput {
     periodStart: Date | null;
     periodEnd: Date | null;
     /**
+     * The moment the periods of that window are counted from, whose day the
+     * subscription is billed on: `periodStart`, except where a scheduled change
+     * is made after its first period has ended. The window is then the period
+     * that runs, and this the date the change was scheduled for, which is also
+     * when it took effect: a write that resolves the version in effect resolves
+     * it then. NULL where the write opens no window.
+     */
+    periodsCountFrom: Date | null;
+    /**
      * The zone of the installation the write is made in (`installationZoneOf`).
      * A window `periodStart` opens is counted in it, and the row records it
      * with the day the window is billed on (`columnsOfPeriodOpened`); a write
@@ -2366,10 +2375,12 @@ export interface ImmediatePlanChangeInput {
      * records. A renewal that came before a scheduled change was made has
      * committed the subscription to a term of the rhythm it leaves, and a
      * cancellation would wait for the end of that one.
-     * `undefined`/`null` → the adapter leaves `minimumTermUntil` as it is: a
-     * write that opens no window moves no commitment.
+     * NULL → the adapter leaves `minimumTermUntil` as it is: a write that
+     * opens no window moves no commitment. Required rather than optional: a
+     * store that never heard of it would keep a subscriber who moved to months
+     * committed to the year before.
      */
-    minimumTermUntil?: Date | null;
+    minimumTermUntil: Date | null;
     /**
      * `canceledAt` as the caller read it, so the write can claim the row only
      * while that is still true.
@@ -2394,7 +2405,7 @@ export interface ImmediatePlanChangeInput {
      * one is theirs to decide, by taking it when it is offered. A sale passes
      * `false` — a change of plan, or onboarding, where the customer chose at
      * the version in effect — and the write binds the version of `planId` in effect at
-     * `periodStart`. Where `planId` is another plan than the one bound, the
+     * `periodsCountFrom` (or now). Where `planId` is another plan than the one bound, the
      * version in effect is bound either way, and so it is where the
      * subscription is bound to no version at all: it has none to keep.
      */
@@ -2412,7 +2423,7 @@ export interface ImmediatePlanChangeInput {
     quotedPlanVersionId: string | null;
     /**
      * `true`: bind `quotedPlanVersionId` or nothing. Where that version no
-     * longer takes bookings by `periodStart` (or now), the write claims nothing
+     * longer takes bookings by `periodsCountFrom` (or now), the write claims nothing
      * and answers `claimed: false`, rather than binding the version in effect.
      * A plan change, made at once or on its date, and a switch to a version
      * offered pass it: their contract is composed for that version before the

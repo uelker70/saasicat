@@ -237,6 +237,8 @@ export class VersionSwitchService {
             // The term and the period stay as they are: nothing restarts.
             periodStart: null,
             periodEnd: null,
+            periodsCountFrom: null,
+            minimumTermUntil: null,
             timeZone: installationZoneOf(this.settings),
             nextStatus: null,
             expectedCanceledAt: sub.canceledAt ?? null,

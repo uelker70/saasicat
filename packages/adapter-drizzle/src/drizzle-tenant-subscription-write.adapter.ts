@@ -95,9 +95,8 @@ export class DrizzleTenantSubscriptionWrite implements TenantSubscriptionWritePo
                 return unclaimed;
             }
             const keepsVersion = input.keepsBoundVersion && current.plan === input.planId;
-            const quoted = keepsVersion
-                ? null
-                : await this.quotedToBind(input, input.periodStart ?? new Date(), db);
+            const asOf = input.periodsCountFrom ?? new Date();
+            const quoted = keepsVersion ? null : await this.quotedToBind(input, asOf, db);
             if (!keepsVersion && input.quotedVersionOnly && quoted === null) {
                 return unclaimed;
             }
@@ -112,19 +111,19 @@ export class DrizzleTenantSubscriptionWrite implements TenantSubscriptionWritePo
             const planVersionId =
                 keepsVersion || namedVersionGone
                     ? current.planVersionId
-                    : (quoted ??
-                      (await this.activeVersionId(
-                          input.planId,
-                          input.periodStart ?? new Date(),
-                          db,
-                      )));
+                    : (quoted ?? (await this.activeVersionId(input.planId, asOf, db)));
             const written: Partial<typeof subscriptions.$inferInsert> = {
                 plan: input.planId,
                 billingCycle: input.cycle,
                 planVersionId,
                 // The row is locked, so a change kept is the one read.
                 ...scheduledChangeAfterWrite(current, input),
-                ...columnsOfPeriodOpened(input.periodStart, input.periodEnd, input.timeZone),
+                ...columnsOfPeriodOpened(
+                    input.periodStart,
+                    input.periodEnd,
+                    input.timeZone,
+                    input.periodsCountFrom,
+                ),
             };
             if (input.nextStatus) written.status = input.nextStatus;
             // Null and undefined both mean "leave the trial as it is" — the

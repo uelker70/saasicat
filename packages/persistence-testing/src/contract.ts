@@ -1142,6 +1142,8 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     cycle: 'YEARLY',
                     periodStart: null,
                     periodEnd: null,
+                    periodsCountFrom: null,
+                    minimumTermUntil: null,
                     timeZone: UTC_INSTALLATION,
                     nextStatus: null,
                     // The row has no cancellation, so this claims it.
@@ -1205,22 +1207,27 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 '2026-06-01',
             );
 
-            const cases: Array<[string, string, string]> = [
-                ['tenant-before-june', '2026-03-01', onSale.id],
-                ['tenant-from-june', '2026-06-01', fromJune.id],
+            // The day the change takes effect, and the day its window opens: the
+            // same, or later for a scheduled change made after its first period.
+            const cases: Array<[string, string, string, string]> = [
+                ['tenant-before-june', '2026-03-01', '2026-03-01', onSale.id],
+                ['tenant-from-june', '2026-06-01', '2026-06-01', fromJune.id],
+                ['tenant-made-late', '2026-05-01', '2026-06-01', onSale.id],
             ];
-            for (const [tenantId, day, expected] of cases) {
+            for (const [tenantId, day, opens, expected] of cases) {
                 await seed.createSubscription({
                     tenantId,
                     plan: 'STARTER',
                     planVersionId: current.planVersionId,
                 });
-                const periodStart = new Date(`${day}T00:00:00.000Z`);
+                const periodStart = new Date(`${opens}T00:00:00.000Z`);
                 const change = await adapter.tenantSubscriptionWrite.changePlanImmediate(tenantId, {
                     planId: 'SCHEDULED',
                     cycle: 'MONTHLY',
                     periodStart,
                     periodEnd: new Date(periodStart.getTime() + 30 * 24 * 60 * 60 * 1000),
+                    periodsCountFrom: new Date(`${day}T00:00:00.000Z`),
+                    minimumTermUntil: null,
                     timeZone: UTC_INSTALLATION,
                     nextStatus: null,
                     expectedCanceledAt: null,
@@ -1249,6 +1256,8 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                         cycle: 'MONTHLY',
                         periodStart: null,
                         periodEnd: null,
+                        periodsCountFrom: null,
+                        minimumTermUntil: null,
                         timeZone: UTC_INSTALLATION,
                         nextStatus: null,
                         expectedCanceledAt: null,
@@ -1299,6 +1308,8 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                         cycle: 'MONTHLY',
                         periodStart: new Date('2026-05-01T00:00:00.000Z'),
                         periodEnd: new Date('2026-06-01T00:00:00.000Z'),
+                        periodsCountFrom: new Date('2026-05-01T00:00:00.000Z'),
+                        minimumTermUntil: null,
                         timeZone: UTC_INSTALLATION,
                         nextStatus: null,
                         expectedCanceledAt: null,
@@ -1368,6 +1379,8 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 cycle: 'YEARLY',
                 periodStart: new Date('2026-05-01T00:00:00.000Z'),
                 periodEnd: new Date('2027-05-01T00:00:00.000Z'),
+                periodsCountFrom: new Date('2026-05-01T00:00:00.000Z'),
+                minimumTermUntil: null,
                 timeZone: UTC_INSTALLATION,
                 nextStatus: null,
                 expectedCanceledAt: null,
@@ -1468,6 +1481,8 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     ...toYearly(false),
                     periodStart: null,
                     periodEnd: null,
+                    periodsCountFrom: null,
+                    minimumTermUntil: null,
                     timeZone: UTC_INSTALLATION,
                     quotedPlanVersionId: tenant.live,
                 });
@@ -1531,6 +1546,8 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     ...toYearly(false),
                     periodStart: null,
                     periodEnd: null,
+                    periodsCountFrom: null,
+                    minimumTermUntil: null,
                     timeZone: UTC_INSTALLATION,
                     quotedPlanVersionId: tenant.live,
                     expectedPlanVersionId: tenant.live,
@@ -1562,6 +1579,8 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     ...toYearly(false),
                     periodStart: null,
                     periodEnd: null,
+                    periodsCountFrom: null,
+                    minimumTermUntil: null,
                     timeZone: UTC_INSTALLATION,
                     quotedPlanVersionId: tenant.live,
                     quotedVersionOnly: true,
@@ -1697,6 +1716,8 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                         cycle: 'MONTHLY',
                         periodStart: null,
                         periodEnd: null,
+                        periodsCountFrom: null,
+                        minimumTermUntil: null,
                         timeZone: UTC_INSTALLATION,
                         nextStatus: null,
                         expectedCanceledAt: null,
@@ -1723,6 +1744,8 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     cycle: 'MONTHLY',
                     periodStart: null,
                     periodEnd: null,
+                    periodsCountFrom: null,
+                    minimumTermUntil: null,
                     timeZone: UTC_INSTALLATION,
                     nextStatus: null,
                     expectedCanceledAt: null,
@@ -1839,6 +1862,8 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     ...toYearly(false),
                     periodStart: null,
                     periodEnd: null,
+                    periodsCountFrom: null,
+                    minimumTermUntil: null,
                     timeZone: UTC_INSTALLATION,
                     quotedPlanVersionId: tenant.live,
                 });
@@ -3437,6 +3462,8 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 cycle: opened.billingCycle,
                 periodStart: opened.currentPeriodStart,
                 periodEnd: opened.currentPeriodEnd,
+                periodsCountFrom: opened.currentPeriodStart,
+                minimumTermUntil: null,
                 timeZone: UTC_INSTALLATION,
                 nextStatus: null,
                 expectedCanceledAt: null,
@@ -3531,7 +3558,8 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 periodStart: Date | null;
                 periodEnd: Date | null;
                 expectedCanceledAt: Date | null;
-                minimumTermUntil?: Date | null;
+                periodsCountFrom: Date | null;
+                minimumTermUntil: Date | null;
             }) => {
                 const { claimed } = await writer.changePlanImmediate(tenantId, {
                     planId: 'STARTER',
@@ -3549,6 +3577,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             const aYear = {
                 periodStart: new Date('2027-01-01T00:00:00.000Z'),
                 periodEnd: new Date('2028-01-01T00:00:00.000Z'),
+                periodsCountFrom: new Date('2027-01-01T00:00:00.000Z'),
             };
             await change({
                 cycle: 'YEARLY',
@@ -3573,6 +3602,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 cycle: 'MONTHLY',
                 periodStart: aYear.periodStart,
                 periodEnd: ended,
+                periodsCountFrom: aYear.periodStart,
                 expectedCanceledAt: canceledAt,
                 minimumTermUntil: ended,
             });
@@ -3585,9 +3615,9 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 cycle: 'MONTHLY',
                 periodStart: null,
                 periodEnd: null,
+                periodsCountFrom: null,
                 expectedCanceledAt: canceledAt,
             } as const;
-            await change(opensNoWindow);
             await change({ ...opensNoWindow, minimumTermUntil: null });
             assert.deepEqual(await read(), {
                 minimumTermUntil: ended,
@@ -23178,6 +23208,8 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 cycle: 'MONTHLY',
                 periodStart: PERIOD_START,
                 periodEnd: PERIOD_END,
+                periodsCountFrom: PERIOD_START,
+                minimumTermUntil: null,
                 timeZone: UTC_INSTALLATION,
                 nextStatus: 'ACTIVE',
             };
@@ -23602,6 +23634,8 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                             cycle: 'YEARLY',
                             periodStart: null,
                             periodEnd: null,
+                            periodsCountFrom: null,
+                            minimumTermUntil: null,
                             timeZone: UTC_INSTALLATION,
                             nextStatus: null,
                             expectedCanceledAt: null,
@@ -24336,6 +24370,8 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 cycle: 'MONTHLY',
                 periodStart: window?.start ?? null,
                 periodEnd: window?.end ?? null,
+                periodsCountFrom: window?.start ?? null,
+                minimumTermUntil: null,
                 timeZone,
                 nextStatus: null,
                 expectedCanceledAt: null,
@@ -24369,6 +24405,28 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     calendarOf(await given.usage.findForTenant(tenantId)),
                     OPENED_IN_BERLIN,
                 );
+            });
+
+            // @requirement SC-SUB-051
+            test('by a change made after its first period is billed on the day its periods count from', async (t) => {
+                const tenantId = 'tenant-opened-by-a-late-change';
+                const given = await subscribed(t, tenantId);
+                if (!given) return;
+                /** Half past midnight on 31 March in Berlin, after the clocks went forward. */
+                const NEXT_MONTH_ON = new Date('2027-03-30T22:30:00.000Z');
+
+                const change = await given.writer.changePlanImmediate(tenantId, {
+                    ...keepingThePlan(given.plan, BERLIN, { start: MONTH_ON, end: NEXT_MONTH_ON }),
+                    periodsCountFrom: NIGHT,
+                });
+
+                assert.equal(change.claimed, true);
+                assert.deepEqual(calendarOf(await given.usage.findForTenant(tenantId)), [
+                    MONTH_ON.toISOString(),
+                    NEXT_MONTH_ON.toISOString(),
+                    31,
+                    BERLIN,
+                ]);
             });
 
             // @requirement SC-SUB-051

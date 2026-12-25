@@ -141,7 +141,12 @@ export function rowWritingPort(row, written = []) {
                 ...(input.quotedPlanVersionId && {
                     planVersion: { id: input.quotedPlanVersionId, planId: input.planId },
                 }),
-                ...columnsOfPeriodOpened(input.periodStart, input.periodEnd, input.timeZone),
+                ...columnsOfPeriodOpened(
+                    input.periodStart,
+                    input.periodEnd,
+                    input.timeZone,
+                    input.periodsCountFrom,
+                ),
                 ...NO_SCHEDULED_CHANGE,
             });
             return { plan: input.planId, billingCycle: input.cycle, claimed: true };

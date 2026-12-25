@@ -12,6 +12,7 @@
 
 import type { PlanId } from '@saasicat/core';
 
+import { isSettledByItsCancellation } from '../billing/scheduled-change.js';
 import { arrangementPlanOf } from './arrangement-plan.js';
 
 /** Input shape: only the fields relevant to resolution. */
@@ -22,6 +23,16 @@ export interface EntitlementResolutionInput {
     trialEntitlementPlan?: PlanId | null;
     pendingPlan?: PlanId | null;
     pendingEffectiveAt?: Date | null;
+    /**
+     * The rhythm the pending change lands in, the one the subscription is
+     * billed in, and its cancellation: what tells whether the cancellation
+     * settles the change. Without the two rhythms, one that takes effect after
+     * the change's date settles none.
+     */
+    pendingBillingCycle?: string | null;
+    billingWindow?: { readonly billingCycle: string };
+    canceledAt?: Date | null;
+    canceledEffectiveAt?: Date | null;
 }
 
 /**
@@ -63,7 +74,9 @@ export interface EntitlementResolutionConfig {
  *      or `config.defaultTrialEntitlementPlan` (if set).
  *   3. `status === 'PENDING_SALES'` → `config.pendingSalesEntitlementPlan`
  *      (if set).
- *   4. `pendingPlan` with `pendingEffectiveAt <= now` → `pendingPlan`.
+ *   4. `pendingPlan` with `pendingEffectiveAt <= now` → `pendingPlan`, unless
+ *      the cancellation settles the change (`isSettledByItsCancellation`): the
+ *      subscriber is charged for `plan` up to the end, and keeps it.
  *   5. Default → `subscription.plan`.
  *
  * The first three are arrangements, granted while they hold (`SC-SPEC-013`). A
@@ -85,8 +98,21 @@ export function resolveEntitlementPlan(
     const arranged = forContract ? null : arrangementPlanOf(input, config);
     if (arranged !== null) return arranged;
     if (input.status === 'TRIAL') return input.plan;
-    if (input.pendingPlan && input.pendingEffectiveAt && input.pendingEffectiveAt <= now) {
-        return input.pendingPlan;
-    }
-    return input.plan;
+    const { pendingPlan, pendingEffectiveAt: scheduledFor } = input;
+    if (!pendingPlan || !scheduledFor || scheduledFor > now) return input.plan;
+    return isSettled(input, scheduledFor) ? input.plan : pendingPlan;
+}
+
+/** Whether the change `input` schedules for `scheduledFor` is settled by its cancellation. */
+function isSettled(input: EntitlementResolutionInput, scheduledFor: Date): boolean {
+    const { billingWindow, pendingBillingCycle } = input;
+    return isSettledByItsCancellation(
+        {
+            canceledAt: input.canceledAt ?? null,
+            canceledEffectiveAt: input.canceledEffectiveAt ?? null,
+            billingCycle: billingWindow?.billingCycle ?? '',
+            pendingBillingCycle: pendingBillingCycle ?? null,
+        },
+        scheduledFor,
+    );
 }

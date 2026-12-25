@@ -11,6 +11,7 @@
 import { columnsOfPeriodOpened } from '@saasicat/core';
 
 import {
+    BookingLock,
     CoveredAddOnEndService,
     SubscriptionContractFreezeService,
     TaxTreatments,
@@ -173,6 +174,11 @@ const entitledTo = ({ subscription }) => {
         customLimits: null,
         planVersionId: version.id,
         planVersion: version,
+        billingWindow: {
+            billingCycle: subscription.billingCycle,
+            currentPeriodStart: subscription.currentPeriodStart,
+            currentPeriodEnd: subscription.currentPeriodEnd,
+        },
     };
 };
 
@@ -346,7 +352,13 @@ export async function aTenantAboutToChange(
         plans,
         notices,
         readsBookings ? bookings : null,
-        undefined,
+        new BookingLock(
+            transactions,
+            { findByTenantIdLocked: reads },
+            bookings,
+            entitlements,
+            account.contracts,
+        ),
         bundles,
         {
             findByTenantIdLocked: async () => {

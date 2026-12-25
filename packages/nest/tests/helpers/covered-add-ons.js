@@ -589,6 +589,7 @@ export function subscriptionStore(
                 input.periodStart ?? null,
                 input.periodEnd ?? null,
                 input.timeZone ?? 'UTC',
+                input.periodsCountFrom,
             ),
             input.minimumTermUntil ? { minimumTermUntil: input.minimumTermUntil } : {},
         );

@@ -159,6 +159,8 @@ describe('PrismaTenantSubscriptionWriteAdapter', () => {
             cycle: 'MONTHLY',
             periodStart: null,
             periodEnd: null,
+            periodsCountFrom: null,
+            minimumTermUntil: null,
             timeZone: 'UTC',
             nextStatus: null,
         });
@@ -201,6 +203,8 @@ describe('PrismaTenantSubscriptionWriteAdapter', () => {
             cycle: 'MONTHLY',
             periodStart: null,
             periodEnd: null,
+            periodsCountFrom: null,
+            minimumTermUntil: null,
             timeZone: 'UTC',
             nextStatus: null,
             expectedCanceledAt: null,
@@ -240,6 +244,8 @@ describe('PrismaTenantSubscriptionWriteAdapter', () => {
             cycle: 'MONTHLY',
             periodStart: null,
             periodEnd: null,
+            periodsCountFrom: null,
+            minimumTermUntil: null,
             timeZone: 'UTC',
             nextStatus: null,
         });
@@ -263,6 +269,8 @@ describe('PrismaTenantSubscriptionWriteAdapter', () => {
                 cycle: 'MONTHLY',
                 periodStart: new Date('2026-01-31T00:00:00.000Z'),
                 periodEnd: new Date('2026-02-28T00:00:00.000Z'),
+                periodsCountFrom: new Date('2026-01-31T00:00:00.000Z'),
+                minimumTermUntil: null,
                 timeZone: 'UTC',
                 nextStatus: null,
                 expectedCanceledAt: null,
@@ -271,6 +279,25 @@ describe('PrismaTenantSubscriptionWriteAdapter', () => {
                 assert.equal(planWrite(prisma).billingAnchorDay, 31);
                 assert.equal(planWrite(prisma).billingTimeZone, 'UTC');
             });
+    });
+
+    test('a window opened after the first records the day its periods count from', async () => {
+        const prisma = fakePrisma();
+        const adapter = new PrismaTenantSubscriptionWriteAdapter(prisma);
+
+        await adapter.changePlanImmediate('tenant-1', {
+            planId: 'PRO',
+            cycle: 'MONTHLY',
+            periodStart: new Date('2026-02-28T00:00:00.000Z'),
+            periodEnd: new Date('2026-03-31T00:00:00.000Z'),
+            periodsCountFrom: new Date('2026-01-31T00:00:00.000Z'),
+            minimumTermUntil: null,
+            timeZone: 'UTC',
+            nextStatus: null,
+            expectedCanceledAt: null,
+        });
+
+        assert.equal(planWrite(prisma).billingAnchorDay, 31);
     });
 
     test('and a change that opens none leaves it alone', () => {
@@ -286,6 +313,8 @@ describe('PrismaTenantSubscriptionWriteAdapter', () => {
                 cycle: 'MONTHLY',
                 periodStart: null,
                 periodEnd: null,
+                periodsCountFrom: null,
+                minimumTermUntil: null,
                 timeZone: 'UTC',
                 nextStatus: null,
                 expectedCanceledAt: null,
@@ -316,6 +345,8 @@ describe('PrismaTenantSubscriptionWriteAdapter', () => {
             cycle: 'YEARLY',
             periodStart: new Date('2026-07-24T00:00:00.000Z'),
             periodEnd: new Date('2027-07-24T00:00:00.000Z'),
+            periodsCountFrom: new Date('2026-07-24T00:00:00.000Z'),
+            minimumTermUntil: null,
             timeZone: 'UTC',
             nextStatus: 'ACTIVE',
         });
@@ -441,6 +472,8 @@ describe('PrismaTenantSubscriptionWriteAdapter', () => {
                 cycle: 'MONTHLY',
                 periodStart: null,
                 periodEnd: null,
+                periodsCountFrom: null,
+                minimumTermUntil: null,
                 timeZone: 'UTC',
                 nextStatus: null,
                 expectedCanceledAt: null,
@@ -527,6 +560,8 @@ describe("a write never reaches another tenant's row", () => {
                     cycle: 'MONTHLY',
                     periodStart: null,
                     periodEnd: null,
+                    periodsCountFrom: null,
+                    minimumTermUntil: null,
                     timeZone: 'UTC',
                     nextStatus: null,
                 }),
@@ -568,6 +603,8 @@ describe("a write never reaches another tenant's row", () => {
             cycle: 'MONTHLY',
             periodStart: null,
             periodEnd: null,
+            periodsCountFrom: null,
+            minimumTermUntil: null,
             timeZone: 'UTC',
             nextStatus: null,
         });
@@ -586,6 +623,8 @@ describe('converting a trial where the write binds no version', () => {
         planVersionId: null,
         periodStart: TRIAL_ENDED,
         periodEnd: new Date('2026-12-16T00:00:00.000Z'),
+        periodsCountFrom: TRIAL_ENDED,
+        minimumTermUntil: null,
         timeZone: 'UTC',
     };
     const onATrial = () => {

@@ -539,7 +539,7 @@ export function createMemoryHarness() {
             // A change that names the version it was quoted at is bound to it,
             // while that version still takes bookings on the day it lands — or,
             // where the write puts a binding back, whatever its sale.
-            const asOf = input.periodStart ?? new Date();
+            const asOf = input.periodsCountFrom ?? new Date();
             const quotedRow = state.planVersions.find(
                 (version) => version.id === input.quotedPlanVersionId,
             );
@@ -570,7 +570,7 @@ export function createMemoryHarness() {
                                   !version.supersededAt,
                           )
                           .sort((a, b) => b.version - a.version)[0]);
-            if (!target) throw noActivePlanVersion(input.planId, input.periodStart ?? new Date());
+            if (!target) throw noActivePlanVersion(input.planId, asOf);
             // The contract's own claim: the write takes the row only while the
             // cancellation is what the caller read. This reference store keeps
             // the field as `null` unless something set it, which is what the
@@ -600,7 +600,12 @@ export function createMemoryHarness() {
             if (input.minimumTermUntil) columns.minimumTermUntil = input.minimumTermUntil;
             Object.assign(
                 columns,
-                columnsOfPeriodOpened(input.periodStart, input.periodEnd, input.timeZone),
+                columnsOfPeriodOpened(
+                    input.periodStart,
+                    input.periodEnd,
+                    input.timeZone,
+                    input.periodsCountFrom,
+                ),
             );
             writeSubscription(row, columns, tx);
             return { plan: input.planId, billingCycle: input.cycle, claimed: true };
@@ -611,7 +616,9 @@ export function createMemoryHarness() {
                     tenantId,
                     {
                         ...input,
+                        periodsCountFrom: input.periodStart,
                         trialEndsAt: null,
+                        minimumTermUntil: null,
                         keepsBoundVersion: false,
                         quotedPlanVersionId: null,
                     },

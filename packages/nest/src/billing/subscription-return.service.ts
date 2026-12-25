@@ -138,6 +138,7 @@ import {
     PlanChangePreviewService,
     type PlanChangePreviewIssue,
 } from './plan-change-preview.service.js';
+import { PendingPlanMaterializationService } from './pending-plan-materialization.service.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN, PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
 import type { PlanCatalogSource } from './plan-catalog-source.js';
 import { findPlan } from './plan-helpers.js';
@@ -516,6 +517,14 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
             SubscriberService,
             'quotedTaxFor' | 'grossOfOneInvoice' | 'refusalOfQuoted'
         > | null = null,
+        // Makes a scheduled change that is due before the tenant comes back.
+        // Bound where the installation says which changes are due.
+        @Optional()
+        @Inject(PendingPlanMaterializationService)
+        private readonly dueChanges: Pick<
+            PendingPlanMaterializationService,
+            'makeDueChangeOf'
+        > | null = null,
     ) {}
 
     onModuleInit(): void {
@@ -627,6 +636,10 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
         if (!subscription) throw subscriptionNotFound(tenantId);
         const endsAt = cancellationLandsAt(subscription);
         if (endsAt === null) throw refused('not-ended', standing);
+        // A change due before the end and not made yet comes first: the account
+        // waits for it, and what waited is owed at the price it was shown for.
+        // Where it cannot be made, the return goes on without it.
+        await this.dueChanges?.makeDueChangeOf(tenantId, subscription, now);
         const returned = await this.subscriptionChosen(choice, now);
         const waits = await this.chargedPeriodRefusalOf(tenantId, returned, now);
         if (waits) throw refusedBesideAChargedPeriod(waits);

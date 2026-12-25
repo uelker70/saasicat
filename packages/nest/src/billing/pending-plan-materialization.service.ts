@@ -20,7 +20,7 @@ import { RLS_BYPASS_PORT_TOKEN } from '../admin/admin.tokens.js';
 import { readAcrossTenants } from '../admin/read-across-tenants.js';
 
 import { EntitlementService } from '../entitlement/entitlement.service.js';
-import { initialPeriodWindow } from './billing-period.js';
+import { periodRunningAt } from './billing-period.js';
 import { cancellationLandsAt, type CancellationDates } from '../entitlement/landed-cancellation.js';
 import {
     PENDING_PLAN_QUERY_PORT_TOKEN,
@@ -49,8 +49,10 @@ import { noAddOnsOf, type AddOnsOfAPlanChange } from './add-ons-a-plan-change-en
 import { BOOKING_ATTEMPTS, BookingLock, type UnderTheBookingLock } from './booking-lock.js';
 import { CoveredAddOnEndService } from './end-covered-add-ons.js';
 import {
+    calendarOpenedAt,
     dueChangeOf,
     isSettledByItsCancellation,
+    takesEffectByTheChange,
     rhythmTheChangeLandsIn,
 } from './scheduled-change.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN } from './plan-catalog.module.js';
@@ -159,6 +161,9 @@ class DueChangeNotMade extends Error {
         super('The scheduled change was not made; it stays due.');
     }
 }
+
+/** Thrown where the subscription's cancellation settles the change, which is then declined. */
+class SettledByItsCancellation extends Error {}
 
 /**
  * Thrown where a port the decision reads failed that is neither the add-ons'
@@ -306,7 +311,7 @@ export class PendingPlanMaterializationService {
             // never happens is something an operator may be asked about.
             this.logger.log(
                 `Pending plan materialisation: declined ${declined} change(s) on ` +
-                    `subscriptions whose cancellation took effect by their date.`,
+                    `subscriptions whose cancellation settles them.`,
             );
         }
         return { applied };
@@ -325,8 +330,9 @@ export class PendingPlanMaterializationService {
         // A change scheduled before the customer cancelled still comes due.
         // Where the subscription was over by its date, nothing of it is left to
         // make: applying it would open a billing period and write a contract on
-        // a subscription whose term is over.
-        if (isSettledByItsCancellation(change, change.pendingEffectiveAt)) return 'declined';
+        // a subscription whose term is over. The query says too little of the
+        // subscription for the rest of the question, which `decide` asks.
+        if (takesEffectByTheChange(change, change.pendingEffectiveAt)) return 'declined';
         const scheduledFor = scheduledMomentOf(change, now);
         // The subscription as the last decision read it, which a change given
         // up after every attempt is recorded with.
@@ -347,6 +353,7 @@ export class PendingPlanMaterializationService {
             );
         } catch (error) {
             if (error instanceof FailureOfTheRun) throw error.error;
+            if (error instanceof SettledByItsCancellation) return 'declined';
             if (error instanceof DueChangeNotMade) {
                 if (error.failure) await this.failed(change, error.read, error.failure);
                 return 'left-due';
@@ -403,20 +410,25 @@ export class PendingPlanMaterializationService {
         try {
             return await this.decide(change, scheduledFor, now);
         } catch (error) {
-            if (error instanceof DueChangeNotMade) throw error;
+            if (error instanceof DueChangeNotMade || error instanceof SettledByItsCancellation) {
+                throw error;
+            }
             throw new FailureOfTheRun(error);
         }
     }
 
     /**
      * Decides the due `change` scheduled for `scheduledFor`, before the lock:
-     * the window it opens there, what the store writes, the add-ons it ends
-     * then and the contract it concludes. Everything the subscriber was shown
-     * counts from that moment, however late the run comes; only the contract
-     * may have to begin later (`contractBeginsAt`). A change that
-     * cannot be made throws `DueChangeNotMade`; one its contract refuses
-     * answers it instead, which is final only under the lock
-     * (`RefusedByItsContract`).
+     * the window it opens, what the store writes, the add-ons it ends then and
+     * the contract it concludes. Everything the subscriber was shown counts
+     * from that moment, however late the run comes; only the contract may have
+     * to begin later (`contractBeginsAt`), and the window is the period that
+     * runs by now, counted on from there: what the subscriber does next is
+     * decided on the period they are in, and the account charges those in
+     * between. A change that cannot be made throws `DueChangeNotMade`, and one
+     * its subscription's cancellation settles `SettledByItsCancellation`; one
+     * its contract refuses answers `DueChangeNotMade` instead, which is final
+     * only under the lock (`RefusedByItsContract`).
      */
     private async decide(
         change: DuePendingPlanChange,
@@ -427,17 +439,15 @@ export class PendingPlanMaterializationService {
         // Opened in the installation's zone, which the row records with it.
         const timeZone = installationZoneOf(this.settings);
         const contractFrom = await this.contractBeginsAt(change, scheduledFor, now);
-        const period = initialPeriodWindow(scheduledFor, cycle, timeZone);
+        const period = periodRunningAt(
+            scheduledFor,
+            cycle,
+            lastMomentRunning(change, now),
+            calendarOpenedAt(scheduledFor, timeZone),
+        );
         // Read before the write that clears the change: what the subscriber
         // agreed to when they scheduled it.
-        const read = (await this.usage?.findForTenant(change.tenantId)) ?? null;
-        if (this.contractFreeze && !read) {
-            this.logger.error(
-                `The scheduled change of tenant ${change.tenantId} is due, and its subscription ` +
-                    'could not be read, so what they agreed to is not known: it stays due.',
-            );
-            throw new DueChangeNotMade(null, null);
-        }
+        const read = await this.subscriptionOf(change);
         // The write is built from the row the run's query found. Where the
         // subscriber has since scheduled another change, or withdrawn it, that
         // row is no longer theirs to make: nothing is written, nothing failed,
@@ -459,6 +469,9 @@ export class PendingPlanMaterializationService {
             );
             throw new DueChangeNotMade(read, null);
         }
+        if (read && isSettledByItsCancellation(read, scheduledFor)) {
+            throw new SettledByItsCancellation();
+        }
         let addOns: AddOnsOfAPlanChange;
         try {
             addOns = await this.addOnsAt(change, read, scheduledFor, timeZone);
@@ -476,7 +489,7 @@ export class PendingPlanMaterializationService {
                     {
                         plan: change.pendingPlan,
                         planVersionId: change.pendingChangeVersionId ?? null,
-                        boundAt: period.start,
+                        boundAt: scheduledFor,
                         addOnsEnding: addOns.addOnsEnding,
                     },
                     // The due change was declined (`apply`) when the cancellation
@@ -514,6 +527,7 @@ export class PendingPlanMaterializationService {
             cycle,
             periodStart: period.start,
             periodEnd: period.end,
+            periodsCountFrom: scheduledFor,
             timeZone,
             // Status stays (ACTIVE/PAST_DUE etc.) — only the plan is materialized.
             nextStatus: null,
@@ -530,6 +544,29 @@ export class PendingPlanMaterializationService {
             ...(named && bindingOnly(named, read?.planVersion?.id ?? null)),
         };
         return { read, from: scheduledFor, write, addOns, contract };
+    }
+
+    /**
+     * The subscription of the due `change`, or null where no usage port reads
+     * it. One that cannot be read where contracts are frozen leaves what the
+     * subscriber agreed to unknown: a failure like any other, recorded.
+     */
+    private async subscriptionOf(
+        change: DuePendingPlanChange,
+    ): Promise<SubscriptionUsageRecord | null> {
+        let read;
+        try {
+            read = (await this.usage?.findForTenant(change.tenantId)) ?? null;
+        } catch (error) {
+            throw new DueChangeNotMade(null, { reason: 'failed', error: String(error) });
+        }
+        if (this.contractFreeze && !read) {
+            throw new DueChangeNotMade(null, {
+                reason: 'failed',
+                error: 'its subscription could not be read, so what they agreed to is not known',
+            });
+        }
+        return read;
     }
 
     /**
@@ -661,8 +698,7 @@ export class PendingPlanMaterializationService {
         if (await this.contractFreeze.hasContractInForce(tenantId, momentBefore(scheduledFor))) {
             return scheduledFor;
         }
-        const endsAt = cancellationLandsAt(change);
-        const latest = endsAt && endsAt <= now ? momentBefore(endsAt) : now;
+        const latest = lastMomentRunning(change, now);
         if (!(await this.contractFreeze.hasContractInForce(tenantId, latest))) return scheduledFor;
         this.logger.log(
             `The contract of the scheduled change of tenant ${tenantId} begins now rather than ` +
@@ -835,6 +871,12 @@ function scheduledMomentOf(change: DuePendingPlanChange, now: Date): Date {
  */
 function momentBefore(moment: Date): Date {
     return new Date(moment.getTime() - 1);
+}
+
+/** `now`, or the last moment the subscription still ran where it has ended by then. */
+function lastMomentRunning(cancellation: CancellationDates, now: Date): Date {
+    const endsAt = cancellationLandsAt(cancellation);
+    return endsAt && endsAt <= now ? momentBefore(endsAt) : now;
 }
 
 /**

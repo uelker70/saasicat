@@ -229,6 +229,7 @@ _Tested by:_
     - a window opened
         - in Berlin at half past midnight is billed on the day it is there, and records Berlin
         - in UTC at the same moment is billed on the day it is in UTC
+        - after the first of its periods is billed on the day they count from
         - without a zone is refused rather than counted in UTC
 - `packages/nest/tests/a-billing-window-counts-in-its-own-calendar.test.js`
     - a window counted in Berlin

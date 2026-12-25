@@ -235,6 +235,13 @@ export class SubscriberChargeService {
         const rows = await this.rowsOf(tenantId);
         if (!rows) return [];
         const due = this.scheduledChanges ? dueChangeOf(rows.subscription, now) : null;
+        if (due) {
+            this.logger.log(
+                `The account of tenant ${tenantId} waits for the change scheduled for ` +
+                    `${due.toISOString()}, which is due and not made yet: nothing is charged ` +
+                    'from that date on until it is.',
+            );
+        }
         return this.record(rows, due ? justBefore(due) : now, now);
     }
 

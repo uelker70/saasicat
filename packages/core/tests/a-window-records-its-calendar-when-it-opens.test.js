@@ -28,6 +28,19 @@ describe('a window opened', () => {
         assert.deepEqual([columns.billingAnchorDay, columns.billingTimeZone], [30, 'UTC']);
     });
 
+    test('after the first of its periods is billed on the day they count from', () => {
+        const columns = columnsOfPeriodOpened(
+            ONE_MONTH_ON,
+            new Date('2026-03-30T22:30:00.000Z'),
+            BERLIN,
+            NIGHT,
+        );
+        assert.deepEqual(
+            [columns.currentPeriodStart, columns.billingAnchorDay],
+            [ONE_MONTH_ON, 31],
+        );
+    });
+
     test('without a zone is refused rather than counted in UTC', () => {
         assert.throws(() => columnsOfPeriodOpened(NIGHT, ONE_MONTH_ON, ''), RangeError);
         assert.throws(() => columnsOfPeriodOpened(NIGHT, ONE_MONTH_ON, 'Mars/Olympus'), RangeError);

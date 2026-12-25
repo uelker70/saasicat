@@ -112,7 +112,6 @@ import {
 import type { PlanInRhythm } from './add-on-fits-plan.js';
 import { versionOnSale } from './version-on-sale.js';
 import { priceHoldKeyOf } from './charges/charge-entries.js';
-import { pricedFromMark } from './charges/contracts-as-priced.js';
 import { DiscountsAsCharged } from './discounts-as-charged.js';
 import { runsPast, type BookingToConvert } from './trial-conversion.js';
 import type { BundleBookingRefusal } from './bundle-version-not-on-sale.js';
@@ -374,8 +373,8 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
      * add-on costs what its version says beside the plan.
      *
      * A contract that begins after the change takes effect (`change.boundAt`)
-     * says so on its plan line, prices from there (`contractsAsPriced`), and
-     * names what has ended and counts what was charged since.
+     * prices from there (`contractsAsPriced`), and names what has ended and
+     * counts what was charged since.
      *
      * `null` where the version it names cannot be read, or none can that the
      * change would bind: then no contract can name it.
@@ -1045,9 +1044,7 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
             featuresSnapshot: planDef.features,
             quotaEffectsSnapshot: planDef.quotas,
             metadata:
-                retirement && !retirement.addOn
-                    ? { retirementId: retirement.retirementId }
-                    : pricedFromMark(takesEffectAt, effectiveFrom),
+                retirement && !retirement.addOn ? { retirementId: retirement.retirementId } : null,
         };
 
         const redeemed = startsAgain

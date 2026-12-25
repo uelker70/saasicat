@@ -38,6 +38,17 @@ async function rolledIntoDecember(t, sets = {}) {
     return tenant;
 }
 
+/** The lines the account's service writes to its log from now on; a warning fails the test. */
+function logOf({ service }) {
+    const said = [];
+    service.logger = {
+        log: (entry) => said.push(entry),
+        warn: (entry) => assert.fail(`warned: ${entry}`),
+        error: (entry) => assert.fail(`an error: ${entry}`),
+    };
+    return said;
+}
+
 // @requirement SC-CHG-028 — A scheduled change takes effect when it was scheduled for, however late it is made
 describe('what the account charges while a scheduled change is due', () => {
     for (const [when, now] of [
@@ -82,6 +93,30 @@ describe('what the account charges while a scheduled change is due', () => {
         await account.service.recordChargesBefore('t1', utc('2026-12-10'));
         assert.deepEqual(chargedFor(account), { plan: 2 * 99 });
     });
+
+    test('it says that it waits, for whom and since when, once in each run that finds it waiting', async (t) => {
+        const { account } = await rolledIntoDecember(t);
+        const said = logOf(account);
+        await account.charge(DATE);
+        assert.equal(said.length, 1);
+        assert.match(said[0], /tenant t1 waits for the change scheduled for 2026-12-01T00:00:00/);
+    });
+
+    for (const [what, sets] of [
+        ['nothing is due yet', { pendingEffectiveAt: byMilliseconds(DATE, 1) }],
+        ['nothing is scheduled', { pendingPlan: null, pendingEffectiveAt: null }],
+        [
+            'the cancellation settles the change',
+            { canceledAt: utc('2026-11-20'), canceledEffectiveAt: DATE },
+        ],
+    ]) {
+        test(`where ${what}, it says nothing of waiting`, async (t) => {
+            const { account } = await rolledIntoDecember(t, sets);
+            const said = logOf(account);
+            await account.charge(DATE);
+            assert.deepEqual(said, []);
+        });
+    }
 
     test('an add-on booked meanwhile is charged with the change, for the days from its booking', async (t) => {
         const { account, book, at, run } = await rolledIntoDecember(t);

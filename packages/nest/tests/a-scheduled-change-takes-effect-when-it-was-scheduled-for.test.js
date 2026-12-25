@@ -148,7 +148,6 @@ describe('a scheduled change, whenever the run comes', () => {
         { when: 'minutes later', now: '2026-01-31T22:57:00.000Z' },
         { when: 'after midnight, on the next day in Berlin', now: AFTER_MIDNIGHT },
         { when: 'days later', now: '2026-02-04T03:20:00.000Z' },
-        { when: 'more than a period later', now: '2026-03-10T03:20:00.000Z' },
     ];
     for (const { when, now } of runs) {
         // @requirement SC-CHG-028 — A scheduled change takes effect when it was scheduled for, however late it is made
@@ -162,6 +161,21 @@ describe('a scheduled change, whenever the run comes', () => {
             assert.deepEqual(contractFrom(state), [AGREED, AGREED]);
         });
     }
+
+    // @requirement SC-CHG-028 — A scheduled change takes effect when it was scheduled for, however late it is made
+    test('more than a period later, leaves the row in the period that runs, counted from that moment as its contract is', async () => {
+        const { state, service } = theRun();
+
+        await service.materializeDuePlanChanges(at('2026-03-10T03:20:00.000Z'));
+
+        // Ten to midnight on 28 February and on 31 March in Berlin, the second in summer time.
+        assert.deepEqual(windowOf(state.row), {
+            ...OPENED_AT_THE_AGREED_MOMENT,
+            currentPeriodStart: '2026-02-28T22:50:00.000Z',
+            currentPeriodEnd: '2026-03-31T21:50:00.000Z',
+        });
+        assert.deepEqual(contractFrom(state), [AGREED, AGREED]);
+    });
 
     // @requirement SC-CHG-028 — A scheduled change takes effect when it was scheduled for, however late it is made
     test('keeps the time of day it was scheduled for when the clocks change before the run', async () => {
@@ -523,6 +537,7 @@ describe('a scheduled change, its contract and the journal', () => {
                             input.periodStart,
                             input.periodEnd,
                             input.timeZone,
+                            input.periodsCountFrom,
                         ),
                         ...NO_SCHEDULED_CHANGE,
                     });

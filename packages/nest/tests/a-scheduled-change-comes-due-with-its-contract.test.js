@@ -85,8 +85,8 @@ const storeDown = () => {
  * recorded. `check` is what composing a contract does and `freeze` what
  * writing it does; `rolledBack` counts the transactions undone.
  */
-function theRun(byTenant, { check, freeze, audit } = {}) {
-    const contractFreeze = freezeOfAChange({ check, write: freeze });
+function theRun(byTenant, { check, freeze, audit, usage, inForceAt, lines } = {}) {
+    const contractFreeze = freezeOfAChange({ check, write: freeze, inForceAt, lines });
     const calls = {
         composed: contractFreeze.calls.composed,
         frozen: contractFreeze.calls.written,
@@ -109,7 +109,7 @@ function theRun(byTenant, { check, freeze, audit } = {}) {
         },
         entitlements: { invalidateTenant: (tenantId) => calls.invalidated.push(tenantId) },
         contractFreeze: contractFreeze.port,
-        usage: { findForTenant: async (tenantId) => byTenant[tenantId] ?? null },
+        usage: { findForTenant: usage ?? (async (tenantId) => byTenant[tenantId] ?? null) },
         audit: audit ?? { log: async (entry) => calls.audited.push(entry) },
         transactions: {
             async run(work) {
@@ -150,6 +150,65 @@ describe('a scheduled change whose contract is written', () => {
             { effectiveFrom: NOW, cycle: 'MONTHLY', endsAt: null },
         ]);
     });
+});
+
+describe('from when the contract of a change prices', () => {
+    const LATER = new Date('2026-06-12T00:00:00.000Z');
+    const LINES = [
+        { kind: 'bundle', metadata: { storage: 'kept' } },
+        { kind: 'plan', metadata: { note: 'of the port' } },
+    ];
+    /** The lines written by a port that says nothing of it, a contract in force where `inForceAt` answers. */
+    async function linesWritten(inForceAt) {
+        let written = null;
+        const { calls, run } = theRun(
+            { t1: standardDowngrading() },
+            { inForceAt, lines: LINES, freeze: async ({ next }) => (written = next.lineItems) },
+        );
+        await run.materializeDuePlanChanges(LATER);
+        return { from: calls.frozen[0][3], written };
+    }
+
+    test('one that has to begin later says on its plan line that it prices from the date, whatever the freeze port says', async () => {
+        const { from, written } = await linesWritten((moment) => moment > NOW);
+
+        assert.ok(from >= LATER, 'the contract begins when the run writes it');
+        assert.deepEqual(written, [
+            LINES[0],
+            { kind: 'plan', metadata: { note: 'of the port', pricedFrom: NOW.toISOString() } },
+        ]);
+    });
+
+    test('one that begins on the date is written as the port composed it', async () => {
+        const { from, written } = await linesWritten(() => true);
+
+        assert.deepEqual(from, NOW);
+        assert.deepEqual(written, LINES);
+    });
+});
+
+describe('a scheduled change whose subscription cannot be read', () => {
+    for (const [what, usage, error] of [
+        ['none is found', async () => null, /could not be read/],
+        ['the store fails', async () => storeDown(), /connection reset/],
+    ]) {
+        test(`${what}: nothing is written, it stays due, and is audited once in the runs that find it so`, async () => {
+            const { calls, run } = theRun({ t1: standardDowngrading() }, { usage });
+
+            assert.deepEqual(await run.materializeDuePlanChanges(NOW), { applied: 0 });
+            await run.materializeDuePlanChanges(new Date(NOW.getTime() + 15 * 60_000));
+
+            assert.deepEqual(calls.written, []);
+            assert.equal(calls.errors.length, 2, 'each run says it once');
+            assert.equal(calls.audited.length, 1);
+            const [{ action, tenantId, entityId, changes }] = calls.audited;
+            assert.deepEqual(
+                [action, tenantId, entityId, changes.reason, changes.fromPlan, changes.toPlan],
+                ['SCHEDULED_PLAN_CHANGE_FAILED', 't1', 't1', 'failed', null, 'STARTER'],
+            );
+            assert.match(changes.error, error);
+        });
+    }
 });
 
 describe('a scheduled change whose contract is refused before it is written', () => {

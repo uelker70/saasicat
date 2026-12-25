@@ -458,3 +458,44 @@ describe('a version that moves around the date of a change', () => {
         { orders: { 'the renewal before the run, failing for 35 nights': aMonthLate } },
     );
 });
+
+// @requirement SC-CHG-028 — A scheduled change takes effect when it was scheduled for, however late it is made
+describe('a price held for an add-on that switched after the date and before the run', () => {
+    // Storage goes from 5 to 8 in its second version, and 3 of it are held for
+    // the periods up to 1 February.
+    const switchedAndHeld = movesTheAddOn(STORAGE_2, '2026-12-05T00:00', (booking) => ({
+        retirementId: 'bret-1',
+        kind: 'switch',
+        addOn: { bundleVersionId: STORAGE_2.id, subscriptionBundleId: booking.id },
+        priceHold: { amountNet: 3, until: utc('2027-02-01'), lastDay: '2027-01-31' },
+    }));
+
+    costsInEveryOrder(
+        'the hold comes off its periods, also where the run comes after the last of them',
+        () => ({
+            tenant: onBusiness({ addOns: [STORAGE] }),
+            steps: [
+                [
+                    '2026-11-05T00:00',
+                    ({ account }) =>
+                        account.toldOfAddOnRetirement(account.bookings[0].id, {
+                            retired: STORAGE.id,
+                            replacement: STORAGE_2.id,
+                            effectiveAt: utc('2027-02-01'),
+                        }),
+                ],
+                schedules('STANDARD', 'MONTHLY'),
+                switchedAndHeld,
+            ],
+            until: '2027-02-10',
+        }),
+        { plan: 99 + 3 * 49, 'bv-storage-2': 2 * 5 + 2 * 8, discount: -3 },
+        {
+            orders: {
+                'the renewal before the run': ORDERS['the renewal before the run'],
+                ...failingFor(35),
+                ...failingFor(66),
+            },
+        },
+    );
+});
