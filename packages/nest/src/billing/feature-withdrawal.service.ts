@@ -669,6 +669,13 @@ export class FeatureWithdrawalService {
      * brings onto a version that grants it. Every subscription and booking is
      * read for the last, because a store lists them by the version they are
      * on, not the one they move to.
+     *
+     * The contracts are read after the subscriptions and bookings, because a
+     * change may be made between two of the reads. What was read before it
+     * still schedules it, so both its plans are known. What it moved past the
+     * version lists is found by the contract it wrote. A contract read before
+     * would name the plan the change left, beside a subscription that no longer
+     * schedules anything.
      */
     private async reachOf(
         featureKey: string,
@@ -690,21 +697,19 @@ export class FeatureWithdrawalService {
             bundleVersions,
         };
 
-        const candidates = new Map<string, WithdrawalCandidate>();
-        const contracts = await this.contractsInForce(now);
+        const holders = new Map<string, Omit<WithdrawalCandidate, 'contract'>>();
         const add = (owner: TenantSubscriptionUsage, booking?: SubscriptionBundleRecord) => {
-            const known = candidates.get(owner.subscription.id);
-            candidates.set(owner.subscription.id, {
+            const known = holders.get(owner.subscription.id);
+            holders.set(owner.subscription.id, {
                 tenantId: owner.tenantId,
                 subscription: owner.subscription,
-                contract: contracts.get(owner.tenantId) ?? null,
                 bookings: [...(known?.bookings ?? []), ...(booking ? [booking] : [])],
             });
         };
         for (const [versionId, version] of planVersions) {
             // `available` asked for it before anything is read.
             for (const owner of await this.subscriptions.listBoundToVersion!(versionId)) {
-                if (candidates.has(owner.subscription.id)) continue;
+                if (holders.has(owner.subscription.id)) continue;
                 const scheduled = scheduledVersionOf(owner.subscription, planVersions);
                 if (grants(version.features) || (scheduled && grants(scheduled.features))) {
                     add(owner);
@@ -721,7 +726,8 @@ export class FeatureWithdrawalService {
                 if (owner) add(owner, booking);
             }
         }
-        const known = new Set([...candidates.values()].map((candidate) => candidate.tenantId));
+        const contracts = await this.contractsInForce(now);
+        const known = new Set([...holders.values()].map((holder) => holder.tenantId));
         for (const [tenantId, contract] of contracts) {
             if (known.has(tenantId) || !grants(contract.entitlementSnapshot?.features ?? [])) {
                 continue;
@@ -734,7 +740,8 @@ export class FeatureWithdrawalService {
 
         const reached: FeatureWithdrawalPreview['reached'][number][] = [];
         const skipped: FeatureWithdrawalPreview['skipped'][number][] = [];
-        for (const candidate of candidates.values()) {
+        for (const holder of holders.values()) {
+            const candidate = { ...holder, contract: contracts.get(holder.tenantId) ?? null };
             const reach = withdrawalReachOf(candidate, inputs);
             if (!reach) continue;
             if ('endsBefore' in reach) {
