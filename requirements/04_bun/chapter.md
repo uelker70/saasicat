@@ -160,6 +160,9 @@ _Tested by:_
         - an add-on no contract names yet is not charged, and is once one does
         - one cancelled to end ${name}
         - a cancelled add-on is not charged from its effective date on
+- `packages/nest/tests/an-upgrade-before-the-renewal-costs-what-was-shown.test.js`
+    - an add-on booked once the period of its plan is over
+        - ${when}: ${order}
 - `packages/nest/tests/tenant-subscription-bundles-refreeze.test.js`
     - an add-on booking brings the account up to date
         - after the contract takes the booking in

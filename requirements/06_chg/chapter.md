@@ -74,6 +74,17 @@ _Tested by:_
         - after an end at once on the 15th and a return on the 16th: 25 of the 30 days that began
           there
         - without a return: the ten days left of April
+- `packages/nest/tests/an-upgrade-before-the-renewal-costs-what-was-shown.test.js`
+    - an upgrade in the same rhythm once the period is over
+        - ${when}: ${order}
+        - an add-on the plan includes and nobody charged for the new month is credited nothing
+    - a newer version of the plan taken once the period is over
+        - ${when}: ${order}
+    - what is charged nothing now stays so once the period is over
+        - in a trial, whatever window its row names
+        - a newer version taken before a first period
+        - a cheaper plan, which is made later
+        - the plan it is on already, in the rhythm it is billed in
 - `packages/nest/tests/an-upgrade-runs-inside-the-paid-period.test.js`
     - an immediate upgrade in the same rhythm
         - is charged the difference for what is left of the period
@@ -2008,5 +2019,31 @@ _Tested by:_
         - a query that leaves out only when it ends: the change is made, and its contract ends with
           the subscription
         - ${what}: no account waits, and nothing is recorded
+
+<!-- END proof -->
+
+### SC-CHG-044 — An upgrade made before a late renewal is quoted for the period that runs by then
+
+🟢 💰 A period can be over while the application's renewal job has still to come. An upgrade in the
+same rhythm made in between, to a dearer plan or to a dearer version of the plan, is quoted for what
+is left of the period that runs by then, and that is what is charged, whether the renewal comes
+before the change or after it: from Standard at 49 a month to Pro at 99 on 21 December, with the
+month paid to 1 December, 17.74 for 11 of 31 days. The rate of the tax shown is asked for the same
+days. A change into another rhythm is still quoted from the period the subscription's row names.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/an-upgrade-before-the-renewal-costs-what-was-shown.test.js`
+    - an upgrade in the same rhythm once the period is over
+        - ${when}: ${order}
+        - an add-on the plan includes and nobody charged for the new month is credited nothing
+    - a newer version of the plan taken once the period is over
+        - ${when}: ${order}
+    - the tax of a change made once the period is over
+        - ${change} is asked for the rest of the period that runs by now
 
 <!-- END proof -->

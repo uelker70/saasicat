@@ -112,7 +112,7 @@ properties it has while doing it.
 | 3   | Plans and their versions                     | `SC-PLAN-…`  | 30      |
 | 4   | Add-on bundles                               | `SC-BUN-…`   | 98      |
 | 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 58      |
-| 6   | Changing a plan                              | `SC-CHG-…`   | 43      |
+| 6   | Changing a plan                              | `SC-CHG-…`   | 44      |
 | 7   | Cancelling                                   | `SC-CANC-…`  | 43      |
 | 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 13      |
 | 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 149     |
@@ -132,7 +132,7 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 890 entries: 🟢 722 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
+Of 891 entries: 🟢 723 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
 🔵 145 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
@@ -306,7 +306,7 @@ Of 890 entries: 🟢 722 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-ADM-006](#sc-adm-006--two-actions-require-a-written-reason-before-they-run),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 890 requirements. Do not edit by hand:
+Generated from `requirements/` — 891 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -2757,6 +2757,9 @@ _Tested by:_
         - an add-on no contract names yet is not charged, and is once one does
         - one cancelled to end ${name}
         - a cancelled add-on is not charged from its effective date on
+- `packages/nest/tests/an-upgrade-before-the-renewal-costs-what-was-shown.test.js`
+    - an add-on booked once the period of its plan is over
+        - ${when}: ${order}
 - `packages/nest/tests/tenant-subscription-bundles-refreeze.test.js`
     - an add-on booking brings the account up to date
         - after the contract takes the booking in
@@ -9810,6 +9813,17 @@ _Tested by:_
         - after an end at once on the 15th and a return on the 16th: 25 of the 30 days that began
           there
         - without a return: the ten days left of April
+- `packages/nest/tests/an-upgrade-before-the-renewal-costs-what-was-shown.test.js`
+    - an upgrade in the same rhythm once the period is over
+        - ${when}: ${order}
+        - an add-on the plan includes and nobody charged for the new month is credited nothing
+    - a newer version of the plan taken once the period is over
+        - ${when}: ${order}
+    - what is charged nothing now stays so once the period is over
+        - in a trial, whatever window its row names
+        - a newer version taken before a first period
+        - a cheaper plan, which is made later
+        - the plan it is on already, in the rhythm it is billed in
 - `packages/nest/tests/an-upgrade-runs-inside-the-paid-period.test.js`
     - an immediate upgrade in the same rhythm
         - is charged the difference for what is left of the period
@@ -11744,6 +11758,32 @@ _Tested by:_
         - a query that leaves out only when it ends: the change is made, and its contract ends with
           the subscription
         - ${what}: no account waits, and nothing is recorded
+
+<!-- END proof -->
+
+### SC-CHG-044 — An upgrade made before a late renewal is quoted for the period that runs by then
+
+🟢 💰 A period can be over while the application's renewal job has still to come. An upgrade in the
+same rhythm made in between, to a dearer plan or to a dearer version of the plan, is quoted for what
+is left of the period that runs by then, and that is what is charged, whether the renewal comes
+before the change or after it: from Standard at 49 a month to Pro at 99 on 21 December, with the
+month paid to 1 December, 17.74 for 11 of 31 days. The rate of the tax shown is asked for the same
+days. A change into another rhythm is still quoted from the period the subscription's row names.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/an-upgrade-before-the-renewal-costs-what-was-shown.test.js`
+    - an upgrade in the same rhythm once the period is over
+        - ${when}: ${order}
+        - an add-on the plan includes and nobody charged for the new month is credited nothing
+    - a newer version of the plan taken once the period is over
+        - ${when}: ${order}
+    - the tax of a change made once the period is over
+        - ${change} is asked for the rest of the period that runs by now
 
 <!-- END proof -->
 
@@ -16367,6 +16407,12 @@ _Tested by:_
         - a second call charges the new period no second time
     - a discount and a plan change
         - into a longer rhythm, a month a code took 9.80 off sets off its rest at what it cost
+- `packages/nest/tests/an-upgrade-before-the-renewal-costs-what-was-shown.test.js`
+    - an upgrade in the same rhythm once the period is over
+        - ${when}: ${order}
+        - an add-on the plan includes and nobody charged for the new month is credited nothing
+    - a newer version of the plan taken once the period is over
+        - ${when}: ${order}
 - `packages/nest/tests/an-upgrade-runs-inside-the-paid-period.test.js`
     - an immediate upgrade brings the account up to date
         - once, for the tenant, after the contract that prices the change is written
@@ -21227,6 +21273,9 @@ _Tested by:_
         - an early switch states the rate of the invoice of the next period, on a subscription
           ${calendar}
         - without a subscriber service, ${answer} states no tax
+- `packages/nest/tests/an-upgrade-before-the-renewal-costs-what-was-shown.test.js`
+    - the tax of a change made once the period is over
+        - ${change} is asked for the rest of the period that runs by now
 - `packages/nest/tests/subscription-bundle-preview.test.js`
     - a booking states the tax it is charged at
         - the rate decided for the subscriber, and the gross of the one invoice of its first charge
@@ -21242,6 +21291,7 @@ _Tested by:_
           effect
         - undoing a cancellation that credits an ending add-on states the rate of the rest of the
           period
+        - ${confirmation} is asked for the same period where the renewal is still to come
         - the whole list reads the subscriber once
     - a confirmation first invoiced for the booking’s next period states the rate of that period
         - ${confirmation}, beside a plan billed on the 31st

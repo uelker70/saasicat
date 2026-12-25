@@ -24,14 +24,23 @@ import {
     type SubscriptionUsageRecord,
 } from '@saasicat/core';
 
+import { cancellationLandsAt } from '../entitlement/landed-cancellation.js';
 import { SubscriberService } from '../subscriber/subscriber.service.js';
 import { shownTaxPeriod, type TaxPeriod } from '../tax/tax-treatments.js';
-import { bundleNextPeriodEnd, planCyclesOf, type PlanCycles } from './bundle-period.js';
+import {
+    bundleNextPeriodEnd,
+    computeNextBundlePeriod,
+    planCyclesOf,
+    type PlanCycles,
+} from './bundle-period.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN } from './plan-catalog.module.js';
 
 /** One booking of the list, with the confirmations it offers. */
 export interface AddOnListRow {
-    readonly booking: Pick<SubscriptionBundleRecord, 'billingCycle' | 'currentPeriodEnd'>;
+    readonly booking: Pick<
+        SubscriptionBundleRecord,
+        'billingCycle' | 'currentPeriodEnd' | 'canceledAt' | 'canceledEffectiveAt'
+    >;
     readonly retirementSwitch: BundleRetirementSwitchTerms | null;
     readonly offer: BundleVersionOfferWithDays | null;
     readonly reactivation: AddOnsOfAChangeView | null;
@@ -94,12 +103,16 @@ export class AddOnListTaxService {
             zone: installationZoneOf(this.settings),
             plan: planCyclesOf(asking.sub),
         };
-        const asked = rows.map((row) => ({
-            row,
-            retirementSwitch: row.retirementSwitch && askedOfSwitch(row, at),
-            offer: row.offer && askedOfOffer(row, row.offer, at),
-            reactivation: row.reactivation && askedOfReactivation(row, row.reactivation, at),
-        }));
+        const asked = rows.map((row) => {
+            const running = { ...row, booking: inThePeriodRunningNow(row.booking, at) };
+            return {
+                row,
+                retirementSwitch: row.retirementSwitch && askedOfSwitch(running, at),
+                offer: row.offer && askedOfOffer(running, row.offer, at),
+                reactivation:
+                    row.reactivation && askedOfReactivation(running, row.reactivation, at),
+            };
+        });
         const parts = asked.flatMap((one) =>
             [one.retirementSwitch, one.offer, one.reactivation].filter(
                 (part): part is Asked => part !== null,
@@ -133,6 +146,25 @@ function viewOf(
     if (!tax) return {};
     const refusal = contract ? subscribers.refusalOfQuoted(tax) : null;
     return { tax, blockers: refusal ? [refusal] : [], dueGross: null };
+}
+
+/**
+ * `booking` in the period it is in now: once the one its row names is over, the
+ * one its renewal opens (`computeNextBundlePeriod`), whether or not the job has
+ * come. The account charges a confirmation made in between over that period.
+ */
+function inThePeriodRunningNow(
+    booking: AddOnListRow['booking'],
+    { sub, planCycle, now }: Asking,
+): AddOnListRow['booking'] {
+    if (booking.currentPeriodEnd === null) return booking;
+    const plan = {
+        ...sub,
+        billingCycle: planCycle,
+        billingAnchorDay: sub.billingAnchorDay ?? null,
+        endsAt: cancellationLandsAt(sub),
+    };
+    return { ...booking, ...computeNextBundlePeriod(booking, plan, now) };
 }
 
 /** The rhythm the booking is billed in: its own, or the plan's where it names none. */

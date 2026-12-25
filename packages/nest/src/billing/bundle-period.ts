@@ -4,6 +4,7 @@ import {
     advanceOneCycle,
     billingCalendarOf,
     periodEndAfter,
+    periodRunningAt,
     retreatOneCycle,
     withAnchorFrom,
     type BillingCalendar,
@@ -168,14 +169,12 @@ export function bundleFirstPeriodEnd(input: BundleFirstPeriodInput): Date | null
     if (planPeriodEnd == null) return null;
 
     // A yearly bundle has to meet the plan's own boundary, month and day
-    // together — a day of the month says nothing about which month.
+    // together — a day of the month says nothing about which month. Once that
+    // boundary is over, the one the plan's year ends on by the booking.
     if (cycle === 'YEARLY') {
         return planPeriodEnd > startedAt
             ? planPeriodEnd
-            : advanceOneCycle(planPeriodEnd, 'YEARLY', {
-                  timeZone: planCalendar.timeZone,
-                  anchorDay: null,
-              });
+            : periodRunningAt(planPeriodEnd, 'YEARLY', startedAt, planCalendar).end;
     }
 
     // Monthly: the next occurrence of the plan's billing day. Taken from the

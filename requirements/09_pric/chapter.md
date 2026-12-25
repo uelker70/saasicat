@@ -2060,6 +2060,12 @@ _Tested by:_
         - a second call charges the new period no second time
     - a discount and a plan change
         - into a longer rhythm, a month a code took 9.80 off sets off its rest at what it cost
+- `packages/nest/tests/an-upgrade-before-the-renewal-costs-what-was-shown.test.js`
+    - an upgrade in the same rhythm once the period is over
+        - ${when}: ${order}
+        - an add-on the plan includes and nobody charged for the new month is credited nothing
+    - a newer version of the plan taken once the period is over
+        - ${when}: ${order}
 - `packages/nest/tests/an-upgrade-runs-inside-the-paid-period.test.js`
     - an immediate upgrade brings the account up to date
         - once, for the tenant, after the contract that prices the change is written
@@ -6920,6 +6926,9 @@ _Tested by:_
         - an early switch states the rate of the invoice of the next period, on a subscription
           ${calendar}
         - without a subscriber service, ${answer} states no tax
+- `packages/nest/tests/an-upgrade-before-the-renewal-costs-what-was-shown.test.js`
+    - the tax of a change made once the period is over
+        - ${change} is asked for the rest of the period that runs by now
 - `packages/nest/tests/subscription-bundle-preview.test.js`
     - a booking states the tax it is charged at
         - the rate decided for the subscriber, and the gross of the one invoice of its first charge
@@ -6935,6 +6944,7 @@ _Tested by:_
           effect
         - undoing a cancellation that credits an ending add-on states the rate of the rest of the
           period
+        - ${confirmation} is asked for the same period where the renewal is still to come
         - the whole list reads the subscriber once
     - a confirmation first invoiced for the booking’s next period states the rate of that period
         - ${confirmation}, beside a plan billed on the 31st

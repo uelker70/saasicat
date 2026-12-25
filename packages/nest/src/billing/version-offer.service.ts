@@ -67,6 +67,7 @@ import {
 import { AddOnsBesideAChangeService } from './add-ons-beside-a-change.service.js';
 import { termEndOf } from './billing-period.js';
 import { leftToTheRetirement } from './offer-beside-a-retirement.js';
+import { periodRunningNow } from './period-running-now.js';
 import { listPriceNet } from './plan-helpers.js';
 import { planPricePaid } from './plan-price-paid.js';
 import { computeProration } from './proration.js';
@@ -314,10 +315,11 @@ export class VersionOfferService {
 
     /**
      * What a switch made now is charged: the difference of the plan line for
-     * what is left of the period, where the version offered is dearer than
-     * what is paid (`SC-CHG-020`) — the contract in force's plan line, or the
-     * version bound where no contract names one. Nothing in a trial, and
-     * nothing before a first period: neither is a period paid.
+     * what is left of the period that runs now (`periodRunningNow`), where the
+     * version offered is dearer than what is paid (`SC-CHG-020`) — the contract
+     * in force's plan line, or the version bound where no contract names one.
+     * Nothing in a trial, and nothing before a first period: neither is a
+     * period paid.
      */
     private async chargeOfSwitching(
         tenantId: string,
@@ -326,7 +328,8 @@ export class VersionOfferService {
         cycle: BillingCycle,
         now: Date,
     ): Promise<number> {
-        if (sub.status === 'TRIAL' || sub.currentPeriodEnd === null) return 0;
+        const period = periodRunningNow({ ...sub, billingCycle: cycle }, now);
+        if (sub.status === 'TRIAL' || period === null) return 0;
         const priceIn = (side: VersionOfferSide) =>
             cycle === 'YEARLY' ? side.yearlyNet : side.monthlyNet;
         const paid =
@@ -334,8 +337,8 @@ export class VersionOfferService {
             priceIn(offer.bound) ??
             0;
         return computeProration({
-            periodStart: sub.currentPeriodStart ?? sub.startedAt ?? now,
-            periodEnd: sub.currentPeriodEnd,
+            periodStart: period.start,
+            periodEnd: period.end,
             now,
             currentPriceNet: paid,
             targetPriceNet: priceIn(offer.offered) ?? 0,
@@ -401,6 +404,6 @@ function taxPeriodOfTaking(
         return shownTaxPeriod(new Date(offer.takesEffectAt), cycle, zone);
     }
     if (sub.status === 'TRIAL') return shownTaxPeriod(sub.trialEndsAt ?? now, cycle, zone);
-    if (sub.currentPeriodEnd !== null) return { from: now, until: sub.currentPeriodEnd };
-    return shownTaxPeriod(now, cycle, zone);
+    const running = periodRunningNow({ ...sub, billingCycle: cycle }, now);
+    return running ? { from: now, until: running.end } : shownTaxPeriod(now, cycle, zone);
 }
