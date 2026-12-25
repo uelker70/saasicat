@@ -19,8 +19,16 @@ a stale or missing build produces confusing failures or false passes. `pnpm -r b
 topological order. Tests run with `--workspace-concurrency=1` because every worker bootstraps
 NestJS test apps; serially, memory use stays sane.
 
-The lint and formatting configs at the repo root are binding. Before opening a PR, run `pnpm lint`,
-`pnpm run lint:correctness`, `pnpm run lint:css`, `pnpm run lint:anti-slop` and `pnpm typecheck`.
+The lint and formatting configs at the repo root are binding. The typecheck, the linters and the
+formatting check are CI's: they run beside the suites with every push to a pull request and answer
+within minutes, so you need not run them before you push. Before you push, run
+
+- the tests your change touches, and `pnpm run test:repo` where it touches documentation, promises or
+  configuration;
+- `pnpm run requirements:guard` where it touches `requirements/`: it judges what each commit does to
+  a promise, and a commit that edits one into another is corrected itself, not by one after it.
+
+The command of a linter is the quickest way to see what is left of a finding you are correcting:
 
 - **`lint:correctness`** — oxlint's `correctness` category (very likely wrong or useless code)
   over every source, with no baseline: a finding is fixed. An intended one is switched off for
@@ -170,8 +178,12 @@ are in [Maintaining releases](docs/guides/maintain-releases.md).
 - Short, imperative subject line ("Add OTP lockout to registration"), body only when the _why_
   isn't obvious.
 - One logical change per PR. Include the changeset when applicable.
-- A PR is mergeable when `build`, `test`, `lint`, and `typecheck` are green.
+- A PR is mergeable when every job of CI is green.
 - Reference related issues in the PR description.
+
+One run of [`ci.yml`](.github/workflows/ci.yml) names everything that is red: a check that fails
+keeps neither the later ones of its job nor another job from running. Read the whole run before you
+correct anything, so one push corrects all of it.
 
 CI runs on every pull request and again on the merge to `main`, which skips its checks where a
 successful pull request run tested the same tree
