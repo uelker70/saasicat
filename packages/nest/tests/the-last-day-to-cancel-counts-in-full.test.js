@@ -171,6 +171,7 @@ describe('a missed day asks the same question of the next end', () => {
     });
 });
 
+// @requirement SC-CANC-042 — Where nothing is left to run, the cancellation lands now, not on a day gone by
 describe('the last day of a term a scheduled change was to follow', () => {
     /** Where one declared at `now` lands, the change being due at `changesAt`. */
     const landsAt = (now, { changesAt = NOV_1_AT_TWO, days = 0, ...sub } = {}) =>

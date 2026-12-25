@@ -80,7 +80,7 @@ function journalFailing(t, tenant, failsAt) {
     }
 }
 
-// @requirement SC-PRIC-146 — The period a scheduled plan change opens is charged as the run makes the change
+// @requirement SC-PRIC-147 — From its date a scheduled change costs its own price, whichever job is first
 describe('the run charges the change it makes', () => {
     test('its first period is on the account at the new price once the change is made, and no period of the old one beside it', async (t) => {
         const tenant = await dueForBusiness(t);
@@ -156,7 +156,7 @@ describe('the run charges the change it makes', () => {
     });
 });
 
-// @requirement SC-PRIC-115 — A change that opens a billing window first charges what came before it
+// @requirement SC-PRIC-148 — A change that opens a billing window first charges what came before it
 describe('the run charges the window it ends before it moves it', () => {
     test('a window nobody charged is charged at its own price, beside the period the change opens', async (t) => {
         const tenant = await dueWithNothingCharged(t);
@@ -228,8 +228,8 @@ describe('the run charges the window it ends before it moves it', () => {
     });
 });
 
-// @requirement SC-PRIC-146 — The period a scheduled plan change opens is charged as the run makes the change
-// @requirement SC-PRIC-115 — A change that opens a billing window first charges what came before it
+// @requirement SC-PRIC-147 — From its date a scheduled change costs its own price, whichever job is first
+// @requirement SC-PRIC-148 — A change that opens a billing window first charges what came before it
 describe('where the platform keeps the account, the run of its scheduled changes reaches it', () => {
     test('started through the platform module, it asks the journal for what came before the change', async (t) => {
         t.mock.method(Logger.prototype, 'error', () => {});

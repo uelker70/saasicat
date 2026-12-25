@@ -104,7 +104,7 @@ const NO_TERM = {
     minimumTermUntil: null,
 };
 
-// @requirement SC-CANC-004 — Where nothing is left to run, the cancellation lands now, never in the past
+// @requirement SC-CANC-042 — Where nothing is left to run, the cancellation lands now, not on a day gone by
 describe('a cancellation with nothing left to run', () => {
     test('ends the subscription instead of leaving it active', async () => {
         const port = recordingWritePort();

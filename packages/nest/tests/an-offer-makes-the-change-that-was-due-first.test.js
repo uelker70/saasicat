@@ -120,6 +120,7 @@ async function onTheCallersTransaction(t, given) {
 
 const cannotBeMade = (tenant) => tenant.failAt('change', new Error('the store is down'));
 
+// @requirement SC-CHG-041 — A tenant who acts while a change is due acts on the plan it changes to
 describe('an offer concluded for an ended tenant beside a change that is due', () => {
     for (const [what, given, owed] of [
         ['from one month to another: December costs what was shown', () => ({}), 99 + 49],
@@ -166,6 +167,7 @@ describe('an offer concluded for an ended tenant beside a change that is due', (
     });
 });
 
+// @requirement SC-CHG-041 — A tenant who acts while a change is due acts on the plan it changes to
 describe('an offer refused beside a change that is due', () => {
     const withoutAParty = async () => ({ subscribers: (await subscribersFor([])).service });
     for (const [what, given, code] of [
@@ -218,6 +220,7 @@ describe('an offer refused beside a change that is due', () => {
     });
 });
 
+// @requirement SC-CHG-041 — A tenant who acts while a change is due acts on the plan it changes to
 describe('an offer concluded where no change is to be made first', () => {
     test('with nothing due: the run is not asked, and nothing more is written', async (t) => {
         const tenant = await beside(

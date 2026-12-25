@@ -520,6 +520,8 @@ _Tested by:_
         - names the parties, the contract’s facts, its lines and what it costs, in German and
           English
         - states the notice period and the terms it was concluded under, attached
+        - says from when the plan’s price holds where that is before the contract begins, and only
+          there
         - of a contract concluded under no terms says so, rather than naming a version
         - carries the treatment’s note where the contract’s treatment has one
         - renders into the same bytes every time, and dated when the contract was written
@@ -619,6 +621,8 @@ _Tested by:_
         - brings the contract into view where it shows only on a later read
         - says when a contract was concluded and until when its minimum term runs as the
           installation’s days
+        - names the day the plan’s price holds from on its line, in the installation’s zone, and on
+          no other
         - opens a contract into what it froze: its lines with where each came from, its invoices and
           its ids
         - leads to the catalogue, and back to the list, where the shell put those pages

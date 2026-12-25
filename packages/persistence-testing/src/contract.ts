@@ -3530,6 +3530,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.deepEqual(await readLocked(), { trialEndsAt, minimumTermUntil });
         });
 
+        // @requirement SC-CHG-040
         test('a plan change that opens a window commits the subscription to its end, and one that opens none leaves the commitment', async (t) => {
             const { seed, adapter } = harness;
             const writer = adapter.tenantSubscriptionWrite;

@@ -6138,6 +6138,7 @@ components:
                     billingCycle,
                     currency,
                     minimumTermUntil,
+                    pricedFrom,
                     features,
                     quotas,
                     source,
@@ -6160,6 +6161,14 @@ components:
                 billingCycle: { type: string, enum: [monthly, yearly] }
                 currency: { type: string }
                 minimumTermUntil: { type: string, format: date-time, nullable: true }
+                pricedFrom:
+                    type: string
+                    format: date-time
+                    nullable: true
+                    description: >-
+                        From when the plan's price holds, where that was before the
+                        contract began: it records a change of plan made after its
+                        date. `null` on every other line.
                 features: { type: array, items: { type: string } }
                 quotas:
                     type: object

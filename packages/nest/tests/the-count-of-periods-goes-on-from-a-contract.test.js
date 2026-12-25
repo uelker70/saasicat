@@ -46,6 +46,7 @@ const periodsOf = ({ account }) =>
             [periodStart, periodEnd].map((at) => at.toISOString().slice(0, 10)),
         );
 
+// @requirement SC-PRIC-149 — Every period of a subscription is charged, at the price in force when it starts
 describe('a return after a pause charges nothing for the pause', () => {
     const NOVEMBER = ['2026-11-01', '2026-12-01'];
     const A_YEAR = ['2025-12-01', '2026-12-01'];
@@ -164,6 +165,7 @@ describe('a return after a pause charges nothing for the pause', () => {
     });
 });
 
+// @requirement SC-PRIC-147 — From its date a scheduled change costs its own price, whichever job is first
 describe('a change dated inside a period already charged', () => {
     /** On time, and with the run failing until 5 nights, one and two periods after the date. */
     const LATE = {
@@ -278,6 +280,7 @@ describe('a change dated inside a period already charged', () => {
     }
 });
 
+// @requirement SC-PRIC-149 — Every period of a subscription is charged, at the price in force when it starts
 describe('a contract written within a period, at the hour the period began', () => {
     // It begins no period: December is charged once, whatever is written in it.
     for (const [what, day] of [

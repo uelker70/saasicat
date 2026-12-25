@@ -9,9 +9,9 @@
 // from when it prices. Pure, and read nowhere but in the account: which
 // contract was in force on a day is still what the contracts say.
 
-import { neverInForce } from '@saasicat/core';
+import { neverInForce, planPricedFrom } from '@saasicat/core';
 
-import { isRecord, type ContractCharged } from './charge-entries.js';
+import type { ContractCharged } from './charge-entries.js';
 import { byEffectiveFrom } from './running-discounts.js';
 
 /**
@@ -41,8 +41,8 @@ export function lateContracts<T extends ContractCharged>(
     const late = new Map<number, LateContract<T>>();
     for (const contract of [...contracts].sort(byEffectiveFrom)) {
         if (contract.status === 'scheduled' || neverInForce(contract)) continue;
-        const pricesFrom = pricedFromOf(contract);
-        if (!pricesFrom || pricesFrom >= contract.effectiveFrom) continue;
+        const pricesFrom = planPricedFrom(contract);
+        if (!pricesFrom) continue;
         if (!late.has(pricesFrom.getTime())) {
             late.set(pricesFrom.getTime(), { contract, pricesFrom });
         }
@@ -79,12 +79,4 @@ function besideTheLate<T extends ContractCharged>(
         status: 'superseded',
         effectiveUntil: effectiveFrom < pricesFrom ? pricesFrom : effectiveFrom,
     };
-}
-
-/** From when the plan line of `contract` says it prices, or null where it says nothing. */
-function pricedFromOf({ lineItems }: Pick<ContractCharged, 'lineItems'>): Date | null {
-    const plan = lineItems.find(({ kind }) => kind === 'plan');
-    if (!isRecord(plan?.metadata) || typeof plan.metadata.pricedFrom !== 'string') return null;
-    const pricesFrom = new Date(plan.metadata.pricedFrom);
-    return Number.isNaN(pricesFrom.getTime()) ? null : pricesFrom;
 }

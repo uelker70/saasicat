@@ -177,7 +177,7 @@ describe('a cancellation that lands at the end of the term', () => {
     });
 });
 
-// @requirement SC-CANC-004 — Where nothing is left to run, the cancellation lands now, never in the past
+// @requirement SC-CANC-042 — Where nothing is left to run, the cancellation lands now, not on a day gone by
 // @requirement SC-CANC-018 — The agreed contract ends when the subscription does, not when the customer declares
 describe('a cancellation that lands at once', () => {
     test('ends the contract now, status and all', async () => {

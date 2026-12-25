@@ -152,6 +152,7 @@ describe('a scheduled change whose contract is written', () => {
     });
 });
 
+// @requirement SC-CHG-040 — A scheduled change counts from its date, and leaves the tenant in the period that runs
 describe('from when the contract of a change prices', () => {
     const LATER = new Date('2026-06-12T00:00:00.000Z');
     const LINES = [

@@ -37,7 +37,7 @@ const dateMovedBy = (milliseconds) => [
     },
 ];
 
-// @requirement SC-CHG-028 — A scheduled change takes effect when it was scheduled for, however late it is made
+// @requirement SC-PRIC-147 — From its date a scheduled change costs its own price, whichever job is first
 // @requirement SC-CHG-037 — A scheduled plan change is made with its contract in one step, or stays due
 describe('a scheduled change costs the same whichever job comes first and however late its run is', () => {
     costsInEveryOrder(
@@ -135,8 +135,10 @@ describe('a scheduled change costs the same whichever job comes first and howeve
         }),
         { plan: 99 + 3 * 49 },
     );
+});
 
-    test('a date a millisecond into the next window, which no route writes, leaves the window a renewal opened before it charged', async (t) => {
+describe('a scheduled change whose date no route writes', () => {
+    test('a millisecond into the next window: it leaves the window a renewal opened before it charged', async (t) => {
         // The millisecond before the date is the old plan's, and the renewal that
         // comes before the run opens a window for it.
         const charged = {};
@@ -154,7 +156,7 @@ describe('a scheduled change costs the same whichever job comes first and howeve
     });
 });
 
-// @requirement SC-CHG-028 — A scheduled change takes effect when it was scheduled for, however late it is made
+// @requirement SC-PRIC-147 — From its date a scheduled change costs its own price, whichever job is first
 describe('a contract written again after the date and before the run changes nothing the change costs', () => {
     costsInEveryOrder(
         'from the year to the month',

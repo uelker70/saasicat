@@ -478,7 +478,7 @@ describe('a booking made while a change holds the lock', () => {
 // the run comes: on the date itself at a quarter past midnight, or six days
 // late, when 26 of the 31 days of December are left (4.19). The contract of
 // that booking began after the date, so the contract of the late change begins
-// with the run; the plan is billed from the date all the same (`SC-CHG-028`),
+// with the run; the plan is billed from the date all the same (`SC-PRIC-147`),
 // and Storage from January on by the month.
 // @requirement SC-CHG-037 — A scheduled plan change is made with its contract in one step, or stays due
 describe('Storage booked while the run makes a scheduled change', () => {

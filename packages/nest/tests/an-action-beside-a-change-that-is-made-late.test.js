@@ -49,6 +49,7 @@ const ON_TIME_LATE_OR_BY_THE_TENANT = {
 /** The last step's answer is `expected`. */
 const answers = (expected) => (tenant) => assert.deepEqual(tenant.answers.at(-1), expected);
 
+// @requirement SC-PRIC-147 — From its date a scheduled change costs its own price, whichever job is first
 describe('a change of plan once a late change was made', () => {
     const bookedOnTheFifth = books(STORAGE, '2026-12-05T09:00');
 
@@ -208,6 +209,7 @@ describe('a change of plan once a late change was made', () => {
     );
 });
 
+// @requirement SC-CHG-040 — A scheduled change counts from its date, and leaves the tenant in the period that runs
 describe('a change scheduled in the first days of a year another change opened', () => {
     costsInEveryOrder(
         'waits for the end of that year',
@@ -228,6 +230,7 @@ describe('a change scheduled in the first days of a year another change opened',
     );
 });
 
+// @requirement SC-PRIC-147 — From its date a scheduled change costs its own price, whichever job is first
 describe('the months of an add-on beside a plan that changes on 28 February', () => {
     /** Each period of `source` begins where the one before it ended. */
     const noDayTwiceOrFree = (account, source) => {
@@ -268,6 +271,7 @@ describe('the months of an add-on beside a plan that changes on 28 February', ()
     }
 });
 
+// @requirement SC-CHG-040 — A scheduled change counts from its date, and leaves the tenant in the period that runs
 describe('a cancellation beside a scheduled change', () => {
     costsInEveryOrder(
         'declared after the date, it lands at the end of the month the change opened',
@@ -321,6 +325,7 @@ describe('a cancellation beside a scheduled change', () => {
     );
 });
 
+// @requirement SC-CHG-040 — A scheduled change counts from its date, and leaves the tenant in the period that runs
 describe('a cancellation in the first month of a yearly plan that became a monthly one', () => {
     const cancelledOnTheTenth = (steps = []) => ({
         tenant: byTheYear('2026-01-01'),
@@ -345,6 +350,8 @@ describe('a cancellation in the first month of a yearly plan that became a month
     );
 });
 
+// @requirement SC-PRIC-075 — Ending at once under a withdrawal credits the unused rest of what was charged
+// @requirement SC-PRIC-147 — From its date a scheduled change costs its own price, whichever job is first
 describe('an end at once under a withdrawal, beside a scheduled change', () => {
     /** Ends the subscription, or its first add-on, and answers the credit named before it. */
     const endsAtOnce = (what) => [
@@ -406,6 +413,7 @@ describe('an end at once under a withdrawal, beside a scheduled change', () => {
     );
 });
 
+// @requirement SC-CHG-041 — A tenant who acts while a change is due acts on the plan it changes to
 describe('an action taken while the change is still due has it made first', () => {
     /** The page was refused once, and what holds then is what its second question answers. */
     const askedTwice = (expected) => (tenant) => {

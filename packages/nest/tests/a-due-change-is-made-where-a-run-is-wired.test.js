@@ -123,6 +123,7 @@ const NAMES_NONE = { pendingPlanQueryPort: { findDuePendingPlanChanges: async ()
 const aboutScheduledChanges = (lines) =>
     lines.filter((line) => line.includes('pendingPlanQueryPort'));
 
+// @requirement SC-CHG-041 — A tenant who acts while a change is due acts on the plan it changes to
 describe('started through the platform module with the port that names due changes', () => {
     /** What each action asks of the run, up to where it asks. */
     const ACTIONS = {
@@ -163,6 +164,7 @@ describe('started through the platform module with the port that names due chang
     });
 });
 
+// @requirement SC-CHG-041 — A tenant who acts while a change is due acts on the plan it changes to
 describe('a retirement whose move is due', () => {
     const LEAVES_THE_VERSION = {
         'the change of plan': ({ provided }) =>
@@ -193,6 +195,7 @@ describe('a retirement whose move is due', () => {
     }
 });
 
+// @requirement SC-CHG-041 — A tenant who acts while a change is due acts on the plan it changes to
 describe('an add-on retirement whose move is due', () => {
     test('taking the newer version offered asks for the move, where add-on versions are retired', async (t) => {
         const { provided } = await started(t, NAMES_NONE);
@@ -217,6 +220,7 @@ describe('an add-on retirement whose move is due', () => {
     });
 });
 
+// @requirement SC-PRIC-147 — From its date a scheduled change costs its own price, whichever job is first
 describe('started through the platform module without it', () => {
     test('there is no run, and the start says once what that means and what to pass', async (t) => {
         const { warned, provided } = await started(t, {});
@@ -224,11 +228,12 @@ describe('started through the platform module without it', () => {
         assert.throws(() => provided(PendingPlanMaterializationService));
         const lines = aboutScheduledChanges(warned);
         assert.equal(lines.length, 1);
-        assert.match(lines[0], /charged for the old one/);
+        assert.match(lines[0], /stays on the plan they wanted to leave and is charged for it/);
         assert.match(lines[0], /materializeDuePlanChanges/);
     });
 });
 
+// @requirement SC-PRIC-147 — From its date a scheduled change costs its own price, whichever job is first
 describe('the account reached through the platform module', () => {
     /** The days the plan's periods on the account begin on, once it is brought up to `THE_TENTH`. */
     async function chargedPeriods(t, tenantBilling) {

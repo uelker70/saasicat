@@ -96,6 +96,7 @@ function aBypass() {
     };
 }
 
+// @requirement SC-CHG-041 — A tenant who acts while a change is due acts on the plan it changes to
 describe('a change of plan while the one before it is due', () => {
     test('the due one is made from its date, and the page is asked again', async (t) => {
         const tenant = await withAChangeDue(t);
@@ -238,6 +239,7 @@ describe('a change of plan while the one before it is due', () => {
 });
 
 // @requirement SC-CANC-040 — A cancellation lands by the subscription it finds when it is written
+// @requirement SC-CHG-041 — A tenant who acts while a change is due acts on the plan it changes to
 describe('a cancellation while a change is due', () => {
     test('the due one is made, and the day the page showed is refused with the one that applies', async (t) => {
         const tenant = await withAChangeDue(t);
@@ -335,6 +337,7 @@ describe('a cancellation while a change is due', () => {
     });
 });
 
+// @requirement SC-CANC-042 — Where nothing is left to run, the cancellation lands now, not on a day gone by
 describe('a cancellation on the last day of the period a change follows', () => {
     const AT_TEN = '10:00:00.000Z';
     const TERM_ENDS = new Date(`2026-12-01T${AT_TEN}`);
@@ -383,6 +386,7 @@ describe('a cancellation on the last day of the period a change follows', () => 
     }
 });
 
+// @requirement SC-CHG-041 — A tenant who acts while a change is due acts on the plan it changes to
 describe('an end at once while a change is due', () => {
     const CONFIRMED = { by: 'web:admin@t1.example:tenant-self-service' };
 

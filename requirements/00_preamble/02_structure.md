@@ -80,10 +80,10 @@ properties it has while doing it.
 | 3   | Plans and their versions                     | `SC-PLAN-…`  | 30      |
 | 4   | Add-on bundles                               | `SC-BUN-…`   | 98      |
 | 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 58      |
-| 6   | Changing a plan                              | `SC-CHG-…`   | 39      |
-| 7   | Cancelling                                   | `SC-CANC-…`  | 41      |
+| 6   | Changing a plan                              | `SC-CHG-…`   | 41      |
+| 7   | Cancelling                                   | `SC-CANC-…`  | 43      |
 | 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 13      |
-| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 146     |
+| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 149     |
 | 10  | What a tenant may do at runtime              | `SC-ENTL-…`  | 29      |
 | 11  | Promotional codes                            | `SC-PROMO-…` | 33      |
 | 12  | Self-registration                            | `SC-REG-…`   | 24      |
@@ -100,8 +100,8 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 881 entries: 🟢 719 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
-🔵 139 superseded, 🔴 8 withdrawn.
+Of 888 entries: 🟢 721 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
+🔵 144 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -159,7 +159,9 @@ Of 881 entries: 🟢 719 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-CHG-029](#sc-chg-029--a-plan-change-made-now-ends-each-add-on-the-new-plan-includes-and-credits-its-rest),
 [SC-CHG-025](#sc-chg-025--a-plan-change-made-at-once-and-its-contract-are-one),
 [SC-CHG-026](#sc-chg-026--a-scheduled-plan-change-takes-effect-with-its-contract-or-stays-due),
+[SC-CHG-028](#sc-chg-028--a-scheduled-change-takes-effect-when-it-was-scheduled-for-however-late-it-is-made),
 [SC-CHG-034](#sc-chg-034--the-contract-of-a-change-is-composed-from-what-runs-when-it-is-written),
+[SC-CANC-004](#sc-canc-004--where-nothing-is-left-to-run-the-cancellation-lands-now-never-in-the-past),
 [SC-CANC-025](#sc-canc-025--a-cancellation-is-judged-by-the-notice-period-its-contract-recorded),
 [SC-CANC-020](#sc-canc-020--an-ended-subscription-leaves-the-tenant-a-period-to-read-and-export-before-its-deletion),
 [SC-CANC-022](#sc-canc-022--a-tenant-is-reminded-before-its-data-is-deleted),
@@ -176,11 +178,13 @@ Of 881 entries: 🟢 719 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-PRIC-139](#sc-pric-139--a-contract-names-the-discounts-its-account-takes-off-each-as-often-as-it-does),
 [SC-PRIC-016](#sc-pric-016--a-tax-rate-has-a-validity-window),
 [SC-PRIC-135](#sc-pric-135--an-offer-its-contract-and-its-invoices-name-a-discount-for-each-thing-it-is-on),
+[SC-PRIC-054](#sc-pric-054--every-period-of-a-subscription-is-charged-at-the-price-in-force-when-it-starts),
 [SC-PRIC-057](#sc-pric-057--a-discount-is-charged-for-the-periods-it-was-concluded-for-and-no-others),
 [SC-PRIC-130](#sc-pric-130--a-discount-runs-as-concluded-and-takes-no-more-than-what-it-is-on-costs),
 [SC-PRIC-131](#sc-pric-131--a-discount-runs-as-concluded-off-what-it-is-on-and-takes-no-more-than-that-costs),
 [SC-PRIC-113](#sc-pric-113--a-scheduled-plan-change-is-charged-when-the-run-makes-it),
 [SC-PRIC-114](#sc-pric-114--what-came-before-is-charged-before-a-change-opens-a-billing-window),
+[SC-PRIC-115](#sc-pric-115--a-change-that-opens-a-billing-window-first-charges-what-came-before-it),
 [SC-PRIC-059](#sc-pric-059--an-immediate-upgrade-is-charged-as-it-was-quoted),
 [SC-PRIC-060](#sc-pric-060--a-discount-keeps-to-its-rhythm-and-what-is-left-of-it-moves-to-the-new-period),
 [SC-PRIC-022](#sc-pric-022--every-charge-of-a-subscription-is-invoiced-once-on-that-subscriptions-invoice),
@@ -212,6 +216,7 @@ Of 881 entries: 🟢 719 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-PRIC-047](#sc-pric-047--every-invoice-reaches-the-subscriber-by-email-with-its-file-attached),
 [SC-PRIC-111](#sc-pric-111--a-gross-amount-due-is-quoted-only-where-it-is-the-total-of-its-invoice),
 [SC-PRIC-073](#sc-pric-073--a-line-that-loses-a-withdrawn-feature-is-charged-less-for-the-time-without-it),
+[SC-PRIC-146](#sc-pric-146--the-period-a-scheduled-plan-change-opens-is-charged-as-the-run-makes-the-change),
 [SC-ENTL-004](#sc-entl-004--once-a-contract-is-agreed-it-is-the-truth-about-what-the-tenant-may-do),
 [SC-ENTL-021](#sc-entl-021--a-commercial-edit-does-not-reach-a-running-contract-a-feature-losing-its-code-does),
 [SC-ENTL-023](#sc-entl-023--an-operator-carries-a-changed-vocabulary-into-running-contracts-seeing-it-first),

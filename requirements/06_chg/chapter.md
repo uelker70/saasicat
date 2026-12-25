@@ -812,7 +812,7 @@ _Tested by:_
 🟢 💰 A plan change scheduled for a later date, and a newer version taken that waits for the end of
 the term, cancel nothing when they are scheduled: an add-on the target will include runs, and is
 charged, until the new plan is there. The run that makes the change (`SC-CHG-037`) ends, with the
-day the change takes effect (`SC-CHG-028`) and never before the booking began, every add-on running
+day the change takes effect (`SC-CHG-040`) and never before the booking began, every add-on running
 beside the plan that the target then holds whole together with the add-ons that stay — chosen as a
 plan change made now chooses them (`SC-CHG-039`), and read on that day, not when the change was
 scheduled. The contract of the change names each add-on ended, and a period charged for it from that
@@ -1041,84 +1041,17 @@ _Tested by:_
 
 ### SC-CHG-028 — A scheduled change takes effect when it was scheduled for, however late it is made
 
-🟢 💰 A change scheduled for a later moment takes effect at that moment, however late the run that
-makes it comes: the window it opens begins there, in the installation's time zone, and the contract
-it ends in begins with it, so no hours lie between the old window and the new, and every date shown
-in advance stands. A change scheduled for ten to midnight on 31 January in Berlin and made at two
-the next morning is billed on the 31st; its next period begins at ten to midnight on 28 February.
-Two things stop it. Where a contract that began at or after that moment is in force, the change
-takes effect when the run makes it: a contract cannot begin before one that is already in force. And
-where the subscription's cancellation has landed before the run comes, the change is not made at
-all.
+🔵 _(Superseded on 2026-12-25 by `SC-CHG-040`.)_ 💰 A change scheduled for a later moment takes effect
+at that moment, however late the run that makes it comes: the window it opens begins there, in the
+installation's time zone, and the contract it ends in begins with it, so no hours lie between the
+old window and the new, and every date shown in advance stands. A change scheduled for ten to
+midnight on 31 January in Berlin and made at two the next morning is billed on the 31st; its next
+period begins at ten to midnight on 28 February. Two things stop it. Where a contract that began at
+or after that moment is in force, the change takes effect when the run makes it: a contract cannot
+begin before one that is already in force. And where the subscription's cancellation has landed
+before the run comes, the change is not made at all.
 
 _Source:_ #543
-
-<!-- BEGIN proof -->
-
-_Tested by:_
-
-- `packages/nest/tests/a-late-contract-prices-from-the-date-it-names.test.js`
-    - which contract prices a period where one says it prices from before it began
-        - ${what}: February ${february}, March ${march}
-    - the plan a charged period is said to be of
-        - it is the one of the change made late, not of a contract written in between: ${name}
-- `packages/nest/tests/a-scheduled-change-beside-a-contract-written-while-it-was-due.test.js`
-    - a scheduled change and the contract in force when it was scheduled for
-        - a contract in force since long before: the change takes effect at the moment it was
-          scheduled for
-        - no contract at all: the change takes effect at the moment it was scheduled for, with its
-          contract
-        - a contract that had ended before that moment: the change takes effect at it, with its
-          contract
-    - a scheduled change and a contract that began at or after the moment it was scheduled for
-        - ${what}: the change takes effect at the moment it was scheduled for, its contract when the
-          run writes it, and is made once
-        - the first contract, concluded ahead to begin at that very moment: the change takes effect
-          at it all the same, its contract when the run writes it
-        - the contract the change was scheduled under is in force at no moment once it was
-          superseded
-- `packages/nest/tests/a-scheduled-change-costs-what-was-shown-in-any-order.test.js`
-    - a scheduled change costs the same whichever job comes first and however late its run is
-        - a date a millisecond into the next window, which no route writes, leaves the window a
-          renewal opened before it charged
-- `packages/nest/tests/a-scheduled-change-takes-effect-when-it-was-scheduled-for.test.js`
-    - a scheduled change, whenever the run comes
-        - opens its window and its contract at the moment it was scheduled for — run ${when}
-        - more than a period later, leaves the row in the period that runs, counted from that moment
-          as its contract is
-        - keeps the time of day it was scheduled for when the clocks change before the run
-        - in an installation that names no zone, opens it in UTC at that moment
-        - opens it in the installation’s zone, whatever zone the window it ends recorded
-        - counts the window it opens in the rhythm it lands in — ${from} to ${to}
-        - is made once: the next run finds nothing due and writes nothing
-    - a scheduled change whose contract cannot be written
-        - leaves the subscription as it was read, and the next run opens the same window
-    - a scheduled change and a contract written after the moment it was scheduled for
-        - opens its window at the moment it was scheduled for, and its contract begins when the run
-          makes it
-        - but where no contract is in force at all, it takes effect at the moment it was scheduled
-          for
-    - what the tenant was shown before a scheduled change
-        - a cancellation after the notice deadline lands where the new window ends
-        - a retirement takes effect at a term end of the new window
-        - an add-on billed with the plan ends its periods on the new window’s boundaries
-    - a scheduled change, its contract and the journal
-        - charges every period once, the new one from the moment it was scheduled for at its new
-          price
-- `packages/nest/tests/the-account-waits-for-a-change-that-is-due.test.js`
-    - what the account charges while a scheduled change is due
-        - ${when}, no period of the old plan from the date
-        - ${what}: the account does not wait
-        - a cancellation that takes effect a millisecond after the date leaves the change to be
-          made: the account waits
-        - asked for what came before a change made now, it charges the periods running then
-        - it says that it waits, for whom and since when, once in each run that finds it waiting
-        - where ${what}, it says nothing of waiting
-        - an add-on booked meanwhile is charged with the change, for the days from its booking
-    - the moment a run finds a change due
-        - ${when}: ${applied} made, with the window and the contract from the date
-
-<!-- END proof -->
 
 ### SC-CHG-033 — A scheduled change is made where the usage adapter does not answer its version
 
@@ -1518,10 +1451,6 @@ _Tested by:_
         - writes nothing where contracts are frozen, since what they agreed to is not known
     - the audit entry of a scheduled change not made
         - is declared, so the audit page can name it
-- `packages/nest/tests/a-scheduled-change-costs-what-was-shown-in-any-order.test.js`
-    - a scheduled change costs the same whichever job comes first and however late its run is
-        - a date a millisecond into the next window, which no route writes, leaves the window a
-          renewal opened before it charged
 - `packages/nest/tests/no-change-swallows-its-contract.test.js`
     - a freeze whose failure is only logged
         - is found where it is
@@ -1772,5 +1701,216 @@ _Tested by:_
         - one add-on with a credit and one without: each line says its own
         - the last day reaches the application’s formatter as the day the server named
         - the amount and the last day are what the reader’s eye lands on
+
+<!-- END proof -->
+
+### SC-CHG-040 — A scheduled change counts from its date, and leaves the tenant in the period that runs
+
+🟢 💰 Its price, its periods, the billing day and the end of the add-ons it includes all count from
+the moment a change was scheduled for, in the installation's time zone, however late it is made, so
+every date and amount shown in advance stands. A change scheduled for ten to midnight on 31 January
+in Berlin and made at two the next morning is billed on the 31st; its next period begins at ten to
+midnight on 28 February. One made more than a period late leaves the subscription in the period that
+runs by then, on the same billing day, and committed to the end of that period: made on 10 March, it
+runs from 28 February to 31 March. So a tenant who cancels next, with no notice owed, leaves at the
+end of the period they are in.
+
+The contract that records the change begins at that moment as well, except where another contract
+began at it or since, by an add-on booked or cancelled in the meantime: nothing is written over what
+was agreed. It then begins as the change is made, and names on its plan line the day its price holds
+from, which the operator reads on the contract and the tenant in its confirmation.
+
+Where it stops: a change its subscription's cancellation settles is not made (`SC-CANC-043`). And
+what the tenant may use is what the contract in force grants, so it changes as the change is made,
+not on the date before.
+
+_Source:_ #543 · #339 (decided 2026-12-25)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/core/tests/a-contract-reads-as-it-was-frozen.test.js`
+    - the lines of a contract
+        - the day the price of a plan holds from › ${when} the contract began: ${expected ? 'named
+          on its plan line alone' : 'not named'}
+        - the day the price of a plan holds from › is not named where the line names none, or
+          nothing that is a date
+- `packages/invoice-zugferd/tests/renders-a-contract-confirmation.test.js`
+    - a contract’s confirmation
+        - says from when the plan’s price holds where that is before the contract begins, and only
+          there
+- `packages/nest/tests/a-late-change-leaves-the-period-that-is-running.test.js`
+    - the period a change made late leaves the subscription in
+        - ${when}, and each month since the date is charged once
+- `packages/nest/tests/a-scheduled-change-beside-a-contract-written-while-it-was-due.test.js`
+    - a scheduled change and the contract in force when it was scheduled for
+        - a contract in force since long before: the change takes effect at the moment it was
+          scheduled for
+        - no contract at all: the change takes effect at the moment it was scheduled for, with its
+          contract
+        - a contract that had ended before that moment: the change takes effect at it, with its
+          contract
+    - a scheduled change and a contract that began at or after the moment it was scheduled for
+        - ${what}: the change takes effect at the moment it was scheduled for, its contract when the
+          run writes it, and is made once
+        - the first contract, concluded ahead to begin at that very moment: the change takes effect
+          at it all the same, its contract when the run writes it
+        - the contract the change was scheduled under is in force at no moment once it was
+          superseded
+- `packages/nest/tests/a-scheduled-change-comes-due-with-its-contract.test.js`
+    - from when the contract of a change prices
+        - one that has to begin later says on its plan line that it prices from the date, whatever
+          the freeze port says
+        - one that begins on the date is written as the port composed it
+- `packages/nest/tests/a-scheduled-change-takes-effect-when-it-was-scheduled-for.test.js`
+    - a scheduled change, whenever the run comes
+        - opens its window and its contract at the moment it was scheduled for — run ${when}
+        - more than a period later, leaves the row in the period that runs, counted from that moment
+          as its contract is
+        - keeps the time of day it was scheduled for when the clocks change before the run
+        - in an installation that names no zone, opens it in UTC at that moment
+        - opens it in the installation’s zone, whatever zone the window it ends recorded
+        - counts the window it opens in the rhythm it lands in — ${from} to ${to}
+        - is made once: the next run finds nothing due and writes nothing
+    - a scheduled change whose contract cannot be written
+        - leaves the subscription as it was read, and the next run opens the same window
+    - a scheduled change and a contract written after the moment it was scheduled for
+        - opens its window at the moment it was scheduled for, and its contract begins when the run
+          makes it
+        - but where no contract is in force at all, it takes effect at the moment it was scheduled
+          for
+    - what the tenant was shown before a scheduled change
+        - a cancellation after the notice deadline lands where the new window ends
+        - a retirement takes effect at a term end of the new window
+        - an add-on billed with the plan ends its periods on the new window’s boundaries
+- `packages/nest/tests/the-account-waits-for-a-change-that-is-due.test.js`
+    - the moment a run finds a change due
+        - ${when}: ${applied} made, with the window and the contract from the date
+    - how long a change commits the subscription
+        - a scheduled change commits it to the end of the window it opens, however late it is made
+- `packages/ui-vue/tests/component/subscriber-record-shows-the-contracts.test.ts`
+    - the subscriber's record shows its contracts
+        - names the day the plan’s price holds from on its line, in the installation’s zone, and on
+          no other
+
+<!-- END proof -->
+
+### SC-CHG-041 — A tenant who acts while a change is due acts on the plan it changes to
+
+🟢 💰 Whoever cancels, changes plan or comes back does so on the subscription they were told they
+have. Where a scheduled change is due and not made, it is made first: before a change of plan the
+tenant asks for, before they cancel, before they end the subscription or an add-on at once under a
+withdrawal (`SC-PRIC-075`), and before they come back after an end, on their own or through a
+checkout offer. Where that moved what the page showed, nothing of what was asked for is done, and
+the tenant is asked again with what now holds. An offer is concluded all the same: it states its own
+price, and what was owed before it is charged at the price of the change.
+
+The same holds for a version of the plan or of an add-on that was retired and whose date has come:
+a tenant who changes the plan, or takes a version offered to them, is moved to the replacement
+first, whose contract prices the period from that date (`SC-PRIC-062`, `SC-BUN-050`).
+
+A change or a move that cannot be made holds nobody up. What the tenant asked for is decided on the
+subscription as it stands, and the change stays due unless what was asked for settles or replaces
+it. Where it is replaced or settled, or the tenant comes back after the end, the periods that waited
+for it are charged at the price of the plan that ran.
+
+Where it stops:
+
+- Only a change the application names as due (`pendingPlanQueryPort`) is made, and none in a trial.
+- A cancellation that takes effect by the date of the change is decided first, and the change is not
+  made (`SC-CANC-043`).
+- An offer concluded on a transaction of the application's own makes no change first, since that
+  transaction may hold the subscription the change would write. What the account waited to charge is
+  then not charged, and the log says so.
+- Where the move to a plan version's replacement cannot be made before the tenant leaves the version
+  or their subscription ends, the period from that date is not charged.
+
+_Source:_ #339 (decided 2026-12-25)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/adapter-drizzle/tests/integration/a-due-change-made-late.integration.test.js`
+    - a scheduled plan change made after its date, against PostgreSQL
+        - no run yet, and the tenant cancels: the change is made first, and the end is that of its
+          month
+- `packages/adapter-prisma/tests/integration/a-due-change-made-late.integration.test.js`
+    - a scheduled plan change made after its date, against PostgreSQL
+        - no run yet, and the tenant cancels: the change is made first, and the end is that of its
+          month
+- `packages/nest/tests/a-change-of-plan-makes-the-retirement-move-that-was-due-first.test.js`
+    - a change of plan between the date of a retirement and its run
+        - ${what}, ${when}
+        - a retirement that is not due yet moves nothing, and the change is asked once
+        - without retirements wired, the change goes through as asked
+        - a move that cannot be made and a change that can: asked again once, not forever
+        - a move that cannot be made keeps nobody from changing, and is recorded as by the run
+    - a version offered, taken between the date of a retirement and its run
+        - ${when}: December is charged at the replacement, the version taken from January
+- `packages/nest/tests/a-due-change-is-made-where-a-run-is-wired.test.js`
+    - started through the platform module with the port that names due changes
+        - ${action} asks the run for the change due before it
+        - the start says nothing about it
+    - a retirement whose move is due
+        - ${action} asks for the move, where versions are retired
+    - an add-on retirement whose move is due
+        - taking the newer version offered asks for the move, where add-on versions are retired
+- `packages/nest/tests/a-return-makes-the-change-that-was-due-first.test.js`
+    - a return beside a change that is due
+        - a change that cannot be made does not keep the tenant out: December costs the plan they
+          were on
+        - without the run that makes changes, a return makes none
+        - with nothing due, the run is not asked
+- `packages/nest/tests/a-tenant-acts-while-their-change-is-due.test.js`
+    - a change of plan while the one before it is due
+        - the due one is made from its date, and the page is asked again
+        - where ${why}, the plan asked for takes its place, and the month that waited is charged
+        - two tabs at the same moment make it once, and both are asked again
+        - the run at the same moment makes it once, and the page is asked again
+        - only the change of this tenant is made, asked for in the bypass and written outside it
+        - a change of another tenant alone is left as it is
+        - one the query port does not name yet is left as it is
+        - a query port that cannot be read stands in nobody’s way
+        - at its very moment it is due; a millisecond before, nothing is asked
+        - without the run that makes them, it is replaced, and the account waits for nothing
+    - a cancellation while a change is due
+        - the due one is made, and the day the page showed is refused with the one that applies
+        - where the page showed the day it lands on after the change too, it goes through at once
+        - one that names no day is never refused
+        - where ${why}, it lands as the subscription stands, on the day the page showed
+        - two at the same moment declare one cancellation after one change
+        - one the port does not name, or that nothing makes, leaves it as the subscription stands
+        - before its date it lands on it, settles it, and asks nothing
+        - in a trial, whose change its conversion makes, it asks nothing
+    - an end at once while a change is due
+        - ${ends} ends once the change is made and the credit shown is the one booked
+        - where ${why}, the subscription ends all the same
+        - one the port does not name, or that nothing makes, stands in no end’s way
+        - at the very moment of the change the subscription’s end settles it, the add-on’s does not
+- `packages/nest/tests/an-add-on-version-taken-makes-the-move-that-was-due-first.test.js`
+    - a version of an add-on taken between the date of its retirement and the run
+        - December costs the replacement, and the version taken counts from January
+        - with the run on time, the same is charged and nothing is asked twice
+        - a retirement that is not due yet moves nothing: it is taken as asked
+        - a move that cannot be made keeps nobody from taking it
+- `packages/nest/tests/an-offer-makes-the-change-that-was-due-first.test.js`
+    - an offer concluded for an ended tenant beside a change that is due
+        - ${what}
+        - a change that cannot be made does not refuse it: December costs the plan they were on
+        - concluded again, it answers the same and makes and charges nothing
+    - an offer refused beside a change that is due
+        - ${what}: the change it made stands as the run would have made it
+        - ${what}, and the change cannot be made: nothing is charged at the old price
+        - beside a year that only the failed change would end: refused as a return is, and the year
+          is not charged
+    - an offer concluded where no change is to be made first
+        - with nothing due: the run is not asked, and nothing more is written
+        - a millisecond before the end: a subscription that runs is left as it is
+        - on the caller’s transaction, which may hold the subscription the change waits for
+        - on the caller’s transaction, nothing is said where ${what}
+        - without one, nothing is said: the change is made
+        - without ${what}, it is concluded as before
 
 <!-- END proof -->

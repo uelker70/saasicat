@@ -38,7 +38,7 @@ describe('a charge is written once', () => {
     });
 });
 
-// @requirement SC-PRIC-054 — Every period of a subscription is charged, at the price in force when it starts
+// @requirement SC-PRIC-149 — Every period of a subscription is charged, at the price in force when it starts
 // @requirement SC-AUD-011 — A charge carries the period it belongs to
 // @requirement SC-AUD-017 — Every charge names the contract line it came from
 describe('every period is charged, at the price in force when it starts', () => {
@@ -757,7 +757,7 @@ describe('a discount is charged for the periods it was concluded for', () => {
     });
 });
 
-// @requirement SC-PRIC-054 — Every period of a subscription is charged, at the price in force when it starts
+// @requirement SC-PRIC-149 — Every period of a subscription is charged, at the price in force when it starts
 describe('an add-on is charged even where writing its contract failed', () => {
     /** Writes the contract the way the platform's freeze does: the plan and the add-on booked. */
     function freezingInto(accountOf, { fails = false } = {}) {

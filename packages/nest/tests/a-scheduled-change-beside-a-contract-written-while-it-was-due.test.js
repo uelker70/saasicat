@@ -197,7 +197,7 @@ async function madeAndRunAgain(tenant) {
     };
 }
 
-// @requirement SC-CHG-028 — A scheduled change takes effect when it was scheduled for, however late it is made
+// @requirement SC-CHG-040 — A scheduled change counts from its date, and leaves the tenant in the period that runs
 describe('a scheduled change and the contract in force when it was scheduled for', () => {
     test('a contract in force since long before: the change takes effect at the moment it was scheduled for', async (t) => {
         const tenant = aTenant(t);
@@ -241,7 +241,7 @@ describe('a scheduled change and the contract in force when it was scheduled for
     });
 });
 
-// @requirement SC-CHG-028 — A scheduled change takes effect when it was scheduled for, however late it is made
+// @requirement SC-CHG-040 — A scheduled change counts from its date, and leaves the tenant in the period that runs
 describe('a scheduled change and a contract that began at or after the moment it was scheduled for', () => {
     const writtenWhileDue = [
         { what: 'an add-on booked after that moment, before the run', moment: BETWEEN },

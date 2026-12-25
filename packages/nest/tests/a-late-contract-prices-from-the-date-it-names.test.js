@@ -53,7 +53,7 @@ async function februaryAndMarchUnder(contracts) {
     return [...priceFrom('2026-02-01'), ...priceFrom('2026-03-01')];
 }
 
-// @requirement SC-CHG-028 — A scheduled change takes effect when it was scheduled for, however late it is made
+// @requirement SC-PRIC-147 — From its date a scheduled change costs its own price, whichever job is first
 describe('which contract prices a period where one says it prices from before it began', () => {
     for (const [what, contracts, february, march] of [
         ['one contract that says nothing', [OLD], 99, 99],
@@ -150,7 +150,7 @@ describe('which contract prices a period where one says it prices from before it
     }
 });
 
-// @requirement SC-CHG-028 — A scheduled change takes effect when it was scheduled for, however late it is made
+// @requirement SC-PRIC-147 — From its date a scheduled change costs its own price, whichever job is first
 describe('the plan a charged period is said to be of', () => {
     for (const [name, order] of Object.entries(failingFor(9))) {
         test(`it is the one of the change made late, not of a contract written in between: ${name}`, async (t) => {

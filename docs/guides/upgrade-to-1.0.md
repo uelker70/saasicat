@@ -6228,14 +6228,14 @@ made by a run at two the next morning was billed on the 1st, the hours between t
 and the run belonged to no period, and a date the tenant had been shown in advance — when a
 retirement takes effect, when an add-on's period ends, when a late cancellation lands — could fall
 on another day. The change now takes effect at the moment it was scheduled for, however late the run
-comes: the window begins there, in the installation's zone, and the contract begins with it
-(`SC-CHG-028`). That change is billed on the 31st, and its next period begins at ten to midnight on
-28 February. Your job may run when it likes, nightly, hourly or after an outage: what it writes
-depends on the moment agreed, not on your schedule. One exception: where a contract that began at or
-after that moment is in force when the run comes — an add-on booked, or a contract your application
-wrote, while the change was due and not yet made — the change takes effect when the run makes it,
-window and contract together, because a contract cannot begin before one already in force. The log
-says so; the dates shown in advance then move with the run.
+comes: the window begins there, in the installation's zone (`SC-CHG-040`). That change is billed on
+the 31st, and its next period begins at ten to midnight on 28 February. Your job may run when it
+likes, nightly, hourly or after an outage: what it writes depends on the moment agreed, not on your
+schedule. The contract begins at that moment too, except where another contract began since — an
+add-on booked, or a contract your application wrote, while the change was due and not yet made. It
+then begins as the run makes the change, because a contract cannot begin before one already in
+force, and says from when its price holds: what the change costs, and the dates shown in advance,
+stay as they were ([A due change holds its date](#a-due-change-holds-its-date)).
 
 A notice period was counted in hours, its deadline N × 24 hours before the term end, while a page
 names that deadline as a day. The day did not hold: for a term ending at 14:00 on 1 November with
@@ -6256,7 +6256,7 @@ days before the day of the date, in the installation's zone.
 | before                                                                                      | after                                                                                                   |
 | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | `DuePendingPlanChange`                                                                      | `+ pendingEffectiveAt: Date`, required: the moment the change was scheduled for                         |
-| the window a due change opens, and its contract, begin at the run                           | at `pendingEffectiveAt`, in the installation's zone, but for the exception above                        |
+| the window a due change opens, and its contract, begin at the run                           | at `pendingEffectiveAt`, in the installation's zone; the contract later where another began since       |
 | `CancellationInput`                                                                         | `+ timeZone`, required: the installation's zone, which the days of notice are counted in                |
 | `noticeDeadline`: the last moment in time, `termEndsAt` less N × 24 hours, in time up to it | the first moment too late: the start of the day after the last day to cancel, in time before it         |
 | —                                                                                           | `lastDayToCancelFor(termEndsAt, noticeDays, timeZone)` and `noticeClosesAt(…)` from `@saasicat/core`    |
@@ -6305,11 +6305,6 @@ of the answer to `POST billing/cancel` and of a `CANCELLATION_TERMS_CHANGED` ref
    reminder service by hand, pass the installation's zone or the settings. Nest injects the
    settings into the services; a service built without them counts in UTC.
 
-5. **Where a job of yours writes contracts**, such as a renewal that freezes one, call
-   `materializeDuePlanChanges` before it in the same schedule. A contract written while a change is
-   due moves that change to the run (the exception above), and with it the dates the tenant was
-   shown.
-
 - **Running subscriptions are not migrated**: every cancellation declared from this release on is
   judged by the days. Mostly a tenant gains time: a cancellation on the day the page names is in
   time, at any hour, where it was late from the hour of the term end before, and across the change
@@ -6322,11 +6317,11 @@ of the answer to `POST billing/cancel` and of a `CANCELLATION_TERMS_CHANGED` ref
   time of day of the date. Across the change to summer time, a date in the first hour of its day no
   longer has its reminder in the last hour of the day before.
 - **A run that comes late is caught up.** A run that comes more than a period after the moment
-  opens the window from the moment agreed, which has then passed already; your renewal job rolls it
-  on, as it rolls any window a missed run left. A cancellation that lands between the moment and the
-  run still declines the change, as it did.
+  leaves the subscription in the period that runs by then, counted from the moment agreed. A
+  cancellation that lands between the moment and the run no longer declines the change: the days
+  from the moment to the end are charged at the new plan's price (`SC-CANC-043`).
 - **No migration**: no column, no constraint and no setting changes.
-- **Requirement identifiers** you wrote down: `SC-CHG-028` and `SC-CANC-035` are new.
+- **Requirement identifiers** you wrote down: `SC-CHG-040` and `SC-CANC-035` are new.
   `SC-CANC-009`, `SC-CANC-010`, `SC-UI-028`, `SC-SUB-034` and `SC-BUN-056` stand, their days now
   calendar days in the installation's zone.
 - **No codemod step**: a query of your own selects what it selects, and where your own code reads a
@@ -8686,12 +8681,9 @@ for it in a contract by the month.
 
 Composed through `SaaSiCatModule.forRoot` with the shipped adapters, points 1 and 2 are what is left.
 
-1. **Call `materializeDuePlanChanges` before the job that renews periods**, and leave a subscription
-   whose `pendingEffectiveAt` has come out of the renewal until its change is made. Where the renewal
-   opens and charges the period first, that period is charged at the price of the plan the tenant
-   leaves, and the period the change opens at the same moment is not charged beside it: 49 instead
-   of 490 for a move into the year. See
-   [the subscriber's account](wire-the-backend.md#the-subscribers-account).
+1. **Renew every subscription whose period is over**, one whose scheduled change is due and not made
+   yet included. Whether your renewal or `materializeDuePlanChanges` comes first does not matter
+   ([A due change holds its date](#a-due-change-holds-its-date)).
 2. **Look through the scheduled changes that are due.** The run leaves one due where an add-on that
    runs on cannot be carried by the plan ahead: `BUNDLE_INCOMPATIBLE_WITH_PLAN`,
    `BUNDLE_CYCLE_EXCEEDS_PLAN` or `BUNDLE_NOT_PRICED_FOR_THIS_PLAN`, in the audit entry's `code`. The
@@ -8742,12 +8734,82 @@ Where it stops:
 - **An activation, the early switch to a retirement's replacement, a retirement's move and the
   booking or end of an add-on** still write their contract after their step has committed.
 - **A period a renewal charged before this update**, for a change due at its start, stays charged as
-  it is. Settle the difference with that tenant yourself.
+  it is, and the period the change opens at that moment is not charged beside it. Settle the
+  difference with that tenant yourself.
 - **There is no migration.** `SC-CHG-036` supersedes `SC-CHG-025`, `SC-CHG-037` supersedes
   `SC-CHG-026`, `SC-CHG-038` supersedes `SC-CHG-034`, `SC-CHG-039` supersedes `SC-CHG-029`,
-  `SC-PRIC-145` supersedes `SC-PRIC-105`, `SC-PRIC-146` supersedes `SC-PRIC-113`, and `SC-BUN-098`
+  `SC-PRIC-145` supersedes `SC-PRIC-105`, `SC-PRIC-147` supersedes `SC-PRIC-113`, and `SC-BUN-098`
   supersedes `SC-BUN-093`.
 - **No codemod step**: the compiler names every removed export, and the rest is behaviour.
+
+### A due change holds its date
+
+A tenant on 99 a month chose 49 from 1 December. Their change was made on 5 January, and by then the
+renewal had charged December at 99. A scheduled change now costs what was shown from its date,
+whichever of your jobs comes first and however late it is made (`SC-PRIC-147`): made on 5 January,
+it charges December and January at 49 each. Until it is made the account waits, and the log says so.
+
+A tenant who acts while their change is due now acts on the plan it changes to (`SC-CHG-041`).
+Somebody who moved from the month to the year on 1 December and cancels on 10 December leaves at the
+end of that year, as after a run that came on time, and no longer at the end of a month. The due
+change is made first, and the page is asked again where that moved what it showed.
+
+| before                                                                                                                                   | after                                                                                                                                                                                                   |
+| ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ImmediatePlanChangeInput`                                                                                                               | `+ periodsCountFrom: Date \| null` and `+ minimumTermUntil: Date \| null`, both required                                                                                                                |
+| `columnsOfPeriodOpened(periodStart, periodEnd, timeZone)`                                                                                | takes the moment the periods count from last, optional: `periodStart` without it                                                                                                                        |
+| `AdminContractLine`                                                                                                                      | `+ pricedFrom: string \| null`, required; `planPricedFrom(contract)` from `@saasicat/core` reads it from a contract                                                                                     |
+| `SubscriberChargeService`                                                                                                                | also `recordChargesBefore(tenantId, movesAt)`; `recordDueCharges` waits for a change that is due                                                                                                        |
+| the constructor of `SubscriberChargeService`                                                                                             | the `PendingPlanQueryPort` and the settings (`PLAN_CATALOG_SETTINGS_TOKEN`) as its last arguments, both optional: without the port the account waits for nothing, without the settings it counts in UTC |
+| the constructors of `SubscriptionCancellationService`, `EndAtOnceService` and `SubscriptionReturnService`                                | the `PendingPlanMaterializationService` as an optional last argument; without it no due change is made first                                                                                            |
+| the constructors of `VersionSwitchService` and `BundleVersionSwitchService`                                                              | the `RetirementMoveService` or `BundleRetirementMoveService` as an optional last argument; without it no due move is made first                                                                         |
+| the constructor of `TenantBillingController`                                                                                             | both the `PendingPlanMaterializationService` and the `RetirementMoveService` as optional last arguments                                                                                                 |
+| `PendingPlanMaterializationService`, `RetirementMoveService`, `BundleRetirementMoveService`                                              | also `makeDueChangeOf(…)` or `makeDueMoveOf(…)`, which make what is due for one tenant                                                                                                                  |
+| `SubscriptionReturnService`                                                                                                              | also `makeWhatWasDueBeforeTheEnd(tenantId, now)`, `recordWhatWaited(tenantId, now)` and `reportWhatIsLeftUncharged(tenantId, now, tx)`; a stand-in for `CheckoutOfferService` needs them                |
+| `resolveEntitlementPlan(input, config, now, options?)`                                                                                   | `options.timeZone`; `input` also reads `pendingBillingCycle`, `billingWindow`, `canceledAt` and `canceledEffectiveAt`, all optional: without them a change settled by a cancellation is granted         |
+| a plan change, a cancellation, an end at once, a return, a version offer taken while a change or a retirement's move is due and not made | made first; then `409 SUBSCRIPTION_CHANGED`, `CANCELLATION_TERMS_CHANGED`, `TENANT_RETURN_DUE_CHANGED`, `VERSION_OFFER_CHANGED` or `BUNDLE_VERSION_OFFER_CHANGED` where that moved what the page showed |
+| a start without `tenantBilling.pendingPlanQueryPort`                                                                                     | one warning: nothing makes the changes tenants schedule                                                                                                                                                 |
+
+Composed through `SaaSiCatModule.forRoot` with the shipped adapters, points 1 to 3 are what is left.
+
+1. **Renew subscriptions that wait for their change like any other**, their add-ons included. A
+   renewal that leaves out rows whose `pendingEffectiveAt` has come leaves their window behind, and
+   a tenant who cancels then is out at once where the change cannot be made.
+2. **Name a change in `findDuePendingPlanChanges` until it is made**, also after the subscription or
+   its contract has ended. A query that drops ended subscriptions leaves their last period
+   uncharged. Hand over `pendingEffectiveAt` and `pendingChangeVersionId` with it.
+3. **Look for open `SCHEDULED_PLAN_CHANGE_FAILED` entries** in the audit log. A tenant whose change
+   stays due is charged nothing from its date on, add-ons included, until its cause is removed.
+4. **Before a plan change or a billing window your own code writes**, call
+   `recordChargesBefore(tenantId, now)` where you called `recordDueCharges`. The latter charges
+   nothing from the date of a due change on, and a period skipped as the window moves is not found
+   again.
+5. **Where you implement `TenantSubscriptionWritePort` yourself**, read both new fields in
+   `changePlanImmediate`: the billing day and the version in effect from `periodsCountFrom`, and
+   `minimumTermUntil` into its column where it is not `null`. The compiler does not report a field
+   you leave unread; the persistence contract does.
+6. **Where you build one of the services above by hand, or replace `SubscriberChargeService` by a
+   stand-in**, pass the new arguments, and give the stand-in both methods.
+7. **Where you conclude an offer for a tenant whose subscription ended**, call
+   `CheckoutOfferService.conclude` without `tx` and write the subscription in `within`. Where you
+   conclude yourself with `takeBackWithin`, call `makeWhatWasDueBeforeTheEnd` before your
+   transaction ([A tenant comes back](wire-the-backend.md#a-tenant-comes-back)).
+8. **Where your interface words refusals itself**, let the tenant confirm again after each of the
+   codes above, with the data loaded anew.
+
+- **The first run after the update** makes the changes earlier versions left due, and charges from
+  their date on each period that nothing has charged yet.
+- **An add-on the old plan includes** can be booked only once the due change is made.
+- **A `ContractFreezePort` of your own** need not set `metadata.pricedFrom`: the platform adds it to
+  the contract it writes.
+- **There is no migration**: no column, no constraint and no setting changes.
+- **Requirement identifiers** you wrote down: `SC-PRIC-147` supersedes `SC-PRIC-146`, `SC-CHG-040`
+  supersedes `SC-CHG-028`, `SC-PRIC-148` supersedes `SC-PRIC-115`, `SC-PRIC-149` supersedes
+  `SC-PRIC-054` and `SC-CANC-042` supersedes `SC-CANC-004`; `SC-CHG-041` and `SC-CANC-043` are new.
+- **No codemod step**: the compiler names the two required fields, and the rest is behaviour.
+
+How the pieces fit together is in
+[A scheduled plan change comes due](wire-the-backend.md#a-scheduled-plan-change-comes-due).
 
 ## What the codemod leaves to you
 

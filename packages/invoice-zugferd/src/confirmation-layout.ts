@@ -6,7 +6,12 @@
 // the foot of every page and under the title. Every day on it is read in the
 // installation's zone.
 
-import { dayInZone, type ContractToConfirm, type SubscriptionContractRecord } from '@saasicat/core';
+import {
+    dayInZone,
+    planPricedFrom,
+    type ContractToConfirm,
+    type SubscriptionContractRecord,
+} from '@saasicat/core';
 import type { PDFDocument, PDFPage } from 'pdf-lib';
 
 import { centsOf, pageAmount, pageDay, pageRate } from './format.js';
@@ -113,11 +118,16 @@ function factsOf(
     contract: SubscriptionContractRecord,
     day: (at: Date) => string,
 ): Array<[Label, string]> {
+    const pricedFrom = planPricedFrom(contract);
     return [
         [CONFIRMATION_LABELS.contract, contract.id],
         [CONFIRMATION_LABELS.concludedOn, day(contract.createdAt)],
         [LABELS.customerNumber, contract.subscriber.customerNumber],
         [CONFIRMATION_LABELS.start, day(contract.effectiveFrom)],
+        // The subscriber is charged from this day, which is not the day the contract begins.
+        ...(pricedFrom
+            ? [[CONFIRMATION_LABELS.planPricedFrom, day(pricedFrom)] satisfies [Label, string]]
+            : []),
         [CONFIRMATION_LABELS.billing, rhythmOf(contract.priceSnapshot.billingCycle)],
     ];
 }

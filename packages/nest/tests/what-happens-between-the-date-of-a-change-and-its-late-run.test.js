@@ -58,7 +58,7 @@ const contractOfTheChange = ({ account }) => {
     return account.contracts.byId.get(contractId);
 };
 
-// @requirement SC-CHG-028 — A scheduled change takes effect when it was scheduled for, however late it is made
+// @requirement SC-PRIC-147 — From its date a scheduled change costs its own price, whichever job is first
 describe('an add-on booked after the date of a change that is made late', () => {
     for (const [direction, tenant, change] of [
         ['to the cheaper plan', onBusiness, schedules('STANDARD', 'MONTHLY')],
@@ -145,7 +145,7 @@ describe('an add-on booked after the date of a change that is made late', () => 
     );
 });
 
-// @requirement SC-CHG-028 — A scheduled change takes effect when it was scheduled for, however late it is made
+// @requirement SC-PRIC-147 — From its date a scheduled change costs its own price, whichever job is first
 describe('a code beside a change that is made late', () => {
     const redeemsWelcome = [
         '2026-11-12T09:00',
@@ -227,7 +227,7 @@ describe('a code beside a change that is made late', () => {
     );
 });
 
-// @requirement SC-CHG-028 — A scheduled change takes effect when it was scheduled for, however late it is made
+// @requirement SC-PRIC-147 — From its date a scheduled change costs its own price, whichever job is first
 describe('an add-on that ends around the date of a change that is made late', () => {
     costsInEveryOrder(
         'cancelled after the date, it is charged the month it still runs',
@@ -296,7 +296,7 @@ describe('an add-on that ends around the date of a change that is made late', ()
     );
 });
 
-// @requirement SC-CHG-028 — A scheduled change takes effect when it was scheduled for, however late it is made
+// @requirement SC-PRIC-147 — From its date a scheduled change costs its own price, whichever job is first
 describe('a version that moves around the date of a change', () => {
     const withStorage = () => onBusiness({ addOns: [STORAGE] });
     const toldToMoveOn = (day) => [
@@ -459,7 +459,7 @@ describe('a version that moves around the date of a change', () => {
     );
 });
 
-// @requirement SC-CHG-028 — A scheduled change takes effect when it was scheduled for, however late it is made
+// @requirement SC-PRIC-147 — From its date a scheduled change costs its own price, whichever job is first
 describe('a price held for an add-on that switched after the date and before the run', () => {
     // Storage goes from 5 to 8 in its second version, and 3 of it are held for
     // the periods up to 1 February.

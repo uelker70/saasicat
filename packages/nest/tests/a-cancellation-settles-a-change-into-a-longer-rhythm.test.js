@@ -50,6 +50,7 @@ function neverMade(tenant, [plan, billingCycle]) {
     assert.equal(contracts.byId.size, 1);
 }
 
+// @requirement SC-CANC-043 — A cancellation settles a scheduled change that would begin nothing
 describe('a cancellation beside a change into the year', () => {
     for (const [what, given, charged, stays] of [
         [
@@ -112,6 +113,7 @@ describe('a cancellation beside a change into the year', () => {
     });
 });
 
+// @requirement SC-CANC-009 — A missed notice deadline moves the cancellation to the end of the next period
 describe('a cancellation declared before the change, too late for the end it follows', () => {
     // Cancelled on 20 November with 30 days of notice: 1 December is out of
     // reach, and the period that opens there is the year.
@@ -133,6 +135,8 @@ describe('a cancellation declared before the change, too late for the end it fol
     );
 });
 
+// @requirement SC-CANC-009 — A missed notice deadline moves the cancellation to the end of the next period
+// @requirement SC-CANC-043 — A cancellation settles a scheduled change that would begin nothing
 describe('a cancellation declared while the change hangs, too late for the month that was renewed', () => {
     const LATE = { ...failingFor(30), ...failingFor(60) };
     /** Looks at the page and cancels at `at`, while the change due first cannot be made. */
@@ -181,6 +185,7 @@ describe('a cancellation declared while the change hangs, too late for the month
     });
 });
 
+// @requirement SC-CANC-043 — A cancellation settles a scheduled change that would begin nothing
 describe('where the row and the installation count in different zones', () => {
     // The row names no zone, so the window running now is counted in UTC. The
     // change opens the next one in the installation's: a year from 01:00 in
@@ -227,6 +232,7 @@ describe('where the row and the installation count in different zones', () => {
     });
 });
 
+// @requirement SC-CANC-043 — A cancellation settles a scheduled change that would begin nothing
 describe('where the line between settled and made runs', () => {
     /** STANDARD by the month, its change to the year due on 1 December, cancelled to `end`. */
     const cancelledTo = (t, end, { tenant = onStandard(), to = 'YEARLY' } = {}) =>

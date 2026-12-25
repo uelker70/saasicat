@@ -22,9 +22,6 @@ that contract is written (`SC-PRIC-145`). A tenant moved from 49 a month to 490
 a year by a flow of the application's own was charged nothing for that year,
 because its contract by the month named no price for it.
 
-- **Do this:** call `materializeDuePlanChanges` before the job that renews
-  periods. A renewal that opens and charges a period first charges it at the
-  price of the plan the tenant leaves.
 - **Breaking:** `ContractFreezePort` gains `composeForAChange` and
   `writeOfAChange`; a port of your own, or a stand-in typed as one, implements
   both.

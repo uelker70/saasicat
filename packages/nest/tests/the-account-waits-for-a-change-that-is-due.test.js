@@ -49,7 +49,7 @@ function logOf({ service }) {
     return said;
 }
 
-// @requirement SC-CHG-028 — A scheduled change takes effect when it was scheduled for, however late it is made
+// @requirement SC-PRIC-147 — From its date a scheduled change costs its own price, whichever job is first
 describe('what the account charges while a scheduled change is due', () => {
     for (const [when, now] of [
         ['a millisecond before the date', byMilliseconds(DATE, -1)],
@@ -87,7 +87,7 @@ describe('what the account charges while a scheduled change is due', () => {
         assert.deepEqual(chargedFor(account), { plan: 99 });
     });
 
-    // @requirement SC-PRIC-115 — A change that opens a billing window first charges what came before it
+    // @requirement SC-PRIC-148 — A change that opens a billing window first charges what came before it
     test('asked for what came before a change made now, it charges the periods running then', async (t) => {
         const { account } = await rolledIntoDecember(t);
         await account.service.recordChargesBefore('t1', utc('2026-12-10'));
@@ -131,7 +131,7 @@ describe('what the account charges while a scheduled change is due', () => {
     });
 });
 
-// @requirement SC-CHG-028 — A scheduled change takes effect when it was scheduled for, however late it is made
+// @requirement SC-CHG-040 — A scheduled change counts from its date, and leaves the tenant in the period that runs
 describe('the moment a run finds a change due', () => {
     for (const [when, now, applied] of [
         ['a millisecond before the date', byMilliseconds(DATE, -1), 0],
@@ -172,6 +172,7 @@ const throughNewYear = (t, { steps = [], until = '2027-01-01', nights = 0 } = {}
     });
 
 describe('how long a change commits the subscription', () => {
+    // @requirement SC-CHG-040 — A scheduled change counts from its date, and leaves the tenant in the period that runs
     test('a scheduled change commits it to the end of the window it opens, however late it is made', async (t) => {
         for (const nights of [0, 9]) {
             t.mock.timers.reset();
@@ -225,6 +226,7 @@ describe('how long a change commits the subscription', () => {
     });
 });
 
+// @requirement SC-CANC-043 — A cancellation settles a scheduled change that would begin nothing
 describe('a cancellation that takes effect while a scheduled change is still due', () => {
     const NEW_YEAR = utc('2027-01-01');
     /** Cancels the subscription to `effectiveAt`, declared on 20 December. */

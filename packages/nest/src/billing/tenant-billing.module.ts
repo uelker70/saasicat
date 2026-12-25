@@ -763,9 +763,10 @@ export interface TenantBillingModuleOptions {
      * who acts while their change is due and not made yet has it made first.
      *
      * The tenant's routes schedule changes whether or not it is passed. Without
-     * it nothing makes them: the entitlements follow the new plan from its date,
-     * while the subscription, its contract and what it is charged stay on the
-     * old one. The start says so in the log.
+     * it nothing makes them: the subscription, its contract and what it is
+     * charged stay on the old plan past the date, and so does what the tenant
+     * may use, except where no contract is in force: the entitlements then
+     * follow the new plan. The start says in the log that nothing makes them.
      */
     pendingPlanQueryPort?: ProviderSpec<PendingPlanQueryPort>;
 
@@ -969,8 +970,8 @@ function planVersionReadsMissingFrom(plans: PlanRepository | null): string | nul
 /** Logged at a start without `pendingPlanQueryPort`. */
 const NOTHING_MAKES_SCHEDULED_CHANGES =
     'Tenants can schedule a change of plan here, and nothing makes it on its date: ' +
-    '`tenantBilling.pendingPlanQueryPort` is not wired. From that date the tenant has what the new ' +
-    'plan grants and is charged for the old one. Pass the port, which names the changes that are ' +
+    '`tenantBilling.pendingPlanQueryPort` is not wired. Past that date the tenant stays on the plan ' +
+    'they wanted to leave and is charged for it. Pass the port, which names the changes that are ' +
     'due, and call `PendingPlanMaterializationService.materializeDuePlanChanges()` from a job.';
 
 @Module({})

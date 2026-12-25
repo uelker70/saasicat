@@ -58,6 +58,7 @@ const failingToMakeIt = ([at, take]) => [
     },
 ];
 
+// @requirement SC-CHG-040 — A scheduled change counts from its date, and leaves the tenant in the period that runs
 describe('what follows on the day a late change is made', () => {
     costsInEveryOrder(
         'a cancellation lands at the end of the month it is declared in',
@@ -93,6 +94,8 @@ describe('what follows on the day a late change is made', () => {
     );
 });
 
+// @requirement SC-CHG-040 — A scheduled change counts from its date, and leaves the tenant in the period that runs
+// @requirement SC-PRIC-147 — From its date a scheduled change costs its own price, whichever job is first
 describe('the periods between the date of a change and its run', () => {
     costsInEveryOrder(
         'from one month to another, with an add-on',
@@ -197,6 +200,7 @@ describe('the periods between the date of a change and its run', () => {
     );
 });
 
+// @requirement SC-CHG-040 — A scheduled change counts from its date, and leaves the tenant in the period that runs
 describe('the period a change made late leaves the subscription in', () => {
     /** BUSINESS by the month, its change to STANDARD due on 1 December, on the last night of 2026. */
     const onTheLastNight = (t) =>

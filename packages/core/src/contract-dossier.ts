@@ -230,6 +230,26 @@ export function contractSourcesOf(
 }
 
 /**
+ * From when the plan of `contract` is priced, where that is before the
+ * contract began; null for every other. A change of plan made after its date
+ * is recorded by a contract that begins later where another one is in force,
+ * and its plan line then names the date in `metadata.pricedFrom`
+ * (`SC-CHG-040`).
+ */
+export function planPricedFrom({
+    lineItems,
+    effectiveFrom,
+}: {
+    readonly lineItems: ReadonlyArray<Pick<ContractLineItemRecord, 'kind' | 'metadata'>>;
+    readonly effectiveFrom: Date;
+}): Date | null {
+    const named = lineItems.find(({ kind }) => kind === 'plan')?.metadata?.pricedFrom;
+    if (typeof named !== 'string') return null;
+    const pricedFrom = new Date(named);
+    return pricedFrom < effectiveFrom ? pricedFrom : null;
+}
+
+/**
  * The contract's lines as it froze them, the plan first, then the add-ons,
  * then the discounts. `sourceStateOf` answers where a plan's or an add-on's
  * source stands in today's catalogue; it is not asked about a discount.
@@ -257,6 +277,8 @@ export function adminContractLinesOf(
             billingCycle: line.billingCycle,
             currency: line.currency,
             minimumTermUntil: line.minimumTermUntil?.toISOString() ?? null,
+            pricedFrom:
+                line.kind === 'plan' ? (planPricedFrom(contract)?.toISOString() ?? null) : null,
             features: [...line.featuresSnapshot],
             quotas: { ...line.quotaEffectsSnapshot },
             source: line.kind === 'discount' ? null : sourceStateOf(line),

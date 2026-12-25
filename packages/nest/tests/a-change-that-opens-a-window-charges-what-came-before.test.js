@@ -63,7 +63,7 @@ const WAYS = [
     ['an activation', (tenant, ...chosen) => tenant.onboard(...chosen)],
 ];
 
-// @requirement SC-PRIC-115 — A change that opens a billing window first charges what came before it
+// @requirement SC-PRIC-148 — A change that opens a billing window first charges what came before it
 describe('a month nobody charged is charged before a change opens a window of its own', () => {
     for (const [what, take] of WAYS) {
         test(`${what} into a year leaves the account as if the month had been charged in time`, async (t) => {
@@ -205,7 +205,7 @@ describe('a month nobody charged is charged before a change opens a window of it
     });
 });
 
-// @requirement SC-PRIC-115 — A change that opens a billing window first charges what came before it
+// @requirement SC-PRIC-148 — A change that opens a billing window first charges what came before it
 describe('a return charges what the subscription that ended still owes', () => {
     const YEARLY = { plan: 'STANDARD', planVersionId: 'pv-standard-3', billingCycle: 'YEARLY' };
 

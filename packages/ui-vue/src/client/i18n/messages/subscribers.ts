@@ -479,6 +479,7 @@ export const subscribersMessages = defineMessages(
                 terms: 'AGB-Version',
                 notice: 'Kündigungsfrist',
                 minimumTerm: 'Mindestlaufzeit bis',
+                pricedFrom: 'Preis gilt ab',
                 totals: 'Beträge je Abrechnungszeitraum',
                 totalsOf:
                     'Zwischensumme {subtotal}, Rabatt {discount}, netto {net}, brutto {gross}',
@@ -1156,6 +1157,7 @@ export const subscribersMessages = defineMessages(
                 terms: 'Terms version',
                 notice: 'Notice period',
                 minimumTerm: 'Minimum term until',
+                pricedFrom: 'Price holds from',
                 totals: 'Amounts per billing period',
                 totalsOf: 'Subtotal {subtotal}, discount {discount}, net {net}, gross {gross}',
                 linesTitle: 'Lines',

@@ -47,6 +47,7 @@ export const CONFIRMATION_LABELS = {
     contract: { de: 'Vertrag', en: 'Contract' },
     concludedOn: { de: 'Geschlossen am', en: 'Concluded on' },
     start: { de: 'Beginn', en: 'Start' },
+    planPricedFrom: { de: 'Planpreis gilt ab', en: 'Plan price from' },
     billing: { de: 'Abrechnung', en: 'Billing' },
     minimumTerm: { de: 'Mindestlaufzeit bis', en: 'Minimum term until' },
     subtotal: { de: 'Zwischensumme netto', en: 'Subtotal net' },

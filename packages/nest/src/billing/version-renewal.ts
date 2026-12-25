@@ -94,7 +94,7 @@ export interface NextPeriodWindow {
  * run for longer than a period it begins at the last boundary before `now`: a
  * window is one period, which the row states as the running one and the account
  * charges once. The periods in between are written nowhere on the row — the
- * account charges each of them from where it left off (`SC-PRIC-054`).
+ * account charges each of them from where it left off (`SC-PRIC-149`).
  */
 export function computeNextPeriod(sub: PeriodRollInput, now: Date): NextPeriodWindow | null {
     if (sub.currentPeriodEnd === null) return null;

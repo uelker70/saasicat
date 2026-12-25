@@ -160,7 +160,7 @@ describe('when the term and the period disagree', () => {
     });
 });
 
-// @requirement SC-CANC-004 — Where nothing is left to run, the cancellation lands now, never in the past
+// @requirement SC-CANC-042 — Where nothing is left to run, the cancellation lands now, not on a day gone by
 describe('when nothing is left to run', () => {
     test('a term already past lands the cancellation now', () => {
         // Deferring to a date in the past would report something the reader has
