@@ -29,6 +29,8 @@ import { subscriptionBundleRoutes } from './subscription-bundle-routes.js';
 import { tenantBillingRoutes } from './tenant-billing-routes.js';
 
 const DAY = 86_400_000;
+/** What the file agrees, as the contract of the tenant does unless told otherwise. */
+const AGREED_NOTICE = { tenantBilling: { cancellationNoticeDays: { monthly: 14, yearly: 14 } } };
 const REQUEST = { user: { tenantId: 't1', sub: 'u1' }, headers: {} };
 
 /** Where a change writes, in the order it does: any of them may fail (`failAt`). */
@@ -53,6 +55,8 @@ export const PLACES = ['change', 'end', 'record', 'contract', 'commit'];
  * with the day its page showed where one is given, `endsAddOn(version)` that of
  * its booking, each through its route. `endsAtOnce` ends the subscription, or a
  * booking, under a withdrawal it was told of.
+ *
+ * `timeZone` is the zone the file names; left out, the routes read no file.
  *
  * `scheduledChangesAreMade: false` is an installation without the run that
  * makes scheduled changes. `names(found, now)` is what the query port of that
@@ -209,6 +213,7 @@ export async function aTenantChangingItsPlan(t, options = {}) {
     );
     const audited = [];
     const { scheduledChangesAreMade = true, names = (found) => found, rlsBypass = null } = options;
+    const settings = { timeZone: options.timeZone ?? 'UTC' };
     const query = dueChangesOf(account);
     const run = scheduledChangeRun({
         query: {
@@ -221,7 +226,7 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         rlsBypass,
         usage,
         audit: auditLogFailing(audited, 0),
-        settings: { timeZone: 'UTC' },
+        settings,
         addOns: weighs,
         addOnEnds,
         lock,
@@ -245,6 +250,7 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         bookingLock: lock,
         contracts: account.contracts,
         dueChanges,
+        settings: options.timeZone && { ...settings, ...AGREED_NOTICE },
     });
     const endsAtOnce = new EndAtOnceService(
         { list: async () => account.withdrawals },
@@ -258,7 +264,7 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         bundles,
         freeze,
         charges,
-        { timeZone: 'UTC' },
+        settings,
         null,
         null,
         null,

@@ -4,6 +4,7 @@ import type {
     EndedAtOnceNotice,
     FeatureWithdrawalRepository,
     NewSubscriberCharge,
+    PlanCatalogSettings,
     SubscriberChargeRecord,
     SubscriberLedgerRepository,
     SubscriberRepository,
@@ -18,7 +19,7 @@ import type {
     TransactionContext,
     TransactionRunner,
 } from '@saasicat/core';
-import { columnsOfPeriodOpened, sumToCents, toCents } from '@saasicat/core';
+import { columnsOfPeriodOpened, installationZoneOf, sumToCents, toCents } from '@saasicat/core';
 
 import { SUBSCRIBER_REPOSITORY_TOKEN } from '../../subscriber/subscriber.tokens.js';
 import {
@@ -30,6 +31,7 @@ import { dueChangeOf } from '../scheduled-change.js';
 import { resolvePlanCalendar } from '../bundle-period.js';
 import type { ProrationDto } from '../proration.js';
 import { CONTRACT_FREEZE_PORT_TOKEN, type ContractFreezePort } from '../contract-freeze.tokens.js';
+import { PLAN_CATALOG_SETTINGS_TOKEN } from '../plan-catalog.module.js';
 import { freezeHealedByTheJournal } from '../freeze-contract-after.js';
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from '../subscription-bundles.tokens.js';
 import { retiredBundleVersionsOf, retiredVersionsOf } from '../retirement-notices.js';
@@ -198,6 +200,12 @@ export class SubscriberChargeService {
         @Optional()
         @Inject(PENDING_PLAN_QUERY_PORT_TOKEN)
         private readonly scheduledChanges: PendingPlanQueryPort | null = null,
+        // The zone the window a scheduled change opens is counted in. Optional
+        // only so that the service can be built without; the platform always
+        // binds it.
+        @Optional()
+        @Inject(PLAN_CATALOG_SETTINGS_TOKEN)
+        private readonly settings: Pick<PlanCatalogSettings, 'timeZone'> | null = null,
     ) {}
 
     /**
@@ -234,7 +242,9 @@ export class SubscriberChargeService {
     async recordDueCharges(tenantId: string, now = new Date()): Promise<SubscriberChargeRecord[]> {
         const rows = await this.rowsOf(tenantId);
         if (!rows) return [];
-        const due = this.scheduledChanges ? dueChangeOf(rows.subscription, now) : null;
+        const due = this.scheduledChanges
+            ? dueChangeOf(rows.subscription, now, installationZoneOf(this.settings))
+            : null;
         if (due) {
             this.logger.log(
                 `The account of tenant ${tenantId} waits for the change scheduled for ` +

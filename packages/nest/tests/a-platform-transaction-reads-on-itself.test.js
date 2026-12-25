@@ -138,6 +138,11 @@ const ON_PURPOSE = [
         why: 'Only where the caller handed no transaction over, so that none is open.',
         calls: [
             ['CheckoutOfferService.conclude', 'TransactionRunner.run'],
+            [
+                'CheckoutOfferService.conclude',
+                'SubscriptionReturnService.makeWhatWasDueBeforeTheEnd',
+            ],
+            ['CheckoutOfferService.conclude', 'SubscriptionReturnService.recordWhatWaited'],
             ['CheckoutOfferService.conclude', 'CheckoutOfferService.endTheIncludedOnce'],
             ['CheckoutOfferService.answerStanding', 'CheckoutOfferService.endTheIncludedOnce'],
             ['CheckoutOfferPricing.pricePromoCode', 'PromoCodesService.preview'],

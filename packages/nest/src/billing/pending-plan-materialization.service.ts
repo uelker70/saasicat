@@ -262,7 +262,8 @@ export class PendingPlanMaterializationService {
         read: SubscriptionUsageRecord,
         now: Date,
     ): Promise<boolean> {
-        const due = dueChangeOf(read, now);
+        const timeZone = installationZoneOf(this.settings);
+        const due = dueChangeOf(read, now, timeZone);
         if (!due) return false;
         try {
             const everyTenants = await readAcrossTenants(this.rlsBypass, () =>
@@ -272,7 +273,8 @@ export class PendingPlanMaterializationService {
                 if ((await this.apply(change, now, countingOnFrom(now))) === 'applied') return true;
             }
             const stands = await this.usage?.findForTenant(tenantId);
-            return stands ? dueChangeOf(stands, now)?.getTime() !== due.getTime() : false;
+            if (!stands) return false;
+            return dueChangeOf(stands, now, timeZone)?.getTime() !== due.getTime();
         } catch (error) {
             this.logger.error(
                 `The scheduled change of tenant ${tenantId} is due and could not be made before ` +
@@ -469,7 +471,7 @@ export class PendingPlanMaterializationService {
             );
             throw new DueChangeNotMade(read, null);
         }
-        if (read && isSettledByItsCancellation(read, scheduledFor)) {
+        if (read && isSettledByItsCancellation(read, scheduledFor, timeZone)) {
             throw new SettledByItsCancellation();
         }
         let addOns: AddOnsOfAPlanChange;

@@ -19,7 +19,7 @@ const SETTINGS = {
 const RUN = 'job:platform:subscription-ends';
 
 /** The subscription started again as an adapter writes it, over `account`'s row. */
-const startsAgain = (account) => async (_tenantId, input) => {
+export const startsAgain = (account) => async (_tenantId, input) => {
     Object.assign(account.subscription, {
         plan: input.planId,
         planVersion: { id: input.planVersionId, planId: input.planId },
@@ -37,7 +37,8 @@ const startsAgain = (account) => async (_tenantId, input) => {
 
 /**
  * The return service of `tenant`, whose end is recorded as the run that records
- * ends does. `audited` is what it wrote to the audit log.
+ * ends does, where its cancellation has landed. `audited` is what it wrote to
+ * the audit log.
  */
 export async function theReturnOf(tenant) {
     const { account, contracts, freeze, transactions, platform, ports } = tenant;
@@ -47,20 +48,22 @@ export async function theReturnOf(tenant) {
     const since = account.subscription.canceledEffectiveAt;
     const subscriptionId = account.subscription.id;
     const recorded = { tenantId: 't1', recordedBy: RUN };
-    await holds.record({
-        ...recorded,
-        kind: 'ended',
-        reference: subscriptionId,
-        note: null,
-        since,
-    });
-    await ends.record({
-        ...recorded,
-        subscriptionId,
-        endsAt: since,
-        deletesOn: null,
-        recordedAt: since,
-    });
+    if (since && since <= new Date()) {
+        await holds.record({
+            ...recorded,
+            kind: 'ended',
+            reference: subscriptionId,
+            note: null,
+            since,
+        });
+        await ends.record({
+            ...recorded,
+            subscriptionId,
+            endsAt: since,
+            deletesOn: null,
+            recordedAt: since,
+        });
+    }
     const audited = [];
     const service = new SubscriptionReturnService(
         {

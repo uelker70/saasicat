@@ -112,6 +112,73 @@ describe('a cancellation beside a change into the year', () => {
     });
 });
 
+describe('a cancellation declared before the change, too late for the end it follows', () => {
+    // Cancelled on 20 November with 30 days of notice: 1 December is out of
+    // reach, and the period that opens there is the year.
+    costsInEveryOrder(
+        'buys the year the change opens, however late that is made',
+        () => ({
+            tenant: onStandard({ noticeDays: 30 }),
+            steps: [schedules('STANDARD', 'YEARLY'), cancels('2026-11-20T09:00')],
+            until: '2027-12-20',
+        }),
+        { plan: 49 + 490 },
+        {
+            orders: { ...ORDERS, ...failingFor(99) },
+            also: (tenant) => {
+                assert.equal(tenant.answers.at(-1), '2027-12-01');
+                assert.equal(tenant.account.subscription.billingCycle, 'YEARLY');
+            },
+        },
+    );
+});
+
+describe('where the row and the installation count in different zones', () => {
+    // The row names no zone, so the window running now is counted in UTC. The
+    // change opens the next one in the installation's: a year from 01:00 in
+    // Berlin on 29 March 2026 is 01:00 there a year later, in summer time by
+    // then, and so an hour before the year counted in UTC ends.
+    const inBerlin = (more) => ({
+        startedAt: utc('2026-01-29'),
+        subscription: { billingTimeZone: null, billingAnchorDay: 29 },
+        timeZone: 'Europe/Berlin',
+        ...more,
+    });
+    const steps = (plan) => [
+        schedules(plan, 'YEARLY', '2026-03-05T09:00'),
+        ['2026-03-20T09:00', async (tenant) => (await tenant.cancels()).canceledEffectiveAt],
+    ];
+    const A_YEAR_ON = '2027-03-28T23:00:00.000Z';
+
+    costsInEveryOrder(
+        'the year ends where the cancellation lands, and is made',
+        () => ({ tenant: onStandard(inBerlin()), steps: steps('STANDARD'), until: '2027-04-05' }),
+        { plan: 49 + 49 + 490 },
+        {
+            orders: { ...ORDERS, ...failingFor(99) },
+            also: ({ answers, account: { subscription } }) => {
+                assert.equal(answers.at(-1).toISOString(), A_YEAR_ON);
+                assert.equal(subscription.currentPeriodEnd.toISOString(), A_YEAR_ON);
+                assert.equal(subscription.billingCycle, 'YEARLY');
+            },
+        },
+    );
+
+    test('the plan the change brings is granted from its date, before the run made it', async (t) => {
+        const tenant = await throughTheNights(t, {
+            tenant: onBusiness(inBerlin()),
+            steps: steps('STANDARD'),
+            until: '2026-04-05',
+            order: { first: 'renewal', fails: 40 },
+        });
+        assert.equal(tenant.account.subscription.plan, 'BUSINESS', 'premise: nothing made it yet');
+        // What the subscription grants on its own, as where no contract is frozen.
+        tenant.account.contracts.byId.clear();
+        const { features } = await tenant.platform.entitlements.computeLimits('t1', new Date());
+        assert.equal(features.has('AUDIT'), false, 'AUDIT is BUSINESS alone');
+    });
+});
+
 describe('where the line between settled and made runs', () => {
     /** STANDARD by the month, its change to the year due on 1 December, cancelled to `end`. */
     const cancelledTo = (t, end, { tenant = onStandard(), to = 'YEARLY' } = {}) =>

@@ -709,7 +709,7 @@ export class TenantBillingController {
             });
             // The periods that waited for a change this one took the place of
             // are charged as they run, at the plan that stays until its date.
-            if (dueChangeOf(sub, decided.at)) {
+            if (dueChangeOf(sub, decided.at, this.zone())) {
                 await recordChargesAfter(
                     this.charges,
                     tenantId,

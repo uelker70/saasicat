@@ -146,6 +146,7 @@ async function contractServiceOver(account, transactions, taxAdapter) {
         return {
             contracts: new SubscriptionContractService(account.contracts, service, transactions),
             subscribers: repository,
+            subscriberService: service,
         };
     }
     const settings = { ...CATALOG, ...TAX_SETTINGS, timeZone: 'UTC' };
@@ -162,6 +163,7 @@ async function contractServiceOver(account, transactions, taxAdapter) {
     return {
         contracts: new SubscriptionContractService(account.contracts, service, transactions, taxes),
         subscribers: repository,
+        subscriberService: service,
     };
 }
 
@@ -218,7 +220,8 @@ const sourceOver = (account, bookings) => ({
  * entitlements and the source still read. `saysWhatIsBound: false` is a
  * subscription record that does not say which version is bound, as the freeze
  * reads it after a change. `scheduledChangesAreMade: false` is an installation
- * without the run that makes scheduled changes.
+ * without the run that makes scheduled changes. `timeZone` is the zone of the
+ * installation, and `noticeDays` the notice its contract agreed.
  */
 export async function aTenantAboutToChange(
     t,
@@ -241,6 +244,8 @@ export async function aTenantAboutToChange(
         unreadable = null,
         saysWhatIsBound = true,
         scheduledChangesAreMade = true,
+        timeZone = 'UTC',
+        noticeDays,
         prepare = () => {},
     } = {},
 ) {
@@ -269,6 +274,7 @@ export async function aTenantAboutToChange(
             ? { recordReductions: (...given) => healing.reductions.recordReductions(...given) }
             : null,
         scheduledChangesAreMade,
+        timeZone,
     });
     for (const version of [...addOns, ...unnamed]) {
         account.book({
@@ -282,6 +288,7 @@ export async function aTenantAboutToChange(
     await account.contract({
         effectiveFrom: startedAt,
         until: account.subscription.canceledEffectiveAt,
+        noticeDays,
         lineItems: [
             line('plan', planId, Number(cycle === 'YEARLY' ? yearlyNet : monthlyNet), {
                 sourceVersionId: planVersionId,
@@ -331,8 +338,15 @@ export async function aTenantAboutToChange(
         bookings,
         bundles,
         account.contracts,
+        null,
+        null,
+        { timeZone },
     );
-    const { contracts, subscribers } = await contractServiceOver(account, transactions, taxAdapter);
+    const { contracts, subscribers, subscriberService } = await contractServiceOver(
+        account,
+        transactions,
+        taxAdapter,
+    );
     const ledger = keepsAnAccount ? account.ledger : null;
     const promo = { redeemed };
     const reductions = await reductionsOver(account, ledger);
@@ -375,7 +389,16 @@ export async function aTenantAboutToChange(
         freeze,
         transactions,
         /** What the services of a change are composed over, beside the freeze. */
-        platform: { catalogs, entitlements, bookings, bundles, notices, plans, subscribers },
+        platform: {
+            catalogs,
+            entitlements,
+            bookings,
+            bundles,
+            notices,
+            plans,
+            subscribers,
+            subscriberService,
+        },
         /** The version of `planKey` on sale, as a change that names none binds it. */
         onSale: (planKey) => onSale[planKey],
         /** Redeems `code` for the subscription, as another request does. */

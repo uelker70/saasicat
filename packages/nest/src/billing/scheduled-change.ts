@@ -5,12 +5,7 @@ import {
     cancellationLandsAt,
     type CancellationDates,
 } from '../entitlement/landed-cancellation.js';
-import {
-    advanceOneCycle,
-    billingAnchorDay,
-    billingCalendarOf,
-    type BillingCalendar,
-} from './billing-period.js';
+import { advanceOneCycle, billingAnchorDay, type BillingCalendar } from './billing-period.js';
 
 /**
  * The rhythm a scheduled change lands in: the one it names, or monthly for a
@@ -82,8 +77,6 @@ export function takesEffectByTheChange(
 export interface CancelledBesideAChange extends CancellationDates {
     readonly billingCycle: string;
     readonly pendingBillingCycle: string | null;
-    /** The zone the row counts its window in; UTC where it records none. */
-    readonly billingTimeZone?: string | null;
 }
 
 /**
@@ -95,26 +88,28 @@ export interface CancelledBesideAChange extends CancellationDates {
  * change first leaves at the end of that year. Any other cancellation settles
  * nothing, even where it has taken effect by the time the run comes: the days
  * in between are the new plan's, as the subscriber was shown.
+ *
+ * That first period is counted in `timeZone`, the installation's, as the window
+ * the change opens is (`windowOpenedBy`) and with it the end a cancellation
+ * buys. The zone the row counts its running window in can be another, and a
+ * year counted there may end an hour after the one the subscriber bought.
  */
 export function isSettledByItsCancellation(
     sub: CancelledBesideAChange,
     scheduledFor: Date,
+    timeZone: string,
 ): boolean {
     if (takesEffectByTheChange(sub, scheduledFor)) return true;
     const landsAt = cancellationLandsAt(sub);
     const cycle = rhythmTheChangeLandsIn(sub);
     if (!landsAt || cycle !== 'YEARLY' || sub.billingCycle !== 'MONTHLY') return false;
-    const { timeZone } = billingCalendarOf({
-        billingTimeZone: sub.billingTimeZone ?? null,
-        billingAnchorDay: null,
-    });
     return landsAt < advanceOneCycle(scheduledFor, cycle, calendarOpenedAt(scheduledFor, timeZone));
 }
 
 /**
  * The moment the change scheduled on `sub` was due, where it is due at `now`
  * and a run is still to make it, or null. Not in a trial, whose change the
- * conversion makes.
+ * conversion makes. `timeZone` is the installation's.
  */
 export function dueChangeOf(
     sub: CancelledBesideAChange & {
@@ -123,8 +118,9 @@ export function dueChangeOf(
         readonly pendingEffectiveAt: Date | null;
     },
     now: Date,
+    timeZone: string,
 ): Date | null {
     const { status, pendingPlan, pendingEffectiveAt: scheduledFor } = sub;
     if (status === 'TRIAL' || !pendingPlan || !scheduledFor || scheduledFor > now) return null;
-    return isSettledByItsCancellation(sub, scheduledFor) ? null : scheduledFor;
+    return isSettledByItsCancellation(sub, scheduledFor, timeZone) ? null : scheduledFor;
 }

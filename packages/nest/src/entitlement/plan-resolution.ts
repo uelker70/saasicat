@@ -10,7 +10,7 @@
 // If one of the configured strategies is `undefined`, resolution falls back to
 // `subscription.plan` (no override).
 
-import type { PlanId } from '@saasicat/core';
+import { installationZoneOf, type PlanId } from '@saasicat/core';
 
 import { isSettledByItsCancellation } from '../billing/scheduled-change.js';
 import { arrangementPlanOf } from './arrangement-plan.js';
@@ -88,23 +88,32 @@ export interface EntitlementResolutionConfig {
  * so it is passed over and the rules after it answer — in `TRIAL`,
  * `subscription.plan`, the plan the contract's plan line prices (`SC-SPEC-011`,
  * `SC-SPEC-012`).
+ *
+ * `timeZone` is the installation's, which the first period of the change is
+ * counted in where a cancellation may settle it; left out, it is the zone of an
+ * installation that names none.
  */
 export function resolveEntitlementPlan(
     input: EntitlementResolutionInput,
     config: EntitlementResolutionConfig,
     now: Date,
-    { forContract = false }: { forContract?: boolean } = {},
+    { forContract = false, timeZone }: { forContract?: boolean; timeZone?: string } = {},
 ): PlanId {
     const arranged = forContract ? null : arrangementPlanOf(input, config);
     if (arranged !== null) return arranged;
     if (input.status === 'TRIAL') return input.plan;
     const { pendingPlan, pendingEffectiveAt: scheduledFor } = input;
     if (!pendingPlan || !scheduledFor || scheduledFor > now) return input.plan;
-    return isSettled(input, scheduledFor) ? input.plan : pendingPlan;
+    const zone = installationZoneOf({ timeZone });
+    return isSettled(input, scheduledFor, zone) ? input.plan : pendingPlan;
 }
 
 /** Whether the change `input` schedules for `scheduledFor` is settled by its cancellation. */
-function isSettled(input: EntitlementResolutionInput, scheduledFor: Date): boolean {
+function isSettled(
+    input: EntitlementResolutionInput,
+    scheduledFor: Date,
+    timeZone: string,
+): boolean {
     const { billingWindow, pendingBillingCycle } = input;
     return isSettledByItsCancellation(
         {
@@ -114,5 +123,6 @@ function isSettled(input: EntitlementResolutionInput, scheduledFor: Date): boole
             pendingBillingCycle: pendingBillingCycle ?? null,
         },
         scheduledFor,
+        timeZone,
     );
 }
