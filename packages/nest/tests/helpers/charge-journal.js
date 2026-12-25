@@ -266,6 +266,8 @@ export function aJournal(rows = []) {
  * and `parties` who the contracts are concluded between, where another store of
  * the test reads them too; a run takes the account's turn on `transactions`,
  * and has `contractsAhead` write a contract its bookings moved away from.
+ * `scheduledChangesAreMade: false` is an installation without the run that
+ * makes scheduled changes.
  */
 export function anAccount({
     subscription: overrides = {},
@@ -277,6 +279,7 @@ export function anAccount({
     reductions = null,
     transactions = null,
     contractsAhead = null,
+    scheduledChangesAreMade = true,
 } = {}) {
     const subscription = {
         id: 'sub-1',
@@ -333,6 +336,7 @@ export function anAccount({
             reductions,
             transactions,
             contractsAhead,
+            scheduledChangesAreMade ? { findDuePendingPlanChanges: async () => [] } : null,
         );
     const contractData = ({
         effectiveFrom = utc('2026-01-01'),

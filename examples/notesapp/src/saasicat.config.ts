@@ -19,6 +19,7 @@ import { NotesQuotaProvider } from './saas/notes-quota.provider';
 import { NotesContractFreezeSource } from './saas/notes-contract-freeze-source';
 import { NotesDataEraser } from './saas/notes-data-eraser';
 import { NotesDataExport } from './saas/notes-data-export';
+import { NotesDuePlanChanges } from './saas/notes-due-plan-changes';
 import { NotesKeepReport } from './saas/notes-keep-report';
 import { NotesInvoiceMailLog } from './saas/notes-invoice-mail-log';
 import { NotesNoticeLog } from './saas/notes-notice-log';
@@ -160,6 +161,15 @@ export const NOTES_SAASICAT_CONFIG = defineSaaSiCat({
             },
             subscriptionContractRepository: entitlement.subscriptionContractRepository!,
             subscriberRepository: entitlement.subscriberRepository!,
+        },
+        // A tenant's downgrade waits for the end of what it paid for.
+        // Which are due, the app reads from its own table; the job
+        // that has them made is in `app.module.ts`. Without this the
+        // tenant's routes would still schedule changes, and nothing
+        // would make them.
+        pendingPlanQueryPort: {
+            useFactory: (prisma: PrismaService) => new NotesDuePlanChanges(prisma),
+            inject: [PrismaService],
         },
         // Each contract's charges, one per line and period, and
         // the invoices issued from them — numbered, rendered,

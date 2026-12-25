@@ -16,7 +16,10 @@
 // decided again on what they are now: written as first decided, it would end
 // the subscription before a period the subscriber has paid for. A page that
 // named another day is asked again with the one that applies, and nothing is
-// written (`SC-CANC-040`). What follows the cancellation — the end of its
+// written (`SC-CANC-040`). A change of plan that is due and not made yet is made
+// before the cancellation is decided, unless the cancellation settles it: the
+// tenant leaves the plan they were shown from that date, at the end of its
+// period. What follows the cancellation — the end of its
 // contract, the day announced, the audit entry — comes once it committed, so
 // none of it can undo it (`SC-CANC-019`).
 
@@ -61,7 +64,9 @@ import {
 import { cancellationTermsChanged } from './cancellation-terms-changed.js';
 import { CONTRACT_FREEZE_PORT_TOKEN, type ContractFreezePort } from './contract-freeze.tokens.js';
 import { endContractAfter } from './freeze-contract-after.js';
+import { PendingPlanMaterializationService } from './pending-plan-materialization.service.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN } from './plan-catalog.module.js';
+import { isSettledByItsCancellation } from './scheduled-change.js';
 import {
     deletionDayDiffersFromShown,
     SubscriptionEndService,
@@ -221,6 +226,13 @@ export class SubscriptionCancellationService {
         // it.
         @Inject(BookingLock)
         private readonly lock: BookingLock,
+        // Present where a run makes the changes subscribers schedule.
+        @Optional()
+        @Inject(PendingPlanMaterializationService)
+        private readonly dueChanges: Pick<
+            PendingPlanMaterializationService,
+            'makeDueChangeOf'
+        > | null = null,
     ) {}
 
     /**
@@ -271,9 +283,9 @@ export class SubscriptionCancellationService {
                 tenantId,
                 now,
                 async () => {
-                    const decided = await this.decide(tenantId, shown, now);
+                    const sub = await this.uncancelled(tenantId);
                     foundUncancelled = true;
-                    return decided;
+                    return this.decide(tenantId, sub, shown, now);
                 },
                 ({ decision }, tx) => this.write(tenantId, decision, now, tx),
             );
@@ -353,16 +365,11 @@ export class SubscriptionCancellationService {
     }
 
     /**
-     * Decides the cancellation of `tenantId`'s subscription declared at `now`,
-     * before the lock: where it lands and the deletion day it tells, held to
-     * what the page showed. Refused where they differ, or where the tenant has
-     * no subscription; `CancellationOnRecord` where one is declared already.
+     * The subscription of `tenantId` as read, where it is not cancelled:
+     * `CancellationOnRecord` where a cancellation is declared already, and
+     * refused where the tenant has no subscription.
      */
-    private async decide(
-        tenantId: string,
-        shown: ShownCancellation,
-        now: Date,
-    ): Promise<CancellationDecided> {
+    private async uncancelled(tenantId: string): Promise<SubscriptionUsageRecord> {
         const sub = await this.subscriptionUsage.findForTenant(tenantId);
         if (!sub) throw noSubscription();
 
@@ -376,18 +383,34 @@ export class SubscriptionCancellationService {
         // declared once; a repeat is a question about it, not a new one.
         const existing = declaredCancellationOf(sub);
         if (existing) throw new CancellationOnRecord(sub, existing);
+        return sub;
+    }
 
+    /**
+     * Decides the cancellation of `found`, `tenantId`'s subscription, declared
+     * at `now`, before the lock: where it lands and the deletion day it tells,
+     * held to what the page showed, and refused where they differ. Where a
+     * change of plan was due that the cancellation does not settle, it is made
+     * first and the cancellation decided on the subscription it leaves; one
+     * that cannot be made refuses no cancellation.
+     */
+    private async decide(
+        tenantId: string,
+        found: SubscriptionUsageRecord,
+        shown: ShownCancellation,
+        now: Date,
+    ): Promise<CancellationDecided> {
+        let sub = found;
         // A tenant declares; the rules decide when it lands. The request
         // carries no way to ask for an end on the spot: honouring one would let
         // a customer end a term they are still inside — the one thing a
         // tenant's declaration may not do. Ending a contract on the spot is an
         // operator's act, and it goes through the operator's own path.
-        const decision = await this.projectCancellation(
-            tenantId,
-            sub,
-            now,
-            await this.pendingRetirement(sub, now),
-        );
+        let decision = await this.decisionFor(tenantId, sub, now);
+        if (await this.madeWhatWasDue(tenantId, sub, decision, now)) {
+            sub = await this.uncancelled(tenantId);
+            decision = await this.decisionFor(tenantId, sub, now);
+        }
 
         // What the page showed has to be what the customer agreed to. Refused
         // rather than silently applied, with the new date in the error so the
@@ -419,6 +442,37 @@ export class SubscriptionCancellationService {
             throw cancellationTermsChanged({ ...decision, deletion });
         }
         return { sub, decision, deletion };
+    }
+
+    /** What a cancellation of `sub` declared at `now` would do, a retirement on its way included. */
+    private async decisionFor(
+        tenantId: string,
+        sub: SubscriptionUsageRecord,
+        now: Date,
+    ): Promise<CancellationDecision> {
+        const retirement = await this.pendingRetirement(sub, now);
+        return this.projectCancellation(tenantId, sub, now, retirement);
+    }
+
+    /**
+     * Whether the change of plan due on `sub` at `now` was made before the
+     * cancellation `decision`, so that `sub` no longer stands. Not where the
+     * cancellation takes effect by the date of the change, as on the last day
+     * of the period before it: no day of the new plan is left, and making it
+     * would commit the subscriber to a period they are leaving before.
+     */
+    private async madeWhatWasDue(
+        tenantId: string,
+        sub: SubscriptionUsageRecord,
+        { effectiveAt }: CancellationDecision,
+        now: Date,
+    ): Promise<boolean> {
+        const cancelled = { canceledAt: now, canceledEffectiveAt: effectiveAt };
+        const { pendingEffectiveAt } = sub;
+        if (pendingEffectiveAt && isSettledByItsCancellation(cancelled, pendingEffectiveAt)) {
+            return false;
+        }
+        return (await this.dueChanges?.makeDueChangeOf(tenantId, sub, now)) ?? false;
     }
 
     /** Writes the cancellation `decision` on `tx`, the transaction of the lock. */

@@ -18,6 +18,7 @@ import {
     looksAndChanges,
     onBusiness,
     onStandard,
+    refused,
     schedules,
     schedulesBusiness,
     writesTheContractAgain,
@@ -40,6 +41,11 @@ const ON_TIME_OR_ON_THE_NINTH = {
     'the renewal before the run': ORDERS['the renewal before the run'],
     ...failingFor(8),
 };
+/** Made then, or by what the tenant does while the run fails. */
+const ON_TIME_LATE_OR_BY_THE_TENANT = {
+    ...ON_TIME_OR_ON_THE_NINTH,
+    ...ONLY_A_MONTH_LATE.orders,
+};
 /** The last step's answer is `expected`. */
 const answers = (expected) => (tenant) => assert.deepEqual(tenant.answers.at(-1), expected);
 
@@ -60,7 +66,7 @@ describe('a change of plan once a late change was made', () => {
         // 17 of 31 days of the 50 between the plans.
         { plan: 99 + 49 + 27.42 + 2 * 99, 'bv-storage': 4.35 + 2 * 5 },
         {
-            orders: ON_TIME_OR_ON_THE_NINTH,
+            orders: ON_TIME_LATE_OR_BY_THE_TENANT,
             also: answers({ dueNet: 27.42, immediate: true }),
         },
     );
@@ -80,7 +86,7 @@ describe('a change of plan once a late change was made', () => {
         // to 15 January and to 15 February: 2.26 is 14 of 31 days.
         { plan: 99 + 49 + 990 - 26.87, 'bv-storage': 4.35 + 2.26 + 5 },
         {
-            orders: ON_TIME_OR_ON_THE_NINTH,
+            orders: ON_TIME_LATE_OR_BY_THE_TENANT,
             also: answers({ dueNet: 963.13, immediate: true }),
         },
     );
@@ -97,7 +103,7 @@ describe('a change of plan once a late change was made', () => {
             until: UNTIL_FEBRUARY,
         }),
         { plan: 49 + 99 + 990, 'bv-storage': 4.35 + 2 * 5 },
-        { orders: ON_TIME_OR_ON_THE_NINTH, also: answers({ dueNet: 0, immediate: false }) },
+        { orders: ON_TIME_LATE_OR_BY_THE_TENANT, also: answers({ dueNet: 0, immediate: false }) },
     );
 
     costsInEveryOrder(
@@ -113,7 +119,10 @@ describe('a change of plan once a late change was made', () => {
         }),
         // 351 of 365 days of the 500 between the plans.
         { plan: 49 + 490 + 480.82, 'bv-storage': 4.35 + 2 * 5 },
-        { orders: ON_TIME_OR_ON_THE_NINTH, also: answers({ dueNet: 480.82, immediate: true }) },
+        {
+            orders: ON_TIME_LATE_OR_BY_THE_TENANT,
+            also: answers({ dueNet: 480.82, immediate: true }),
+        },
     );
 
     costsInEveryOrder(
@@ -128,7 +137,7 @@ describe('a change of plan once a late change was made', () => {
             until: '2027-04-05',
         }),
         { plan: 99 + 49 + 4 * 29, 'bv-storage': 4.35 + 4 * 5 },
-        { orders: ON_TIME_OR_ON_THE_NINTH },
+        { orders: ON_TIME_LATE_OR_BY_THE_TENANT },
     );
 
     costsInEveryOrder(
@@ -165,13 +174,13 @@ describe('a change of plan once a late change was made', () => {
         // The month runs from the 28th: 14 of 28 days of 50.
         { plan: 99 + 49 + 25 + 2 * 99 },
         {
-            orders: { ...WITHIN_A_DAY, ...failingFor(5) },
+            orders: { ...ORDERS, ...failingFor(5) },
             also: answers({ dueNet: 25, immediate: true }),
         },
     );
 
     costsInEveryOrder(
-        'the year’s change made on time, another plan scheduled in its first month',
+        'from the year to the month, another plan scheduled in its first month',
         () => ({
             tenant: byTheYear('2026-01-01'),
             steps: [
@@ -181,11 +190,10 @@ describe('a change of plan once a late change was made', () => {
             until: '2027-04-05',
         }),
         { plan: 490 + 49 + 3 * 29 },
-        { orders: WITHIN_A_DAY },
     );
 
     costsInEveryOrder(
-        'the year’s change made on time, the dearer plan taken in its first month',
+        'from the year to the month, the dearer plan taken in its first month',
         () => ({
             tenant: byTheYear('2026-01-01'),
             steps: [
@@ -196,7 +204,7 @@ describe('a change of plan once a late change was made', () => {
         }),
         // 22 of 31 days of 50.
         { plan: 490 + 49 + 35.48 + 3 * 99 },
-        { orders: WITHIN_A_DAY, also: answers({ dueNet: 35.48, immediate: true }) },
+        { also: answers({ dueNet: 35.48, immediate: true }) },
     );
 });
 
@@ -213,7 +221,7 @@ describe('a change scheduled in the first days of a year another change opened',
         }),
         { plan: 49 + 490 },
         {
-            orders: { ...WITHIN_A_DAY, ...failingFor(9) },
+            orders: { ...ORDERS, ...failingFor(9) },
             also: ({ account: { subscription } }) =>
                 assert.deepEqual(subscription.pendingEffectiveAt, utc('2027-12-01')),
         },
@@ -285,7 +293,7 @@ describe('a cancellation beside a scheduled change', () => {
 
     // @requirement SC-CANC-040 — A cancellation lands by the subscription it finds when it is written
     costsInEveryOrder(
-        'from the year to the month, declared once the change was made, it lands by the month',
+        'from the year to the month, it lands by the month',
         () => ({
             tenant: byTheYear('2026-11-01', {
                 subscription: { minimumTermUntil: utc('2027-11-01') },
@@ -297,19 +305,43 @@ describe('a cancellation beside a scheduled change', () => {
             until: '2028-02-05',
         }),
         { plan: 490 + 49 },
-        { orders: WITHIN_A_DAY, also: answers('2027-12-01') },
+        { also: answers('2027-12-01') },
     );
 
     // @requirement SC-CANC-040 — A cancellation lands by the subscription it finds when it is written
     costsInEveryOrder(
-        'from the month to the year, declared once the change was made, it lands at the end of the year',
+        'from the month to the year, it lands at the end of the year',
         () => ({
             tenant: onStandard(),
             steps: [schedules('STANDARD', 'YEARLY'), cancels('2026-12-10T09:00')],
             until: '2028-02-05',
         }),
         { plan: 49 + 490 },
-        { orders: WITHIN_A_DAY, also: answers('2027-12-01') },
+        { also: answers('2027-12-01') },
+    );
+});
+
+describe('a cancellation in the first month of a yearly plan that became a monthly one', () => {
+    const cancelledOnTheTenth = (steps = []) => ({
+        tenant: byTheYear('2026-01-01'),
+        steps: [schedules('STANDARD', 'MONTHLY'), ...steps, cancels('2027-01-10T09:00')],
+        until: '2027-04-05',
+    });
+    const orders = { ...ORDERS, ...failingFor(14) };
+
+    costsInEveryOrder(
+        'it lands at the end of that month',
+        () => cancelledOnTheTenth(),
+        { plan: 490 + 49 },
+        { orders, also: answers('2027-02-01') },
+    );
+
+    costsInEveryOrder(
+        'it lands at the end of that month beside an add-on booked in it',
+        () => cancelledOnTheTenth([books(STORAGE, '2027-01-05T09:00')]),
+        // 27 of 31 days of 5.
+        { plan: 490 + 49, 'bv-storage': 4.35 },
+        { orders, also: answers('2027-02-01') },
     );
 });
 
@@ -374,9 +406,15 @@ describe('an end at once under a withdrawal, beside a scheduled change', () => {
     );
 });
 
-describe('an action taken while the change is still due', () => {
+describe('an action taken while the change is still due has it made first', () => {
+    /** The page was refused once, and what holds then is what its second question answers. */
+    const askedTwice = (expected) => (tenant) => {
+        assert.deepEqual(refused(tenant), ['SUBSCRIPTION_CHANGED']);
+        answers(expected)(tenant);
+    };
+
     costsInEveryOrder(
-        'the dearer plan by the month: what the preview says is due is what is charged for it',
+        'the dearer plan by the month waits for the end of the year the change began',
         () => ({
             tenant: onStandard({ addOns: [WAREHOUSE, DMS] }),
             steps: [
@@ -385,19 +423,27 @@ describe('an action taken while the change is still due', () => {
             ],
             until: UNTIL_FEBRUARY,
         }),
-        // December at 49, 22 of 31 days of the 50 to BUSINESS, then two months;
-        // Warehouse at 3 from January. DMS, held by BUSINESS, ends on the tenth:
-        // 22 of 31 days of 15 are credited.
-        {
-            plan: 49 + 49 + 35.48 + 2 * 99,
-            'bv-warehouse': 5 + 5 + 2 * 3,
-            'bv-dms': 15 + 15 - 10.65,
-        },
-        { ...ONLY_A_MONTH_LATE, also: answers({ dueNet: 24.83, immediate: true }) },
+        { plan: 49 + 490, 'bv-warehouse': 4 * 5, 'bv-dms': 4 * 15 },
+        { ...ONLY_A_MONTH_LATE, also: askedTwice({ dueNet: 0, immediate: false }) },
     );
 
     costsInEveryOrder(
-        'the dearer plan by the year: what the preview says is due is what is charged for it',
+        'the dearer plan by the year takes off the rest of the month the change began',
+        () => ({
+            tenant: onBusiness(),
+            steps: [
+                schedules('STANDARD', 'MONTHLY'),
+                looksAndChanges('BUSINESS', 'YEARLY', '2026-12-10T09:00'),
+            ],
+            until: UNTIL_FEBRUARY,
+        }),
+        // The year less 22 of 31 days of 49.
+        { plan: 99 + 49 + 990 - 34.77 },
+        { ...ONLY_A_MONTH_LATE, also: askedTwice({ dueNet: 955.23, immediate: true }) },
+    );
+
+    costsInEveryOrder(
+        'the dearer plan by the year, which includes an add-on',
         () => ({
             tenant: onStandard({ addOns: [WAREHOUSE, DMS] }),
             steps: [
@@ -406,14 +452,15 @@ describe('an action taken while the change is still due', () => {
             ],
             until: UNTIL_FEBRUARY,
         }),
-        // The year less 22 of 31 days of 49. Warehouse's months follow the new
-        // window: 9 of 31 days of 3 up to 10 January, then a month.
+        // The year less 22 of 31 days of 29, and of DMS's 15, which BUSINESS
+        // includes. Warehouse's months follow the new window: 9 of 31 days of 3
+        // up to 10 January, then a month.
         {
-            plan: 49 + 49 + 990 - 34.77,
+            plan: 49 + 29 + 990 - 20.58,
             'bv-warehouse': 5 + 5 + 0.87 + 3,
             'bv-dms': 15 + 15 - 10.65,
         },
-        { ...ONLY_A_MONTH_LATE, also: answers({ dueNet: 944.58, immediate: true }) },
+        { ...ONLY_A_MONTH_LATE, also: askedTwice({ dueNet: 958.77, immediate: true }) },
     );
 
     const passedOver =
@@ -435,7 +482,36 @@ describe('an action taken while the change is still due', () => {
             schedules('STANDARD', 'YEARLY'),
             looksAndChanges('BUSINESS', 'MONTHLY', '2026-12-10T09:00'),
         ]),
-        { plan: 49 + 49 + 35.48 + 2 * 99 },
-        ONLY_A_MONTH_LATE,
+        { plan: 49 + 490 },
+        { ...ONLY_A_MONTH_LATE, also: askedTwice({ dueNet: 0, immediate: false }) },
+    );
+    costsInEveryOrder(
+        'passed over by the renewal, the dearer plan by the year',
+        passedOver([
+            schedules('STANDARD', 'YEARLY'),
+            looksAndChanges('BUSINESS', 'YEARLY', '2026-12-10T09:00'),
+        ]),
+        // 356 of 365 days of the 500 between the plans.
+        { plan: 49 + 490 + 487.67 },
+        { ...ONLY_A_MONTH_LATE, also: askedTwice({ dueNet: 487.67, immediate: true }) },
+    );
+    costsInEveryOrder(
+        'passed over by the renewal, a cheaper plan waits for the end of the year',
+        passedOver([
+            schedules('STANDARD', 'YEARLY'),
+            schedules('ECO', 'MONTHLY', '2026-12-10T09:00'),
+        ]),
+        { plan: 49 + 490 },
+        {
+            ...ONLY_A_MONTH_LATE,
+            also: ({ account: { subscription } }) =>
+                assert.deepEqual(subscription.pendingEffectiveAt, utc('2027-12-01')),
+        },
+    );
+    costsInEveryOrder(
+        'passed over by the renewal, a cancellation lands at the end of the month the change began',
+        passedOver([schedules('STANDARD', 'MONTHLY'), cancels('2026-12-10T09:00')], onBusiness()),
+        { plan: 99 + 49 },
+        { orders: { ...ONLY_A_MONTH_LATE.orders, ...failingFor(14) }, also: answers('2027-01-01') },
     );
 });

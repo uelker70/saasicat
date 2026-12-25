@@ -71,6 +71,9 @@ export interface CancellationInput {
      * in the calendar it is opened in, the installation's. Counted on in the
      * window running now, a yearly subscription moving to monthly would be
      * held a year past its term end where the next month would do.
+     *
+     * A change whose moment has come and that nothing made yet is read as well
+     * where the term is over: see `landsWhereTheTermEnded`.
      */
     windowAChangeOpens: WindowAChangeOpens | null;
 }
@@ -94,9 +97,10 @@ export interface CancellationDecision {
 /**
  * Decides when a cancellation declared at `now` takes effect.
  *
- * Never returns a date in the past: a term that has already ended means the
- * cancellation lands immediately, which is what a customer outside any
- * commitment should get.
+ * A term that has already ended means the cancellation lands immediately, at
+ * `now`, which is what a customer outside any commitment should get. The one
+ * date in the past is the end of a term whose last day to cancel is today and
+ * that a scheduled change was to follow (`landsWhereTheTermEnded`).
  */
 export function decideCancellation(input: CancellationInput): CancellationDecision {
     const { now, currentPeriodEnd, minimumTermUntil, billingCycle, noticePeriodDays } = input;
@@ -113,7 +117,12 @@ export function decideCancellation(input: CancellationInput): CancellationDecisi
     if (termEndsAt <= now) {
         // Nothing left to run. Deferring to a period end in the past would
         // report a date the reader has to reason about backwards.
-        return { effectiveAt: now, termEndsAt, afterNoticeDeadline: false, noticeDeadline: null };
+        return {
+            effectiveAt: landsWhereTheTermEnded(input, termEndsAt) ?? now,
+            termEndsAt,
+            afterNoticeDeadline: false,
+            noticeDeadline: null,
+        };
     }
 
     if (noticePeriodDays <= 0) {
@@ -173,6 +182,26 @@ export function decideCancellation(input: CancellationInput): CancellationDecisi
         effectiveAt = advanceOneCycle(effectiveAt, rhythm, stepping);
     } while (now >= noticeClosesAt(effectiveAt, noticePeriodDays, input.timeZone));
     return { effectiveAt, termEndsAt, afterNoticeDeadline: true, noticeDeadline };
+}
+
+/**
+ * The date of the scheduled change a cancellation declared at `now` takes
+ * effect on, though it is a few hours past, or null where it lands at `now`.
+ *
+ * The last day to cancel counts in full (`lastDayToCancelFor`), and without
+ * notice it is the last day of the term: whoever cancels on it leaves at the end
+ * of that term and not into the one a change scheduled for that end opens.
+ * Landing at `now` instead would leave the hours since to the new plan, and with
+ * them its whole first period, a year where the change was to the year. Where
+ * notice is owed, that day is long past.
+ */
+function landsWhereTheTermEnded(
+    { now, windowAChangeOpens, noticePeriodDays, timeZone }: CancellationInput,
+    termEndsAt: Date,
+): Date | null {
+    const changesAt = windowAChangeOpens?.at;
+    if (!changesAt || changesAt < termEndsAt || changesAt > now) return null;
+    return now < noticeClosesAt(changesAt, noticePeriodDays, timeZone) ? changesAt : null;
 }
 
 export type { CancellationNoticePeriods };
@@ -267,6 +296,7 @@ export function decideCancellationFor(
         noticePeriodDays: isTrial ? 0 : noticePeriodDays,
         timeZone,
         calendar: billingCalendarOf(sub),
-        windowAChangeOpens: windowOpenedBy(sub, timeZone),
+        // The conversion makes a change scheduled in a trial, not its date.
+        windowAChangeOpens: isTrial ? null : windowOpenedBy(sub, timeZone),
     });
 }

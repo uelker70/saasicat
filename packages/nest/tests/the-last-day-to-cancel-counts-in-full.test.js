@@ -171,6 +171,51 @@ describe('a missed day asks the same question of the next end', () => {
     });
 });
 
+describe('the last day of a term a scheduled change was to follow', () => {
+    /** Where one declared at `now` lands, the change being due at `changesAt`. */
+    const landsAt = (now, { changesAt = NOV_1_AT_TWO, days = 0, ...sub } = {}) =>
+        isoOf(
+            decideCancellationFor(
+                {
+                    status: 'ACTIVE',
+                    billingCycle: 'MONTHLY',
+                    currentPeriodEnd: at(NOV_1_AT_TWO),
+                    minimumTermUntil: null,
+                    trialEndsAt: null,
+                    billingAnchorDay: 1,
+                    billingTimeZone: BERLIN,
+                    pendingPlan: 'STANDARD',
+                    pendingBillingCycle: 'YEARLY',
+                    pendingEffectiveAt: at(changesAt),
+                    ...sub,
+                },
+                at(now),
+                days,
+                BERLIN,
+            ).effectiveAt,
+        );
+    // 23:59:59.999 on 1 November in Berlin, and the next moment.
+    const ITS_LAST_MOMENT = '2026-11-01T22:59:59.999Z';
+    const THE_DAY_AFTER = '2026-11-01T23:00:00.000Z';
+
+    test('is in time until midnight, and lands where the term ended', () => {
+        assert.deepEqual(
+            [ITS_LAST_MOMENT, THE_DAY_AFTER].map((now) => landsAt(now)),
+            [NOV_1_AT_TWO, THE_DAY_AFTER],
+        );
+    });
+
+    test('is not the last day to cancel where notice is owed', () => {
+        assert.equal(landsAt(ITS_LAST_MOMENT, { days: 1 }), ITS_LAST_MOMENT);
+    });
+
+    test('counts for no change scheduled before the term ended, and for none in a trial', () => {
+        const trial = { status: 'TRIAL', trialEndsAt: at(NOV_1_AT_TWO) };
+        assert.equal(landsAt(ITS_LAST_MOMENT, { changesAt: NOV_1 }), ITS_LAST_MOMENT);
+        assert.equal(landsAt(ITS_LAST_MOMENT, trial), ITS_LAST_MOMENT);
+    });
+});
+
 // @requirement SC-UI-028 — Every day a tenant is shown is the installation's day, named by the server
 describe('the days are the installation’s', () => {
     test('a window billed in UTC is told its last day in Berlin, and stepped in its own calendar', () => {

@@ -113,6 +113,16 @@ _Tested by:_
         - a subscription that moves at every decision is not cancelled, and the tenant is told that
           it changed
         - two cancellations at once: the second waits, and answers what the first recorded
+- `packages/nest/tests/a-tenant-acts-while-their-change-is-due.test.js`
+    - a cancellation while a change is due
+        - the due one is made, and the day the page showed is refused with the one that applies
+        - where the page showed the day it lands on after the change too, it goes through at once
+        - one that names no day is never refused
+        - where ${why}, it lands as the subscription stands, on the day the page showed
+        - two at the same moment declare one cancellation after one change
+        - one the port does not name, or that nothing makes, leaves it as the subscription stands
+        - before its date it lands on it, settles it, and asks nothing
+        - in a trial, whose change its conversion makes, it asks nothing
 
 <!-- END proof -->
 
@@ -578,6 +588,10 @@ _Tested by:_
     - a missed day asks the same question of the next end
         - each end is served exactly when its own last day has not passed
         - after a change of rhythm scheduled for the term end, in the window it opens
+    - the last day of a term a scheduled change was to follow
+        - is in time until midnight, and lands where the term ended
+        - is not the last day to cancel where notice is owed
+        - counts for no change scheduled before the term ended, and for none in a trial
     - the days are the installation’s
         - a window billed in UTC is told its last day in Berlin, and stepped in its own calendar
         - an installation that names no zone counts in UTC

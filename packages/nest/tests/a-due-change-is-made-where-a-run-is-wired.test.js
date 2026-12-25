@@ -1,0 +1,195 @@
+// The port that names the scheduled changes that are due is what wires the run
+// that makes them. With it, everything that depends on a change being made
+// reaches that run through the platform module: the tenant's plan change, its
+// cancellation and its end at once have a due change made first, and the
+// account waits for it. Without it nothing makes a change, so nothing waits for
+// one, and the start says so once.
+
+import 'reflect-metadata';
+
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+
+import { Logger } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+
+import {
+    EndAtOnceService,
+    PendingPlanMaterializationService,
+    SubscriberChargeService,
+    SubscriptionCancellationService,
+    TenantBillingController,
+} from '../dist/billing/index.js';
+import { SaaSiCatModule } from '../dist/platform/index.js';
+import { anAccount, line, utc } from './helpers/charge-journal.js';
+import { answersEverything, bootable, everythingOnOptions } from './helpers/operator-routes.js';
+import { usageRecord } from './helpers/subscription-fixtures.js';
+
+const DUE = utc('2026-12-01');
+const THE_TENTH = new Date('2026-12-10T09:00:00.000Z');
+const BOOKING = {
+    id: 'sb-1',
+    subscriptionId: 'sub-t1',
+    bundleVersionId: 'bv-1',
+    canceledAt: null,
+    canceledEffectiveAt: null,
+};
+const WITHDRAWAL = {
+    id: 'fw-1',
+    featureKey: 'EXPORT',
+    effectiveFrom: utc('2026-11-01'),
+    announcedAt: utc('2026-10-01'),
+    liftedFrom: null,
+};
+const TOLD = {
+    kind: 'feature-withdrawn',
+    content: { withdrawalId: WITHDRAWAL.id, lines: [{ subscriptionBundleId: BOOKING.id }] },
+};
+
+/**
+ * The platform started with `tenantBilling` as given, and what it warned of.
+ * Its subscription, that of `account` where one is given, has a change due.
+ */
+async function started(t, tenantBilling, account = null) {
+    const warned = [];
+    t.mock.method(Logger.prototype, 'warn', (line) => warned.push(String(line)));
+    t.mock.method(Logger.prototype, 'error', () => {});
+    const options = everythingOnOptions();
+    const { contractFreeze, chargeJournal } = options.tenantBilling;
+    options.tenantBilling = {
+        ...options.tenantBilling,
+        contractFreeze: {
+            ...contractFreeze,
+            subscriptionContractRepository:
+                account?.contracts ??
+                answersEverything({
+                    list: async () => [],
+                    findActiveByTenantId: async () => null,
+                }),
+            subscriberRepository: answersEverything({
+                findByTenantId: async () => ({ id: 'subscriber-1' }),
+            }),
+        },
+        chargeJournal: {
+            ...chargeJournal,
+            ledgerRepository: account?.ledger ?? chargeJournal.ledgerRepository,
+        },
+        ...tenantBilling,
+    };
+    const platform = bootable(options);
+    const { persistence } = platform;
+    persistence.tenantBilling.subscriptionUsagePort = {
+        findForTenant: async () =>
+            account?.subscription ??
+            usageRecord({
+                id: 'sub-t1',
+                plan: 'BUSINESS',
+                currentPeriodStart: DUE,
+                currentPeriodEnd: utc('2027-01-01'),
+                pendingPlan: 'STANDARD',
+                pendingBillingCycle: 'MONTHLY',
+                pendingEffectiveAt: DUE,
+            }),
+    };
+    persistence.tenantBilling.featureWithdrawals = answersEverything({
+        list: async () => [WITHDRAWAL],
+    });
+    persistence.tenantBilling.subscriptionNotices = answersEverything({
+        listForSubscription: async () => [TOLD],
+    });
+    persistence.entitlement.subscriptionBundleRepository = answersEverything({
+        listBySubscription: async () => [BOOKING],
+    });
+    persistence.core.transactionRunner = { run: (work) => work({}) };
+    persistence.core.subscriptionEnds = answersEverything({ listEndsOfTenant: async () => [] });
+    persistence.catalog.bundleRepository = answersEverything({
+        findVersionById: async () => ({ features: ['EXPORT'] }),
+    });
+    const moduleRef = await Test.createTestingModule({
+        imports: [SaaSiCatModule.forRoot(platform)],
+    }).compile();
+    t.after(() => moduleRef.close());
+    return { warned, provided: (type) => moduleRef.get(type, { strict: false }) };
+}
+
+const NAMES_NONE = { pendingPlanQueryPort: { findDuePendingPlanChanges: async () => [] } };
+const aboutScheduledChanges = (lines) =>
+    lines.filter((line) => line.includes('pendingPlanQueryPort'));
+
+describe('started through the platform module with the port that names due changes', () => {
+    /** What each action asks of the run, up to where it asks. */
+    const ACTIONS = {
+        'the change of plan': ({ provided }) =>
+            provided(TenantBillingController).changePlan(
+                { user: { tenantId: 't1', sub: 'u1' }, headers: {} },
+                { plan: 'ECO', billingCycle: 'MONTHLY', planVersionId: 'pv-eco' },
+            ),
+        'the cancellation': ({ provided }) =>
+            provided(SubscriptionCancellationService).declare('t1', {}, null, THE_TENTH),
+        'the end at once': ({ provided }) =>
+            provided(EndAtOnceService).end('t1', WITHDRAWAL.id, BOOKING.id, THE_TENTH, {
+                by: 'web:admin@t1.example:tenant-self-service',
+            }),
+    };
+    for (const [action, act] of Object.entries(ACTIONS)) {
+        test(`${action} asks the run for the change due before it`, async (t) => {
+            t.mock.timers.enable({ apis: ['Date'], now: THE_TENTH.getTime() });
+            const platform = await started(t, NAMES_NONE);
+            const asked = t.mock.method(
+                platform.provided(PendingPlanMaterializationService),
+                'makeDueChangeOf',
+                async () => {
+                    throw new Error('far enough');
+                },
+            );
+
+            await assert.rejects(act(platform), /far enough/);
+
+            const [tenantId, read, now] = asked.mock.calls[0].arguments;
+            assert.deepEqual([tenantId, read.pendingEffectiveAt, now], ['t1', DUE, THE_TENTH]);
+        });
+    }
+
+    test('the start says nothing about it', async (t) => {
+        const { warned } = await started(t, NAMES_NONE);
+        assert.deepEqual(aboutScheduledChanges(warned), []);
+    });
+});
+
+describe('started through the platform module without it', () => {
+    test('there is no run, and the start says once what that means and what to pass', async (t) => {
+        const { warned, provided } = await started(t, {});
+
+        assert.throws(() => provided(PendingPlanMaterializationService));
+        const lines = aboutScheduledChanges(warned);
+        assert.equal(lines.length, 1);
+        assert.match(lines[0], /charged for the old one/);
+        assert.match(lines[0], /materializeDuePlanChanges/);
+    });
+});
+
+describe('the account reached through the platform module', () => {
+    /** The days the plan's periods on the account begin on, once it is brought up to `THE_TENTH`. */
+    async function chargedPeriods(t, tenantBilling) {
+        const account = anAccount({
+            subscription: {
+                currentPeriodStart: DUE,
+                currentPeriodEnd: utc('2027-01-01'),
+                pendingPlan: 'STANDARD',
+                pendingEffectiveAt: DUE,
+            },
+        });
+        await account.contract({ lineItems: [line('plan', 'BUSINESS', 99)] });
+        const { provided } = await started(t, tenantBilling, account);
+        await provided(SubscriberChargeService).recordDueCharges('t1', THE_TENTH);
+        return account.ledger.rows.map((row) => row.periodStart);
+    }
+
+    test('waits for a due change where a run makes it', async (t) => {
+        assert.deepEqual(await chargedPeriods(t, NAMES_NONE), []);
+    });
+
+    test('waits for none where nothing makes it', async (t) => {
+        assert.deepEqual(await chargedPeriods(t, {}), [DUE]);
+    });
+});

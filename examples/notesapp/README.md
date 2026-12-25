@@ -27,6 +27,7 @@ What it demonstrates:
 | Auth ordering (global guard!)                | [`src/auth/demo-auth.guard.ts`](src/auth/demo-auth.guard.ts) + `DemoAuthModule`                                                                                             |
 | Contracts and invoices                       | `tenantBilling.contractFreeze` and `chargeJournal` in [`src/saasicat.config.ts`](src/saasicat.config.ts), `invoicing` and `terms` in [`config/saas.yaml`](config/saas.yaml) |
 | What becomes of a trial that ran out         | [`src/saas/notes-trial-end.job.ts`](src/saas/notes-trial-end.job.ts) — converted for a tenant with a payment method, ended for one without; the seed starts no trial        |
+| Making a scheduled plan change on its date   | [`src/saas/notes-plan-change.job.ts`](src/saas/notes-plan-change.job.ts) — every hour, over the changes `notes-due-plan-changes.ts` names due                               |
 | Operator command line                        | [`src/cli`](src/cli) — `installation status`, `installation mark`, `tenants delete-now`, `tenants resume-deletion`, `doctor`                                                |
 | DB-free platform test                        | [`tests/notesapp-smoke.test.mjs`](tests/notesapp-smoke.test.mjs)                                                                                                            |
 

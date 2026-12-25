@@ -211,7 +211,8 @@ const sourceOver = (account, bookings) => ({
  * `readsBookings: false` leaves the freeze without the bookings, which the
  * entitlements and the source still read. `saysWhatIsBound: false` is a
  * subscription record that does not say which version is bound, as the freeze
- * reads it after a change.
+ * reads it after a change. `scheduledChangesAreMade: false` is an installation
+ * without the run that makes scheduled changes.
  */
 export async function aTenantAboutToChange(
     t,
@@ -233,6 +234,7 @@ export async function aTenantAboutToChange(
         onSale = ON_SALE,
         unreadable = null,
         saysWhatIsBound = true,
+        scheduledChangesAreMade = true,
         prepare = () => {},
     } = {},
 ) {
@@ -260,6 +262,7 @@ export async function aTenantAboutToChange(
         reductions: heals
             ? { recordReductions: (...given) => healing.reductions.recordReductions(...given) }
             : null,
+        scheduledChangesAreMade,
     });
     for (const version of [...addOns, ...unnamed]) {
         account.book({

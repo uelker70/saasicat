@@ -6,8 +6,10 @@
 // contract it concludes, or scheduled for the date the preview names. The
 // contract of a change made now is the caller's to compose: before it, the
 // account charges what the window that ends still owes. It reads through the
-// application's ports and writes nothing, so it runs before the lock on the
-// subscription the change is written under (`BookingLock.writeAsDecided`).
+// application's ports, so it runs before the lock on the subscription the
+// change is written under (`BookingLock.writeAsDecided`), and writes nothing
+// but the change scheduled before, where that is due and not made yet: it is
+// made first, and the tenant shown where that leaves them.
 
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import type {
@@ -37,6 +39,7 @@ import type {
     PlanChangePreviewDto,
     PlanChangePreviewService,
 } from './plan-change-preview.service.js';
+import type { PendingPlanMaterializationService } from './pending-plan-materialization.service.js';
 import { subscriptionNotFound } from './subscription-not-found.js';
 import type { TrialProjectionPort } from './tenant-billing.tokens.js';
 import { assertNamesTheVersionShown } from './version-shown.js';
@@ -49,6 +52,8 @@ export interface PlanChangeDeciders {
     readonly contractFreeze: ContractFreezePort | null;
     readonly trialProjection: TrialProjectionPort | null;
     readonly settings: (AgreementSettings & Pick<PlanCatalogSettings, 'timeZone'>) | null;
+    /** Null where nothing makes the changes subscribers schedule. */
+    readonly dueChanges: Pick<PendingPlanMaterializationService, 'makeDueChangeOf'> | null;
 }
 
 /** A plan change made now, as decided: what is written, the add-ons it ends, and the contract it concludes. */
@@ -100,6 +105,14 @@ export async function decidePlanChange(
             message: 'This subscription has ended. Its plan can no longer be changed.',
             canceledEffectiveAt: sub.canceledEffectiveAt ?? sub.canceledAt ?? null,
         });
+    }
+
+    // A change scheduled before that is due and not made yet holds from its
+    // date, so this one is decided on the subscription it leaves. The page
+    // showed what the change costs beside the plan before it, which is no
+    // answer any more: it is asked again.
+    if (await ports.dueChanges?.makeDueChangeOf(tenantId, sub, at)) {
+        throw new ConflictException(SUBSCRIPTION_CHANGED);
     }
 
     // A cancellation is measured against the term of the cycle it was

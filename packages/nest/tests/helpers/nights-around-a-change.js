@@ -32,7 +32,7 @@ export const failingFor = (nights) => ({
 });
 
 /** STANDARD is sold for 49 a month and 490 a year, unless a case says otherwise. */
-const SOLD = { ECO: 'pv-eco', STANDARD: 'pv-standard', BUSINESS: 'pv-business' };
+export const SOLD = { ECO: 'pv-eco', STANDARD: 'pv-standard', BUSINESS: 'pv-business' };
 
 const hasRunOut = (account, now) =>
     [account.subscription, ...account.bookings].some(
@@ -163,12 +163,32 @@ export const sevenOffForThreeMonths = () => ({
     billingCycle: 'monthly',
 });
 
-// The steps a case is made of.
+// The steps a case is made of. Where the platform refuses one because
+// something moved, the page asks again with what holds now (`refused` keeps
+// the codes, per tenant).
+
+const refusals = new WeakMap();
+/** The codes `tenant` was refused with before a step went through. */
+export const refused = ({ account }) => refusals.get(account) ?? [];
+
+/** What `ask` answers, asked a second time where it was refused as changed. */
+export async function askedAgainWhereItMoved({ account }, ask) {
+    try {
+        return await ask();
+    } catch (error) {
+        const code = error.response?.code;
+        if (code !== 'SUBSCRIPTION_CHANGED' && code !== 'CANCELLATION_TERMS_CHANGED') throw error;
+        refusals.set(account, [...(refusals.get(account) ?? []), code]);
+        return ask(error);
+    }
+}
 
 export const schedules = (plan, billingCycle, at = '2026-11-10T09:00') => [
     at,
     async (tenant) => {
-        const answer = await tenant.change(plan, billingCycle);
+        const answer = await askedAgainWhereItMoved(tenant, () =>
+            tenant.change(plan, billingCycle),
+        );
         assert.equal(answer.immediate, false, `premise: the change to ${plan} is scheduled`);
     },
 ];
@@ -180,11 +200,12 @@ export const schedulesBusiness = [
 /** Changes the plan as the page does: what the preview said is due, and when it takes effect. */
 export const looksAndChanges = (plan, billingCycle, at) => [
     at,
-    async (tenant) => {
-        const { dueNet } = await tenant.preview(plan, billingCycle);
-        const { immediate } = await tenant.change(plan, billingCycle);
-        return { dueNet, immediate };
-    },
+    (tenant) =>
+        askedAgainWhereItMoved(tenant, async () => {
+            const { dueNet } = await tenant.preview(plan, billingCycle);
+            const { immediate } = await tenant.change(plan, billingCycle);
+            return { dueNet, immediate };
+        }),
 ];
 export const cancels = (at) => [
     at,

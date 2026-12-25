@@ -35,8 +35,10 @@ import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from '../subscription-bundles.to
 import { retiredBundleVersionsOf, retiredVersionsOf } from '../retirement-notices.js';
 import {
     FEATURE_WITHDRAWAL_REPOSITORY_TOKEN,
+    PENDING_PLAN_QUERY_PORT_TOKEN,
     SUBSCRIPTION_NOTICE_REPOSITORY_TOKEN,
     SUBSCRIPTION_USAGE_PORT_TOKEN,
+    type PendingPlanQueryPort,
 } from '../tenant-billing.tokens.js';
 import { ENTITLEMENT_SERVICE_TOKEN } from '../../entitlement/entitlement.tokens.js';
 import { FeatureWithdrawalContractService } from '../feature-withdrawal-contract.service.js';
@@ -189,13 +191,14 @@ export class SubscriberChargeService {
         @Optional()
         @Inject(ContractAheadService)
         private readonly contractsAhead: Pick<ContractAheadService, 'keepInStep'> | null = null,
+        // Present where a run makes the changes subscribers schedule
+        // (`PendingPlanMaterializationService`, registered with this port), so
+        // that a period from the date of one is worth waiting with. Where
+        // nothing makes them, waiting would leave the account empty for good.
+        @Optional()
+        @Inject(PENDING_PLAN_QUERY_PORT_TOKEN)
+        private readonly scheduledChanges: PendingPlanQueryPort | null = null,
     ) {}
-
-    /**
-     * Whether something makes the changes subscribers schedule, so that a
-     * period from the date of one is worth waiting with.
-     */
-    private readonly makesScheduledChanges: boolean = true;
 
     /**
      * Writes every charge the tenant's records give rise to by `now` that is
@@ -214,7 +217,8 @@ export class SubscriberChargeService {
      * starts on or after its date is charged, the add-ons' included: from
      * there the subscriber was shown another price, and the run that makes the
      * change charges what waited. So it does not matter whether the renewal or
-     * that run comes first, nor how often the run fails in between.
+     * that run comes first, nor how often the run fails in between. Where no
+     * run makes changes (`pendingPlanQueryPort`), nothing is waited for.
      *
      * A window that moved on before anything charged it is not charged
      * afterwards, so a job that renews periods calls this before it moves a
@@ -230,7 +234,7 @@ export class SubscriberChargeService {
     async recordDueCharges(tenantId: string, now = new Date()): Promise<SubscriberChargeRecord[]> {
         const rows = await this.rowsOf(tenantId);
         if (!rows) return [];
-        const due = this.makesScheduledChanges ? dueChangeOf(rows.subscription, now) : null;
+        const due = this.scheduledChanges ? dueChangeOf(rows.subscription, now) : null;
         return this.record(rows, due ? justBefore(due) : now, now);
     }
 

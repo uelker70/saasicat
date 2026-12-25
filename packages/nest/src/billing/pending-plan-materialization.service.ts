@@ -48,7 +48,11 @@ import { AddOnsBesideAChangeService } from './add-ons-beside-a-change.service.js
 import { noAddOnsOf, type AddOnsOfAPlanChange } from './add-ons-a-plan-change-ends.js';
 import { BOOKING_ATTEMPTS, BookingLock, type UnderTheBookingLock } from './booking-lock.js';
 import { CoveredAddOnEndService } from './end-covered-add-ons.js';
-import { isSettledByItsCancellation, rhythmTheChangeLandsIn } from './scheduled-change.js';
+import {
+    dueChangeOf,
+    isSettledByItsCancellation,
+    rhythmTheChangeLandsIn,
+} from './scheduled-change.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN } from './plan-catalog.module.js';
 
 // PendingPlanMaterializationService (#19) — materializes scheduled plan changes
@@ -100,9 +104,20 @@ import { PLAN_CATALOG_SETTINGS_TOKEN } from './plan-catalog.module.js';
 // as a renewal job does: what the window that ends still owes is charged
 // before the change, and the change itself once it is made.
 //
+// A tenant who changes the plan, cancels or ends at once while their change is
+// due and not made yet has it made first (`makeDueChangeOf`), by this same
+// path and for that tenant alone, so what they do next stands on what they
+// were shown would hold from its date.
+//
 // The service is opt-in: it is only registered if the consumer provides a
 // `pendingPlanQueryPort`. The cron trigger (timing) is supplied by the
 // consumer — it calls `materializeDuePlanChanges()`.
+
+/** The time it is while something begun at `now` works, counted on from that moment. */
+function countingOnFrom(now: Date): () => Date {
+    const began = Date.now();
+    return () => new Date(now.getTime() + Math.max(0, Date.now() - began));
+}
 
 /** The name the run writes its audit entries under: `job:platform:scheduled-plan-changes`. */
 const JOB = 'scheduled-plan-changes';
@@ -220,23 +235,55 @@ export class PendingPlanMaterializationService {
         return readAcrossTenants(this.rlsBypass, () => this.materializeAll(now));
     }
 
+    /**
+     * Makes the change of `tenantId` that is due at `now` and not made yet, by
+     * the path of the run, before something the tenant does is decided on
+     * `read`, the subscription as read for it. Answers whether that change is
+     * settled — made here, or by a run or a request at the same moment —, so
+     * `read` no longer stands and has to be read again; false where it is still
+     * due, or none was.
+     *
+     * Asked of every action a tenant takes, so where `read` holds no change
+     * that is due it reads nothing. What is due is the query port's to say:
+     * a change it does not name yet is left as it is. It answers for every
+     * tenant, so it is asked inside the bypass, and only the change of
+     * `tenantId` is taken from it, which is made in the caller's own frame.
+     *
+     * Never throws: a change that cannot be made is recorded as the run
+     * records it and stays due, and the tenant's action goes on without it.
+     */
+    async makeDueChangeOf(
+        tenantId: string,
+        read: SubscriptionUsageRecord,
+        now: Date,
+    ): Promise<boolean> {
+        const due = dueChangeOf(read, now);
+        if (!due) return false;
+        try {
+            const everyTenants = await readAcrossTenants(this.rlsBypass, () =>
+                this.query.findDuePendingPlanChanges(now),
+            );
+            for (const change of everyTenants.filter((one) => one.tenantId === tenantId)) {
+                if ((await this.apply(change, now, countingOnFrom(now))) === 'applied') return true;
+            }
+            const stands = await this.usage?.findForTenant(tenantId);
+            return stands ? dueChangeOf(stands, now)?.getTime() !== due.getTime() : false;
+        } catch (error) {
+            this.logger.error(
+                `The scheduled change of tenant ${tenantId} is due and could not be made before ` +
+                    `what they asked for, which goes on without it: ${String(error)}`,
+            );
+            return false;
+        }
+    }
+
     private async materializeAll(now: Date): Promise<{ applied: number }> {
-        // The time it is while the run works, counted on from its moment.
-        const began = Date.now();
-        const clock = (): Date => new Date(now.getTime() + Math.max(0, Date.now() - began));
+        const clock = countingOnFrom(now);
         const due = await this.query.findDuePendingPlanChanges(now);
 
         let applied = 0;
         let declined = 0;
         for (const change of due) {
-            // A change scheduled before the customer cancelled still comes due.
-            // Where the subscription was over by its date, nothing of it is
-            // left to make: applying it would open a billing period and write
-            // a contract on a subscription whose term is over.
-            if (isSettledByItsCancellation(change, change.pendingEffectiveAt)) {
-                declined += 1;
-                continue;
-            }
             try {
                 const outcome = await this.apply(change, now, clock);
                 if (outcome === 'declined') declined += 1;
@@ -275,6 +322,11 @@ export class PendingPlanMaterializationService {
         now: Date,
         clock: () => Date,
     ): Promise<'applied' | 'declined' | 'left-due'> {
+        // A change scheduled before the customer cancelled still comes due.
+        // Where the subscription was over by its date, nothing of it is left to
+        // make: applying it would open a billing period and write a contract on
+        // a subscription whose term is over.
+        if (isSettledByItsCancellation(change, change.pendingEffectiveAt)) return 'declined';
         const scheduledFor = scheduledMomentOf(change, now);
         // The subscription as the last decision read it, which a change given
         // up after every attempt is recorded with.
@@ -309,7 +361,7 @@ export class PendingPlanMaterializationService {
             return 'left-due';
         }
         // A cancellation arrived between the query and the write. Same answer
-        // as the check in the run, reached the other way.
+        // as the check above, reached the other way.
         if (!madeUnderTheLock.written.claimed) return 'declined';
         if (madeUnderTheLock.decided.read) {
             await recordChargesAfter(
@@ -427,7 +479,7 @@ export class PendingPlanMaterializationService {
                         boundAt: period.start,
                         addOnsEnding: addOns.addOnsEnding,
                     },
-                    // The due change was declined above when the cancellation
+                    // The due change was declined (`apply`) when the cancellation
                     // had landed by its date, so anything reaching here ran on
                     // from there — with an ending the contract has to carry.
                     {

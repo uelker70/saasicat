@@ -9,6 +9,7 @@ import {
     AddOnsBesideAChangeService,
     BookingLock,
     CoveredAddOnEndService,
+    EndAtOnceService,
     PlanChangePreviewService,
     SubscriptionBundlesService,
     VersionOfferService,
@@ -48,8 +49,15 @@ export const PLACES = ['change', 'end', 'record', 'contract', 'commit'];
  * `binds(input)` names the version the store binds for a change, in place of
  * the one it is given, and `changesWritten` is what it was given.
  *
- * `cancels()` declares the cancellation of the subscription, `endsAddOn(version)`
- * that of its booking, each through its route.
+ * `cancels(expectedEffectiveAt)` declares the cancellation of the subscription,
+ * with the day its page showed where one is given, `endsAddOn(version)` that of
+ * its booking, each through its route. `endsAtOnce` ends the subscription, or a
+ * booking, under a withdrawal it was told of.
+ *
+ * `scheduledChangesAreMade: false` is an installation without the run that
+ * makes scheduled changes. `names(found, now)` is what the query port of that
+ * run answers, in place of the changes `found` due, and `rlsBypass` the frame it
+ * is asked in.
  *
  * A contract written on another transaction than the lock's outlives the
  * lock's rollback, as in a database.
@@ -199,6 +207,27 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         charges,
         null,
     );
+    const audited = [];
+    const { scheduledChangesAreMade = true, names = (found) => found, rlsBypass = null } = options;
+    const query = dueChangesOf(account);
+    const run = scheduledChangeRun({
+        query: {
+            findDuePendingPlanChanges: async (now) =>
+                names(await query.findDuePendingPlanChanges(now), now),
+        },
+        writes,
+        entitlements,
+        contractFreeze: freeze,
+        rlsBypass,
+        usage,
+        audit: auditLogFailing(audited, 0),
+        settings: { timeZone: 'UTC' },
+        addOns: weighs,
+        addOnEnds,
+        lock,
+        charges,
+    });
+    const dueChanges = scheduledChangesAreMade ? run : null;
     const routes = tenantBillingRoutes({
         entitlements,
         planPreview,
@@ -215,7 +244,26 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         addOnBookings: weighs,
         bookingLock: lock,
         contracts: account.contracts,
+        dueChanges,
     });
+    const endsAtOnce = new EndAtOnceService(
+        { list: async () => account.withdrawals },
+        account.notices,
+        usage,
+        writes,
+        catalogs,
+        entitlements,
+        { tell: async () => true },
+        bookings,
+        bundles,
+        freeze,
+        charges,
+        { timeZone: 'UTC' },
+        null,
+        null,
+        null,
+        dueChanges,
+    );
     const switches = new VersionSwitchService(
         new VersionOfferService(usage, plans, null, null, null, weighs, account.contracts, null),
         usage,
@@ -229,20 +277,6 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         lock,
         weighs,
     );
-    const audited = [];
-    const run = scheduledChangeRun({
-        query: dueChangesOf(account),
-        writes,
-        entitlements,
-        contractFreeze: freeze,
-        usage,
-        audit: auditLogFailing(audited, 0),
-        settings: { timeZone: 'UTC' },
-        addOns: weighs,
-        addOnEnds,
-        lock,
-        charges,
-    });
     const addOnRoute = subscriptionBundleRoutes({
         service: new SubscriptionBundlesService(bookings, {
             ...bundles,
@@ -286,7 +320,9 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         takeTheOffer: () => switches.take('t1', tenant.onSale('STANDARD'), new Date()),
         book: (version) =>
             addOnRoute.add(REQUEST, { bundleVersionId: version.id, billingCycle: 'MONTHLY' }),
-        cancels: () => routes.cancelSubscription(REQUEST, {}),
+        cancels: (expectedEffectiveAt) =>
+            routes.cancelSubscription(REQUEST, expectedEffectiveAt ? { expectedEffectiveAt } : {}),
+        endsAtOnce,
         endsAddOn: ({ id }) =>
             addOnRoute.cancel(
                 REQUEST,
