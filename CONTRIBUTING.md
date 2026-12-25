@@ -178,7 +178,7 @@ are in [Maintaining releases](docs/guides/maintain-releases.md).
 - Short, imperative subject line ("Add OTP lockout to registration"), body only when the _why_
   isn't obvious.
 - One logical change per PR. Include the changeset when applicable.
-- A PR is mergeable when `build`, `test`, `lint`, and `typecheck` are green.
+- A PR is mergeable when every job of CI is green.
 - Reference related issues in the PR description.
 
 One run of [`ci.yml`](.github/workflows/ci.yml) names everything that is red: a check that fails

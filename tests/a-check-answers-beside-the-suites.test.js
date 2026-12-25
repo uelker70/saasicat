@@ -11,8 +11,10 @@
 // are named below.
 //
 // A job that checks is held to one shape instead of a list of what would switch
-// a check off: the steps that prepare it, then one check a step, and no key but
-// those the shape needs. Whatever else forgives a failure is refused unnamed.
+// a check off: the steps that prepare it, then one check a step, its command to
+// the letter, and no key but those below. Whatever else forgives a failure is
+// refused unnamed. A job that needs another key or option gets it here, where
+// somebody asks whether a check can still fail with it.
 
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
@@ -26,30 +28,40 @@ const { scripts } = JSON.parse(read('package.json'));
 const workflow = parse(read('.github/workflows/ci.yml'));
 const jobs = Object.entries(workflow.jobs);
 
+/** Without the head the guard judges the merge GitHub made, which it skips. */
+const OPTIONS = {
+    'requirements:guard': ' -- --head ${{ github.event.pull_request.head.sha || github.sha }}',
+};
+
 const checks = [
     ...Object.keys(scripts)
         .filter((name) => /^(lint|typecheck|format:check|test:repo|requirements:guard)/.test(name))
         .filter((name) => !name.endsWith(':update'))
-        .map((name) => [`pnpm run ${name}`, scripts[name], `pnpm exec ${scripts[name]}`]),
+        .map((name) => [
+            `pnpm run ${name}${OPTIONS[name] ?? ''}`,
+            scripts[name],
+            `pnpm exec ${scripts[name]}`,
+        ]),
     ...readdirSync(new URL('../packages', import.meta.url))
         .map((name) => JSON.parse(read(`packages/${name}/package.json`)))
         .filter((manifest) => manifest.scripts?.['test:shipped-source'])
         .map(({ name }) => [`pnpm --filter ${name} test:shipped-source`]),
     ['node scripts/oxlint-gegenprobe.mts'],
-    ['node packages/cli/bin/saasicat.js schema check'],
+    [
+        'node packages/cli/bin/saasicat.js schema check --prisma-schema=examples/notesapp/prisma/schema.prisma --serves-tenants',
+    ],
     ['pnpm dlx jscpd@4'],
     ['pnpm dlx jscpd@4 -c .jscpd.tests.json'],
 ];
 
-/** Whether the step is one of `commands` and nothing beside it, `--` options aside. */
+const PREPARATIONS = ['pnpm install --frozen-lockfile', 'pnpm -r build'];
+const JOB_KEYS = ['if', 'name', 'needs', 'runs-on', 'steps', 'timeout-minutes'];
+const STEP_KEYS = ['id', 'if', 'name', 'run', 'timeout-minutes', 'uses', 'with'];
+
 const is =
     (commands) =>
-    ({ run = '' }) => {
-        // An operator inside `${{ }}` is the workflow's, not the shell's.
-        const shell = run.trim().replace(/\$\{\{[^}]*\}\}/g, '');
-        if (/[|;&\n]/.test(shell)) return false;
-        return commands.some((command) => run === command || run.startsWith(`${command} --`));
-    };
+    ({ run = '' }) =>
+        commands.includes(run.trim());
 const isACheck = (step) => checks.some((commands) => is(commands)(step));
 const checkJobs = jobs.filter(([, { steps }]) => steps.some(isACheck));
 
@@ -77,36 +89,30 @@ describe('the checks that run no suite', () => {
 
     test('share their jobs with nothing else, a suite least of all', () => {
         assert.deepEqual(named(checkJobs), ['duplication', 'source-checks', 'workspace-checks']);
-        const others = checkJobs.flatMap(([name, job]) =>
-            cut(job)
-                .after.filter((step) => step.run && !isACheck(step))
-                .map((step) => `${name}: ${step.name}`),
-        );
+        const others = checkJobs.flatMap(([name, job]) => {
+            const { preparing, after } = cut(job);
+            return [
+                ...preparing.filter((step) => step.run && !is(PREPARATIONS)(step)),
+                ...after.filter((step) => step.run && !isACheck(step)),
+            ].map((step) => `${name}: ${step.name}`);
+        });
         assert.deepEqual(others, []);
     });
 
     test('are in jobs of one shape, which leaves a failure no way to be forgiven', () => {
-        const SHAPE = ['if', 'needs', 'runs-on', 'steps'];
-        const STEP = ['id', 'if', 'name', 'run', 'uses', 'with'];
-        for (const [name, job] of checkJobs) {
-            assert.deepEqual(Object.keys(job).sort(), SHAPE, name);
-            const keys = job.steps.flatMap((step) => Object.keys(step));
-            assert.deepEqual(
-                keys.filter((key) => !STEP.includes(key)),
-                [],
-                name,
-            );
-        }
+        const strange = checkJobs.flatMap(([name, job]) =>
+            [
+                ...Object.keys(job).filter((key) => !JOB_KEYS.includes(key)),
+                ...job.steps.flatMap(Object.keys).filter((key) => !STEP_KEYS.includes(key)),
+            ].map((key) => `${name}: ${key}`),
+        );
+        assert.deepEqual(strange, []);
         assert.equal(workflow.defaults, undefined);
     });
 
-    test('compare with `main` where they ask what changed', () => {
-        const isTheGuard = is(['pnpm run requirements:guard']);
-        const [, { steps }] = checkJobs.find(([, job]) => job.steps.some(isTheGuard));
-        assert.ok(
-            steps
-                .find(isTheGuard)
-                .run.includes('-- --head ${{ github.event.pull_request.head.sha ||'),
+    test('see `main` where they compare the branch with it', () => {
+        const [, { steps }] = checkJobs.find(([, job]) =>
+            job.steps.some(({ run = '' }) => run.startsWith('pnpm run requirements:guard ')),
         );
         const checkout = steps.find(({ uses = '' }) => uses.startsWith('actions/checkout@'));
         assert.equal(checkout.with['fetch-depth'], 0);
