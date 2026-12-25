@@ -44,6 +44,7 @@ const NOTHING_AHEAD = { of: async () => [] };
 function buildController({ contractFreeze = null, charges = null, sub = buildSub() } = {}) {
     const serviceCalls = [];
     const service = {
+        featureNeedsOf: async () => null,
         addBundleToSubscription: async (input) => {
             serviceCalls.push(['add', input]);
             return { id: 'sb-1', ...input };
@@ -157,6 +158,7 @@ test('a failed mutation triggers no freeze', async () => {
     const freezeCalls = [];
     const ctrl = subscriptionBundleRoutes({
         service: {
+            featureNeedsOf: async () => null,
             addBundleToSubscription: async () => {
                 throw new Error('422 BUNDLE_INCOMPATIBLE_WITH_PLAN');
             },

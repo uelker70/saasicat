@@ -732,6 +732,66 @@ describe('EntitlementService — a feature the catalog says is not built yet', (
         assert.deepEqual([...limits.features].sort(), ['CASHBOOK', 'DMS']);
     });
 
+    // `DMS` is built and replaces `API_ACCESS`, which never was: whoever holds
+    // the old name has the new feature, whichever way the grant is put together.
+    const RENAMED_BEFORE_IT_WAS_BUILT = {
+        features: [{ featureKey: 'DMS', replaces: ['API_ACCESS'] }],
+    };
+    const HOLDS_THE_OLD_NAME = { ...STANDARD_PV, features: ['CASHBOOK', 'API_ACCESS'] };
+    const ADD_ON_WITH_THE_OLD_NAME = {
+        id: 'sb-1',
+        bundleVersionId: 'bv-1',
+        quantity: 1,
+        canceledEffectiveAt: null,
+    };
+    for (const [where, { planVersion = STANDARD_PV, customLimits, addOns = [], contract }] of [
+        ['the plan of a tenant without a contract', { planVersion: HOLDS_THE_OLD_NAME }],
+        [
+            'what was agreed for a tenant without a contract',
+            { customLimits: { features: ['API_ACCESS'] } },
+        ],
+        ['an add-on beside no contract', { addOns: [ADD_ON_WITH_THE_OLD_NAME] }],
+        ['a contract', { contract: ['CASHBOOK', 'API_ACCESS'] }],
+        [
+            'an add-on booked after the contract',
+            { addOns: [ADD_ON_WITH_THE_OLD_NAME], contract: ['CASHBOOK'] },
+        ],
+    ]) {
+        test(`a feature renamed before it was built is granted by its new name from ${where}`, async () => {
+            const subRepo = new FakeSubscriptionRepository();
+            const pvRepo = new FakePlanVersionRepository();
+            pvRepo.set(planVersion);
+            const { contractRepo } = buildContractHarness();
+            const svc = new EntitlementService(
+                givenPlanCatalogSource(CATALOG),
+                subRepo,
+                pvRepo,
+                new FakeTransactionRunner(),
+                null,
+                { listActiveBySubscription: async () => addOns },
+                { findVersionById: async () => ({ quotas: {}, features: ['API_ACCESS'] }) },
+                contractRepo,
+                RENAMED_BEFORE_IT_WAS_BUILT,
+            );
+            subRepo.set({ ...buildSub(), planVersion, customLimits: customLimits ?? null });
+            if (contract) {
+                await contractRepo.create({
+                    tenantId: 't1',
+                    parties: PARTIES,
+                    effectiveFrom: new Date('2026-01-01T00:00:00.000Z'),
+                    entitlementSnapshot: {
+                        plan: 'STANDARD',
+                        quotas: { users: 1 },
+                        features: contract,
+                    },
+                    lineItems: [],
+                });
+            }
+            const limits = await svc.computeLimits('t1', NOW);
+            assert.deepEqual([...limits.features].sort(), ['CASHBOOK', 'DMS']);
+        });
+    }
+
     test('a contract keeps everything the catalog does say is built', async () => {
         const { svc, subRepo, contractRepo } = buildContractHarness();
         subRepo.set(buildSub());

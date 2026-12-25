@@ -173,7 +173,7 @@ const entitledTo = ({ subscription }) => {
     return {
         ...subscription,
         tenantId: 't1',
-        customLimits: null,
+        customLimits: subscription.customLimits ?? null,
         planVersionId: version.id,
         planVersion: version,
         billingWindow: {
@@ -221,7 +221,10 @@ const sourceOver = (account, bookings) => ({
  * subscription record that does not say which version is bound, as the freeze
  * reads it after a change. `scheduledChangesAreMade: false` is an installation
  * without the run that makes scheduled changes. `timeZone` is the zone of the
- * installation, and `noticeDays` the notice its contract agreed.
+ * installation, and `noticeDays` the notice its contract agreed. `discovery`
+ * is what the code says of its features, none unless named; `plannedOnly` names
+ * those the catalogue marks as without code, and `withdrawals` the features the
+ * operator has withdrawn.
  */
 export async function aTenantAboutToChange(
     t,
@@ -246,6 +249,9 @@ export async function aTenantAboutToChange(
         scheduledChangesAreMade = true,
         timeZone = 'UTC',
         noticeDays,
+        discovery = null,
+        plannedOnly = [],
+        withdrawals = [],
         prepare = () => {},
     } = {},
 ) {
@@ -327,7 +333,10 @@ export async function aTenantAboutToChange(
         findVersionById: async (id) => (gone.has(id) ? null : (PLAN_VERSIONS[id] ?? null)),
         findActivePlanVersion: async (planKey) => PLAN_VERSIONS[onSale[planKey]] ?? null,
     };
-    const catalogs = givenPlanCatalogSource(CATALOG);
+    const catalogs = givenPlanCatalogSource({
+        ...CATALOG,
+        features: plannedOnly.map((key) => ({ key, name: key, plannedOnly: true })),
+    });
     const reads = async () => entitledTo(account);
     const entitlements = new EntitlementService(
         catalogs,
@@ -338,8 +347,8 @@ export async function aTenantAboutToChange(
         bookings,
         bundles,
         account.contracts,
-        null,
-        null,
+        discovery,
+        { list: async () => withdrawals },
         { timeZone },
     );
     const { contracts, subscribers, subscriberService } = await contractServiceOver(

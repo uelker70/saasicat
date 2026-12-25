@@ -68,6 +68,7 @@ import {
     type CycleDirection,
     type PlanDirection,
 } from './plan-change-direction.js';
+import { awaitsItsRenewal, periodRunningNow, type PeriodOfARow } from './period-running-now.js';
 import { planPricePaid } from './plan-price-paid.js';
 import { computeNewPeriodCharge, computeProration, type ProrationDto } from './proration.js';
 import { subscriptionNotFound } from './subscription-not-found.js';
@@ -551,9 +552,10 @@ export class PlanChangePreviewService {
             .sort();
         const featuresGained = targetSnap.features.filter((f) => !currentFeatureSet.has(f));
 
+        const billed = { ...sub, billingCycle: sub.billingCycle };
         const proration =
             isImmediate && ctx.status !== 'TRIAL'
-                ? this.computeProration(ctx, now, cycleDirection, {
+                ? this.computeProration(billed, now, cycleDirection, {
                       currentPriceNet:
                           (await planPricePaid(
                               this.contracts,
@@ -817,13 +819,14 @@ export class PlanChangePreviewService {
             ...(tax && {
                 tax,
                 // One invoice: the change's own charge, with no credit beside
-                // it. An activation is charged the window it opens, not this
-                // difference.
+                // it, and no period of a renewal still to come. An activation
+                // is charged the window it opens, not this difference.
                 dueGross:
                     proration &&
                     options.appliedAt === undefined &&
                     blockers.length === 0 &&
-                    addOns.addOnsEnding.length === 0
+                    addOns.addOnsEnding.length === 0 &&
+                    !(cycleDirection === 'SAME' && awaitsItsRenewal(sub, now))
                         ? this.subscribers!.grossOfOneInvoice(tax, addOns.dueNet)
                         : null,
             }),
@@ -1071,11 +1074,12 @@ export class PlanChangePreviewService {
 
     /**
      * What the change costs today: the difference over what is left of the
-     * period in the same rhythm, or a period of its own less the rest of this
-     * one — `remainderNet` where the journal says it, else at `currentPriceNet`.
+     * period that runs now in the same rhythm (`periodRunningNow`), or a period
+     * of its own less the rest of the one the row names — `remainderNet` where
+     * the journal says it, else at `currentPriceNet`.
      */
     private computeProration(
-        ctx: PlanChangeContext,
+        sub: PeriodOfARow,
         now: Date,
         cycleDirection: CycleDirection,
         {
@@ -1084,9 +1088,10 @@ export class PlanChangePreviewService {
             remainderNet,
         }: { currentPriceNet: number; targetPriceNet: number; remainderNet: number | null },
     ): ProrationDto {
+        const running = periodRunningNow(sub, now);
         // A subscription with no period yet has nothing paid to run inside:
         // the change opens its first period, in full.
-        if (ctx.currentPeriodEnd === null) {
+        if (sub.currentPeriodEnd === null || running === null) {
             return computeNewPeriodCharge({
                 periodStart: now,
                 periodEnd: now,
@@ -1095,20 +1100,24 @@ export class PlanChangePreviewService {
                 targetPriceNet,
             });
         }
-        const periodStart = ctx.currentPeriodStart ?? ctx.startedAt ?? now;
         // In the same rhythm the target runs inside the period already paid
         // (`SC-CHG-020`); a longer rhythm is a period of its own that starts
         // today (`SC-CHG-021`), and taking a difference between a year's price
         // and a month's over what is left of the month prices nothing.
-        const prices = {
-            periodStart,
-            periodEnd: ctx.currentPeriodEnd,
-            now,
-            currentPriceNet,
-            targetPriceNet,
-        };
-        if (cycleDirection === 'SAME') return computeProration(prices);
-        return computeNewPeriodCharge(remainderNet === null ? prices : { ...prices, remainderNet });
+        const prices = { now, currentPriceNet, targetPriceNet };
+        if (cycleDirection === 'SAME') {
+            return computeProration({
+                ...prices,
+                periodStart: running.start,
+                periodEnd: running.end,
+            });
+        }
+        return computeNewPeriodCharge({
+            ...prices,
+            periodStart: sub.currentPeriodStart ?? sub.startedAt ?? now,
+            periodEnd: sub.currentPeriodEnd,
+            ...(remainderNet !== null && { remainderNet }),
+        });
     }
 }
 

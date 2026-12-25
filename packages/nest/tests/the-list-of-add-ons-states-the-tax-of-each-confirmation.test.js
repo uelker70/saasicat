@@ -28,6 +28,7 @@ import { ADDRESS, aRateCutAfter, anInvoicedSubscriber, berlin } from './helpers/
 import { incompleteAddressRefusal, unsupportedTaxCase } from './helpers/tax-adapter.js';
 
 const NOW = new Date('2026-11-16T09:00:00.000Z');
+const OCTOBER = utc('2026-10-01');
 const NOVEMBER = utc('2026-11-01');
 const DECEMBER = utc('2026-12-01');
 const JANUARY = utc('2027-01-01');
@@ -276,6 +277,47 @@ describe('each confirmation in the list of add-ons states its tax', () => {
 
         assert.deepEqual(row.reactivation.tax, STANDARD_19);
         assert.deepEqual(row.reactivation.blockers, []);
+    });
+
+    // The booking was paid to 1 November and its renewal has not come: its
+    // period now is the November the renewal opens, as where it came on time.
+    const RENEWAL_TO_COME = {
+        subscription: { currentPeriodStart: OCTOBER, currentPeriodEnd: NOVEMBER },
+        booking: { startedAt: OCTOBER, currentPeriodStart: OCTOBER, currentPeriodEnd: NOVEMBER },
+    };
+    for (const [confirmation, options, period] of [
+        ['the early switch', { offer: null }, { from: DECEMBER, until: JANUARY }],
+        ['an offer taken now', { retirement: false }, { from: NOW, until: DECEMBER }],
+        [
+            'undoing a cancellation that credits an ending add-on',
+            { retirement: false, offer: null, canceled: DECEMBER, reactivation: ENDS_DMS },
+            { from: NOW, until: DECEMBER },
+        ],
+    ]) {
+        test(`${confirmation} is asked for the same period where the renewal is still to come`, async (t) => {
+            const { list, asked } = aList(t, {
+                subscribers: await subscribersWith(),
+                ...RENEWAL_TO_COME,
+                ...options,
+            });
+
+            await list();
+
+            assert.deepEqual(asked[0].periods, [period]);
+        });
+    }
+
+    test('a row that says nothing of a cancellation is read as one without', async (t) => {
+        const { subscription, booking } = RENEWAL_TO_COME;
+        const { list, asked } = aList(t, {
+            subscribers: await subscribersWith(),
+            retirement: false,
+            subscription,
+            booking: { ...booking, canceledAt: undefined, canceledEffectiveAt: undefined },
+        });
+
+        assert.deepEqual((await list()).offer.tax, STANDARD_19);
+        assert.deepEqual(asked[0].periods, [{ from: NOW, until: DECEMBER }]);
     });
 
     test('the whole list reads the subscriber once', async (t) => {

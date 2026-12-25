@@ -46,9 +46,7 @@ import type {
 import {
     BILLING_ERROR_CODES,
     assertBillingCycle,
-    buildFeatureRequiresIndex,
     calendarMonthsAfterInZone,
-    collectUnsatisfiedRequires,
     installationZoneOf,
 } from '@saasicat/core';
 
@@ -64,6 +62,12 @@ import {
     stayingBundleVersionsToday,
 } from './add-on-already-booked.js';
 import { addOnCoverage, coveredRefusal, planNamed, plansAheadNamed } from './add-on-covered.js';
+import {
+    dependencyRefusal,
+    featureNeedsOf,
+    missingDependenciesOf,
+    type GrantsOfTenants,
+} from './add-on-dependencies.js';
 import {
     addOnMisfits,
     misfitRefusal,
@@ -86,6 +90,7 @@ import { computeProration, type ProrationDto } from './proration.js';
 import { noAddOnsOf, type AddOnsOfAPlanChange } from './add-ons-a-plan-change-ends.js';
 import { refusalBesideTheContract } from './contract-ahead.js';
 import { AddOnsBesideAChangeService } from './add-ons-beside-a-change.service.js';
+import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
 import { SubscriberService } from '../subscriber/subscriber.service.js';
 import { contractTaxPeriod, shownTaxPeriod } from '../tax/tax-treatments.js';
 import {
@@ -312,6 +317,11 @@ export class SubscriptionBundlePreviewService {
             SubscriberService,
             'quotedTaxFor' | 'grossOfOneInvoice' | 'refusalOfQuoted'
         > | null = null,
+        // Which features the tenant has beside its plan and its add-ons, as the
+        // booking reads it; without it only those bring any.
+        @Optional()
+        @Inject(ENTITLEMENT_SERVICE_TOKEN)
+        private readonly entitlements: GrantsOfTenants | null = null,
     ) {
         this.defaultMinTermMonths =
             config.defaultMinimumTermMonths ?? DEFAULT_BUNDLE_MINIMUM_TERM_MONTHS;
@@ -408,20 +418,13 @@ export class SubscriptionBundlePreviewService {
             blockers.push(beside);
         }
 
-        const missingRequires = await this.collectMissingRequires(
+        const missingRequires = missingDependenciesOf(
             bundleVersion,
-            new Set(ctx.planFeatures),
-            activeBundleVersions,
+            { plan, addOns: activeBundleVersions },
+            await featureNeedsOf(ctx.tenantId ?? null, this.catalogEntries, this.entitlements),
         );
-        if (missingRequires.length > 0) {
-            blockers.push({
-                code: BILLING_ERROR_CODES.BUNDLE_FEATURE_DEPENDENCY_UNSATISFIED,
-                message:
-                    `The bundle requires [${missingRequires.join(', ')}] — present neither in the plan ` +
-                    'nor in the active bundles.',
-                params: { features: missingRequires.join(', ') },
-            });
-        }
+        const lacksWhatItNeeds = dependencyRefusal(missingRequires);
+        if (lacksWhatItNeeds) blockers.push(lacksWhatItNeeds);
 
         // Null where the plan has no price in that rhythm, which the rule above
         // has already refused; there is then nothing to prorate either.
@@ -698,27 +701,6 @@ export class SubscriptionBundlePreviewService {
                 params: { bundleKey: bundleVersion.bundleKey },
             });
         }
-    }
-
-    /**
-     * requires of the new bundle that neither the bundle itself nor plan ∪
-     * active bundles cover (#35). Empty without CatalogEntryRepository.
-     */
-    private async collectMissingRequires(
-        bundleVersion: BundleVersionRow,
-        planFeatures: ReadonlySet<string>,
-        activeBundleVersions: BundleVersionRow[],
-    ): Promise<string[]> {
-        if (!this.catalogEntries) return [];
-        const entries = await this.catalogEntries.listFeatures({});
-        const requiresIndex = buildFeatureRequiresIndex(entries);
-        const covered = new Set<string>([
-            ...planFeatures,
-            ...activeBundleVersions.flatMap((bv) => bv.features ?? []),
-        ]);
-        return collectUnsatisfiedRequires(bundleVersion.features ?? [], requiresIndex).filter(
-            (key) => !covered.has(key),
-        );
     }
 }
 

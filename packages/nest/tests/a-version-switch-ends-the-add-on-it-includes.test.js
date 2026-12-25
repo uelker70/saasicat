@@ -1096,6 +1096,86 @@ describe('an offer and an early switch state the tax they are charged at', () =>
         });
     }
 
+    // The period is over and the application's renewal job has not come: the
+    // period that runs now is the one the renewal opens, and the next is the
+    // one after it, as where the job came first.
+    for (const { when, now, asked, ...tenant } of [
+        {
+            when: 'a millisecond before the month ends',
+            now: new Date(DECEMBER.getTime() - 1),
+            asked: [DECEMBER, utc('2027-01-01')],
+        },
+        {
+            when: 'as the month ends',
+            now: DECEMBER,
+            asked: [utc('2027-01-01'), RETIRED_ON],
+        },
+        {
+            when: 'twenty days after the month ended',
+            now: utc('2026-12-21'),
+            asked: [utc('2027-01-01'), RETIRED_ON],
+        },
+        {
+            when: 'a whole month after that',
+            now: utc('2027-01-16'),
+            asked: [RETIRED_ON, utc('2027-03-01')],
+        },
+        {
+            when: 'billed on the 31st, ten days after a period that ended on 30 November',
+            periodStart: utc('2026-10-31'),
+            periodEnd: utc('2026-11-30'),
+            subscription: { billingAnchorDay: 31 },
+            now: utc('2026-12-10'),
+            asked: [utc('2026-12-31'), utc('2027-01-31')],
+        },
+        {
+            when: 'counted in Berlin, where the installation counts in UTC',
+            periodStart: berlin('2026-11-01'),
+            periodEnd: berlin('2026-12-01'),
+            subscription: { billingAnchorDay: 1, billingTimeZone: 'Europe/Berlin' },
+            now: utc('2026-12-21'),
+            asked: [berlin('2027-01-01'), berlin('2027-02-01')],
+        },
+        {
+            when: 'by the year, twenty days after it ended',
+            cycle: 'yearly',
+            periodStart: utc('2025-12-01'),
+            now: utc('2026-12-21'),
+            asked: [utc('2027-12-01'), utc('2028-12-01')],
+        },
+    ]) {
+        for (const order of ['before the renewal', 'after the renewal']) {
+            // @requirement SC-PRIC-110 — A tenant confirming an amount is told the tax it is charged at
+            test(`an early switch asks for the period after the one that runs by now, ${when}: ${order}`, async (t) => {
+                const periods = [];
+                const { retirementTerms, account } = await aTenant(t, {
+                    retirement: true,
+                    addOns: [],
+                    now,
+                    ...tenant,
+                    subscribers: {
+                        async quotedTaxesFor(_subject, askedFor) {
+                            periods.push(...askedFor);
+                            return [{ basis: 'decided', kind: 'standard', rate: 19 }];
+                        },
+                        refusalOfQuoted: () => null,
+                    },
+                });
+                if (order === 'after the renewal') {
+                    Object.assign(
+                        account.subscription,
+                        computeNextPeriod(account.subscription, now),
+                    );
+                }
+
+                await retirementTerms();
+
+                const [from, until] = asked;
+                assert.deepEqual(periods, [{ from, until }]);
+            });
+        }
+    }
+
     for (const [subscriber, details, refusal] of [
         ['the adapter cannot treat', { country: 'FR' }, async () => unsupportedTaxCase()],
         [

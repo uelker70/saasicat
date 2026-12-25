@@ -6,7 +6,8 @@
 //      catalogue and the version on sale + that it can run beside the plan,
 //      and beside every plan the subscription is set to move to (allowed,
 //      priced in its rhythm, no longer rhythm than the plan's) + that it adds
-//      a feature the plan and the other running add-ons do not hold +
+//      a feature the plan and the other running add-ons do not hold + that
+//      one of them brings each feature it needs and does not bring itself +
 //      idempotency (no second running booking of the same bundle, whichever version
 //      either names); sets the minimum-term default (none, configurable via
 //      token).
@@ -31,6 +32,7 @@ import type {
     BundleRepository,
     BundleStanding,
     BundleVersionRow,
+    CatalogEntryRepository,
     PlanCatalogSettings,
     SubscriptionBundleRecord,
     SubscriptionBundleRepository,
@@ -55,6 +57,15 @@ import {
     type PlanNamed,
 } from './add-on-covered.js';
 import {
+    dependencyRefusal,
+    featureNeedsOf,
+    lackingInSelection,
+    missingDependenciesOf,
+    type FeatureNeeds,
+    type GrantsOfTenants,
+    type SuppliersOfFeatures,
+} from './add-on-dependencies.js';
+import {
     addOnMisfits,
     misfitRefusal,
     plansAheadRefusals,
@@ -63,7 +74,10 @@ import {
     type WhatLiesAhead,
 } from './add-on-fits-plan.js';
 import { resolveBundlePriceNet } from './bundle-price.js';
-import { BUNDLE_REPOSITORY_TOKEN } from '../catalog/catalog.tokens.js';
+import {
+    BUNDLE_REPOSITORY_TOKEN,
+    CATALOG_ENTRY_REPOSITORY_TOKEN,
+} from '../catalog/catalog.tokens.js';
 import type { EntitlementService } from '../entitlement/entitlement.service.js';
 import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
 import { answeringRefusals } from '../errors/answering-refusals.js';
@@ -160,6 +174,20 @@ export interface AddBundleToSubscriptionInput {
     /** The bundle's own rhythm. Defaults to the plan's. */
     billingCycle?: BillingCycle;
     /**
+     * What decides whether the add-on has the features it needs
+     * (`SubscriptionBundlesService.featureNeedsOf`), read before the lock by a
+     * caller that books on a transaction: it is read on none. Left out, the
+     * booking reads it itself, without the features agreed for the tenant
+     * alone, since it is not told whose subscription it books on.
+     */
+    featureNeeds?: FeatureNeeds;
+    /**
+     * The versions of the add-ons booked with this one on the same
+     * transaction, all of them or none: each may bring what another needs,
+     * whichever is written first. None unless named.
+     */
+    bookedWith?: readonly string[];
+    /**
      * The plans the subscription is already set to move to — a scheduled
      * change, a retirement it has been told of — each from when it moves.
      *
@@ -172,8 +200,11 @@ export interface AddBundleToSubscriptionInput {
     plansAhead: readonly PlanAhead[];
 }
 
-/** A booking of each add-on chosen together: everything a booking names but the add-on. */
-export type AddOnSelectionInput = Omit<AddBundleToSubscriptionInput, 'bundleVersionId'>;
+/** A booking of each add-on chosen together: everything a booking names but the add-ons. */
+export type AddOnSelectionInput = Omit<
+    AddBundleToSubscriptionInput,
+    'bundleVersionId' | 'bookedWith'
+>;
 
 export interface CancelBundleFromSubscriptionInput {
     /** The tenant the caller acts for, whose cached entitlements are dropped once the cancellation is written. */
@@ -225,6 +256,8 @@ export interface ReactivateBundleInput {
     planCycle: BillingCycle;
     parentEndsAt: Date | null;
     plansAhead: readonly PlanAhead[];
+    /** What decides whether the add-on has the features it needs, as for a booking. */
+    featureNeeds?: FeatureNeeds;
 }
 
 /**
@@ -266,11 +299,18 @@ export class SubscriptionBundlesService {
         @Optional()
         @Inject(PLAN_CATALOG_SOURCE_TOKEN)
         private readonly catalogs: PlanCatalogSource | null = null,
-        // What caches a tenant's limits; without it, nothing is cached and
-        // nothing has to be dropped.
+        // What caches a tenant's limits, and says which features it has beside
+        // its plan and its add-ons. Without it nothing is cached, and only the
+        // plan and the add-ons bring any.
         @Optional()
         @Inject(ENTITLEMENT_SERVICE_TOKEN)
-        private readonly entitlements: Pick<EntitlementService, 'invalidateTenant'> | null = null,
+        private readonly entitlements:
+            (Pick<EntitlementService, 'invalidateTenant'> & GrantsOfTenants) | null = null,
+        // What each feature needs, as the preview reads it; without it no
+        // add-on is held to need any.
+        @Optional()
+        @Inject(CATALOG_ENTRY_REPOSITORY_TOKEN)
+        private readonly catalogEntries: Pick<CatalogEntryRepository, 'listFeatures'> | null = null,
     ) {
         this.defaultMinTermMonths =
             config.defaultMinimumTermMonths ?? DEFAULT_BUNDLE_MINIMUM_TERM_MONTHS;
@@ -379,6 +419,11 @@ export class SubscriptionBundlesService {
         );
     }
 
+    /** The needs an add-on of `tenantId` is judged by, for a booking under a lock (`featureNeedsOf`). */
+    featureNeedsOf(tenantId: string | null): Promise<FeatureNeeds> {
+        return featureNeedsOf(tenantId, this.catalogEntries, this.entitlements);
+    }
+
     /**
      * Books `input`, judged against the bookings running as `tx` reads them,
      * and written on it, where given: the route books under the lock on the
@@ -393,11 +438,10 @@ export class SubscriptionBundlesService {
         const bundleVersion = await this.bundles.findVersionById(input.bundleVersionId, tx);
         if (!bundleVersion)
             throw new NotFoundException(bundleVersionNotFound(input.bundleVersionId));
-        const refusal = await this.bookingRefusal(
-            bundleVersion,
-            input,
-            await this.surroundingsOf(input, tx),
-        );
+        const surroundings = await this.surroundingsOf(input, tx);
+        const refusal =
+            (await this.bookingRefusal(bundleVersion, input, surroundings)) ??
+            (await this.dependencyRefusalOf(bundleVersion, input, surroundings, tx));
         if (refusal) throw new UnprocessableEntityException(refusal);
 
         const billingCycle = input.billingCycle ?? input.planCycle;
@@ -497,7 +541,7 @@ export class SubscriptionBundlesService {
      * and beside every plan the subscription is set to move to, and add
      * something to the plan and the other add-ons running, since it now runs
      * past the day it was going to end. The booking itself is not one of
-     * those others.
+     * those others. What it needs has to be there too, as for a booking.
      *
      * Where `tx` is given, the booking and the bookings running are read on
      * it and the undoing is written on it — as `addBundleToSubscription` is.
@@ -528,12 +572,14 @@ export class SubscriptionBundlesService {
         if (!version) {
             throw new NotFoundException(bundleVersionNotFound(existing.bundleVersionId));
         }
-        const refusal = whereItCannotRun(
-            version,
-            existing.billingCycle ?? input.planCycle,
-            await this.surroundingsOf(input, tx),
-            installationZoneOf(this.settings),
-        );
+        const surroundings = await this.surroundingsOf(input, tx);
+        const refusal =
+            whereItCannotRun(
+                version,
+                existing.billingCycle ?? input.planCycle,
+                surroundings,
+                installationZoneOf(this.settings),
+            ) ?? (await this.dependencyRefusalOf(version, input, surroundings, tx));
         if (refusal) throw new UnprocessableEntityException(refusal);
         return this.repo.reactivate(input.subscriptionBundleId, tx);
     }
@@ -544,14 +590,16 @@ export class SubscriptionBundlesService {
      * refusal, keyed by version: first each its booking refuses on its own,
      * for the reason it would give were it chosen alone — not found, not on
      * sale, sold through a contract only, unable to run beside the plan,
-     * booked already, covered by the plan and the add-ons running —; then of
+     * booked already, covered by the plan and the add-ons running —; then
+     * those that need a feature which the plan, the add-ons running and the
+     * others chosen do not bring (`lackingInSelection`); then of
      * the rest those the plan and the others chosen cover, the members
      * `selectChargeableBundles` leaves out of the price a browser showed, so
      * the add-ons booked are the ones it charged for. Where two cover each
      * other, that rule drops the same one in the browser and here, since
      * neither orders them by anything but their version.
      *
-     * One refused on its own covers nothing: taking part, it would drop an
+     * One refused on its own, or for what it needs, covers nothing: taking part, it would drop an
      * add-on that can be booked and then be refused itself, and neither would
      * be booked.
      */
@@ -576,9 +624,20 @@ export class SubscriptionBundlesService {
                 });
             }
         }
+        const lacking = lackingInSelection(
+            chosen,
+            suppliersIn(surroundings),
+            booking.featureNeeds ?? (await this.featureNeedsOf(null)),
+        );
+        for (const [addOn, missing] of lacking) {
+            const refusal = dependencyRefusal(missing);
+            if (refusal) refused.set(addOn.bundleVersionId, refusal);
+        }
+        // What is left out here as covered takes nothing from the others: the
+        // plan and those kept bring every feature it does.
         for (const { bundle, coverage } of coveredBundlesInSelection(
             booking.planFeatures,
-            chosen,
+            chosen.filter((addOn) => !lacking.has(addOn)),
         )) {
             refused.set(
                 bundle.bundleVersionId,
@@ -591,7 +650,8 @@ export class SubscriptionBundlesService {
     /**
      * Why `version` cannot be booked as `booking` asks beside the add-ons
      * `running`, or null where it can — every check a booking makes before it
-     * writes, in its order, so a booking and a selection judged before its
+     * writes, in its order, but for what the add-on needs, which the others
+     * chosen with it may bring; so a booking and a selection judged before its
      * bookings refuse the same add-ons for the same reasons.
      *
      * On sale by its window at the moment the booking starts, as the catalogue
@@ -635,6 +695,25 @@ export class SubscriptionBundlesService {
         return (
             cannotRun ?? addOnAlreadyBooked(booking.subscriptionId, surroundings.running, version)
         );
+    }
+
+    /**
+     * The refusal where `version` needs a feature that neither the plan, the
+     * add-ons running nor those booked with it bring, or null.
+     */
+    private async dependencyRefusalOf(
+        version: BundleVersionRow,
+        input: Pick<AddBundleToSubscriptionInput, 'featureNeeds' | 'bookedWith'>,
+        surroundings: BookingSurroundings,
+        tx?: TransactionContext,
+    ): Promise<BundleBookingRefusal | null> {
+        const needs = input.featureNeeds ?? (await this.featureNeedsOf(null));
+        const bookedWith = await Promise.all(
+            (input.bookedWith ?? []).map((id) => this.bundles.findVersionById(id, tx)),
+        );
+        const { plan, addOns } = suppliersIn(surroundings);
+        const beside = { plan, addOns: [...addOns, ...bookedWith.filter((one) => one !== null)] };
+        return dependencyRefusal(missingDependenciesOf(version, beside, needs));
     }
 
     /**
@@ -704,6 +783,11 @@ interface BookingSurroundings {
     readonly plan: PlanBeside & PlanNamed;
     readonly running: readonly BundleVersionRow[];
     readonly ahead: WhatLiesAhead;
+}
+
+/** What an add-on booked beside `surroundings` can take a feature it needs from. */
+function suppliersIn({ plan, running }: BookingSurroundings): SuppliersOfFeatures {
+    return { plan, addOns: running };
 }
 
 /**

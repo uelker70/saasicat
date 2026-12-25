@@ -110,9 +110,9 @@ properties it has while doing it.
 | 1   | The product and its boundary                 | `SC-SCOPE-…` | 13      |
 | 2   | Capabilities, features and quotas            | `SC-CAT-…`   | 18      |
 | 3   | Plans and their versions                     | `SC-PLAN-…`  | 30      |
-| 4   | Add-on bundles                               | `SC-BUN-…`   | 98      |
+| 4   | Add-on bundles                               | `SC-BUN-…`   | 101     |
 | 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 58      |
-| 6   | Changing a plan                              | `SC-CHG-…`   | 43      |
+| 6   | Changing a plan                              | `SC-CHG-…`   | 44      |
 | 7   | Cancelling                                   | `SC-CANC-…`  | 43      |
 | 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 13      |
 | 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 149     |
@@ -132,8 +132,8 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 890 entries: 🟢 722 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
-🔵 145 superseded, 🔴 8 withdrawn.
+Of 894 entries: 🟢 723 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
+🔵 148 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -169,6 +169,9 @@ Of 890 entries: 🟢 722 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-BUN-089](#sc-bun-089--a-tenants-bookings-plan-changes-conclusion-and-runs-on-a-date-are-made-in-turn),
 [SC-BUN-093](#sc-bun-093--a-tenants-bookings-plan-changes-conclusion-and-runs-on-a-date-wait-for-each-other),
 [SC-BUN-072](#sc-bun-072--booking-an-add-on-ends-each-add-on-it-comes-to-hold-whole-and-credits-its-rest),
+[SC-BUN-021](#sc-bun-021--an-add-on-whose-own-dependencies-nothing-covers-cannot-be-booked),
+[SC-BUN-099](#sc-bun-099--an-add-on-that-needs-a-feature-nothing-brings-is-refused-as-its-preview-says),
+[SC-BUN-100](#sc-bun-100--an-add-on-needing-a-feature-the-tenant-would-not-have-is-refused-as-its-preview-says),
 [SC-BUN-023](#sc-bun-023--only-a-published-current-version-of-an-add-on-can-be-booked),
 [SC-BUN-040](#sc-bun-040--an-add-on-retirements-date-is-an-end-of-the-bookings-own-period-three-months-on),
 [SC-BUN-047](#sc-bun-047--the-operator-sees-how-far-each-add-on-retirement-has-come),
@@ -306,7 +309,7 @@ Of 890 entries: 🟢 722 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-ADM-006](#sc-adm-006--two-actions-require-a-written-reason-before-they-run),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 890 requirements. Do not edit by hand:
+Generated from `requirements/` — 894 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -2757,6 +2760,9 @@ _Tested by:_
         - an add-on no contract names yet is not charged, and is once one does
         - one cancelled to end ${name}
         - a cancelled add-on is not charged from its effective date on
+- `packages/nest/tests/an-upgrade-before-the-renewal-costs-what-was-shown.test.js`
+    - an add-on booked once the period of its plan is over
+        - ${when}: ${order}
 - `packages/nest/tests/tenant-subscription-bundles-refreeze.test.js`
     - an add-on booking brings the account up to date
         - after the contract takes the booking in
@@ -4375,15 +4381,115 @@ _Tested by:_
 
 ### SC-BUN-021 — An add-on whose own dependencies nothing covers cannot be booked
 
-🟢 If it needs a feature that neither the plan nor another active booking supplies, it would not
-work.
+🔵 _(Superseded on 2026-12-25 by `SC-BUN-099`.)_ If it needs a feature that neither the plan nor
+another active booking supplies, it would not work.
 
 _Source:_ `docs/reference/error-codes.md`
+
+### SC-BUN-099 — An add-on that needs a feature nothing brings is refused as its preview says
+
+🔵 _(Superseded on 2026-12-25 by `SC-BUN-100`.)_ A tenant would pay for an add-on that does not work.
+What a feature needs is what the catalogue says it requires; it is brought by the plan, by an add-on
+running beside it — one cancelled for a later day still brings its own until then — or by the add-on
+itself. The preview, the booking and the withdrawal of a cancellation answer a missing one with
+`BUNDLE_FEATURE_DEPENDENCY_UNSATISFIED` and name it, and nothing is written: a cancellation stays as
+declared. The booking and the withdrawal decide it by what runs when they are written, not by what
+ran when the page was loaded.
+
+Add-ons chosen together at onboarding may bring what another of them needs, in whatever order they
+were chosen. One that still lacks something is left out and named with that reason, the others are
+booked and the plan stands. An offer answers with a code of its own
+(`CHECKOUT_OFFER_FEATURE_DEPENDENCY_UNSATISFIED`).
+
+It is asked where an add-on is taken, not of one that runs: neither the end of what brought a
+feature nor another plan ends the add-on that needed it, and the offer of a newer version is not
+held to what that version needs. Where no catalogue is bound that says what a feature requires,
+nothing is refused for it.
+
+_Source:_ `docs/reference/error-codes.md` · #339
+
+### SC-BUN-100 — An add-on needing a feature the tenant would not have is refused as its preview says
+
+🔵 _(Superseded on 2026-12-25 by `SC-BUN-101`.)_ 💰 A tenant would pay for an add-on that does not
+work. What a feature needs is what the catalogue says it requires; the tenant has it from the plan
+booked, from an add-on running beside it — one cancelled for a later day still brings its own until
+then —, from the add-on itself, or because it was agreed for this tenant alone (`SC-SPEC-008`). A
+feature that was replaced counts as the one that replaced it, as it is granted. A plan granted for a
+trial, a pilot or a wait on sales over the one booked brings nothing here: the add-on is paid for
+beyond it.
+
+The preview, the booking and the withdrawal of a cancellation answer a missing one with
+`BUNDLE_FEATURE_DEPENDENCY_UNSATISFIED` and name it, and nothing is written: a cancellation stays as
+declared. The booking and the withdrawal decide it by the add-ons that run when they are written, not
+by those that ran when the page was loaded.
+
+Add-ons chosen together at onboarding may bring what another of them needs, in whatever order they
+were chosen. One that still lacks something is left out and named with that reason, the others are
+booked and the plan stands. An offer answers with a code of its own
+(`CHECKOUT_OFFER_FEATURE_DEPENDENCY_UNSATISFIED`).
+
+It is asked where an add-on is taken, not of one that runs: neither the end of what brought a
+feature nor another plan ends the add-on that needed it, and the offer of a newer version is not
+held to what that version needs. Where no catalogue is bound that says what a feature requires,
+nothing is refused for it.
+
+_Source:_ `docs/reference/error-codes.md` · #339
+
+### SC-BUN-101 — An add-on needing a feature the tenant is not granted is refused as previewed
+
+🟢 💰 A tenant would pay for an add-on that does not work. What a feature needs is what the catalogue
+says it requires; the tenant has it from the plan booked, from an add-on running beside it — one
+cancelled for a later day still brings its own until then —, from the add-on itself, or because it
+was agreed for this tenant alone (`SC-SPEC-008`). What counts is what these are granted as:
+
+- A feature that was replaced counts as the ones that replaced it, whether it is held or needed, once
+  every one of them has code or was itself replaced by ones that have. Until then it counts itself:
+  the code does not say which part of it a successor that is not built yet is to take over.
+- A feature the catalogue marks as without code is brought by nothing (`SC-ENTL-003`).
+- A plan granted for a trial, a pilot or a wait on sales over the one booked brings nothing here:
+  the add-on is paid for beyond it.
+- A feature the operator has withdrawn is still brought. It is granted again once the withdrawal is
+  lifted, its tenant was told and reads it beside the plan, and whoever concludes meanwhile does so
+  knowing, as with an add-on that holds the feature itself (`SC-CAT-018`).
+
+The preview, the booking and the withdrawal of a cancellation answer a missing one with
+`BUNDLE_FEATURE_DEPENDENCY_UNSATISFIED` and name it, and nothing is written: a cancellation stays as
+declared. The booking and the withdrawal decide it by the add-ons that run when they are written, not
+by those that ran when the page was loaded.
+
+Add-ons chosen together at onboarding may bring what another of them needs, in whatever order they
+were chosen. One that still lacks something is left out and named with that reason, the others are
+booked and the plan stands. An offer answers with a code of its own
+(`CHECKOUT_OFFER_FEATURE_DEPENDENCY_UNSATISFIED`).
+
+It is asked where an add-on is taken, not of one that runs: neither the end of what brought a
+feature nor another plan ends the add-on that needed it, and the offer of a newer version is not
+held to what that version needs. Where no catalogue is bound that says what a feature requires,
+nothing is refused for it.
+
+_Source:_ `docs/reference/error-codes.md` · #339
 
 <!-- BEGIN proof -->
 
 _Tested by:_
 
+- `packages/nest/tests/an-add-on-is-booked-only-beside-what-it-needs.test.js`
+    - booking an add-on that needs a feature it does not bring
+        - ${when}: refused as its preview says, and nothing charged
+        - booked where ${where}, and charged 6 for half the month
+        - booked where the operator has withdrawn it from an add-on that runs, as it comes back
+        - what brought it ends between the decision and the lock: refused, nothing written
+        - what each feature needs is read before the lock, on no transaction
+    - undoing the cancellation of an add-on that needs a feature it does not bring
+        - what brought it has ended: refused, and the cancellation stands
+        - what brought it ends between the decision and the lock: refused, and the cancellation
+          stands
+        - what brought it has ended, and it was agreed for the tenant alone: undone
+        - what brings it ${where}: undone
+    - the booking and its preview, as their module composes them
+        - ask the catalogue bound what each feature needs
+        - ask what was agreed for the tenant that books, and for no other
+        - hold no feature to need another where no catalogue is bound
 - `packages/nest/tests/subscription-bundle-preview.test.js`
     - SubscriptionBundlePreviewService — previewAdd
         - proration: prorated amount until period end + next-period price
@@ -4400,6 +4506,14 @@ _Tested by:_
         - self-service policy: sales-only bundle → blocker BUNDLE_NOT_SELF_SERVICE
         - blocker: plan-incompatible + already booked
         - unknown bundle version → NotFound
+- `packages/nest/tests/the-add-ons-chosen-at-onboarding-are-written-together.test.js`
+    - the add-ons chosen at onboarding
+        - one that needs what another of them brings is booked with it: ${first}, then ${second}
+        - two that need each other are booked together
+        - one that needs what an add-on running brings is booked
+        - one is booked where what it needs is there under another name or by agreement: ${when}
+        - one that needs what nothing brings is left out before the lock and named: ${when}
+        - where the one that brings it cannot be written, neither is booked, and each says why
 
 <!-- END proof -->
 
@@ -9630,6 +9744,14 @@ _Source:_ #357
 
 _Tested by:_
 
+- `packages/nest/tests/a-change-made-while-a-withdrawal-is-announced-is-reduced.test.js`
+    - a due change made while a withdrawal is announced
+        - to Standard, after the read of ${read}, ${order}: Standard is reduced by 4, 252.52 in all
+        - to Business, after the read of ${read}, ${order}: Business is reduced by 9, 334.16 in all
+        - and made only after the announcement: both plans are told of, 252.52 in all
+        - from a plan without the feature onto Business, after the read of ${read}: 314.16 in all
+        - from Business onto a plan without the feature, after the read of ${read}: nothing is taken
+          off, 204 in all
 - `packages/nest/tests/an-operator-withdraws-a-feature.test.js`
     - announcing a withdrawal
         - reaches a subscription that changed onto the feature while it was being announced
@@ -9810,6 +9932,17 @@ _Tested by:_
         - after an end at once on the 15th and a return on the 16th: 25 of the 30 days that began
           there
         - without a return: the ten days left of April
+- `packages/nest/tests/an-upgrade-before-the-renewal-costs-what-was-shown.test.js`
+    - an upgrade in the same rhythm once the period is over
+        - ${when}: ${order}
+        - an add-on the plan includes and nobody charged for the new month is credited nothing
+    - a newer version of the plan taken once the period is over
+        - ${when}: ${order}
+    - what is charged nothing now stays so once the period is over
+        - in a trial, whatever window its row names
+        - a newer version taken before a first period
+        - a cheaper plan, which is made later
+        - the plan it is on already, in the rhythm it is billed in
 - `packages/nest/tests/an-upgrade-runs-inside-the-paid-period.test.js`
     - an immediate upgrade in the same rhythm
         - is charged the difference for what is left of the period
@@ -11744,6 +11877,32 @@ _Tested by:_
         - a query that leaves out only when it ends: the change is made, and its contract ends with
           the subscription
         - ${what}: no account waits, and nothing is recorded
+
+<!-- END proof -->
+
+### SC-CHG-044 — An upgrade made before a late renewal is quoted for the period that runs by then
+
+🟢 💰 A period can be over while the application's renewal job has still to come. An upgrade in the
+same rhythm made in between, to a dearer plan or to a dearer version of the plan, is quoted for what
+is left of the period that runs by then, and that is what is charged, whether the renewal comes
+before the change or after it: from Standard at 49 a month to Pro at 99 on 21 December, with the
+month paid to 1 December, 17.74 for 11 of 31 days. The rate of the tax shown is asked for the same
+days. A change into another rhythm is still quoted from the period the subscription's row names.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/an-upgrade-before-the-renewal-costs-what-was-shown.test.js`
+    - an upgrade in the same rhythm once the period is over
+        - ${when}: ${order}
+        - an add-on the plan includes and nobody charged for the new month is credited nothing
+    - a newer version of the plan taken once the period is over
+        - ${when}: ${order}
+    - the tax of a change made once the period is over
+        - ${change} is asked for the rest of the period that runs by now
 
 <!-- END proof -->
 
@@ -16367,6 +16526,12 @@ _Tested by:_
         - a second call charges the new period no second time
     - a discount and a plan change
         - into a longer rhythm, a month a code took 9.80 off sets off its rest at what it cost
+- `packages/nest/tests/an-upgrade-before-the-renewal-costs-what-was-shown.test.js`
+    - an upgrade in the same rhythm once the period is over
+        - ${when}: ${order}
+        - an add-on the plan includes and nobody charged for the new month is credited nothing
+    - a newer version of the plan taken once the period is over
+        - ${when}: ${order}
 - `packages/nest/tests/an-upgrade-runs-inside-the-paid-period.test.js`
     - an immediate upgrade brings the account up to date
         - once, for the tenant, after the contract that prices the change is written
@@ -21226,7 +21391,11 @@ _Tested by:_
           first it is invoiced for, and no gross
         - an early switch states the rate of the invoice of the next period, on a subscription
           ${calendar}
+        - an early switch asks for the period after the one that runs by now, ${when}: ${order}
         - without a subscriber service, ${answer} states no tax
+- `packages/nest/tests/an-upgrade-before-the-renewal-costs-what-was-shown.test.js`
+    - the tax of a change made once the period is over
+        - ${change} is asked for the rest of the period that runs by now
 - `packages/nest/tests/subscription-bundle-preview.test.js`
     - a booking states the tax it is charged at
         - the rate decided for the subscriber, and the gross of the one invoice of its first charge
@@ -21242,6 +21411,8 @@ _Tested by:_
           effect
         - undoing a cancellation that credits an ending add-on states the rate of the rest of the
           period
+        - ${confirmation} is asked for the same period where the renewal is still to come
+        - a row that says nothing of a cancellation is read as one without
         - the whole list reads the subscriber once
     - a confirmation first invoiced for the booking’s next period states the rate of that period
         - ${confirmation}, beside a plan billed on the 31st
@@ -21366,6 +21537,9 @@ _Tested by:_
         - is not stated beside an add-on charged for periods of its own
         - is not stated for a contract that begins later
         - is the offer’s own where no period charged runs
+- `packages/nest/tests/an-upgrade-before-the-renewal-costs-what-was-shown.test.js`
+    - the gross of a change made once the period is over
+        - ${change}, ${order}: ${due[1] ?? 'none'} beside ${due[0]}
 - `packages/nest/tests/subscription-bundle-preview.test.js`
     - a booking states the tax it is charged at
         - the rate decided for the subscriber, and the gross of the one invoice of its first charge
@@ -22145,6 +22319,7 @@ _Tested by:_
         - a contract line item that carries it is treated the same
         - a successor reached through a replaces chain does not slip past it
         - a successor that is built is still granted through the same chain
+        - a feature renamed before it was built is granted by its new name from ${where}
         - a contract keeps everything the catalog does say is built
         - a feature the catalog has never heard of is left alone
     - EntitlementService — a feature marked planned only after the service was built

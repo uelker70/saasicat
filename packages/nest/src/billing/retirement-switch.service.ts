@@ -85,6 +85,7 @@ import {
 import { AddOnsBesideAChangeService } from './add-ons-beside-a-change.service.js';
 import { BookingLock, SUBSCRIPTION_CHANGED, type UnderTheBookingLock } from './booking-lock.js';
 import { CoveredAddOnEndService, type EndedBooking } from './end-covered-add-ons.js';
+import { periodRunningNow } from './period-running-now.js';
 import { bindReplacement, bindRetiredAgain } from './retirement-binding.js';
 import { SELF_SERVICE_BLOCKED_PLANS_TOKEN } from './self-service-policy.js';
 import { subscriptionNotFound } from './subscription-not-found.js';
@@ -210,9 +211,9 @@ export class RetirementSwitchService {
      * The tax the replacement is charged at, and the refusal of the subscriber
      * the switch's contract would meet — named before the tenant confirms.
      * The switch charges nothing now (`SC-PRIC-062`), so no gross is due, and
-     * the rate is that of the next period, the first invoice after it: the
-     * switch keeps the window, so that period runs on its calendar. The
-     * terms ride on `GET billing/usage`, which stays readable where the
+     * the rate is that of the next period: the one after the period that runs
+     * now (`periodRunningNow`), on its calendar, since the switch keeps the
+     * window. The terms ride on `GET billing/usage`, which stays readable where the
      * adapter fails: the tax is left out then, and the failure logged.
      */
     private async taxOfSwitching(
@@ -224,9 +225,10 @@ export class RetirementSwitchService {
         if (!subscribers) return {};
         const cycle = sub.billingCycle;
         assertBillingCycle(cycle, `The subscription of tenant ${tenantId}`);
+        const running = periodRunningNow({ ...sub, billingCycle: cycle }, now);
         const [tax] = await subscribers.quotedTaxesFor({ tenantId }, [
-            sub.currentPeriodEnd
-                ? nextTaxPeriodOnCalendar(sub.currentPeriodEnd, cycle, billingCalendarOf(sub))
+            running
+                ? nextTaxPeriodOnCalendar(running.end, cycle, billingCalendarOf(sub))
                 : shownTaxPeriod(now, cycle, installationZoneOf(this.settings)),
         ]);
         if (!tax) return {};

@@ -90,7 +90,7 @@ async function createPublishedBundle({
 }
 
 // @requirement SC-BUN-074 — A tenant reads what a booking commits to before confirming it
-// @requirement SC-BUN-021 — An add-on whose own dependencies nothing covers cannot be booked
+// @requirement SC-BUN-101 — An add-on needing a feature the tenant is not granted is refused as previewed
 // @requirement SC-BUN-026 — An add-on that is not sold self-service says so and says who to ask
 // @requirement SC-PRIC-002 — A part-period is charged by days
 describe('SubscriptionBundlePreviewService — previewAdd', () => {

@@ -43,6 +43,18 @@ const ON_PURPOSE = [
     },
     {
         why:
+            'What each feature needs belongs to no tenant, and the store offers no read of it on ' +
+            'a transaction. The routes read it before their lock; this is for a caller that ' +
+            'books on a transaction of its own and names none.',
+        calls: [
+            [
+                'SubscriptionBundlesService.dependencyRefusalOf',
+                'SubscriptionBundlesService.featureNeedsOf',
+            ],
+        ],
+    },
+    {
+        why:
             'Whether an add-on was deleted from the catalogue is asked of no tenant’s data, and ' +
             'the store offers no read of it on a transaction.',
         calls: [

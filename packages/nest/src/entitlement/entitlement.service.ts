@@ -45,6 +45,7 @@ import {
     PLAN_CATALOG_SOURCE_TOKEN,
 } from '../billing/plan-catalog.module.js';
 import type { PlanCatalogSource } from '../billing/plan-catalog-source.js';
+import { isFeaturePlannedOnly } from '../billing/plan-helpers.js';
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from '../billing/subscription-bundles.tokens.js';
 import { FEATURE_WITHDRAWAL_REPOSITORY_TOKEN } from '../billing/tenant-billing.tokens.js';
 import { SUBSCRIPTION_CONTRACT_REPOSITORY_TOKEN } from '../subscription-contract/subscription-contract.tokens.js';
@@ -62,6 +63,7 @@ import {
 import {
     buildReplacedByIndex,
     expandReplacedFeatures,
+    namesOfToday,
     type ReplacedByIndex,
 } from './feature-aliases.js';
 import { LimitExceededError } from './limit-exceeded-error.js';
@@ -119,6 +121,19 @@ export interface ChangeOfThePlan {
     readonly binds: PlanVersionSnapshot | null;
     /** The add-ons still running when it takes effect, each on the version it runs on then. */
     readonly addOns: readonly SubscriptionBundleSnapshot[];
+}
+
+/**
+ * What a tenant is granted that neither its plan nor an add-on brings, and how
+ * any feature reads as a grant.
+ */
+export interface GrantsBesideThePlan {
+    /** The features agreed for the tenant alone (`customLimits`). */
+    readonly agreed: readonly string[];
+    /** What holding `features` grants. */
+    readonly asGranted: (features: ReadonlySet<string>) => ReadonlySet<string>;
+    /** The features that do today what `key` did: `key` itself unless it is replaced. */
+    readonly namesOfToday: (key: string) => readonly string[];
 }
 
 interface AnswerOptions {
@@ -438,6 +453,27 @@ export class EntitlementService {
     }
 
     /**
+     * What `tenantId` is granted beside its plan and its add-ons, and how any
+     * features read as a grant: carried to their successors and without the
+     * `plannedOnly` ones, as every grant is. A withdrawn feature stays in: it is
+     * still part of what the tenant holds, and is granted again once the
+     * withdrawal is lifted. Without a tenant, or a subscription of it, nothing
+     * is agreed.
+     */
+    async grantsBesideThePlanOf(tenantId: string | null): Promise<GrantsBesideThePlan> {
+        const catalog = await this.catalogs.current();
+        const sub = tenantId === null ? null : await this.subscriptions.findByTenantId(tenantId);
+        return {
+            agreed: sub?.customLimits?.features ?? [],
+            asGranted: (features) =>
+                this.asGrantable(catalog, { plan: '', quotas: {}, features: new Set(features) })
+                    .features,
+            namesOfToday: (key) =>
+                namesOfToday(key, this.replacedBy(), (one) => !isFeaturePlannedOnly(catalog, one)),
+        };
+    }
+
+    /**
      * Clears a tenant's cache entry. MUST be called as soon as a mutation
      * changes the subscription, a bundle booking, or a PlanVersion binding —
      * otherwise FeatureGuard and the sidebar stay on stale state for up to
@@ -591,7 +627,7 @@ export class EntitlementService {
             const covered = contractBundleVersionIds(contract);
             const limits = this.asGrantable(
                 catalog,
-                mergeSubscriptionBundlesIntoLimits(agreed, counted, covered, catalog, now),
+                mergeSubscriptionBundlesIntoLimits(agreed, counted, covered, null, now),
             );
             // Nothing is left out here: only a freeze leaves an add-on out,
             // and a freeze does not read the contract it replaces.
@@ -637,7 +673,7 @@ export class EntitlementService {
         catalog: PlanCatalog,
         now: Date,
     ): EffectiveLimits {
-        return this.asGrantable(catalog, aggregateLimits(input, catalog, now));
+        return this.asGrantable(catalog, aggregateLimits(input, null, now));
     }
 
     /**
@@ -648,13 +684,12 @@ export class EntitlementService {
      * discovery snapshot — a no-op without a snapshot or without replaces
      * declarations. Then `plannedOnly` features come out.
      *
-     * The filter sits here rather than in each branch because it used to sit
-     * in each branch and one of them did not have it: limits read from a
-     * frozen contract were handed over as they stood, so a feature the
-     * catalogue says has no code behind it was granted to whoever had signed
-     * before it was marked. A successor pulled in by an alias could arrive the
-     * same way. `SC-ENTL-003` says "never … wherever it comes from", and one
-     * place is what makes that answerable.
+     * The filter sits here and in no branch before it. A frozen contract goes
+     * through no aggregation, and a successor pulled in by an alias arrives
+     * after it, so a filter in the branches would miss both; and one that ran
+     * before the first step would lose a successor that is built with a
+     * predecessor that never was. `SC-ENTL-003` says "never … wherever it comes
+     * from", and one place is what makes that answerable.
      */
     private asGrantable(catalog: PlanCatalog, limits: EffectiveLimits): EffectiveLimits {
         return {
@@ -672,15 +707,15 @@ export class EntitlementService {
      * A no-op without a snapshot or without replaces declarations.
      */
     private replaceFeatureAliases(limits: EffectiveLimits): EffectiveLimits {
-        if (!this.discoverySnapshot) return limits;
-        if (!this.replacedByIndex) {
-            this.replacedByIndex = buildReplacedByIndex(this.discoverySnapshot.features);
-        }
-        if (this.replacedByIndex.size === 0) return limits;
-        return {
-            ...limits,
-            features: expandReplacedFeatures(limits.features, this.replacedByIndex),
-        };
+        const replacedBy = this.replacedBy();
+        if (replacedBy.size === 0) return limits;
+        return { ...limits, features: expandReplacedFeatures(limits.features, replacedBy) };
+    }
+
+    /** What the code replaces each feature by; empty without a discovery snapshot. */
+    private replacedBy(): ReplacedByIndex {
+        this.replacedByIndex ??= buildReplacedByIndex(this.discoverySnapshot?.features ?? []);
+        return this.replacedByIndex;
     }
 
     /** Every feature withdrawal on record; none where the installation does not withdraw features. */
