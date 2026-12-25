@@ -104,9 +104,9 @@ export const PENDING_PLAN_QUERY_PORT_TOKEN = Symbol.for('saasicat/nest/PendingPl
 
 /**
  * A due scheduled plan change — minimal for materialization. Every field as
- * the subscription holds it: a change described otherwise than the usage port
- * reads the subscription is not made, and is recorded with both readings,
- * since the account waits for the one the subscription schedules.
+ * the subscription holds it: where a change is described so differently from
+ * what the usage port reads that it cannot be made, it is recorded with both
+ * readings, since the account waits for the one the subscription schedules.
  */
 export interface DuePendingPlanChange {
     tenantId: string;

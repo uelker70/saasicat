@@ -8783,7 +8783,9 @@ Composed through `SaaSiCatModule.forRoot` with the shipped adapters, points 1 to
    its contract has ended. A query that drops ended subscriptions leaves their last period
    uncharged. Hand over `pendingEffectiveAt` and `pendingChangeVersionId` with it.
 3. **Look for open `SCHEDULED_PLAN_CHANGE_FAILED` entries** in the audit log. A tenant whose change
-   stays due is charged nothing from its date on, add-ons included, until its cause is removed.
+   stays due is charged nothing from its date on, add-ons included, until its cause is removed. The
+   reason `query-disagrees` is new: your query describes the change otherwise than your
+   `SubscriptionUsagePort`, and `error` names both readings (`SC-CHG-043`).
 4. **Before a plan change or a billing window your own code writes**, call
    `recordChargesBefore(tenantId, movesAt)` with the moment the new window opens, where you called
    `recordDueCharges`. The latter charges nothing from the date of a due change on, and a period
@@ -8809,7 +8811,8 @@ Composed through `SaaSiCatModule.forRoot` with the shipped adapters, points 1 to
 - **There is no migration**: no column, no constraint and no setting changes.
 - **Requirement identifiers** you wrote down: `SC-PRIC-147` supersedes `SC-PRIC-146`, `SC-CHG-040`
   supersedes `SC-CHG-028`, `SC-PRIC-148` supersedes `SC-PRIC-115`, `SC-PRIC-149` supersedes
-  `SC-PRIC-054` and `SC-CANC-042` supersedes `SC-CANC-004`; `SC-CHG-042` and `SC-CANC-043` are new.
+  `SC-PRIC-054` and `SC-CANC-042` supersedes `SC-CANC-004`; `SC-CHG-042`, `SC-CHG-043` and
+  `SC-CANC-043` are new.
 - **No codemod step**: the compiler names the two required fields, and the rest is behaviour.
 
 How the pieces fit together is in

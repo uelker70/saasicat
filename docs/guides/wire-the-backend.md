@@ -1603,9 +1603,10 @@ cannot be written that way depends on why:
 | the contract is refused: the subscriber, the tax decided for them, a plan not sold in the rhythm, an add-on that is not sold beside the plan | refused with the contract's code                               | stays due, `reason: 'contract-refused'` with the code                                       |
 | what it was composed from moved: the subscription, its add-ons or contracts, the tax rate, a promo code redeemed                             | `409 SUBSCRIPTION_CHANGED`; the page asks again                | decided again; after `BOOKING_ATTEMPTS`, `'subscription-moved'`                             |
 | a store failed, also as the transaction was committed                                                                                        | `503 PLAN_CHANGE_CONTRACT_NOT_WRITTEN`; the tenant tries again | stays due, `'contract-not-written'`, `'add-ons-not-ended'` or `'failed'`, each with `error` |
+| your query describes the change otherwise than the subscription schedules it                                                                 | does not arise                                                 | stays due, `'query-disagrees'` with both readings in `error` (`SC-CHG-043`)                 |
 
-Two causes end in the last row, though no store is down and trying again does not help. The error in
-the log, and in the audit entry of a scheduled change, names them:
+Two causes end in the row of a store that failed, though none is down and trying again does not help.
+The error in the log, and in the audit entry of a scheduled change, names them:
 
 - **The version the change names cannot be read.** Your plan repository's `findVersionById` answers
   `null` for it. The change is refused rather than made at the version on sale, which may cost
@@ -1734,8 +1735,9 @@ What your code does for it:
 
 - **Hand over the moment the change was scheduled for** as `pendingEffectiveAt`, and the version it
   was quoted at as `pendingChangeVersionId`. Hand on these, the plan, the rhythm and the cancellation
-  as the subscription holds them: a change your query describes otherwise than your
-  `SubscriptionUsagePort` is not made, and the audit entry names both readings.
+  as the subscription holds them. A change your query describes so differently from your
+  `SubscriptionUsagePort` that it cannot be made is audited as `query-disagrees`, with both readings
+  (`SC-CHG-043`).
 - **Name a change until it is made**, also after the subscription or its contract has ended: its
   account waits for it, and the run that makes it charges the last month.
 - **Renew a subscription that waits**, its add-ons included. Left out of your renewal, their windows

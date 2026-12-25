@@ -1386,7 +1386,7 @@ A change not made is written to the audit log as `SCHEDULED_PLAN_CHANGE_FAILED` 
 code the contract refused it with, `subscription-moved`, or which store failed —
 `add-ons-not-ended`, `contract-not-written` or `failed` — and what it said. That is written once per
 change and reason until the server restarts, rather than every quarter of an hour; the log says it
-in every run.
+in every run. `SC-CHG-043` adds the reason `query-disagrees`.
 
 Where it stops: a promo code redeemed in the moment before the change is committed is not named by
 its contract, and a commit whose confirmation was lost is written to the audit log as not made,
@@ -1437,6 +1437,11 @@ _Tested by:_
         - ${what}: it stays due, and is audited once in the runs that find it so
     - a change the query describes otherwise than its subscription schedules it
         - a query that ${what}: it stays due, and is audited once with both readings
+        - a store that failed the night before hides none of it: each is audited for its own cause
+        - of three tenants: each is audited, and the query is asked once more for all of them
+        - the tenant schedules anew ${when}: nothing is recorded, and the next run makes that one
+        - a query that leaves out only when it ends: the change is made, and its contract ends with
+          the subscription
         - ${what}: no account waits, and nothing is recorded
     - a scheduled change whose contract is refused before it is written
         - is not written, stays due, and is audited with the contract’s reason
@@ -1966,5 +1971,42 @@ _Tested by:_
         - on the caller’s transaction, nothing is said where ${what}
         - without one, nothing is said: the change is made
         - without ${what}, it is concluded as before
+
+<!-- END proof -->
+
+### SC-CHG-043 — A due change that the application's query describes otherwise is recorded
+
+🟢 💰 Which changes are due is what the application's own query says, and a tenant's account waits
+for the one their subscription schedules (`SC-PRIC-147`). Where the query names that change but
+describes it so differently that it cannot be made — the rhythm left out, the moment rounded to the
+day, a cancellation the subscription does not have —, it would stay due at each run and the tenant
+would get no invoice, with nothing to say why. It is written to the audit log as
+`SCHEDULED_PLAN_CHANGE_FAILED` with the reason `query-disagrees` and with both readings, once until
+the server restarts like the other reasons (`SC-CHG-037`).
+
+A tenant who schedules anew in the moment the run works is not recorded: the next run makes what
+they scheduled then (`SC-BUN-098`). When the subscription ends is read from the subscription, so a
+query that errs in that date alone keeps no change from being made, unless it says that the
+subscription was over by the date of the change.
+
+Where it stops: a due change the query does not name at all is not recorded there. The account's own
+line in the log names the tenant who waits and since when. An installation without a
+`SubscriptionUsagePort` has nothing to hold the query against.
+
+_Source:_ #339 (decided 2026-12-25)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-scheduled-change-comes-due-with-its-contract.test.js`
+    - a change the query describes otherwise than its subscription schedules it
+        - a query that ${what}: it stays due, and is audited once with both readings
+        - a store that failed the night before hides none of it: each is audited for its own cause
+        - of three tenants: each is audited, and the query is asked once more for all of them
+        - the tenant schedules anew ${when}: nothing is recorded, and the next run makes that one
+        - a query that leaves out only when it ends: the change is made, and its contract ends with
+          the subscription
+        - ${what}: no account waits, and nothing is recorded
 
 <!-- END proof -->

@@ -49,8 +49,9 @@ day the price of such a contract holds from.
 - **Do this:** look for open `SCHEDULED_PLAN_CHANGE_FAILED` entries in the audit
   log. That tenant is charged nothing from the date on, for as long as the cause
   stands: nobody else is told, and nothing charges the plan before instead.
-  Every change your query names and nothing could make has such an entry now,
-  also where the query describes it otherwise than the subscription does.
+  Every change your query names and nothing could make has such an entry now. The
+  reason `query-disagrees` is new: the query describes the change otherwise than
+  the subscription schedules it (`SC-CHG-043`).
 - **Do this:** conclude an offer for a tenant whose subscription ended without
   `tx`, and write the subscription in `within`.
 - A change made at once that opens a period commits the subscription to its end,
