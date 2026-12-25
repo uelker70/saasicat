@@ -19,5 +19,5 @@ export async function recordChargesBefore(
     tenantId: string,
     movesAt: Date,
 ): Promise<void> {
-    await charges?.recordDueCharges(tenantId, new Date(movesAt.getTime() - 1));
+    await charges?.recordChargesBefore(tenantId, movesAt);
 }

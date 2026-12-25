@@ -56,6 +56,11 @@
                     :label="msg.contracts.dossier.minimumTerm"
                     :value="formatDate(days.lastBefore(line.minimumTermUntil))"
                 />
+                <KvBlock
+                    v-if="line.pricedFrom"
+                    :label="msg.contracts.dossier.pricedFrom"
+                    :value="formatDate(days.ofMoment(line.pricedFrom))"
+                />
             </div>
             <h5 class="sa-contract-lines__heading">{{ msg.contracts.dossier.features }}</h5>
             <ul v-if="line.features.length > 0" class="sa-contract-lines__list">

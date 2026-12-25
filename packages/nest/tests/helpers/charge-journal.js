@@ -59,6 +59,11 @@ export class ChargesWrittenAtTheirRun extends SubscriberChargeService {
         return writingAt.run(now, () => super.recordDueCharges(tenantId, now));
     }
 
+    recordChargesBefore(tenantId, movesAt) {
+        const now = new Date(movesAt.getTime() - 1);
+        return writingAt.run(now, () => super.recordChargesBefore(tenantId, movesAt));
+    }
+
     recordDueChargesOn(tenantId, now, tx) {
         return writingAt.run(now, () => super.recordDueChargesOn(tenantId, now, tx));
     }
@@ -261,6 +266,8 @@ export function aJournal(rows = []) {
  * and `parties` who the contracts are concluded between, where another store of
  * the test reads them too; a run takes the account's turn on `transactions`,
  * and has `contractsAhead` write a contract its bookings moved away from.
+ * `scheduledChangesAreMade: false` is an installation without the run that
+ * makes scheduled changes, and `timeZone` the installation's zone.
  */
 export function anAccount({
     subscription: overrides = {},
@@ -272,6 +279,8 @@ export function anAccount({
     reductions = null,
     transactions = null,
     contractsAhead = null,
+    scheduledChangesAreMade = true,
+    timeZone = 'UTC',
 } = {}) {
     const subscription = {
         id: 'sub-1',
@@ -328,24 +337,28 @@ export function anAccount({
             reductions,
             transactions,
             contractsAhead,
+            scheduledChangesAreMade ? { findDuePendingPlanChanges: async () => [] } : null,
+            { timeZone },
         );
     const contractData = ({
         effectiveFrom = utc('2026-01-01'),
         lineItems,
         offer = null,
         until = null,
+        noticeDays = 14,
     }) => ({
         tenantId: 't1',
         parties,
         effectiveFrom,
         effectiveUntil: until,
-        cancellationNoticeDays: 14,
+        cancellationNoticeDays: noticeDays,
         termsVersion: null,
         agreedAt: effectiveFrom,
         originalOfferId: offer,
         priceSnapshot: {
             currency: 'EUR',
-            billingCycle: 'monthly',
+            // That of its plan, as a contract is composed.
+            billingCycle: lineItems.find(({ kind }) => kind === 'plan')?.billingCycle ?? 'monthly',
             subtotalNet: 0,
             discountNet: 0,
             totalNet: 0,

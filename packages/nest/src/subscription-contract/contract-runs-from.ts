@@ -36,6 +36,31 @@ export function earliestRunningFrom(
 }
 
 /**
+ * The contract of `tenantId` in force at `at`, or — where a successor took
+ * that one's place at a later moment — the successor, which runs on. Null
+ * where neither is: a contract that begins later and replaced none in force
+ * at `at` is not it. On `tx` where the caller holds one.
+ */
+export async function inForceOrSucceededSince(
+    contracts: Pick<SubscriptionContractRepository, 'findActiveByTenantId' | 'list'>,
+    tenantId: string,
+    at: Date,
+    tx?: TransactionContext,
+): Promise<SubscriptionContractRecord | null> {
+    const inForce = await contracts.findActiveByTenantId(tenantId, at, tx);
+    if (inForce) return inForce;
+    const ofTheTenant = await contracts.list({ tenantId }, tx);
+    const replacedSince = ofTheTenant.some(
+        (contract) =>
+            contract.status === 'superseded' &&
+            contract.effectiveFrom <= at &&
+            contract.effectiveUntil !== null &&
+            contract.effectiveUntil > at,
+    );
+    return replacedSince ? earliestRunningFrom(ofTheTenant, at) : null;
+}
+
+/**
  * A contract of `end`'s tenant in force at the end or beginning after it, or
  * null where none is, or the installation keeps no contracts: the contract the
  * end closed stops at it. One read of the tenant's contracts, on `tx` where it

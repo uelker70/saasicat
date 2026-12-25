@@ -4,10 +4,12 @@
 // replacement from its date. As for a plan version, nothing moves it at that
 // moment: a run every quarter of an hour finds every booking whose date has
 // come and that is still on the version retired, and moves it — so a run that
-// did not happen is caught up by the next. What the booking pays for the time
-// between the date and the move is the replacement's price all the same: the
-// charge journal prices no period of it from the date until the move has
-// written the contract with the replacement (`SC-BUN-050`).
+// did not happen is caught up by the next, and a tenant who takes a newer
+// version before that run came has the booking moved first (`makeDueMoveOf`).
+// What the booking pays for the time between the date and the move is the
+// replacement's price all the same: the charge journal prices no period of it
+// from the date until the move has written the contract with the replacement
+// (`SC-BUN-050`).
 //
 // The move keeps what the notice promised: it binds the replacement whatever
 // its sale, since moving a booking books nothing new (`SC-BUN-051`). It is
@@ -72,7 +74,11 @@ import { contractUnlessTrialOf, wouldWriteAFirstContract } from './freeze-contra
 import { isNoneToSucceed } from '../subscription-contract/subscription-contract.service.js';
 import type { PlanCatalogSource } from './plan-catalog-source.js';
 import { PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
-import { bundleRetirementNoticesDue, groupByRetiredBundleVersion } from './retirement-notices.js';
+import {
+    bundleRetirementNoticesDue,
+    groupByRetiredBundleVersion,
+    toldBundleRetirementNotices,
+} from './retirement-notices.js';
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from './subscription-bundles.tokens.js';
 import {
     ADD_ONS_AHEAD_TOKEN,
@@ -202,6 +208,56 @@ export class BundleRetirementMoveService {
             if (unread.size > 0) this.logger.error(unreadAtItsDateMessage(unread));
             return { moved, failed };
         });
+    }
+
+    /**
+     * Moves `booking` of `tenantId` where the date it was told has come and no
+     * run has moved it yet, by the path of the run, before a newer version is
+     * taken for it: `sub` and `booking` as read for that. Answers whether the
+     * booking no longer stands as read — moved or ended here, or by a run or a
+     * request at the same moment —, so it has to be read again.
+     *
+     * The period from that date waits for the contract the move writes. Once
+     * the booking is off the version retired no run moves it, and nothing
+     * would charge that period any more. A trial is charged nothing, and waits
+     * for the run.
+     *
+     * Never throws: a move that cannot be made is recorded as the run records
+     * it, and what the tenant asked for goes on without it.
+     */
+    async makeDueMoveOf(
+        tenantId: string,
+        sub: SubscriptionUsageRecord,
+        booking: SubscriptionBundleRecord,
+        now: Date,
+    ): Promise<boolean> {
+        if (sub.status === 'TRIAL' || !sub.id) return false;
+        if (bookingOverBy(booking, cancellationLandsAt(sub), now)) return false;
+        try {
+            const due = toldBundleRetirementNotices(
+                await this.notices.listForSubscription(sub.id),
+            ).filter(
+                (notice) =>
+                    notice.subscriptionBundleId === booking.id &&
+                    notice.retired.bundleVersionId === booking.bundleVersionId &&
+                    new Date(notice.effectiveAt) <= now,
+            );
+            if (due.length === 0) return false;
+            const unread: UnreadPlans = new Map();
+            for (const notice of due) {
+                const outcome = await this.move(notice, booking, sub, now, unread);
+                if (outcome === 'moved' || outcome === 'ended') return true;
+            }
+            if (unread.size > 0) this.logger.error(unreadAtItsDateMessage(unread));
+            const stands = await this.bookings.findById(booking.id);
+            return stands !== null && stands.bundleVersionId !== booking.bundleVersionId;
+        } catch (error) {
+            this.logger.error(
+                `The retirement move of booking ${booking.id} of tenant ${tenantId} could not be ` +
+                    `made before the version they asked for, which goes on without it: ${String(error)}`,
+            );
+            return false;
+        }
     }
 
     private async move(

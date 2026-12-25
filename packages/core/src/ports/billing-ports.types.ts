@@ -2343,6 +2343,18 @@ export interface ImmediatePlanChangeInput {
     periodStart: Date | null;
     periodEnd: Date | null;
     /**
+     * The moment the periods of that window are counted from, whose day the
+     * subscription is billed on: `periodStart`, except where a scheduled change
+     * is made after its first period has ended. The window is then the period
+     * that runs, and this the date the change was scheduled for, which is also
+     * when it took effect: a write that resolves the version in effect resolves
+     * it then. NULL where the write opens no window. The platform names it with
+     * every write, but no compiler says that a store reads it: one that takes
+     * the day from `periodStart` instead bills a change made late on another
+     * day, and only the persistence contract tells.
+     */
+    periodsCountFrom: Date | null;
+    /**
      * The zone of the installation the write is made in (`installationZoneOf`).
      * A window `periodStart` opens is counted in it, and the row records it
      * with the day the window is billed on (`columnsOfPeriodOpened`); a write
@@ -2360,6 +2372,20 @@ export interface ImmediatePlanChangeInput {
      * change, or target package without trial). A `Date` is persisted.
      */
     trialEndsAt?: Date | null;
+    /**
+     * Until when the subscription is committed from now on, replacing whatever
+     * the row records: the end of the window the write opens, or the later day
+     * it is committed to already. Not the row's own where a scheduled change
+     * is made: a renewal that came before it has committed the subscription to
+     * a term of the rhythm it leaves, and a cancellation would wait for the
+     * end of that one.
+     * NULL → the adapter leaves `minimumTermUntil` as it is, as for a write
+     * that opens no window, and for the activation in onboarding, whose window
+     * is its term. No compiler says that a store reads it: one that does not
+     * keeps a subscriber who moved to months committed to the year before, and
+     * only the persistence contract tells.
+     */
+    minimumTermUntil: Date | null;
     /**
      * `canceledAt` as the caller read it, so the write can claim the row only
      * while that is still true.
@@ -2384,7 +2410,7 @@ export interface ImmediatePlanChangeInput {
      * one is theirs to decide, by taking it when it is offered. A sale passes
      * `false` — a change of plan, or onboarding, where the customer chose at
      * the version in effect — and the write binds the version of `planId` in effect at
-     * `periodStart`. Where `planId` is another plan than the one bound, the
+     * `periodsCountFrom` (or now). Where `planId` is another plan than the one bound, the
      * version in effect is bound either way, and so it is where the
      * subscription is bound to no version at all: it has none to keep.
      */
@@ -2402,7 +2428,7 @@ export interface ImmediatePlanChangeInput {
     quotedPlanVersionId: string | null;
     /**
      * `true`: bind `quotedPlanVersionId` or nothing. Where that version no
-     * longer takes bookings by `periodStart` (or now), the write claims nothing
+     * longer takes bookings by `periodsCountFrom` (or now), the write claims nothing
      * and answers `claimed: false`, rather than binding the version in effect.
      * A plan change, made at once or on its date, and a switch to a version
      * offered pass it: their contract is composed for that version before the

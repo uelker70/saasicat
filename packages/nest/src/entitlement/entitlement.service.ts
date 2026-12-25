@@ -215,8 +215,9 @@ export class EntitlementService {
         @Optional()
         @Inject(FEATURE_WITHDRAWAL_REPOSITORY_TOKEN)
         private readonly featureWithdrawals: FeatureWithdrawalRepository | null = null,
-        // The zone the day a refusal names is read in; UTC where the file
-        // names none, or where a test builds the service without it.
+        // The zone the day a refusal names is read in, and the first period of
+        // a scheduled change counted in; UTC where the file names none, or
+        // where a test builds the service without it.
         @Optional()
         @Inject(PLAN_CATALOG_SETTINGS_TOKEN)
         private readonly settings: Pick<PlanCatalogSettings, 'timeZone'> | null = null,
@@ -599,6 +600,7 @@ export class EntitlementService {
 
         const effectivePlan = resolveEntitlementPlan(sub, config, now, {
             forContract: options.freezing === true,
+            timeZone: installationZoneOf(this.settings),
         });
         const planVersion =
             effectivePlan === sub.plan

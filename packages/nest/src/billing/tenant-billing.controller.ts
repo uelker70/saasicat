@@ -51,6 +51,7 @@ import {
 } from './plan-change-preview.service.js';
 import { VersionOfferService } from './version-offer.service.js';
 import { VersionSwitchService } from './version-switch.service.js';
+import { RetirementMoveService } from './retirement-move.service.js';
 import { RetirementSwitchService } from './retirement-switch.service.js';
 import {
     SUBSCRIPTION_USAGE_PORT_TOKEN,
@@ -119,7 +120,9 @@ import {
     promoNotRedeemed,
     promoRefusalIn,
 } from './onboarding-warnings.js';
+import { PendingPlanMaterializationService } from './pending-plan-materialization.service.js';
 import { decidePlanChange, type PlanChangeDeciders } from './plan-change-decision.js';
+import { dueChangeOf } from './scheduled-change.js';
 import {
     decideActivation,
     type ActivationDecided,
@@ -361,6 +364,18 @@ export class TenantBillingController {
         @Optional()
         @Inject(SUBSCRIPTION_CONTRACT_REPOSITORY_TOKEN)
         private readonly contracts: Pick<SubscriptionContractRepository, 'list'> | null = null,
+        // Appended last for the same reason. Present where a run makes the
+        // changes subscribers schedule: one that is due is made before the
+        // tenant's next change of plan is decided.
+        @Optional()
+        @Inject(PendingPlanMaterializationService)
+        private readonly dueChanges: PendingPlanMaterializationService | null = null,
+        // Appended last for the same reason. Present where plan versions are
+        // retired: a move that is due is made before a change of plan is
+        // decided.
+        @Optional()
+        @Inject(RetirementMoveService)
+        private readonly dueMoves: Pick<RetirementMoveService, 'makeDueMoveOf'> | null = null,
     ) {}
 
     /** The installation's zone, which every day handed out here is read in. */
@@ -699,6 +714,16 @@ export class TenantBillingController {
                 pendingCycle: dto.billingCycle,
                 effectiveAt: written.scheduled.pendingEffectiveAt.toISOString(),
             });
+            // The periods that waited for a change this one took the place of
+            // are charged as they run, at the plan that stays until its date.
+            if (dueChangeOf(sub, decided.at, this.zone())) {
+                await recordChargesAfter(
+                    this.charges,
+                    tenantId,
+                    'a plan change scheduled in place of one that was due',
+                    this.logger,
+                );
+            }
             return withDays(
                 {
                     plan: sub.plan,
@@ -734,6 +759,8 @@ export class TenantBillingController {
             contractFreeze: this.contractFreeze,
             trialProjection: this.trialProjection,
             settings: this.settings,
+            dueChanges: this.dueChanges,
+            dueMoves: this.dueMoves,
         };
     }
 
@@ -971,7 +998,13 @@ export class TenantBillingController {
                         tenantId,
                         // Onboarding sells the chosen plan at the version in
                         // effect, as the atomic path does.
-                        { ...input, keepsBoundVersion: false, quotedPlanVersionId: null },
+                        {
+                            ...input,
+                            periodsCountFrom: input.periodStart,
+                            minimumTermUntil: null,
+                            keepsBoundVersion: false,
+                            quotedPlanVersionId: null,
+                        },
                         tx,
                     ),
                 {},

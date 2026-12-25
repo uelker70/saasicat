@@ -1317,7 +1317,7 @@ test('onboarding: the contract is written after the add-ons it books, so it name
     assert.deepEqual(events, ['book', 'freeze']);
 });
 
-// @requirement SC-PRIC-054 — Every period of a subscription is charged, at the price in force when it starts
+// @requirement SC-PRIC-149 — Every period of a subscription is charged, at the price in force when it starts
 describe('onboarding brings the account up to date', () => {
     function recordingCharges({ fails = false } = {}) {
         return {

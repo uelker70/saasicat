@@ -11,10 +11,12 @@
 import { columnsOfPeriodOpened } from '@saasicat/core';
 
 import {
+    BookingLock,
     CoveredAddOnEndService,
     SubscriptionContractFreezeService,
     TaxTreatments,
     givenPlanCatalogSource,
+    initialPeriodWindow,
     resolveBundlePriceNet,
 } from '../../dist/billing/index.js';
 import { EntitlementService } from '../../dist/entitlement/index.js';
@@ -66,7 +68,7 @@ const versionRow = (id, of, { version = 1, ...window } = {}) => ({
  * The versions of STANDARD and BUSINESS. Version 3 of STANDARD is on sale,
  * dearer than version 1 and with a feature and two users more; version 2 is
  * the cheaper one offered to those on version 1, and holds DMS. The fourth
- * ended before December.
+ * ended before December. ECO is the plan below STANDARD.
  */
 const PLAN_VERSIONS = Object.fromEntries(
     [
@@ -86,12 +88,19 @@ const PLAN_VERSIONS = Object.fromEntries(
             endsAt: '2026-11-20T00:00:00.000Z',
         }),
         versionRow('pv-business', plan('BUSINESS', 'Business', 99, HELD_BY_BUSINESS, 50)),
+        versionRow(
+            'pv-business-2',
+            plan('BUSINESS', 'Business', 94, [...HELD_BY_BUSINESS, 'NEW'], 50),
+            { version: 2 },
+        ),
+        versionRow('pv-eco', plan('ECO', 'Eco', 29, ['BASIC'], 3)),
     ].map((version) => [version.id, version]),
 );
-export const ON_SALE = { STANDARD: 'pv-standard-3', BUSINESS: 'pv-business' };
+export const ON_SALE = { ECO: 'pv-eco', STANDARD: 'pv-standard-3', BUSINESS: 'pv-business' };
 const CATALOG = {
     ...SUBSCRIBER_CATALOG,
     plans: [
+        plan('ECO', 'Eco', 29, ['BASIC'], 3),
         plan('STANDARD', 'Standard', 52, ['BASIC', 'EXPORT', 'NEW'], 7),
         plan('BUSINESS', 'Business', 99, HELD_BY_BUSINESS, 50),
     ],
@@ -105,8 +114,16 @@ export const WAREHOUSE = addOn('bv-warehouse', 'Warehouse', ['WAREHOUSE'], 5, {
 });
 /** 12 a month beside either plan, with a feature neither brings. */
 export const SIGNING = addOn('bv-signing', 'Signing', ['SIGN'], 12);
+/** The version Storage is replaced by: 8 a month instead of 5. */
+export const STORAGE_2 = addOn('bv-storage-2', 'Storage', [], 8, {
+    bundleId: 'b-bv-storage',
+    version: 2,
+    quotas: { storageGb: 60 },
+});
 export const addOnVersion = (id) =>
-    [WAREHOUSE, SIGNING, ...Object.values(ADD_ONS)].find((version) => version.id === id) ?? null;
+    [WAREHOUSE, SIGNING, STORAGE_2, ...Object.values(ADD_ONS)].find(
+        (version) => version.id === id,
+    ) ?? null;
 
 /** A subscriber abroad whose number is validated: the adapter decides the reverse charge. */
 const IN_AUSTRIA = {
@@ -129,6 +146,7 @@ async function contractServiceOver(account, transactions, taxAdapter) {
         return {
             contracts: new SubscriptionContractService(account.contracts, service, transactions),
             subscribers: repository,
+            subscriberService: service,
         };
     }
     const settings = { ...CATALOG, ...TAX_SETTINGS, timeZone: 'UTC' };
@@ -145,6 +163,7 @@ async function contractServiceOver(account, transactions, taxAdapter) {
     return {
         contracts: new SubscriptionContractService(account.contracts, service, transactions, taxes),
         subscribers: repository,
+        subscriberService: service,
     };
 }
 
@@ -157,6 +176,11 @@ const entitledTo = ({ subscription }) => {
         customLimits: null,
         planVersionId: version.id,
         planVersion: version,
+        billingWindow: {
+            billingCycle: subscription.billingCycle,
+            currentPeriodStart: subscription.currentPeriodStart,
+            currentPeriodEnd: subscription.currentPeriodEnd,
+        },
     };
 };
 
@@ -189,15 +213,23 @@ const sourceOver = (account, bookings) => ({
  * contract records, and `unnamed` are add-ons booked whose contract could not
  * be written; `unreadable` is an add-on whose version the store cannot read.
  * `onSale` names the version of each plan on sale.
+ * It started at `startedAt` in the rhythm `cycle`, its add-ons by the month,
+ * and `heals: true` has the account write a contract that is missing, as it
+ * does where the platform composes both.
  * `readsBookings: false` leaves the freeze without the bookings, which the
  * entitlements and the source still read. `saysWhatIsBound: false` is a
  * subscription record that does not say which version is bound, as the freeze
- * reads it after a change.
+ * reads it after a change. `scheduledChangesAreMade: false` is an installation
+ * without the run that makes scheduled changes. `timeZone` is the zone of the
+ * installation, and `noticeDays` the notice its contract agreed.
  */
 export async function aTenantAboutToChange(
     t,
     {
         planVersionId = 'pv-standard',
+        startedAt = NOVEMBER,
+        cycle = 'MONTHLY',
+        heals = false,
         addOns = [],
         unnamed = [],
         subscription = {},
@@ -211,36 +243,56 @@ export async function aTenantAboutToChange(
         onSale = ON_SALE,
         unreadable = null,
         saysWhatIsBound = true,
+        scheduledChangesAreMade = true,
+        timeZone = 'UTC',
+        noticeDays,
         prepare = () => {},
     } = {},
 ) {
-    t.mock.timers.enable({ apis: ['Date'], now: NOVEMBER.getTime() });
-    const { planId, monthlyNet, features } = PLAN_VERSIONS[planVersionId];
+    t.mock.timers.enable({ apis: ['Date'], now: startedAt.getTime() });
+    const { planId, monthlyNet, yearlyNet, features } = PLAN_VERSIONS[planVersionId];
+    const window = initialPeriodWindow(startedAt, cycle, 'UTC');
+    const month = initialPeriodWindow(startedAt, 'MONTHLY', 'UTC');
+    // The freeze and the reductions are composed over the account they heal.
+    const healing = {};
     const account = anAccount({
         subscription: {
             plan: planId,
             planVersion: { id: planVersionId, planId },
-            startedAt: NOVEMBER,
-            currentPeriodStart: NOVEMBER,
-            currentPeriodEnd: DECEMBER,
+            billingCycle: cycle,
+            startedAt,
+            ...columnsOfPeriodOpened(window.start, window.end, 'UTC'),
             ...subscription,
         },
+        freeze: heals
+            ? {
+                  freezeOnPlanChange: (...given) => healing.freeze.freezeOnPlanChange(...given),
+                  hasContractInForce: (...given) => healing.freeze.hasContractInForce(...given),
+              }
+            : null,
+        reductions: heals
+            ? { recordReductions: (...given) => healing.reductions.recordReductions(...given) }
+            : null,
+        scheduledChangesAreMade,
+        timeZone,
     });
     for (const version of [...addOns, ...unnamed]) {
         account.book({
             bundleVersionId: version.id,
-            startedAt: NOVEMBER,
-            currentPeriodStart: NOVEMBER,
-            currentPeriodEnd: DECEMBER,
-            createdAt: NOVEMBER,
+            startedAt,
+            currentPeriodStart: month.start,
+            currentPeriodEnd: month.end,
+            createdAt: startedAt,
         });
     }
     await account.contract({
-        effectiveFrom: NOVEMBER,
+        effectiveFrom: startedAt,
         until: account.subscription.canceledEffectiveAt,
+        noticeDays,
         lineItems: [
-            line('plan', planId, Number(monthlyNet), {
+            line('plan', planId, Number(cycle === 'YEARLY' ? yearlyNet : monthlyNet), {
                 sourceVersionId: planVersionId,
+                billingCycle: cycle.toLowerCase(),
                 featuresSnapshot: features,
             }),
             ...addOns.map((version) =>
@@ -257,7 +309,7 @@ export async function aTenantAboutToChange(
             ...lines,
         ],
     });
-    if (charged) await account.charge(NOVEMBER);
+    if (charged) await account.charge(startedAt);
     prepare(account);
 
     const transactions = transactionsOver(account);
@@ -286,10 +338,18 @@ export async function aTenantAboutToChange(
         bookings,
         bundles,
         account.contracts,
+        null,
+        null,
+        { timeZone },
     );
-    const { contracts, subscribers } = await contractServiceOver(account, transactions, taxAdapter);
+    const { contracts, subscribers, subscriberService } = await contractServiceOver(
+        account,
+        transactions,
+        taxAdapter,
+    );
     const ledger = keepsAnAccount ? account.ledger : null;
     const promo = { redeemed };
+    const reductions = await reductionsOver(account, ledger);
     const freeze = new SubscriptionContractFreezeService(
         catalogs,
         entitlements,
@@ -302,11 +362,17 @@ export async function aTenantAboutToChange(
             redeemedCodeFor: async () => promo.redeemed,
             redeemedAt: async () => promo.redeemed?.redeemedAt ?? null,
         },
-        await reductionsOver(account, ledger),
+        reductions,
         plans,
         notices,
         readsBookings ? bookings : null,
-        undefined,
+        new BookingLock(
+            transactions,
+            { findByTenantIdLocked: reads },
+            bookings,
+            entitlements,
+            account.contracts,
+        ),
         bundles,
         {
             findByTenantIdLocked: async () => {
@@ -315,6 +381,7 @@ export async function aTenantAboutToChange(
             },
         },
     );
+    Object.assign(healing, { freeze, reductions });
 
     const tenant = {
         account,
@@ -322,7 +389,16 @@ export async function aTenantAboutToChange(
         freeze,
         transactions,
         /** What the services of a change are composed over, beside the freeze. */
-        platform: { catalogs, entitlements, bookings, bundles, notices, plans, subscribers },
+        platform: {
+            catalogs,
+            entitlements,
+            bookings,
+            bundles,
+            notices,
+            plans,
+            subscribers,
+            subscriberService,
+        },
         /** The version of `planKey` on sale, as a change that names none binds it. */
         onSale: (planKey) => onSale[planKey],
         /** Redeems `code` for the subscription, as another request does. */

@@ -112,10 +112,10 @@ properties it has while doing it.
 | 3   | Plans and their versions                     | `SC-PLAN-…`  | 30      |
 | 4   | Add-on bundles                               | `SC-BUN-…`   | 98      |
 | 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 58      |
-| 6   | Changing a plan                              | `SC-CHG-…`   | 39      |
-| 7   | Cancelling                                   | `SC-CANC-…`  | 41      |
+| 6   | Changing a plan                              | `SC-CHG-…`   | 43      |
+| 7   | Cancelling                                   | `SC-CANC-…`  | 43      |
 | 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 13      |
-| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 146     |
+| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 149     |
 | 10  | What a tenant may do at runtime              | `SC-ENTL-…`  | 29      |
 | 11  | Promotional codes                            | `SC-PROMO-…` | 33      |
 | 12  | Self-registration                            | `SC-REG-…`   | 24      |
@@ -132,8 +132,8 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 881 entries: 🟢 719 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
-🔵 139 superseded, 🔴 8 withdrawn.
+Of 890 entries: 🟢 722 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
+🔵 145 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -191,7 +191,10 @@ Of 881 entries: 🟢 719 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-CHG-029](#sc-chg-029--a-plan-change-made-now-ends-each-add-on-the-new-plan-includes-and-credits-its-rest),
 [SC-CHG-025](#sc-chg-025--a-plan-change-made-at-once-and-its-contract-are-one),
 [SC-CHG-026](#sc-chg-026--a-scheduled-plan-change-takes-effect-with-its-contract-or-stays-due),
+[SC-CHG-028](#sc-chg-028--a-scheduled-change-takes-effect-when-it-was-scheduled-for-however-late-it-is-made),
 [SC-CHG-034](#sc-chg-034--the-contract-of-a-change-is-composed-from-what-runs-when-it-is-written),
+[SC-CHG-041](#sc-chg-041--a-tenant-who-acts-while-a-change-is-due-acts-on-the-plan-it-changes-to),
+[SC-CANC-004](#sc-canc-004--where-nothing-is-left-to-run-the-cancellation-lands-now-never-in-the-past),
 [SC-CANC-025](#sc-canc-025--a-cancellation-is-judged-by-the-notice-period-its-contract-recorded),
 [SC-CANC-020](#sc-canc-020--an-ended-subscription-leaves-the-tenant-a-period-to-read-and-export-before-its-deletion),
 [SC-CANC-022](#sc-canc-022--a-tenant-is-reminded-before-its-data-is-deleted),
@@ -208,11 +211,13 @@ Of 881 entries: 🟢 719 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-PRIC-139](#sc-pric-139--a-contract-names-the-discounts-its-account-takes-off-each-as-often-as-it-does),
 [SC-PRIC-016](#sc-pric-016--a-tax-rate-has-a-validity-window),
 [SC-PRIC-135](#sc-pric-135--an-offer-its-contract-and-its-invoices-name-a-discount-for-each-thing-it-is-on),
+[SC-PRIC-054](#sc-pric-054--every-period-of-a-subscription-is-charged-at-the-price-in-force-when-it-starts),
 [SC-PRIC-057](#sc-pric-057--a-discount-is-charged-for-the-periods-it-was-concluded-for-and-no-others),
 [SC-PRIC-130](#sc-pric-130--a-discount-runs-as-concluded-and-takes-no-more-than-what-it-is-on-costs),
 [SC-PRIC-131](#sc-pric-131--a-discount-runs-as-concluded-off-what-it-is-on-and-takes-no-more-than-that-costs),
 [SC-PRIC-113](#sc-pric-113--a-scheduled-plan-change-is-charged-when-the-run-makes-it),
 [SC-PRIC-114](#sc-pric-114--what-came-before-is-charged-before-a-change-opens-a-billing-window),
+[SC-PRIC-115](#sc-pric-115--a-change-that-opens-a-billing-window-first-charges-what-came-before-it),
 [SC-PRIC-059](#sc-pric-059--an-immediate-upgrade-is-charged-as-it-was-quoted),
 [SC-PRIC-060](#sc-pric-060--a-discount-keeps-to-its-rhythm-and-what-is-left-of-it-moves-to-the-new-period),
 [SC-PRIC-022](#sc-pric-022--every-charge-of-a-subscription-is-invoiced-once-on-that-subscriptions-invoice),
@@ -244,6 +249,7 @@ Of 881 entries: 🟢 719 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-PRIC-047](#sc-pric-047--every-invoice-reaches-the-subscriber-by-email-with-its-file-attached),
 [SC-PRIC-111](#sc-pric-111--a-gross-amount-due-is-quoted-only-where-it-is-the-total-of-its-invoice),
 [SC-PRIC-073](#sc-pric-073--a-line-that-loses-a-withdrawn-feature-is-charged-less-for-the-time-without-it),
+[SC-PRIC-146](#sc-pric-146--the-period-a-scheduled-plan-change-opens-is-charged-as-the-run-makes-the-change),
 [SC-ENTL-004](#sc-entl-004--once-a-contract-is-agreed-it-is-the-truth-about-what-the-tenant-may-do),
 [SC-ENTL-021](#sc-entl-021--a-commercial-edit-does-not-reach-a-running-contract-a-feature-losing-its-code-does),
 [SC-ENTL-023](#sc-entl-023--an-operator-carries-a-changed-vocabulary-into-running-contracts-seeing-it-first),
@@ -300,7 +306,7 @@ Of 881 entries: 🟢 719 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-ADM-006](#sc-adm-006--two-actions-require-a-written-reason-before-they-run),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 881 requirements. Do not edit by hand:
+Generated from `requirements/` — 890 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -7082,7 +7088,7 @@ _Tested by:_
         - an add-on moved meanwhile onto a version the plan holds whole ends on that version
         - an add-on moved meanwhile onto a version the plan does not hold whole runs on
         - a contract written while the run decides is read under the lock: the run decides again,
-          and the change takes effect after it
+          and the contract of the change begins after it
     - a scheduled change the run cannot write stays due, with nothing of it written
         - where the add-ons move before every attempt, the change stays due, recorded as moved, and
           the next run makes it
@@ -7093,8 +7099,8 @@ _Tested by:_
         - where the write claims nothing, nothing is written and nothing is recorded
         - where the contract cannot be written, the change and the end of DMS roll back with it, and
           it stays due
-        - where a port the decision reads fails, the run logs it, the change stays due, and no entry
-          names the add-ons
+        - where a port the decision reads fails, the run logs it, the change stays due, and the
+          entry blames no add-on
     - a change the subscriber schedules anew while the run makes it
         - scheduled for another plan once the run found it is not made as found; the next run makes
           the one scheduled now
@@ -7351,14 +7357,15 @@ _Tested by:_
 
 ### SC-SUB-051 — A billing window is opened and billed in the installation's time zone
 
-🟢 💰 A billing window is opened in the installation's time zone: the day a subscription is billed
-on is the day its window opens there, and every period of that window begins on that day — or on
-the last day of a shorter month — at the time of day the window opened there, summer and winter. A
-subscription concluded at half past midnight on 31 January in Berlin is billed on the 31st, then on
-28 February and on 31 March, each at half past midnight in Berlin; counted in UTC it would be billed
-on the 30th, and an hour off the clock once the clocks change. Where the clocks skip that time of
-day on the billing day, the period begins at the moment they jump to, and later periods keep that
-time: the time of day is read from the boundary before, not stored.
+🟢 💰 A billing window is opened in the installation's time zone: the day a subscription is billed on
+is the day its window opens there, and every period of that window begins on that day — or on the
+last day of a shorter month — at the time of day the window opened there, summer and winter. The
+window of a scheduled change opens on the date of the change, however late it is made
+(`SC-CHG-040`). A subscription concluded at half past midnight on 31 January in Berlin is billed on
+the 31st, then on 28 February and on 31 March, each at half past midnight in Berlin; counted in UTC
+it would be billed on the 30th, and an hour off the clock once the clocks change. Where the clocks
+skip that time of day on the billing day, the period begins at the moment they jump to, and later
+periods keep that time: the time of day is read from the boundary before, not stored.
 
 _Source:_ #543
 
@@ -7386,6 +7393,7 @@ _Tested by:_
     - a window opened
         - in Berlin at half past midnight is billed on the day it is there, and records Berlin
         - in UTC at the same moment is billed on the day it is in UTC
+        - after the first of its periods is billed on the day they count from
         - without a zone is refused rather than counted in UTC
 - `packages/nest/tests/a-billing-window-counts-in-its-own-calendar.test.js`
     - a window counted in Berlin
@@ -10540,7 +10548,7 @@ _Tested by:_
 🟢 💰 A plan change scheduled for a later date, and a newer version taken that waits for the end of
 the term, cancel nothing when they are scheduled: an add-on the target will include runs, and is
 charged, until the new plan is there. The run that makes the change (`SC-CHG-037`) ends, with the
-day the change takes effect (`SC-CHG-028`) and never before the booking began, every add-on running
+day the change takes effect (`SC-CHG-040`) and never before the booking began, every add-on running
 beside the plan that the target then holds whole together with the add-ons that stay — chosen as a
 plan change made now chooses them (`SC-CHG-039`), and read on that day, not when the change was
 scheduled. The contract of the change names each add-on ended, and a period charged for it from that
@@ -10596,8 +10604,10 @@ _Tested by:_
     - the run that makes the change ends the add-ons it includes on its day
         - DMS ends on 1 November 2027, its end is recorded and named in the contract of the change,
           and nothing of it is billed from then (Example O)
-        - a run that comes days late ends DMS on the day all the same, and credits its month charged
-          from then on the invoice of the change
+        - a run that comes days late ends DMS on the day all the same, whose month from then was
+          charged by no renewal before it
+        - a month of DMS that began before the day is credited from it on the invoice of the change,
+          however late the run comes
         - one held by a minimum term past that day ends all the same
         - one cancelled after the change was scheduled, for a later day, has that day brought
           forward
@@ -10767,59 +10777,17 @@ _Tested by:_
 
 ### SC-CHG-028 — A scheduled change takes effect when it was scheduled for, however late it is made
 
-🟢 💰 A change scheduled for a later moment takes effect at that moment, however late the run that
-makes it comes: the window it opens begins there, in the installation's time zone, and the contract
-it ends in begins with it, so no hours lie between the old window and the new, and every date shown
-in advance stands. A change scheduled for ten to midnight on 31 January in Berlin and made at two
-the next morning is billed on the 31st; its next period begins at ten to midnight on 28 February.
-Two things stop it. Where a contract that began at or after that moment is in force, the change
-takes effect when the run makes it: a contract cannot begin before one that is already in force. And
-where the subscription's cancellation has landed before the run comes, the change is not made at
-all.
+🔵 _(Superseded on 2026-12-25 by `SC-CHG-040`.)_ 💰 A change scheduled for a later moment takes effect
+at that moment, however late the run that makes it comes: the window it opens begins there, in the
+installation's time zone, and the contract it ends in begins with it, so no hours lie between the
+old window and the new, and every date shown in advance stands. A change scheduled for ten to
+midnight on 31 January in Berlin and made at two the next morning is billed on the 31st; its next
+period begins at ten to midnight on 28 February. Two things stop it. Where a contract that began at
+or after that moment is in force, the change takes effect when the run makes it: a contract cannot
+begin before one that is already in force. And where the subscription's cancellation has landed
+before the run comes, the change is not made at all.
 
 _Source:_ #543
-
-<!-- BEGIN proof -->
-
-_Tested by:_
-
-- `packages/nest/tests/a-scheduled-change-beside-a-contract-written-while-it-was-due.test.js`
-    - a scheduled change and the contract in force when it was scheduled for
-        - a contract in force since long before: the change takes effect at the moment it was
-          scheduled for
-        - no contract at all: the change takes effect at the moment it was scheduled for, with its
-          contract
-        - a contract that had ended before that moment: the change takes effect at it, with its
-          contract
-    - a scheduled change and a contract that began at or after the moment it was scheduled for
-        - ${what}: the change takes effect when the run makes it, and is made once
-        - the first contract, concluded ahead to begin at that very moment: the change takes effect
-          when the run makes it
-        - the contract the change was scheduled under is in force at no moment once it was
-          superseded
-- `packages/nest/tests/a-scheduled-change-takes-effect-when-it-was-scheduled-for.test.js`
-    - a scheduled change, whenever the run comes
-        - opens its window and its contract at the moment it was scheduled for — run ${when}
-        - keeps the time of day it was scheduled for when the clocks change before the run
-        - in an installation that names no zone, opens it in UTC at that moment
-        - opens it in the installation’s zone, whatever zone the window it ends recorded
-        - counts the window it opens in the rhythm it lands in — ${from} to ${to}
-        - is made once: the next run finds nothing due and writes nothing
-    - a scheduled change whose contract cannot be written
-        - leaves the subscription as it was read, and the next run opens the same window
-    - a scheduled change and a contract written after the moment it was scheduled for
-        - takes effect when the run makes it, its window and its contract together
-        - but where no contract is in force at all, it takes effect at the moment it was scheduled
-          for
-    - what the tenant was shown before a scheduled change
-        - a cancellation after the notice deadline lands where the new window ends
-        - a retirement takes effect at a term end of the new window
-        - an add-on billed with the plan ends its periods on the new window’s boundaries
-    - a scheduled change, its contract and the journal
-        - charges every period once, the new one from the moment it was scheduled for at its new
-          price
-
-<!-- END proof -->
 
 ### SC-CHG-033 — A scheduled change is made where the usage adapter does not answer its version
 
@@ -11154,7 +11122,7 @@ A change not made is written to the audit log as `SCHEDULED_PLAN_CHANGE_FAILED` 
 code the contract refused it with, `subscription-moved`, or which store failed —
 `add-ons-not-ended`, `contract-not-written` or `failed` — and what it said. That is written once per
 change and reason until the server restarts, rather than every quarter of an hour; the log says it
-in every run.
+in every run. `SC-CHG-043` adds the reason `query-disagrees`.
 
 Where it stops: a promo code redeemed in the moment before the change is committed is not named by
 its contract, and a commit whose confirmation was lost is written to the audit log as not made,
@@ -11194,6 +11162,23 @@ _Tested by:_
         - is applied, and its contract records what was agreed when it was scheduled
         - is composed whole first: the plan, the version quoted, the rhythm, from the moment it was
           scheduled for
+    - from when the contract of a change prices
+        - one that has to begin later says on its plan line that it prices from the date, whatever
+          the freeze port says
+        - one that begins on the date is written as the port composed it
+    - a scheduled change whose subscription cannot be read
+        - ${what}: nothing is written, it stays due, and is audited once in the runs that find it so
+    - a scheduled change that cannot be decided
+        - ${what}: it stays due, and is audited once in the runs that find it so
+        - ${what}: it stays due, and is audited once in the runs that find it so
+    - a change the query describes otherwise than its subscription schedules it
+        - a query that ${what}: it stays due, and is audited once with both readings
+        - a store that failed the night before hides none of it: each is audited for its own cause
+        - of three tenants: each is audited, and the query is asked once more for all of them
+        - the tenant schedules anew ${when}: nothing is recorded, and the next run makes that one
+        - a query that leaves out only when it ends: the change is made, and its contract ends with
+          the subscription
+        - ${what}: no account waits, and nothing is recorded
     - a scheduled change whose contract is refused before it is written
         - is not written, stays due, and is audited with the contract’s reason
         - is tried again by every run, and audited once
@@ -11466,6 +11451,302 @@ _Tested by:_
 
 <!-- END proof -->
 
+### SC-CHG-040 — A scheduled change counts from its date, and leaves the tenant in the period that runs
+
+🟢 💰 Its price, its periods, the billing day and the end of the add-ons it includes all count from
+the moment a change was scheduled for, in the installation's time zone, however late it is made, so
+every date and amount shown in advance stands. A change scheduled for ten to midnight on 31 January
+in Berlin and made at two the next morning is billed on the 31st; its next period begins at ten to
+midnight on 28 February. One made more than a period late leaves the subscription in the period that
+runs by then, on the same billing day, and committed to the end of that period: made on 10 March, it
+runs from 28 February to 31 March. So a tenant who cancels next, with no notice owed, leaves at the
+end of the period they are in.
+
+The contract that records the change begins at that moment as well, except where another contract
+began at it or since, by an add-on booked or cancelled in the meantime: nothing is written over what
+was agreed. It then begins as the change is made, and names on its plan line the day its price holds
+from, which the operator reads on the contract and the tenant in its confirmation.
+
+Where it stops: a change its subscription's cancellation settles is not made (`SC-CANC-043`). And
+what the tenant may use is what the contract in force grants, so it changes as the change is made,
+not on the date before.
+
+_Source:_ #543 · #339 (decided 2026-12-25)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/core/tests/a-contract-reads-as-it-was-frozen.test.js`
+    - the lines of a contract
+        - the day the price of a plan holds from › ${when} the contract began: ${expected ? 'named
+          on its plan line alone' : 'not named'}
+        - the day the price of a plan holds from › is not named where the line names none, or
+          nothing that is a date
+- `packages/invoice-zugferd/tests/renders-a-contract-confirmation.test.js`
+    - a contract’s confirmation
+        - says from when the plan’s price holds where that is before the contract begins, and only
+          there
+- `packages/nest/tests/a-late-change-leaves-the-period-that-is-running.test.js`
+    - the period a change made late leaves the subscription in
+        - ${when}, and each month since the date is charged once
+- `packages/nest/tests/a-scheduled-change-beside-a-contract-written-while-it-was-due.test.js`
+    - a scheduled change and the contract in force when it was scheduled for
+        - a contract in force since long before: the change takes effect at the moment it was
+          scheduled for
+        - no contract at all: the change takes effect at the moment it was scheduled for, with its
+          contract
+        - a contract that had ended before that moment: the change takes effect at it, with its
+          contract
+    - a scheduled change and a contract that began at or after the moment it was scheduled for
+        - ${what}: the change takes effect at the moment it was scheduled for, its contract when the
+          run writes it, and is made once
+        - the first contract, concluded ahead to begin at that very moment: the change takes effect
+          at it all the same, its contract when the run writes it
+        - the contract the change was scheduled under is in force at no moment once it was
+          superseded
+- `packages/nest/tests/a-scheduled-change-comes-due-with-its-contract.test.js`
+    - from when the contract of a change prices
+        - one that has to begin later says on its plan line that it prices from the date, whatever
+          the freeze port says
+        - one that begins on the date is written as the port composed it
+- `packages/nest/tests/a-scheduled-change-takes-effect-when-it-was-scheduled-for.test.js`
+    - a scheduled change, whenever the run comes
+        - opens its window and its contract at the moment it was scheduled for — run ${when}
+        - more than a period later, leaves the row in the period that runs, counted from that moment
+          as its contract is
+        - keeps the time of day it was scheduled for when the clocks change before the run
+        - in an installation that names no zone, opens it in UTC at that moment
+        - opens it in the installation’s zone, whatever zone the window it ends recorded
+        - counts the window it opens in the rhythm it lands in — ${from} to ${to}
+        - is made once: the next run finds nothing due and writes nothing
+    - a scheduled change whose contract cannot be written
+        - leaves the subscription as it was read, and the next run opens the same window
+    - a scheduled change and a contract written after the moment it was scheduled for
+        - opens its window at the moment it was scheduled for, and its contract begins when the run
+          makes it
+        - but where no contract is in force at all, it takes effect at the moment it was scheduled
+          for
+    - what the tenant was shown before a scheduled change
+        - a cancellation after the notice deadline lands where the new window ends
+        - a retirement takes effect at a term end of the new window
+        - an add-on billed with the plan ends its periods on the new window’s boundaries
+- `packages/nest/tests/the-account-waits-for-a-change-that-is-due.test.js`
+    - the moment a run finds a change due
+        - ${when}: ${applied} made, with the window and the contract from the date
+    - how long a change commits the subscription
+        - a scheduled change commits it to the end of the window it opens, however late it is made
+- `packages/ui-vue/tests/component/subscriber-record-shows-the-contracts.test.ts`
+    - the subscriber's record shows its contracts
+        - names the day the plan’s price holds from on its line, in the installation’s zone, and on
+          no other
+
+<!-- END proof -->
+
+### SC-CHG-041 — A tenant who acts while a change is due acts on the plan it changes to
+
+🔵 _(Superseded on 2026-12-25 by `SC-CHG-042`.)_ 💰 Whoever cancels, changes plan or comes back does
+so on the subscription they were told they have. Where a scheduled change is due and not made, it is
+made first: before a change of plan the tenant asks for, before they cancel, before they end the
+subscription or an add-on at once under a withdrawal (`SC-PRIC-075`), and before they come back
+after an end, on their own or through a checkout offer. Where that moved what the page showed,
+nothing of what was asked for is done, and the tenant is asked again with what now holds. An offer
+is concluded all the same: it states its own price, and what was owed before it is charged at the
+price of the change.
+
+The same holds for a version of the plan or of an add-on that was retired and whose date has come:
+a tenant who changes the plan, or takes a version offered to them, is moved to the replacement
+first, whose contract prices the period from that date (`SC-PRIC-062`, `SC-BUN-050`).
+
+A change or a move that cannot be made holds nobody up. What the tenant asked for is decided on the
+subscription as it stands, and the change stays due unless what was asked for settles or replaces
+it. Where it is replaced or settled, or the tenant comes back after the end, the periods that waited
+for it are charged at the price of the plan that ran.
+
+Where it stops:
+
+- Only a change the application names as due (`pendingPlanQueryPort`) is made, and none in a trial.
+- A cancellation that takes effect by the date of the change is decided first, and the change is not
+  made (`SC-CANC-043`).
+- An offer concluded on a transaction of the application's own makes no change first, since that
+  transaction may hold the subscription the change would write. What the account waited to charge is
+  then not charged, and the log says so.
+- Where the move to a plan version's replacement cannot be made before the tenant leaves the version
+  or their subscription ends, the period from that date is not charged.
+
+_Source:_ #339 (decided 2026-12-25)
+
+### SC-CHG-042 — While a change is due, acting and cancelling go by the plan it changes to
+
+🟢 💰 Whoever cancels, changes plan or comes back does so on the subscription they were told they
+have. Where a scheduled change is due and not made, it is made first: before a change of plan the
+tenant asks for, before they cancel, before they end the subscription or an add-on at once under a
+withdrawal (`SC-PRIC-075`), and before they come back after an end, on their own or through a
+checkout offer. Where that moved what the page showed, nothing of what was asked for is done, and
+the tenant is asked again with what now holds. An offer is concluded all the same: it states its own
+price, and what was owed before it is charged at the price of the change.
+
+A cancellation is shown and decided from the date of the change, whether it is made by then or not:
+in the period of the new plan that runs, and with the notice agreed for it. Cancelled on
+10 December, a subscription that moved from the year to the month on the 1st ends on 1 January, and
+one that moved from the month to the year ends on 1 December of the next year.
+
+The same holds for a version of the plan or of an add-on that was retired and whose date has come:
+a tenant who changes the plan, or takes a version offered to them, is moved to the replacement
+first, whose contract prices the period from that date (`SC-PRIC-062`, `SC-BUN-050`).
+
+A change or a move that cannot be made holds nobody up. Whatever else the tenant asked for is
+decided on the subscription as it stands, and the change stays due unless what was asked for settles
+or replaces it. Where it is replaced or settled, or the tenant comes back after the end, the periods
+that waited for it are charged at the price of the plan that ran.
+
+Where it stops:
+
+- Only a change the application names as due (`pendingPlanQueryPort`) is made, and none in a trial.
+  An installation without that query makes none, and a cancellation there is decided as the
+  subscription stands.
+- A cancellation that takes effect by the date of the change is decided first, and the change is not
+  made (`SC-CANC-043`).
+- An offer concluded on a transaction of the application's own makes no change first, since that
+  transaction may hold the subscription the change would write. What the account waited to charge is
+  then not charged, and the log says so.
+- Where the move to a plan version's replacement cannot be made before the tenant leaves the version
+  or their subscription ends, the period from that date is not charged.
+
+_Source:_ #339 (decided 2026-12-25)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/adapter-drizzle/tests/integration/a-due-change-made-late.integration.test.js`
+    - a scheduled plan change made after its date, against PostgreSQL
+        - no run yet, and the tenant cancels: the change is made first, and the end is that of its
+          month
+- `packages/adapter-prisma/tests/integration/a-due-change-made-late.integration.test.js`
+    - a scheduled plan change made after its date, against PostgreSQL
+        - no run yet, and the tenant cancels: the change is made first, and the end is that of its
+          month
+- `packages/nest/tests/a-change-of-plan-makes-the-retirement-move-that-was-due-first.test.js`
+    - a change of plan between the date of a retirement and its run
+        - ${what}, ${when}
+        - a retirement that is not due yet moves nothing, and the change is asked once
+        - without retirements wired, the change goes through as asked
+        - a move that cannot be made and a change that can: asked again once, not forever
+        - a move that cannot be made keeps nobody from changing, and is recorded as by the run
+    - a version offered, taken between the date of a retirement and its run
+        - ${when}: December is charged at the replacement, the version taken from January
+- `packages/nest/tests/a-due-change-is-made-where-a-run-is-wired.test.js`
+    - started through the platform module with the port that names due changes
+        - ${action} asks the run for the change due before it
+        - the start says nothing about it
+    - a retirement whose move is due
+        - ${action} asks for the move, where versions are retired
+    - an add-on retirement whose move is due
+        - taking the newer version offered asks for the move, where add-on versions are retired
+- `packages/nest/tests/a-return-makes-the-change-that-was-due-first.test.js`
+    - a return beside a change that is due
+        - a change that cannot be made does not keep the tenant out: December costs the plan they
+          were on
+        - without the run that makes changes, a return makes none
+        - with nothing due, the run is not asked
+- `packages/nest/tests/a-tenant-acts-while-their-change-is-due.test.js`
+    - a change of plan while the one before it is due
+        - the due one is made from its date, and the page is asked again
+        - where ${why}, the plan asked for takes its place, and the month that waited is charged
+        - two tabs at the same moment make it once, and both are asked again
+        - the run at the same moment makes it once, and the page is asked again
+        - only the change of this tenant is made, asked for in the bypass and written outside it
+        - a change of another tenant alone is left as it is
+        - one the query port does not name yet is left as it is
+        - a query port that cannot be read stands in nobody’s way
+        - at its very moment it is due; a millisecond before, nothing is asked
+        - without the run that makes them, it is replaced, and the account waits for nothing
+    - a cancellation while a change is due
+        - the due one is made, and the day the account shows is the one it lands on
+        - a page drawn before its date is refused with the day that applies
+        - where the page showed the day it lands on after the change too, it goes through at once
+        - one that names no day is never refused
+        - where ${why}, it lands on that day all the same
+        - with an add-on ${what} since its date, it owes the notice of the contract the change
+          leaves
+        - having agreed to ${what} as they scheduled it, it owes that
+        - two at the same moment declare one cancellation after one change
+        - one the port does not name yet, or that nothing ever makes
+        - one the port describes otherwise is recorded, and it lands on the day shown
+        - in the last millisecond of a period, it lands at its end, whatever time it is once the
+          change is made
+        - where ${which}
+        - before its date it lands on it, settles it, and asks nothing
+        - in a trial, whose change its conversion makes, it asks nothing
+    - an end at once while a change is due
+        - ${ends} ends once the change is made and the credit shown is the one booked
+        - where ${why}, the subscription ends all the same
+        - one the port does not name, or that nothing makes, stands in no end’s way
+        - at the very moment of the change the subscription’s end settles it, the add-on’s does not
+- `packages/nest/tests/an-add-on-version-taken-makes-the-move-that-was-due-first.test.js`
+    - a version of an add-on taken between the date of its retirement and the run
+        - December costs the replacement, and the version taken counts from January
+        - with the run on time, the same is charged and nothing is asked twice
+        - a retirement that is not due yet moves nothing: it is taken as asked
+        - a move that cannot be made keeps nobody from taking it
+- `packages/nest/tests/an-offer-makes-the-change-that-was-due-first.test.js`
+    - an offer concluded for an ended tenant beside a change that is due
+        - ${what}
+        - a change that cannot be made does not refuse it: December costs the plan they were on
+        - concluded again, it answers the same and makes and charges nothing
+    - an offer refused beside a change that is due
+        - ${what}: the change it made stands as the run would have made it
+        - ${what}, and the change cannot be made: nothing is charged at the old price
+        - beside a year that only the failed change would end: refused as a return is, and the year
+          is not charged
+    - an offer concluded where no change is to be made first
+        - with nothing due: the run is not asked, and nothing more is written
+        - a millisecond before the end: a subscription that runs is left as it is
+        - on the caller’s transaction, which may hold the subscription the change waits for
+        - on the caller’s transaction, nothing is said where ${what}
+        - without one, nothing is said: the change is made
+        - without ${what}, it is concluded as before
+
+<!-- END proof -->
+
+### SC-CHG-043 — A due change that the application's query describes otherwise is recorded
+
+🟢 💰 Which changes are due is what the application's own query says, and a tenant's account waits
+for the one their subscription schedules (`SC-PRIC-147`). Where the query names that change but
+describes it so differently that it cannot be made — the rhythm left out, the moment rounded to the
+day, a cancellation the subscription does not have —, it would stay due at each run and the tenant
+would get no invoice, with nothing to say why. It is written to the audit log as
+`SCHEDULED_PLAN_CHANGE_FAILED` with the reason `query-disagrees` and with both readings, once until
+the server restarts like the other reasons (`SC-CHG-037`).
+
+A tenant who schedules anew in the moment the run works is not recorded: the next run makes what
+they scheduled then (`SC-BUN-098`). When the subscription ends is read from the subscription, so a
+query that errs in that date alone keeps no change from being made, unless it says that the
+subscription was over by the date of the change.
+
+Where it stops: a due change the query does not name at all is not recorded there. The account's own
+line in the log names the tenant who waits and since when. An installation without a
+`SubscriptionUsagePort` has nothing to hold the query against.
+
+_Source:_ #339 (decided 2026-12-25)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-scheduled-change-comes-due-with-its-contract.test.js`
+    - a change the query describes otherwise than its subscription schedules it
+        - a query that ${what}: it stays due, and is audited once with both readings
+        - a store that failed the night before hides none of it: each is audited for its own cause
+        - of three tenants: each is audited, and the query is asked once more for all of them
+        - the tenant schedules anew ${when}: nothing is recorded, and the next run makes that one
+        - a query that leaves out only when it ends: the change is made, and its contract ends with
+          the subscription
+        - ${what}: no account waits, and nothing is recorded
+
+<!-- END proof -->
+
 ## 7. Cancelling
 
 Cancelling is the part of a subscription a customer is most likely to dispute, so the rules are
@@ -11579,6 +11860,24 @@ _Tested by:_
         - a subscription that moves at every decision is not cancelled, and the tenant is told that
           it changed
         - two cancellations at once: the second waits, and answers what the first recorded
+- `packages/nest/tests/a-tenant-acts-while-their-change-is-due.test.js`
+    - a cancellation while a change is due
+        - the due one is made, and the day the account shows is the one it lands on
+        - a page drawn before its date is refused with the day that applies
+        - where the page showed the day it lands on after the change too, it goes through at once
+        - one that names no day is never refused
+        - where ${why}, it lands on that day all the same
+        - with an add-on ${what} since its date, it owes the notice of the contract the change
+          leaves
+        - having agreed to ${what} as they scheduled it, it owes that
+        - two at the same moment declare one cancellation after one change
+        - one the port does not name yet, or that nothing ever makes
+        - one the port describes otherwise is recorded, and it lands on the day shown
+        - in the last millisecond of a period, it lands at its end, whatever time it is once the
+          change is made
+        - where ${which}
+        - before its date it lands on it, settles it, and asks nothing
+        - in a trial, whose change its conversion makes, it asks nothing
 
 <!-- END proof -->
 
@@ -11661,6 +11960,44 @@ _Tested by:_
 
 <!-- END proof -->
 
+### SC-CANC-043 — A cancellation settles a scheduled change that would begin nothing
+
+🟢 💰 A change is not made where the subscription ends by its date: no day of the new plan is left.
+Nor is one from the month into the year where the subscription ends before that first year would. A
+tenant who cancels after the date leaves at the end of that year (`SC-CHG-042`), so it comes to that
+only where the end was declared before the date and falls after it, as where the application's own
+minimum term ends inside a period; where the subscription ends at once, while a feature it holds is
+withdrawn (`SC-CANC-024`) and the change cannot be made first; or by a write of the application's
+own. On 49 a month, ended in December for 1 January, the tenant pays December at 49 and no year at
+490, and keeps the plan they pay for up to the end. Every other change is made, also after the
+subscription has ended, since the days from its date to the end were the new plan's and are charged
+at its price.
+
+_Source:_ #339 (decided 2026-12-25)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-cancellation-settles-a-change-into-a-longer-rhythm.test.js`
+    - an end beside a change into the year
+        - ${what}, with the month: that month is charged as it ran, and no year
+        - of a smaller plan, settled: the subscriber keeps what they pay for up to the end
+    - where the row and the installation count in different zones
+        - the plan the change brings is granted from its date, before the run made it
+    - where the line between settled and made runs
+        - a cancellation a millisecond before the first year ends settles the change
+        - one as that year ends does not: it is the end the year was bought for
+        - a change into ${what} is made, though the end comes within its first period
+- `packages/nest/tests/the-account-waits-for-a-change-that-is-due.test.js`
+    - a cancellation that takes effect while a scheduled change is still due
+        - ${when}, it settles the change: nothing is charged or concluded from there
+        - a month after the date, the change is made ${name}: the month costs the month's price, and
+          the subscription stays ended
+        - an add-on booked in that month is charged with it, and nothing after the end
+
+<!-- END proof -->
+
 ### SC-CANC-003 — A tenant cannot end a subscription on the spot
 
 🟢 The tenant-facing route offers no immediate termination. Ending a contract on the spot is an
@@ -11670,10 +12007,22 @@ _Source:_ #212
 
 ### SC-CANC-004 — Where nothing is left to run, the cancellation lands now, never in the past
 
+🔵 _(Superseded on 2026-12-25 by `SC-CANC-042`.)_ Deferring to a period end that has already gone
+would report a date the reader has to reason about backwards.
+
+_Source:_ release 1.0.0-rc.6
+
+### SC-CANC-042 — Where nothing is left to run, the cancellation lands now, not on a day gone by
+
 🟢 Deferring to a period end that has already gone would report a date the reader has to reason about
 backwards.
 
-_Source:_ release 1.0.0-rc.6
+Where it stops: the last day to cancel counts in full (`SC-CANC-035`). Where no notice is owed and a
+plan change is scheduled for the end of the term, a cancellation declared later on that same day
+lands on that end, some hours back. Landing now, it would come after the change and buy a period of
+the plan the tenant is cancelling before it began.
+
+_Source:_ release 1.0.0-rc.6 · #339 (decided 2026-12-25)
 
 <!-- BEGIN proof -->
 
@@ -11690,10 +12039,19 @@ _Tested by:_
 - `packages/nest/tests/a-contract-ends-when-the-subscription-does.test.js`
     - a cancellation that lands at once
         - ends the contract now, status and all
+- `packages/nest/tests/a-tenant-acts-while-their-change-is-due.test.js`
+    - a cancellation on the last day of the period a change follows
+        - ${when}, it lands at the end of the period, and the change is never made
+        - ${when}, it lands at the end of the year the change began
 - `packages/nest/tests/every-way-a-tenant-meets-the-end.test.js`
     - a tenant still waiting on sales
         - cancels immediately, because nothing was ever committed
         - and one that did get a period keeps it
+- `packages/nest/tests/the-last-day-to-cancel-counts-in-full.test.js`
+    - the last day of a term a scheduled change was to follow
+        - is in time until midnight, and lands where the term ended
+        - is not the last day to cancel where notice is owed
+        - counts for no change scheduled before the term ended, and for none in a trial
 
 <!-- END proof -->
 
@@ -11864,6 +12222,11 @@ _Tested by:_
 - `packages/nest/tests/a-switch-taken-for-a-term-end-is-made.test.js`
     - the contract a switch taken for the end of the term is made in
         - records what the subscriber agreed to when they took it, and the schedule goes with it
+- `packages/nest/tests/a-tenant-acts-while-their-change-is-due.test.js`
+    - a cancellation while a change is due
+        - with an add-on ${what} since its date, it owes the notice of the contract the change
+          leaves
+        - having agreed to ${what} as they scheduled it, it owes that
 - `packages/nest/tests/a-version-offer-is-taken.test.js`
     - one that takes something away is taken at the end of the term
         - with what taking it agrees to: the terms named and the notice of its rhythm, now
@@ -11940,6 +12303,8 @@ _Tested by:_
         - on the last day to cancel, to its last moment, still in time
         - from the first moment of the next day, a whole period later
         - a monthly term moves by a month, not by a year
+    - too late for a term that ends beside a scheduled change
+        - what
 - `packages/nest/tests/a-cancellation-writes-what-it-decided.test.js`
     - a declaration made after the notice window closed
         - extends the stored commitment to the period it bought
@@ -11989,6 +12354,8 @@ _Tested by:_
         - on the last day to cancel, to its last moment, still in time
         - from the first moment of the next day, a whole period later
         - a monthly term moves by a month, not by a year
+    - too late for a term that ends beside a scheduled change
+        - what
 - `packages/nest/tests/a-notice-period-fits-its-cycle.test.js`
     - a notice longer than the period is served, not approximated
         - declaring on ${declaredOn} still buys 60 days
@@ -12044,6 +12411,10 @@ _Tested by:_
     - a missed day asks the same question of the next end
         - each end is served exactly when its own last day has not passed
         - after a change of rhythm scheduled for the term end, in the window it opens
+    - the last day of a term a scheduled change was to follow
+        - is in time until midnight, and lands where the term ended
+        - is not the last day to cancel where notice is owed
+        - counts for no change scheduled before the term ended, and for none in a trial
     - the days are the installation’s
         - a window billed in UTC is told its last day in Berlin, and stepped in its own calendar
         - an installation that names no zone counts in UTC
@@ -12919,6 +13290,9 @@ _Tested by:_
         - is offered to leave at the end of the period it is in, without notice or minimum term
         - is cancelled for that date when it confirms
         - once the retirement has taken effect, owes notice and term again
+- `packages/nest/tests/a-tenant-acts-while-their-change-is-due.test.js`
+    - a cancellation while a change is due
+        - where ${which}
 - `packages/nest/tests/an-operator-announces-a-retirement.test.js`
     - the retirement that reaches a subscription
         - is what the subscriber was told, until it takes effect
@@ -15107,9 +15481,10 @@ _Tested by:_
 
 ### SC-PRIC-054 — Every period of a subscription is charged, at the price in force when it starts
 
-🟢 💰 One by one, a period the application's renewal job skipped as well: the next call charges it,
-a cycle at a time, from where the account left off. A price a later contract states applies to the
-periods that start under it, and never to one already charged.
+🔵 _(Superseded on 2026-12-25 by `SC-PRIC-149`.)_ 💰 One by one, a period the application's renewal
+job skipped as well: the next call charges it, a cycle at a time, from where the account left off. A
+price a later contract states applies to the periods that start under it, and never to one already
+charged.
 
 Where it stops: a period the renewal job skipped stays uncharged
 
@@ -15119,6 +15494,22 @@ Where it stops: a period the renewal job skipped stays uncharged
 - where a change into another rhythm was made in the gap, or a plan change that ended the add-on.
 
 _Source:_ #276
+
+### SC-PRIC-149 — Every period of a subscription is charged, at the price in force when it starts
+
+🟢 💰 One by one, a period the application's renewal job skipped as well: the next call charges it,
+a cycle at a time, from where the account left off. A price a later contract states applies to the
+periods that start under it, and never to one already charged.
+
+Where it stops: a period the renewal job skipped stays uncharged
+
+- where the subscription or the add-on ended in the gap, and that end was declared only after the
+  last period the job wrote was over, or, in an installation that makes no scheduled changes, a
+  plan change was due before it;
+- of an add-on that ended before it had a period of its own;
+- where a change into another rhythm was made in the gap, or a plan change that ended the add-on.
+
+_Source:_ #276 · #339 (decided 2026-12-25)
 
 <!-- BEGIN proof -->
 
@@ -15169,7 +15560,7 @@ _Tested by:_
         - an end at once ${what}, after the row’s window was over: no month and no credit
         - an end declared after the row’s window was over
         - an end recorded as its date alone, as older rows hold it
-        - a plan change due before the end that no run made: neither price from its moment on
+        - a plan change due before the end ${where}: neither price from the row’s window on
         - an application that moves no window: the window of the row, and no more
 - `packages/nest/tests/a-subscriber-account-records-its-charges.test.js`
     - every period is charged, at the price in force when it starts
@@ -15191,6 +15582,20 @@ _Tested by:_
     - onboarding brings the account up to date
         - once, for the tenant, after the plan is written
         - a journal that fails does not undo the onboarding
+- `packages/nest/tests/the-count-of-periods-goes-on-from-a-contract.test.js`
+    - a return after a pause charges nothing for the pause
+        - by the month from ${from}, ${days} days after the end
+        - what
+        - through an offer, ${billingCycle}
+        - where a contract from before it began at the hour of the return › ${billingCycle}, through
+          the return
+        - where a contract from before it began at the hour of the return › ${billingCycle}, through
+          an offer, first charged after its renewal
+        - where the renewal was missed before the end, December is charged from its first day
+        - first charged after its first renewal, from the day of the return on
+    - a contract written within a period, at the hour the period began
+        - ${what}, by the month
+        - by the year
 
 <!-- END proof -->
 
@@ -15445,7 +15850,7 @@ for it are moments apart, in either order. So an account that holds no charge ye
 window its subscription is in, and an add-on booked before that is charged from there. An add-on
 booked later is charged from its booking, a first charge that was missed included. A window that
 moved on before anything charged it is not charged afterwards, which is why a renewal job charges a
-window before it moves it (`SC-PRIC-054`).
+window before it moves it (`SC-PRIC-149`).
 
 _Source:_ #276 · #318
 
@@ -15497,6 +15902,27 @@ _Source:_ #339
 
 ### SC-PRIC-115 — A change that opens a billing window first charges what came before it
 
+🔵 _(Superseded on 2026-12-25 by `SC-PRIC-148`.)_ 💰 A plan change made at once into a longer rhythm,
+an activation, a scheduled change that comes due and a return after an end each open a billing
+window of their own. What the subscription owes for the periods before it is charged first, at the
+price it had: a window that moved on before anything charged it is not charged afterwards
+(`SC-PRIC-058`). So a month the renewal job opened and has not charged yet is not lost, and a change
+into a year costs what its preview showed — the yearly price less the unused rest of that month,
+beside the month itself. Where that charge cannot be written, a plan change, an activation and a
+return are refused with nothing written, and a scheduled change stays due. A first activation,
+before which no contract of the tenant began, owes nothing and does not wait for it, so nobody is
+kept from starting. Where the journal had to write a contract the account lacked, a plan change or
+an activation is refused once as changed, to be made again. A scheduled change that takes effect
+when the run makes it rather than on its day, because a contract began since, is preceded by every
+charge up to then.
+
+Where it stops: a window the application moves itself is charged by the application, before it moves
+it, and an account that holds no charge yet begins with the window its subscription is in.
+
+_Source:_ #339
+
+### SC-PRIC-148 — A change that opens a billing window first charges what came before it
+
 🟢 💰 A plan change made at once into a longer rhythm, an activation, a scheduled change that comes
 due and a return after an end each open a billing window of their own. What the subscription owes
 for the periods before it is charged first, at the price it had: a window that moved on before
@@ -15507,13 +15933,12 @@ written, a plan change, an activation and a return are refused with nothing writ
 change stays due. A first activation, before which no contract of the tenant began, owes nothing and
 does not wait for it, so nobody is kept from starting. Where the journal had to write a contract the
 account lacked, a plan change or an activation is refused once as changed, to be made again. A
-scheduled change that takes effect when the run makes it rather than on its day, because a contract
-began since, is preceded by every charge up to then.
+scheduled change is preceded by the charges up to its date, and by none after it (`SC-PRIC-147`).
 
 Where it stops: a window the application moves itself is charged by the application, before it moves
 it, and an account that holds no charge yet begins with the window its subscription is in.
 
-_Source:_ #339
+_Source:_ #339 (decided 2026-12-25)
 
 <!-- BEGIN proof -->
 
@@ -15547,12 +15972,15 @@ _Tested by:_
           change ends
         - a contract the account lacks is written first, and the change still takes effect on its
           day
-        - a change that a contract begun after its day moves to now charges up to now
+        - a change whose contract one begun on its day moves to now is charged from its day, and
+          nothing at the old price
         - where that fails nothing is changed, the change stays due, and the next run charges and
           makes it
     - where the platform keeps the account, the run of its scheduled changes reaches it
-        - started through the platform module, it asks the journal up to the moment before the
-          change
+        - started through the platform module, it asks the journal for what came before the change
+- `packages/nest/tests/the-account-waits-for-a-change-that-is-due.test.js`
+    - what the account charges while a scheduled change is due
+        - asked for what came before a change made now, it charges the periods running then
 
 <!-- END proof -->
 
@@ -15687,7 +16115,7 @@ names what its first invoice asks, net: the price, less the unused rest of a per
 that the new one opens inside (`SC-PRIC-116`). Beside it stand that rest, the days of the period it
 is of and how many of them are left, so a customer reads 32.13 and why, not 59.00, before an invoice
 of 32.13. It is worked out by the derivation that writes the charge, over the account as it stands:
-a month nobody charged yet is counted as charged first (`SC-PRIC-115`), and one whose invoice was
+a month nobody charged yet is counted as charged first (`SC-PRIC-148`), and one whose invoice was
 cancelled at what it still costs. A checkout offer read for such a tenant names the same beside its
 add-ons. Where the installation keeps no account, or a reason stands against the plan chosen, no
 amount is named.
@@ -21511,10 +21939,11 @@ _Tested by:_
 
 ### SC-PRIC-146 — The period a scheduled plan change opens is charged as the run makes the change
 
-🟢 💰 Once the run has made a plan change on its date (`SC-CHG-037`), the period the change opens is
-charged at the new price from the moment it takes effect (`SC-CHG-028`), so its invoice follows then
-and not with the next renewal. Where that charge cannot be written, the change stands and is charged
-by the next call that brings the account up to date.
+🔵 _(Superseded on 2026-12-25 by `SC-PRIC-147`.)_ 💰 Once the run has made a plan change on its date
+(`SC-CHG-037`), the period the change opens is charged at the new price from the moment it takes
+effect (`SC-CHG-028`), so its invoice follows then and not with the next renewal. Where that charge
+cannot be written, the change stands and is charged by the next call that brings the account up to
+date.
 
 Where it stops: an application whose renewal job opens and charges the next period before the run has
 made a change due at that very moment charges it at the price of the plan the tenant leaves, and the
@@ -21524,10 +21953,70 @@ contract is refused, runs into this either way.
 
 _Source:_ #339
 
+### SC-PRIC-147 — From its date a scheduled change costs its own price, whichever job is first
+
+🟢 💰 A tenant who was shown that Standard at 49 a month replaces Business at 99 on 1 December pays
+49 from that day, whether the application renews the period before the platform makes the change or
+after it, and however late the change is made. While a change is due and not made, the account
+charges nothing from its date on. The run that makes it then charges each period since the date
+once, at the new price: made on 5 January, it charges December and January at 49 each. An add-on the
+new plan includes costs nothing from the date, and one that runs on costs what it costs beside the
+new plan. The server log says at each attempt to charge which tenant's account waits and since when;
+why the change was not made is in the audit log (`SC-CHG-037`).
+
+Where that charge cannot be written, the change stands and is charged by the next call that brings
+the account up to date.
+
+Where it stops:
+
+- The account waits as long as the change stays due. One that is refused at every run leaves its
+  tenant uncharged, add-ons included, until somebody removes the cause; the run that makes it then
+  charges all of it.
+- An installation that does not say which changes are due (`pendingPlanQueryPort`) makes none, and
+  its account waits for none.
+- A period from before the date that the renewal job skipped is charged as `SC-PRIC-149` says.
+- Before a change made at once, the account is brought up to that moment and waits for nothing: that
+  is what the tenant owes on the plan they leave.
+- An add-on booked between the date and a late run costs for its first period what the tenant was
+  shown as they booked it, beside the plan before.
+- An add-on that moves to a newer version between the date and a late run is charged at its price
+  beside the plan before for each period from that date until it moved.
+- Where the change moves the billing day, the add-ons' months are shortened to the new day. Which
+  month that is depends on which job came first, and with it, by a few days' share, what the add-on
+  costs. No day is charged twice or left out.
+- A change of rhythm alone that is made only after the version of the plan was retired is charged at
+  the price of the version bound by then.
+- A promo code counts in the rhythm of the first contract that names it. Redeemed while the plan ran
+  by the month, and named by a contract written before a late change into the year is made, it is
+  taken off by the month.
+
+_Source:_ #339 (decided 2026-12-25)
+
 <!-- BEGIN proof -->
 
 _Tested by:_
 
+- `packages/adapter-drizzle/tests/integration/a-due-change-made-late.integration.test.js`
+    - a scheduled plan change made after its date, against PostgreSQL
+        - the renewal first: the account waits, and the run charges the month at the price shown
+        - a run the database refused, and the next five weeks late: every month since is charged at
+          the price shown
+- `packages/adapter-prisma/tests/integration/a-due-change-made-late.integration.test.js`
+    - a scheduled plan change made after its date, against PostgreSQL
+        - the renewal first: the account waits, and the run charges the month at the price shown
+        - a run the database refused, and the next five weeks late: every month since is charged at
+          the price shown
+- `packages/nest/tests/a-due-change-is-made-where-a-run-is-wired.test.js`
+    - started through the platform module without it
+        - there is no run, and the start says once what that means and what to pass
+    - the account reached through the platform module
+        - waits for a due change where a run makes it
+        - waits for none where nothing makes it
+- `packages/nest/tests/a-late-contract-prices-from-the-date-it-names.test.js`
+    - which contract prices a period where one says it prices from before it began
+        - ${what}: February ${february}, March ${march}
+    - the plan a charged period is said to be of
+        - it is the one of the change made late, not of a contract written in between: ${name}
 - `packages/nest/tests/a-scheduled-change-is-charged-when-it-is-made.test.js`
     - the run charges the change it makes
         - its first period is on the account at the new price once the change is made, and no period
@@ -21540,8 +22029,21 @@ _Tested by:_
         - a change not made, which stays due, charges nothing for the day it was to take effect
         - an installation that keeps no journal makes the change, and charges nothing
     - where the platform keeps the account, the run of its scheduled changes reaches it
-        - started through the platform module, it asks the journal up to the moment before the
-          change
+        - started through the platform module, it asks the journal for what came before the change
+- `packages/nest/tests/a-scheduled-change-takes-effect-when-it-was-scheduled-for.test.js`
+    - a scheduled change, its contract and the journal
+        - charges every period once, the new one from the moment it was scheduled for at its new
+          price
+- `packages/nest/tests/the-account-waits-for-a-change-that-is-due.test.js`
+    - what the account charges while a scheduled change is due
+        - ${when}, no period of the old plan from the date
+        - ${what}: the account does not wait
+        - a cancellation that takes effect a millisecond after the date leaves the change to be
+          made: the account waits
+        - asked for what came before a change made now, it charges the periods running then
+        - it says that it waits, for whom and since when, once in each run that finds it waiting
+        - where ${what}, it says nothing of waiting
+        - an add-on booked meanwhile is charged with the change, for the days from its booking
 
 <!-- END proof -->
 
@@ -25471,6 +25973,8 @@ _Tested by:_
         - brings the contract into view where it shows only on a later read
         - says when a contract was concluded and until when its minimum term runs as the
           installation’s days
+        - names the day the plan’s price holds from on its line, in the installation’s zone, and on
+          no other
         - opens a contract into what it froze: its lines with where each came from, its invoices and
           its ids
         - leads to the catalogue, and back to the list, where the shell put those pages
@@ -28041,6 +28545,10 @@ _Tested by:_
     - the lines of a contract
         - read the plan, then the add-ons, then the discounts, each kind in the contract’s order
         - a discount names no source, and the catalogue is not asked about it
+        - the day the price of a plan holds from › ${when} the contract began: ${expected ? 'named
+          on its plan line alone' : 'not named'}
+        - the day the price of a plan holds from › is not named where the line names none, or
+          nothing that is a date
         - hand out copies of what the contract froze
     - where a line’s source stands in today’s catalogue
         - is in the catalogue, removed from it, or deleted
@@ -28106,6 +28614,8 @@ _Tested by:_
         - brings the contract into view where it shows only on a later read
         - says when a contract was concluded and until when its minimum term runs as the
           installation’s days
+        - names the day the plan’s price holds from on its line, in the installation’s zone, and on
+          no other
         - opens a contract into what it froze: its lines with where each came from, its invoices and
           its ids
         - leads to the catalogue, and back to the list, where the shell put those pages
@@ -38654,6 +39164,8 @@ _Tested by:_
         - names the parties, the contract’s facts, its lines and what it costs, in German and
           English
         - states the notice period and the terms it was concluded under, attached
+        - says from when the plan’s price holds where that is before the contract begins, and only
+          there
         - of a contract concluded under no terms says so, rather than naming a version
         - carries the treatment’s note where the contract’s treatment has one
         - renders into the same bytes every time, and dated when the contract was written
@@ -38753,6 +39265,8 @@ _Tested by:_
         - brings the contract into view where it shows only on a later read
         - says when a contract was concluded and until when its minimum term runs as the
           installation’s days
+        - names the day the plan’s price holds from on its line, in the installation’s zone, and on
+          no other
         - opens a contract into what it froze: its lines with where each came from, its invoices and
           its ids
         - leads to the catalogue, and back to the list, where the shell put those pages
@@ -41877,6 +42391,14 @@ _Tested by:_
         - is written as its message where an outbox is named, and the log does not say more
     - the notes app with invoices on
         - passes the start checks of invoicing and composes the invoice run
+- `examples/notesapp/tests/the-notes-app-makes-a-scheduled-plan-change.test.mjs`
+    - the plan changes the notes app names due
+        - one is due from its very moment, with the version and the moment it was shown at
+        - one of a cancelled subscription is named with the cancellation, which the platform weighs
+        - none is due ${what}
+    - the job of the notes app that has them made
+        - asks the platform, and waits while the application is locked for maintenance
+        - runs every hour, over the platform’s run and the changes the notes app names
 - `examples/notesapp/tests/the-payment-return-page-says-what-a-link-came-to.test.mjs`
     - the payment return page
         - says something of its own for every state

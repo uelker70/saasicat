@@ -202,19 +202,6 @@ const CASES = {
             { users: 5 },
         ],
         [
-            'five days late, beside an add-on that ended in between',
-            {
-                planVersionId: 'pv-business',
-                addOns: [WAREHOUSE],
-                prepare: cancelled(WAREHOUSE, utc('2026-12-03')),
-            },
-            { ...DOWNGRADE, now: FIVE_DAYS_LATE },
-            [],
-            49,
-            { STANDARD: 49 },
-            { leftOut: ['bv-warehouse'], users: 5 },
-        ],
-        [
             'that names no version: the one on sale',
             { planVersionId: 'pv-business', addOns: [WAREHOUSE] },
             { ...DOWNGRADE, names: null, binds: 'pv-standard-3' },
@@ -456,6 +443,23 @@ describe('the contract composed before a change is the one the freeze writes aft
             });
         }
     }
+});
+
+describe('a contract composed days after its change takes effect', () => {
+    test('names an add-on that ended in between, which it prices to its end and grants nothing of', async (t) => {
+        const tenant = await aTenantAboutToChange(t, {
+            planVersionId: 'pv-business',
+            addOns: [WAREHOUSE],
+            prepare: cancelled(WAREHOUSE, utc('2026-12-03')),
+        });
+        tenant.at(FIVE_DAYS_LATE);
+
+        const { next } = await tenant.ahead({ ...DOWNGRADE, now: FIVE_DAYS_LATE });
+
+        assert.deepEqual(pricesOf(next), { STANDARD: 49, WAREHOUSE: 5 });
+        assert.deepEqual(next.entitlementSnapshot.leftOutBundleVersionIds, ['bv-warehouse']);
+        assert.equal(next.entitlementSnapshot.quotas.gb, undefined);
+    });
 });
 
 const refusedWith = (code) => (error) => {

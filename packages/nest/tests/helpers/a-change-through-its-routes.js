@@ -9,7 +9,9 @@ import {
     AddOnsBesideAChangeService,
     BookingLock,
     CoveredAddOnEndService,
+    EndAtOnceService,
     PlanChangePreviewService,
+    RetirementMoveService,
     SubscriptionBundlesService,
     VersionOfferService,
     VersionSwitchService,
@@ -25,9 +27,11 @@ import {
 import { rowLocks, rowsUnder, runnerOf } from './row-locks.js';
 import { scheduledChangeRun } from './scheduled-change-run.js';
 import { subscriptionBundleRoutes } from './subscription-bundle-routes.js';
-import { tenantBillingRoutes } from './tenant-billing-routes.js';
+import { cancellationsOver, tenantBillingRoutes } from './tenant-billing-routes.js';
 
 const DAY = 86_400_000;
+/** What the file agrees, as the contract of the tenant does unless told otherwise. */
+const AGREED_NOTICE = { monthly: 14, yearly: 14 };
 const REQUEST = { user: { tenantId: 't1', sub: 'u1' }, headers: {} };
 
 /** Where a change writes, in the order it does: any of them may fail (`failAt`). */
@@ -47,6 +51,24 @@ export const PLACES = ['change', 'end', 'record', 'contract', 'commit'];
  *
  * `binds(input)` names the version the store binds for a change, in place of
  * the one it is given, and `changesWritten` is what it was given.
+ *
+ * `cancels(expectedEffectiveAt)` declares the cancellation of the subscription,
+ * with the day its page showed where one is given, `endsAddOn(version)` that of
+ * its booking, each through its route; `wouldCancelTo()` is the day the page shows. `endsAtOnce` ends the subscription, or a
+ * booking, under a withdrawal it was told of.
+ *
+ * `timeZone` is the zone the file names; left out, the routes read no file.
+ * `agreedNotice` is the notice it names, which whoever changes the plan agrees to.
+ * `noticeInTheFile` is the notice a cancellation is owed where no contract is in
+ * force; none unless named.
+ *
+ * `scheduledChangesAreMade: false` is an installation without the run that
+ * makes scheduled changes. `names(found, now)` is what the query port of that
+ * run answers, in place of the changes `found` due, and `rlsBypass` the frame it
+ * is asked in. `versionsAreRetired: false` is an installation that retires no
+ * plan versions; else `tellsOfTheRetirement` tells the tenant of one and
+ * `runsTheMoves(now)` is the run that makes its move. `retirements` answers a
+ * cancellation which retirement is on its way (`pendingFor`); none unless named.
  *
  * A contract written on another transaction than the lock's outlives the
  * lock's rollback, as in a database.
@@ -134,7 +156,21 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         transactions,
         versionIdOf: options.binds ?? asItIsGiven,
     });
-    const writes = clearingTheChange(account, store);
+    const writes = {
+        ...clearingTheChange(account, store),
+        async cancelSubscription(
+            _tenantId,
+            { canceledAt, effectiveAt: canceledEffectiveAt, minimumTermUntil },
+        ) {
+            Object.assign(account.subscription, {
+                canceledAt,
+                canceledEffectiveAt,
+                ...(minimumTermUntil && { minimumTermUntil }),
+            });
+            const { status } = account.subscription;
+            return { canceledAt, canceledEffectiveAt, status, alreadyCanceled: false };
+        },
+    };
     const changePlanImmediate = writes.changePlanImmediate;
     writes.changePlanImmediate = async (...args) => {
         failsAt('change');
@@ -145,7 +181,13 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         return answer;
     };
 
-    const usage = { findForTenant: async () => ({ ...account.subscription }) };
+    const usage = {
+        findForTenant: async () => ({ ...account.subscription }),
+        listBoundToVersion: async (id) =>
+            account.subscription.planVersion.id === id
+                ? [{ tenantId: 't1', subscription: { ...account.subscription } }]
+                : [],
+    };
     const usageSnapshot = { snapshot: async () => ({}) };
     const addOnEnds = new CoveredAddOnEndService(
         transactions,
@@ -189,7 +231,43 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         charges,
         null,
     );
-    const routes = tenantBillingRoutes({
+    const audited = [];
+    const { scheduledChangesAreMade = true, names = (found) => found, rlsBypass = null } = options;
+    const settings = { timeZone: options.timeZone ?? 'UTC' };
+    const query = dueChangesOf(account);
+    const run = scheduledChangeRun({
+        query: {
+            findDuePendingPlanChanges: async (now) =>
+                names(await query.findDuePendingPlanChanges(now), now),
+        },
+        writes,
+        entitlements,
+        contractFreeze: freeze,
+        rlsBypass,
+        usage,
+        audit: auditLogFailing(audited, 0),
+        settings,
+        addOns: weighs,
+        addOnEnds,
+        lock,
+        charges,
+    });
+    const dueChanges = scheduledChangesAreMade ? run : null;
+    const moves = new RetirementMoveService(
+        usage,
+        notices,
+        writes,
+        entitlements,
+        rlsBypass,
+        freeze,
+        charges,
+        auditLogFailing(audited, 0),
+        settings,
+        weighs,
+        addOnEnds,
+        lockOf('move'),
+    );
+    const routePorts = {
         entitlements,
         planPreview,
         subscriptionUsage: usage,
@@ -205,7 +283,35 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         addOnBookings: weighs,
         bookingLock: lock,
         contracts: account.contracts,
-    });
+        noticeDays: options.noticeInTheFile,
+        dueChanges,
+        dueMoves: options.versionsAreRetired === false ? null : moves,
+        retirements: options.retirements,
+        settings: options.timeZone && {
+            ...settings,
+            tenantBilling: { cancellationNoticeDays: options.agreedNotice ?? AGREED_NOTICE },
+        },
+    };
+    const cancellations = cancellationsOver(routePorts);
+    const routes = tenantBillingRoutes({ ...routePorts, cancellations });
+    const endsAtOnce = new EndAtOnceService(
+        { list: async () => account.withdrawals },
+        account.notices,
+        usage,
+        writes,
+        catalogs,
+        entitlements,
+        { tell: async () => true },
+        bookings,
+        bundles,
+        freeze,
+        charges,
+        settings,
+        null,
+        null,
+        null,
+        dueChanges,
+    );
     const switches = new VersionSwitchService(
         new VersionOfferService(usage, plans, null, null, null, weighs, account.contracts, null),
         usage,
@@ -218,21 +324,8 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         addOnEnds,
         lock,
         weighs,
+        routePorts.dueMoves,
     );
-    const audited = [];
-    const run = scheduledChangeRun({
-        query: dueChangesOf(account),
-        writes,
-        entitlements,
-        contractFreeze: freeze,
-        usage,
-        audit: auditLogFailing(audited, 0),
-        settings: { timeZone: 'UTC' },
-        addOns: weighs,
-        addOnEnds,
-        lock,
-        charges,
-    });
     const addOnRoute = subscriptionBundleRoutes({
         service: new SubscriptionBundlesService(bookings, {
             ...bundles,
@@ -258,6 +351,8 @@ export async function aTenantChangingItsPlan(t, options = {}) {
 
     return {
         ...tenant,
+        /** What the services a test composes itself read and write through. */
+        ports: { usage, writes, planPreview, dueChanges, charges },
         locks,
         audited,
         changesWritten: store.calls.changes,
@@ -274,7 +369,27 @@ export async function aTenantChangingItsPlan(t, options = {}) {
                 planVersionId: tenant.onSale(plan),
             }),
         takeTheOffer: () => switches.take('t1', tenant.onSale('STANDARD'), new Date()),
-        book: (version) => addOnRoute.add(REQUEST, { bundleVersionId: version.id }),
+        book: (version) =>
+            addOnRoute.add(REQUEST, { bundleVersionId: version.id, billingCycle: 'MONTHLY' }),
+        cancels: (expectedEffectiveAt) =>
+            routes.cancelSubscription(REQUEST, expectedEffectiveAt ? { expectedEffectiveAt } : {}),
+        /** The day the page names for a cancellation declared now. */
+        async wouldCancelTo() {
+            const { cancellation } = await cancellations.projectionFor(
+                't1',
+                { ...account.subscription },
+                new Date(),
+            );
+            return cancellation.effectiveAt;
+        },
+        endsAtOnce,
+        endsAddOn: ({ id }) =>
+            addOnRoute.cancel(
+                REQUEST,
+                account.bookings.find((one) => one.bundleVersionId === id && !one.canceledAt).id,
+            ),
+        preview: (plan, billingCycle = 'MONTHLY') =>
+            planPreview.preview('t1', plan, billingCycle, new Date()),
         /** Schedules the change to `plan` at the version `names`, as the route records one. */
         schedule({ plan, names, cycle = 'MONTHLY', at, agreement = null }) {
             Object.assign(account.subscription, {
@@ -285,6 +400,29 @@ export async function aTenantChangingItsPlan(t, options = {}) {
                 pendingAgreement: agreement,
             });
         },
+        /** The plan version `from` is retired for `to` on `on`, and the tenant was told. */
+        async tellsOfTheRetirement(from, to, on) {
+            const [retired, replacement] = await Promise.all(
+                [from, to].map((id) => plans.findVersionById(id)),
+            );
+            account.told.push({
+                tenantId: 't1',
+                subscriptionId: account.subscription.id,
+                kind: 'version-retired',
+                subject: from,
+                delivery: { recipients: ['anna@kundin.example'], channel: 'email' },
+                content: {
+                    kind: 'version-retired',
+                    tenantId: 't1',
+                    subscriptionId: account.subscription.id,
+                    retirementId: 'ret-1',
+                    retired: toldOf(retired),
+                    replacement: toldOf(replacement),
+                    effectiveAt: on.toISOString(),
+                },
+            });
+        },
+        runsTheMoves: (now) => moves.moveDue(now),
         run(moment) {
             tenant.at(moment);
             return run.materializeDuePlanChanges(moment);
@@ -321,3 +459,11 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         },
     };
 }
+
+/** A plan version as a retirement's notice names it. */
+const toldOf = ({ id, planId, version, features }) => ({
+    planKey: planId,
+    planVersionId: id,
+    version,
+    features,
+});

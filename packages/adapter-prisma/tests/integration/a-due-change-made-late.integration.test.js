@@ -1,0 +1,44 @@
+// A scheduled plan change made after its date — against PostgreSQL, through this
+// adapter: the renewal ran first, the database refused the change at the first
+// run, or the tenant cancelled before any run came. The platform is composed
+// over this adapter's bundle, as an application starts it.
+//
+// Requires SAASICAT_TEST_DATABASE_URL pointing at a DISPOSABLE database, as the
+// contract suite does: it drops and recreates the `public` schema.
+
+import { after, beforeEach, describe, test } from 'node:test';
+
+import pg from 'pg';
+
+import { prismaPersistence } from '../../dist/index.js';
+import {
+    assertACancellationMakesTheDueChangeFirst,
+    assertARunThatFailedIsMadeUpFor,
+    assertTheRenewalMayComeFirst,
+} from '../../../nest/tests/helpers/a-due-change-made-late.js';
+import { emptied } from '../../../nest/tests/helpers/a-trial-in-the-database.js';
+import { generatedPrismaClient, rebuildFromReferenceSchema, testDatabaseUrl } from './database.js';
+
+const PrismaClient = generatedPrismaClient('a-due-change-made-late');
+const prisma = new PrismaClient();
+const pool = new pg.Pool({ connectionString: testDatabaseUrl() });
+await rebuildFromReferenceSchema(prisma);
+after(() => Promise.all([prisma.$disconnect(), pool.end()]));
+
+const installation = { persistence: prismaPersistence({ client: prisma }), pool };
+
+describe('a scheduled plan change made after its date, against PostgreSQL', () => {
+    beforeEach(() => emptied(pool));
+
+    // @requirement SC-PRIC-147 — From its date a scheduled change costs its own price, whichever job is first
+    test('the renewal first: the account waits, and the run charges the month at the price shown', (t) =>
+        assertTheRenewalMayComeFirst(t, installation));
+
+    // @requirement SC-PRIC-147 — From its date a scheduled change costs its own price, whichever job is first
+    test('a run the database refused, and the next five weeks late: every month since is charged at the price shown', (t) =>
+        assertARunThatFailedIsMadeUpFor(t, installation));
+
+    // @requirement SC-CHG-042 — While a change is due, acting and cancelling go by the plan it changes to
+    test('no run yet, and the tenant cancels: the change is made first, and the end is that of its month', (t) =>
+        assertACancellationMakesTheDueChangeFirst(t, installation));
+});

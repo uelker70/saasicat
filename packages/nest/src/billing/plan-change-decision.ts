@@ -6,8 +6,11 @@
 // contract it concludes, or scheduled for the date the preview names. The
 // contract of a change made now is the caller's to compose: before it, the
 // account charges what the window that ends still owes. It reads through the
-// application's ports and writes nothing, so it runs before the lock on the
-// subscription the change is written under (`BookingLock.writeAsDecided`).
+// application's ports, so it runs before the lock on the subscription the
+// change is written under (`BookingLock.writeAsDecided`), and writes nothing
+// but what is due and not made yet, the move of a retirement and the change
+// scheduled before: they are made first, and the tenant shown where that
+// leaves them.
 
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import type {
@@ -37,6 +40,9 @@ import type {
     PlanChangePreviewDto,
     PlanChangePreviewService,
 } from './plan-change-preview.service.js';
+import type { PendingPlanMaterializationService } from './pending-plan-materialization.service.js';
+import type { RetirementMoveService } from './retirement-move.service.js';
+import { laterOf } from './charges/account-periods.js';
 import { subscriptionNotFound } from './subscription-not-found.js';
 import type { TrialProjectionPort } from './tenant-billing.tokens.js';
 import { assertNamesTheVersionShown } from './version-shown.js';
@@ -49,6 +55,10 @@ export interface PlanChangeDeciders {
     readonly contractFreeze: ContractFreezePort | null;
     readonly trialProjection: TrialProjectionPort | null;
     readonly settings: (AgreementSettings & Pick<PlanCatalogSettings, 'timeZone'>) | null;
+    /** Null where nothing makes the changes subscribers schedule. */
+    readonly dueChanges: Pick<PendingPlanMaterializationService, 'makeDueChangeOf'> | null;
+    /** Null where plan versions are not retired. */
+    readonly dueMoves: Pick<RetirementMoveService, 'makeDueMoveOf'> | null;
 }
 
 /** A plan change made now, as decided: what is written, the add-ons it ends, and the contract it concludes. */
@@ -101,6 +111,16 @@ export async function decidePlanChange(
             canceledEffectiveAt: sub.canceledEffectiveAt ?? sub.canceledAt ?? null,
         });
     }
+
+    // A retirement's move and a change scheduled before that are due and not
+    // made yet hold from their date, so this one is decided on the subscription
+    // they leave. The move comes first, as it does where both runs come on
+    // time: it keeps the change scheduled. The page showed what the change
+    // costs beside the plan before them, which is no answer any more: it is
+    // asked again.
+    const wasMoved = await ports.dueMoves?.makeDueMoveOf(tenantId, sub, at);
+    const wasChanged = await ports.dueChanges?.makeDueChangeOf(tenantId, sub, at);
+    if (wasMoved || wasChanged) throw new ConflictException(SUBSCRIPTION_CHANGED);
 
     // A cancellation is measured against the term of the cycle it was
     // declared under, so that cycle cannot change while it is outstanding.
@@ -263,9 +283,13 @@ export async function decidePlanChange(
         cycle: dto.billingCycle,
         periodStart: period?.start ?? null,
         periodEnd: period?.end ?? null,
+        periodsCountFrom: period?.start ?? null,
         timeZone: zone,
         nextStatus: wasTrial ? null : 'ACTIVE',
         trialEndsAt,
+        // The window opened, or a longer commitment of the application's own:
+        // a change made at once never shortens one (`SC-CHG-002`).
+        minimumTermUntil: period && laterOf(period.end, sub.minimumTermUntil ?? period.end),
         expectedCanceledAt: sub.canceledAt ?? null,
         ...claimsBinding,
         // A change that keeps the plan keeps the version bound

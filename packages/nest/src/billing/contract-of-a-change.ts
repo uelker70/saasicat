@@ -19,6 +19,7 @@ import {
 import {
     BILLING_ERROR_CODES,
     type ContractAgreement,
+    type CreateSubscriptionContractData,
     type TransactionContext,
 } from '@saasicat/core';
 
@@ -31,6 +32,8 @@ import {
     type DecideABooking,
     type WriteABooking,
 } from './booking-lock.js';
+import { isRecord } from './charges/charge-entries.js';
+import { pricedFromMark } from './charges/contracts-as-priced.js';
 import type {
     ChangeOfAContract,
     ContractFreezePort,
@@ -98,7 +101,7 @@ export async function composeTheContract(
         if (error instanceof HttpException) throw new RefusedByItsContract(error);
         throw new ContractNotWritten(error);
     }
-    if (composed) return composed;
+    if (composed) return { ...composed, next: pricedFromItsDate(composed.next, change.boundAt) };
     const named = change.planVersionId ?? 'none named';
     throw new ContractNotWritten(
         new Error(
@@ -106,6 +109,28 @@ export async function composeTheContract(
                 'bind, so no contract can name it.',
         ),
     );
+}
+
+/**
+ * The contract `next` of a change that takes effect at `at`. One that begins
+ * later says on its plan line that it prices from there (`contractsAsPriced`).
+ * Said here, for every freeze port alike: one that left it out would charge the
+ * days in between at the price the change replaced, and nothing would say so.
+ */
+function pricedFromItsDate(
+    next: CreateSubscriptionContractData,
+    at: Date,
+): CreateSubscriptionContractData {
+    const mark = pricedFromMark(at, next.effectiveFrom);
+    if (!mark) return next;
+    return {
+        ...next,
+        lineItems: next.lineItems.map((line) => {
+            if (line.kind !== 'plan') return line;
+            const noted = isRecord(line.metadata) ? line.metadata : null;
+            return { ...line, metadata: { ...noted, ...mark } };
+        }),
+    };
 }
 
 /**

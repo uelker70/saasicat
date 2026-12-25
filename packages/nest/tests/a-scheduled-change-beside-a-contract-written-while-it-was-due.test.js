@@ -6,9 +6,10 @@
 // for, its contract with it — unless a contract that began at or after that
 // moment is in force when the run comes: an add-on booked in between, or a
 // contract written at that very moment. A contract cannot be ended before it
-// began, so the new one cannot begin before it; the change then takes effect
-// when the run makes it. Asked the other way, the change would stay due for
-// good, and every run would try the same contract and be refused.
+// began, so the new one cannot begin before it; it then begins when the run
+// makes the change, and records that it prices from the moment scheduled for.
+// Asked the other way, the change would stay due for good, and every run would
+// try the same contract and be refused.
 //
 // The contracts are written and read by the services the platform runs, over
 // the in-memory store. What these cases turn on — a superseded contract is in
@@ -67,8 +68,8 @@ const NEXT_RUN = '2026-02-02T01:00:00.000Z';
 
 /**
  * A STANDARD subscription, monthly, with a downgrade to STARTER due at the end
- * of its term. The clock stands still while a run works, so a change that takes
- * effect when it is made takes effect at the moment of the run.
+ * of its term. The clock stands still while a run works, so a contract that
+ * begins when it is written begins at the moment of the run.
  */
 function aTenant(t) {
     t.mock.timers.enable({ apis: ['Date'], now: at(RUN).getTime() });
@@ -172,12 +173,16 @@ function aTenant(t) {
     };
 }
 
-/** The plan and the start of the contract in force at `moment`, or null. */
+/** The plan and the start of the contract in force at `moment`, and from when it prices where it says so; or null. */
 async function contractAt(tenant, moment) {
     const contract = await tenant.store.findActiveByTenantId('t1', at(moment));
     if (!contract) return null;
     const plan = contract.lineItems.find((item) => item.kind === 'plan');
-    return { plan: plan.sourceKey, from: contract.effectiveFrom.toISOString() };
+    return {
+        plan: plan.sourceKey,
+        from: contract.effectiveFrom.toISOString(),
+        ...plan.metadata,
+    };
 }
 
 /** Runs the change at `RUN` and again a day later; what the tenant is left with. */
@@ -192,7 +197,7 @@ async function madeAndRunAgain(tenant) {
     };
 }
 
-// @requirement SC-CHG-028 — A scheduled change takes effect when it was scheduled for, however late it is made
+// @requirement SC-CHG-040 — A scheduled change counts from its date, and leaves the tenant in the period that runs
 describe('a scheduled change and the contract in force when it was scheduled for', () => {
     test('a contract in force since long before: the change takes effect at the moment it was scheduled for', async (t) => {
         const tenant = aTenant(t);
@@ -236,14 +241,14 @@ describe('a scheduled change and the contract in force when it was scheduled for
     });
 });
 
-// @requirement SC-CHG-028 — A scheduled change takes effect when it was scheduled for, however late it is made
+// @requirement SC-CHG-040 — A scheduled change counts from its date, and leaves the tenant in the period that runs
 describe('a scheduled change and a contract that began at or after the moment it was scheduled for', () => {
     const writtenWhileDue = [
         { what: 'an add-on booked after that moment, before the run', moment: BETWEEN },
         { what: 'a contract written at that very moment', moment: AGREED },
     ];
     for (const { what, moment } of writtenWhileDue) {
-        test(`${what}: the change takes effect when the run makes it, and is made once`, async (t) => {
+        test(`${what}: the change takes effect at the moment it was scheduled for, its contract when the run writes it, and is made once`, async (t) => {
             const tenant = aTenant(t);
             await tenant.writeContract(LONG_BEFORE);
             await tenant.writeContract(moment);
@@ -251,21 +256,21 @@ describe('a scheduled change and a contract that began at or after the moment it
             assert.deepEqual(await madeAndRunAgain(tenant), {
                 applied: [1, 0],
                 stillDue: null,
-                window: RUN,
-                contract: { plan: 'STARTER', from: RUN },
+                window: AGREED,
+                contract: { plan: 'STARTER', from: RUN, pricedFrom: AGREED },
             });
         });
     }
 
-    test('the first contract, concluded ahead to begin at that very moment: the change takes effect when the run makes it', async (t) => {
+    test('the first contract, concluded ahead to begin at that very moment: the change takes effect at it all the same, its contract when the run writes it', async (t) => {
         const tenant = aTenant(t);
         await tenant.writeContract(AGREED);
 
         assert.deepEqual(await madeAndRunAgain(tenant), {
             applied: [1, 0],
             stillDue: null,
-            window: RUN,
-            contract: { plan: 'STARTER', from: RUN },
+            window: AGREED,
+            contract: { plan: 'STARTER', from: RUN, pricedFrom: AGREED },
         });
     });
 

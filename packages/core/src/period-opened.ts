@@ -17,10 +17,12 @@ export interface PeriodOpenedColumns {
  * day and the zone stay as they are.
  *
  * The window records the calendar it counts its periods in: the zone, and the
- * day of the month `periodStart` shows there, which it is billed on. Derived
- * rather than passed, because a field carrying the day could only ever hold
- * this value and would be one more place for the two to disagree. Both are
- * written only when a window is opened: a renewal reading its own previous
+ * day of the month `countedFrom` shows there, which it is billed on. That is
+ * the moment its periods are counted from: `periodStart`, except where a change
+ * made late opens a later period of its rhythm. The start of that one may have
+ * been through the clamp of a short month, and read from it, a subscription
+ * billed on the 31st would be billed on the 28th from then on. Both are written
+ * only when a window is opened: a renewal reading its own previous
  * result is exactly the drift the day exists to stop, and a window counted on
  * in a zone other than the one its boundaries were counted in stops meeting
  * them at the next change of clocks.
@@ -29,12 +31,13 @@ export function columnsOfPeriodOpened(
     periodStart: Date | null,
     periodEnd: Date | null,
     timeZone: string,
+    countedFrom: Date | null = periodStart,
 ): PeriodOpenedColumns | null {
     if (!periodStart || !periodEnd) return null;
     return {
         currentPeriodStart: periodStart,
         currentPeriodEnd: periodEnd,
-        billingAnchorDay: dayOfMonthInZone(periodStart, timeZone),
+        billingAnchorDay: dayOfMonthInZone(countedFrom ?? periodStart, timeZone),
         billingTimeZone: timeZone,
     };
 }

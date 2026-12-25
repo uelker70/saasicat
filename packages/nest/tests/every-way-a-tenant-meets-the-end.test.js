@@ -51,7 +51,7 @@ describe('a tenant whose payment failed', () => {
     });
 });
 
-// @requirement SC-CANC-004 — Where nothing is left to run, the cancellation lands now, never in the past
+// @requirement SC-CANC-042 — Where nothing is left to run, the cancellation lands now, not on a day gone by
 // @requirement SC-SPEC-009 — A subscription waiting on a negotiated contract falls back to a named interim plan
 describe('a tenant still waiting on sales', () => {
     test('cancels immediately, because nothing was ever committed', () => {

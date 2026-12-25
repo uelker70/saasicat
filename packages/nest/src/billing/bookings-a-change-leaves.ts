@@ -2,11 +2,12 @@
 // composed before the change is written. Pure: the caller reads the bookings
 // with the versions they are on, and says which of them the change ends.
 //
-// Two readings of the same bookings, because a contract may begin before it is
-// written: a change made late takes effect on the day it was scheduled for. A
-// line stands for each booking that runs as the contract is written — one that
-// ended in between is charged under the contract before. What the contract
-// grants is counted on the day it begins, where that booking still ran.
+// Two readings of the same bookings, because a change made late takes effect
+// on the day it was scheduled for and its contract may begin after that. A line
+// stands for each booking that ran past that day, one that ended since
+// included: the contract prices its periods from there (`contractsAsPriced`),
+// and without a line they would be charged under none. What the contract grants
+// is counted on the day it begins.
 
 import type { SubscriptionBundleRecord } from '@saasicat/core';
 
@@ -19,9 +20,9 @@ export type BookingOnItsVersion = Pick<BookingToConvert, 'booking' | 'version' |
 
 /** The bookings of a subscription once a change has ended those it ends. */
 export interface BookingsLeft {
-    /** Those that run as the contract is written: it carries a line for each. */
+    /** Those that ran past the moment the change takes effect: the contract carries a line for each. */
     readonly billed: readonly BookingOnItsVersion[];
-    /** Those that run as the contract takes effect: it grants what they bring. */
+    /** Those that run as the contract begins: it grants what they bring. */
     readonly granted: readonly BookingOnItsVersion[];
 }
 
@@ -42,14 +43,28 @@ export function endedByTheChange(
     });
 }
 
-/** Which of `bookings` a contract from `effectiveFrom`, written at `now`, names and which it grants. */
+/** When a change takes effect, and when the contract it ends in begins: then, or later where one began since. */
+export interface MomentsOfAChange {
+    readonly takesEffectAt: Date;
+    readonly contractFrom: Date;
+}
+
+/**
+ * Which of `bookings` the contract of a change names, less those the change
+ * itself ends (`ending`), and which it grants. One the change ends may have
+ * begun after the change took effect, and so ended past that moment too; it is
+ * still not agreed to beside a plan that includes it.
+ */
 export function bookingsLeft(
     bookings: readonly BookingOnItsVersion[],
-    effectiveFrom: Date,
-    now: Date,
+    ending: ReadonlySet<string>,
+    { takesEffectAt, contractFrom }: MomentsOfAChange,
 ): BookingsLeft {
     const running = (at: Date) => bookings.filter(({ booking }) => runsPast(booking, at));
-    return { billed: running(now), granted: running(effectiveFrom) };
+    return {
+        billed: running(takesEffectAt).filter(({ booking }) => !ending.has(booking.id)),
+        granted: running(contractFrom),
+    };
 }
 
 /**

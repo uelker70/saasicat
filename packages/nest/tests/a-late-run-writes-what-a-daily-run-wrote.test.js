@@ -124,7 +124,7 @@ const FIRST_TWO_MONTHS = [
     ['2026-12-16', '2027-01-16'],
 ];
 
-// @requirement SC-PRIC-054 — Every period of a subscription is charged, at the price in force when it starts
+// @requirement SC-PRIC-149 — Every period of a subscription is charged, at the price in force when it starts
 describe('an end declared before the renewal job stood still, taking effect while it does', () => {
     test('of the subscription, on a boundary: both months of the plan and of the add-on that ends with it', async () => {
         const account = await theSameBothWays({ rows: { subscription: cancelled('2027-01-16') } });
@@ -259,7 +259,7 @@ describe('an add-on that ended before the run that makes switches made the one i
     }
 });
 
-// @requirement SC-PRIC-054 — Every period of a subscription is charged, at the price in force when it starts
+// @requirement SC-PRIC-149 — Every period of a subscription is charged, at the price in force when it starts
 describe('what a late run leaves uncharged once the end is over', () => {
     const ENDS = utc('2027-01-26');
     const NOVEMBER_ALONE = [
@@ -321,20 +321,26 @@ describe('what a late run leaves uncharged once the end is over', () => {
         assert.deepEqual(sourcesOf(late), NOVEMBER_ALONE);
     });
 
-    test('a plan change due before the end that no run made: neither price from its moment on', async () => {
-        const account = await paidFromNovember({
-            subscription: {
-                ...cancelled('2027-02-16'),
-                pendingPlan: 'BASIC',
-                pendingBillingCycle: 'MONTHLY',
-                pendingEffectiveAt: utc('2027-01-16'),
-            },
+    for (const [where, scheduledChangesAreMade] of [
+        ['that no run has made yet', true],
+        ['in an installation that makes none', false],
+    ]) {
+        test(`a plan change due before the end ${where}: neither price from the row’s window on`, async () => {
+            const account = await paidFromNovember({
+                scheduledChangesAreMade,
+                subscription: {
+                    ...cancelled('2027-02-16'),
+                    pendingPlan: 'BASIC',
+                    pendingBillingCycle: 'MONTHLY',
+                    pendingEffectiveAt: utc('2027-01-16'),
+                },
+            });
+
+            await account.renew(FEBRUARY_20);
+
+            assert.deepEqual(sourcesOf(account), NOVEMBER_ALONE);
         });
-
-        await account.renew(FEBRUARY_20);
-
-        assert.deepEqual(sourcesOf(account), NOVEMBER_ALONE);
-    });
+    }
 
     test('an application that moves no window: the window of the row, and no more', async () => {
         const account = await paidFromNovember({ subscription: cancelled('2027-01-16') });
@@ -345,7 +351,7 @@ describe('what a late run leaves uncharged once the end is over', () => {
     });
 });
 
-// @requirement SC-PRIC-115 — A change that opens a billing window first charges what came before it
+// @requirement SC-PRIC-148 — A change that opens a billing window first charges what came before it
 describe('a return after an end that took effect while the job stood still', () => {
     for (const ran of [true, false]) {
         test(`${ran ? 'after' : 'without'} the late run: no month twice, and the return’s own alone on its invoice`, async (t) => {

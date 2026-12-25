@@ -138,6 +138,7 @@ const line = (overrides: Partial<AdminContractLine>): AdminContractLine => ({
     billingCycle: 'monthly',
     currency: 'EUR',
     minimumTermUntil: null,
+    pricedFrom: null,
     features: [],
     quotas: {},
     source: 'in-catalog',
@@ -570,6 +571,31 @@ describe("the subscriber's record shows its contracts", () => {
             '2026-02-01',
             '2027-01-31',
         ]);
+    });
+
+    // @requirement SC-CHG-040 — A scheduled change counts from its date, and leaves the tenant in the period that runs
+    test('names the day the plan’s price holds from on its line, in the installation’s zone, and on no other', async () => {
+        const summary = CONTRACTS.contracts[1]!;
+        const [plan, storage] = dossierOf(summary).lines;
+        const { wrapper } = await mountPage({
+            timeZone: 'Europe/Berlin',
+            dossier: async () =>
+                dossierOf(summary, {
+                    lines: [{ ...plan!, pricedFrom: '2026-01-31T22:50:00.000Z' }, storage!],
+                }),
+        });
+        await openContract(wrapper, 'Plan upgraded');
+
+        const said = [];
+        for (const line of dossierIn(wrapper).findAll('.sa-contract-lines .sa-accordion')) {
+            await line.find('button').trigger('click');
+            const [fact] = line
+                .findAll('.kv')
+                .filter((kv) => kv.find('.kv__label').text() === 'Price holds from');
+            expect(line.findAll('.kv').length, 'premise: the line is open').toBeGreaterThan(0);
+            said.push(fact?.find('.kv__value').text());
+        }
+        expect(said).toEqual(['2026-01-31', undefined]);
     });
 
     test('opens a contract into what it froze: its lines with where each came from, its invoices and its ids', async () => {

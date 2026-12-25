@@ -12,12 +12,14 @@
  * `party` the contracts whose party alone was, and `written` each contract
  * written as `[tenant, plan, rhythm, from, until, agreement]`, and `onTx` the
  * transaction it was written on. `inForceAt` answers whether a contract is in
- * force at a moment; left out, one is at every moment.
+ * force at a moment; left out, one is at every moment. `lines` are those the
+ * contract is composed with, which says nothing of when its plan prices from.
  */
 export function freezeOfAChange({
     check = async () => {},
     write = async () => {},
     inForceAt = () => true,
+    lines = [{ kind: 'plan', metadata: null }],
 } = {}) {
     const calls = { composed: [], party: [], written: [], onTx: [] };
     return {
@@ -33,7 +35,7 @@ export function freezeOfAChange({
                 const [tenantId, change, intended] = args;
                 return {
                     previous: null,
-                    next: { tenantId, change, ...intended },
+                    next: { tenantId, change, ...intended, lineItems: lines },
                     redemption: null,
                 };
             },

@@ -5,7 +5,7 @@
 // by the derivation that charges the new period and by the preview that
 // quotes it, so both name the same figure (`SC-PRIC-117`).
 
-import type { BillingCycle } from '@saasicat/core';
+import { neverInForce, type BillingCycle } from '@saasicat/core';
 
 import {
     creditedCentsOf,
@@ -95,7 +95,7 @@ export function chargedPeriodRunningAt(
     return { plan, billingCycle: rhythm === 'yearly' ? 'YEARLY' : 'MONTHLY', endsAt };
 }
 
-/** The plan the latest contract to take effect before `at` names in `rhythm`. */
+/** The plan the latest contract to take effect before `at` names in `rhythm`; one in force on no day took none. */
 function planLastContractedBefore(
     contracts: readonly ContractCharged[],
     rhythm: 'monthly' | 'yearly',
@@ -103,7 +103,8 @@ function planLastContractedBefore(
 ): string | null {
     let latest: { from: Date; plan: string } | null = null;
     for (const contract of contracts) {
-        if (contract.status === 'scheduled' || contract.effectiveFrom >= at) continue;
+        if (contract.status === 'scheduled' || neverInForce(contract)) continue;
+        if (contract.effectiveFrom >= at) continue;
         const line = contract.lineItems.find(
             (item) => item.kind === 'plan' && item.billingCycle === rhythm,
         );

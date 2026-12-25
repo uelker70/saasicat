@@ -9,6 +9,7 @@
 
 import {
     dayInZone,
+    monthsAfterInZone,
     neverInForce,
     type BillingCycle,
     type ContractLineItemRecord,
@@ -18,7 +19,7 @@ import {
 } from '@saasicat/core';
 
 import { cancellationLandsAt } from '../../entitlement/landed-cancellation.js';
-import { advanceOneCycle, type BillingCalendar } from '../billing-period.js';
+import { advanceOneCycle, periodRunningAt, type BillingCalendar } from '../billing-period.js';
 import { shareOfWholeCycle } from '../bundle-period-share.js';
 import { bundleNextPeriodEnd, wholeCycleStart, type PlanCycles } from '../bundle-period.js';
 import { bookingOverBy } from '../bundle-retirement-reach.js';
@@ -40,6 +41,7 @@ import {
     type AccountEntry,
     type ContractCharged,
 } from './charge-entries.js';
+import { lateContracts } from './contracts-as-priced.js';
 import {
     MAX_CYCLES,
     discountInAddOnPeriod,
@@ -99,10 +101,25 @@ export interface ChargedSubscription {
 
 export interface ChargeDerivationInput {
     now: Date;
+    /**
+     * When the records were read, where that is after `now`: the subscription
+     * is bound then to what the contract in force then names, and is compared
+     * with no other (`contractNamingAnotherPlan`).
+     */
+    readAt?: Date;
     subscriberId: string;
     subscription: ChargedSubscription;
-    /** Every contract of the tenant, whatever its status. */
+    /**
+     * Every contract of the tenant, whatever its status, in the window it
+     * prices in (`contractsAsPriced`).
+     */
     contracts: readonly ContractCharged[];
+    /**
+     * The same contracts in the window each was in force in, which says what a
+     * booking made while a scheduled change was due was shown to cost. Where
+     * left out, they are as `contracts` has them.
+     */
+    contractsAsWritten?: readonly ContractCharged[];
     /** Every booking of the subscription, ended ones included. */
     bookings: readonly SubscriptionBundleRecord[];
     /** What the journal already holds for the subscription. */
@@ -251,7 +268,8 @@ export function contractNamingAnotherPlan(
  * contract is in force: a subscription without one gets no charges, and no
  * contract either, from here.
  *
- * Only a booking that started after that contract took effect. A contract
+ * Only a booking that started after that contract took effect, and by `now`:
+ * the contracts written since may name a later one. A contract
  * frozen after the booking that still does not name it came from a source that
  * does not name bookings (`sourceVersionId`), and freezing it again would write
  * the same contract on every call. One a booking moved away from without its
@@ -267,6 +285,7 @@ export function bookingsTheContractMisses(
     return bookings.filter(
         (booking) =>
             inForce.effectiveFrom < booking.startedAt &&
+            booking.startedAt <= now &&
             booking.currentPeriodEnd !== null &&
             (booking.canceledEffectiveAt === null || booking.canceledEffectiveAt > now) &&
             !inForce.lineItems.some(
@@ -320,29 +339,37 @@ interface DuePlanCharge {
 }
 
 function derivePlanCharges(input: ChargeDerivationInput): DuePlanCharge[] {
-    const { subscription } = input;
+    const { subscription, contracts, contractsAsWritten = contracts } = input;
     if (subscription.status === 'TRIAL') return [];
-    if (contractNamingAnotherPlan(input.contracts, subscription, input.now)) return [];
+    const readAt = input.readAt ?? input.now;
+    if (contractNamingAnotherPlan(contractsAsWritten, subscription, readAt)) return [];
     const window = windowOf(subscription.currentPeriodStart, subscription.currentPeriodEnd);
     if (!window) return [];
     const rhythm = rhythmOf(subscription.billingCycle);
     const isPlanLine = (item: ContractLineItemRecord) =>
         item.kind === 'plan' && item.billingCycle === rhythm;
 
-    // The rest is set off from the moment the new period opens.
-    const setOff = setOffOfAPeriodOpenedAt(input, accountBefore(window.start, input), window.start);
-    if (setOff) return newPeriodAfterChange(input, window, setOff, isPlanLine);
     const retiredBy = retiredLines(input);
-
-    const priced = periodsToCharge({
+    const from = whereTheCountGoesOn(input, window);
+    const periods = periodsToCharge({
         window,
-        from: lastPlanPeriodEnd(input) ?? window.start,
+        from,
         nextEnd: (start) =>
             advanceOneCycle(start, subscription.billingCycle, subscription.calendar),
         calendar: subscription.calendar,
         input,
         endsAt: subscription.endsAt,
-    }).flatMap((period) => {
+    });
+    // The rest is set off from the moment the new period opens, which a change
+    // made late did periods before the window running now.
+    const setOff = setOffOfAPeriodOpenedAt(input, accountBefore(from, input), from);
+    const [first] = periods;
+    const opened =
+        setOff && first && sameInstant(first.start, from)
+            ? newPeriodAfterChange(input, first, setOff, isPlanLine)
+            : null;
+
+    const priced = (opened ? periods.slice(1) : periods).flatMap((period) => {
         const found = lineFor(input.contracts, period, isPlanLine, retiredBy);
         return found ? [{ period, ...found }] : [];
     });
@@ -355,7 +382,7 @@ function derivePlanCharges(input: ChargeDerivationInput): DuePlanCharge[] {
     const opensSubscription = (period: ChargePeriod) =>
         holds(period, subscription.startedAt) ||
         holds(period, firstContract?.effectiveFrom ?? null);
-    return priced.map(({ period, contract, line }) => {
+    const followingOn = priced.map(({ period, contract, line }) => {
         const charge = chargeOf(input, contract, line, {
             origin: opensSubscription(period) ? 'activation' : 'renewal',
             source: 'plan',
@@ -366,6 +393,7 @@ function derivePlanCharges(input: ChargeDerivationInput): DuePlanCharge[] {
         });
         return { charge, period: { charge, rhythm } };
     });
+    return [...(opened ?? []), ...followingOn];
 }
 
 // ── The plan change ──────────────────────────────────────────────────────
@@ -396,19 +424,18 @@ function accountBefore(at: Date, input: ChargeDerivationInput): AccountEntry[] {
  */
 function newPeriodAfterChange(
     input: ChargeDerivationInput,
-    window: ChargePeriod,
+    opened: ChargePeriod,
     setOff: { replaced: LinePeriod; restCents: number },
     isPlanLine: (item: ContractLineItemRecord) => boolean,
 ): DuePlanCharge[] {
     const { subscription } = input;
-    if (!isChargeable(window, input, subscription.endsAt)) return [];
-    const found = lineFor(input.contracts, window, isPlanLine, retiredLines(input));
+    const found = lineFor(input.contracts, opened, isPlanLine, retiredLines(input));
     if (!found) return [];
     const { replaced, restCents } = setOff;
     const proration = computeNewPeriodCharge({
         periodStart: replaced.start,
         periodEnd: replaced.end,
-        now: window.start,
+        now: opened.start,
         currentPriceNet: replaced.charge.amountNet,
         targetPriceNet: found.line.priceNet,
         remainderNet: restCents / CENTS,
@@ -417,9 +444,9 @@ function newPeriodAfterChange(
         origin: 'planChange',
         source: 'plan',
         sourceRef: subscription.id,
-        period: window,
+        period: opened,
         amountNet: proration.prorataDeltaNet,
-        bookedAt: window.start,
+        bookedAt: opened.start,
     });
     const period = { charge, rhythm: rhythmOf(subscription.billingCycle) };
     return [{ charge, period, setOff: proration }];
@@ -576,7 +603,12 @@ function deriveBundleCharges(
         });
         const pricedPeriods: ChargePeriod[] = [];
         for (const period of periods) {
-            const priced = lineFor(input.contracts, period, isOfTheBooking, retiredBy);
+            const isFirst = !lastEnd && sameInstant(period.start, chainStart);
+            const priced = lineOfABookingsPeriod(input, period, isOfTheBooking, {
+                retiredBy,
+                leaves,
+                bookedAt: isFirst ? booking.startedAt : null,
+            });
             if (!priced) continue;
             const { contract, line } =
                 lineOfTheRhythmItWasCutIn(input.contracts, period, isOfTheBooking, {
@@ -595,8 +627,7 @@ function deriveBundleCharges(
                     planAt(period.start),
                 );
             const charge = chargeOf(input, contract, line, {
-                origin:
-                    !lastEnd && sameInstant(period.start, chainStart) ? 'bundleBooking' : 'renewal',
+                origin: isFirst ? 'bundleBooking' : 'renewal',
                 source: 'bundle',
                 sourceRef: booking.id,
                 period,
@@ -655,7 +686,10 @@ function discountsOffAddOn(
         sourceRef: addOnPromotionRefOf(discount.bookedKey, booking.id),
         amountNet: promotionOffAddOn(input, discount, addOn),
     }));
-    const held = discountsWhereAgreed(input.contracts).map((agreed) => ({
+    // A price is held for what was agreed when the booking switched, also where a
+    // contract made late since prices the days that agreement was in force for.
+    const agreements = input.contractsAsWritten ?? input.contracts;
+    const held = discountsWhereAgreed(agreements).map((agreed) => ({
         contract: agreed.contract,
         line: agreed.line,
         sourceRef: addOnHoldOf(agreed.line)?.ownKey ?? agreed.bookedKey,
@@ -953,13 +987,15 @@ function switchDifferences(
             if (!period || !isChargeable({ start: at, end: period.end }, input, chain.endsAt)) {
                 continue;
             }
-            const before = contractInForce(
-                input.contracts,
-                new Date(at.getTime() - 1),
-            )?.lineItems.find(
-                (item) =>
-                    item.kind === 'bundle' && item.sourceVersionId === mark.fromBundleVersionId,
-            );
+            const namedBefore = (contracts: readonly ContractCharged[]) =>
+                contractInForce(contracts, new Date(at.getTime() - 1))?.lineItems.find(
+                    (item) =>
+                        item.kind === 'bundle' && item.sourceVersionId === mark.fromBundleVersionId,
+                );
+            // A contract that prices from before the switch, and was written
+            // after it, names only the version switched to.
+            const before =
+                namedBefore(input.contracts) ?? namedBefore(input.contractsAsWritten ?? []);
             if (!before || before.billingCycle !== line.billingCycle) continue;
             const cycle = cycleOf(before.billingCycle);
             const difference = computeProration({
@@ -1174,16 +1210,92 @@ function isChargeable(
 }
 
 /**
- * Where the plan's periods charged so far end, each where it stopped being the
- * subscription's own (`endOfPlanPeriod`): a period a change replaced the rest
- * of ends where the change opened its own.
+ * The plan period charged last, up to where it stopped being the subscription's
+ * own (`endOfPlanPeriod`): a period a change replaced the rest of ends where the
+ * change opened its own.
  */
-function lastPlanPeriodEnd(input: ChargeDerivationInput): Date | null {
+function lastPlanPeriod(input: ChargeDerivationInput): ChargePeriod | null {
     const periods = planPeriods(input, input.written, new Set());
-    return periods.reduce<Date | null>((last, period) => {
+    return periods.reduce<ChargePeriod | null>((last, period) => {
         const end = endOfPlanPeriod(period, periods);
-        return !last || end > last ? end : last;
+        return !last || end > last.end ? { start: period.start, end } : last;
     }, null);
+}
+
+/**
+ * Where the plan's periods not charged yet begin: at `window` where none was
+ * charged, and else where the last charged one ends, unless a contract says
+ * that the periods leading to `window` are counted from where it begins to
+ * price.
+ *
+ * - Inside the last charged period: a change made late opened its first period
+ *   there, periods before the window running now. A pause since then breaks the
+ *   count: the window is the return's, whichever day it opened on. `window`
+ *   itself may open there too, by an upgrade into a longer rhythm or a return.
+ * - After it, where no contract was in force as it ended: the tenant came back
+ *   after a pause, and nothing is owed for the pause.
+ *
+ * How near a boundary comes to the end of the last period says neither: a
+ * return may open its window on any day, and the periods counted back from it
+ * reach into the days before the end.
+ */
+function whereTheCountGoesOn(input: ChargeDerivationInput, window: ChargePeriod): Date {
+    const last = lastPlanPeriod(input);
+    if (!last) return window.start;
+    if (window.start <= last.start) return last.end;
+    const { contracts, subscription } = input;
+    const { billingCycle, calendar } = subscription;
+    const rhythm = rhythmOf(billingCycle);
+    const isInTheRhythm = (item: ContractLineItemRecord) =>
+        item.kind === 'plan' && item.billingCycle === rhythm;
+    const starts = [...contracts]
+        .sort(byEffectiveFrom)
+        .filter(({ status, lineItems }) => status !== 'scheduled' && lineItems.some(isInTheRhythm))
+        .filter((contract) => !neverInForce(contract))
+        .map(({ effectiveFrom }) => effectiveFrom)
+        .filter((start) => last.start < start && start <= window.start);
+    // A contract written within a period begins none: counted from there, the
+    // day the subscription is billed on would cut its first period short.
+    const leadsToTheWindow = (start: Date) =>
+        isOnABillingDay(start, calendar) &&
+        sameInstant(
+            periodRunningAt(start, billingCycle, window.start, calendar).start,
+            window.start,
+        );
+    const inside = starts.find(
+        (start) =>
+            start <= last.end &&
+            leadsToTheWindow(start) &&
+            inForceThroughout(contracts, start, window.start),
+    );
+    if (inside) return inside;
+    if (window.start <= last.end) return window.start;
+    if (contractInForce(contracts, last.end)) return last.end;
+    const next = starts.find((start) => start > last.end);
+    return next && leadsToTheWindow(next) ? next : last.end;
+}
+
+/**
+ * Whether `at` lies on the day `calendar` bills on, or on the last of a month
+ * too short for it. Days are compared rather than moments: a cycle on and back
+ * again ends at another hour where the clocks change on it.
+ */
+function isOnABillingDay(at: Date, { anchorDay, timeZone }: BillingCalendar): boolean {
+    if (anchorDay === null) return true;
+    const billedOn = monthsAfterInZone(at, 0, anchorDay, timeZone);
+    return dayInZone(billedOn, timeZone) === dayInZone(at, timeZone);
+}
+
+/** Whether a contract was in force at every moment from `from` up to `to`. */
+function inForceThroughout(contracts: readonly ContractCharged[], from: Date, to: Date): boolean {
+    let at = from;
+    while (at < to) {
+        const inForce = contractInForce(contracts, at);
+        if (!inForce) return false;
+        if (inForce.effectiveUntil === null) return true;
+        at = inForce.effectiveUntil;
+    }
+    return true;
 }
 
 /** The end of the latest whole period charged for one booking. */
@@ -1257,6 +1369,53 @@ function lineFor(
         if (prices) return { contract, line };
     }
     return null;
+}
+
+/**
+ * The line a period of a booking is priced from (`lineFor`), which a change made
+ * late does not reach in three cases, though its contract prices the days
+ * (`contractsAsPriced`): the period is then priced by the contract in force as
+ * it began.
+ *
+ * - The first period of a booking made since the change was due (`bookedAt`)
+ *   costs what the booking showed. The periods after it cost what the add-on
+ *   costs beside the new plan.
+ * - The late contract names the version the booking moved to later than the
+ *   period began, not the one it ran on.
+ * - It names none the period could be priced from: the move of a retirement
+ *   wrote that line, and marked it, in a contract that began in between.
+ */
+function lineOfABookingsPeriod(
+    { contracts, contractsAsWritten = contracts }: ChargeDerivationInput,
+    period: ChargePeriod,
+    matches: (line: ContractLineItemRecord) => boolean,
+    {
+        retiredBy,
+        leaves,
+        bookedAt,
+    }: {
+        readonly retiredBy: LeftBy;
+        readonly leaves: readonly BookingLeaves[];
+        /** When the booking was made, for its first period; null for a later one. */
+        readonly bookedAt: Date | null;
+    },
+): { contract: ContractCharged; line: ContractLineItemRecord } | null {
+    const priced = lineFor(contracts, period, matches, retiredBy);
+    const late = lateContracts(contractsAsWritten).find(
+        ({ contract, pricesFrom }) =>
+            pricesFrom <= period.start && period.start < contract.effectiveFrom,
+    );
+    if (!late) return priced;
+    const isMovedToLater = ({ sourceVersionId }: ContractLineItemRecord) =>
+        leaves.some(
+            (leave) =>
+                leave.replacementBundleVersionId === sourceVersionId &&
+                leave.bundleVersionId !== sourceVersionId &&
+                leave.from > period.start,
+        );
+    const isBookedSince = bookedAt !== null && bookedAt >= late.pricesFrom;
+    if (priced && !isBookedSince && !isMovedToLater(priced.line)) return priced;
+    return lineFor(contractsAsWritten, period, matches, retiredBy);
 }
 
 /**

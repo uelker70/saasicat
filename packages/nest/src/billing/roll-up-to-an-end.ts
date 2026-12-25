@@ -19,9 +19,10 @@ export interface EndToRollUpTo {
  * - The end was declared while the window of the row still ran. One declared
  *   later, or made at once, may have a credit reckoned from what was charged by
  *   then, and a period charged afterwards would stand beside it.
- * - No plan change was due before the end. An ended subscription is not changed
- *   any more, so the periods after that date would be charged at the price the
- *   change was to replace.
+ * - No plan change was due before the end. The run that makes it opens the last
+ *   period itself, also after the end, and charges those from its date at its
+ *   price; rolled meanwhile, they would stand at the price it replaces wherever
+ *   the account does not wait for that run.
  *
  * Where nobody says, it stays: a late job may charge less than one on time, and
  * never more.

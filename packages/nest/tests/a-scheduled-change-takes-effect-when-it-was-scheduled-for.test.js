@@ -115,6 +115,7 @@ function theRun({
     freeze,
     query = (state, now) =>
         state.row.pendingPlan && state.row.pendingEffectiveAt <= now ? [dueOf(state.row)] : [],
+    usage = (state) => ({ ...state.row }),
 } = {}) {
     const contractFreeze = freezeOfAChange({ write: freeze, inForceAt });
     const { composed, written: frozen } = contractFreeze.calls;
@@ -125,7 +126,7 @@ function theRun({
         entitlements: { invalidateTenant() {} },
         contractFreeze: contractFreeze.port,
         transactions: transactionsOverRow(state.row),
-        usage: { findForTenant: async () => ({ ...state.row }) },
+        usage: { findForTenant: async (tenantId) => usage(state, tenantId) },
         audit: { log: async () => {} },
         settings,
     });
@@ -148,10 +149,9 @@ describe('a scheduled change, whenever the run comes', () => {
         { when: 'minutes later', now: '2026-01-31T22:57:00.000Z' },
         { when: 'after midnight, on the next day in Berlin', now: AFTER_MIDNIGHT },
         { when: 'days later', now: '2026-02-04T03:20:00.000Z' },
-        { when: 'more than a period later', now: '2026-03-10T03:20:00.000Z' },
     ];
     for (const { when, now } of runs) {
-        // @requirement SC-CHG-028 — A scheduled change takes effect when it was scheduled for, however late it is made
+        // @requirement SC-CHG-040 — A scheduled change counts from its date, and leaves the tenant in the period that runs
         test(`opens its window and its contract at the moment it was scheduled for — run ${when}`, async () => {
             const { state, service } = theRun();
 
@@ -163,7 +163,22 @@ describe('a scheduled change, whenever the run comes', () => {
         });
     }
 
-    // @requirement SC-CHG-028 — A scheduled change takes effect when it was scheduled for, however late it is made
+    // @requirement SC-CHG-040 — A scheduled change counts from its date, and leaves the tenant in the period that runs
+    test('more than a period later, leaves the row in the period that runs, counted from that moment as its contract is', async () => {
+        const { state, service } = theRun();
+
+        await service.materializeDuePlanChanges(at('2026-03-10T03:20:00.000Z'));
+
+        // Ten to midnight on 28 February and on 31 March in Berlin, the second in summer time.
+        assert.deepEqual(windowOf(state.row), {
+            ...OPENED_AT_THE_AGREED_MOMENT,
+            currentPeriodStart: '2026-02-28T22:50:00.000Z',
+            currentPeriodEnd: '2026-03-31T21:50:00.000Z',
+        });
+        assert.deepEqual(contractFrom(state), [AGREED, AGREED]);
+    });
+
+    // @requirement SC-CHG-040 — A scheduled change counts from its date, and leaves the tenant in the period that runs
     test('keeps the time of day it was scheduled for when the clocks change before the run', async () => {
         // Half past eleven on 28 March in Berlin, in winter time; the run comes
         // at twenty past four on 29 March, in summer time.
@@ -188,7 +203,7 @@ describe('a scheduled change, whenever the run comes', () => {
         });
     });
 
-    // @requirement SC-CHG-028 — A scheduled change takes effect when it was scheduled for, however late it is made
+    // @requirement SC-CHG-040 — A scheduled change counts from its date, and leaves the tenant in the period that runs
     test('in an installation that names no zone, opens it in UTC at that moment', async () => {
         // Half past eleven on 30 January in UTC, half past midnight on the 31st
         // in Berlin; the run comes the next morning.
@@ -213,7 +228,7 @@ describe('a scheduled change, whenever the run comes', () => {
         });
     });
 
-    // @requirement SC-CHG-028 — A scheduled change takes effect when it was scheduled for, however late it is made
+    // @requirement SC-CHG-040 — A scheduled change counts from its date, and leaves the tenant in the period that runs
     test('opens it in the installation’s zone, whatever zone the window it ends recorded', async () => {
         for (const recorded of [NEW_YORK, null]) {
             const { state, service } = theRun({ row: rowBefore({ billingTimeZone: recorded }) });
@@ -230,7 +245,7 @@ describe('a scheduled change, whenever the run comes', () => {
         { from: 'YEARLY', to: 'YEARLY', ends: JAN31_NEXT_YEAR },
     ];
     for (const { from, to, ends } of rhythms) {
-        // @requirement SC-CHG-028 — A scheduled change takes effect when it was scheduled for, however late it is made
+        // @requirement SC-CHG-040 — A scheduled change counts from its date, and leaves the tenant in the period that runs
         test(`counts the window it opens in the rhythm it lands in — ${from} to ${to}`, async () => {
             const { state, service } = theRun({
                 row: rowBefore({ billingCycle: from, pendingBillingCycle: to }),
@@ -245,7 +260,7 @@ describe('a scheduled change, whenever the run comes', () => {
         });
     }
 
-    // @requirement SC-CHG-028 — A scheduled change takes effect when it was scheduled for, however late it is made
+    // @requirement SC-CHG-040 — A scheduled change counts from its date, and leaves the tenant in the period that runs
     test('is made once: the next run finds nothing due and writes nothing', async () => {
         const { state, service } = theRun();
 
@@ -316,6 +331,10 @@ describe('a scheduled change, whenever the run comes', () => {
         const { state, service } = theRun({
             // Another tenant's change, due at the run, as its subscription schedules it.
             row: rowBefore({ pendingEffectiveAt: at(run) }),
+            usage: (current, tenantId) => ({
+                ...current.row,
+                ...(tenantId === 't-early' && { pendingEffectiveAt: at(AGREED) }),
+            }),
             query: (current) => [
                 { ...dueOf(current.row), tenantId: 't-early', pendingEffectiveAt: at(AGREED) },
                 { ...dueOf(current.row), tenantId: 't2' },
@@ -332,7 +351,7 @@ describe('a scheduled change, whenever the run comes', () => {
         assert.equal(state.errors.length, 1);
         assert.equal(
             state.errors[0],
-            'Pending plan materialisation failed (tenant t-early): Error: The scheduled change ' +
+            'The scheduled change ' +
                 `of tenant t-early is scheduled for ${AGREED}, after this run at ${run}: ` +
                 '`PendingPlanQueryPort.findDuePendingPlanChanges` returns only changes that are ' +
                 'due, scheduled for the moment of the run or before it.',
@@ -340,7 +359,7 @@ describe('a scheduled change, whenever the run comes', () => {
     });
 });
 
-// @requirement SC-CHG-028 — A scheduled change takes effect when it was scheduled for, however late it is made
+// @requirement SC-CHG-040 — A scheduled change counts from its date, and leaves the tenant in the period that runs
 describe('a scheduled change whose contract cannot be written', () => {
     test('leaves the subscription as it was read, and the next run opens the same window', async () => {
         let attempts = 0;
@@ -377,27 +396,21 @@ describe('a scheduled change whose contract cannot be written', () => {
     });
 });
 
-// @requirement SC-CHG-028 — A scheduled change takes effect when it was scheduled for, however late it is made
+// @requirement SC-CHG-040 — A scheduled change counts from its date, and leaves the tenant in the period that runs
 describe('a scheduled change and a contract written after the moment it was scheduled for', () => {
     // An add-on booked at half past one on 1 February in Berlin, before the run
     // made the change, wrote the contract in force since then. A contract cannot
     // be superseded before it began.
     const BOOKED = at('2026-02-01T00:30:00.000Z');
 
-    test('takes effect when the run makes it, its window and its contract together', async (t) => {
+    test('opens its window at the moment it was scheduled for, and its contract begins when the run makes it', async (t) => {
         t.mock.timers.enable({ apis: ['Date'], now: at(AFTER_MIDNIGHT).getTime() });
         const { state, service } = theRun({ inForceAt: (moment) => moment >= BOOKED });
 
         const { applied } = await service.materializeDuePlanChanges(at(AFTER_MIDNIGHT));
 
         assert.equal(applied, 1);
-        assert.deepEqual(windowOf(state.row), {
-            currentPeriodStart: AFTER_MIDNIGHT,
-            // Two in the morning on 1 March in Berlin.
-            currentPeriodEnd: '2026-03-01T01:00:00.000Z',
-            billingAnchorDay: 1,
-            billingTimeZone: BERLIN,
-        });
+        assert.deepEqual(windowOf(state.row), OPENED_AT_THE_AGREED_MOMENT);
         assert.deepEqual(contractFrom(state), [AFTER_MIDNIGHT, AFTER_MIDNIGHT]);
         assert.ok(
             state.logged.some((entry) => entry.includes('t1') && entry.includes('contract')),
@@ -415,7 +428,7 @@ describe('a scheduled change and a contract written after the moment it was sche
     });
 });
 
-// @requirement SC-CHG-028 — A scheduled change takes effect when it was scheduled for, however late it is made
+// @requirement SC-CHG-040 — A scheduled change counts from its date, and leaves the tenant in the period that runs
 describe('what the tenant was shown before a scheduled change', () => {
     // Read from the row while the change is still scheduled, and compared with
     // the row once a run after midnight has made it.
@@ -484,7 +497,7 @@ describe('what the tenant was shown before a scheduled change', () => {
     });
 });
 
-// @requirement SC-CHG-028 — A scheduled change takes effect when it was scheduled for, however late it is made
+// @requirement SC-PRIC-147 — From its date a scheduled change costs its own price, whichever job is first
 describe('a scheduled change, its contract and the journal', () => {
     /** The account of a STANDARD subscription at 30 a month, its first period charged. */
     async function anAccountWithADowngradeDue() {
@@ -529,6 +542,7 @@ describe('a scheduled change, its contract and the journal', () => {
                             input.periodStart,
                             input.periodEnd,
                             input.timeZone,
+                            input.periodsCountFrom,
                         ),
                         ...NO_SCHEDULED_CHANGE,
                     });

@@ -101,6 +101,43 @@ describe('with a notice period configured', () => {
     });
 });
 
+// @requirement SC-CANC-009 — A missed notice deadline moves the cancellation to the end of the next period
+// @requirement SC-CANC-010 — A cancellation lands on the first period end that actually serves the notice
+describe('too late for a term that ends beside a scheduled change', () => {
+    const at = (day) => new Date(`${day}T00:00:00.000Z`);
+    /** By the month, its term ending on 1 January, and a change to the year on `changesOn`. */
+    const lands = (changesOn, { noticePeriodDays = 14 } = {}) =>
+        decideCancellation({
+            now: at('2026-12-25'),
+            currentPeriodEnd: at('2027-01-01'),
+            minimumTermUntil: at('2027-01-01'),
+            billingCycle: 'MONTHLY',
+            noticePeriodDays,
+            timeZone: 'UTC',
+            calendar: UTC,
+            windowAChangeOpens: {
+                at: at(changesOn),
+                cycle: 'YEARLY',
+                calendar: { timeZone: 'UTC', anchorDay: at(changesOn).getUTCDate() },
+            },
+        }).effectiveAt;
+
+    for (const [what, changesOn, given, landsOn] of [
+        ['a change as the term ends: from there', '2027-01-01', {}, '2028-01-01'],
+        ['a change after it, one month on: from the change', '2027-02-01', {}, '2027-02-01'],
+        [
+            'a notice longer than the year: the first year from the change that serves it',
+            '2027-01-01',
+            { noticePeriodDays: 400 },
+            '2029-01-01',
+        ],
+    ]) {
+        test(what, () => {
+            assert.deepEqual(lands(changesOn, given), at(landsOn));
+        });
+    }
+});
+
 // @requirement SC-CANC-002 — A cancellation takes effect at the later of the period end and the commitment
 // @requirement SC-SUB-002 — The minimum term is the billing period that was chosen, and it starts at activation
 describe('when the term and the period disagree', () => {
@@ -121,7 +158,7 @@ describe('when the term and the period disagree', () => {
     });
 });
 
-// @requirement SC-CANC-004 — Where nothing is left to run, the cancellation lands now, never in the past
+// @requirement SC-CANC-042 — Where nothing is left to run, the cancellation lands now, not on a day gone by
 describe('when nothing is left to run', () => {
     test('a term already past lands the cancellation now', () => {
         // Deferring to a date in the past would report something the reader has

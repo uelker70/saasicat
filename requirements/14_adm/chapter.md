@@ -544,6 +544,8 @@ _Tested by:_
         - brings the contract into view where it shows only on a later read
         - says when a contract was concluded and until when its minimum term runs as the
           installation’s days
+        - names the day the plan’s price holds from on its line, in the installation’s zone, and on
+          no other
         - opens a contract into what it froze: its lines with where each came from, its invoices and
           its ids
         - leads to the catalogue, and back to the list, where the shell put those pages
@@ -3114,6 +3116,10 @@ _Tested by:_
     - the lines of a contract
         - read the plan, then the add-ons, then the discounts, each kind in the contract’s order
         - a discount names no source, and the catalogue is not asked about it
+        - the day the price of a plan holds from › ${when} the contract began: ${expected ? 'named
+          on its plan line alone' : 'not named'}
+        - the day the price of a plan holds from › is not named where the line names none, or
+          nothing that is a date
         - hand out copies of what the contract froze
     - where a line’s source stands in today’s catalogue
         - is in the catalogue, removed from it, or deleted
@@ -3179,6 +3185,8 @@ _Tested by:_
         - brings the contract into view where it shows only on a later read
         - says when a contract was concluded and until when its minimum term runs as the
           installation’s days
+        - names the day the plan’s price holds from on its line, in the installation’s zone, and on
+          no other
         - opens a contract into what it froze: its lines with where each came from, its invoices and
           its ids
         - leads to the catalogue, and back to the list, where the shell put those pages

@@ -107,6 +107,12 @@ export const LATER_VERSIONS = {
         bundleId: 'b-bv-dms',
         version: 2,
     }),
+    // DMS as it was, dearer in one version and cheaper than that in the next.
+    dms2AtEighteen: addOn('bv-dms-2-18', 'DMS', ['DMS'], 18, { bundleId: 'b-bv-dms', version: 2 }),
+    dms3AtSeventeen: addOn('bv-dms-3-17', 'DMS', ['DMS'], 17, {
+        bundleId: 'b-bv-dms',
+        version: 3,
+    }),
     // A calendar dearer than Archive's version 2 with the calendar, not on sale.
     calendarAtTwenty: addOn('bv-calendar-20', 'Calendar', ['CALENDAR'], 20),
 };
@@ -560,6 +566,7 @@ export function subscriptionStore(
                     pendingBillingCycle: input.pendingBillingCycle,
                     pendingEffectiveAt: input.pendingEffectiveAt,
                     pendingChangeVersionId: input.pendingChangeVersionId ?? null,
+                    pendingAgreement: input.pendingAgreement ?? null,
                 });
                 t.mock.timers.tick(1);
                 return { claimed: true };
@@ -589,7 +596,9 @@ export function subscriptionStore(
                 input.periodStart ?? null,
                 input.periodEnd ?? null,
                 input.timeZone ?? 'UTC',
+                input.periodsCountFrom,
             ),
+            input.minimumTermUntil ? { minimumTermUntil: input.minimumTermUntil } : {},
         );
         t.mock.timers.tick(1);
         return { plan: input.planId, billingCycle: input.cycle, claimed: true };
@@ -623,18 +632,21 @@ export function dueChangesOf(account) {
 }
 
 /**
- * The subscription store, which clears the scheduled change when it makes it,
- * as the adapters do.
+ * The subscription store, which clears the scheduled change when it makes it
+ * and keeps it where the write says so (`keepsPendingChange`), as the adapters
+ * do.
  */
 export function clearingTheChange(account, writes) {
     const changePlanImmediate = writes.changePlanImmediate;
     writes.changePlanImmediate = async (tenantId, input, tx) => {
         const result = await changePlanImmediate(tenantId, input, tx);
+        if (input.keepsPendingChange) return result;
         Object.assign(account.subscription, {
             pendingPlan: null,
             pendingBillingCycle: null,
             pendingEffectiveAt: null,
             pendingChangeVersionId: null,
+            pendingAgreement: null,
         });
         return result;
     };

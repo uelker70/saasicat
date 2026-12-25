@@ -2,6 +2,7 @@ import {
     type CanActivate,
     type DynamicModule,
     type ForwardReference,
+    Logger,
     Module,
     type Provider,
     type Type,
@@ -261,6 +262,12 @@ const CHANGES_CAN_NAME_THEIR_VERSION = Symbol('ChangesCanNameTheirVersion');
  * invoices go together. A plain symbol: created and read only here.
  */
 const INVOICING_IS_WIRED = Symbol('InvoicingIsWired');
+
+/**
+ * Says at start-up that nothing makes the changes subscribers schedule. A
+ * plain symbol: created and read only here.
+ */
+const SCHEDULED_CHANGES_ARE_NOT_MADE = Symbol('ScheduledChangesAreNotMade');
 
 // TenantBillingModule — registers the `TenantBillingController` with all
 // tenant self-service endpoints (`/billing/entitlement`, `/billing/usage`,
@@ -750,10 +757,16 @@ export interface TenantBillingModuleOptions {
     planRepository?: ProviderSpec<PlanRepository>;
 
     /**
-     * Optional adapter that provides due scheduled plan changes (#19). If it is
+     * Adapter that names the scheduled plan changes that are due. If it is
      * passed, the module registers the `PendingPlanMaterializationService`
-     * (exported) — the consumer triggers it via its own cron. Without a
-     * port, the materialization stays disabled (lazy resolution as before).
+     * (exported), which the consumer triggers from its own cron, and a tenant
+     * who acts while their change is due and not made yet has it made first.
+     *
+     * The tenant's routes schedule changes whether or not it is passed. Without
+     * it nothing makes them: the subscription, its contract and what it is
+     * charged stay on the old plan past the date, and so does what the tenant
+     * may use, except where no contract is in force: the entitlements then
+     * follow the new plan. The start says in the log that nothing makes them.
      */
     pendingPlanQueryPort?: ProviderSpec<PendingPlanQueryPort>;
 
@@ -954,6 +967,13 @@ function planVersionReadsMissingFrom(plans: PlanRepository | null): string | nul
     );
 }
 
+/** Logged at a start without `pendingPlanQueryPort`. */
+const NOTHING_MAKES_SCHEDULED_CHANGES =
+    'Tenants can schedule a change of plan here, and nothing makes it on its date: ' +
+    '`tenantBilling.pendingPlanQueryPort` is not wired. Past that date the tenant stays on the plan ' +
+    'they wanted to leave and is charged for it. Pass the port, which names the changes that are ' +
+    'due, and call `PendingPlanMaterializationService.materializeDuePlanChanges()` from a job.';
+
 @Module({})
 export class TenantBillingModule {
     static forRoot(options: TenantBillingModuleOptions): DynamicModule {
@@ -1045,6 +1065,14 @@ export class TenantBillingModule {
                 asProvider(PENDING_PLAN_QUERY_PORT_TOKEN, options.pendingPlanQueryPort),
                 PendingPlanMaterializationService,
             );
+        } else {
+            providers.push({
+                provide: SCHEDULED_CHANGES_ARE_NOT_MADE,
+                useFactory: () => {
+                    new Logger(TenantBillingModule.name).warn(NOTHING_MAKES_SCHEDULED_CHANGES);
+                    return true;
+                },
+            });
         }
         const hasContractFreeze = Boolean(options.contractFreeze);
         if (!options.contractFreeze && options.subscriptionContractRepository) {

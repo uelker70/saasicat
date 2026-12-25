@@ -1761,6 +1761,14 @@ _Tested by:_
         - is written as its message where an outbox is named, and the log does not say more
     - the notes app with invoices on
         - passes the start checks of invoicing and composes the invoice run
+- `examples/notesapp/tests/the-notes-app-makes-a-scheduled-plan-change.test.mjs`
+    - the plan changes the notes app names due
+        - one is due from its very moment, with the version and the moment it was shown at
+        - one of a cancelled subscription is named with the cancellation, which the platform weighs
+        - none is due ${what}
+    - the job of the notes app that has them made
+        - asks the platform, and waits while the application is locked for maintenance
+        - runs every hour, over the platform’s run and the changes the notes app names
 - `examples/notesapp/tests/the-payment-return-page-says-what-a-link-came-to.test.mjs`
     - the payment return page
         - says something of its own for every state

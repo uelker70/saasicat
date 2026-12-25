@@ -61,6 +61,8 @@ const column = (value) => {
     if (value instanceof Date) return value.toISOString();
     return typeof value === 'object' && value !== null ? JSON.stringify(value) : value;
 };
+/** A moment as a row holds it, which is UTC without saying so. */
+export const storedMoment = (stored) => (stored === null ? null : new Date(`${stored}Z`));
 const quoted = (name) => `"${name}"`;
 
 /** Writes `row` into `table`, a moment as UTC and an object as JSON. */
@@ -133,8 +135,28 @@ function contractSourceOf({ entitlement, catalog, tenantBilling }) {
     };
 }
 
+/** The scheduled plan changes that are due, read as an application reads its own table. */
+const changesDueIn = (pool) => ({
+    async findDuePendingPlanChanges(now) {
+        const { rows: due } = await pool.query(
+            `SELECT to_jsonb(s) AS row FROM "subscriptions" s
+             WHERE s."pendingPlan" IS NOT NULL AND s."pendingEffectiveAt" <= $1`,
+            [now.toISOString()],
+        );
+        return due.map(({ row }) => ({
+            tenantId: row.tenantId,
+            pendingPlan: row.pendingPlan,
+            pendingBillingCycle: row.pendingBillingCycle,
+            pendingChangeVersionId: row.pendingChangeVersionId,
+            pendingEffectiveAt: storedMoment(row.pendingEffectiveAt),
+            canceledAt: storedMoment(row.canceledAt),
+            canceledEffectiveAt: storedMoment(row.canceledEffectiveAt),
+        }));
+    },
+});
+
 /** The platform an application starts over `persistence`: contracts, an account, add-ons and promo codes, no runs. */
-async function started(persistence) {
+async function started(persistence, pendingPlanQueryPort) {
     const { entitlement } = persistence;
     const guards = [SignedInGuard];
     const moduleRef = await Test.createTestingModule({
@@ -168,6 +190,7 @@ async function started(persistence) {
                         subscriberRepository: entitlement.subscriberRepository,
                     },
                     chargeJournal: { ledgerRepository: entitlement.subscriberLedgerRepository },
+                    pendingPlanQueryPort,
                     notices: { port: { deliver: async () => ({ recipients: [] }) } },
                     subscriptionEnds: {
                         export: anExport(),
@@ -212,17 +235,20 @@ const ROWS_OF_A_TENANT = {
  * where the clock then stands. `subscription` overrides columns of the
  * subscription of `TENANT`, `addOns` are the versions it has booked, each with
  * columns of its own beside it, and `contract` says whether one on STANDARD
- * was concluded in its trial.
+ * was concluded in its trial. `makesScheduledChanges` names the plan changes
+ * that are due to the platform, as an application with a run for them does.
  */
 export async function aTrialInTheDatabase(
     t,
     { persistence, pool },
-    { subscription = {}, addOns = [], contract = false } = {},
+    { subscription = {}, addOns = [], contract = false, makesScheduledChanges = false } = {},
 ) {
     t.mock.timers.enable({ apis: ['Date'], now: AN_HOUR_LATE.getTime() });
     await catalogueSeeded(pool);
     const across = (work) => persistence.core.rlsBypass.runWithBypass(work);
-    const moduleRef = await across(() => started(persistence));
+    const moduleRef = await across(() =>
+        started(persistence, makesScheduledChanges ? changesDueIn(pool) : undefined),
+    );
     t.after(() => moduleRef.close());
     const { subscriberRepository } = persistence.entitlement;
 

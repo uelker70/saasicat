@@ -209,12 +209,18 @@ export class PrismaTenantSubscriptionWriteAdapter implements TenantSubscriptionW
             billingCycle: input.cycle,
             ...(input.nextStatus ? { status: input.nextStatus } : {}),
             // Opening a window sets the day the subscription is billed on, and its zone.
-            ...columnsOfPeriodOpened(input.periodStart, input.periodEnd, input.timeZone),
+            ...columnsOfPeriodOpened(
+                input.periodStart,
+                input.periodEnd,
+                input.timeZone,
+                input.periodsCountFrom,
+            ),
             // #17: the platform changePlan path computes the carried-over
             // trial end and passes it through; null/undefined leaves the
             // existing trialEndsAt untouched.
             ...(input.trialEndsAt ? { trialEndsAt: input.trialEndsAt } : {}),
         };
+        if (input.minimumTermUntil) data.minimumTermUntil = input.minimumTermUntil;
 
         // The binding this write decided from. The claim takes the row only
         // while it still holds, so a rebinding in between — a newer version
@@ -249,7 +255,7 @@ export class PrismaTenantSubscriptionWriteAdapter implements TenantSubscriptionW
             const storagePlanId = await this.planBinding.toStoragePlanId(client, input.planId);
             const keepsVersion =
                 input.keepsBoundVersion && current.plan === input.planId && boundVersionId !== null;
-            const asOf = input.periodStart ?? new Date();
+            const asOf = input.periodsCountFrom ?? new Date();
             const quoted = keepsVersion
                 ? null
                 : await this.quotedToBind(client, input, storagePlanId, asOf);

@@ -75,6 +75,24 @@ const noSubscriber = () => {
     });
 };
 
+/** What the entry of a change not made names, and of the tenant on STANDARD below. */
+const asRecorded = ({ action, tenantId, entity, entityId, changes }) => [
+    action,
+    tenantId,
+    entity,
+    entityId,
+    changes.reason,
+    changes.fromPlan,
+];
+const recordedAs = (reason, tenantId = 't1') => [
+    'SCHEDULED_PLAN_CHANGE_FAILED',
+    tenantId,
+    'Subscription',
+    'sub-1',
+    reason,
+    'STANDARD',
+];
+
 /** A store that fails, as a database does. */
 const storeDown = () => {
     throw new Error('connection reset');
@@ -83,10 +101,15 @@ const storeDown = () => {
 /**
  * The run over the subscriptions in `byTenant`, every port it writes to
  * recorded. `check` is what composing a contract does and `freeze` what
- * writing it does; `rolledBack` counts the transactions undone.
+ * writing it does; `rolledBack` counts the transactions undone. `names(due)`
+ * is what the query answers for a change, in place of what its subscription
+ * schedules, and a change is written while the cancellation it names stands.
  */
-function theRun(byTenant, { check, freeze, audit } = {}) {
-    const contractFreeze = freezeOfAChange({ check, write: freeze });
+function theRun(
+    byTenant,
+    { check, freeze, audit, usage, inForceAt, lines, charges, names = (due) => due } = {},
+) {
+    const contractFreeze = freezeOfAChange({ check, write: freeze, inForceAt, lines });
     const calls = {
         composed: contractFreeze.calls.composed,
         frozen: contractFreeze.calls.written,
@@ -99,18 +122,21 @@ function theRun(byTenant, { check, freeze, audit } = {}) {
     const run = scheduledChangeRun({
         query: {
             findDuePendingPlanChanges: async () =>
-                Object.keys(byTenant).map((t) => dueOf(byTenant[t], t)),
+                Object.keys(byTenant).map((t) => names(dueOf(byTenant[t], t))),
         },
         writes: {
             async changePlanImmediate(tenantId, input) {
-                calls.written.push({ tenantId, input });
-                return { plan: input.planId, billingCycle: input.cycle, claimed: true };
+                const { canceledAt } = byTenant[tenantId];
+                const claimed = Number(input.expectedCanceledAt) === Number(canceledAt);
+                if (claimed) calls.written.push({ tenantId, input });
+                return { plan: input.planId, billingCycle: input.cycle, claimed };
             },
         },
         entitlements: { invalidateTenant: (tenantId) => calls.invalidated.push(tenantId) },
         contractFreeze: contractFreeze.port,
-        usage: { findForTenant: async (tenantId) => byTenant[tenantId] ?? null },
+        usage: { findForTenant: usage ?? (async (tenantId) => byTenant[tenantId] ?? null) },
         audit: audit ?? { log: async (entry) => calls.audited.push(entry) },
+        charges,
         transactions: {
             async run(work) {
                 try {
@@ -150,6 +176,288 @@ describe('a scheduled change whose contract is written', () => {
             { effectiveFrom: NOW, cycle: 'MONTHLY', endsAt: null },
         ]);
     });
+});
+
+// @requirement SC-CHG-040 — A scheduled change counts from its date, and leaves the tenant in the period that runs
+describe('from when the contract of a change prices', () => {
+    const LATER = new Date('2026-06-12T00:00:00.000Z');
+    const LINES = [
+        { kind: 'bundle', metadata: { storage: 'kept' } },
+        { kind: 'plan', metadata: { note: 'of the port' } },
+    ];
+    /** The lines written by a port that says nothing of it, a contract in force where `inForceAt` answers. */
+    async function linesWritten(inForceAt) {
+        let written = null;
+        const { calls, run } = theRun(
+            { t1: standardDowngrading() },
+            { inForceAt, lines: LINES, freeze: async ({ next }) => (written = next.lineItems) },
+        );
+        await run.materializeDuePlanChanges(LATER);
+        return { from: calls.frozen[0][3], written };
+    }
+
+    test('one that has to begin later says on its plan line that it prices from the date, whatever the freeze port says', async () => {
+        const { from, written } = await linesWritten((moment) => moment > NOW);
+
+        assert.ok(from >= LATER, 'the contract begins when the run writes it');
+        assert.deepEqual(written, [
+            LINES[0],
+            { kind: 'plan', metadata: { note: 'of the port', pricedFrom: NOW.toISOString() } },
+        ]);
+    });
+
+    test('one that begins on the date is written as the port composed it', async () => {
+        const { from, written } = await linesWritten(() => true);
+
+        assert.deepEqual(from, NOW);
+        assert.deepEqual(written, LINES);
+    });
+});
+
+describe('a scheduled change whose subscription cannot be read', () => {
+    for (const [what, usage, error] of [
+        ['none is found', async () => null, /could not be read/],
+        ['the store fails', async () => storeDown(), /connection reset/],
+    ]) {
+        test(`${what}: nothing is written, it stays due, and is audited once in the runs that find it so`, async () => {
+            const { calls, run } = theRun({ t1: standardDowngrading() }, { usage });
+
+            assert.deepEqual(await run.materializeDuePlanChanges(NOW), { applied: 0 });
+            await run.materializeDuePlanChanges(new Date(NOW.getTime() + 15 * 60_000));
+
+            assert.deepEqual(calls.written, []);
+            assert.equal(calls.errors.length, 2, 'each run says it once');
+            assert.equal(calls.audited.length, 1);
+            const [{ action, tenantId, entity, entityId, changes }] = calls.audited;
+            assert.deepEqual(
+                [action, tenantId, changes.reason, changes.fromPlan, changes.toPlan],
+                ['SCHEDULED_PLAN_CHANGE_FAILED', 't1', 'failed', null, 'STARTER'],
+            );
+            assert.deepEqual([entity, entityId], ['Tenant', 't1'], 'no subscription to name');
+            assert.match(changes.error, error);
+        });
+    }
+});
+
+// @requirement SC-CHG-037 — A scheduled plan change is made with its contract in one step, or stays due
+describe('a scheduled change that cannot be decided', () => {
+    for (const [what, options, error, subscription] of [
+        ['the contracts in force cannot be read', { inForceAt: storeDown }, /connection reset/, {}],
+        [
+            'the account cannot be charged up to its date',
+            { charges: { recordChargesBefore: async () => storeDown() } },
+            /connection reset/,
+            {},
+        ],
+        [
+            'the query leaves out the moment it was scheduled for',
+            {},
+            /came without the moment it was scheduled for/,
+            { pendingEffectiveAt: undefined },
+        ],
+    ]) {
+        test(`${what}: it stays due, and is audited once in the runs that find it so`, async () => {
+            const { calls, run } = theRun({ t1: standardDowngrading(subscription) }, options);
+
+            assert.deepEqual(await run.materializeDuePlanChanges(NOW), { applied: 0 });
+            await run.materializeDuePlanChanges(new Date(NOW.getTime() + 15 * 60_000));
+
+            assert.deepEqual(calls.written, []);
+            assert.equal(calls.errors.length, 2, 'each run says it once');
+            assert.deepEqual(calls.audited.map(asRecorded), [recordedAs('failed')]);
+            assert.match(calls.audited[0].changes.error, error);
+        });
+    }
+});
+
+// While a change is due by the subscription, its account waits for it. A query
+// that describes it otherwise keeps every run from making it, so the operator
+// has to read that somewhere.
+// @requirement SC-CHG-043 — A due change that the application's query describes otherwise is recorded
+describe('a change the query describes otherwise than its subscription schedules it', () => {
+    const DAY = 86_400_000;
+    const ENDS_LATER = {
+        canceledAt: new Date('2026-06-01T08:00:00.000Z'),
+        canceledEffectiveAt: new Date('2026-07-09T00:00:00.000Z'),
+    };
+    const AT_TWO = new Date('2026-06-08T02:00:00.000Z');
+
+    for (const [what, scheduled, named, apart] of [
+        [
+            'leaves out the rhythm',
+            {},
+            { pendingBillingCycle: null },
+            'rhythm: found none, now MONTHLY',
+        ],
+        [
+            'spells the rhythm otherwise',
+            {},
+            { pendingBillingCycle: 'monthly' },
+            'rhythm: found monthly, now MONTHLY',
+        ],
+        [
+            'names the day of the moment only',
+            { pendingEffectiveAt: AT_TWO },
+            { pendingEffectiveAt: new Date('2026-06-08T00:00:00.000Z') },
+            'moment: found 2026-06-08T00:00:00.000Z, now 2026-06-08T02:00:00.000Z',
+        ],
+        [
+            'names a day still to come',
+            {},
+            { pendingEffectiveAt: new Date(NOW.getTime() + DAY) },
+            'moment: found 2026-06-10T00:00:00.000Z, now 2026-06-09T00:00:00.000Z',
+        ],
+        [
+            'names an end by its date that the subscription does not have',
+            {},
+            { canceledAt: NOW, canceledEffectiveAt: NOW },
+            'cancelled: found 2026-06-09T00:00:00.000Z, now none; ' +
+                'ends: found 2026-06-09T00:00:00.000Z, now none',
+        ],
+        [
+            'leaves out that the subscription was cancelled',
+            ENDS_LATER,
+            { canceledAt: null, canceledEffectiveAt: null },
+            'cancelled: found none, now 2026-06-01T08:00:00.000Z; ' +
+                'ends: found none, now 2026-07-09T00:00:00.000Z',
+        ],
+    ]) {
+        test(`a query that ${what}: it stays due, and is audited once with both readings`, async () => {
+            const { calls, run } = theRun(
+                { t1: standardDowngrading(scheduled) },
+                { names: (due) => ({ ...due, ...named }) },
+            );
+
+            assert.deepEqual(await run.materializeDuePlanChanges(NOW), { applied: 0 });
+            await run.materializeDuePlanChanges(new Date(NOW.getTime() + 15 * 60_000));
+
+            assert.deepEqual(calls.written, []);
+            assert.deepEqual(calls.audited.map(asRecorded), [recordedAs('query-disagrees')]);
+            assert.ok(calls.audited[0].changes.error.includes(`(${apart})`));
+        });
+    }
+
+    test('a store that failed the night before hides none of it: each is audited for its own cause', async () => {
+        let storeFails = true;
+        let named = {};
+        const { calls, run } = theRun(
+            { t1: standardDowngrading() },
+            {
+                inForceAt: () => (storeFails ? storeDown() : false),
+                names: (due) => ({ ...due, ...named }),
+            },
+        );
+        await run.materializeDuePlanChanges(NOW);
+        storeFails = false;
+        named = { canceledAt: NOW, canceledEffectiveAt: NOW };
+
+        await run.materializeDuePlanChanges(NOW);
+
+        assert.deepEqual(calls.audited.map(asRecorded), [
+            recordedAs('failed'),
+            recordedAs('query-disagrees'),
+        ]);
+    });
+
+    test('of three tenants: each is audited, and the query is asked once more for all of them', async () => {
+        let asked = 0;
+        const { calls, run } = theRun(
+            { t1: standardDowngrading(), t2: standardDowngrading(), t3: standardDowngrading() },
+            {
+                names: (due) => {
+                    if (due.tenantId === 't1') asked += 1;
+                    return { ...due, pendingBillingCycle: null };
+                },
+            },
+        );
+
+        await run.materializeDuePlanChanges(NOW);
+
+        assert.deepEqual(
+            calls.audited.map(asRecorded),
+            ['t1', 't2', 't3'].map((tenantId) => recordedAs('query-disagrees', tenantId)),
+        );
+        assert.equal(asked, 2);
+    });
+
+    // The run finds the change to STARTER by the month; the tenant has moved it
+    // to another rhythm since, and does so again around the second question.
+    for (const [when, answers] of [
+        ['just before the query answers again', (due, moved) => moved(due)],
+        [
+            'just after the query answered again',
+            (due, moved) => {
+                moved(due);
+                return due;
+            },
+        ],
+    ]) {
+        test(`the tenant schedules anew ${when}: nothing is recorded, and the next run makes that one`, async () => {
+            const byTenant = { t1: standardDowngrading({ pendingBillingCycle: 'YEARLY' }) };
+            let asked = 0;
+            const { calls, run } = theRun(byTenant, {
+                names: (due) => {
+                    asked += 1;
+                    if (asked === 1) return { ...due, pendingBillingCycle: 'MONTHLY' };
+                    if (asked > 2) return due;
+                    return answers(due, () => {
+                        byTenant.t1 = standardDowngrading();
+                        return dueOf(byTenant.t1);
+                    });
+                },
+            });
+
+            assert.deepEqual(await run.materializeDuePlanChanges(NOW), { applied: 0 });
+            assert.deepEqual(calls.audited, []);
+
+            assert.deepEqual(await run.materializeDuePlanChanges(NOW), { applied: 1 });
+            assert.equal(calls.written[0].input.cycle, 'MONTHLY');
+        });
+    }
+
+    test('a query that leaves out only when it ends: the change is made, and its contract ends with the subscription', async () => {
+        const canceledAt = new Date(NOW.getTime() + DAY);
+        const { calls, run } = theRun(
+            { t1: standardDowngrading({ ...ENDS_LATER, canceledAt }) },
+            { names: (due) => ({ ...due, canceledEffectiveAt: null }) },
+        );
+
+        const made = await run.materializeDuePlanChanges(new Date(NOW.getTime() + 3 * DAY));
+
+        assert.deepEqual(made, { applied: 1 });
+        assert.deepEqual(calls.composed.at(-1)[2], {
+            effectiveFrom: NOW,
+            cycle: 'MONTHLY',
+            endsAt: ENDS_LATER.canceledEffectiveAt,
+        });
+        assert.deepEqual(calls.written[0].input.periodEnd, ENDS_LATER.canceledEffectiveAt);
+        assert.deepEqual(calls.audited, []);
+    });
+
+    // What the query names is the change due at NOW, as before each of these.
+    for (const [what, scheduled] of [
+        [
+            'the change was withdrawn',
+            { pendingPlan: null, pendingBillingCycle: null, pendingEffectiveAt: null },
+        ],
+        [
+            'it is scheduled for a millisecond later',
+            { pendingEffectiveAt: new Date(NOW.getTime() + 1) },
+        ],
+        ['the subscription ended by its date', { canceledAt: NOW, canceledEffectiveAt: NOW }],
+        ['the subscription is in its trial', { status: 'TRIAL', pendingBillingCycle: null }],
+    ]) {
+        test(`${what}: no account waits, and nothing is recorded`, async () => {
+            const { calls, run } = theRun(
+                { t1: standardDowngrading(scheduled) },
+                { names: () => dueOf(standardDowngrading()) },
+            );
+
+            assert.deepEqual(await run.materializeDuePlanChanges(NOW), { applied: 0 });
+
+            assert.deepEqual([calls.written, calls.audited], [[], []]);
+        });
+    }
 });
 
 describe('a scheduled change whose contract is refused before it is written', () => {

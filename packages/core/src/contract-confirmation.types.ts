@@ -279,6 +279,12 @@ export interface AdminContractLine {
     currency: string;
     /** ISO 8601; `null` where the line binds to no minimum term. */
     minimumTermUntil: string | null;
+    /**
+     * From when the plan's price holds, where that was before the contract
+     * began: it records a change of plan made after its date (`SC-CHG-040`).
+     * ISO 8601; `null` on every other line.
+     */
+    pricedFrom: string | null;
     features: string[];
     quotas: Record<string, number>;
     /**

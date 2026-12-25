@@ -9,7 +9,9 @@
 // rest of what was charged is credited to the account. Where the subscription
 // ends, its tenant is told the day its data is deleted on before it confirms,
 // and that day is recorded (`SC-CANC-021`) — where recording it fails, the end
-// stands and is given its day when the run records it. Everything here is
+// stands and is given its day when the run records it. Where a change of plan
+// is due and not made yet, it is made before anything is ended, and the tenant
+// is asked again: the credit they were shown was the old plan's. Everything here is
 // decided by the server from what the subscription was told, never by what the
 // request claims.
 
@@ -66,6 +68,7 @@ import {
 } from './end-a-booking.js';
 import { FeatureWithdrawalService } from './feature-withdrawal.service.js';
 import { contractUnlessTrialOf, intendedContractOf } from './freeze-contract-after.js';
+import { PendingPlanMaterializationService } from './pending-plan-materialization.service.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN, PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
 import type { PlanCatalogSource } from './plan-catalog-source.js';
 import { rhythmTheChangeLandsIn } from './scheduled-change.js';
@@ -155,6 +158,13 @@ export class EndAtOnceService {
         @Optional()
         @Inject(SUBSCRIPTION_END_PORT_TOKEN)
         private readonly ends: Pick<SubscriptionEndPort, 'listEndsOfTenant'> | null = null,
+        // Present where a run makes the changes subscribers schedule.
+        @Optional()
+        @Inject(PendingPlanMaterializationService)
+        private readonly dueChanges: Pick<
+            PendingPlanMaterializationService,
+            'makeDueChangeOf'
+        > | null = null,
     ) {}
 
     /** The installation's zone, which every day handed out here is read in. */
@@ -215,6 +225,9 @@ export class EndAtOnceService {
      * booking whose contract cannot be written is put back and the end refused
      * (`SC-BUN-067`). Otherwise the end has happened and cannot be repeated,
      * so a step that fails there is logged instead.
+     *
+     * Refused with nothing ended where a change of plan was due and is made
+     * first: the credit shown was reckoned before it.
      */
     async end(
         tenantId: string,
@@ -231,6 +244,9 @@ export class EndAtOnceService {
             now,
         );
         const { subscription } = situation!;
+        if (await this.madeWhatWasDue(tenantId, subscription, booking, now)) {
+            throw changedMeanwhile();
+        }
         // Refused before anything is written.
         const declared = this.declaredEndToBringForward(subscription, booking);
         const deletion = await this.deletionOf(subscription, booking, now);
@@ -362,6 +378,22 @@ export class EndAtOnceService {
     }
 
     // ── the end ──────────────────────────────────────────────────────────
+
+    /**
+     * Whether the change of plan due on `subscription` at `now` was made before
+     * the end asked for. Not where the subscription ends at the very moment of
+     * the change, which settles it.
+     */
+    private async madeWhatWasDue(
+        tenantId: string,
+        subscription: Situation['subscription'],
+        booking: SubscriptionBundleRecord | null,
+        now: Date,
+    ): Promise<boolean> {
+        const endsAtItsDate = subscription.pendingEffectiveAt?.getTime() === now.getTime();
+        if (!booking && endsAtItsDate) return false;
+        return (await this.dueChanges?.makeDueChangeOf(tenantId, subscription, now)) ?? false;
+    }
 
     /**
      * What ending the subscription at once at `now` tells its tenant of its

@@ -60,6 +60,23 @@ describe('a contract’s confirmation', () => {
         assert.ok(text.includes('of version 2026-10 apply; they are attached'), text);
     });
 
+    // @requirement SC-CHG-040 — A scheduled change counts from its date, and leaves the tenant in the period that runs
+    test('says from when the plan’s price holds where that is before the contract begins, and only there', async () => {
+        const pricedFrom = '2026-01-31T22:50:00.000Z';
+        const contract = aContract({
+            effectiveFrom: new Date('2026-02-05T09:00:00.000Z'),
+            lineItems: [line('Standard, monatlich', 49, { metadata: { pricedFrom } })],
+        });
+        const [late] = await pageTexts((await confirm(contract)).content);
+        const [onTime] = await pageTexts((await confirm()).content);
+
+        const label = 'Planpreis gilt ab / Plan price from';
+        // Ten to midnight in Berlin.
+        assert.equal(late[late.indexOf(label) + 1], '31.01.2026');
+        assert.equal(late[late.indexOf('Beginn / Start') + 1], '05.02.2026');
+        assert.ok(!onTime.includes(label));
+    });
+
     test('of a contract concluded under no terms says so, rather than naming a version', async () => {
         const text = (
             await pageTexts((await confirm(aContract({ termsVersion: null }))).content)

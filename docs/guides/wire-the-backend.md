@@ -1448,7 +1448,7 @@ none is in scope, or the one found lacks `findVersionById` or `findActivePlanVer
 refused and says which.
 
 The platform brings an account up to date where it writes a change itself: after onboarding, a plan
-change — made at once, or on its date by `materializeDuePlanChanges` (`SC-PRIC-146`) —, a switch or
+change — made at once, or on its date by `materializeDuePlanChanges` (`SC-PRIC-147`) —, a switch or
 a move to another version, an add-on booking, a return and the
 [conversion of a trial](#a-trial-becomes-a-paid-subscription). Your application calls it where it
 writes one, and from the job that renews billing periods:
@@ -1469,13 +1469,10 @@ export class RenewalJob {
 }
 ```
 
-Make the plan changes that are due before you renew: call
-`PendingPlanMaterializationService.materializeDuePlanChanges` first, in the same schedule, and leave
-out of the renewal every subscription whose `pendingEffectiveAt` has come and whose change was not
-made. A change scheduled for the end of a period takes effect at the very moment the next one
-begins. Where your renewal opens and charges that period first, it is charged at the price of the
-plan the tenant leaves — 49 for a month instead of 490 for the year they moved to — and the period
-the change then opens is not charged beside it (`SC-PRIC-146`).
+Renew a subscription whose scheduled plan change is due and not made yet like any other, its add-ons
+included. `recordDueCharges` charges nothing from the date of such a change on until the change is
+made, so it does not matter which of your two jobs comes first: see
+[A scheduled plan change comes due](#a-scheduled-plan-change-comes-due).
 
 The windows to write are what `computeNextPeriod` answers for the subscription and
 `computeNextBundlePeriod` for each booking, both from `@saasicat/nest/billing`: the one period that
@@ -1491,8 +1488,10 @@ period before it, which lets the account charge the months up to the end, and wi
 on. Pass the subscription's `canceledAt`, `canceledEffectiveAt` and `pendingEffectiveAt` to the
 first, and `canceledAt`, `pendingEffectiveAt` and `endsAt` in the plan's context to the second,
 beside the plan's window, `currentPeriodStart` and `currentPeriodEnd`, which every call needs. A
-row stays where it is, and the months are not charged, where a field is missing, where the end was
-declared only after the row's window was over, and where a plan change was due before the end.
+row stays where it is, and the months are not charged, where a field is missing and where the end was
+declared only after the row's window was over. It stays as well where a plan change was due before
+the end and is not made yet: the run that makes it writes the last period and charges the months
+itself (`SC-PRIC-149`).
 
 Roll the window in the subscription's own row, in a statement or a short transaction of its own. A
 tenant that cancels in the same second then cancels what it is charged for: its cancellation is
@@ -1604,9 +1603,10 @@ cannot be written that way depends on why:
 | the contract is refused: the subscriber, the tax decided for them, a plan not sold in the rhythm, an add-on that is not sold beside the plan | refused with the contract's code                               | stays due, `reason: 'contract-refused'` with the code                                       |
 | what it was composed from moved: the subscription, its add-ons or contracts, the tax rate, a promo code redeemed                             | `409 SUBSCRIPTION_CHANGED`; the page asks again                | decided again; after `BOOKING_ATTEMPTS`, `'subscription-moved'`                             |
 | a store failed, also as the transaction was committed                                                                                        | `503 PLAN_CHANGE_CONTRACT_NOT_WRITTEN`; the tenant tries again | stays due, `'contract-not-written'`, `'add-ons-not-ended'` or `'failed'`, each with `error` |
+| your query describes the change otherwise than the subscription schedules it                                                                 | does not arise                                                 | stays due, `'query-disagrees'` with both readings in `error` (`SC-CHG-043`)                 |
 
-Two causes end in the last row, though no store is down and trying again does not help. The error in
-the log, and in the audit entry of a scheduled change, names them:
+Two causes end in the row of a store that failed, though none is down and trying again does not help.
+The error in the log, and in the audit entry of a scheduled change, names them:
 
 - **The version the change names cannot be read.** Your plan repository's `findVersionById` answers
   `null` for it. The change is refused rather than made at the version on sale, which may cost
@@ -1627,7 +1627,8 @@ fit the plan ahead: `BUNDLE_INCOMPATIBLE_WITH_PLAN`, `BUNDLE_CYCLE_EXCEEDS_PLAN`
 `BUNDLE_NOT_PRICED_FOR_THIS_PLAN`. The preview blocks such a change; one your own code scheduled, or
 an add-on version whose terms changed since, reaches the run. End the add-on's booking, give its
 version a price for the plan, or have the tenant choose again. Until then the tenant stays on the plan
-it has.
+it has, and is charged nothing from the date of the change on
+([A scheduled plan change comes due](#a-scheduled-plan-change-comes-due)).
 
 A scheduled change is not withdrawn on its own: what the tenant chooses next takes its place, the plan
 and rhythm they are on included.
@@ -1641,17 +1642,12 @@ its contract fails afterwards (`SC-CHG-027`). It is refused with
 and the contract the agreement runs on, while an agreement concluded from a checkout offer runs —
 the offer's contract, or one that replaced it successor by successor: it would replace what the
 offer sold at the catalogue's prices, and the plan route changes such a plan (`SC-CHG-032`).
-However late `materializeDuePlanChanges` is called, a scheduled change takes effect at the moment it
-was scheduled for: the window it opens and its contract begin there, so a job that runs nightly,
-hourly or after an outage moves no billing day, unless a contract began while the change was due
-(`SC-CHG-028`). Your `PendingPlanQueryPort` returns that moment as `pendingEffectiveAt` on each
-change.
 
 With a charge journal, whatever of the platform opens a billing window charges around it as the
 renewal job above does: first what the subscription owes for the periods before it, at the price it
-had (`SC-PRIC-115`), then the new period. That holds for a scheduled change made by
+had (`SC-PRIC-148`), then the new period. That holds for a scheduled change made by
 `materializeDuePlanChanges`, whose invoice so follows then and not with the next renewal
-(`SC-PRIC-146`), for a plan change made at once into a longer rhythm, for an activation and for a
+(`SC-PRIC-147`), for a plan change made at once into a longer rhythm, for an activation and for a
 return. Where the first charge cannot be written, the scheduled change stays due and the next call
 tries again — the log says so, the audit log does not —, and the plan change, the activation and the
 return fail with nothing written; a first activation, before which nothing is owed, does not ask for
@@ -1703,6 +1699,87 @@ The journal itself collects nothing, and a tenant does not read its charges: wha
 collected once it is [invoiced](#invoices) ([collecting an invoice](#collecting-an-invoice)), and a
 tenant reads what its invoices still owe at `GET /billing/account`
 ([the tenant reads its account](#its-document-the-archive-and-the-mail)).
+
+### A scheduled plan change comes due
+
+A tenant who moves to a cheaper plan or a shorter rhythm does so at the end of the term, so
+`POST billing/plan` only records the change. Two pieces of your application make it on its date:
+
+- **A `PendingPlanQueryPort`**, passed as `tenantBilling.pendingPlanQueryPort`, names the changes
+  that are due. The notes app reads them from its subscriptions, in
+  [`notes-due-plan-changes.ts`](../../examples/notesapp/src/saas/notes-due-plan-changes.ts).
+- **A job** calls `PendingPlanMaterializationService.materializeDuePlanChanges()`, as
+  [`notes-plan-change.job.ts`](../../examples/notesapp/src/saas/notes-plan-change.job.ts) does every
+  hour.
+
+Without the port nothing makes a scheduled change: the tenant stays on the plan they wanted to leave
+and is charged for it. The start says so once in the log, as a warning that begins with "Tenants can
+schedule a change of plan here, and nothing makes it on its date".
+
+**The price holds from the date, however late the job runs** (`SC-PRIC-147`). A tenant who moves
+from 99 to 49 a month on 1 December, and whose change is made on 5 January, is charged 49 for
+December and 49 for January. While the change is due and not made, the account charges nothing from
+its date on, add-ons included, and each call of `recordDueCharges` says in the log which tenant
+waits and since when. The run that makes the change charges what waited. So it does not matter
+whether you renew first or make the changes first, and an open `SCHEDULED_PLAN_CHANGE_FAILED` in the
+audit log means that this tenant gets no invoice from the date on until somebody removes its cause.
+
+**The rest counts from the date as well** (`SC-CHG-040`): the periods, the billing day and the ends
+of the add-ons the new plan includes. The subscription is left in the period that runs as the change
+is made. Its contract begins on the date too, unless another contract began since, such as by an
+add-on booked in between. It then begins as the change is made, and names the date in
+`metadata.pricedFrom` of its plan line; the operator reads it on the contract as "Price holds from",
+the subscriber in the confirmation as "Plan price from".
+
+What your code does for it:
+
+- **Hand over the moment the change was scheduled for** as `pendingEffectiveAt`, and the version it
+  was quoted at as `pendingChangeVersionId`. Hand on these, the plan, the rhythm and the cancellation
+  as the subscription holds them. A change your query describes so differently from your
+  `SubscriptionUsagePort` that it cannot be made is audited as `query-disagrees`, with both readings
+  (`SC-CHG-043`).
+- **Name a change until it is made**, also after the subscription or its contract has ended: its
+  account waits for it, and the run that makes it charges the last month.
+- **Renew a subscription that waits**, its add-ons included. Left out of your renewal, their windows
+  are over: an add-on cancelled meanwhile ends at once instead of at the end of its month, and where
+  the subscription ends before the change is made, the add-ons' last month is never charged.
+- **Before a plan change or a billing window your own code writes**, call
+  `SubscriberChargeService.recordChargesBefore(tenantId, movesAt)` with the moment the new window
+  opens. It charges what the tenant owes on the plan they leave and, unlike `recordDueCharges`,
+  waits for no scheduled change.
+- **In a `TenantSubscriptionWritePort` of your own**, `changePlanImmediate` reads the billing day and
+  the version in effect from `periodsCountFrom`, not from `periodStart`, and writes
+  `minimumTermUntil` where it is not `null`. No compiler finds a field it leaves unread; the
+  persistence contract of `@saasicat/persistence-testing` does.
+
+**A tenant who acts while their change is due acts on the plan it changes to** (`SC-CHG-042`). Before
+a plan change, a cancellation, an end at once under a withdrawal and a return, the platform makes the
+due change itself. Where that moved what the page showed, nothing of the request is done, and the
+answer is `409 SUBSCRIPTION_CHANGED`, for a cancellation and an end at once
+`409 CANCELLATION_TERMS_CHANGED`, and for a return `409 TENANT_RETURN_DUE_CHANGED`: load the page's
+data again and let the tenant confirm what now holds. A tenant on a retired plan or add-on version
+whose date has come is moved to its replacement first in the same way, before a plan change and
+before they take a version offered: `409 SUBSCRIPTION_CHANGED`, `409 VERSION_OFFER_CHANGED` or
+`409 BUNDLE_VERSION_OFFER_CHANGED`. A change that cannot be made holds the tenant up in none of
+these.
+
+**A cancellation lands where it would after a change made on time**, and the account shows that day
+from the date on, made or not. Moved from the month to the year on 1 December and cancelled on the
+10th, the subscription ends a year after the 1st; moved from the year to the month, on 1 January.
+
+**A subscription that ends before the change would begin anything settles it** (`SC-CANC-043`): a
+change whose date is the end or later, and one into the year where the subscription ends before that
+first year is over: cancelled before the date to an end after it, ended at once, or ended by a write
+of yours. The tenant then pays the month, not the year.
+
+Where it stops:
+
+- An add-on the old plan includes can be booked only once the change is made.
+- Where the billing day is the 31st, the last window of an add-on can end a day after the
+  subscription.
+- `SC-PRIC-147` lists what a change made late charges differently: an add-on booked or switched
+  between the date and the run, a billing day that moves, a version retired meanwhile, and a promo
+  code redeemed by the month before a move into the year.
 
 ### What onboarding answers beside the plan
 
@@ -1899,7 +1976,7 @@ even one the version comes to include.
 **A change on a date.** A plan change scheduled for the end of the term — `POST billing/plan` with a
 later effect — and a newer version that takes something away — `POST billing/version-offer/accept` —
 cancel nothing when they are scheduled. `PendingPlanMaterializationService`, which makes the change,
-ends the add-ons with the moment the change takes effect (`SC-CHG-028`), also where it runs days
+ends the add-ons with the moment the change takes effect (`SC-CHG-040`), also where it runs days
 late, and never before a booking began; which add-ons end it reads from those running on that day,
 not from what the preview said when the change was scheduled. Each is weighed by the version it runs
 on then: the one a switch of its own, or the retirement of its version, moves it onto by that day
@@ -3803,13 +3880,22 @@ detached scope, `effectScope(true).run(() => useEntitlement({ endpoint }))`.
   window `within` opens is the one the offer was read with:
   `initialPeriodWindow(startedAt, cycle, timeZone)` from the moment the contract takes effect
   ([below](#what-the-first-invoice-of-a-return-asks)).
+  Conclude for such a tenant without `tx`, and write the subscription in `within`. A plan change that
+  was due before the end is then made first, and the last periods are charged at its price
+  (`SC-CHG-042`). On a transaction of your own the change is not made, since that transaction may
+  hold the subscription it writes: what the account waited to charge is never charged, and the log
+  says so as an error naming the tenant.
 - **A way of your own to conclude** a subscription — a route that writes the subscription and its
   contract itself, without an offer — calls
   `SubscriptionReturnService.takeBackWithin(tenantId, at, by, tx)` from `@saasicat/nest/billing`
   inside the transaction that writes them, before it writes them. It lifts the end and its reason in
   `tx` and answers the end it lifted, or `null` where none stands — a tenant in its trial concludes
   as it did before —, and refuses as the route does where an end stands that the tenant cannot come
-  back from. `assertMayBeTakenBack(tenantId, at)` asks the same before your transaction opens. `by`
+  back from. `assertMayBeTakenBack(tenantId, at)` asks the same before your transaction opens. After
+  it, and before your transaction too, call `makeWhatWasDueBeforeTheEnd(tenantId, now)`: it makes a
+  plan change that was due before the end. Where it answers `true`, the account waited for that
+  change, so call `recordWhatWaited(tenantId, now)` once nothing refuses the conclusion any more; the
+  new subscription's window would otherwise leave the last periods uncharged (`SC-CHG-042`). `by`
   is the actor as your audit log tags it, `web:<email>:<context>` for a person; the lifted reason
   keeps it, and reads as the tenant's administrator once the tenant is deleted. Write the
   subscription as running again, its cancellation dates emptied and a pilot's mark taken off, as

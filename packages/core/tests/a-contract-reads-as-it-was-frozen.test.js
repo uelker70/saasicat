@@ -434,6 +434,36 @@ describe('the lines of a contract', () => {
         );
     });
 
+    // @requirement SC-CHG-040 — A scheduled change counts from its date, and leaves the tenant in the period that runs
+    describe('the day the price of a plan holds from', () => {
+        const BEGINS = '2026-12-05T09:00:00.000Z';
+        const pricedFrom = (named) =>
+            adminContractLinesOf(
+                contract('c1', BEGINS, [
+                    line('plan', 'STANDARD', 49, { metadata: named }),
+                    line('bundle', 'STORAGE', 5, { metadata: named }),
+                ]),
+                () => null,
+            ).map((read) => read.pricedFrom);
+
+        for (const [when, named, expected] of [
+            ['days before', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'],
+            ['a millisecond before', '2026-12-05T08:59:59.999Z', '2026-12-05T08:59:59.999Z'],
+            ['at the very moment', BEGINS, null],
+            ['after', '2026-12-06T00:00:00.000Z', null],
+        ]) {
+            test(`${when} the contract began: ${expected ? 'named on its plan line alone' : 'not named'}`, () => {
+                assert.deepEqual(pricedFrom({ pricedFrom: named }), [expected, null]);
+            });
+        }
+
+        test('is not named where the line names none, or nothing that is a date', () => {
+            for (const named of [null, {}, { pricedFrom: 5 }, { pricedFrom: 'soon' }]) {
+                assert.deepEqual(pricedFrom(named), [null, null]);
+            }
+        });
+    });
+
     test('hand out copies of what the contract froze', () => {
         const frozen = contract('c1', '2026-01-01T00:00:00Z', [
             line('plan', 'BASIC', 29, {

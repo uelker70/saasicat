@@ -4491,7 +4491,7 @@ _Tested by:_
         - an add-on moved meanwhile onto a version the plan holds whole ends on that version
         - an add-on moved meanwhile onto a version the plan does not hold whole runs on
         - a contract written while the run decides is read under the lock: the run decides again,
-          and the change takes effect after it
+          and the contract of the change begins after it
     - a scheduled change the run cannot write stays due, with nothing of it written
         - where the add-ons move before every attempt, the change stays due, recorded as moved, and
           the next run makes it
@@ -4502,8 +4502,8 @@ _Tested by:_
         - where the write claims nothing, nothing is written and nothing is recorded
         - where the contract cannot be written, the change and the end of DMS roll back with it, and
           it stays due
-        - where a port the decision reads fails, the run logs it, the change stays due, and no entry
-          names the add-ons
+        - where a port the decision reads fails, the run logs it, the change stays due, and the
+          entry blames no add-on
     - a change the subscriber schedules anew while the run makes it
         - scheduled for another plan once the run found it is not made as found; the next run makes
           the one scheduled now

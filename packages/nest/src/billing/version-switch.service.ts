@@ -78,6 +78,7 @@ import { BookingLock, SUBSCRIPTION_CHANGED, type UnderTheBookingLock } from './b
 import { CoveredAddOnEndService } from './end-covered-add-ons.js';
 import { contractUnlessTrialOf, intendedContractOf } from './freeze-contract-after.js';
 import { quotaOverTargetBlockers } from './quota-over-target.js';
+import { RetirementMoveService } from './retirement-move.service.js';
 import { subscriptionNotFound } from './subscription-not-found.js';
 import {
     SUBSCRIPTION_USAGE_PORT_TOKEN,
@@ -127,6 +128,11 @@ export class VersionSwitchService {
         // the term; the module always provides it.
         @Inject(AddOnsBesideAChangeService)
         private readonly addOns: Pick<AddOnsBesideAChangeService, 'grantedAt'>,
+        // Present where plan versions are retired: a move that is due is made
+        // before a switch is decided.
+        @Optional()
+        @Inject(RetirementMoveService)
+        private readonly dueMoves: Pick<RetirementMoveService, 'makeDueMoveOf'> | null = null,
     ) {}
 
     /**
@@ -177,6 +183,17 @@ export class VersionSwitchService {
         const sub = await this.subscriptions.findForTenant(tenantId);
         if (!sub) {
             throw subscriptionNotFound(tenantId);
+        }
+        // A retirement's move that is due and not made yet holds from its
+        // date, and nothing makes it once the subscription is on the version
+        // offered. What was shown compares that version with the one retired,
+        // so the switch is asked again, beside the replacement.
+        if (await this.dueMoves?.makeDueMoveOf(tenantId, sub, now)) {
+            const moved = await this.subscriptions.findForTenant(tenantId);
+            throw offerChanged(
+                planVersionId,
+                moved && (await this.offers.termsFor(tenantId, moved, now)),
+            );
         }
         const offer = await this.offers.termsFor(tenantId, sub, now);
         if (
@@ -237,6 +254,8 @@ export class VersionSwitchService {
             // The term and the period stay as they are: nothing restarts.
             periodStart: null,
             periodEnd: null,
+            periodsCountFrom: null,
+            minimumTermUntil: null,
             timeZone: installationZoneOf(this.settings),
             nextStatus: null,
             expectedCanceledAt: sub.canceledAt ?? null,

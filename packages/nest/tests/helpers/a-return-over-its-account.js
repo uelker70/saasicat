@@ -97,6 +97,7 @@ export async function aChargedTenant({
     );
     for (const asked of [
         'recordDueCharges',
+        'recordChargesBefore',
         'holdAccountOf',
         'recordDueChargesOn',
         'chargesOfOpening',

@@ -95,6 +95,7 @@ import {
     type SubscriptionReturnRefusal,
     type SubscriptionSpecialTerm,
     type SubscriptionUsagePort,
+    type SubscriptionUsageRecord,
     type TenantAccessHold,
     type TenantAccessHoldPort,
     type TenantSubscriptionWritePort,
@@ -107,7 +108,7 @@ import { AdminAuditService, platformJobActor } from '../admin/admin-audit.servic
 import { PLAN_REPOSITORY_TOKEN } from '../catalog/catalog.tokens.js';
 import { actorTagOf } from '../core/web-audit.js';
 import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
-import { cancellationLandsAt } from '../entitlement/landed-cancellation.js';
+import { cancellationHasLanded, cancellationLandsAt } from '../entitlement/landed-cancellation.js';
 import { codedError } from '../errors/coded-error.js';
 import { PaymentGatewayRegistry } from '../payments/payment-gateway-registry.js';
 import { SubscriberPaymentMethodService } from '../payments/subscriber-payment-method.service.js';
@@ -138,6 +139,7 @@ import {
     PlanChangePreviewService,
     type PlanChangePreviewIssue,
 } from './plan-change-preview.service.js';
+import { PendingPlanMaterializationService } from './pending-plan-materialization.service.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN, PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
 import type { PlanCatalogSource } from './plan-catalog-source.js';
 import { findPlan } from './plan-helpers.js';
@@ -148,6 +150,7 @@ import {
     type ChargedPeriodRefusal,
     type PlanInARhythm,
 } from './return-beside-a-charged-period.js';
+import { dueChangeOf } from './scheduled-change.js';
 import { SELF_SERVICE_BLOCKED_PLANS_TOKEN } from './self-service-policy.js';
 import { subscriptionNotFound } from './subscription-not-found.js';
 import {
@@ -516,6 +519,14 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
             SubscriberService,
             'quotedTaxFor' | 'grossOfOneInvoice' | 'refusalOfQuoted'
         > | null = null,
+        // Makes a scheduled change that is due before the tenant comes back.
+        // Bound where the installation says which changes are due.
+        @Optional()
+        @Inject(PendingPlanMaterializationService)
+        private readonly dueChanges: Pick<
+            PendingPlanMaterializationService,
+            'makeDueChangeOf'
+        > | null = null,
     ) {}
 
     onModuleInit(): void {
@@ -627,6 +638,10 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
         if (!subscription) throw subscriptionNotFound(tenantId);
         const endsAt = cancellationLandsAt(subscription);
         if (endsAt === null) throw refused('not-ended', standing);
+        // A change due before the end and not made yet comes first: the account
+        // waits for it, and what waited is owed at the price it was shown for.
+        // Where it cannot be made, the return goes on without it.
+        await this.dueChanges?.makeDueChangeOf(tenantId, subscription, now);
         const returned = await this.subscriptionChosen(choice, now);
         const waits = await this.chargedPeriodRefusalOf(tenantId, returned, now);
         if (waits) throw refusedBesideAChargedPeriod(waits);
@@ -760,6 +775,76 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
      */
     async assertMayBeTakenBack(tenantId: string, at: Date, tx?: TransactionContext): Promise<void> {
         await this.endToTakeBack(tenantId, at, tx);
+    }
+
+    /**
+     * Makes the change that fell due before the subscription of `tenantId`
+     * ended and that nothing made yet, as `takeOut` does, for a path that
+     * concludes the new subscription itself. Answers whether one was due, made
+     * now or not: the account waited for it, and that path calls
+     * `recordWhatWaited` once nothing refuses it any more.
+     *
+     * Only where the subscription is over at `now`: on one that runs, the
+     * contract the change writes would refuse the conclusion of another. Not
+     * within a transaction the caller has open, which may hold the row the
+     * change waits for.
+     */
+    async makeWhatWasDueBeforeTheEnd(tenantId: string, now: Date): Promise<boolean> {
+        const waiting = await this.accountWaitingAtTheEnd(tenantId, now);
+        if (!waiting) return false;
+        await this.dueChanges?.makeDueChangeOf(tenantId, waiting.subscription, now);
+        return true;
+    }
+
+    /**
+     * Says as an error, where a path concludes a new subscription for
+     * `tenantId` on `tx`, a transaction the caller has open, that the account
+     * still waits for a change `makeWhatWasDueBeforeTheEnd` would have made:
+     * the new subscription takes the place of the window it waits with, and no
+     * run finds what is owed for it afterwards. Says nothing where nothing
+     * waits.
+     */
+    async reportWhatIsLeftUncharged(
+        tenantId: string,
+        now: Date,
+        tx: TransactionContext,
+    ): Promise<void> {
+        const waiting = await this.accountWaitingAtTheEnd(tenantId, now, tx);
+        if (!waiting) return;
+        this.logger.error(
+            `Tenant ${tenantId} concludes on the caller's transaction while their change of plan ` +
+                `scheduled for ${waiting.since.toISOString()} is not made. What the ended ` +
+                'subscription owes from then on is not charged at the price of that change, and ' +
+                'no run makes up for it. Conclude for a tenant whose subscription ended without ' +
+                '`tx`, and pass your own writes as `within`; correct the account of this one.',
+        );
+    }
+
+    /**
+     * The subscription of `tenantId` where it is over at `now` and a change
+     * due before its end is not made yet, which its account waits for since
+     * the date of that change; null where nothing waits.
+     */
+    private async accountWaitingAtTheEnd(
+        tenantId: string,
+        now: Date,
+        tx?: TransactionContext,
+    ): Promise<{ readonly subscription: SubscriptionUsageRecord; readonly since: Date } | null> {
+        if (!this.dueChanges || !this.charges) return null;
+        const subscription = await this.subscriptions.findForTenant(tenantId, tx);
+        if (!subscription || !cancellationHasLanded(subscription, now)) return null;
+        const since = dueChangeOf(subscription, now, installationZoneOf(this.settings));
+        return since && { subscription, since };
+    }
+
+    /**
+     * Charges what the ended subscription of `tenantId` owes for the periods
+     * begun before `now`, before a new one takes the place of its window: at
+     * the price of the change made (`makeWhatWasDueBeforeTheEnd`), or of the
+     * plan it was on where that change could not be made.
+     */
+    recordWhatWaited(tenantId: string, now: Date): Promise<void> {
+        return recordChargesBefore(this.charges, tenantId, now);
     }
 
     /**

@@ -10,14 +10,15 @@ all the months missed, and the account charged that window once: a plan at 49
 with an add-on at 10, paid from 16 November and renewed on 20 February, was
 charged 118 instead of 236. Both now answer with the period that runs at the
 moment of the renewal, and the account charges each period before it on its own,
-at the price that applied when it began (`SC-PRIC-054`). The subscription shows
+at the price that applied when it began (`SC-PRIC-149`). The subscription shows
 the running month, and a plan change is measured on it.
 
 Where a subscription or an add-on ended in such a gap, both functions answer
 once with the last period before the end instead of `null`, and the months up to
 it are charged as well: 118 instead of 59 where that plan and its add-on ended
 on 16 January. Only an end declared while the period on the row still ran is
-caught up, and none with a plan change due before it.
+caught up. Where a plan change was due before the end and is not made yet, the
+run that makes it charges those months instead.
 
 For integrators:
 
