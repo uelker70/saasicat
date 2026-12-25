@@ -5,10 +5,14 @@
 // `a-push-to-main-skips-only-what-a-pull-request-tested.test.js`.
 //
 // Which commands are checks is read from the scripts: in the root `package.json`
-// every linter, the typecheck, the formatting, the repository's own tests and the
-// guard of the requirements, in a package the check of the source it ships. A new
-// one that CI does not run fails here. Three checks are no script of their own and
+// every linter, the typechecks, the formatting, the repository's own tests and
+// the guard of the requirements, in a package the check of the source it ships. A
+// new one that CI does not run fails here. Four are no script of their own and
 // are named below.
+//
+// A job that checks is held to one shape instead of a list of what would switch
+// a check off: the steps that prepare it, then one check a step, and no key but
+// those the shape needs. Whatever else forgives a failure is refused unnamed.
 
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
@@ -22,13 +26,11 @@ const { scripts } = JSON.parse(read('package.json'));
 const workflow = parse(read('.github/workflows/ci.yml'));
 const jobs = Object.entries(workflow.jobs);
 
-const says = (run, command) => ` ${run.replace(/\s+/g, ' ')} `.includes(` ${command} `);
-
 const checks = [
     ...Object.keys(scripts)
         .filter((name) => /^(lint|typecheck|format:check|test:repo|requirements:guard)/.test(name))
         .filter((name) => !name.endsWith(':update'))
-        .map((name) => [`pnpm run ${name}`, scripts[name]]),
+        .map((name) => [`pnpm run ${name}`, scripts[name], `pnpm exec ${scripts[name]}`]),
     ...readdirSync(new URL('../packages', import.meta.url))
         .map((name) => JSON.parse(read(`packages/${name}/package.json`)))
         .filter((manifest) => manifest.scripts?.['test:shipped-source'])
@@ -38,80 +40,105 @@ const checks = [
     ['pnpm dlx jscpd@4'],
     ['pnpm dlx jscpd@4 -c .jscpd.tests.json'],
 ];
-const stepsThatRun = (commands) =>
-    jobs.flatMap(([name, { steps }]) =>
-        steps
-            .filter(({ run = '' }) => commands.some((command) => says(run, command)))
-            .map((step) => ({ job: name, ...step })),
-    );
-const checkSteps = checks.flatMap(stepsThatRun);
-const checkJobs = new Set(checkSteps.map(({ job }) => job));
 
-const SUITES = ['coverage', 'test:component', 'test:integration', 'test:e2e'];
-const isSuite = ({ run = '' }) => run.split(/\s+/).some((word) => SUITES.includes(word));
+/** Whether the step is one of `commands` and nothing beside it, `--` options aside. */
+const is =
+    (commands) =>
+    ({ run = '' }) => {
+        // An operator inside `${{ }}` is the workflow's, not the shell's.
+        const shell = run.trim().replace(/\$\{\{[^}]*\}\}/g, '');
+        if (/[|;&\n]/.test(shell)) return false;
+        return commands.some((command) => run === command || run.startsWith(`${command} --`));
+    };
+const isACheck = (step) => checks.some((commands) => is(commands)(step));
+const checkJobs = jobs.filter(([, { steps }]) => steps.some(isACheck));
+
+const RUNS_ON = "${{ !cancelled() && steps.prepared.outcome == 'success' }}";
+/** The steps up to the one that prepares the job, and those after it. */
+const cut = ({ steps }) => {
+    const prepared = steps.findIndex(({ id }) => id === 'prepared') + 1;
+    return { preparing: steps.slice(0, prepared), after: steps.slice(prepared) };
+};
+const prepared = jobs.filter(([, job]) => cut(job).preparing.length > 0);
+const named = (entries) => entries.map(([name]) => name);
 
 describe('the checks that run no suite', () => {
-    test('are each run, in one job without a suite', () => {
+    test('are each run by one step', () => {
         assert.ok(scripts.typecheck && scripts.lint);
-        const withSuites = jobs
-            .filter(([, { steps }]) => steps.some(isSuite))
-            .map(([name]) => name);
-        assert.ok(withSuites.length > 0);
-        const misplaced = checks
-            .map((commands) => [
-                commands[0],
-                [...new Set(stepsThatRun(commands).map((s) => s.job))],
-            ])
-            .filter(([, where]) => where.length !== 1 || withSuites.includes(where[0]));
-        assert.deepEqual(misplaced, []);
-    });
-
-    test('fail their job when they fail', () => {
-        // A `||` inside `${{ }}` is the workflow's, not the shell's.
-        const forgives = (run) => /\|\||;|\bset \+e\b/.test(run.replace(/\$\{\{[^}]*\}\}/g, ''));
-        const forgiven = checkSteps
-            .filter((step) => step['continue-on-error'] || forgives(step.run))
-            .map(({ job, name }) => `${job}: ${name}`);
-        assert.deepEqual(forgiven, []);
+        const found = checks.map((commands) => [
+            commands[0],
+            jobs.flatMap(([, { steps }]) => steps).filter(is(commands)).length,
+        ]);
         assert.deepEqual(
-            [...checkJobs].filter((name) => workflow.jobs[name]['continue-on-error']),
+            found.filter(([, steps]) => steps !== 1),
             [],
         );
     });
 
-    test('compare with `main` where they ask what changed', () => {
-        const [guard] = stepsThatRun(['pnpm run requirements:guard']);
-        assert.ok(says(guard.run, '-- --head ${{ github.event.pull_request.head.sha ||'));
-        const checkout = workflow.jobs[guard.job].steps.find(({ uses = '' }) =>
-            uses.startsWith('actions/checkout@'),
+    test('share their jobs with nothing else, a suite least of all', () => {
+        assert.deepEqual(named(checkJobs), ['duplication', 'source-checks', 'workspace-checks']);
+        const others = checkJobs.flatMap(([name, job]) =>
+            cut(job)
+                .after.filter((step) => step.run && !isACheck(step))
+                .map((step) => `${name}: ${step.name}`),
         );
+        assert.deepEqual(others, []);
+    });
+
+    test('are in jobs of one shape, which leaves a failure no way to be forgiven', () => {
+        const SHAPE = ['if', 'needs', 'runs-on', 'steps'];
+        const STEP = ['id', 'if', 'name', 'run', 'uses', 'with'];
+        for (const [name, job] of checkJobs) {
+            assert.deepEqual(Object.keys(job).sort(), SHAPE, name);
+            const keys = job.steps.flatMap((step) => Object.keys(step));
+            assert.deepEqual(
+                keys.filter((key) => !STEP.includes(key)),
+                [],
+                name,
+            );
+        }
+        assert.equal(workflow.defaults, undefined);
+    });
+
+    test('compare with `main` where they ask what changed', () => {
+        const isTheGuard = is(['pnpm run requirements:guard']);
+        const [, { steps }] = checkJobs.find(([, job]) => job.steps.some(isTheGuard));
+        assert.ok(
+            steps
+                .find(isTheGuard)
+                .run.includes('-- --head ${{ github.event.pull_request.head.sha ||'),
+        );
+        const checkout = steps.find(({ uses = '' }) => uses.startsWith('actions/checkout@'));
         assert.equal(checkout.with['fetch-depth'], 0);
     });
 });
 
-describe('a check that fails', () => {
-    const RUNS_ON = "${{ !cancelled() && steps.prepared.outcome == 'success' }}";
-    const afterItsPreparation = ({ steps }) =>
-        steps.slice(steps.findIndex(({ id }) => id === 'prepared') + 1);
-
+describe('a check or a suite that fails', () => {
     test('keeps no later one of its job from running', () => {
-        const several = jobs.filter(([, { steps }]) => steps.some(({ id }) => id === 'prepared'));
-        const silenced = several.flatMap(([name, job]) =>
-            afterItsPreparation(job)
-                .filter((step) => step.run && step.if !== RUNS_ON)
+        const silenced = prepared.flatMap(([name, job]) =>
+            cut(job)
+                .after.filter((step) => step.run && step.if !== RUNS_ON)
                 .map((step) => `${name}: ${step.name}`),
         );
         assert.deepEqual(silenced, []);
-        // `duplication` has nothing to prepare: its second step runs always.
-        const unprepared = [...checkJobs].filter(
-            (name) => !several.some(([prepared]) => prepared === name),
+        // `duplication` has nothing to prepare: its second check runs always.
+        const unprepared = checkJobs.filter(([name]) => !named(prepared).includes(name));
+        assert.deepEqual(named(unprepared), ['duplication']);
+        assert.deepEqual(
+            workflow.jobs.duplication.steps.filter(isACheck).map((step) => step.if),
+            [undefined, 'always()'],
         );
-        assert.deepEqual(unprepared, ['duplication']);
-        const [first, ...later] = checkSteps.filter(({ job }) => job === 'duplication');
-        assert.equal(first.if, undefined);
-        assert.ok(
-            later.filter((step) => step.name !== first.name).every((s) => s.if === 'always()'),
+    });
+
+    test('is not skipped by a preparation that did not run', () => {
+        const optional = prepared.flatMap(([name, job]) =>
+            cut(job)
+                .preparing.filter(
+                    (step) => 'if' in step || 'continue-on-error' in step || isACheck(step),
+                )
+                .map((step) => `${name}: ${step.name}`),
         );
+        assert.deepEqual(optional, []);
     });
 });
 
@@ -120,15 +147,13 @@ describe('a job that fails', () => {
         const mayCancel = (permissions) =>
             permissions !== undefined &&
             (typeof permissions !== 'object' || permissions.actions === 'write');
-        const ending = jobs
-            .filter(
-                ([, { permissions, strategy, concurrency }]) =>
-                    mayCancel(permissions) ||
-                    concurrency !== undefined ||
-                    (strategy && strategy['fail-fast'] !== false),
-            )
-            .map(([name]) => name);
-        assert.deepEqual(ending, []);
+        const ending = jobs.filter(
+            ([, { permissions, strategy, concurrency }]) =>
+                mayCancel(permissions) ||
+                concurrency !== undefined ||
+                (strategy && strategy['fail-fast'] !== false),
+        );
+        assert.deepEqual(named(ending), []);
         assert.deepEqual(workflow.permissions, { contents: 'read' });
     });
 });

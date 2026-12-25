@@ -233,9 +233,10 @@ jobs:
             # and proved nothing. The checkout stays on the merge result,
             # because that is what every other step here should be testing.
             #
-            # On `main` it compares `main` with itself. What landed there was
-            # judged on its pull request, commit by commit, which the one commit
-            # of a squash no longer allows.
+            # On `main` it compares `main` with itself and judges nothing. What
+            # came by a pull request was judged there, commit by commit, which
+            # the one commit of a squash no longer allows; a direct push is not
+            # judged.
             - name: Guard the requirements against main
               if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
               run: pnpm run requirements:guard -- --head ${{ github.event.pull_request.head.sha || github.sha }}
@@ -249,10 +250,13 @@ jobs:
               run: pnpm run lint:md
             # Counts the rules in oxlint.config.mts, and the comments that switch
             # them off, against anti-slop-ratchet.json — exact, only downwards.
-            # scripts/ belongs to no workspace, hence its own typecheck first.
             - name: Anti-slop ratchet
               if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
               run: pnpm run lint:anti-slop
+            # scripts/ belongs to no workspace, so `pnpm -r typecheck` misses it.
+            - name: Typecheck the repository's scripts
+              if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
+              run: pnpm run typecheck:scripts
             - name: Lint
               if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
               run: pnpm exec eslint .
@@ -310,14 +314,15 @@ jobs:
             # Code that is very likely wrong or useless, in every source. Unlike
             # the ratchet it keeps no baseline: a finding fails. Which category
             # and why is in oxlint.correctness.config.mts. The rules with types
-            # read the built packages, so the step stays after the build; the
-            # guard after it holds that they report where the configuration
-            # promises and its exemptions reach no further than said.
+            # read the built packages, so the step stays after the build.
             - name: Lint (oxlint correctness)
               if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
-              run: |
-                  pnpm run lint:correctness
-                  node scripts/oxlint-gegenprobe.mts
+              run: pnpm run lint:correctness
+            # Holds that those rules report where the configuration promises and
+            # that its exemptions reach no further than said.
+            - name: Counter-check the oxlint configuration
+              if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
+              run: node scripts/oxlint-gegenprobe.mts
             # Checks that span the whole workspace rather than one package —
             # they need every dist/ present, so they cannot live in a package
             # suite without breaking `pnpm --filter <pkg> test` on a clean
