@@ -103,6 +103,9 @@ function freezeOver({ plan = STANDARD, lines = [], cancelled = [], inForce = () 
                 leftOutBundleVersionIds: cancelled,
             };
         },
+        async computeLimitsAfter() {
+            return { plan: plan.id, quotas: {}, features: new Set(plan.features) };
+        },
     };
     const source = {
         async findBoundPlanVersion() {

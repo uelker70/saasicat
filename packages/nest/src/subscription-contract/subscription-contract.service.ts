@@ -1,5 +1,6 @@
 import {
     ConflictException,
+    HttpException,
     Inject,
     Injectable,
     NotFoundException,
@@ -109,13 +110,18 @@ export function contractNoneToSucceed(tenantId: string, at: Date): ConflictExcep
 
 /** Whether `error` is `contractNoneToSucceed`'s refusal. */
 export function isNoneToSucceed(error: unknown): boolean {
-    if (!(error instanceof ConflictException)) return false;
+    return refusesWith(error, CONTRACT_ERROR_CODES.SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED);
+}
+
+/** Whether `error` refuses a contract for stating a rate other than the one decided for it. */
+export function isRateNotDecided(error: unknown): boolean {
+    return refusesWith(error, CONTRACT_ERROR_CODES.SUBSCRIPTION_CONTRACT_TAX_RATE_NOT_DECIDED);
+}
+
+function refusesWith(error: unknown, code: string): boolean {
+    if (!(error instanceof HttpException)) return false;
     const body = error.getResponse();
-    return (
-        typeof body === 'object' &&
-        'code' in body &&
-        body.code === CONTRACT_ERROR_CODES.SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED
-    );
+    return typeof body === 'object' && 'code' in body && body.code === code;
 }
 
 /** A recorded line as the data that writes it: everything but what the store assigned. */
@@ -666,12 +672,18 @@ export class SubscriptionContractService implements OnModuleInit {
      * write's own transaction, from the same read of the subscriber the
      * successor copies. A discount line counts as often as its rhythm falls due
      * (`asHandedOver`).
+     *
+     * With `tx`, both are written on the caller's transaction and none is
+     * opened here, so the change the contract records and the contract land
+     * together or not at all. Answered `null` or refused, the caller rolls it
+     * back with what it wrote beside them.
      */
     async writeSuccessor(
         previous: SubscriptionContractRecord | null,
         handedOver: CreateSubscriptionContractData,
         at: Date,
         options: SuccessorOptions = {},
+        tx?: TransactionContext,
     ): Promise<SubscriptionContractRecord | null> {
         const next = asHandedOver(handedOver, options);
         this.assertCreateData(next);
@@ -682,7 +694,8 @@ export class SubscriptionContractService implements OnModuleInit {
             );
         }
         if (previous) this.assertTerminable(previous, { effectiveUntil: at, status: 'superseded' });
-        const write = (tx?: TransactionContext) => this.succeed(previous, next, at, options, tx);
+        const write = (on?: TransactionContext) => this.succeed(previous, next, at, options, on);
+        if (tx !== undefined) return write(tx);
         return this.transactions ? this.transactions.run(write) : write();
     }
 

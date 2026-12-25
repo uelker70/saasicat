@@ -8,6 +8,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { freezeOfAChange } from './helpers/freeze-of-a-change.js';
 import { scheduledChangeRun, schedulingThe } from './helpers/scheduled-change-run.js';
 
 /** The moment the changes below were scheduled for. */
@@ -198,7 +199,7 @@ test('the contract a scheduled change ends in records what was agreed when it wa
         agreedAt: new Date('2026-04-02T08:00:00.000Z'),
     };
     let pending = agreed;
-    const frozen = [];
+    const { calls, port } = freezeOfAChange();
     const due = { tenantId: 't1', pendingPlan: 'STANDARD', pendingEffectiveAt: SCHEDULED_FOR };
     const service = scheduledChangeRun({
         query: { findDuePendingPlanChanges: async () => [due] },
@@ -210,20 +211,12 @@ test('the contract a scheduled change ends in records what was agreed when it wa
             },
         },
         entitlements: { invalidateTenant() {} },
-        contractFreeze: {
-            async assertContractFor() {},
-            async freezeOnPlanChange(...args) {
-                frozen.push(args);
-            },
-            async hasContractInForce() {
-                return true;
-            },
-        },
+        contractFreeze: port,
         usage: { findForTenant: async () => schedulingThe(due, { pendingAgreement: pending }) },
     });
 
     await service.materializeDuePlanChanges(new Date('2026-06-09T00:00:00.000Z'));
 
-    const [[, , , , , terms]] = frozen;
-    assert.deepEqual(terms, { agreed });
+    const [[, , , , , agreement]] = calls.written;
+    assert.deepEqual(agreement, agreed);
 });

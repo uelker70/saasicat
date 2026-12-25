@@ -65,7 +65,7 @@ function assertConcludedAlone(seen) {
 const offersOf = async (account) =>
     (await account.contracts.list({ tenantId: 't1' })).map((one) => one.originalOfferId);
 
-// @requirement SC-BUN-093 — A tenant's bookings, plan changes, conclusion and runs on a date wait for each other
+// @requirement SC-BUN-098 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
 describe('an offer concluded while a write is decided, moving neither the subscription row nor a booking', () => {
     test('an activation: refused as changed, and nothing of it is written — no plan, no end of DMS, no contract of its own', async (t) => {
         const seen = [];
@@ -207,7 +207,7 @@ const aLockOn = (contracts, tx = { on: 'the lock' }) =>
         contracts,
     );
 
-// @requirement SC-BUN-093 — A tenant's bookings, plan changes, conclusion and runs on a date wait for each other
+// @requirement SC-BUN-098 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
 describe('the contracts a write stands on', () => {
     test('a contract concluded at every decision of a booking: refused as changed after BOOKING_ATTEMPTS, nothing written', async () => {
         const contracts = contractStore([]);

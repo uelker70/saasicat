@@ -17,15 +17,12 @@ import type {
     ScheduledPlanChangeInput,
     StartAgainInput,
     StartAgainResult,
-    SubscriptionPutBack,
     TenantSubscriptionWritePort,
     TransactionContext,
 } from '@saasicat/core';
 import {
     NO_SCHEDULED_CHANGE,
-    columnsClaimedByPutBack,
     columnsOfPeriodOpened,
-    columnsPutBack,
     noActivePlanVersion,
     pendingAgreementColumns,
     scheduledChangeAfterWrite,
@@ -133,17 +130,7 @@ export class DrizzleTenantSubscriptionWrite implements TenantSubscriptionWritePo
             // Null and undefined both mean "leave the trial as it is" — the
             // platform passes a carried-over end date or nothing at all.
             if (input.trialEndsAt) written.trialEndsAt = input.trialEndsAt;
-            // A change taken back writes the row as it was read, over
-            // everything above derived from the change — and only while the
-            // row is still as the change left it.
-            if (input.putsBack) Object.assign(written, columnsPutBack(input.putsBack));
-            const claimed = await this.claim(
-                db,
-                tenantId,
-                input.expectedCanceledAt,
-                written,
-                input.putsBack ? asChangedIs(input.putsBack) : [],
-            );
+            const claimed = await this.claim(db, tenantId, input.expectedCanceledAt, written);
             const after = await this.requireSubscription(db, tenantId);
             return {
                 plan: after.plan,
@@ -551,36 +538,6 @@ export class DrizzleTenantSubscriptionWrite implements TenantSubscriptionWritePo
         if (input.restoresQuotedVersion) return quotedVersionId;
         return takesBookingsAt(quoted, asOf) ? quotedVersionId : null;
     }
-}
-
-/**
- * The row as the plan change being put back left it, column by column
- * (`SubscriptionPutBack.asChanged`): a put-back over a row another request has
- * changed since claims nothing.
- */
-function asChangedIs(putBack: SubscriptionPutBack): SQL[] {
-    const claimed = columnsClaimedByPutBack(putBack);
-    return [
-        eq(subscriptions.plan, claimed.plan),
-        eq(subscriptions.billingCycle, claimed.billingCycle),
-        eq(subscriptions.status, claimed.status),
-        columnIs(subscriptions.currentPeriodStart, claimed.currentPeriodStart),
-        columnIs(subscriptions.currentPeriodEnd, claimed.currentPeriodEnd),
-        ...(claimed.billingAnchorDay === undefined
-            ? []
-            : [columnIs(subscriptions.billingAnchorDay, claimed.billingAnchorDay)]),
-        columnIs(subscriptions.billingTimeZone, claimed.billingTimeZone),
-        columnIs(subscriptions.pendingPlan, claimed.pendingPlan),
-        columnIs(subscriptions.pendingBillingCycle, claimed.pendingBillingCycle),
-        columnIs(subscriptions.pendingEffectiveAt, claimed.pendingEffectiveAt),
-        columnIs(subscriptions.pendingChangeVersionId, claimed.pendingChangeVersionId),
-        columnIs(subscriptions.pendingTermsVersion, claimed.pendingTermsVersion),
-        columnIs(
-            subscriptions.pendingCancellationNoticeDays,
-            claimed.pendingCancellationNoticeDays,
-        ),
-        columnIs(subscriptions.pendingAgreedAt, claimed.pendingAgreedAt),
-    ];
 }
 
 /**

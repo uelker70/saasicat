@@ -24,6 +24,7 @@ import { SaaSiCatModule } from '../dist/platform/index.js';
 import { aTenant, DECEMBER, NOVEMBER, ON_THE_DAY } from './helpers/a-tenant-changing-its-plan.js';
 import { line, utc } from './helpers/charge-journal.js';
 import { ADD_ONS } from './helpers/covered-add-ons.js';
+import { freezeOfAChange } from './helpers/freeze-of-a-change.js';
 import { answersEverything, bootable, everythingOnOptions } from './helpers/operator-routes.js';
 import { schedulingThe } from './helpers/scheduled-change-run.js';
 
@@ -78,7 +79,7 @@ function journalFailing(t, tenant, failsAt) {
     });
 }
 
-// @requirement SC-PRIC-113 — A scheduled plan change is charged when the run makes it
+// @requirement SC-PRIC-146 — The period a scheduled plan change opens is charged as the run makes the change
 describe('the run charges the change it makes', () => {
     test('its first period is on the account at the new price once the change is made, and no period of the old one beside it', async (t) => {
         const tenant = await dueForBusiness(t);
@@ -121,20 +122,20 @@ describe('the run charges the change it makes', () => {
         assert.deepEqual(planPeriodsOf(tenant), [NOVEMBER_AT_49, DECEMBER_AT_99]);
     });
 
-    test('a change left standing without its contract is charged under the one the journal writes', async (t) => {
+    test('a change whose contract could not be written is charged once, when the next run makes it', async (t) => {
         t.mock.method(Logger.prototype, 'error', () => {});
-        const tenant = await dueForBusiness(t, {
-            freeze: { fails: 1 },
-            writes: { takeBackFails: true },
-        });
+        const tenant = await dueForBusiness(t, { freeze: { fails: 1 } });
 
         assert.deepEqual(await tenant.run(), { applied: 0 });
 
-        assert.equal(tenant.account.subscription.plan, 'BUSINESS');
+        assert.equal(tenant.account.subscription.plan, 'STANDARD');
+        assert.deepEqual(planPeriodsOf(tenant), [NOVEMBER_AT_49]);
+
+        assert.deepEqual(await tenant.run(new Date('2026-12-01T04:35:00.000Z')), { applied: 1 });
         assert.deepEqual(planPeriodsOf(tenant), [NOVEMBER_AT_49, DECEMBER_AT_99]);
     });
 
-    test('a change put back, which stays due, charges nothing for the day it was to take effect', async (t) => {
+    test('a change not made, which stays due, charges nothing for the day it was to take effect', async (t) => {
         t.mock.method(Logger.prototype, 'error', () => {});
         const tenant = rolledIntoDecember(await dueForBusiness(t, { freeze: { fails: 1 } }));
 
@@ -227,7 +228,7 @@ describe('the run charges the window it ends before it moves it', () => {
     });
 });
 
-// @requirement SC-PRIC-113 — A scheduled plan change is charged when the run makes it
+// @requirement SC-PRIC-146 — The period a scheduled plan change opens is charged as the run makes the change
 // @requirement SC-PRIC-115 — A change that opens a billing window first charges what came before it
 describe('where the platform keeps the account, the run of its scheduled changes reaches it', () => {
     test('started through the platform module, it asks the journal up to the moment before the change', async (t) => {
@@ -259,7 +260,7 @@ describe('where the platform keeps the account, the run of its scheduled changes
         })
             // Nothing refuses the change.
             .overrideProvider(CONTRACT_FREEZE_PORT_TOKEN)
-            .useValue({ hasContractInForce: async () => true, assertContractFor: async () => {} })
+            .useValue(freezeOfAChange().port)
             .compile();
         const asked = t.mock.method(
             moduleRef.get(SubscriberChargeService, { strict: false }),

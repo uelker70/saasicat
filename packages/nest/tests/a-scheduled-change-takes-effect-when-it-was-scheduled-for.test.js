@@ -28,7 +28,12 @@ import {
     retirementReach,
 } from '../dist/billing/index.js';
 import { anAccount, line } from './helpers/charge-journal.js';
-import { rowWritingPort, usageRecord } from './helpers/subscription-fixtures.js';
+import { freezeOfAChange } from './helpers/freeze-of-a-change.js';
+import {
+    rowWritingPort,
+    transactionsOverRow,
+    usageRecord,
+} from './helpers/subscription-fixtures.js';
 import { scheduledChangeRun } from './helpers/scheduled-change-run.js';
 
 const BERLIN = 'Europe/Berlin';
@@ -107,27 +112,19 @@ function theRun({
     row = rowBefore(),
     settings = { timeZone: BERLIN },
     inForceAt = () => true,
-    freeze = async () => {},
+    freeze,
     query = (state, now) =>
         state.row.pendingPlan && state.row.pendingEffectiveAt <= now ? [dueOf(state.row)] : [],
 } = {}) {
-    const state = { row, written: [], checked: [], frozen: [], logged: [], errors: [] };
+    const contractFreeze = freezeOfAChange({ write: freeze, inForceAt });
+    const { composed, written: frozen } = contractFreeze.calls;
+    const state = { row, written: [], composed, frozen, logged: [], errors: [] };
     const service = scheduledChangeRun({
         query: { findDuePendingPlanChanges: async (now) => query(state, now) },
         writes: rowWritingPort(state.row, state.written),
         entitlements: { invalidateTenant() {} },
-        contractFreeze: {
-            async assertContractFor(...args) {
-                state.checked.push(args);
-            },
-            async freezeOnPlanChange(...args) {
-                state.frozen.push(args);
-                await freeze(...args);
-            },
-            async hasContractInForce(_tenantId, moment) {
-                return inForceAt(moment);
-            },
-        },
+        contractFreeze: contractFreeze.port,
+        transactions: transactionsOverRow(state.row),
         usage: { findForTenant: async () => ({ ...state.row }) },
         audit: { log: async () => {} },
         settings,
@@ -139,9 +136,9 @@ function theRun({
     return { state, service };
 }
 
-/** The moment the contract was asked for, and the moment it was frozen from. */
+/** The moment the contract was composed for, and the moment it was written from. */
 const contractFrom = (state) => [
-    isoOf(state.checked[0][2].effectiveFrom),
+    isoOf(state.composed[0][2].effectiveFrom),
     isoOf(state.frozen[0][3]),
 ];
 
@@ -345,7 +342,7 @@ describe('a scheduled change, whenever the run comes', () => {
 
 // @requirement SC-CHG-028 — A scheduled change takes effect when it was scheduled for, however late it is made
 describe('a scheduled change whose contract cannot be written', () => {
-    test('is put back as it was read, and the next run opens the same window', async () => {
+    test('leaves the subscription as it was read, and the next run opens the same window', async () => {
         let attempts = 0;
         const before = rowBefore({ billingTimeZone: null });
         const { state, service } = theRun({
@@ -359,16 +356,14 @@ describe('a scheduled change whose contract cannot be written', () => {
 
         await service.materializeDuePlanChanges(at(AFTER_MIDNIGHT));
 
-        assert.deepEqual(windowOf(state.row), asRead, 'put back as it was read');
+        assert.deepEqual(windowOf(state.row), asRead, 'as it was read');
         assert.equal(isoOf(state.row.pendingEffectiveAt), AGREED, 'still due');
 
         const next = await service.materializeDuePlanChanges(at('2026-02-02T03:20:00.000Z'));
 
         assert.equal(next.applied, 1);
-        const [first, putBack, again] = state.written;
-        assert.ok(putBack.putsBack);
         assert.deepEqual(
-            [first, again].map((write) => [isoOf(write.periodStart), isoOf(write.periodEnd)]),
+            state.written.map((write) => [isoOf(write.periodStart), isoOf(write.periodEnd)]),
             [
                 [AGREED, FEB28],
                 [AGREED, FEB28],
@@ -389,7 +384,8 @@ describe('a scheduled change and a contract written after the moment it was sche
     // be superseded before it began.
     const BOOKED = at('2026-02-01T00:30:00.000Z');
 
-    test('takes effect when the run makes it, its window and its contract together', async () => {
+    test('takes effect when the run makes it, its window and its contract together', async (t) => {
+        t.mock.timers.enable({ apis: ['Date'], now: at(AFTER_MIDNIGHT).getTime() });
         const { state, service } = theRun({ inForceAt: (moment) => moment >= BOOKED });
 
         const { applied } = await service.materializeDuePlanChanges(at(AFTER_MIDNIGHT));
@@ -540,17 +536,18 @@ describe('a scheduled change, its contract and the journal', () => {
                 },
             },
             entitlements: { invalidateTenant() {} },
-            contractFreeze: {
-                async assertContractFor() {},
-                async freezeOnPlanChange(_tenantId, plan, _cycle, effectiveFrom) {
-                    await account.supersede(effectiveFrom);
+            contractFreeze: freezeOfAChange({
+                async write({ next }) {
+                    await account.supersede(next.effectiveFrom);
                     await account.contract({
-                        effectiveFrom,
-                        lineItems: [line('plan', plan, 10, { sourceVersionId: 'pv-starter-1' })],
+                        effectiveFrom: next.effectiveFrom,
+                        lineItems: [
+                            line('plan', next.change.plan, 10, { sourceVersionId: 'pv-starter-1' }),
+                        ],
                     });
                 },
-                hasContractInForce: async (_tenantId, moment) => account.hasContractInForce(moment),
-            },
+                inForceAt: (moment) => account.hasContractInForce(moment),
+            }).port,
             usage: { findForTenant: async () => ({ ...sub }) },
             audit: { log: async () => {} },
             settings: { timeZone: BERLIN },

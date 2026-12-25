@@ -18,6 +18,11 @@ import {
     TENANT,
     aTrialInTheDatabase,
     bookingOf,
+    charged,
+    contractsOf,
+    day,
+    secondWaitsForFirst,
+    withEveryRowRefused,
 } from './a-trial-in-the-database.js';
 import {
     AN_HOUR_LATE,
@@ -29,44 +34,14 @@ import {
 } from './a-trial-to-convert.js';
 import { utc } from './charge-journal.js';
 import { ADD_ONS } from './covered-add-ons.js';
-import { followed } from './two-at-one-lock.js';
+import { followed, valueOf } from './two-at-one-lock.js';
 
 const { calendar: CALENDAR, dms: DMS } = ADD_ONS;
 const { standard: STANDARD, business: BUSINESS } = PLANS;
 const PERIOD = ['2026-11-16', '2026-12-16'];
 const paid = (source, { monthlyNet }) => [source, Number(monthlyNet), ...PERIOD];
-const day = (stored) => stored?.slice(0, 'YYYY-MM-DD'.length) ?? null;
 /** The order the rows of a set are compared in, whatever ids they were given. */
 const sorted = (entries) => entries.map((entry) => JSON.stringify(entry)).sort();
-
-/** The value a followed call came to, or its refusal thrown. */
-async function valueOf(call) {
-    const { value, error } = await call.outcome;
-    if (error) throw error;
-    return value;
-}
-
-/**
- * Runs `first` until it is stopped at its write to `table`, inside its
- * transaction, starts `second`, and lets `first` go on once `second` is seen
- * waiting for it. Both have ended when this answers, or throws: a transaction
- * left open would hold up the next test's empty database.
- */
-async function secondWaitsForFirst({ watch }, table, first, second) {
-    const gate = await watch.gate(table);
-    const earlier = followed(first());
-    let later;
-    try {
-        await watch.untilWaiting(1, `the first call at ${table}`, [earlier]);
-        later = followed(second());
-        await watch.untilWaiting(2, 'the second call at the subscription', [earlier, later]);
-    } finally {
-        await gate.open();
-        await earlier.outcome;
-        await later?.outcome;
-    }
-    return { earlier, later };
-}
 
 /**
  * Converts the trial while another transaction holds what `holds` locks, lets
@@ -88,35 +63,6 @@ async function convertedBesideAChange({ watch, convert }, { holds, change = null
         await converting?.outcome;
     }
     return converting;
-}
-
-/** The charges of `TENANT`, each as `[source, net, from, until]`. */
-async function charged({ rows }) {
-    const entries = await rows('subscriber_ledger_entries', TENANT);
-    return entries.map((entry) => [
-        entry.source,
-        entry.amountNet,
-        day(entry.periodStart),
-        day(entry.periodEnd),
-    ]);
-}
-
-/** The contracts of `TENANT` in force on some day, each with the versions its lines name, and their prices. */
-async function contractsOf({ rows }) {
-    const lines = await rows('contract_line_items', TENANT);
-    const contracts = await rows('subscription_contracts', TENANT);
-    return contracts
-        .filter(({ effectiveFrom, effectiveUntil }) => effectiveUntil !== effectiveFrom)
-        .map(({ id, status, effectiveFrom, effectiveUntil }) => ({
-            id,
-            status,
-            from: day(effectiveFrom),
-            until: day(effectiveUntil),
-            names: lines
-                .filter((line) => line.contractId === id)
-                .map((line) => [line.sourceVersionId, line.priceNet])
-                .sort(),
-        }));
 }
 
 /**
@@ -290,8 +236,6 @@ export async function assertTheConversionWaitsForABooking(t, installation) {
     await assertConvertedTo(world, STANDARD, CALENDAR);
 }
 
-const REFUSES_EVERY_ROW = 'refuses_every_row';
-
 /**
  * A conversion whose write to `table` the database refuses, after all it
  * writes before: a change of plan, an add-on the new plan includes, one that
@@ -314,17 +258,11 @@ export async function assertAFailedWriteLeavesTheTrial(t, installation, table) {
         contract: true,
     });
     const before = await world.stored();
-    // Not checked against the rows that stand, so only what is written from now on fails.
-    await world.pool.query(
-        `ALTER TABLE "${table}" ADD CONSTRAINT ${REFUSES_EVERY_ROW} CHECK (false) NOT VALID`,
+    await withEveryRowRefused(world, table, (refusal) =>
+        assert.rejects(world.convert(), (error) =>
+            [error.message, error.cause?.message].join().includes(refusal),
+        ),
     );
-    try {
-        await assert.rejects(world.convert(), (error) =>
-            [error.message, error.cause?.message].join().includes(REFUSES_EVERY_ROW),
-        );
-    } finally {
-        await world.pool.query(`ALTER TABLE "${table}" DROP CONSTRAINT ${REFUSES_EVERY_ROW}`);
-    }
 
     assert.deepEqual(await world.stored(), before);
     const { contract } = await world.convert();

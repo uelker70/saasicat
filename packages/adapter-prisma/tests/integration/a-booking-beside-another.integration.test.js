@@ -1,5 +1,5 @@
 // Two requests of one tenant that each write the contract its concluded offer
-// begins with, at one moment (`SC-BUN-093`) — against PostgreSQL, through this
+// begins with, at one moment (`SC-BUN-098`) — against PostgreSQL, through this
 // adapter. That the second waits for the lock on the subscription the first
 // holds, and reads the contract and the bookings the first wrote, only a
 // database shows.
@@ -34,7 +34,7 @@ async function aTenantInItsTrial() {
     return anInstallation(prisma, aTrial());
 }
 
-// @requirement SC-BUN-093 — A tenant's bookings, plan changes, conclusion and runs on a date wait for each other
+// @requirement SC-BUN-098 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
 describe('a contract that begins later, written by two requests at once, against PostgreSQL', () => {
     beforeEach(emptied);
 

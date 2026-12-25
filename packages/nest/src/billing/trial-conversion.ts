@@ -9,7 +9,7 @@
 // The subscription's row says what is converted. The tenant uses the plan the
 // row binds, and a change it scheduled in its trial waits on the row; a
 // contract naming another plan is followed by one that names the row's, as
-// everywhere the two disagree (`SC-PRIC-105`). Neither date tells which of the
+// everywhere the two disagree (`SC-PRIC-145`). Neither date tells which of the
 // two the subscriber agreed to last: a contract is agreed to anew when an
 // add-on is booked beside it, and a plan change in a trial records no moment.
 // So an application that concludes an offer in a trial moves the row to the
@@ -455,7 +455,7 @@ function convertedFrom(
 }
 
 /** Whether `booking` still runs after `at`: one that ends at that very moment does not. */
-function runsPast(booking: SubscriptionBundleRecord, at: Date): boolean {
+export function runsPast(booking: SubscriptionBundleRecord, at: Date): boolean {
     const endsAt = cancellationLandsAt(booking);
     return endsAt === null || endsAt > at;
 }

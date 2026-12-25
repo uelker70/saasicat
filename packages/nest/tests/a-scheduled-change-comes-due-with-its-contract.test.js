@@ -1,4 +1,4 @@
-// @requirement SC-CHG-026 — A scheduled plan change takes effect with its contract, or stays due
+// @requirement SC-CHG-037 — A scheduled plan change is made with its contract in one step, or stays due
 
 // A plan change scheduled for the end of the term is applied by a run. It ends
 // in the contract that records it, or the subscription stays as it was and the
@@ -12,9 +12,10 @@ import assert from 'node:assert/strict';
 import 'reflect-metadata';
 
 import { UnprocessableEntityException } from '@nestjs/common';
-import { NO_SCHEDULED_CHANGE, SUBSCRIBER_ERROR_CODES } from '@saasicat/core';
+import { SUBSCRIBER_ERROR_CODES } from '@saasicat/core';
 
 import { PLATFORM_CORE_MANIFEST_CONTRIBUTION } from '../dist/admin/index.js';
+import { freezeOfAChange } from './helpers/freeze-of-a-change.js';
 import { usageRecord } from './helpers/subscription-fixtures.js';
 import { scheduledChangeRun } from './helpers/scheduled-change-run.js';
 
@@ -81,18 +82,16 @@ const storeDown = () => {
 
 /**
  * The run over the subscriptions in `byTenant`, every port it writes to
- * recorded. `check` is what asking the contract first does, `freeze` what
- * writing it does, `takeBack` whether a write that puts a row back claims it,
- * given that write's input.
+ * recorded. `check` is what composing a contract does and `freeze` what
+ * writing it does; `rolledBack` counts the transactions undone.
  */
-function theRun(
-    byTenant,
-    { check = async () => {}, freeze = async () => {}, takeBack = () => true, audit } = {},
-) {
+function theRun(byTenant, { check, freeze, audit } = {}) {
+    const contractFreeze = freezeOfAChange({ check, write: freeze });
     const calls = {
-        checked: [],
+        composed: contractFreeze.calls.composed,
+        frozen: contractFreeze.calls.written,
         written: [],
-        frozen: [],
+        rolledBack: 0,
         audited: [],
         errors: [],
         invalidated: [],
@@ -105,28 +104,23 @@ function theRun(
         writes: {
             async changePlanImmediate(tenantId, input) {
                 calls.written.push({ tenantId, input });
-                const claimed = input.putsBack ? takeBack(input) : true;
-                return { plan: input.planId, billingCycle: input.cycle, claimed };
+                return { plan: input.planId, billingCycle: input.cycle, claimed: true };
             },
         },
         entitlements: { invalidateTenant: (tenantId) => calls.invalidated.push(tenantId) },
-        contractFreeze: {
-            async assertContractFor(...args) {
-                calls.checked.push(args);
-                await check(...args);
-            },
-            async freezeOnPlanChange(...args) {
-                calls.frozen.push(args);
-                await freeze(...args);
-            },
-            // The contract in force when the change was scheduled for is the
-            // one in force now: nothing was written in between.
-            async hasContractInForce() {
-                return true;
-            },
-        },
+        contractFreeze: contractFreeze.port,
         usage: { findForTenant: async (tenantId) => byTenant[tenantId] ?? null },
         audit: audit ?? { log: async (entry) => calls.audited.push(entry) },
+        transactions: {
+            async run(work) {
+                try {
+                    return await work({ of: 'the lock' });
+                } catch (error) {
+                    calls.rolledBack += 1;
+                    throw error;
+                }
+            },
+        },
     });
     run.logger = { error: (line) => calls.errors.push(line), log() {} };
     return { calls, run };
@@ -139,29 +133,21 @@ describe('a scheduled change whose contract is written', () => {
         const result = await run.materializeDuePlanChanges(NOW);
 
         assert.equal(result.applied, 1);
-        assert.equal(calls.written.length, 1, 'the change alone was written');
-        assert.equal(calls.written[0].input.putsBack, undefined);
-        const [[tenantId, plan, cycle, from, endsAt, terms]] = calls.frozen;
-        assert.deepEqual(
-            [tenantId, plan, cycle, from, endsAt],
-            ['t1', 'STARTER', 'MONTHLY', NOW, null],
-        );
-        assert.deepEqual(terms, { agreed: AGREED });
+        assert.equal(calls.written.length, 1);
+        assert.deepEqual(calls.frozen, [['t1', 'STARTER', 'MONTHLY', NOW, null, AGREED]]);
         assert.deepEqual(calls.audited, []);
     });
 
-    test('is asked of its whole contract first: the plan, the version quoted, the rhythm, from the moment it was scheduled for', async () => {
+    test('is composed whole first: the plan, the version quoted, the rhythm, from the moment it was scheduled for', async () => {
         const { calls, run } = theRun({ t1: standardDowngrading() });
 
         // A day late: the contract still begins when the change was scheduled for.
         await run.materializeDuePlanChanges(new Date('2026-06-10T00:00:00.000Z'));
 
-        assert.deepEqual(calls.checked, [
-            [
-                't1',
-                { plan: 'STARTER', planVersionId: 'pv-starter-2' },
-                { effectiveFrom: NOW, cycle: 'MONTHLY', endsAt: null },
-            ],
+        assert.deepEqual(calls.composed[0], [
+            't1',
+            { plan: 'STARTER', planVersionId: 'pv-starter-2', boundAt: NOW, addOnsEnding: [] },
+            { effectiveFrom: NOW, cycle: 'MONTHLY', endsAt: null },
         ]);
     });
 });
@@ -207,7 +193,7 @@ describe('a scheduled change whose contract is refused before it is written', ()
         await run.materializeDuePlanChanges(NOW);
         await run.materializeDuePlanChanges(new Date(NOW.getTime() + 15 * 60_000));
 
-        assert.equal(calls.checked.length, 2, 'the second run asked again');
+        assert.equal(calls.composed.length, 2, 'the second run asked again');
         assert.equal(calls.audited.length, 1);
         assert.equal(calls.errors.length, 2, 'each run says it once');
     });
@@ -216,7 +202,7 @@ describe('a scheduled change whose contract is refused before it is written', ()
         // No subscriber yet; then one is created, and its address is incomplete.
         const { calls, run } = theRun(
             { t1: standardDowngrading() },
-            { check: () => (calls.checked.length === 1 ? noSubscriber() : identityIncomplete()) },
+            { check: () => (calls.composed.length === 1 ? noSubscriber() : identityIncomplete()) },
         );
 
         await run.materializeDuePlanChanges(NOW);
@@ -294,122 +280,88 @@ describe('a scheduled change whose contract is refused before it is written', ()
     });
 });
 
-describe('a scheduled change whose contract cannot be written after it', () => {
-    test('is put back as it was read, still due, and audited as not written', async () => {
-        const read = standardDowngrading();
-        const { calls, run } = theRun({ t1: read }, { freeze: storeDown });
+describe('a scheduled change whose contract cannot be written with it', () => {
+    test('rolls back, stays due, and is audited as not written with what the store said', async () => {
+        const { calls, run } = theRun({ t1: standardDowngrading() }, { freeze: storeDown });
 
         const result = await run.materializeDuePlanChanges(NOW);
 
         assert.equal(result.applied, 0);
-        assert.equal(calls.written.length, 2, 'the change, then the take-back');
-        const { input: back } = calls.written[1];
-        assert.equal(back.planId, 'STANDARD');
-        assert.equal(back.cycle, 'YEARLY');
-        assert.equal(back.quotedPlanVersionId, 'pv-standard-1');
-        assert.equal(
-            back.expectedPlanVersionId,
-            'pv-starter-2',
-            'claimed on what the change bound',
-        );
-        const [{ input: made }] = calls.written;
-        assert.deepEqual(back.putsBack, {
-            status: 'ACTIVE',
-            currentPeriodStart: read.currentPeriodStart,
-            currentPeriodEnd: read.currentPeriodEnd,
-            billingAnchorDay: 9,
-            billingTimeZone: null,
-            scheduledChange: {
-                pendingPlan: 'STARTER',
-                pendingBillingCycle: 'MONTHLY',
-                pendingEffectiveAt: NOW,
-                pendingChangeVersionId: 'pv-starter-2',
-                pendingTermsVersion: AGREED.termsVersion,
-                pendingCancellationNoticeDays: AGREED.cancellationNoticeDays,
-                pendingAgreedAt: AGREED.agreedAt,
-            },
-            // Claimed over the row only as the change left it.
-            asChanged: {
-                plan: 'STARTER',
-                billingCycle: 'MONTHLY',
-                status: 'ACTIVE',
-                currentPeriodStart: made.periodStart,
-                currentPeriodEnd: made.periodEnd,
-                billingAnchorDay: 9,
-                // Opened by the run of an installation that names no zone.
-                billingTimeZone: 'UTC',
-                scheduledChange: NO_SCHEDULED_CHANGE,
-            },
+        assert.equal(calls.written.length, 1, 'nothing writes the subscription back');
+        assert.equal(calls.rolledBack, 1);
+        assert.equal(calls.audited.length, 1);
+        const [{ action, changes }] = calls.audited;
+        assert.equal(action, 'SCHEDULED_PLAN_CHANGE_FAILED');
+        assert.deepEqual(changes, {
+            tenantId: 't1',
+            fromPlan: 'STANDARD',
+            toPlan: 'STARTER',
+            toCycle: 'MONTHLY',
+            toPlanVersionId: 'pv-starter-2',
+            reason: 'contract-not-written',
+            error: 'Error: connection reset',
         });
-        assert.notEqual(made.periodStart, read.currentPeriodStart, 'the change opened a window');
-        assert.deepEqual(
-            calls.audited.map(({ action, changes }) => [action, changes.reason, changes.putBack]),
-            [['SCHEDULED_PLAN_CHANGE_FAILED', 'contract-not-written', true]],
-        );
-        assert.ok(calls.invalidated.includes('t1'));
-        assert.ok(calls.errors.some((line) => line.includes('It stays due')));
+        assert.equal(calls.errors.length, 1);
+        assert.match(calls.errors[0], /connection reset/);
+        assert.match(calls.errors[0], /It stays due/);
     });
 
-    test('a change to another plan that names no version is claimed back on no binding, and stays due', async () => {
-        // Scheduled where no repository read versions: the write binds the
-        // version of STARTER on sale, which the run does not know.
-        const boundOnSale = 'pv-starter-3';
-        const read = standardDowngrading({ pendingChangeVersionId: null });
-        const { calls, run } = theRun(
-            { t1: read },
-            {
-                freeze: storeDown,
-                takeBack: ({ expectedPlanVersionId }) =>
-                    expectedPlanVersionId === undefined || expectedPlanVersionId === boundOnSale,
-            },
-        );
+    test('is refused with the contract’s own reason where it refused as it was written', async () => {
+        const { calls, run } = theRun({ t1: standardDowngrading() }, { freeze: noSubscriber });
 
         await run.materializeDuePlanChanges(NOW);
 
-        const { input: back } = calls.written[1];
-        assert.equal(back.expectedPlanVersionId, undefined, 'no binding claimed');
-        assert.equal(back.putsBack.scheduledChange.pendingPlan, 'STARTER', 'still scheduled');
+        assert.equal(calls.rolledBack, 1);
         assert.deepEqual(
-            calls.audited.map(({ changes }) => [changes.reason, changes.putBack]),
-            [['contract-not-written', true]],
+            calls.audited.map(({ changes }) => [changes.reason, changes.code]),
+            [['contract-refused', SUBSCRIBER_ERROR_CODES.SUBSCRIBER_REQUIRED]],
         );
     });
+});
 
-    test('a change that keeps its version is claimed back on the version it kept', async () => {
-        const { calls, run } = theRun(
-            { t1: standardDowngrading({ pendingPlan: 'STANDARD', pendingChangeVersionId: null }) },
-            { freeze: storeDown },
-        );
-
-        await run.materializeDuePlanChanges(NOW);
-
-        assert.equal(calls.written[1].input.expectedPlanVersionId, 'pv-standard-1');
-    });
-
-    test('where it cannot be put back either, the audit says so', async () => {
-        const { calls, run } = theRun(
+// @requirement SC-CHG-011 — A decision taken against one state is not written into another
+describe('a scheduled change whose contract was composed from what moved since', () => {
+    /** A run in which the contract is found moved the first `times` it is written. */
+    async function runMoved(times) {
+        let writes = 0;
+        const world = theRun(
             { t1: standardDowngrading() },
-            { freeze: storeDown, takeBack: () => false },
+            { freeze: async () => ++writes > times },
         );
+        const result = await world.run.materializeDuePlanChanges(NOW);
+        return { calls: world.calls, result };
+    }
 
-        const result = await run.materializeDuePlanChanges(NOW);
+    test('is decided again in the same run, and made', async () => {
+        const { calls, result } = await runMoved(1);
+
+        assert.equal(result.applied, 1);
+        assert.equal(calls.rolledBack, 1);
+        assert.equal(calls.written.length, 2);
+        assert.deepEqual(calls.audited, []);
+    });
+
+    test('is made at the third decision, the last of a run', async () => {
+        const { calls, result } = await runMoved(2);
+
+        assert.equal(result.applied, 1);
+        assert.deepEqual(calls.audited, []);
+    });
+
+    test('stays due where it moved before each of three, and is audited as moved', async () => {
+        const { calls, result } = await runMoved(3);
 
         assert.equal(result.applied, 0);
+        assert.equal(calls.rolledBack, 3);
         assert.deepEqual(
-            calls.audited.map(({ changes }) => [changes.reason, changes.putBack]),
-            [['contract-not-written', false]],
+            calls.audited.map(({ changes }) => changes.reason),
+            ['subscription-moved'],
         );
-        assert.ok(calls.errors.some((line) => line.includes('could not be taken back')));
-        assert.ok(
-            calls.errors.some((line) => line.includes('it is no longer due')),
-            'the log does not promise a next run',
-        );
-        assert.ok(!calls.errors.some((line) => line.includes('stays due')));
     });
 });
 
 describe('a scheduled change the run finds no subscription for', () => {
-    test('writes nothing where contracts are frozen, since nothing could be put back', async () => {
+    test('writes nothing where contracts are frozen, since what they agreed to is not known', async () => {
         const { calls, run } = theRun({});
         // Due, and gone by the time the run reads it.
         run.query = { findDuePendingPlanChanges: async () => [dueOf(standardDowngrading())] };

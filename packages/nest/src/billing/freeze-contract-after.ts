@@ -79,11 +79,11 @@ export async function wouldWriteAFirstContract(
  * Non-fatal: the change is already written and stands, and a contract the
  * freeze could not write is logged. Only for a change the journal answers for
  * on its own — it writes the contract itself where the one in force misses a
- * running booking or names a plan version other than the one bound
- * (`SC-PRIC-105`), and it stops charging a booking when the booking ends,
- * whatever the contract says. A change that moves the plan is one with its
- * contract or none (`freezeOrTakeBack`), and calls of the freeze that only log
- * go through here, so that is checked from the source. Without a freeze port
+ * running booking, or names another plan version than the one bound or another
+ * rhythm (`SC-PRIC-145`), and it stops charging a booking when the booking
+ * ends, whatever the contract says. A change of plan or version is written with its
+ * contract (`writeWithItsContract`), and calls of the freeze that only log go
+ * through here, so that is checked from the source. Without a freeze port
  * nothing is frozen and entitlements stay resolved from the version bound.
  */
 export async function freezeHealedByTheJournal(

@@ -94,8 +94,8 @@ export const PLAN_WORLD = {
  * `whileTheRunWrites(account, beside)` is what a write that takes no lock
  * does once the run has written the plan under the lock and before it ends
  * the add-ons: `beside(write)` commits `write` on another connection.
- * `planVersions` is where a version a scheduled change names is read; none
- * reads only the catalogue's plans. `asTheRunReadsIt(subscription)` is what
+ * `planVersions` is where a version a scheduled change names is read, by the
+ * run and by the freeze; none reads only the catalogue's plans. `asTheRunReadsIt(subscription)` is what
  * the installation's usage adapter answers the run of the subscription; left
  * out, every field.
  */
@@ -124,8 +124,8 @@ export async function aTenant(
     } = {},
 ) {
     t.mock.timers.enable({ apis: ['Date'], now: NOVEMBER.getTime() });
-    // The journal writes a contract a change left standing without one, through
-    // the same freeze the route writes with.
+    // The journal writes a contract the account lacks through the same freeze
+    // the route writes with.
     const freezeOfJournal = {};
     const account = anAccount({
         subscription: {
@@ -161,9 +161,16 @@ export async function aTenant(
 
     const store = bookingStore(account, storeOptions);
     const entitlements = entitlementsOf(account, PLAN_WORLD);
-    const freeze = contractFreezeOver(account, store, entitlements, PLAN_WORLD, freezeOptions);
+    const freeze = contractFreezeOver(
+        account,
+        store,
+        entitlements,
+        { ...PLAN_WORLD, repository: planVersions },
+        freezeOptions,
+    );
     freezeOfJournal.freeze = freeze;
     const checked = [];
+    const composed = [];
     const decidedThrough = meanwhile ? decidedWhile(freeze, () => meanwhile(account)) : freeze;
     const contractFreeze = {
         assertPartyFor: (...args) => decidedThrough.assertPartyFor(...args),
@@ -171,6 +178,11 @@ export async function aTenant(
             checked.push(args);
             return decidedThrough.assertContractFor(...args);
         },
+        composeForAChange: (...args) => {
+            composed.push(args);
+            return decidedThrough.composeForAChange(...args);
+        },
+        writeOfAChange: (...args) => freeze.writeOfAChange(...args),
         freezeOnPlanChange: (...args) => freeze.freezeOnPlanChange(...args),
     };
     const charges = journal ? account.service : null;
@@ -305,6 +317,7 @@ export async function aTenant(
         writes,
         transactions,
         checked,
+        composed,
         audited: run.audited,
         invalidatedByTheRun: run.invalidated,
         decisionsOfTheRun: () => run.decisions,
@@ -361,7 +374,7 @@ function theRunOver(world) {
     const written = writes.changePlanImmediate;
     writes.changePlanImmediate = async (tenantId, input, tx) => {
         const answer = await written(tenantId, input, tx);
-        if (!input.putsBack) await world.whileTheRunWrites?.(account, transactions.beside);
+        await world.whileTheRunWrites?.(account, transactions.beside);
         return answer;
     };
     const ran = { invalidated, audited, decisions: 0 };

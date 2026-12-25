@@ -1,0 +1,323 @@
+// The tenant of `a-change-composed-ahead.js`, changing its plan through what
+// the platform hands out: the plan route, the offer of a version, the run that
+// makes a scheduled change on its date, and the add-on route another tab books
+// through. The services, the freeze, the contract service, the account and the
+// lock are the platform's own; the stores are kept in memory, on one
+// transaction runner that takes back what a transaction wrote.
+
+import {
+    AddOnsBesideAChangeService,
+    BookingLock,
+    CoveredAddOnEndService,
+    PlanChangePreviewService,
+    SubscriptionBundlesService,
+    VersionOfferService,
+    VersionSwitchService,
+} from '../../dist/billing/index.js';
+import { aTenantAboutToChange } from './a-change-composed-ahead.js';
+import { auditLogFailing } from './audit-log.js';
+import {
+    clearingTheChange,
+    dueChangesOf,
+    subscriptionRecordOf,
+    subscriptionStore,
+} from './covered-add-ons.js';
+import { rowLocks, rowsUnder, runnerOf } from './row-locks.js';
+import { scheduledChangeRun } from './scheduled-change-run.js';
+import { subscriptionBundleRoutes } from './subscription-bundle-routes.js';
+import { tenantBillingRoutes } from './tenant-billing-routes.js';
+
+const DAY = 86_400_000;
+const REQUEST = { user: { tenantId: 't1', sub: 'u1' }, headers: {} };
+
+/** Where a change writes, in the order it does: any of them may fail (`failAt`). */
+export const PLACES = ['change', 'end', 'record', 'contract', 'commit'];
+
+/**
+ * That tenant, and:
+ *
+ * - `beforeItComposes(work)`: `work()` runs once, when a change has read the
+ *   add-ons it ends and is about to compose its contract.
+ * - `beforeTheLock(work)`: `work(attempt)` runs each time a change is decided
+ *   and about to take the lock, counted from 1.
+ * - `whileItWrites(work)`: `work(beside)` runs once, when the change has
+ *   written the plan and holds the lock; `beside(write)` commits `write` on
+ *   another connection.
+ * - `failAt(place, error)`: the store throws `error` there, once.
+ *
+ * `binds(input)` names the version the store binds for a change, in place of
+ * the one it is given, and `changesWritten` is what it was given.
+ *
+ * A contract written on another transaction than the lock's outlives the
+ * lock's rollback, as in a database.
+ */
+export async function aTenantChangingItsPlan(t, options = {}) {
+    const tenant = await aTenantAboutToChange(t, options);
+    const { account, transactions, platform } = tenant;
+    const { catalogs, entitlements, bookings, bundles, notices, plans } = platform;
+    account.subscription.tenantId = 't1';
+    const charges = options.keepsAnAccount === false ? null : account.service;
+    const hooks = { beforeItComposes: null, beforeTheLock: null, whileItWrites: null, fault: null };
+    const freeze = new Proxy(tenant.freeze, {
+        get(target, key) {
+            const member = target[key];
+            if (typeof member !== 'function') return member;
+            if (key !== 'composeForAChange') return member.bind(target);
+            return async (...args) => {
+                const work = hooks.beforeItComposes;
+                hooks.beforeItComposes = null;
+                await work?.();
+                return target.composeForAChange(...args);
+            };
+        },
+    });
+    let attempts = 0;
+
+    /** Throws the fault set for `place`, once. */
+    const failsAt = (place) => {
+        if (hooks.fault?.place !== place) return;
+        const { error } = hooks.fault;
+        hooks.fault = null;
+        throw error;
+    };
+
+    // The transactions a change's lock holds open.
+    const held = new Set();
+    const contractsOnTheirOwn = (method) => {
+        const write = account.contracts[method].bind(account.contracts);
+        account.contracts[method] = (...args) => {
+            if (method === 'create' && held.size > 0) failsAt('contract');
+            const onTheLock = held.size === 0 || args.some((one) => held.has(one));
+            return onTheLock ? write(...args) : transactions.beside(() => write(...args));
+        };
+    };
+    for (const method of ['create', 'supersede', 'terminate']) contractsOnTheirOwn(method);
+
+    const locks = rowLocks();
+    const lockOf = (who) => {
+        const runner = runnerOf(locks, who, undefined, transactions);
+        return new BookingLock(
+            {
+                async run(work) {
+                    if (who === 'change') {
+                        attempts += 1;
+                        await hooks.beforeTheLock?.(attempts);
+                        if (hooks.fault?.place === 'commit') {
+                            transactions.failToCommit(hooks.fault.error);
+                            hooks.fault = null;
+                        }
+                    }
+                    return runner.run(async (tx) => {
+                        if (who === 'change') held.add(tx);
+                        try {
+                            return await work(tx);
+                        } finally {
+                            held.delete(tx);
+                        }
+                    });
+                },
+            },
+            rowsUnder(locks, async () => subscriptionRecordOf({ ...account.subscription })),
+            bookings,
+            entitlements,
+            account.contracts,
+        );
+    };
+    const lock = lockOf('change');
+
+    const asItIsGiven = ({ planId, keepsBoundVersion, quotedPlanVersionId }) =>
+        quotedPlanVersionId ??
+        (keepsBoundVersion && account.subscription.planVersion.planId === planId
+            ? account.subscription.planVersion.id
+            : tenant.onSale(planId));
+    const store = subscriptionStore(account, t, {
+        transactions,
+        versionIdOf: options.binds ?? asItIsGiven,
+    });
+    const writes = clearingTheChange(account, store);
+    const changePlanImmediate = writes.changePlanImmediate;
+    writes.changePlanImmediate = async (...args) => {
+        failsAt('change');
+        const answer = await changePlanImmediate(...args);
+        const work = hooks.whileItWrites;
+        hooks.whileItWrites = null;
+        await work?.(transactions.beside);
+        return answer;
+    };
+
+    const usage = { findForTenant: async () => ({ ...account.subscription }) };
+    const usageSnapshot = { snapshot: async () => ({}) };
+    const addOnEnds = new CoveredAddOnEndService(
+        transactions,
+        {
+            ...bookings,
+            cancel: async (...args) => {
+                failsAt('end');
+                return bookings.cancel(...args);
+            },
+        },
+        notices && {
+            ...notices,
+            record: async (...args) => {
+                failsAt('record');
+                return notices.record(...args);
+            },
+        },
+    );
+    const weighs = new AddOnsBesideAChangeService(
+        bookings,
+        bundles,
+        charges,
+        catalogs,
+        addOnEnds,
+        entitlements,
+        plans,
+    );
+    const planPreview = new PlanChangePreviewService(
+        catalogs,
+        entitlements,
+        usage,
+        usageSnapshot,
+        null,
+        null,
+        bookings,
+        account.contracts,
+        plans,
+        bundles,
+        null,
+        null,
+        charges,
+        null,
+    );
+    const routes = tenantBillingRoutes({
+        entitlements,
+        planPreview,
+        subscriptionUsage: usage,
+        usageSnapshot,
+        subscriptionWrite: writes,
+        tenantIdResolver: () => 't1',
+        userIdResolver: () => 'u1',
+        contractFreeze: freeze,
+        charges,
+        coveredAddOnEnds: addOnEnds,
+        transactions,
+        bookings,
+        addOnBookings: weighs,
+        bookingLock: lock,
+        contracts: account.contracts,
+    });
+    const switches = new VersionSwitchService(
+        new VersionOfferService(usage, plans, null, null, null, weighs, account.contracts, null),
+        usage,
+        usageSnapshot,
+        writes,
+        entitlements,
+        freeze,
+        charges,
+        null,
+        addOnEnds,
+        lock,
+        weighs,
+    );
+    const audited = [];
+    const run = scheduledChangeRun({
+        query: dueChangesOf(account),
+        writes,
+        entitlements,
+        contractFreeze: freeze,
+        usage,
+        audit: auditLogFailing(audited, 0),
+        settings: { timeZone: 'UTC' },
+        addOns: weighs,
+        addOnEnds,
+        lock,
+        charges,
+    });
+    const addOnRoute = subscriptionBundleRoutes({
+        service: new SubscriptionBundlesService(bookings, {
+            ...bundles,
+            findById: async () => ({ deletedAt: null }),
+        }),
+        previewService: {},
+        subscriptionUsage: {
+            findForTenant: async () => ({
+                ...account.subscription,
+                planVersion: await plans.findVersionById(account.subscription.planVersion.id),
+            }),
+        },
+        tenantIdResolver: () => 't1',
+        contractFreeze: freeze,
+        charges,
+        plansAhead: { of: async () => [] },
+        addOnBookings: weighs,
+        bookings,
+        contracts: account.contracts,
+        transactions,
+        bookingLock: lockOf('booking'),
+    });
+
+    return {
+        ...tenant,
+        locks,
+        audited,
+        changesWritten: store.calls.changes,
+        attempts: () => attempts,
+        beforeItComposes: (work) => (hooks.beforeItComposes = work),
+        beforeTheLock: (work) => (hooks.beforeTheLock = work),
+        whileItWrites: (work) => (hooks.whileItWrites = work),
+        failAt: (place, error) => (hooks.fault = { place, error }),
+        /** Changes to `plan` at the version its preview shows, as the page does. */
+        change: (plan, billingCycle = 'MONTHLY') =>
+            routes.changePlan(REQUEST, {
+                plan,
+                billingCycle,
+                planVersionId: tenant.onSale(plan),
+            }),
+        takeTheOffer: () => switches.take('t1', tenant.onSale('STANDARD'), new Date()),
+        book: (version) => addOnRoute.add(REQUEST, { bundleVersionId: version.id }),
+        /** Schedules the change to `plan` at the version `names`, as the route records one. */
+        schedule({ plan, names, cycle = 'MONTHLY', at, agreement = null }) {
+            Object.assign(account.subscription, {
+                pendingPlan: plan,
+                pendingBillingCycle: cycle,
+                pendingEffectiveAt: at,
+                pendingChangeVersionId: names,
+                pendingAgreement: agreement,
+            });
+        },
+        run(moment) {
+            tenant.at(moment);
+            return run.materializeDuePlanChanges(moment);
+        },
+        contractAt: (moment) => account.contracts.findActiveByTenantId('t1', moment),
+        /** Everything a change writes, to compare one moment with another. */
+        async stands() {
+            const { subscription } = account;
+            return structuredClone({
+                subscription,
+                bookings: account.bookings,
+                told: account.told,
+                contracts: [...account.contracts.byId.values()],
+                account: account.ledger.rows,
+            });
+        },
+        /**
+         * What the account charges in the months `starts`. The renewal job runs
+         * on the seventh of each, when every period of the month has begun.
+         */
+        async chargedBy(starts) {
+            for (const start of starts.slice(1)) {
+                const seventh = new Date(start.getTime() + 6 * DAY);
+                tenant.at(seventh);
+                await account.renew(seventh);
+            }
+            const month = (date) => date.toISOString().slice(0, 7);
+            return starts.map((start) => {
+                const cents = account.ledger.rows
+                    .filter((row) => month(row.periodStart) === month(start))
+                    .reduce((sum, row) => sum + Math.round(Number(row.amountNet) * 100), 0);
+                return cents / 100;
+            });
+        },
+    };
+}

@@ -208,7 +208,7 @@ async function addOnLinesNow(account) {
         .map((item) => item.sourceVersionId);
 }
 
-// @requirement SC-BUN-093 — A tenant's bookings, plan changes, conclusion and runs on a date wait for each other
+// @requirement SC-BUN-098 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
 describe('a booking and a conclusion for one tenant, one after the other', () => {
     test('a conclusion that asks while a booking holds the lock reads the booking, is refused as changed, and writes nothing', async (t) => {
         const { account, locks, conclude, book } = aTenantInTwoTabs(t);
@@ -284,7 +284,7 @@ describe('a booking and a conclusion for one tenant, one after the other', () =>
     });
 });
 
-// @requirement SC-BUN-093 — A tenant's bookings, plan changes, conclusion and runs on a date wait for each other
+// @requirement SC-BUN-098 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
 describe('the add-ons chosen at onboarding, and a booking or a conclusion in another tab', () => {
     test('a conclusion that asks while onboarding books holds the lock reads the add-on, is refused as changed, and writes nothing', async (t) => {
         const { account, locks, conclude, onboard } = aTenantInTwoTabs(t);
@@ -344,7 +344,7 @@ describe('the add-ons chosen at onboarding, and a booking or a conclusion in ano
     });
 });
 
-// @requirement SC-BUN-093 — A tenant's bookings, plan changes, conclusion and runs on a date wait for each other
+// @requirement SC-BUN-098 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
 describe('undoing a cancellation and a conclusion for one tenant, one after the other', () => {
     test('undoing a cancellation that asks while a conclusion holds the lock reads the contract concluded, and re-freezes it', async (t) => {
         const { account, locks, conclude, reactivate, refrozen } = aTenantInTwoTabs(t, {
@@ -385,7 +385,7 @@ describe('undoing a cancellation and a conclusion for one tenant, one after the 
     });
 });
 
-// @requirement SC-BUN-093 — A tenant's bookings, plan changes, conclusion and runs on a date wait for each other
+// @requirement SC-BUN-098 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
 describe('the lock a booking is written under', () => {
     test('is the tenant’s own: a booking of another tenant does not wait for it', async () => {
         const locks = rowLocks();

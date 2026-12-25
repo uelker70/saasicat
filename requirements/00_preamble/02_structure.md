@@ -78,12 +78,12 @@ properties it has while doing it.
 | 1   | The product and its boundary                 | `SC-SCOPE-…` | 13      |
 | 2   | Capabilities, features and quotas            | `SC-CAT-…`   | 18      |
 | 3   | Plans and their versions                     | `SC-PLAN-…`  | 30      |
-| 4   | Add-on bundles                               | `SC-BUN-…`   | 97      |
+| 4   | Add-on bundles                               | `SC-BUN-…`   | 98      |
 | 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 58      |
-| 6   | Changing a plan                              | `SC-CHG-…`   | 35      |
+| 6   | Changing a plan                              | `SC-CHG-…`   | 39      |
 | 7   | Cancelling                                   | `SC-CANC-…`  | 41      |
 | 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 13      |
-| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 144     |
+| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 146     |
 | 10  | What a tenant may do at runtime              | `SC-ENTL-…`  | 29      |
 | 11  | Promotional codes                            | `SC-PROMO-…` | 33      |
 | 12  | Self-registration                            | `SC-REG-…`   | 24      |
@@ -100,8 +100,8 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 874 entries: 🟢 719 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
-🔵 132 superseded, 🔴 8 withdrawn.
+Of 881 entries: 🟢 719 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
+🔵 139 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -135,6 +135,7 @@ Of 874 entries: 🟢 719 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-BUN-086](#sc-bun-086--one-tenants-bookings-onboarding-choice-and-offer-conclusion-are-decided-in-turn),
 [SC-BUN-088](#sc-bun-088--one-tenants-bookings-plan-changes-and-offer-conclusion-are-decided-in-turn),
 [SC-BUN-089](#sc-bun-089--a-tenants-bookings-plan-changes-conclusion-and-runs-on-a-date-are-made-in-turn),
+[SC-BUN-093](#sc-bun-093--a-tenants-bookings-plan-changes-conclusion-and-runs-on-a-date-wait-for-each-other),
 [SC-BUN-072](#sc-bun-072--booking-an-add-on-ends-each-add-on-it-comes-to-hold-whole-and-credits-its-rest),
 [SC-BUN-023](#sc-bun-023--only-a-published-current-version-of-an-add-on-can-be-booked),
 [SC-BUN-040](#sc-bun-040--an-add-on-retirements-date-is-an-end-of-the-bookings-own-period-three-months-on),
@@ -155,6 +156,10 @@ Of 874 entries: 🟢 719 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-SUB-041](#sc-sub-041--the-operator-corrects-a-subscribers-identity-and-business-status-with-a-reason),
 [SC-CHG-003](#sc-chg-003--an-immediate-upgrade-extends-the-running-term-it-does-not-restart-it),
 [SC-CHG-012](#sc-chg-012--a-tenant-cannot-move-to-a-plan-whose-limits-their-usage-already-exceeds),
+[SC-CHG-029](#sc-chg-029--a-plan-change-made-now-ends-each-add-on-the-new-plan-includes-and-credits-its-rest),
+[SC-CHG-025](#sc-chg-025--a-plan-change-made-at-once-and-its-contract-are-one),
+[SC-CHG-026](#sc-chg-026--a-scheduled-plan-change-takes-effect-with-its-contract-or-stays-due),
+[SC-CHG-034](#sc-chg-034--the-contract-of-a-change-is-composed-from-what-runs-when-it-is-written),
 [SC-CANC-025](#sc-canc-025--a-cancellation-is-judged-by-the-notice-period-its-contract-recorded),
 [SC-CANC-020](#sc-canc-020--an-ended-subscription-leaves-the-tenant-a-period-to-read-and-export-before-its-deletion),
 [SC-CANC-022](#sc-canc-022--a-tenant-is-reminded-before-its-data-is-deleted),
@@ -174,6 +179,7 @@ Of 874 entries: 🟢 719 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-PRIC-057](#sc-pric-057--a-discount-is-charged-for-the-periods-it-was-concluded-for-and-no-others),
 [SC-PRIC-130](#sc-pric-130--a-discount-runs-as-concluded-and-takes-no-more-than-what-it-is-on-costs),
 [SC-PRIC-131](#sc-pric-131--a-discount-runs-as-concluded-off-what-it-is-on-and-takes-no-more-than-that-costs),
+[SC-PRIC-113](#sc-pric-113--a-scheduled-plan-change-is-charged-when-the-run-makes-it),
 [SC-PRIC-114](#sc-pric-114--what-came-before-is-charged-before-a-change-opens-a-billing-window),
 [SC-PRIC-059](#sc-pric-059--an-immediate-upgrade-is-charged-as-it-was-quoted),
 [SC-PRIC-060](#sc-pric-060--a-discount-keeps-to-its-rhythm-and-what-is-left-of-it-moves-to-the-new-period),
@@ -201,6 +207,7 @@ Of 874 entries: 🟢 719 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-PRIC-035](#sc-pric-035--an-invoice-left-unpaid-past-its-grace-period-makes-the-tenant-read-only),
 [SC-PRIC-081](#sc-pric-081--an-invoice-left-unpaid-past-its-grace-period-makes-the-tenant-read-only),
 [SC-PRIC-098](#sc-pric-098--an-invoice-unpaid-on-its-due-date-makes-the-tenant-read-only-until-it-is-paid),
+[SC-PRIC-105](#sc-pric-105--no-plan-period-is-charged-while-the-contract-names-a-version-not-bound),
 [SC-PRIC-044](#sc-pric-044--the-german-tax-adapter-covers-germany-businesses-abroad-and-small-businesses),
 [SC-PRIC-047](#sc-pric-047--every-invoice-reaches-the-subscriber-by-email-with-its-file-attached),
 [SC-PRIC-111](#sc-pric-111--a-gross-amount-due-is-quoted-only-where-it-is-the-total-of-its-invoice),

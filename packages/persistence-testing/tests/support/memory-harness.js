@@ -11,9 +11,7 @@ import {
     catalogDraftExists,
     catalogVersionAlreadyPublished,
     catalogVersionGone,
-    columnsClaimedByPutBack,
     columnsOfPeriodOpened,
-    columnsPutBack,
     NO_SCHEDULED_CHANGE,
     OPERATOR_DELETION_CATEGORIES,
     PLATFORM_DELETION_HOLDS,
@@ -580,10 +578,6 @@ export function createMemoryHarness() {
             if ((row.canceledAt ?? null) !== (input.expectedCanceledAt ?? null)) {
                 return { plan: row.plan, billingCycle: row.billingCycle, claimed: false };
             }
-            // A put-back claims the row only while it is as the change left it.
-            if (input.putsBack && !holdsEvery(row, columnsClaimedByPutBack(input.putsBack))) {
-                return unclaimed;
-            }
             const columns = {
                 ...scheduledChangeAfterWrite(
                     {
@@ -607,7 +601,6 @@ export function createMemoryHarness() {
                 columns,
                 columnsOfPeriodOpened(input.periodStart, input.periodEnd, input.timeZone),
             );
-            if (input.putsBack) Object.assign(columns, columnsPutBack(input.putsBack));
             writeSubscription(row, columns, tx);
             return { plan: input.planId, billingCycle: input.cycle, claimed: true };
         },
@@ -5102,18 +5095,4 @@ function actorTagMatches(tag, pattern) {
     const value = tag.toLowerCase();
     if (leading && trailing) return value.includes(literal);
     return leading ? value.endsWith(literal) : value.startsWith(literal);
-}
-
-/**
- * Whether `row` holds every column of `expected`, as a `WHERE` with `=` and
- * `IS NULL` would; a column expected as `undefined` is not compared.
- */
-function holdsEvery(row, expected) {
-    return Object.entries(expected).every(([column, value]) => {
-        if (value === undefined) return true;
-        const held = row[column] ?? null;
-        if (value instanceof Date)
-            return held instanceof Date && held.getTime() === value.getTime();
-        return held === value;
-    });
 }

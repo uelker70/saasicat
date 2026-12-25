@@ -9,6 +9,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import 'reflect-metadata';
 
+import { UnprocessableEntityException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
@@ -29,6 +30,7 @@ import {
     bootable,
     withoutPaymentLinks,
 } from './helpers/operator-routes.js';
+import { freezeOfAChange } from './helpers/freeze-of-a-change.js';
 import { bookingLockOver } from './helpers/subscription-bundle-routes.js';
 import { entitlementsGranting } from './helpers/subscription-fixtures.js';
 import {
@@ -53,13 +55,14 @@ function aSwitch({
     claimed = true,
     whileWriting = () => {},
     settings = null,
+    check,
 } = {}) {
+    const freeze = freezeOfAChange({ check });
     const calls = {
+        ...freeze.calls,
         immediate: [],
         scheduled: [],
         invalidated: [],
-        asked: [],
-        frozen: [],
         charged: [],
     };
     const subscriptions = { findForTenant: async (id) => (id === 't1' ? sub : null) };
@@ -76,14 +79,6 @@ function aSwitch({
             return { claimed };
         },
     };
-    const contractFreeze = {
-        assertPartyFor: async (...args) => calls.asked.push(args),
-        // A switch made today is asked of its whole contract; what it is asked
-        // of is recorded as the party is, by the contract it ends in.
-        assertContractFor: async (tenantId, target, intended) =>
-            calls.asked.push([tenantId, intended]),
-        freezeOnPlanChange: async (...args) => calls.frozen.push(args),
-    };
     const charges = { recordDueCharges: async (tenantId) => calls.charged.push(tenantId) };
     const { planId: plan, quotas, features } = BOUND;
     const entitlements = {
@@ -96,14 +91,14 @@ function aSwitch({
         { snapshot: async () => usage },
         write,
         entitlements,
-        contractFreeze,
+        freeze.port,
         charges,
         settings,
         null,
         bookingLockOver({ subscriptionUsage: subscriptions, entitlements }),
         new AddOnsBesideAChangeService(),
     );
-    return { calls, service, contractFreeze, take: (id = 'pv-2') => service.take('t1', id, NOW) };
+    return { calls, service, take: (id = 'pv-2') => service.take('t1', id, NOW) };
 }
 
 const refusedWith = (code) => (error) => error.response?.code === code;
@@ -170,10 +165,10 @@ describe('an improvement and more for more are taken at once', () => {
         assert.equal(input.nextStatus, null);
     });
 
-    test('the successor contract is frozen from now and the account brought up to date', async () => {
+    test('the successor contract is written from now and the account brought up to date', async () => {
         const { calls, take } = aSwitch();
         await take();
-        assert.deepEqual(calls.frozen, [['t1', 'STANDARD', 'MONTHLY', NOW, null]]);
+        assert.deepEqual(calls.written, [['t1', 'STANDARD', 'MONTHLY', NOW, null, undefined]]);
         assert.deepEqual(calls.charged, ['t1']);
         assert.deepEqual(calls.invalidated, ['t1']);
     });
@@ -184,16 +179,21 @@ describe('an improvement and more for more are taken at once', () => {
         });
         await take();
         assert.equal(calls.immediate[0].expectedCanceledAt, NOW);
-        assert.deepEqual(calls.frozen[0][4], PERIOD_END);
+        assert.deepEqual(calls.written[0][4], PERIOD_END);
     });
 
-    test('the party is asked about the contract the switch freezes: from now, in its rhythm, to its end', async () => {
+    test('the contract is composed before the switch as it is written with it: from now, in its rhythm, to its end', async () => {
         const { calls, take } = aSwitch({
             sub: subscription({ canceledAt: NOW, canceledEffectiveAt: PERIOD_END }),
         });
         await take();
-        const [, , cycle, effectiveFrom, endsAt] = calls.frozen[0];
-        assert.deepEqual(calls.asked, [['t1', { effectiveFrom, cycle, endsAt }]]);
+        const intended = { effectiveFrom: NOW, cycle: 'MONTHLY', endsAt: PERIOD_END };
+        assert.deepEqual(
+            calls.composed.map(([tenantId, , composed]) => [tenantId, composed]),
+            [['t1', intended]],
+        );
+        const [, , cycle, effectiveFrom, endsAt] = calls.written[0];
+        assert.deepEqual({ effectiveFrom, cycle, endsAt }, intended);
     });
 
     test('in a trial nothing is frozen and nothing charged', async () => {
@@ -202,9 +202,9 @@ describe('an improvement and more for more are taken at once', () => {
         });
         const result = await take();
         assert.equal(result.immediate, true);
-        assert.deepEqual(calls.frozen, []);
+        assert.deepEqual(calls.written, []);
         assert.deepEqual(calls.charged, []);
-        assert.deepEqual(calls.asked, [['t1', null]], 'the party is asked, the tax is not');
+        assert.deepEqual(calls.party, [['t1', null]], 'the party is asked, the tax is not');
     });
 });
 
@@ -250,7 +250,7 @@ describe('one that takes something away is taken at the end of the term', () => 
             },
         ]);
         assert.equal(calls.immediate.length, 0);
-        assert.deepEqual(calls.frozen, [], 'the contract is frozen when the change comes due');
+        assert.deepEqual(calls.written, [], 'the contract is frozen when the change comes due');
         assert.deepEqual(calls.invalidated, ['t1']);
     });
 
@@ -278,7 +278,7 @@ describe('one that takes something away is taken at the end of the term', () => 
     test('the party is asked about the contract that runs from the term end', async () => {
         const { calls, take } = aSwitch({ live: TAKES_AWAY, usage: { users: 3 } });
         await take();
-        assert.deepEqual(calls.asked, [
+        assert.deepEqual(calls.party, [
             ['t1', { effectiveFrom: PERIOD_END, cycle: 'MONTHLY', endsAt: null }],
         ]);
     });
@@ -457,11 +457,12 @@ describe('the switch goes ahead only while the version shown is still the offer'
     });
 
     test('a tenant the contract freeze cannot name is refused before anything moves', async () => {
-        const { calls, contractFreeze, take } = aSwitch();
-        contractFreeze.assertContractFor = async () => {
-            throw new Error('no subscriber');
-        };
-        await assert.rejects(take(), /no subscriber/);
+        const { calls, take } = aSwitch({
+            check: async () => {
+                throw new UnprocessableEntityException({ code: 'SUBSCRIBER_REQUIRED' });
+            },
+        });
+        await assert.rejects(take(), refusedWith('SUBSCRIBER_REQUIRED'));
         assert.equal(calls.immediate.length, 0);
     });
 });

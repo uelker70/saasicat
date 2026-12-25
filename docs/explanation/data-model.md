@@ -569,13 +569,15 @@ heldCount < maxRedemptions)` — as a single guarded UPDATE, exactly-once under
     (`SC-CANC-040`), the activation at onboarding, the conclusion of a checkout
     offer, the conversion of a trial (`SC-SUB-056`), and the runs that make a
     scheduled change or a retirement's move on its date take the lock of
-    invariant 1 (`SC-BUN-093`), a run one tenant at a time, each on a
+    invariant 1 (`SC-BUN-098`), a run one tenant at a time, each on a
     transaction of its own. `SubscriptionBundleRepository.add`, `reactivate`,
     `findById`, `cancel`, `endNow` and `openFirstPeriod`, the plan writes of
     invariant 7, `cancelSubscription` and `convertTrial` write and read on the
     transaction they are given, so a booking or a change and the ends it makes
     stand or fall with the transaction that holds the lock, and the next holder
-    sees them only once that commits. What a write was decided on — the
+    sees them only once that commits. A change of plan or plan version writes
+    its contract there too, through `SubscriptionContractRepository.supersede`
+    and `create` on that transaction (`SC-CHG-036`, `SC-CHG-037`). What a write was decided on — the
     subscription, the add-ons running and the tenant's contracts running — is
     read again on that transaction, the contracts through
     `SubscriptionContractRepository.list` with it; where any moved, nothing is

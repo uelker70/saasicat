@@ -65,7 +65,7 @@ const MOVED = [
 const JOINED_TAKES_NOTHING = 'was joined into another subscriber and takes nothing more';
 
 /** `joins`, counting how often a join held the subscribers: once, where nothing aborted it. */
-function countedHolds(joins) {
+export function countedHolds(joins) {
     let holds = 0;
     return {
         holds: () => holds,

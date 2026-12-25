@@ -141,6 +141,7 @@ const ON_PURPOSE = [
             ['CheckoutOfferService.conclude', 'CheckoutOfferService.endTheIncludedOnce'],
             ['CheckoutOfferService.answerStanding', 'CheckoutOfferService.endTheIncludedOnce'],
             ['CheckoutOfferPricing.pricePromoCode', 'PromoCodesService.preview'],
+            ['SubscriptionContractService.writeSuccessor', 'TransactionRunner.run'],
         ],
     },
     {

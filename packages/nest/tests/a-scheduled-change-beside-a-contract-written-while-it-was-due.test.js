@@ -65,8 +65,13 @@ const RUN = '2026-02-01T01:00:00.000Z';
 /** Two in the morning on 2 February in Berlin: the next run. */
 const NEXT_RUN = '2026-02-02T01:00:00.000Z';
 
-/** A STANDARD subscription, monthly, with a downgrade to STARTER due at the end of its term. */
-function aTenant() {
+/**
+ * A STANDARD subscription, monthly, with a downgrade to STARTER due at the end
+ * of its term. The clock stands still while a run works, so a change that takes
+ * effect when it is made takes effect at the moment of the run.
+ */
+function aTenant(t) {
+    t.mock.timers.enable({ apis: ['Date'], now: at(RUN).getTime() });
     const row = usageRecord({
         id: 'sub-1',
         plan: 'STANDARD',
@@ -98,6 +103,9 @@ function aTenant() {
                     leftOutBundleVersionIds: [],
                 };
             },
+            async computeLimitsAfter(_tenantId, { binds }) {
+                return { plan: binds.planId, quotas: {}, features: new Set(['CORE']) };
+            },
         },
         contracts,
         {
@@ -106,6 +114,21 @@ function aTenant() {
             loadBookedBundles: async () => ({ lineItems: [], bundleVersionIds: [] }),
         },
         discountsFromTheContract(contracts),
+        undefined,
+        null,
+        null,
+        null,
+        {
+            findVersionById: async (id) =>
+                Object.values(PLANS)
+                    .map((plan) => boundPlanVersion(plan, `pv-${plan.id.toLowerCase()}`))
+                    .find((version) => version.id === id) ?? null,
+        },
+        null,
+        null,
+        undefined,
+        null,
+        { findByTenantIdLocked: async () => ({ planVersionId: row.planVersion.id }) },
     );
     const run = scheduledChangeRun({
         query: {
@@ -171,8 +194,8 @@ async function madeAndRunAgain(tenant) {
 
 // @requirement SC-CHG-028 — A scheduled change takes effect when it was scheduled for, however late it is made
 describe('a scheduled change and the contract in force when it was scheduled for', () => {
-    test('a contract in force since long before: the change takes effect at the moment it was scheduled for', async () => {
-        const tenant = aTenant();
+    test('a contract in force since long before: the change takes effect at the moment it was scheduled for', async (t) => {
+        const tenant = aTenant(t);
         await tenant.writeContract(LONG_BEFORE);
 
         assert.deepEqual(await madeAndRunAgain(tenant), {
@@ -183,8 +206,8 @@ describe('a scheduled change and the contract in force when it was scheduled for
         });
     });
 
-    test('no contract at all: the change takes effect at the moment it was scheduled for, with its contract', async () => {
-        const tenant = aTenant();
+    test('no contract at all: the change takes effect at the moment it was scheduled for, with its contract', async (t) => {
+        const tenant = aTenant(t);
 
         assert.deepEqual(await madeAndRunAgain(tenant), {
             applied: [1, 0],
@@ -194,8 +217,8 @@ describe('a scheduled change and the contract in force when it was scheduled for
         });
     });
 
-    test('a contract that had ended before that moment: the change takes effect at it, with its contract', async () => {
-        const tenant = aTenant();
+    test('a contract that had ended before that moment: the change takes effect at it, with its contract', async (t) => {
+        const tenant = aTenant(t);
         await tenant.writeContract(LONG_BEFORE);
         const [first] = await tenant.store.list({ tenantId: 't1' });
         await tenant.contracts.terminate(first.id, {
@@ -220,8 +243,8 @@ describe('a scheduled change and a contract that began at or after the moment it
         { what: 'a contract written at that very moment', moment: AGREED },
     ];
     for (const { what, moment } of writtenWhileDue) {
-        test(`${what}: the change takes effect when the run makes it, and is made once`, async () => {
-            const tenant = aTenant();
+        test(`${what}: the change takes effect when the run makes it, and is made once`, async (t) => {
+            const tenant = aTenant(t);
             await tenant.writeContract(LONG_BEFORE);
             await tenant.writeContract(moment);
 
@@ -234,8 +257,8 @@ describe('a scheduled change and a contract that began at or after the moment it
         });
     }
 
-    test('the first contract, concluded ahead to begin at that very moment: the change takes effect when the run makes it', async () => {
-        const tenant = aTenant();
+    test('the first contract, concluded ahead to begin at that very moment: the change takes effect when the run makes it', async (t) => {
+        const tenant = aTenant(t);
         await tenant.writeContract(AGREED);
 
         assert.deepEqual(await madeAndRunAgain(tenant), {
@@ -246,10 +269,10 @@ describe('a scheduled change and a contract that began at or after the moment it
         });
     });
 
-    test('the contract the change was scheduled under is in force at no moment once it was superseded', async () => {
+    test('the contract the change was scheduled under is in force at no moment once it was superseded', async (t) => {
         // The answer the run asks the freeze for, from the store: it does not
         // read history, it reads which contract is live.
-        const tenant = aTenant();
+        const tenant = aTenant(t);
         await tenant.writeContract(LONG_BEFORE);
         await tenant.writeContract(BETWEEN);
 

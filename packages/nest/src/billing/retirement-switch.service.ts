@@ -20,7 +20,7 @@
 // cannot be written, the switch is put back and refused, and nothing changed.
 //
 // An add-on the replacement includes whole ends with the switch, as it does
-// with a plan change made now (`SC-CHG-029`): its end is recorded and its
+// with a plan change made now (`SC-CHG-039`): its end is recorded and its
 // booking ended once the switch is written, the contract written after them
 // names it, and the journal credits its unused rest. The plan costs nothing
 // more until the date, so that rest is all the switch changes on the account.

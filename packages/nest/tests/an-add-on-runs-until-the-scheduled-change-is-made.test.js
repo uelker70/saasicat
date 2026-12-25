@@ -1,6 +1,6 @@
 // An add-on a scheduled change will include runs until the change is made.
 // Scheduling cancels nothing, so where the change does not take effect on its
-// day — its contract refused, so it stays due for the next run (`SC-CHG-026`)
+// day — its contract refused, so it stays due for the next run (`SC-CHG-037`)
 // — the tenant keeps the add-on's features, even where a contract was written
 // again in between and left out every booking with a cancellation. Once a run
 // makes the change, late as it may be, the add-on ends on the day the change
@@ -14,6 +14,7 @@
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { UnprocessableEntityException } from '@nestjs/common';
 import 'reflect-metadata';
 
 import {
@@ -116,6 +117,9 @@ async function aTenant() {
         { findVersionById: async (id) => VERSIONS[id] ?? null },
         contracts,
     );
+    const versionsSold = Object.values(PLANS).map((sold) =>
+        boundPlanVersion(sold, `pv-${sold.id.toLowerCase()}`),
+    );
     const contractService = new SubscriptionContractService(contracts, {
         requireForTenant: async () => ({ id: PARTIES.subscriberId }),
         contractPartyFor: async () => ({ parties: PARTIES, origin: null }),
@@ -149,6 +153,21 @@ async function aTenant() {
             }),
         },
         discountsOverAccount(contractService, account),
+        undefined,
+        { findForTenant: async () => ({ ...subscription }) },
+        null,
+        null,
+        {
+            findVersionById: async (id) =>
+                versionsSold.find((version) => version.id === id) ?? null,
+            findActivePlanVersion: async (key) =>
+                versionsSold.find((version) => version.planId === key) ?? null,
+        },
+        null,
+        store,
+        undefined,
+        { findVersionById: async (id) => VERSIONS[id] ?? null },
+        subscriptions,
     );
     /** A contract written again with the plan as it is, as a booking's change writes it. */
     const refreeze = (at) => freeze.freezeOnPlanChange('t1', 'STANDARD', 'YEARLY', at, null);
@@ -166,19 +185,18 @@ async function aTenant() {
     }
     await refreeze(BOOKED);
 
-    // The write the run makes the change with, and puts it back with.
+    // The write the run makes the change with.
     const writes = {
         async changePlanImmediate(_tenantId, input) {
-            const back = input.putsBack?.scheduledChange;
             Object.assign(subscription, {
                 plan: input.planId,
                 billingCycle: input.cycle,
                 planVersionId: `pv-${input.planId.toLowerCase()}`,
                 planVersion: versionOf(input.planId),
-                pendingPlan: back?.pendingPlan ?? null,
-                pendingBillingCycle: back?.pendingBillingCycle ?? null,
-                pendingEffectiveAt: back?.pendingEffectiveAt ?? null,
-                pendingChangeVersionId: back?.pendingChangeVersionId ?? null,
+                pendingPlan: null,
+                pendingBillingCycle: null,
+                pendingEffectiveAt: null,
+                pendingChangeVersionId: null,
             });
             subscriptions.set(subscription);
             return { plan: input.planId, billingCycle: input.cycle, claimed: true };
@@ -206,14 +224,15 @@ async function aTenant() {
         writes,
         entitlements,
         contractFreeze: {
-            assertContractFor: async () => {
+            composeForAChange: async (...args) => {
                 if (refusals > 0) {
                     refusals -= 1;
-                    throw new Error('the contract is refused');
+                    throw new UnprocessableEntityException({ code: 'SUBSCRIBER_REQUIRED' });
                 }
+                return freeze.composeForAChange(...args);
             },
+            writeOfAChange: (...args) => freeze.writeOfAChange(...args),
             hasContractInForce: (...args) => freeze.hasContractInForce(...args),
-            freezeOnPlanChange: (...args) => freeze.freezeOnPlanChange(...args),
         },
         usage: { findForTenant: async () => ({ ...subscription }) },
         settings: { timeZone: 'UTC' },

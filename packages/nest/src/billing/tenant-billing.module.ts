@@ -15,6 +15,7 @@ import type {
     BundleVersionRetirementRepository,
     FeatureWithdrawalRepository,
     PlanCatalogSettings,
+    PlanRepository,
     SubscriberContactField,
     SubscriberLedgerRepository,
     SubscriberJoinRepository,
@@ -124,6 +125,7 @@ import type { AddOnsAhead } from './add-on-fits-plan.js';
 import {
     BUNDLE_DELETION_CHECK_TOKEN,
     BUNDLE_REPOSITORY_TOKEN,
+    PLAN_REPOSITORY_TOKEN,
     PLAN_VERSION_ENDING_CHECK_TOKEN,
 } from '../catalog/catalog.tokens.js';
 import { PlansAheadService } from './plans-ahead.js';
@@ -247,6 +249,12 @@ import {
  * symbol: created and read only here.
  */
 const ORDERLY_RETIREMENT_IS_WIRED = Symbol('OrderlyRetirementIsWired');
+
+/**
+ * Checks at start-up that the contract of a plan change can name the version
+ * the change binds. A plain symbol: created and read only here.
+ */
+const CHANGES_CAN_NAME_THEIR_VERSION = Symbol('ChangesCanNameTheirVersion');
 
 /**
  * Checks at start-up that the invoicing block of the file and the wiring of
@@ -729,6 +737,19 @@ export interface TenantBillingModuleOptions {
     bundleRepository?: ProviderSpec<BundleRepository>;
 
     /**
+     * The plan repository `contractFreeze` reads plan versions from: the one a
+     * change names by its id (`findVersionById`), and the one on sale
+     * (`findActivePlanVersion`). The contract of a plan change is composed
+     * before the change is written, from the version it is about to bind, so
+     * without these every change onto another plan would be refused, and
+     * `contractFreeze` without them stops the start. Left out, the repository
+     * is the one in scope under `PLAN_REPOSITORY_TOKEN`, as `CatalogModule`
+     * exports it; `SaaSiCatModule` passes `persistence.catalog.planRepository`
+     * wherever `contractFreeze` is configured.
+     */
+    planRepository?: ProviderSpec<PlanRepository>;
+
+    /**
      * Optional adapter that provides due scheduled plan changes (#19). If it is
      * passed, the module registers the `PendingPlanMaterializationService`
      * (exported) — the consumer triggers it via its own cron. Without a
@@ -913,6 +934,26 @@ export interface TenantBillingModuleOptions {
     global?: boolean;
 }
 
+/**
+ * Why no contract of a plan change could name the version it binds, as the
+ * refusal of a start with `contractFreeze`; null where `plans` reads versions.
+ */
+function planVersionReadsMissingFrom(plans: PlanRepository | null): string | null {
+    const reads = ['findVersionById', 'findActivePlanVersion'] as const;
+    const missing = reads.filter((read) => typeof plans?.[read] !== 'function');
+    if (missing.length === 0) return null;
+    const found = plans
+        ? `the PlanRepository in scope has no ${missing.map((read) => `\`${read}\``).join(' and no ')}`
+        : 'no PlanRepository is in scope';
+    return (
+        'TenantBillingModule: `contractFreeze` needs a plan repository that reads plan versions, ' +
+        `and ${found}. The contract of a plan change names the version the change binds, at its ` +
+        'price, and without it every change onto another plan would be refused. Pass ' +
+        '`planRepository` with `findVersionById` and `findActivePlanVersion` — for ' +
+        'SaaSiCatModule as `persistence.catalog.planRepository` or `tenantBilling.planRepository`.'
+    );
+}
+
 @Module({})
 export class TenantBillingModule {
     static forRoot(options: TenantBillingModuleOptions): DynamicModule {
@@ -992,6 +1033,9 @@ export class TenantBillingModule {
             );
         }
         const hasBookings = Boolean(options.subscriptionBundleRepository);
+        if (options.planRepository) {
+            providers.push(asProvider(PLAN_REPOSITORY_TOKEN, options.planRepository));
+        }
         if (options.trialProjectionPort) {
             providers.push(asProvider(TRIAL_PROJECTION_PORT_TOKEN, options.trialProjectionPort));
         }
@@ -1037,6 +1081,17 @@ export class TenantBillingModule {
                 {
                     provide: CONTRACT_FREEZE_PORT_TOKEN,
                     useExisting: SubscriptionContractFreezeService,
+                },
+                // Asked of the repository itself: it may come from the option or
+                // from a module in scope, and either may read no versions.
+                {
+                    provide: CHANGES_CAN_NAME_THEIR_VERSION,
+                    useFactory: (plans: PlanRepository | null) => {
+                        const missing = planVersionReadsMissingFrom(plans);
+                        if (missing) throw new Error(missing);
+                        return true;
+                    },
+                    inject: [{ token: PLAN_REPOSITORY_TOKEN, optional: true }],
                 },
                 ContractRefreshService,
                 SubscriptionsWithoutContractService,

@@ -290,6 +290,11 @@ function freezeService(contracts) {
             loadBookedBundles: async () => ({ lineItems: [], bundleVersionIds: [] }),
         },
         discountsFromTheContract(contracts),
+        undefined,
+        null,
+        null,
+        null,
+        { findVersionById: async (id) => boundPlanVersion(STANDARD, id) },
     );
 }
 

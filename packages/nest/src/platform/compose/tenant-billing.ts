@@ -5,6 +5,7 @@ import type {
     ContractConfirmationRepository,
     InstallationMarkPort,
     InvoicePaymentLinkRepository,
+    PlanRepository,
     SubscriptionBundleRepository,
     SubscriptionContractRepository,
     SubscriberPaymentRepository,
@@ -33,6 +34,20 @@ import { featureWithdrawalsOf } from './feature-withdrawal.js';
 import { subscriberRepositoryOf } from './subscriber-admin.js';
 import { subscriberJoinRepositoryOf } from './subscriber-join.js';
 import { versionRetirementsOf } from './version-retirement.js';
+
+/**
+ * The bundle's plan repository where the `catalog` option is off. Where it is
+ * on, the catalogue exports the repository to every module, and builds it where
+ * it alone may: its factory may inject what only the catalogue was given.
+ */
+function planRepositoryBesideNoCatalog(
+    ctx: CompositionContext,
+): ProviderSpec<PlanRepository> | undefined {
+    if (ctx.options.catalog) return undefined;
+    // SAFETY: the bundle's member is the provider of the plan repository, which
+    // `PersistenceProvider` types as the provider spec it is.
+    return ctx.persistence?.catalog?.planRepository as ProviderSpec<PlanRepository> | undefined;
+}
 
 /**
  * The tenant's own billing surface.
@@ -83,6 +98,10 @@ export function composeTenantBilling(ctx: CompositionContext): DynamicModule[] {
         bundleRepository: (ctx.persistence?.entitlement?.subscriptionBundleRepository
             ? resolveBundleRepository(ctx.persistence)
             : undefined) as ProviderSpec<BundleRepository> | undefined,
+        // The plan versions the contract of a change is composed from.
+        planRepository:
+            tenantOptions.planRepository ??
+            (tenantOptions.contractFreeze && planRepositoryBesideNoCatalog(ctx)),
         // The contracts, for the notice period a cancellation is judged by:
         // whichever module writes them is a sibling import here too, and
         // without them the cancellation would read the file over a contract

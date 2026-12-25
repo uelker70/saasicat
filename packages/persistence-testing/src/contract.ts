@@ -48,7 +48,6 @@ import type {
     SubscriberJoinWrite,
     SubscriberJoinWrittenOff,
     ImmediatePlanChangeInput,
-    PlanChangeColumns,
     NewContractLineItemData,
     NewSubscriptionContractData,
     PaymentEventClaim,
@@ -110,7 +109,6 @@ import {
     CONTRACT_ERROR_CODES,
     CONTRACT_REGISTER_STATES,
     INVOICE_ERROR_CODES,
-    NO_SCHEDULED_CHANGE,
     OPERATOR_DELETION_CATEGORIES,
     OPERATOR_DELETION_REASON_MAX_LENGTH,
     PLATFORM_DELETION_HOLDS,
@@ -129,11 +127,9 @@ import {
     lineCorrectionsOf,
     movedPaymentParts,
     paidByShares,
-    pendingAgreementColumns,
     planSubscriberJoin,
     stillPursuedOf,
     subscriberSearchTermsOf,
-    subscriptionAsChanged,
     sumToCents,
     taxPerRate,
     writtenReplacementOf,
@@ -1824,248 +1820,6 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 });
             });
 
-            describe('a plan change taken back', () => {
-                /**
-                 * A subscription read as it stood, then moved by a plan change
-                 * to SUCCESSOR in a yearly window of its own, made active, its
-                 * scheduled change cleared — with the take-back of that change.
-                 */
-                async function changedAfterTheRead(t: TestContext, tenantId: string) {
-                    const tenant = await onASupersededVersion(t, tenantId);
-                    const usage = harness.adapter.subscriptionUsage;
-                    if (!tenant || !usage) {
-                        if (tenant) t.skip('the adapter reads no subscription usage');
-                        return null;
-                    }
-                    const successor = await harness.seed.createPlanVersion({
-                        planKey: 'SUCCESSOR',
-                        version: 1,
-                        quotas: { users: 10 },
-                        features: [],
-                        published: true,
-                    });
-                    // Billed on the 31st, in a window a short month cut to the
-                    // 28th: the day billed on is not the window's start.
-                    const opened = await tenant.writer.changePlanImmediate(tenantId, {
-                        planId: 'LOYAL',
-                        cycle: 'MONTHLY',
-                        periodStart: new Date('2026-01-31T00:00:00.000Z'),
-                        periodEnd: new Date('2026-02-28T00:00:00.000Z'),
-                        timeZone: UTC_INSTALLATION,
-                        nextStatus: 'PAST_DUE',
-                        expectedCanceledAt: null,
-                        keepsBoundVersion: true,
-                        quotedPlanVersionId: null,
-                    });
-                    await tenant.writer.changePlanImmediate(tenantId, {
-                        planId: 'LOYAL',
-                        cycle: 'MONTHLY',
-                        periodStart: null,
-                        periodEnd: null,
-                        timeZone: UTC_INSTALLATION,
-                        nextStatus: null,
-                        expectedCanceledAt: null,
-                        keepsBoundVersion: true,
-                        quotedPlanVersionId: null,
-                        putsBack: {
-                            status: 'PAST_DUE',
-                            currentPeriodStart: new Date('2026-02-28T00:00:00.000Z'),
-                            currentPeriodEnd: new Date('2026-03-31T00:00:00.000Z'),
-                            billingAnchorDay: 31,
-                            billingTimeZone: UTC_INSTALLATION,
-                            scheduledChange: NO_SCHEDULED_CHANGE,
-                            asChanged: {
-                                plan: 'LOYAL',
-                                billingCycle: 'MONTHLY',
-                                status: 'PAST_DUE',
-                                currentPeriodStart: new Date('2026-01-31T00:00:00.000Z'),
-                                currentPeriodEnd: new Date('2026-02-28T00:00:00.000Z'),
-                                billingAnchorDay: 31,
-                                billingTimeZone: UTC_INSTALLATION,
-                                scheduledChange: NO_SCHEDULED_CHANGE,
-                            },
-                        },
-                    });
-                    await tenant.writer.schedulePlanChange(tenantId, {
-                        pendingPlan: 'LOYAL',
-                        pendingBillingCycle: 'YEARLY',
-                        pendingEffectiveAt: new Date('2026-03-31T00:00:00.000Z'),
-                        pendingChangeVersionId: tenant.live,
-                        pendingAgreement: AGREEMENT,
-                        expectedCanceledAt: null,
-                    });
-                    const read = await usage.findForTenant(tenantId);
-                    assert.ok(read && opened.claimed);
-                    assert.deepEqual(
-                        [read.currentPeriodStart?.toISOString(), read.billingAnchorDay],
-                        ['2026-02-28T00:00:00.000Z', 31],
-                        'the fixture holds the day billed on apart from the window',
-                    );
-
-                    const change: ImmediatePlanChangeInput = {
-                        planId: 'SUCCESSOR',
-                        cycle: 'YEARLY',
-                        periodStart: new Date('2026-03-10T00:00:00.000Z'),
-                        periodEnd: new Date('2027-03-10T00:00:00.000Z'),
-                        // An installation in Berlin since the window it puts
-                        // back was opened in UTC: both go back.
-                        timeZone: 'Europe/Berlin',
-                        nextStatus: 'ACTIVE',
-                        expectedCanceledAt: null,
-                        expectedPlanVersionId: tenant.bound,
-                        keepsBoundVersion: false,
-                        quotedPlanVersionId: successor.planVersionId,
-                        quotedVersionOnly: true,
-                    };
-                    const changed = await tenant.writer.changePlanImmediate(tenantId, change);
-                    const afterChange = await usage.findForTenant(tenantId);
-                    assert.ok(changed.claimed);
-                    assert.deepEqual(
-                        [
-                            afterChange?.status,
-                            afterChange?.billingAnchorDay,
-                            afterChange?.billingTimeZone,
-                            afterChange?.pendingPlan,
-                        ],
-                        ['ACTIVE', 10, 'Europe/Berlin', null],
-                        'the change moved what is put back',
-                    );
-
-                    const before: PlanChangeColumns = {
-                        plan: read.plan,
-                        billingCycle: read.billingCycle,
-                        status: read.status,
-                        currentPeriodStart: read.currentPeriodStart,
-                        currentPeriodEnd: read.currentPeriodEnd,
-                        billingAnchorDay: read.billingAnchorDay ?? null,
-                        billingTimeZone: read.billingTimeZone,
-                        scheduledChange: {
-                            pendingPlan: read.pendingPlan,
-                            pendingBillingCycle: read.pendingBillingCycle,
-                            pendingEffectiveAt: read.pendingEffectiveAt,
-                            pendingChangeVersionId: read.pendingChangeVersionId ?? null,
-                            ...pendingAgreementColumns(read.pendingAgreement ?? null),
-                        },
-                    };
-                    const takeBack: ImmediatePlanChangeInput = {
-                        planId: read.plan,
-                        cycle: read.billingCycle,
-                        periodStart: null,
-                        periodEnd: null,
-                        timeZone: UTC_INSTALLATION,
-                        nextStatus: null,
-                        expectedCanceledAt: null,
-                        expectedPlanVersionId: successor.planVersionId,
-                        keepsBoundVersion: false,
-                        quotedPlanVersionId: tenant.bound,
-                        quotedVersionOnly: true,
-                        restoresQuotedVersion: true,
-                        putsBack: {
-                            status: before.status,
-                            currentPeriodStart: before.currentPeriodStart,
-                            currentPeriodEnd: before.currentPeriodEnd,
-                            billingAnchorDay: before.billingAnchorDay ?? null,
-                            billingTimeZone: before.billingTimeZone,
-                            scheduledChange: before.scheduledChange,
-                            asChanged: subscriptionAsChanged(before, change),
-                        },
-                    };
-                    return { tenant, usage, read, takeBack };
-                }
-
-                /** What a take-back writes back, as a reader sees it. */
-                const facts = (row: SubscriptionUsageRecord | null) => ({
-                    plan: row?.plan,
-                    billingCycle: row?.billingCycle,
-                    planVersionId: row?.planVersion?.id,
-                    status: row?.status,
-                    currentPeriodStart: row?.currentPeriodStart?.toISOString(),
-                    currentPeriodEnd: row?.currentPeriodEnd?.toISOString(),
-                    billingAnchorDay: row?.billingAnchorDay,
-                    billingTimeZone: row?.billingTimeZone,
-                    pendingPlan: row?.pendingPlan,
-                    pendingBillingCycle: row?.pendingBillingCycle,
-                    pendingEffectiveAt: row?.pendingEffectiveAt?.toISOString(),
-                    pendingChangeVersionId: row?.pendingChangeVersionId,
-                    pendingAgreement: row?.pendingAgreement,
-                });
-
-                // @requirement SC-CHG-025
-                test('leaves the subscription as it was read', async (t) => {
-                    const tenantId = 'tenant-change-taken-back';
-                    const result = await changedAfterTheRead(t, tenantId);
-                    if (!result) return;
-                    const { tenant, usage, read, takeBack } = result;
-
-                    const takenBack = await tenant.writer.changePlanImmediate(tenantId, takeBack);
-
-                    assert.equal(takenBack.claimed, true);
-                    assert.deepEqual(facts(await usage.findForTenant(tenantId)), facts(read));
-                });
-
-                // @requirement SC-CHG-011
-                describe('over a write another request made since the change', () => {
-                    const since: {
-                        readonly what: string;
-                        readonly tenantId: string;
-                        readonly write: (
-                            writer: NonNullable<
-                                PersistenceContractHarness['adapter']['tenantSubscriptionWrite']
-                            >,
-                            tenantId: string,
-                        ) => Promise<{ claimed: boolean }>;
-                    }[] = [
-                        {
-                            what: 'a change scheduled',
-                            tenantId: 'tenant-taken-back-over-a-schedule',
-                            write: (writer, tenantId) =>
-                                writer.schedulePlanChange(tenantId, {
-                                    pendingPlan: 'SUCCESSOR',
-                                    pendingBillingCycle: 'MONTHLY',
-                                    pendingEffectiveAt: new Date('2027-03-10T00:00:00.000Z'),
-                                    pendingChangeVersionId: null,
-                                    pendingAgreement: SCHEDULED_AGREEMENT,
-                                    expectedCanceledAt: null,
-                                }),
-                        },
-                        {
-                            what: 'a status set',
-                            tenantId: 'tenant-taken-back-over-a-status',
-                            write: (writer, tenantId) =>
-                                writer.changePlanImmediate(tenantId, {
-                                    planId: 'SUCCESSOR',
-                                    cycle: 'YEARLY',
-                                    periodStart: null,
-                                    periodEnd: null,
-                                    timeZone: UTC_INSTALLATION,
-                                    nextStatus: 'PAST_DUE',
-                                    expectedCanceledAt: null,
-                                    keepsBoundVersion: true,
-                                    quotedPlanVersionId: null,
-                                }),
-                        },
-                    ];
-                    for (const { what, tenantId, write } of since) {
-                        test(`claims nothing, and ${what} stands`, async (t) => {
-                            const result = await changedAfterTheRead(t, tenantId);
-                            if (!result) return;
-                            const { tenant, usage, takeBack } = result;
-                            const made = await write(tenant.writer, tenantId);
-                            assert.ok(made.claimed, `${what} in between`);
-                            const standing = facts(await usage.findForTenant(tenantId));
-
-                            const takenBack = await tenant.writer.changePlanImmediate(
-                                tenantId,
-                                takeBack,
-                            );
-
-                            assert.equal(takenBack.claimed, false);
-                            assert.deepEqual(facts(await usage.findForTenant(tenantId)), standing);
-                        });
-                    }
-                });
-            });
-
             test('a write that does not keep the change the subscription scheduled clears it', async (t) => {
                 const tenant = await onASupersededVersion(t, 'tenant-clears-change');
                 const usage = harness.adapter.subscriptionUsage;
@@ -3636,7 +3390,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             );
         });
 
-        // @requirement SC-BUN-093
+        // @requirement SC-BUN-098
         test('the record of a subscription carries the window it is billed in, read locked or not', async (t) => {
             const { seed, adapter } = harness;
             if (!adapter.tenantSubscriptionWrite) {
@@ -3750,7 +3504,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.deepEqual(await readLocked(), { trialEndsAt, minimumTermUntil });
         });
 
-        // @requirement SC-BUN-093
+        // @requirement SC-BUN-098
         test('the record of a subscription carries the whole change it schedules, read locked or not', async (t) => {
             const { seed, adapter } = harness;
             const writer = adapter.tenantSubscriptionWrite;
@@ -22751,7 +22505,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 }
             });
 
-            // @requirement SC-BUN-093
+            // @requirement SC-BUN-098
             test('a transaction that locks the subscription after a booking was written under the lock reads it', async (t) => {
                 const scenario = await bookable(t, { locking: true });
                 if (!scenario) return;
@@ -22800,7 +22554,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 }
             });
 
-            // @requirement SC-BUN-093
+            // @requirement SC-BUN-098
             test('a booking asked for while another transaction holds the subscription lands only after it lets go', async (t) => {
                 const scenario = await bookable(t, { locking: true });
                 if (!scenario) return;
@@ -22857,7 +22611,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 );
             });
 
-            // @requirement SC-BUN-093
+            // @requirement SC-BUN-098
             test('two tenants locking their subscriptions at once do not wait for each other', async (t) => {
                 const scenario = await bookable(t, { locking: true });
                 if (!scenario) return;
@@ -23027,7 +22781,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             });
         });
 
-        // @requirement SC-BUN-093
+        // @requirement SC-BUN-098
         describe("a change of the subscription written on the caller's transaction", () => {
             /**
              * How long a write on the transaction that holds the subscription's
@@ -24508,39 +24262,6 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
 
             const OPENED_IN_BERLIN = [NIGHT.toISOString(), MONTH_ON.toISOString(), 31, BERLIN];
 
-            /**
-             * The take-back of `change` over a row read as `read`, which had no
-             * window: its period, day and zone written back as read, claimed
-             * only while the row is as `change` left it.
-             */
-            const takingBack = (
-                read: SubscriptionUsageRecord,
-                change: ImmediatePlanChangeInput,
-            ): ImmediatePlanChangeInput => {
-                const before: PlanChangeColumns = {
-                    plan: read.plan,
-                    billingCycle: read.billingCycle,
-                    status: read.status,
-                    currentPeriodStart: read.currentPeriodStart,
-                    currentPeriodEnd: read.currentPeriodEnd,
-                    billingAnchorDay: read.billingAnchorDay ?? null,
-                    billingTimeZone: read.billingTimeZone,
-                    scheduledChange: NO_SCHEDULED_CHANGE,
-                };
-                return {
-                    ...keepingThePlan(read.plan, BERLIN, null),
-                    putsBack: {
-                        status: before.status,
-                        currentPeriodStart: before.currentPeriodStart,
-                        currentPeriodEnd: before.currentPeriodEnd,
-                        billingAnchorDay: before.billingAnchorDay ?? null,
-                        billingTimeZone: before.billingTimeZone,
-                        scheduledChange: NO_SCHEDULED_CHANGE,
-                        asChanged: subscriptionAsChanged(before, change),
-                    },
-                };
-            };
-
             // @requirement SC-SUB-051
             test('by a plan change is billed on the day it opens in that zone, and records the zone', async (t) => {
                 const tenantId = 'tenant-opened-by-a-change';
@@ -24609,59 +24330,6 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     calendarOf(await given.usage.findForTenant(tenantId)),
                     OPENED_IN_BERLIN,
                 );
-            });
-
-            // @requirement SC-SUB-052
-            test('is taken back with the change, to a row that recorded no zone', async (t) => {
-                const tenantId = 'tenant-window-taken-back';
-                const given = await subscribed(t, tenantId);
-                if (!given) return;
-                const read = await given.usage.findForTenant(tenantId);
-                assert.ok(read);
-                const change = keepingThePlan(given.plan, BERLIN, { start: NIGHT, end: MONTH_ON });
-                await given.writer.changePlanImmediate(tenantId, change);
-
-                const takenBack = await given.writer.changePlanImmediate(
-                    tenantId,
-                    takingBack(read, change),
-                );
-
-                assert.equal(takenBack.claimed, true);
-                assert.deepEqual(calendarOf(await given.usage.findForTenant(tenantId)), [
-                    null,
-                    null,
-                    null,
-                    null,
-                ]);
-            });
-
-            test('is not taken back over the same window opened since in another zone', async (t) => {
-                const tenantId = 'tenant-window-opened-again';
-                const given = await subscribed(t, tenantId);
-                if (!given) return;
-                const read = await given.usage.findForTenant(tenantId);
-                assert.ok(read);
-                const change = keepingThePlan(given.plan, BERLIN, { start: NIGHT, end: MONTH_ON });
-                await given.writer.changePlanImmediate(tenantId, change);
-                // Half past midnight on 31 January in Paris too: the same
-                // period and the same day, only the zone differs.
-                await given.writer.changePlanImmediate(
-                    tenantId,
-                    keepingThePlan(given.plan, 'Europe/Paris', { start: NIGHT, end: MONTH_ON }),
-                );
-
-                const takenBack = await given.writer.changePlanImmediate(
-                    tenantId,
-                    takingBack(read, change),
-                );
-
-                assert.equal(takenBack.claimed, false);
-                assert.deepEqual(calendarOf(await given.usage.findForTenant(tenantId)), [
-                    NIGHT.toISOString(),
-                    MONTH_ON.toISOString(),
-                    31,
-                    'Europe/Paris',
-                ]);
             });
         });
 

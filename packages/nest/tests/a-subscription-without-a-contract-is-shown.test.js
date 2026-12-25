@@ -28,6 +28,7 @@ import { contractOf } from './helpers/contracts-under-retirement.js';
 import { aDeletion } from './helpers/installation-mark.js';
 import { ISSUER } from './helpers/invoice-run.js';
 import { controllersIn, handlersOf } from './helpers/operator-routes.js';
+import { planVersionReads } from './helpers/subscription-fixtures.js';
 import { anExport } from './helpers/tenant-data-export.js';
 import { noticeRecord, sendingPort } from './helpers/version-notices.js';
 
@@ -324,6 +325,7 @@ function optionsOver(read, { change = (options) => options, usagePort } = {}) {
             authGuards: [],
             notices: { port: sendingPort(), record: noticeRecord() },
             subscriptionEnds: { export: anExport(), deletion: aDeletion() },
+            planRepository: planVersionReads(),
             contractFreeze: {
                 sourcePort: {},
                 subscriptionContractRepository: contractRepository,
