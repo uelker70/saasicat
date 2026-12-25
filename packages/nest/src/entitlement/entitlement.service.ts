@@ -121,6 +121,16 @@ export interface ChangeOfThePlan {
     readonly addOns: readonly SubscriptionBundleSnapshot[];
 }
 
+/**
+ * What a tenant is granted that neither its plan nor an add-on brings, and what
+ * any features come to as a grant.
+ */
+export interface GrantsBesideThePlan {
+    /** The features agreed for the tenant alone (`customLimits`). */
+    readonly agreed: readonly string[];
+    readonly asGranted: (features: ReadonlySet<string>) => ReadonlySet<string>;
+}
+
 interface AnswerOptions {
     /**
      * Answers what a contract frozen now records: the add-ons whose
@@ -438,13 +448,22 @@ export class EntitlementService {
     }
 
     /**
-     * The features agreed for `tenantId` alone (`customLimits`), which it is
-     * granted beside those of its plan and its add-ons. None without a
-     * subscription.
+     * What `tenantId` is granted beside its plan and its add-ons, and what any
+     * features come to as a grant: carried to their successors and without the
+     * `plannedOnly` ones, as every grant is. A withdrawn feature stays in: it is
+     * still part of what the tenant holds, and is granted again once the
+     * withdrawal is lifted. Without a tenant, or a subscription of it, nothing
+     * is agreed.
      */
-    async featuresAgreedFor(tenantId: string): Promise<readonly string[]> {
-        const sub = await this.subscriptions.findByTenantId(tenantId);
-        return sub?.customLimits?.features ?? [];
+    async grantsBesideThePlanOf(tenantId: string | null): Promise<GrantsBesideThePlan> {
+        const catalog = await this.catalogs.current();
+        const sub = tenantId === null ? null : await this.subscriptions.findByTenantId(tenantId);
+        return {
+            agreed: sub?.customLimits?.features ?? [],
+            asGranted: (features) =>
+                this.asGrantable(catalog, { plan: '', quotas: {}, features: new Set(features) })
+                    .features,
+        };
     }
 
     /**

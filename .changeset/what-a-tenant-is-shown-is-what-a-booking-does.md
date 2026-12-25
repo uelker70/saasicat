@@ -15,8 +15,13 @@ What a tenant is shown is what a booking does
   another add-on brings is refused when it is booked, when its cancellation is
   taken back and when it is chosen at onboarding, as its preview already said:
   `422 BUNDLE_FEATURE_DEPENDENCY_UNSATISFIED`, or a warning at onboarding
-  (`SC-BUN-100`). It was booked and charged before. Look for features that name
+  (`SC-BUN-101`). It was booked and charged before. Look for features that name
   others in `requires`. Add-ons that run already keep running.
+- What counts is what the tenant is granted, in the preview too. A feature
+  agreed for the tenant alone counts, and one that was replaced counts as its
+  successors; both were refused in the preview before. A feature without code
+  (`plannedOnly`) does not count, and neither does a plan granted only for a
+  trial or a pilot.
 - A plan change made at the moment a withdrawal of a feature was announced could
   leave its tenant untold, or without the reduction on the plan it moved to.
 - The early switch to a plan's replacement states the tax rate of the period

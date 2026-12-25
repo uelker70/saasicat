@@ -62,7 +62,7 @@ import {
     lackingInSelection,
     missingDependenciesOf,
     type FeatureNeeds,
-    type GrantsBesideThePlan,
+    type GrantsOfTenants,
     type SuppliersOfFeatures,
 } from './add-on-dependencies.js';
 import {
@@ -305,7 +305,7 @@ export class SubscriptionBundlesService {
         @Optional()
         @Inject(ENTITLEMENT_SERVICE_TOKEN)
         private readonly entitlements:
-            (Pick<EntitlementService, 'invalidateTenant'> & GrantsBesideThePlan) | null = null,
+            (Pick<EntitlementService, 'invalidateTenant'> & GrantsOfTenants) | null = null,
         // What each feature needs, as the preview reads it; without it no
         // add-on is held to need any.
         @Optional()

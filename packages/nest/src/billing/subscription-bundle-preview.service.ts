@@ -66,7 +66,7 @@ import {
     dependencyRefusal,
     featureNeedsOf,
     missingDependenciesOf,
-    type GrantsBesideThePlan,
+    type GrantsOfTenants,
 } from './add-on-dependencies.js';
 import {
     addOnMisfits,
@@ -321,7 +321,7 @@ export class SubscriptionBundlePreviewService {
         // booking reads it; without it only those bring any.
         @Optional()
         @Inject(ENTITLEMENT_SERVICE_TOKEN)
-        private readonly entitlements: GrantsBesideThePlan | null = null,
+        private readonly entitlements: GrantsOfTenants | null = null,
     ) {
         this.defaultMinTermMonths =
             config.defaultMinimumTermMonths ?? DEFAULT_BUNDLE_MINIMUM_TERM_MONTHS;

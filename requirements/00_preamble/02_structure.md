@@ -78,7 +78,7 @@ properties it has while doing it.
 | 1   | The product and its boundary                 | `SC-SCOPE-…` | 13      |
 | 2   | Capabilities, features and quotas            | `SC-CAT-…`   | 18      |
 | 3   | Plans and their versions                     | `SC-PLAN-…`  | 30      |
-| 4   | Add-on bundles                               | `SC-BUN-…`   | 100     |
+| 4   | Add-on bundles                               | `SC-BUN-…`   | 101     |
 | 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 58      |
 | 6   | Changing a plan                              | `SC-CHG-…`   | 44      |
 | 7   | Cancelling                                   | `SC-CANC-…`  | 43      |
@@ -100,8 +100,8 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 893 entries: 🟢 723 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
-🔵 147 superseded, 🔴 8 withdrawn.
+Of 894 entries: 🟢 723 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
+🔵 148 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -139,6 +139,7 @@ Of 893 entries: 🟢 723 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-BUN-072](#sc-bun-072--booking-an-add-on-ends-each-add-on-it-comes-to-hold-whole-and-credits-its-rest),
 [SC-BUN-021](#sc-bun-021--an-add-on-whose-own-dependencies-nothing-covers-cannot-be-booked),
 [SC-BUN-099](#sc-bun-099--an-add-on-that-needs-a-feature-nothing-brings-is-refused-as-its-preview-says),
+[SC-BUN-100](#sc-bun-100--an-add-on-needing-a-feature-the-tenant-would-not-have-is-refused-as-its-preview-says),
 [SC-BUN-023](#sc-bun-023--only-a-published-current-version-of-an-add-on-can-be-booked),
 [SC-BUN-040](#sc-bun-040--an-add-on-retirements-date-is-an-end-of-the-bookings-own-period-three-months-on),
 [SC-BUN-047](#sc-bun-047--the-operator-sees-how-far-each-add-on-retirement-has-come),

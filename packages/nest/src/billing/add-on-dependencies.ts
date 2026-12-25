@@ -7,7 +7,10 @@ import {
     type FeatureRequiresIndex,
 } from '@saasicat/core';
 
-import type { EntitlementService } from '../entitlement/entitlement.service.js';
+import type {
+    EntitlementService,
+    GrantsBesideThePlan,
+} from '../entitlement/entitlement.service.js';
 import type { PlanBeside } from './add-on-fits-plan.js';
 import type { BundleBookingRefusal } from './bundle-version-not-on-sale.js';
 
@@ -18,20 +21,25 @@ export interface SuppliersOfFeatures {
 }
 
 /** What decides, beside the plan and the add-ons, whether an add-on has the features it needs. */
-export interface FeatureNeeds {
+export interface FeatureNeeds extends GrantsBesideThePlan {
     /** What each feature needs, as the catalogue says it. */
     readonly requires: FeatureRequiresIndex;
-    /** The features agreed for the tenant alone, which it has whatever it books. */
-    readonly agreed: readonly string[];
-    /** `features` as a tenant is granted them: with those that replaced one of them. */
-    readonly asGranted: (features: ReadonlySet<string>) => ReadonlySet<string>;
+    /** `features` with those that replaced one of them. */
+    readonly withReplacements: (features: ReadonlySet<string>) => ReadonlySet<string>;
 }
 
-/** What the grants of a tenant say of it, as `EntitlementService` answers it. */
-export type GrantsBesideThePlan = Pick<
+/** Where the needs of an add-on read what a tenant is granted. */
+export type GrantsOfTenants = Pick<
     EntitlementService,
-    'withReplacements' | 'featuresAgreedFor'
+    'withReplacements' | 'grantsBesideThePlanOf'
 >;
+
+const NOTHING_NEEDED: FeatureNeeds = {
+    requires: new Map(),
+    agreed: [],
+    asGranted: (features) => features,
+    withReplacements: (features) => features,
+};
 
 /**
  * The needs an add-on of `tenantId` is judged by. No feature needs any where the
@@ -41,42 +49,49 @@ export type GrantsBesideThePlan = Pick<
 export async function featureNeedsOf(
     tenantId: string | null,
     entries: Pick<CatalogEntryRepository, 'listFeatures'> | null,
-    grants: GrantsBesideThePlan | null,
+    grants: GrantsOfTenants | null,
 ): Promise<FeatureNeeds> {
     const requires = buildFeatureRequiresIndex(entries ? await entries.listFeatures({}) : []);
-    const asks = requires.size > 0 && grants !== null && tenantId !== null;
+    if (requires.size === 0) return NOTHING_NEEDED;
+    if (grants === null) return { ...NOTHING_NEEDED, requires };
     return {
+        ...(await grants.grantsBesideThePlanOf(tenantId)),
         requires,
-        agreed: asks ? await grants.featuresAgreedFor(tenantId) : [],
-        asGranted: (features) => grants?.withReplacements(features) ?? features,
+        withReplacements: (features) => grants.withReplacements(features),
     };
 }
 
 /**
- * The features `addOn` needs that neither it nor `beside` brings and nobody
- * agreed for the tenant, sorted. An add-on cancelled for later still brings its
- * own until it ends. A feature that was replaced counts as its successor on
- * both sides: it brings it, and needs what it needs — its own needs stay in the
- * catalogue after its code is gone.
+ * The features `addOn` needs that the tenant would not be granted beside it,
+ * sorted: neither by it, nor by `beside`, nor by what was agreed for the tenant.
+ * An add-on cancelled for later still brings its own until it ends.
+ *
+ * Both sides are read by the names of today. A feature that was replaced needs
+ * what its successors need, since its own needs stay in the catalogue after its
+ * code is gone, and one needed by its old name is its successors.
  */
 export function missingDependenciesOf(
     addOn: Pick<BundleFeatureShape, 'features'>,
     beside: SuppliersOfFeatures,
-    { requires, agreed, asGranted }: FeatureNeeds,
+    { requires, agreed, asGranted, withReplacements }: FeatureNeeds,
 ): string[] {
     if (requires.size === 0) return [];
-    const own = asGranted(new Set(addOn.features));
-    const brought = asGranted(
+    const byTheirNamesToday = (features: readonly string[]): string[] =>
+        [...withReplacements(new Set(features))].filter(
+            (key) => withReplacements(new Set([key])).size === 1,
+        );
+    const granted = asGranted(
         new Set([
+            ...addOn.features,
             ...beside.plan.features,
             ...agreed,
             ...beside.addOns.flatMap((other) => other.features),
         ]),
     );
-    const notReplaced = [...own].filter((key) => asGranted(new Set([key])).size === 1);
-    return collectUnsatisfiedRequires(notReplaced, requires).filter(
-        (key) => !own.has(key) && !brought.has(key),
-    );
+    const brings = byTheirNamesToday(addOn.features).filter((key) => granted.has(key));
+    return byTheirNamesToday(collectUnsatisfiedRequires(brings, requires))
+        .filter((key) => !granted.has(key))
+        .sort((a, b) => a.localeCompare(b));
 }
 
 /**

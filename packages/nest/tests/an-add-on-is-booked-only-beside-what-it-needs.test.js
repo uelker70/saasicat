@@ -23,7 +23,7 @@ import {
 } from '../dist/billing/index.js';
 import { CATALOG_ENTRY_REPOSITORY_TOKEN } from '../dist/catalog/index.js';
 import { ENTITLEMENT_SERVICE_TOKEN } from '../dist/entitlement/index.js';
-import { CHANGE, DECEMBER, SIGNING } from './helpers/a-change-composed-ahead.js';
+import { CHANGE, DECEMBER, NOVEMBER, SIGNING } from './helpers/a-change-composed-ahead.js';
 import { aTenantChangingItsPlan } from './helpers/a-change-through-its-routes.js';
 import { ADD_ONS, cancellationOf } from './helpers/covered-add-ons.js';
 
@@ -36,6 +36,21 @@ const catalogueWhere = (needs) => ({
 });
 
 const SIGNING_NEEDS_DMS = { SIGN: ['DMS'] };
+
+/** DMS withdrawn by the operator from the start of November on, and not lifted. */
+const DMS_WITHDRAWN = {
+    id: 'w-1',
+    featureKey: 'DMS',
+    reason: 'The archive provider stopped its service.',
+    effectiveFrom: NOVEMBER,
+    liftedFrom: null,
+    reductions: [],
+    announcedAt: NOVEMBER,
+    announcedBy: 'operator:1',
+    liftedAt: null,
+    liftedBy: null,
+    toldAt: NOVEMBER,
+};
 
 /** What the code says where each feature of `replacing` replaces the one named for it. */
 const discoveryWhere = (replacing) => ({
@@ -76,9 +91,9 @@ const chargedForAddOns = ({ account }) =>
         .filter((row) => row.source === 'bundle')
         .map((row) => Number(row.amountNet));
 
-// @requirement SC-BUN-100 — An add-on that needs a feature the tenant would not have is refused as its preview says
+// @requirement SC-BUN-101 — An add-on needing a feature the tenant is not granted is refused as previewed
 describe('booking an add-on that needs a feature it does not bring', () => {
-    for (const [when, { features, ...of }] of [
+    for (const [when, { addOn = SIGNING, features, ...of }] of [
         ['nothing brings it', { features: 'DMS' }],
         [
             'one of the two it needs is in the plan, only the other is named',
@@ -120,17 +135,46 @@ describe('booking an add-on that needs a feature it does not bring', () => {
                 features: 'DMS',
             },
         ],
+        [
+            'the plan names it, and it has no code yet',
+            { needs: { SIGN: ['EXPORT'] }, plannedOnly: ['EXPORT'], features: 'EXPORT' },
+        ],
+        [
+            'it was agreed for the tenant, and has no code yet',
+            {
+                subscription: { customLimits: { features: ['DMS'] } },
+                plannedOnly: ['DMS'],
+                features: 'DMS',
+            },
+        ],
+        [
+            'it names it itself, and it has no code yet',
+            {
+                addOn: ADD_ONS.archive,
+                needs: { ARCHIVE_EXPORT: ['DMS'] },
+                plannedOnly: ['DMS'],
+                features: 'DMS',
+            },
+        ],
+        [
+            'it needs one by its old name, nothing brings what replaced it, and that is named',
+            { discovery: discoveryWhere({ SCAN: 'DMS' }), features: 'SCAN' },
+        ],
+        [
+            'two replaced the one it needs, and only the other is in the plan',
+            { discovery: discoveryWhere({ EXPORT: 'DMS', SCAN: 'DMS' }), features: 'SCAN' },
+        ],
     ]) {
         test(`${when}: refused as its preview says, and nothing charged`, async (t) => {
             const tenant = await aTenant(t, of);
 
             const charged = chargedForAddOns(tenant);
 
-            const { blockers } = await tenant.previewOfBooking(SIGNING);
+            const { blockers } = await tenant.previewOfBooking(addOn);
             assert.deepEqual(blockers, [lacking(features)]);
-            await assert.rejects(tenant.book(SIGNING), refusedFor(features));
+            await assert.rejects(tenant.book(addOn), refusedFor(features));
 
-            assert.equal(bookingOf(tenant, SIGNING), undefined);
+            assert.equal(bookingOf(tenant, addOn), undefined);
             assert.deepEqual(chargedForAddOns(tenant), charged);
         });
     }
@@ -170,6 +214,14 @@ describe('booking an add-on that needs a feature it does not bring', () => {
             'only a feature whose code is gone needed it',
             { discovery: discoveryWhere({ ESIGN: 'SIGN' }) },
         ],
+        [
+            'the plan brings what replaced the feature it needs',
+            { discovery: discoveryWhere({ EXPORT: 'DMS' }) },
+        ],
+        [
+            'the plan holds the feature it needs by the same old name',
+            { needs: { SIGN: ['EXPORT'] }, discovery: discoveryWhere({ SCAN: 'EXPORT' }) },
+        ],
         ['it needs none', { needs: { DMS: ['CALENDAR'] } }],
         ['the installation keeps no catalogue of features', { catalogue: null }],
     ]) {
@@ -184,6 +236,21 @@ describe('booking an add-on that needs a feature it does not bring', () => {
             assert.deepEqual(chargedFor(tenant, addOn), [6]);
         });
     }
+
+    test('booked where the operator has withdrawn it from an add-on that runs, as it comes back', async (t) => {
+        const tenant = await aTenant(t, {
+            addOns: [ADD_ONS.dms],
+            withdrawals: [DMS_WITHDRAWN],
+        });
+        const { features } = await tenant.platform.entitlements.computeLimits('t1');
+        assert.equal(features.has('DMS'), false, 'premise: it is granted to nobody now');
+
+        const { blockers } = await tenant.previewOfBooking(SIGNING);
+        await tenant.book(SIGNING);
+
+        assert.deepEqual(blockers, []);
+        assert.deepEqual(chargedFor(tenant, SIGNING), [6]);
+    });
 
     test('what brought it ends between the decision and the lock: refused, nothing written', async (t) => {
         const tenant = await aTenant(t, { addOns: [ADD_ONS.dms] });
@@ -221,7 +288,7 @@ describe('booking an add-on that needs a feature it does not bring', () => {
     });
 });
 
-// @requirement SC-BUN-100 — An add-on that needs a feature the tenant would not have is refused as its preview says
+// @requirement SC-BUN-101 — An add-on needing a feature the tenant is not granted is refused as previewed
 describe('undoing the cancellation of an add-on that needs a feature it does not bring', () => {
     /** Signing and DMS booked, Signing cancelled for the end of the month. */
     async function aTenantLeavingSigning(t, dmsEnds = null, of = {}) {
@@ -283,7 +350,7 @@ describe('undoing the cancellation of an add-on that needs a feature it does not
     }
 });
 
-// @requirement SC-BUN-100 — An add-on that needs a feature the tenant would not have is refused as its preview says
+// @requirement SC-BUN-101 — An add-on needing a feature the tenant is not granted is refused as previewed
 describe('the booking and its preview, as their module composes them', () => {
     const CATALOGUE = {
         provide: CATALOG_ENTRY_REPOSITORY_TOKEN,
@@ -293,7 +360,10 @@ describe('the booking and its preview, as their module composes them', () => {
     const GRANTS = {
         provide: ENTITLEMENT_SERVICE_TOKEN,
         useValue: {
-            featuresAgreedFor: async (tenantId) => (tenantId === 't1' ? ['DMS'] : []),
+            grantsBesideThePlanOf: async (tenantId) => ({
+                agreed: tenantId === 't1' ? ['DMS'] : [],
+                asGranted: (features) => features,
+            }),
             withReplacements: (features) => features,
         },
     };

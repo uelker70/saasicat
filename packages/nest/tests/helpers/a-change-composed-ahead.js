@@ -222,7 +222,9 @@ const sourceOver = (account, bookings) => ({
  * reads it after a change. `scheduledChangesAreMade: false` is an installation
  * without the run that makes scheduled changes. `timeZone` is the zone of the
  * installation, and `noticeDays` the notice its contract agreed. `discovery`
- * is what the code says of its features, none unless named.
+ * is what the code says of its features, none unless named; `plannedOnly` names
+ * those the catalogue marks as without code, and `withdrawals` the features the
+ * operator has withdrawn.
  */
 export async function aTenantAboutToChange(
     t,
@@ -248,6 +250,8 @@ export async function aTenantAboutToChange(
         timeZone = 'UTC',
         noticeDays,
         discovery = null,
+        plannedOnly = [],
+        withdrawals = [],
         prepare = () => {},
     } = {},
 ) {
@@ -329,7 +333,10 @@ export async function aTenantAboutToChange(
         findVersionById: async (id) => (gone.has(id) ? null : (PLAN_VERSIONS[id] ?? null)),
         findActivePlanVersion: async (planKey) => PLAN_VERSIONS[onSale[planKey]] ?? null,
     };
-    const catalogs = givenPlanCatalogSource(CATALOG);
+    const catalogs = givenPlanCatalogSource({
+        ...CATALOG,
+        features: plannedOnly.map((key) => ({ key, name: key, plannedOnly: true })),
+    });
     const reads = async () => entitledTo(account);
     const entitlements = new EntitlementService(
         catalogs,
@@ -341,7 +348,7 @@ export async function aTenantAboutToChange(
         bundles,
         account.contracts,
         discovery,
-        null,
+        { list: async () => withdrawals },
         { timeZone },
     );
     const { contracts, subscribers, subscriberService } = await contractServiceOver(
