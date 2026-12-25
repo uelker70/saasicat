@@ -438,6 +438,16 @@ export class EntitlementService {
     }
 
     /**
+     * The features agreed for `tenantId` alone (`customLimits`), which it is
+     * granted beside those of its plan and its add-ons. None without a
+     * subscription.
+     */
+    async featuresAgreedFor(tenantId: string): Promise<readonly string[]> {
+        const sub = await this.subscriptions.findByTenantId(tenantId);
+        return sub?.customLimits?.features ?? [];
+    }
+
+    /**
      * Clears a tenant's cache entry. MUST be called as soon as a mutation
      * changes the subscription, a bundle booking, or a PlanVersion binding —
      * otherwise FeatureGuard and the sidebar stay on stale state for up to

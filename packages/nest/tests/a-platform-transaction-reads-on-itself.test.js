@@ -49,7 +49,7 @@ const ON_PURPOSE = [
         calls: [
             [
                 'SubscriptionBundlesService.dependencyRefusalOf',
-                'SubscriptionBundlesService.featureRequires',
+                'SubscriptionBundlesService.featureNeedsOf',
             ],
         ],
     },

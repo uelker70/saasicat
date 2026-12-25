@@ -367,7 +367,7 @@ export async function aTenantChangingItsPlan(t, options = {}) {
             null,
             null,
             null,
-            null,
+            entitlements,
             catalogEntries,
         ),
         previewService: new SubscriptionBundlePreviewService(
@@ -379,6 +379,8 @@ export async function aTenantChangingItsPlan(t, options = {}) {
             settings,
             catalogs,
             weighs,
+            null,
+            entitlements,
         ),
         subscriptionUsage: {
             findForTenant: async () => ({

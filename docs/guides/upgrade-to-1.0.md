@@ -8826,19 +8826,22 @@ for them; two are worth a look.
 | what the tenant does                                                                                               | before                                         | now                                                                            |
 | ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------- | ------------------------------------------------------------------------------ |
 | moves from 49 to 99 a month on 21 December, before your renewal job has come for the month paid to 1 December      | was shown 0 and charged 17.74                  | is shown 17.74 and charged 17.74 (`SC-CHG-044`)                                |
-| books Signing, which needs document management, while neither the plan nor another add-on brings it                | the preview refused it, the booking charged it | both refuse it with `422 BUNDLE_FEATURE_DEPENDENCY_UNSATISFIED` (`SC-BUN-099`) |
+| books Signing, which needs document management, while neither the plan nor another add-on brings it                | the preview refused it, the booking charged it | both refuse it with `422 BUNDLE_FEATURE_DEPENDENCY_UNSATISFIED` (`SC-BUN-100`) |
 | has a change from 99 to 49 a month made just while you announce that a feature is withdrawn and prices are reduced | could be left out of the announcement          | is told, and the plan it moved to is reduced                                   |
 
 1. **Look for features that name others in `requires`.** An add-on that brings one of them can no
    longer be booked beside a plan that lacks what it needs, and its cancellation can no longer be
    taken back once what brought the feature has ended. The code is the one your page already handles
-   from the preview. Chosen at onboarding, such an add-on is left out and named among the warnings;
-   two that need each other are booked together, in whatever order they were chosen. Add-ons that run
-   already keep running.
-2. **Code of your own that calls `SubscriptionBundlesService`** gets the same refusal. If it books on
-   a transaction, read `featureRequires()` before you open it and pass the answer as
-   `featureRequires`: the catalogue is read on no transaction. A selection booked on one transaction
-   names all its versions in `bookedWith`, so that each may bring what another needs.
+   from the preview. A feature agreed for the tenant alone (`customLimits.features`) counts, and one
+   that was replaced counts as the one that replaced it; a plan granted for a trial or a pilot over
+   the one booked does not. Chosen at onboarding, such an add-on is left out and named among the
+   warnings; two that need each other are booked together, in whatever order they were chosen.
+   Add-ons that run already keep running.
+2. **Code of your own that calls `SubscriptionBundlesService`** gets the same refusal. Read
+   `featureNeedsOf(tenantId)` before you open a transaction and pass the answer as `featureNeeds`:
+   it is read on no transaction, and without it a feature agreed for the tenant alone does not
+   count. A selection booked on one transaction names all its versions in `bookedWith`, so that each
+   may bring what another needs.
 
 Until the renewal has come, the preview of an upgrade in the same rhythm names no gross amount beside
 the net one: the difference is then invoiced together with the period the renewal opens

@@ -64,8 +64,9 @@ import {
 import { addOnCoverage, coveredRefusal, planNamed, plansAheadNamed } from './add-on-covered.js';
 import {
     dependencyRefusal,
-    featureRequiresIn,
+    featureNeedsOf,
     missingDependenciesOf,
+    type GrantsBesideThePlan,
 } from './add-on-dependencies.js';
 import {
     addOnMisfits,
@@ -89,6 +90,7 @@ import { computeProration, type ProrationDto } from './proration.js';
 import { noAddOnsOf, type AddOnsOfAPlanChange } from './add-ons-a-plan-change-ends.js';
 import { refusalBesideTheContract } from './contract-ahead.js';
 import { AddOnsBesideAChangeService } from './add-ons-beside-a-change.service.js';
+import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
 import { SubscriberService } from '../subscriber/subscriber.service.js';
 import { contractTaxPeriod, shownTaxPeriod } from '../tax/tax-treatments.js';
 import {
@@ -315,6 +317,11 @@ export class SubscriptionBundlePreviewService {
             SubscriberService,
             'quotedTaxFor' | 'grossOfOneInvoice' | 'refusalOfQuoted'
         > | null = null,
+        // Which features the tenant has beside its plan and its add-ons, as the
+        // booking reads it; without it only those bring any.
+        @Optional()
+        @Inject(ENTITLEMENT_SERVICE_TOKEN)
+        private readonly entitlements: GrantsBesideThePlan | null = null,
     ) {
         this.defaultMinTermMonths =
             config.defaultMinimumTermMonths ?? DEFAULT_BUNDLE_MINIMUM_TERM_MONTHS;
@@ -414,7 +421,7 @@ export class SubscriptionBundlePreviewService {
         const missingRequires = missingDependenciesOf(
             bundleVersion,
             { plan, addOns: activeBundleVersions },
-            await featureRequiresIn(this.catalogEntries),
+            await featureNeedsOf(ctx.tenantId ?? null, this.catalogEntries, this.entitlements),
         );
         const lacksWhatItNeeds = dependencyRefusal(missingRequires);
         if (lacksWhatItNeeds) blockers.push(lacksWhatItNeeds);

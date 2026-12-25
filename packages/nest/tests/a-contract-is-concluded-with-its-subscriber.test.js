@@ -364,7 +364,7 @@ describe('a change that ends in a contract asks for the subscriber before it is 
     async function bundleRoutes() {
         const calls = [];
         const service = {
-            featureRequires: async () => new Map(),
+            featureNeedsOf: async () => null,
             addBundleToSubscription: async (input) => {
                 calls.push('add');
                 return { id: 'sb-1', ...input };

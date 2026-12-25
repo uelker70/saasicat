@@ -225,7 +225,7 @@ export class OnboardingAddOnsService {
         if (!now || !isAsActivated(now, activation)) throw new NotAsActivated();
         const input = {
             ...selectionInput(activation, now.planVersion.features),
-            featureRequires: await bookings.featureRequires(),
+            featureNeeds: await bookings.featureNeedsOf(activation.tenantId),
         };
         const chosen = [...bundleVersionIds.entries()].filter(([place]) => !notBooked.has(place));
         // Chosen together, the add-ons are judged together, by the rule the

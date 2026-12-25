@@ -307,6 +307,19 @@ describe('each confirmation in the list of add-ons states its tax', () => {
         });
     }
 
+    test('a row that says nothing of a cancellation is read as one without', async (t) => {
+        const { subscription, booking } = RENEWAL_TO_COME;
+        const { list, asked } = aList(t, {
+            subscribers: await subscribersWith(),
+            retirement: false,
+            subscription,
+            booking: { ...booking, canceledAt: undefined, canceledEffectiveAt: undefined },
+        });
+
+        assert.deepEqual((await list()).offer.tax, STANDARD_19);
+        assert.deepEqual(asked[0].periods, [{ from: NOW, until: DECEMBER }]);
+    });
+
     test('the whole list reads the subscriber once', async (t) => {
         const { list, asked } = aList(t, { subscribers: await subscribersWith() });
 

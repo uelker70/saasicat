@@ -48,7 +48,7 @@ const NOTHING_AHEAD = { of: async () => [] };
 function controllerFor(sub) {
     const calls = { added: 0, previewed: 0, reactivated: 0, listed: 0, cancelled: 0, frozen: [] };
     const service = {
-        featureRequires: async () => new Map(),
+        featureNeedsOf: async () => null,
         addBundleToSubscription: async (input) => {
             calls.added += 1;
             return { id: 'sb-1', ...input };

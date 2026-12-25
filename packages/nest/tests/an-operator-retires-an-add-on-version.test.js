@@ -1517,7 +1517,7 @@ function routeOver(bundleRetirements, booking = {}, bundleSwitches = null, subsc
             },
         ],
         cancelBundleFromSubscription: async (input) => (calls.push(['cancel', input]), {}),
-        featureRequires: async () => new Map(),
+        featureNeedsOf: async () => null,
         reactivateBundle: async (input) => (calls.push(['reactivate', input]), {}),
     };
     const ctrl = subscriptionBundleRoutes({

@@ -187,7 +187,7 @@ describe('an activation books its add-ons beside the version it bound', () => {
                 subscriptionUsage: { findForTenant: async () => activated },
             }),
             subscriptionBundles: {
-                featureRequires: async () => new Map(),
+                featureNeedsOf: async () => null,
                 refusedInSelection: async (_ids, booking) => {
                     judged.push(booking.planFeatures);
                     return new Map();

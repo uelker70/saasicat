@@ -7,6 +7,7 @@ import {
     type FeatureRequiresIndex,
 } from '@saasicat/core';
 
+import type { EntitlementService } from '../entitlement/entitlement.service.js';
 import type { PlanBeside } from './add-on-fits-plan.js';
 import type { BundleBookingRefusal } from './bundle-version-not-on-sale.js';
 
@@ -16,31 +17,66 @@ export interface SuppliersOfFeatures {
     readonly addOns: readonly Pick<BundleFeatureShape, 'features'>[];
 }
 
+/** What decides, beside the plan and the add-ons, whether an add-on has the features it needs. */
+export interface FeatureNeeds {
+    /** What each feature needs, as the catalogue says it. */
+    readonly requires: FeatureRequiresIndex;
+    /** The features agreed for the tenant alone, which it has whatever it books. */
+    readonly agreed: readonly string[];
+    /** `features` as a tenant is granted them: with those that replaced one of them. */
+    readonly asGranted: (features: ReadonlySet<string>) => ReadonlySet<string>;
+}
+
+/** What the grants of a tenant say of it, as `EntitlementService` answers it. */
+export type GrantsBesideThePlan = Pick<
+    EntitlementService,
+    'withReplacements' | 'featuresAgreedFor'
+>;
+
 /**
- * What each feature needs, as `entries` says it; nothing needs any where the
- * installation keeps no such catalogue. The catalogue is read on no
- * transaction, so whoever decides under a lock reads it before.
+ * The needs an add-on of `tenantId` is judged by. No feature needs any where the
+ * installation keeps no catalogue of them. Read on no transaction, so whoever
+ * decides under a lock reads it before. Without a tenant, none is agreed.
  */
-export async function featureRequiresIn(
+export async function featureNeedsOf(
+    tenantId: string | null,
     entries: Pick<CatalogEntryRepository, 'listFeatures'> | null,
-): Promise<FeatureRequiresIndex> {
-    return buildFeatureRequiresIndex(entries ? await entries.listFeatures({}) : []);
+    grants: GrantsBesideThePlan | null,
+): Promise<FeatureNeeds> {
+    const requires = buildFeatureRequiresIndex(entries ? await entries.listFeatures({}) : []);
+    const asks = requires.size > 0 && grants !== null && tenantId !== null;
+    return {
+        requires,
+        agreed: asks ? await grants.featuresAgreedFor(tenantId) : [],
+        asGranted: (features) => grants?.withReplacements(features) ?? features,
+    };
 }
 
 /**
- * The features `addOn` needs that neither it nor `beside` brings, sorted. An
- * add-on cancelled for later still brings its own until it ends.
+ * The features `addOn` needs that neither it nor `beside` brings and nobody
+ * agreed for the tenant, sorted. An add-on cancelled for later still brings its
+ * own until it ends. A feature that was replaced counts as its successor on
+ * both sides: it brings it, and needs what it needs — its own needs stay in the
+ * catalogue after its code is gone.
  */
 export function missingDependenciesOf(
     addOn: Pick<BundleFeatureShape, 'features'>,
     beside: SuppliersOfFeatures,
-    requires: FeatureRequiresIndex,
+    { requires, agreed, asGranted }: FeatureNeeds,
 ): string[] {
-    const brought = new Set(beside.plan.features);
-    for (const other of beside.addOns) {
-        for (const feature of other.features) brought.add(feature);
-    }
-    return collectUnsatisfiedRequires(addOn.features, requires).filter((key) => !brought.has(key));
+    if (requires.size === 0) return [];
+    const own = asGranted(new Set(addOn.features));
+    const brought = asGranted(
+        new Set([
+            ...beside.plan.features,
+            ...agreed,
+            ...beside.addOns.flatMap((other) => other.features),
+        ]),
+    );
+    const notReplaced = [...own].filter((key) => asGranted(new Set([key])).size === 1);
+    return collectUnsatisfiedRequires(notReplaced, requires).filter(
+        (key) => !own.has(key) && !brought.has(key),
+    );
 }
 
 /**
@@ -70,14 +106,14 @@ export function dependencyRefusal(missing: readonly string[]): BundleBookingRefu
 export function lackingInSelection<T extends Pick<BundleFeatureShape, 'features'>>(
     chosen: readonly T[],
     beside: SuppliersOfFeatures,
-    requires: FeatureRequiresIndex,
+    needs: FeatureNeeds,
 ): ReadonlyMap<T, readonly string[]> {
     const lacking = new Map<T, readonly string[]>();
     let kept = [...chosen];
     for (;;) {
         const suppliers = { ...beside, addOns: [...beside.addOns, ...kept] };
         const falling = kept.flatMap((addOn) => {
-            const missing = missingDependenciesOf(addOn, suppliers, requires);
+            const missing = missingDependenciesOf(addOn, suppliers, needs);
             return missing.length > 0 ? [[addOn, missing] as const] : [];
         });
         if (falling.length === 0) return lacking;

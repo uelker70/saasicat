@@ -173,7 +173,7 @@ const entitledTo = ({ subscription }) => {
     return {
         ...subscription,
         tenantId: 't1',
-        customLimits: null,
+        customLimits: subscription.customLimits ?? null,
         planVersionId: version.id,
         planVersion: version,
         billingWindow: {
@@ -221,7 +221,8 @@ const sourceOver = (account, bookings) => ({
  * subscription record that does not say which version is bound, as the freeze
  * reads it after a change. `scheduledChangesAreMade: false` is an installation
  * without the run that makes scheduled changes. `timeZone` is the zone of the
- * installation, and `noticeDays` the notice its contract agreed.
+ * installation, and `noticeDays` the notice its contract agreed. `discovery`
+ * is what the code says of its features, none unless named.
  */
 export async function aTenantAboutToChange(
     t,
@@ -246,6 +247,7 @@ export async function aTenantAboutToChange(
         scheduledChangesAreMade = true,
         timeZone = 'UTC',
         noticeDays,
+        discovery = null,
         prepare = () => {},
     } = {},
 ) {
@@ -338,7 +340,7 @@ export async function aTenantAboutToChange(
         bookings,
         bundles,
         account.contracts,
-        null,
+        discovery,
         null,
         { timeZone },
     );

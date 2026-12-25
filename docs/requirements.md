@@ -110,7 +110,7 @@ properties it has while doing it.
 | 1   | The product and its boundary                 | `SC-SCOPE-…` | 13      |
 | 2   | Capabilities, features and quotas            | `SC-CAT-…`   | 18      |
 | 3   | Plans and their versions                     | `SC-PLAN-…`  | 30      |
-| 4   | Add-on bundles                               | `SC-BUN-…`   | 99      |
+| 4   | Add-on bundles                               | `SC-BUN-…`   | 100     |
 | 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 58      |
 | 6   | Changing a plan                              | `SC-CHG-…`   | 44      |
 | 7   | Cancelling                                   | `SC-CANC-…`  | 43      |
@@ -132,8 +132,8 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 892 entries: 🟢 723 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
-🔵 146 superseded, 🔴 8 withdrawn.
+Of 893 entries: 🟢 723 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
+🔵 147 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -170,6 +170,7 @@ Of 892 entries: 🟢 723 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-BUN-093](#sc-bun-093--a-tenants-bookings-plan-changes-conclusion-and-runs-on-a-date-wait-for-each-other),
 [SC-BUN-072](#sc-bun-072--booking-an-add-on-ends-each-add-on-it-comes-to-hold-whole-and-credits-its-rest),
 [SC-BUN-021](#sc-bun-021--an-add-on-whose-own-dependencies-nothing-covers-cannot-be-booked),
+[SC-BUN-099](#sc-bun-099--an-add-on-that-needs-a-feature-nothing-brings-is-refused-as-its-preview-says),
 [SC-BUN-023](#sc-bun-023--only-a-published-current-version-of-an-add-on-can-be-booked),
 [SC-BUN-040](#sc-bun-040--an-add-on-retirements-date-is-an-end-of-the-bookings-own-period-three-months-on),
 [SC-BUN-047](#sc-bun-047--the-operator-sees-how-far-each-add-on-retirement-has-come),
@@ -307,7 +308,7 @@ Of 892 entries: 🟢 723 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-ADM-006](#sc-adm-006--two-actions-require-a-written-reason-before-they-run),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 892 requirements. Do not edit by hand:
+Generated from `requirements/` — 893 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -4386,12 +4387,38 @@ _Source:_ `docs/reference/error-codes.md`
 
 ### SC-BUN-099 — An add-on that needs a feature nothing brings is refused as its preview says
 
-🟢 💰 A tenant would pay for an add-on that does not work. What a feature needs is what the catalogue
+🔵 _(Superseded on 2026-12-25 by `SC-BUN-100`.)_ A tenant would pay for an add-on that does not work. What a feature needs is what the catalogue
 says it requires; it is brought by the plan, by an add-on running beside it — one cancelled for a
 later day still brings its own until then — or by the add-on itself. The preview, the booking and
 the withdrawal of a cancellation answer a missing one with `BUNDLE_FEATURE_DEPENDENCY_UNSATISFIED`
 and name it, and nothing is written: a cancellation stays as declared. The booking and the
 withdrawal decide it by what runs when they are written, not by what ran when the page was loaded.
+
+Add-ons chosen together at onboarding may bring what another of them needs, in whatever order they
+were chosen. One that still lacks something is left out and named with that reason, the others are
+booked and the plan stands. An offer answers with a code of its own
+(`CHECKOUT_OFFER_FEATURE_DEPENDENCY_UNSATISFIED`).
+
+It is asked where an add-on is taken, not of one that runs: neither the end of what brought a
+feature nor another plan ends the add-on that needed it, and the offer of a newer version is not
+held to what that version needs. Where no catalogue is bound that says what a feature requires,
+nothing is refused for it.
+
+_Source:_ `docs/reference/error-codes.md` · #339
+
+### SC-BUN-100 — An add-on that needs a feature the tenant would not have is refused as its preview says
+
+🟢 💰 A tenant would pay for an add-on that does not work. What a feature needs is what the catalogue
+says it requires; the tenant has it from the plan booked, from an add-on running beside it — one
+cancelled for a later day still brings its own until then —, from the add-on itself, or because it
+was agreed for this tenant alone (`SC-SPEC-008`). A feature that was replaced counts as the one that
+replaced it, as it is granted. A plan granted for a trial, a pilot or a wait on sales over the one
+booked brings nothing here: the add-on is paid for beyond it.
+
+The preview, the booking and the withdrawal of a cancellation answer a missing one with
+`BUNDLE_FEATURE_DEPENDENCY_UNSATISFIED` and name it, and nothing is written: a cancellation stays as
+declared. The booking and the withdrawal decide it by the add-ons that run when they are written, not
+by those that ran when the page was loaded.
 
 Add-ons chosen together at onboarding may bring what another of them needs, in whatever order they
 were chosen. One that still lacks something is left out and named with that reason, the others are
@@ -4419,10 +4446,12 @@ _Tested by:_
         - what brought it has ended: refused, and the cancellation stands
         - what brought it ends between the decision and the lock: refused, and the cancellation
           stands
+        - what brought it has ended, and it was agreed for the tenant alone: undone
         - what brings it ${where}: undone
-    - the booking service, as its module composes it
-        - reads what each feature needs from the catalogue bound
-        - holds no feature to need another where none is bound
+    - the booking and its preview, as their module composes them
+        - ask the catalogue bound what each feature needs
+        - ask what was agreed for the tenant that books, and for no other
+        - hold no feature to need another where no catalogue is bound
 - `packages/nest/tests/subscription-bundle-preview.test.js`
     - SubscriptionBundlePreviewService — previewAdd
         - proration: prorated amount until period end + next-period price
@@ -4444,6 +4473,7 @@ _Tested by:_
         - one that needs what another of them brings is booked with it: ${first}, then ${second}
         - two that need each other are booked together
         - one that needs what an add-on running brings is booked
+        - one is booked where what it needs is there under another name or by agreement: ${when}
         - one that needs what nothing brings is left out before the lock and named: ${when}
         - where the one that brings it cannot be written, neither is booked, and each says why
 
@@ -21344,6 +21374,7 @@ _Tested by:_
         - undoing a cancellation that credits an ending add-on states the rate of the rest of the
           period
         - ${confirmation} is asked for the same period where the renewal is still to come
+        - a row that says nothing of a cancellation is read as one without
         - the whole list reads the subscriber once
     - a confirmation first invoiced for the booking’s next period states the rate of that period
         - ${confirmation}, beside a plan billed on the 31st

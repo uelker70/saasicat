@@ -15,7 +15,7 @@ What a tenant is shown is what a booking does
   another add-on brings is refused when it is booked, when its cancellation is
   taken back and when it is chosen at onboarding, as its preview already said:
   `422 BUNDLE_FEATURE_DEPENDENCY_UNSATISFIED`, or a warning at onboarding
-  (`SC-BUN-099`). It was booked and charged before. Look for features that name
+  (`SC-BUN-100`). It was booked and charged before. Look for features that name
   others in `requires`. Add-ons that run already keep running.
 - A plan change made at the moment a withdrawal of a feature was announced could
   leave its tenant untold, or without the reduction on the plan it moved to.

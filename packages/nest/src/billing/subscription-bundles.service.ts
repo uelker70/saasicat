@@ -33,7 +33,6 @@ import type {
     BundleStanding,
     BundleVersionRow,
     CatalogEntryRepository,
-    FeatureRequiresIndex,
     PlanCatalogSettings,
     SubscriptionBundleRecord,
     SubscriptionBundleRepository,
@@ -59,9 +58,11 @@ import {
 } from './add-on-covered.js';
 import {
     dependencyRefusal,
-    featureRequiresIn,
+    featureNeedsOf,
     lackingInSelection,
     missingDependenciesOf,
+    type FeatureNeeds,
+    type GrantsBesideThePlan,
     type SuppliersOfFeatures,
 } from './add-on-dependencies.js';
 import {
@@ -173,11 +174,13 @@ export interface AddBundleToSubscriptionInput {
     /** The bundle's own rhythm. Defaults to the plan's. */
     billingCycle?: BillingCycle;
     /**
-     * What each feature needs (`SubscriptionBundlesService.featureRequires`),
-     * read before the lock by a caller that books on a transaction: the
-     * catalogue is read on none. Left out, the booking reads it itself.
+     * What decides whether the add-on has the features it needs
+     * (`SubscriptionBundlesService.featureNeedsOf`), read before the lock by a
+     * caller that books on a transaction: it is read on none. Left out, the
+     * booking reads it itself, without the features agreed for the tenant
+     * alone, since it is not told whose subscription it books on.
      */
-    featureRequires?: FeatureRequiresIndex;
+    featureNeeds?: FeatureNeeds;
     /**
      * The versions of the add-ons booked with this one on the same
      * transaction, all of them or none: each may bring what another needs,
@@ -253,8 +256,8 @@ export interface ReactivateBundleInput {
     planCycle: BillingCycle;
     parentEndsAt: Date | null;
     plansAhead: readonly PlanAhead[];
-    /** What each feature needs, as for a booking. */
-    featureRequires?: FeatureRequiresIndex;
+    /** What decides whether the add-on has the features it needs, as for a booking. */
+    featureNeeds?: FeatureNeeds;
 }
 
 /**
@@ -296,11 +299,13 @@ export class SubscriptionBundlesService {
         @Optional()
         @Inject(PLAN_CATALOG_SOURCE_TOKEN)
         private readonly catalogs: PlanCatalogSource | null = null,
-        // What caches a tenant's limits; without it, nothing is cached and
-        // nothing has to be dropped.
+        // What caches a tenant's limits, and says which features it has beside
+        // its plan and its add-ons. Without it nothing is cached, and only the
+        // plan and the add-ons bring any.
         @Optional()
         @Inject(ENTITLEMENT_SERVICE_TOKEN)
-        private readonly entitlements: Pick<EntitlementService, 'invalidateTenant'> | null = null,
+        private readonly entitlements:
+            (Pick<EntitlementService, 'invalidateTenant'> & GrantsBesideThePlan) | null = null,
         // What each feature needs, as the preview reads it; without it no
         // add-on is held to need any.
         @Optional()
@@ -414,9 +419,9 @@ export class SubscriptionBundlesService {
         );
     }
 
-    /** What each feature needs, for a booking judged under a lock (`featureRequiresIn`). */
-    featureRequires(): Promise<FeatureRequiresIndex> {
-        return featureRequiresIn(this.catalogEntries);
+    /** The needs an add-on of `tenantId` is judged by, for a booking under a lock (`featureNeedsOf`). */
+    featureNeedsOf(tenantId: string | null): Promise<FeatureNeeds> {
+        return featureNeedsOf(tenantId, this.catalogEntries, this.entitlements);
     }
 
     /**
@@ -622,7 +627,7 @@ export class SubscriptionBundlesService {
         const lacking = lackingInSelection(
             chosen,
             suppliersIn(surroundings),
-            booking.featureRequires ?? (await this.featureRequires()),
+            booking.featureNeeds ?? (await this.featureNeedsOf(null)),
         );
         for (const [addOn, missing] of lacking) {
             const refusal = dependencyRefusal(missing);
@@ -698,17 +703,17 @@ export class SubscriptionBundlesService {
      */
     private async dependencyRefusalOf(
         version: BundleVersionRow,
-        input: Pick<AddBundleToSubscriptionInput, 'featureRequires' | 'bookedWith'>,
+        input: Pick<AddBundleToSubscriptionInput, 'featureNeeds' | 'bookedWith'>,
         surroundings: BookingSurroundings,
         tx?: TransactionContext,
     ): Promise<BundleBookingRefusal | null> {
-        const requires = input.featureRequires ?? (await this.featureRequires());
+        const needs = input.featureNeeds ?? (await this.featureNeedsOf(null));
         const bookedWith = await Promise.all(
             (input.bookedWith ?? []).map((id) => this.bundles.findVersionById(id, tx)),
         );
         const { plan, addOns } = suppliersIn(surroundings);
         const beside = { plan, addOns: [...addOns, ...bookedWith.filter((one) => one !== null)] };
-        return dependencyRefusal(missingDependenciesOf(version, beside, requires));
+        return dependencyRefusal(missingDependenciesOf(version, beside, needs));
     }
 
     /**

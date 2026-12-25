@@ -102,7 +102,15 @@ const VERSIONS = [
  */
 function aSignUp(
     t,
-    { running = [], store: storeOptions = {}, afterActivation, trial = false, needs = {} } = {},
+    {
+        running = [],
+        store: storeOptions = {},
+        afterActivation,
+        trial = false,
+        needs = {},
+        replacedBy = {},
+        agreed = [],
+    } = {},
 ) {
     t.mock.timers.enable({ apis: ['Date'], now: BOOKED_AT.getTime() });
     const account = anAccount({
@@ -132,7 +140,12 @@ function aSignUp(
         findById: async () => ({ deletedAt: null }),
     };
     const invalidated = [];
-    const entitlements = { invalidateTenant: (tenantId) => invalidated.push(tenantId) };
+    const entitlements = {
+        invalidateTenant: (tenantId) => invalidated.push(tenantId),
+        featuresAgreedFor: async (tenantId) => (tenantId === 't1' ? agreed : []),
+        withReplacements: (features) =>
+            new Set([...features].flatMap((key) => [key, ...(replacedBy[key] ?? [])])),
+    };
     const before = structuredClone(account.subscription);
     let decided = false;
     const read = async () => {
@@ -157,7 +170,7 @@ function aSignUp(
             new CoveredAddOnEndService(transactions, store, account.notices),
             entitlements,
         ),
-        new SubscriptionBundlesService(store, catalogue, {}, null, null, null, null, {
+        new SubscriptionBundlesService(store, catalogue, {}, null, null, null, entitlements, {
             listFeatures: async () =>
                 Object.entries(needs).map(([featureKey, requires]) => ({ featureKey, requires })),
         }),
@@ -291,7 +304,7 @@ describe('the add-ons chosen at onboarding', () => {
         [ADD_ONS.calendar, ADD_ONS.dms],
     ]) {
         const [first, second] = chosen.map(({ label }) => label);
-        // @requirement SC-BUN-099 — An add-on that needs a feature nothing brings is refused as its preview says
+        // @requirement SC-BUN-100 — An add-on that needs a feature the tenant would not have is refused as its preview says
         test(`one that needs what another of them brings is booked with it: ${first}, then ${second}`, async (t) => {
             const { choose, bookedNow, transactions } = aSignUp(t, { needs: CALENDAR_NEEDS_DMS });
 
@@ -306,7 +319,7 @@ describe('the add-ons chosen at onboarding', () => {
         });
     }
 
-    // @requirement SC-BUN-099 — An add-on that needs a feature nothing brings is refused as its preview says
+    // @requirement SC-BUN-100 — An add-on that needs a feature the tenant would not have is refused as its preview says
     test('two that need each other are booked together', async (t) => {
         const { choose, bookedNow } = aSignUp(t, {
             needs: { ...CALENDAR_NEEDS_DMS, DMS: ['CALENDAR'] },
@@ -318,7 +331,7 @@ describe('the add-ons chosen at onboarding', () => {
         assert.deepEqual(bookedNow(), [ADD_ONS.calendar.id, ADD_ONS.dms.id]);
     });
 
-    // @requirement SC-BUN-099 — An add-on that needs a feature nothing brings is refused as its preview says
+    // @requirement SC-BUN-100 — An add-on that needs a feature the tenant would not have is refused as its preview says
     test('one that needs what an add-on running brings is booked', async (t) => {
         const { choose, bookedNow } = aSignUp(t, {
             running: [ADD_ONS.dms],
@@ -330,6 +343,37 @@ describe('the add-ons chosen at onboarding', () => {
         assert.deepEqual(done, { bundlesAdded: 1, warnings: [] });
         assert.deepEqual(bookedNow(), [ADD_ONS.calendar.id]);
     });
+
+    for (const [when, chosen, of] of [
+        [
+            'one chosen before it brings the feature it replaced',
+            [ADD_ONS.dms, ADD_ONS.calendar],
+            { needs: { CALENDAR: ['SCAN'] }, replacedBy: { DMS: ['SCAN'] } },
+        ],
+        [
+            'one chosen after it brings the feature it replaced',
+            [ADD_ONS.calendar, ADD_ONS.dms],
+            { needs: { CALENDAR: ['SCAN'] }, replacedBy: { DMS: ['SCAN'] } },
+        ],
+        [
+            'it was agreed for the tenant alone',
+            [ADD_ONS.calendar],
+            { needs: CALENDAR_NEEDS_DMS, agreed: ['DMS'] },
+        ],
+    ]) {
+        // @requirement SC-BUN-100 — An add-on that needs a feature the tenant would not have is refused as its preview says
+        test(`one is booked where what it needs is there under another name or by agreement: ${when}`, async (t) => {
+            const { choose, bookedNow } = aSignUp(t, of);
+
+            const done = await choose(chosen);
+
+            assert.deepEqual(done, { bundlesAdded: chosen.length, warnings: [] });
+            assert.deepEqual(
+                bookedNow(),
+                chosen.map(({ id }) => id),
+            );
+        });
+    }
 
     for (const [when, chosen, booked, needs, warnings] of [
         [
@@ -363,7 +407,7 @@ describe('the add-ons chosen at onboarding', () => {
             [lacking(ADD_ONS.premium, 'SCAN')],
         ],
     ]) {
-        // @requirement SC-BUN-099 — An add-on that needs a feature nothing brings is refused as its preview says
+        // @requirement SC-BUN-100 — An add-on that needs a feature the tenant would not have is refused as its preview says
         test(`one that needs what nothing brings is left out before the lock and named: ${when}`, async (t) => {
             const { choose, bookedNow, transactions } = aSignUp(t, { needs });
 
@@ -379,7 +423,7 @@ describe('the add-ons chosen at onboarding', () => {
         });
     }
 
-    // @requirement SC-BUN-099 — An add-on that needs a feature nothing brings is refused as its preview says
+    // @requirement SC-BUN-100 — An add-on that needs a feature the tenant would not have is refused as its preview says
     test('where the one that brings it cannot be written, neither is booked, and each says why', async (t) => {
         // Premium brings the audit; the end of the calendar, which it holds whole, is refused.
         const { choose, account, bookedNow } = aSignUp(t, {

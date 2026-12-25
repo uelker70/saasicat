@@ -6946,6 +6946,7 @@ _Tested by:_
         - undoing a cancellation that credits an ending add-on states the rate of the rest of the
           period
         - ${confirmation} is asked for the same period where the renewal is still to come
+        - a row that says nothing of a cancellation is read as one without
         - the whole list reads the subscriber once
     - a confirmation first invoiced for the booking’s next period states the rate of that period
         - ${confirmation}, beside a plan billed on the 31st

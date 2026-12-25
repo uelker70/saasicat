@@ -176,7 +176,7 @@ describe('a window opened in an installation in Berlin', () => {
         t.mock.timers.enable({ apis: ['Date'], now: at(NIGHT).getTime() });
         const booked = [];
         const subscriptionBundles = {
-            featureRequires: async () => new Map(),
+            featureNeedsOf: async () => null,
             refusedInSelection: async () => new Map(),
             addBundleToSubscription: async (input) => {
                 booked.push(input);

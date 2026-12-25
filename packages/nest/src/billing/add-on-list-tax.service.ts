@@ -37,10 +37,9 @@ import { PLAN_CATALOG_SETTINGS_TOKEN } from './plan-catalog.module.js';
 
 /** One booking of the list, with the confirmations it offers. */
 export interface AddOnListRow {
-    readonly booking: Pick<
-        SubscriptionBundleRecord,
-        'billingCycle' | 'currentPeriodEnd' | 'canceledAt' | 'canceledEffectiveAt'
-    >;
+    /** Its period is taken up to its cancellation, where one is named. */
+    readonly booking: Pick<SubscriptionBundleRecord, 'billingCycle' | 'currentPeriodEnd'> &
+        Partial<Pick<SubscriptionBundleRecord, 'canceledAt' | 'canceledEffectiveAt'>>;
     readonly retirementSwitch: BundleRetirementSwitchTerms | null;
     readonly offer: BundleVersionOfferWithDays | null;
     readonly reactivation: AddOnsOfAChangeView | null;
@@ -164,7 +163,9 @@ function inThePeriodRunningNow(
         billingAnchorDay: sub.billingAnchorDay ?? null,
         endsAt: cancellationLandsAt(sub),
     };
-    return { ...booking, ...computeNextBundlePeriod(booking, plan, now) };
+    const { canceledAt = null, canceledEffectiveAt = null } = booking;
+    const rolled = { ...booking, canceledAt, canceledEffectiveAt };
+    return { ...booking, ...computeNextBundlePeriod(rolled, plan, now) };
 }
 
 /** The rhythm the booking is billed in: its own, or the plan's where it names none. */

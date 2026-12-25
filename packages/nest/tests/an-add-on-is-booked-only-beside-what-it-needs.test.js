@@ -16,8 +16,13 @@ import { describe, test } from 'node:test';
 import { Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 
-import { SubscriptionBundleModule, SubscriptionBundlesService } from '../dist/billing/index.js';
+import {
+    SubscriptionBundleModule,
+    SubscriptionBundlePreviewService,
+    SubscriptionBundlesService,
+} from '../dist/billing/index.js';
 import { CATALOG_ENTRY_REPOSITORY_TOKEN } from '../dist/catalog/index.js';
+import { ENTITLEMENT_SERVICE_TOKEN } from '../dist/entitlement/index.js';
 import { CHANGE, DECEMBER, SIGNING } from './helpers/a-change-composed-ahead.js';
 import { aTenantChangingItsPlan } from './helpers/a-change-through-its-routes.js';
 import { ADD_ONS, cancellationOf } from './helpers/covered-add-ons.js';
@@ -31,6 +36,14 @@ const catalogueWhere = (needs) => ({
 });
 
 const SIGNING_NEEDS_DMS = { SIGN: ['DMS'] };
+
+/** What the code says where each feature of `replacing` replaces the one named for it. */
+const discoveryWhere = (replacing) => ({
+    features: Object.entries(replacing).map(([featureKey, old]) => ({
+        featureKey,
+        replaces: [old],
+    })),
+});
 
 /** What a booking of an add-on that needs `features`, held by nothing, is refused with. */
 const lacking = (features) => ({
@@ -63,7 +76,7 @@ const chargedForAddOns = ({ account }) =>
         .filter((row) => row.source === 'bundle')
         .map((row) => Number(row.amountNet));
 
-// @requirement SC-BUN-099 — An add-on that needs a feature nothing brings is refused as its preview says
+// @requirement SC-BUN-100 — An add-on that needs a feature the tenant would not have is refused as its preview says
 describe('booking an add-on that needs a feature it does not bring', () => {
     for (const [when, { features, ...of }] of [
         ['nothing brings it', { features: 'DMS' }],
@@ -82,6 +95,29 @@ describe('booking an add-on that needs a feature it does not bring', () => {
                 features: 'DMS',
                 prepare: ({ bookings }) =>
                     Object.assign(bookings[0], { canceledAt: CHANGE, canceledEffectiveAt: CHANGE }),
+            },
+        ],
+        [
+            'another feature was agreed for the tenant',
+            { subscription: { customLimits: { features: ['CALENDAR'] } }, features: 'DMS' },
+        ],
+        [
+            'only the plan granted for its trial brings it',
+            {
+                subscription: {
+                    status: 'TRIAL',
+                    trialEndsAt: DECEMBER,
+                    trialEntitlementPlan: 'BUSINESS',
+                },
+                features: 'DMS',
+            },
+        ],
+        [
+            'what replaced its own feature needs it',
+            {
+                needs: { ESIGN: ['DMS'] },
+                discovery: discoveryWhere({ ESIGN: 'SIGN' }),
+                features: 'DMS',
             },
         ],
     ]) {
@@ -114,6 +150,26 @@ describe('booking an add-on that needs a feature it does not bring', () => {
             },
         ],
         ['it brings it itself', { addOn: ADD_ONS.archive, needs: { ARCHIVE_EXPORT: ['DMS'] } }],
+        [
+            'the plan brings the feature it replaced',
+            { needs: { SIGN: ['SCAN'] }, discovery: discoveryWhere({ SCAN: 'EXPORT' }) },
+        ],
+        [
+            'an add-on running brings the feature it replaced',
+            {
+                addOns: [ADD_ONS.dms],
+                needs: { SIGN: ['SCAN'] },
+                discovery: discoveryWhere({ SCAN: 'DMS' }),
+            },
+        ],
+        [
+            'it was agreed for the tenant alone',
+            { subscription: { customLimits: { features: ['DMS'] } } },
+        ],
+        [
+            'only a feature whose code is gone needed it',
+            { discovery: discoveryWhere({ ESIGN: 'SIGN' }) },
+        ],
         ['it needs none', { needs: { DMS: ['CALENDAR'] } }],
         ['the installation keeps no catalogue of features', { catalogue: null }],
     ]) {
@@ -165,11 +221,11 @@ describe('booking an add-on that needs a feature it does not bring', () => {
     });
 });
 
-// @requirement SC-BUN-099 — An add-on that needs a feature nothing brings is refused as its preview says
+// @requirement SC-BUN-100 — An add-on that needs a feature the tenant would not have is refused as its preview says
 describe('undoing the cancellation of an add-on that needs a feature it does not bring', () => {
     /** Signing and DMS booked, Signing cancelled for the end of the month. */
-    async function aTenantLeavingSigning(t, dmsEnds = null) {
-        const tenant = await aTenant(t, { addOns: [ADD_ONS.dms, SIGNING] });
+    async function aTenantLeavingSigning(t, dmsEnds = null, of = {}) {
+        const tenant = await aTenant(t, { addOns: [ADD_ONS.dms, SIGNING], ...of });
         await tenant.endsAddOn(SIGNING);
         assert.deepEqual(cancellationOf(bookingOf(tenant, SIGNING)), [CHANGE, DECEMBER]);
         if (dmsEnds) {
@@ -203,6 +259,16 @@ describe('undoing the cancellation of an add-on that needs a feature it does not
         assert.deepEqual(cancellationOf(bookingOf(tenant, SIGNING)), [CHANGE, DECEMBER]);
     });
 
+    test('what brought it has ended, and it was agreed for the tenant alone: undone', async (t) => {
+        const tenant = await aTenantLeavingSigning(t, CHANGE, {
+            subscription: { customLimits: { features: ['DMS'] } },
+        });
+
+        await tenant.undoesTheEndOf(SIGNING);
+
+        assert.deepEqual(cancellationOf(bookingOf(tenant, SIGNING)), [null, null]);
+    });
+
     for (const [where, dmsEnds] of [
         ['runs on', null],
         ['is cancelled for later', DECEMBER],
@@ -217,31 +283,91 @@ describe('undoing the cancellation of an add-on that needs a feature it does not
     }
 });
 
-// @requirement SC-BUN-099 — An add-on that needs a feature nothing brings is refused as its preview says
-describe('the booking service, as its module composes it', () => {
-    const composed = async (extraProviders) => {
+// @requirement SC-BUN-100 — An add-on that needs a feature the tenant would not have is refused as its preview says
+describe('the booking and its preview, as their module composes them', () => {
+    const CATALOGUE = {
+        provide: CATALOG_ENTRY_REPOSITORY_TOKEN,
+        useValue: catalogueWhere(SIGNING_NEEDS_DMS),
+    };
+    /** The tenant t1 alone was agreed DMS. */
+    const GRANTS = {
+        provide: ENTITLEMENT_SERVICE_TOKEN,
+        useValue: {
+            featuresAgreedFor: async (tenantId) => (tenantId === 't1' ? ['DMS'] : []),
+            withReplacements: (features) => features,
+        },
+    };
+
+    /** The codes the preview for `tenantId` and the booking refuse Signing with, beside an empty plan. */
+    async function refusals(extraProviders, tenantId = 't1') {
         const app = await Test.createTestingModule({
             imports: [
                 SubscriptionBundleModule.forRoot({
-                    subscriptionBundleRepository: { useValue: {} },
-                    bundleRepository: { useValue: {} },
+                    subscriptionBundleRepository: {
+                        listBySubscription: async () => [],
+                        listActiveBySubscription: async () => [],
+                        add: async (booked) => booked,
+                    },
+                    bundleRepository: {
+                        findVersionById: async () => SIGNING,
+                        findById: async () => ({ deletedAt: null }),
+                    },
                     extraProviders,
                 }),
             ],
         }).compile();
-        return [...(await app.get(SubscriptionBundlesService).featureRequires())];
-    };
-
-    test('reads what each feature needs from the catalogue bound', async () => {
-        const catalogue = {
-            provide: CATALOG_ENTRY_REPOSITORY_TOKEN,
-            useValue: catalogueWhere(SIGNING_NEEDS_DMS),
+        const beside = {
+            subscriptionId: 'sub-1',
+            currentPlanKey: 'STANDARD',
+            planFeatures: [],
+            parentEndsAt: null,
+            planCalendar: { timeZone: 'UTC', anchorDay: null },
+            plansAhead: [],
         };
+        const { blockers } = await app.get(SubscriptionBundlePreviewService).previewAdd(
+            {
+                ...beside,
+                tenantId,
+                billingCycle: 'MONTHLY',
+                status: 'ACTIVE',
+                startedAt: CHANGE,
+                currentPeriodStart: CHANGE,
+                currentPeriodEnd: DECEMBER,
+            },
+            { bundleVersionId: SIGNING.id },
+            CHANGE,
+        );
+        const service = app.get(SubscriptionBundlesService);
+        const booking = service.addBundleToSubscription({
+            ...beside,
+            bundleVersionId: SIGNING.id,
+            planCycle: 'MONTHLY',
+            planPeriodStart: CHANGE,
+            planPeriodEnd: DECEMBER,
+            startedAt: CHANGE,
+            featureNeeds: await service.featureNeedsOf(tenantId),
+        });
+        const refused = await booking.then(
+            () => [],
+            (error) => [error.getResponse?.().code ?? error],
+        );
+        return { preview: blockers.map(({ code }) => code), booking: refused };
+    }
 
-        assert.deepEqual(await composed([catalogue]), [['SIGN', ['DMS']]]);
+    const REFUSED = ['BUNDLE_FEATURE_DEPENDENCY_UNSATISFIED'];
+
+    test('ask the catalogue bound what each feature needs', async () => {
+        assert.deepEqual(await refusals([CATALOGUE]), { preview: REFUSED, booking: REFUSED });
     });
 
-    test('holds no feature to need another where none is bound', async () => {
-        assert.deepEqual(await composed([]), []);
+    test('ask what was agreed for the tenant that books, and for no other', async () => {
+        const providers = [CATALOGUE, GRANTS];
+
+        assert.deepEqual(await refusals(providers), { preview: [], booking: [] });
+        assert.deepEqual(await refusals(providers, 't2'), { preview: REFUSED, booking: REFUSED });
+    });
+
+    test('hold no feature to need another where no catalogue is bound', async () => {
+        assert.deepEqual(await refusals([]), { preview: [], booking: [] });
     });
 });
