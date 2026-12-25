@@ -19,8 +19,16 @@ a stale or missing build produces confusing failures or false passes. `pnpm -r b
 topological order. Tests run with `--workspace-concurrency=1` because every worker bootstraps
 NestJS test apps; serially, memory use stays sane.
 
-The lint and formatting configs at the repo root are binding. Before opening a PR, run `pnpm lint`,
-`pnpm run lint:correctness`, `pnpm run lint:css`, `pnpm run lint:anti-slop` and `pnpm typecheck`.
+The lint and formatting configs at the repo root are binding. The typecheck, the linters and the
+formatting check are CI's: they run beside the suites with every push and answer within minutes, so
+you need not run them before you push. Before you push, run
+
+- the tests your change touches, and `pnpm run test:repo` where it touches documentation, promises or
+  configuration;
+- `pnpm run requirements:guard` where it touches `requirements/`: it judges each commit, so what it
+  refuses is corrected in that commit and not by one after it.
+
+The command of a linter is the quickest way to see what is left of a finding you are correcting:
 
 - **`lint:correctness`** — oxlint's `correctness` category (very likely wrong or useless code)
   over every source, with no baseline: a finding is fixed. An intended one is switched off for
@@ -172,6 +180,9 @@ are in [Maintaining releases](docs/guides/maintain-releases.md).
 - One logical change per PR. Include the changeset when applicable.
 - A PR is mergeable when `build`, `test`, `lint`, and `typecheck` are green.
 - Reference related issues in the PR description.
+
+A job of [`ci.yml`](.github/workflows/ci.yml) that fails ends no other one. Read the whole run before
+you correct anything, so one push corrects all of it.
 
 CI runs on every pull request and again on the merge to `main`, which skips its checks where a
 successful pull request run tested the same tree
