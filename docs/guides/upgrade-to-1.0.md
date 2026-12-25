@@ -8656,7 +8656,7 @@ the refusal of an activation that could not be written; it is in the server's lo
 
 ### A plan change and its contract are written on one transaction
 
-A tenant changed from STANDARD at 49 to BUSINESS at 89, and the store failed as the contract was
+A tenant changed from STANDARD at 49 to BUSINESS at 99, and the store failed as the contract was
 written: the change had been committed by then, was taken back in a second write, and stood without
 its contract where that failed too. Now the change, the add-ons it ends and its contract are written
 on one transaction, so a failure leaves nothing to take back, also when it is the commit that fails

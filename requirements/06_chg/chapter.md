@@ -1513,7 +1513,8 @@ Where it stops: a contract an application hands over finished
 (`SubscriptionContractService.replaceActiveContract`) cannot be composed again, and is refused with
 the same code where the contract in force moved while it was being replaced. And a booking or an end
 that commits between a composition and its write without having replaced the contract yet is not
-seen — its own contract follows, and replaces this one.
+seen — its own contract follows, and replaces this one. An add-on whose end falls between the two is
+still named: it ran as the contract begins, and is charged up to its end and no further.
 
 _Source:_ #339
 
