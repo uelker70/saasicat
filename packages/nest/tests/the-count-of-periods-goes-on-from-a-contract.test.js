@@ -348,6 +348,35 @@ describe('a change dated inside a period already charged', () => {
             beginOn(['2026-11-01', ...days]),
         );
     }
+
+    // Billed at half past two in Berlin, which 28 March 2027 has not: the
+    // second period begins at three, and a cycle back from there is another
+    // moment than the date.
+    costsInEveryOrder(
+        'a month before the clocks skip its hour',
+        () => ({
+            tenant: onBusiness({
+                timeZone: 'Europe/Berlin',
+                startedAt: new Date('2027-01-01T01:30:00.000Z'),
+                subscription: { billingTimeZone: 'Europe/Berlin' },
+            }),
+            steps: [
+                [
+                    '2027-01-10T09:00',
+                    (tenant) =>
+                        tenant.schedule({
+                            plan: 'STANDARD',
+                            names: 'pv-standard',
+                            at: new Date('2027-02-28T01:30:00.000Z'),
+                        }),
+                ],
+            ],
+            until: '2027-05-10',
+        }),
+        // 1 of 28 days of 99 is 3.54.
+        { plan: 99 + 99 + 45.46 + 2 * 49 },
+        beginOn(['2027-01-01', '2027-02-01', '2027-02-28', '2027-03-28', '2027-04-28']),
+    );
 });
 
 // @requirement SC-PRIC-149 — Every period of a subscription is charged, at the price in force when it starts

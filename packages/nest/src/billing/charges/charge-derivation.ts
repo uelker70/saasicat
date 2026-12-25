@@ -9,6 +9,7 @@
 
 import {
     dayInZone,
+    monthsAfterInZone,
     neverInForce,
     type BillingCycle,
     type ContractLineItemRecord,
@@ -18,12 +19,7 @@ import {
 } from '@saasicat/core';
 
 import { cancellationLandsAt } from '../../entitlement/landed-cancellation.js';
-import {
-    advanceOneCycle,
-    periodRunningAt,
-    retreatOneCycle,
-    type BillingCalendar,
-} from '../billing-period.js';
+import { advanceOneCycle, periodRunningAt, type BillingCalendar } from '../billing-period.js';
 import { shareOfWholeCycle } from '../bundle-period-share.js';
 import { bundleNextPeriodEnd, wholeCycleStart, type PlanCycles } from '../bundle-period.js';
 import { bookingOverBy } from '../bundle-retirement-reach.js';
@@ -1260,13 +1256,8 @@ function whereTheCountGoesOn(input: ChargeDerivationInput, window: ChargePeriod)
         .filter((start) => last.start < start && start <= window.start);
     // A contract written within a period begins none: counted from there, the
     // day the subscription is billed on would cut its first period short.
-    const isABoundary = (start: Date) =>
-        sameInstant(
-            retreatOneCycle(advanceOneCycle(start, billingCycle, calendar), billingCycle, calendar),
-            start,
-        );
     const leadsToTheWindow = (start: Date) =>
-        isABoundary(start) &&
+        isOnABillingDay(start, calendar) &&
         sameInstant(
             periodRunningAt(start, billingCycle, window.start, calendar).start,
             window.start,
@@ -1282,6 +1273,17 @@ function whereTheCountGoesOn(input: ChargeDerivationInput, window: ChargePeriod)
     if (contractInForce(contracts, last.end)) return last.end;
     const next = starts.find((start) => start > last.end);
     return next && leadsToTheWindow(next) ? next : last.end;
+}
+
+/**
+ * Whether `at` lies on the day `calendar` bills on, or on the last of a month
+ * too short for it. Days are compared rather than moments: a cycle on and back
+ * again ends at another hour where the clocks change on it.
+ */
+function isOnABillingDay(at: Date, { anchorDay, timeZone }: BillingCalendar): boolean {
+    if (anchorDay === null) return true;
+    const billedOn = monthsAfterInZone(at, 0, anchorDay, timeZone);
+    return dayInZone(billedOn, timeZone) === dayInZone(at, timeZone);
 }
 
 /** Whether a contract was in force at every moment from `from` up to `to`. */
