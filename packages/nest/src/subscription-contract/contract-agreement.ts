@@ -8,7 +8,6 @@
 
 import type {
     ContractAgreement,
-    CreateSubscriptionContractData,
     PlanCatalogSettings,
     SubscriptionContractRecord,
 } from '@saasicat/core';
@@ -69,7 +68,7 @@ export type SuccessorAgreement = 'kept' | ContractAgreement;
  */
 export function successorAgreement(
     previous: SubscriptionContractRecord | null,
-    next: CreateSubscriptionContractData,
+    next: { readonly priceSnapshot: { readonly billingCycle: string } },
     source: SuccessorAgreement | undefined,
     named: ContractAgreement,
 ): ContractAgreement {

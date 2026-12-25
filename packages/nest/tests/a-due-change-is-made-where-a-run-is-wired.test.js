@@ -123,7 +123,7 @@ const NAMES_NONE = { pendingPlanQueryPort: { findDuePendingPlanChanges: async ()
 const aboutScheduledChanges = (lines) =>
     lines.filter((line) => line.includes('pendingPlanQueryPort'));
 
-// @requirement SC-CHG-041 — A tenant who acts while a change is due acts on the plan it changes to
+// @requirement SC-CHG-042 — While a change is due, acting and cancelling go by the plan it changes to
 describe('started through the platform module with the port that names due changes', () => {
     /** What each action asks of the run, up to where it asks. */
     const ACTIONS = {
@@ -164,7 +164,7 @@ describe('started through the platform module with the port that names due chang
     });
 });
 
-// @requirement SC-CHG-041 — A tenant who acts while a change is due acts on the plan it changes to
+// @requirement SC-CHG-042 — While a change is due, acting and cancelling go by the plan it changes to
 describe('a retirement whose move is due', () => {
     const LEAVES_THE_VERSION = {
         'the change of plan': ({ provided }) =>
@@ -195,7 +195,7 @@ describe('a retirement whose move is due', () => {
     }
 });
 
-// @requirement SC-CHG-041 — A tenant who acts while a change is due acts on the plan it changes to
+// @requirement SC-CHG-042 — While a change is due, acting and cancelling go by the plan it changes to
 describe('an add-on retirement whose move is due', () => {
     test('taking the newer version offered asks for the move, where add-on versions are retired', async (t) => {
         const { provided } = await started(t, NAMES_NONE);

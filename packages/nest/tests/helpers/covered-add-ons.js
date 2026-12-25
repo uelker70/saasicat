@@ -566,6 +566,7 @@ export function subscriptionStore(
                     pendingBillingCycle: input.pendingBillingCycle,
                     pendingEffectiveAt: input.pendingEffectiveAt,
                     pendingChangeVersionId: input.pendingChangeVersionId ?? null,
+                    pendingAgreement: input.pendingAgreement ?? null,
                 });
                 t.mock.timers.tick(1);
                 return { claimed: true };
@@ -645,6 +646,7 @@ export function clearingTheChange(account, writes) {
             pendingBillingCycle: null,
             pendingEffectiveAt: null,
             pendingChangeVersionId: null,
+            pendingAgreement: null,
         });
         return result;
     };

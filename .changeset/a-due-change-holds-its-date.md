@@ -21,9 +21,12 @@ date on, and the log says so.
 
 A tenant who cancels, changes plan or comes back while a change is due acts on
 the plan it changes to: the change is made first, and the page asks again where
-that moved what it showed (`SC-CHG-041`). A cancellation settles a change only
-where none of its days would be left, or where it would begin a year that the
-subscription does not last (`SC-CANC-043`).
+that moved what it showed (`SC-CHG-042`). A cancellation lands where it would
+after a change made on time, and the account names that day from the date on:
+moved from the year to the month on 1 December and cancelled on the 10th, the
+subscription ends on 1 January and no longer a year later. An end settles a
+change only where none of its days would be left, or where it would begin a year
+that the subscription does not last (`SC-CANC-043`).
 
 This corrects 1.0.0-rc.34, whose changelog said that a change takes effect when
 the run makes it where another contract began since. Only its contract begins
@@ -44,9 +47,13 @@ day the price of such a contract holds from.
 - **Do this:** name a change in `findDuePendingPlanChanges` until it is made,
   also after the subscription or its contract has ended.
 - **Do this:** look for open `SCHEDULED_PLAN_CHANGE_FAILED` entries in the audit
-  log. That tenant is charged nothing from the date on until the cause is gone.
+  log. That tenant is charged nothing from the date on, for as long as the cause
+  stands: nobody else is told, and nothing charges the plan before instead.
+  Every change that could not be made has such an entry now, whatever failed.
 - **Do this:** conclude an offer for a tenant whose subscription ended without
   `tx`, and write the subscription in `within`.
+- A change made at once that opens a period commits the subscription to its end,
+  or to a later day it is committed to already.
 - More answers with `409`: `SUBSCRIPTION_CHANGED`, `CANCELLATION_TERMS_CHANGED`,
   `TENANT_RETURN_DUE_CHANGED`, `VERSION_OFFER_CHANGED` and
   `BUNDLE_VERSION_OFFER_CHANGED` where a change or a retirement's move that was

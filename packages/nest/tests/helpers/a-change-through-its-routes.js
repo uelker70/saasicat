@@ -31,7 +31,7 @@ import { cancellationsOver, tenantBillingRoutes } from './tenant-billing-routes.
 
 const DAY = 86_400_000;
 /** What the file agrees, as the contract of the tenant does unless told otherwise. */
-const AGREED_NOTICE = { tenantBilling: { cancellationNoticeDays: { monthly: 14, yearly: 14 } } };
+const AGREED_NOTICE = { monthly: 14, yearly: 14 };
 const REQUEST = { user: { tenantId: 't1', sub: 'u1' }, headers: {} };
 
 /** Where a change writes, in the order it does: any of them may fail (`failAt`). */
@@ -58,6 +58,7 @@ export const PLACES = ['change', 'end', 'record', 'contract', 'commit'];
  * booking, under a withdrawal it was told of.
  *
  * `timeZone` is the zone the file names; left out, the routes read no file.
+ * `agreedNotice` is the notice it names, which whoever changes the plan agrees to.
  * `noticeInTheFile` is the notice a cancellation is owed where no contract is in
  * force; none unless named.
  *
@@ -66,7 +67,8 @@ export const PLACES = ['change', 'end', 'record', 'contract', 'commit'];
  * run answers, in place of the changes `found` due, and `rlsBypass` the frame it
  * is asked in. `versionsAreRetired: false` is an installation that retires no
  * plan versions; else `tellsOfTheRetirement` tells the tenant of one and
- * `runsTheMoves(now)` is the run that makes its move.
+ * `runsTheMoves(now)` is the run that makes its move. `retirements` answers a
+ * cancellation which retirement is on its way (`pendingFor`); none unless named.
  *
  * A contract written on another transaction than the lock's outlives the
  * lock's rollback, as in a database.
@@ -284,7 +286,11 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         noticeDays: options.noticeInTheFile,
         dueChanges,
         dueMoves: options.versionsAreRetired === false ? null : moves,
-        settings: options.timeZone && { ...settings, ...AGREED_NOTICE },
+        retirements: options.retirements,
+        settings: options.timeZone && {
+            ...settings,
+            tenantBilling: { cancellationNoticeDays: options.agreedNotice ?? AGREED_NOTICE },
+        },
     };
     const cancellations = cancellationsOver(routePorts);
     const routes = tenantBillingRoutes({ ...routePorts, cancellations });

@@ -214,6 +214,19 @@ export const cancels = (at) => [
     at,
     async (tenant) => (await tenant.cancels()).canceledEffectiveAt.toISOString().slice(0, 10),
 ];
+/**
+ * Cancels at `at` for the day the account shows, and answers the day it ends.
+ * `fails`: the change that is due then cannot be made.
+ */
+export const looksAndCancels = (at, { fails = false } = {}) => [
+    at,
+    async (tenant) => {
+        const shown = await tenant.wouldCancelTo();
+        if (fails) tenant.failAt('change', new Error('the store is down'));
+        const { canceledEffectiveAt } = await tenant.cancels(shown.toISOString());
+        return canceledEffectiveAt.toISOString().slice(0, 10);
+    },
+];
 /** Takes the version of STANDARD on sale, as the notice of the offer does. */
 export const takesTheOffer = (at) => [
     at,

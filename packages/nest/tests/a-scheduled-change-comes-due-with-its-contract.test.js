@@ -85,7 +85,7 @@ const storeDown = () => {
  * recorded. `check` is what composing a contract does and `freeze` what
  * writing it does; `rolledBack` counts the transactions undone.
  */
-function theRun(byTenant, { check, freeze, audit, usage, inForceAt, lines } = {}) {
+function theRun(byTenant, { check, freeze, audit, usage, inForceAt, lines, charges } = {}) {
     const contractFreeze = freezeOfAChange({ check, write: freeze, inForceAt, lines });
     const calls = {
         composed: contractFreeze.calls.composed,
@@ -111,6 +111,7 @@ function theRun(byTenant, { check, freeze, audit, usage, inForceAt, lines } = {}
         contractFreeze: contractFreeze.port,
         usage: { findForTenant: usage ?? (async (tenantId) => byTenant[tenantId] ?? null) },
         audit: audit ?? { log: async (entry) => calls.audited.push(entry) },
+        charges,
         transactions: {
             async run(work) {
                 try {
@@ -208,6 +209,55 @@ describe('a scheduled change whose subscription cannot be read', () => {
                 ['SCHEDULED_PLAN_CHANGE_FAILED', 't1', 't1', 'failed', null, 'STARTER'],
             );
             assert.match(changes.error, error);
+        });
+    }
+});
+
+// @requirement SC-CHG-037 — A scheduled plan change is made with its contract in one step, or stays due
+describe('a scheduled change that cannot be decided', () => {
+    const OF_ITS_SUBSCRIPTION = ['sub-1', 'STANDARD'];
+    for (const [what, options, error, subscription, recordedOf] of [
+        [
+            'the contracts in force cannot be read',
+            { inForceAt: storeDown },
+            /connection reset/,
+            {},
+            OF_ITS_SUBSCRIPTION,
+        ],
+        [
+            'the account cannot be charged up to its date',
+            { charges: { recordChargesBefore: async () => storeDown() } },
+            /connection reset/,
+            {},
+            OF_ITS_SUBSCRIPTION,
+        ],
+        [
+            'the query leaves out the moment it was scheduled for',
+            {},
+            /came without the moment it was scheduled for/,
+            { pendingEffectiveAt: undefined },
+            ['t1', null],
+        ],
+    ]) {
+        test(`${what}: it stays due, and is audited once in the runs that find it so`, async () => {
+            const { calls, run } = theRun({ t1: standardDowngrading(subscription) }, options);
+
+            assert.deepEqual(await run.materializeDuePlanChanges(NOW), { applied: 0 });
+            await run.materializeDuePlanChanges(new Date(NOW.getTime() + 15 * 60_000));
+
+            assert.deepEqual(calls.written, []);
+            assert.equal(calls.errors.length, 2, 'each run says it once');
+            assert.deepEqual(
+                calls.audited.map(({ action, tenantId, entityId, changes }) => [
+                    action,
+                    tenantId,
+                    changes.reason,
+                    entityId,
+                    changes.fromPlan,
+                ]),
+                [['SCHEDULED_PLAN_CHANGE_FAILED', 't1', 'failed', ...recordedOf]],
+            );
+            assert.match(calls.audited[0].changes.error, error);
         });
     }
 });

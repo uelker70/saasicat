@@ -123,16 +123,14 @@ describe('too late for a term that ends beside a scheduled change', () => {
         }).effectiveAt;
 
     for (const [what, changesOn, given, landsOn] of [
-        ['a change overdue since before it: from the change', '2026-12-01', {}, '2027-12-01'],
         ['a change as the term ends: from there', '2027-01-01', {}, '2028-01-01'],
         ['a change after it, one month on: from the change', '2027-02-01', {}, '2027-02-01'],
         [
             'a notice longer than the year: the first year from the change that serves it',
-            '2026-12-01',
+            '2027-01-01',
             { noticePeriodDays: 400 },
-            '2028-12-01',
+            '2029-01-01',
         ],
-        ['a change due this moment', '2026-12-25', {}, '2027-12-25'],
     ]) {
         test(what, () => {
             assert.deepEqual(lands(changesOn, given), at(landsOn));

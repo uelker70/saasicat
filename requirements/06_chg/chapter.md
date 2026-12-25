@@ -1432,6 +1432,9 @@ _Tested by:_
         - one that begins on the date is written as the port composed it
     - a scheduled change whose subscription cannot be read
         - ${what}: nothing is written, it stays due, and is audited once in the runs that find it so
+    - a scheduled change that cannot be decided
+        - ${what}: it stays due, and is audited once in the runs that find it so
+        - ${what}: it stays due, and is audited once in the runs that find it so
     - a scheduled change whose contract is refused before it is written
         - is not written, stays due, and is audited with the contract’s reason
         - is tried again by every run, and audited once
@@ -1798,13 +1801,14 @@ _Tested by:_
 
 ### SC-CHG-041 — A tenant who acts while a change is due acts on the plan it changes to
 
-🟢 💰 Whoever cancels, changes plan or comes back does so on the subscription they were told they
-have. Where a scheduled change is due and not made, it is made first: before a change of plan the
-tenant asks for, before they cancel, before they end the subscription or an add-on at once under a
-withdrawal (`SC-PRIC-075`), and before they come back after an end, on their own or through a
-checkout offer. Where that moved what the page showed, nothing of what was asked for is done, and
-the tenant is asked again with what now holds. An offer is concluded all the same: it states its own
-price, and what was owed before it is charged at the price of the change.
+🔵 _(Superseded on 2026-12-25 by `SC-CHG-042`.)_ 💰 Whoever cancels, changes plan or comes back does
+so on the subscription they were told they have. Where a scheduled change is due and not made, it is
+made first: before a change of plan the tenant asks for, before they cancel, before they end the
+subscription or an add-on at once under a withdrawal (`SC-PRIC-075`), and before they come back
+after an end, on their own or through a checkout offer. Where that moved what the page showed,
+nothing of what was asked for is done, and the tenant is asked again with what now holds. An offer
+is concluded all the same: it states its own price, and what was owed before it is charged at the
+price of the change.
 
 The same holds for a version of the plan or of an add-on that was retired and whose date has come:
 a tenant who changes the plan, or takes a version offered to them, is moved to the replacement
@@ -1818,6 +1822,45 @@ for it are charged at the price of the plan that ran.
 Where it stops:
 
 - Only a change the application names as due (`pendingPlanQueryPort`) is made, and none in a trial.
+- A cancellation that takes effect by the date of the change is decided first, and the change is not
+  made (`SC-CANC-043`).
+- An offer concluded on a transaction of the application's own makes no change first, since that
+  transaction may hold the subscription the change would write. What the account waited to charge is
+  then not charged, and the log says so.
+- Where the move to a plan version's replacement cannot be made before the tenant leaves the version
+  or their subscription ends, the period from that date is not charged.
+
+_Source:_ #339 (decided 2026-12-25)
+
+### SC-CHG-042 — While a change is due, acting and cancelling go by the plan it changes to
+
+🟢 💰 Whoever cancels, changes plan or comes back does so on the subscription they were told they
+have. Where a scheduled change is due and not made, it is made first: before a change of plan the
+tenant asks for, before they cancel, before they end the subscription or an add-on at once under a
+withdrawal (`SC-PRIC-075`), and before they come back after an end, on their own or through a
+checkout offer. Where that moved what the page showed, nothing of what was asked for is done, and
+the tenant is asked again with what now holds. An offer is concluded all the same: it states its own
+price, and what was owed before it is charged at the price of the change.
+
+A cancellation is shown and decided from the date of the change, whether it is made by then or not:
+in the period of the new plan that runs, and with the notice agreed for it. Cancelled on
+10 December, a subscription that moved from the year to the month on the 1st ends on 1 January, and
+one that moved from the month to the year ends on 1 December of the next year.
+
+The same holds for a version of the plan or of an add-on that was retired and whose date has come:
+a tenant who changes the plan, or takes a version offered to them, is moved to the replacement
+first, whose contract prices the period from that date (`SC-PRIC-062`, `SC-BUN-050`).
+
+A change or a move that cannot be made holds nobody up. Whatever else the tenant asked for is
+decided on the subscription as it stands, and the change stays due unless what was asked for settles
+or replaces it. Where it is replaced or settled, or the tenant comes back after the end, the periods
+that waited for it are charged at the price of the plan that ran.
+
+Where it stops:
+
+- Only a change the application names as due (`pendingPlanQueryPort`) is made, and none in a trial.
+  An installation without that query makes none, and a cancellation there is decided as the
+  subscription stands.
 - A cancellation that takes effect by the date of the change is decided first, and the change is not
   made (`SC-CANC-043`).
 - An offer concluded on a transaction of the application's own makes no change first, since that
@@ -1876,14 +1919,17 @@ _Tested by:_
         - at its very moment it is due; a millisecond before, nothing is asked
         - without the run that makes them, it is replaced, and the account waits for nothing
     - a cancellation while a change is due
-        - the due one is made, and the day the page showed is refused with the one that applies
+        - the due one is made, and the day the account shows is the one it lands on
+        - a page drawn before its date is refused with the day that applies
         - where the page showed the day it lands on after the change too, it goes through at once
         - one that names no day is never refused
-        - where ${why}, it lands as the subscription stands, on the day the page showed
+        - where ${why}, it lands on that day all the same
         - with an add-on ${what} since its date, it owes the notice of the contract the change
           leaves
+        - having agreed to ${what} as they scheduled it, it owes that
         - two at the same moment declare one cancellation after one change
-        - one the port does not name, or that nothing makes, leaves it as the subscription stands
+        - one the port does not name yet, or that nothing ever makes
+        - where ${which}
         - before its date it lands on it, settles it, and asks nothing
         - in a trial, whose change its conversion makes, it asks nothing
     - an end at once while a change is due

@@ -2373,14 +2373,15 @@ export interface ImmediatePlanChangeInput {
      */
     trialEndsAt?: Date | null;
     /**
-     * Until when the subscription is committed, where the write opens a
-     * window: the end of that window, replacing whatever commitment the row
-     * records. A renewal that came before a scheduled change was made has
-     * committed the subscription to a term of the rhythm it leaves, and a
-     * cancellation would wait for the end of that one.
-     * NULL → the adapter leaves `minimumTermUntil` as it is: a write that
-     * opens no window moves no commitment. The platform names it with every
-     * write, but no compiler says that a store reads it: one that does not
+     * Until when the subscription is committed from now on, replacing whatever
+     * the row records: the end of the window the write opens, or the later day
+     * it is committed to already. Not the row's own where a scheduled change
+     * is made: a renewal that came before it has committed the subscription to
+     * a term of the rhythm it leaves, and a cancellation would wait for the
+     * end of that one.
+     * NULL → the adapter leaves `minimumTermUntil` as it is, as for a write
+     * that opens no window, and for the activation in onboarding, whose window
+     * is its term. No compiler says that a store reads it: one that does not
      * keeps a subscriber who moved to months committed to the year before, and
      * only the persistence contract tells.
      */

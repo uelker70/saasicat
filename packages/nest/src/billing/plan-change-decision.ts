@@ -42,6 +42,7 @@ import type {
 } from './plan-change-preview.service.js';
 import type { PendingPlanMaterializationService } from './pending-plan-materialization.service.js';
 import type { RetirementMoveService } from './retirement-move.service.js';
+import { laterOf } from './charges/account-periods.js';
 import { subscriptionNotFound } from './subscription-not-found.js';
 import type { TrialProjectionPort } from './tenant-billing.tokens.js';
 import { assertNamesTheVersionShown } from './version-shown.js';
@@ -286,7 +287,9 @@ export async function decidePlanChange(
         timeZone: zone,
         nextStatus: wasTrial ? null : 'ACTIVE',
         trialEndsAt,
-        minimumTermUntil: period?.end ?? null,
+        // The window opened, or a longer commitment of the application's own:
+        // a change made at once never shortens one (`SC-CHG-002`).
+        minimumTermUntil: period && laterOf(period.end, sub.minimumTermUntil ?? period.end),
         expectedCanceledAt: sub.canceledAt ?? null,
         ...claimsBinding,
         // A change that keeps the plan keeps the version bound

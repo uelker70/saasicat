@@ -50,7 +50,7 @@ const cancelledInDecember = (at = '2027-01-02T10:00') => ({
     until: '2027-01-03',
 });
 
-// @requirement SC-CHG-041 — A tenant who acts while a change is due acts on the plan it changes to
+// @requirement SC-CHG-042 — While a change is due, acting and cancelling go by the plan it changes to
 describe('a return beside a change that is due', () => {
     costsInEveryOrder(
         'from one month to another: December costs what was shown',

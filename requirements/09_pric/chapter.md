@@ -7662,6 +7662,9 @@ the account up to date.
 
 Where it stops:
 
+- The account waits as long as the change stays due. One that is refused at every run leaves its
+  tenant uncharged, add-ons included, until somebody removes the cause; the run that makes it then
+  charges all of it.
 - An installation that does not say which changes are due (`pendingPlanQueryPort`) makes none, and
   its account waits for none.
 - A period from before the date that the renewal job skipped is charged as `SC-PRIC-149` says.

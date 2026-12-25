@@ -47,7 +47,7 @@ const theMovesRun = (moment) => [moment, (tenant) => tenant.runsTheMoves(at(mome
 const movesOf = ({ audited }) =>
     audited.map(({ action }) => action).filter((action) => action.includes('RETIREMENT_MOVE'));
 
-// @requirement SC-CHG-041 — A tenant who acts while a change is due acts on the plan it changes to
+// @requirement SC-CHG-042 — While a change is due, acting and cancelling go by the plan it changes to
 describe('a change of plan between the date of a retirement and its run', () => {
     const TO_THE_MONTH = schedules('STANDARD', 'MONTHLY');
     const TO_THE_YEAR = schedules('STANDARD', 'YEARLY');
@@ -161,7 +161,7 @@ describe('a change of plan between the date of a retirement and its run', () => 
     });
 });
 
-// @requirement SC-CHG-041 — A tenant who acts while a change is due acts on the plan it changes to
+// @requirement SC-CHG-042 — While a change is due, acting and cancelling go by the plan it changes to
 describe('a version offered, taken between the date of a retirement and its run', () => {
     // Version 1 is retired for version 2, at 47 a month; version 3 went on
     // sale since, with something more and something less than version 2 has:

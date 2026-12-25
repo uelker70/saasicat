@@ -194,14 +194,15 @@ _Tested by:_
 
 ### SC-SUB-051 — A billing window is opened and billed in the installation's time zone
 
-🟢 💰 A billing window is opened in the installation's time zone: the day a subscription is billed
-on is the day its window opens there, and every period of that window begins on that day — or on
-the last day of a shorter month — at the time of day the window opened there, summer and winter. A
-subscription concluded at half past midnight on 31 January in Berlin is billed on the 31st, then on
-28 February and on 31 March, each at half past midnight in Berlin; counted in UTC it would be billed
-on the 30th, and an hour off the clock once the clocks change. Where the clocks skip that time of
-day on the billing day, the period begins at the moment they jump to, and later periods keep that
-time: the time of day is read from the boundary before, not stored.
+🟢 💰 A billing window is opened in the installation's time zone: the day a subscription is billed on
+is the day its window opens there, and every period of that window begins on that day — or on the
+last day of a shorter month — at the time of day the window opened there, summer and winter. The
+window of a scheduled change opens on the date of the change, however late it is made
+(`SC-CHG-040`). A subscription concluded at half past midnight on 31 January in Berlin is billed on
+the 31st, then on 28 February and on 31 March, each at half past midnight in Berlin; counted in UTC
+it would be billed on the 30th, and an hour off the clock once the clocks change. Where the clocks
+skip that time of day on the billing day, the period begins at the moment they jump to, and later
+periods keep that time: the time of day is read from the boundary before, not stored.
 
 _Source:_ #543
 

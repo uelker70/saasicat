@@ -1736,18 +1736,19 @@ What your code does for it:
   was quoted at as `pendingChangeVersionId`.
 - **Name a change until it is made**, also after the subscription or its contract has ended: its
   account waits for it, and the run that makes it charges the last month.
-- **Renew a subscription that waits**, its add-ons included. Left out of your renewal, its row keeps
-  a window that is over, and a tenant whose change cannot be made and who cancels meanwhile is out
-  at once instead of at the end of the month they are in.
+- **Renew a subscription that waits**, its add-ons included. Left out of your renewal, their windows
+  are over: an add-on cancelled meanwhile ends at once instead of at the end of its month, and where
+  the subscription ends before the change is made, the add-ons' last month is never charged.
 - **Before a plan change or a billing window your own code writes**, call
-  `SubscriberChargeService.recordChargesBefore(tenantId, now)`. It charges what the tenant owes on
-  the plan they leave and, unlike `recordDueCharges`, waits for no scheduled change.
+  `SubscriberChargeService.recordChargesBefore(tenantId, movesAt)` with the moment the new window
+  opens. It charges what the tenant owes on the plan they leave and, unlike `recordDueCharges`,
+  waits for no scheduled change.
 - **In a `TenantSubscriptionWritePort` of your own**, `changePlanImmediate` reads the billing day and
   the version in effect from `periodsCountFrom`, not from `periodStart`, and writes
   `minimumTermUntil` where it is not `null`. No compiler finds a field it leaves unread; the
   persistence contract of `@saasicat/persistence-testing` does.
 
-**A tenant who acts while their change is due acts on the plan it changes to** (`SC-CHG-041`). Before
+**A tenant who acts while their change is due acts on the plan it changes to** (`SC-CHG-042`). Before
 a plan change, a cancellation, an end at once under a withdrawal and a return, the platform makes the
 due change itself. Where that moved what the page showed, nothing of the request is done, and the
 answer is `409 SUBSCRIPTION_CHANGED`, for a cancellation and an end at once
@@ -1758,16 +1759,18 @@ before they take a version offered: `409 SUBSCRIPTION_CHANGED`, `409 VERSION_OFF
 `409 BUNDLE_VERSION_OFFER_CHANGED`. A change that cannot be made holds the tenant up in none of
 these.
 
-**A cancellation settles a change that would begin nothing** (`SC-CANC-043`): one whose date is the
-end of the subscription or later, and one into the year that could not be made as the tenant
-cancelled, where the subscription ends before that year would. The tenant then pays the month, not
+**A cancellation lands where it would after a change made on time**, and the account shows that day
+from the date on, made or not. Moved from the month to the year on 1 December and cancelled on the
+10th, the subscription ends a year after the 1st; moved from the year to the month, on 1 January.
+
+**A subscription that ends before the change would begin anything settles it** (`SC-CANC-043`): a
+change whose date is the end or later, and one into the year where the subscription was ended at
+once, or by a write of yours, before that first year is over. The tenant then pays the month, not
 the year.
 
 Where it stops:
 
 - An add-on the old plan includes can be booked only once the change is made.
-- Your renewal keeps the add-ons' windows running as well. Where it is late, an add-on cancelled
-  meanwhile ends at once instead of at the end of its month.
 - Where the billing day is the 31st, the last window of an add-on can end a day after the
   subscription.
 - `SC-PRIC-147` lists what a change made late charges differently: an add-on booked or switched
@@ -3875,7 +3878,7 @@ detached scope, `effectScope(true).run(() => useEntitlement({ endpoint }))`.
   ([below](#what-the-first-invoice-of-a-return-asks)).
   Conclude for such a tenant without `tx`, and write the subscription in `within`. A plan change that
   was due before the end is then made first, and the last periods are charged at its price
-  (`SC-CHG-041`). On a transaction of your own the change is not made, since that transaction may
+  (`SC-CHG-042`). On a transaction of your own the change is not made, since that transaction may
   hold the subscription it writes: what the account waited to charge is never charged, and the log
   says so as an error naming the tenant.
 - **A way of your own to conclude** a subscription — a route that writes the subscription and its
@@ -3888,7 +3891,7 @@ detached scope, `effectScope(true).run(() => useEntitlement({ endpoint }))`.
   it, and before your transaction too, call `makeWhatWasDueBeforeTheEnd(tenantId, now)`: it makes a
   plan change that was due before the end. Where it answers `true`, the account waited for that
   change, so call `recordWhatWaited(tenantId, now)` once nothing refuses the conclusion any more; the
-  new subscription's window would otherwise leave the last periods uncharged (`SC-CHG-041`). `by`
+  new subscription's window would otherwise leave the last periods uncharged (`SC-CHG-042`). `by`
   is the actor as your audit log tags it, `web:<email>:<context>` for a person; the lifted reason
   keeps it, and reads as the tenant's administrator once the tenant is deleted. Write the
   subscription as running again, its cancellation dates emptied and a pilot's mark taken off, as

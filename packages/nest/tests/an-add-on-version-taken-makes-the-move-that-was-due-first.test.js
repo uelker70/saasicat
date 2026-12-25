@@ -44,7 +44,7 @@ const refusedAs = (code) => (error) => error.response?.code === code;
 const chargedForDms = ({ account }) =>
     account.ledger.rows.filter((row) => row.source === 'bundle').map((row) => row.amountNet);
 
-// @requirement SC-CHG-041 — A tenant who acts while a change is due acts on the plan it changes to
+// @requirement SC-CHG-042 — While a change is due, acting and cancelling go by the plan it changes to
 describe('a version of an add-on taken between the date of its retirement and the run', () => {
     test('December costs the replacement, and the version taken counts from January', async (t) => {
         const { tenant, booking } = await whoseMoveIsDue(t);

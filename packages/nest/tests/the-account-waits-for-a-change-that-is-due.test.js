@@ -181,15 +181,26 @@ describe('how long a change commits the subscription', () => {
         }
     });
 
-    test('a change made at once that opens a window commits it to the end of that window', async (t) => {
-        const { account } = await throughTheNights(t, {
-            tenant: onBusiness({ planVersionId: 'pv-standard' }),
-            steps: [['2026-11-16T00:00', (tenant) => tenant.change('BUSINESS', 'YEARLY')]],
-            until: '2026-11-20',
-            order: ORDERS['the renewal before the run'],
+    // @requirement SC-CHG-002 — An immediate change may improve the service; it may not shorten the commitment
+    for (const [what, minimumTermUntil, committedTo] of [
+        ['a commitment that ends before it', DATE, '2027-11-16'],
+        ['one that ends with it', utc('2027-11-16'), '2027-11-16'],
+        ['one that ends a day after it, which stays', utc('2027-11-17'), '2027-11-17'],
+        ['none', null, '2027-11-16'],
+    ]) {
+        test(`a change made at once commits it to the end of the window it opens, beside ${what}`, async (t) => {
+            const { account } = await throughTheNights(t, {
+                tenant: onBusiness({
+                    planVersionId: 'pv-standard',
+                    subscription: { minimumTermUntil },
+                }),
+                steps: [['2026-11-16T00:00', (tenant) => tenant.change('BUSINESS', 'YEARLY')]],
+                until: '2026-11-20',
+                order: ORDERS['the renewal before the run'],
+            });
+            assert.deepEqual(account.subscription.minimumTermUntil, utc(committedTo));
         });
-        assert.deepEqual(account.subscription.minimumTermUntil, utc('2027-11-16'));
-    });
+    }
 
     test('a change made at once within its window leaves the commitment as it was', async (t) => {
         const { account } = await throughTheNights(t, {

@@ -15,6 +15,7 @@ import {
     cancels,
     costsInEveryOrder,
     failingFor,
+    looksAndCancels,
     looksAndChanges,
     onBusiness,
     onStandard,
@@ -45,6 +46,11 @@ const ON_TIME_OR_ON_THE_NINTH = {
 const ON_TIME_LATE_OR_BY_THE_TENANT = {
     ...ON_TIME_OR_ON_THE_NINTH,
     ...ONLY_A_MONTH_LATE.orders,
+};
+/** Made on time, or a fortnight after the date with either job first. */
+const ON_TIME_OR_FOR_A_FORTNIGHT = {
+    'the renewal before the run': ORDERS['the renewal before the run'],
+    ...failingFor(14),
 };
 /** The last step's answer is `expected`. */
 const answers = (expected) => (tenant) => assert.deepEqual(tenant.answers.at(-1), expected);
@@ -325,6 +331,55 @@ describe('a cancellation beside a scheduled change', () => {
     );
 });
 
+// @requirement SC-CHG-042 — While a change is due, acting and cancelling go by the plan it changes to
+describe('a cancellation while the change is due, for the day the account shows', () => {
+    for (const [what, tenant, to, charged, endsOn] of [
+        [
+            'from the year to the month',
+            () => byTheYear('2025-12-01'),
+            ['STANDARD', 'MONTHLY'],
+            { plan: 490 + 49 },
+            '2027-01-01',
+        ],
+        [
+            'from the month to the year',
+            () => onStandard(),
+            ['STANDARD', 'YEARLY'],
+            { plan: 49 + 490 },
+            '2027-12-01',
+        ],
+        [
+            'in the same rhythm',
+            () => onBusiness(),
+            ['STANDARD', 'MONTHLY'],
+            { plan: 99 + 49 },
+            '2027-01-01',
+        ],
+    ]) {
+        for (const [whether, fails] of [
+            ['made as they cancel', false],
+            ['that cannot be made then', true],
+        ]) {
+            for (const [renewed, leavesDueChangesOut] of [
+                ['its row renewed', false],
+                ['its row left with the window that is over', true],
+            ]) {
+                costsInEveryOrder(
+                    `${what}, ${whether}, ${renewed}: it ends where it would after a run on time`,
+                    () => ({
+                        tenant: tenant(),
+                        steps: [schedules(...to), looksAndCancels('2026-12-10T09:00', { fails })],
+                        until: '2028-02-05',
+                        leavesDueChangesOut,
+                    }),
+                    charged,
+                    { orders: ON_TIME_OR_FOR_A_FORTNIGHT, also: answers(endsOn) },
+                );
+            }
+        }
+    }
+});
+
 // @requirement SC-CHG-040 — A scheduled change counts from its date, and leaves the tenant in the period that runs
 describe('a cancellation in the first month of a yearly plan that became a monthly one', () => {
     const cancelledOnTheTenth = (steps = []) => ({
@@ -413,7 +468,7 @@ describe('an end at once under a withdrawal, beside a scheduled change', () => {
     );
 });
 
-// @requirement SC-CHG-041 — A tenant who acts while a change is due acts on the plan it changes to
+// @requirement SC-CHG-042 — While a change is due, acting and cancelling go by the plan it changes to
 describe('an action taken while the change is still due has it made first', () => {
     /** The page was refused once, and what holds then is what its second question answers. */
     const askedTwice = (expected) => (tenant) => {

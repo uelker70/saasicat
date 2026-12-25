@@ -72,9 +72,10 @@ export interface CancellationInput {
      * window running now, a yearly subscription moving to monthly would be
      * held a year past its term end where the next month would do.
      *
-     * A change whose moment has come and that nothing made yet is read as well:
-     * the hard cut then counts from that moment, and where the term is over,
-     * see `landsWhereTheTermEnded`.
+     * Of a change whose moment has come and that nothing made yet, this says
+     * where a term that is over ended (`landsWhereTheTermEnded`). A
+     * cancellation that does not land there is decided on the subscription
+     * that change leaves (`onceTheDueChangeIsMade`).
      */
     windowAChangeOpens: WindowAChangeOpens | null;
 }
@@ -173,13 +174,7 @@ export function decideCancellation(input: CancellationInput): CancellationDecisi
     // nothing is scheduled.
     const opens = input.windowAChangeOpens ?? null;
     let opened = false;
-    // A change that is due and not made yet holds from its date, though the
-    // renewal has carried the term on past it in the old rhythm: the periods
-    // that count are those of its window, from there on. Counted from the term
-    // end, the year it moves to would begin a month late and end one after the
-    // year that is charged.
-    const isOverdue = opens !== null && opens.at <= now && opens.at < termEndsAt;
-    let effectiveAt = isOverdue ? opens.at : termEndsAt;
+    let effectiveAt = termEndsAt;
     do {
         if (opens && !opened && effectiveAt >= opens.at) {
             rhythm = opens.cycle;

@@ -53,21 +53,30 @@ import { actorTagOf } from '../core/web-audit.js';
 import { cancellationHasLanded } from '../entitlement/landed-cancellation.js';
 import { answeringRefusals } from '../errors/answering-refusals.js';
 import { SUBSCRIPTION_CONTRACT_REPOSITORY_TOKEN } from '../subscription-contract/subscription-contract.tokens.js';
+import { successorAgreement } from '../subscription-contract/contract-agreement.js';
 import { inForceOrSucceededSince } from '../subscription-contract/contract-runs-from.js';
 import { BookingLock, SUBSCRIPTION_CHANGED } from './booking-lock.js';
 import {
     decideCancellationFor,
     NO_NOTICE_PERIOD,
     noticeDaysFor,
+    type CancellableSubscription,
     type CancellationDecision,
     type CancellationNoticePeriods,
 } from './cancellation.js';
 import { cancellationTermsChanged } from './cancellation-terms-changed.js';
 import { CONTRACT_FREEZE_PORT_TOKEN, type ContractFreezePort } from './contract-freeze.tokens.js';
+import { scheduledChangeKeepsTheVersion } from './features-the-change-binds.js';
 import { endContractAfter } from './freeze-contract-after.js';
 import { PendingPlanMaterializationService } from './pending-plan-materialization.service.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN } from './plan-catalog.module.js';
-import { takesEffectByTheChange } from './scheduled-change.js';
+import {
+    dueChangeOf,
+    onceTheDueChangeIsMade,
+    rhythmTheChangeLandsIn,
+    takesEffectByTheChange,
+    windowOpenedBy,
+} from './scheduled-change.js';
 import {
     deletionDayDiffersFromShown,
     SubscriptionEndService,
@@ -154,6 +163,15 @@ interface CancellationDecided {
     readonly sub: SubscriptionUsageRecord;
     readonly decision: CancellationDecision;
     readonly deletion: AnnouncedDeletion | null;
+}
+
+/** The plan version a subscription is bound to, as far as a retirement asks for it. */
+type BoundVersion = { readonly id: string } | null | undefined;
+
+/** Where a cancellation lands, and the retirement on its way it was decided under. */
+interface CancellationUnderRetirement {
+    readonly decision: CancellationDecision;
+    readonly retirement: VersionRetiredNotice | null;
 }
 
 /**
@@ -246,8 +264,7 @@ export class SubscriptionCancellationService {
         sub: SubscriptionUsageRecord,
         now: Date,
     ): Promise<CancellationProjection> {
-        const retirement = await this.pendingRetirement(sub, now);
-        const decision = await this.projectCancellation(tenantId, sub, now, retirement);
+        const { decision, retirement } = await this.projectCancellation(tenantId, sub, now);
         const told = declaredCancellationOf(sub)
             ? ((await this.subscriptionEnds?.announcedFor(sub.id)) ?? null)
             : null;
@@ -407,10 +424,10 @@ export class SubscriptionCancellationService {
         // a customer end a term they are still inside — the one thing a
         // tenant's declaration may not do. Ending a contract on the spot is an
         // operator's act, and it goes through the operator's own path.
-        let decision = await this.decisionFor(tenantId, sub, now);
+        let { decision } = await this.projectCancellation(tenantId, sub, now);
         if (await this.madeWhatWasDue(tenantId, sub, decision, now)) {
             sub = await this.uncancelled(tenantId);
-            decision = await this.decisionFor(tenantId, sub, now);
+            ({ decision } = await this.projectCancellation(tenantId, sub, now));
         }
 
         // What the page showed has to be what the customer agreed to. Refused
@@ -445,16 +462,6 @@ export class SubscriptionCancellationService {
         return { sub, decision, deletion };
     }
 
-    /** What a cancellation of `sub` declared at `now` would do, a retirement on its way included. */
-    private async decisionFor(
-        tenantId: string,
-        sub: SubscriptionUsageRecord,
-        now: Date,
-    ): Promise<CancellationDecision> {
-        const retirement = await this.pendingRetirement(sub, now);
-        return this.projectCancellation(tenantId, sub, now, retirement);
-    }
-
     /**
      * Whether the change of plan due on `sub` at `now` was made before the
      * cancellation `decision`, so that `sub` no longer stands. Not where the
@@ -465,14 +472,11 @@ export class SubscriptionCancellationService {
     private async madeWhatWasDue(
         tenantId: string,
         sub: SubscriptionUsageRecord,
-        { effectiveAt }: CancellationDecision,
+        decision: CancellationDecision,
         now: Date,
     ): Promise<boolean> {
-        const cancelled = { canceledAt: now, canceledEffectiveAt: effectiveAt };
         const { pendingEffectiveAt } = sub;
-        if (pendingEffectiveAt && takesEffectByTheChange(cancelled, pendingEffectiveAt)) {
-            return false;
-        }
+        if (pendingEffectiveAt && landsBy(decision, pendingEffectiveAt, now)) return false;
         return (await this.dueChanges?.makeDueChangeOf(tenantId, sub, now)) ?? false;
     }
 
@@ -667,40 +671,62 @@ export class SubscriptionCancellationService {
     }
 
     /**
-     * What a cancellation declared at `now` would do. One method, because the
+     * What a cancellation of `sub` declared at `now` would do, and the
+     * retirement on its way it was decided under. One method, because the
      * account states the date and the declaration applies it, and two
      * constructions of the same input are two chances to disagree about a
      * rule the customer meets once.
+     *
+     * A change that is due holds from its date, made or not, where a run makes
+     * changes at all: the declaration makes it first (`madeWhatWasDue`), so the
+     * page says what it leaves. Not where the cancellation takes effect by the
+     * date of the change, which then settles it.
      */
     private async projectCancellation(
         tenantId: string,
         sub: SubscriptionUsageRecord,
         now: Date,
-        retirement: VersionRetiredNotice | null,
-    ): Promise<CancellationDecision> {
-        return decideCancellationFor(
-            {
-                status: sub.status,
-                // SAFETY: the usage port types it as a string, but the column
-                // behind it is the `BillingCycle` enum in the canonical schema,
-                // so the database holds it to the two values.
-                billingCycle: sub.billingCycle as BillingCycle,
-                currentPeriodEnd: sub.currentPeriodEnd ?? null,
-                // A retirement on its way lets the subscriber leave for the end
-                // of the period they are in, whatever term they committed to:
-                // the terms are what the operator is changing.
-                minimumTermUntil: retirement ? null : (sub.minimumTermUntil ?? null),
-                trialEndsAt: sub.trialEndsAt ?? null,
-                billingAnchorDay: sub.billingAnchorDay ?? null,
-                billingTimeZone: sub.billingTimeZone,
-                pendingPlan: sub.pendingPlan,
-                pendingBillingCycle: sub.pendingBillingCycle,
-                pendingEffectiveAt: sub.pendingEffectiveAt,
-            },
-            now,
-            // None while a retirement is on its way: it is left without notice.
-            retirement ? 0 : await this.noticeDaysOf(tenantId, sub, now),
-            installationZoneOf(this.settings),
+    ): Promise<CancellationUnderRetirement> {
+        const timeZone = installationZoneOf(this.settings);
+        const read: CancellableSubscription = {
+            status: sub.status,
+            // SAFETY: the usage port types it as a string, but the column
+            // behind it is the `BillingCycle` enum in the canonical schema,
+            // so the database holds it to the two values.
+            billingCycle: sub.billingCycle as BillingCycle,
+            currentPeriodEnd: sub.currentPeriodEnd ?? null,
+            minimumTermUntil: sub.minimumTermUntil ?? null,
+            trialEndsAt: sub.trialEndsAt ?? null,
+            billingAnchorDay: sub.billingAnchorDay ?? null,
+            billingTimeZone: sub.billingTimeZone,
+            pendingPlan: sub.pendingPlan,
+            pendingBillingCycle: sub.pendingBillingCycle,
+            pendingEffectiveAt: sub.pendingEffectiveAt,
+        };
+        const notice = await this.noticeOf(tenantId, sub, now);
+        // A retirement on its way lets the subscriber leave without notice for
+        // the end of the period they are in, whatever term they committed to:
+        // the terms are what the operator is changing.
+        const decided = async (
+            on: CancellableSubscription,
+            planVersion: BoundVersion,
+            noticeDays: number,
+        ): Promise<CancellationUnderRetirement> => {
+            const retirement = await this.pendingRetirement(sub.id, planVersion, now);
+            const decision = retirement
+                ? decideCancellationFor({ ...on, minimumTermUntil: null }, now, 0, timeZone)
+                : decideCancellationFor(on, now, noticeDays, timeZone);
+            return { decision, retirement };
+        };
+
+        const asItStands = await decided(read, sub.planVersion, notice.asItStands);
+        const isDue = this.dueChanges !== null && dueChangeOf(sub, now, timeZone) !== null;
+        const opens = isDue ? windowOpenedBy(sub, timeZone) : null;
+        if (!opens || landsBy(asItStands.decision, opens.at, now)) return asItStands;
+        return decided(
+            onceTheDueChangeIsMade(read, opens, now),
+            versionOnceTheChangeIsMade(sub),
+            notice.onceTheDueChangeIsMade,
         );
     }
 
@@ -715,26 +741,42 @@ export class SubscriptionCancellationService {
      * for — the file's, for the rhythm of the subscription rather than of the
      * plan somebody is looking at: a customer on a yearly subscription is owed
      * the yearly notice even where the same plan is also sold monthly.
+     *
+     * `onceTheDueChangeIsMade` is what the contract of a change that is due will
+     * record: what the subscriber agreed to as they scheduled it, or since
+     * (`successorAgreement`).
      */
-    private async noticeDaysOf(
+    private async noticeOf(
         tenantId: string,
         sub: SubscriptionUsageRecord,
         now: Date,
-    ): Promise<number> {
-        const contract =
-            this.contracts && (await inForceOrSucceededSince(this.contracts, tenantId, now));
-        return contract
-            ? contract.cancellationNoticeDays
-            : noticeDaysFor(this.cancellationNoticeDays, sub.billingCycle);
+    ): Promise<{ readonly asItStands: number; readonly onceTheDueChangeIsMade: number }> {
+        const named = (cycle: string) => noticeDaysFor(this.cancellationNoticeDays, cycle);
+        const cycle = rhythmTheChangeLandsIn(sub);
+        if (!this.contracts) {
+            return { asItStands: named(sub.billingCycle), onceTheDueChangeIsMade: named(cycle) };
+        }
+        const contract = await inForceOrSucceededSince(this.contracts, tenantId, now);
+        const ofTheChange = successorAgreement(
+            contract,
+            { priceSnapshot: { billingCycle: cycle } },
+            sub.pendingAgreement ?? undefined,
+            { termsVersion: null, cancellationNoticeDays: named(cycle), agreedAt: now },
+        );
+        return {
+            asItStands: contract?.cancellationNoticeDays ?? named(sub.billingCycle),
+            onceTheDueChangeIsMade: ofTheChange.cancellationNoticeDays,
+        };
     }
 
-    /** The retirement reaching the subscription that has not taken effect yet, or null. */
+    /** The retirement of `planVersion` reaching the subscription that has not taken effect yet, or null. */
     private async pendingRetirement(
-        sub: SubscriptionUsageRecord,
+        subscriptionId: string | undefined,
+        planVersion: BoundVersion,
         now: Date,
     ): Promise<VersionRetiredNotice | null> {
-        if (!this.retirements || !sub.id) return null;
-        return this.retirements.pendingFor({ id: sub.id, planVersion: sub.planVersion }, now);
+        if (!this.retirements || !subscriptionId) return null;
+        return this.retirements.pendingFor({ id: subscriptionId, planVersion }, now);
     }
 
     /**
@@ -771,6 +813,21 @@ export class SubscriptionCancellationService {
  */
 function declaredCancellationOf(sub: SubscriptionUsageRecord): Date | null {
     return sub.canceledEffectiveAt ?? sub.canceledAt ?? null;
+}
+
+/**
+ * The plan version `sub` is bound to once the change scheduled on it is made,
+ * as far as the row says it: null where the change goes to the version of
+ * another plan on sale by then, which no retirement has reached.
+ */
+function versionOnceTheChangeIsMade(sub: SubscriptionUsageRecord): BoundVersion {
+    if (scheduledChangeKeepsTheVersion(sub)) return sub.planVersion;
+    return sub.pendingChangeVersionId ? { id: sub.pendingChangeVersionId } : null;
+}
+
+/** Whether a cancellation declared at `now` and decided as `decision` takes effect by `changesAt`. */
+function landsBy({ effectiveAt }: CancellationDecision, changesAt: Date, now: Date): boolean {
+    return takesEffectByTheChange({ canceledAt: now, canceledEffectiveAt: effectiveAt }, changesAt);
 }
 
 /** The refusal of a declaration where the tenant has no subscription. */

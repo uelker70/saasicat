@@ -115,14 +115,17 @@ _Tested by:_
         - two cancellations at once: the second waits, and answers what the first recorded
 - `packages/nest/tests/a-tenant-acts-while-their-change-is-due.test.js`
     - a cancellation while a change is due
-        - the due one is made, and the day the page showed is refused with the one that applies
+        - the due one is made, and the day the account shows is the one it lands on
+        - a page drawn before its date is refused with the day that applies
         - where the page showed the day it lands on after the change too, it goes through at once
         - one that names no day is never refused
-        - where ${why}, it lands as the subscription stands, on the day the page showed
+        - where ${why}, it lands on that day all the same
         - with an add-on ${what} since its date, it owes the notice of the contract the change
           leaves
+        - having agreed to ${what} as they scheduled it, it owes that
         - two at the same moment declare one cancellation after one change
-        - one the port does not name, or that nothing makes, leaves it as the subscription stands
+        - one the port does not name yet, or that nothing ever makes
+        - where ${which}
         - before its date it lands on it, settles it, and asks nothing
         - in a trial, whose change its conversion makes, it asks nothing
 
@@ -210,14 +213,13 @@ _Tested by:_
 ### SC-CANC-043 — A cancellation settles a scheduled change that would begin nothing
 
 🟢 💰 A change is not made where the subscription ends by its date: no day of the new plan is left.
-Nor is one from the month into the year where the subscription ends before that first year would. It
-comes to that only where the change could not be made as the tenant cancelled (`SC-CHG-041`): on 49
-a month, cancelled in December for 1 January, the tenant pays December at 49 and no year at 490, and
-keeps the plan they pay for up to the end. Every other change is made, also after the subscription
-has ended, since the days from its date to the end were the new plan's and are charged at its price.
-
-A tenant whose cancellation finds a change into the year that can be made leaves at the end of that
-year, as they do after a run that came on time.
+Nor is one from the month into the year where the subscription ends before that first year would. A
+tenant who cancels after the date leaves at the end of that year (`SC-CHG-042`), so it comes to that
+only where the subscription ends otherwise: at once, while a feature it holds is withdrawn
+(`SC-CANC-024`) and the change cannot be made first, or by a write of the application's own. On 49 a
+month, ended in December for 1 January, the tenant pays December at 49 and no year at 490, and keeps
+the plan they pay for up to the end. Every other change is made, also after the subscription has
+ended, since the days from its date to the end were the new plan's and are charged at its price.
 
 _Source:_ #339 (decided 2026-12-25)
 
@@ -226,11 +228,9 @@ _Source:_ #339 (decided 2026-12-25)
 _Tested by:_
 
 - `packages/nest/tests/a-cancellation-settles-a-change-into-a-longer-rhythm.test.js`
-    - a cancellation beside a change into the year
-        - ${what} that could not be made: the last month is charged as it ran, and no year
+    - an end beside a change into the year
+        - ${what}, with the month: that month is charged as it ran, and no year
         - of a smaller plan, settled: the subscriber keeps what they pay for up to the end
-    - a cancellation declared while the change hangs, too late for the month that was renewed
-        - in time for the month, they leave with it, and the change is settled
     - where the row and the installation count in different zones
         - the plan the change brings is granted from its date, before the run made it
     - where the line between settled and made runs
@@ -474,6 +474,7 @@ _Tested by:_
     - a cancellation while a change is due
         - with an add-on ${what} since its date, it owes the notice of the contract the change
           leaves
+        - having agreed to ${what} as they scheduled it, it owes that
 - `packages/nest/tests/a-version-offer-is-taken.test.js`
     - one that takes something away is taken at the end of the term
         - with what taking it agrees to: the terms named and the notice of its rhythm, now
@@ -552,9 +553,6 @@ _Tested by:_
         - a monthly term moves by a month, not by a year
     - too late for a term that ends beside a scheduled change
         - what
-- `packages/nest/tests/a-cancellation-settles-a-change-into-a-longer-rhythm.test.js`
-    - a cancellation declared while the change hangs, too late for the month that was renewed
-        - in time for the month, they leave with it, and the change is settled
 - `packages/nest/tests/a-cancellation-writes-what-it-decided.test.js`
     - a declaration made after the notice window closed
         - extends the stored commitment to the period it bought
@@ -1540,6 +1538,9 @@ _Tested by:_
         - is offered to leave at the end of the period it is in, without notice or minimum term
         - is cancelled for that date when it confirms
         - once the retirement has taken effect, owes notice and term again
+- `packages/nest/tests/a-tenant-acts-while-their-change-is-due.test.js`
+    - a cancellation while a change is due
+        - where ${which}
 - `packages/nest/tests/an-operator-announces-a-retirement.test.js`
     - the retirement that reaches a subscription
         - is what the subscriber was told, until it takes effect

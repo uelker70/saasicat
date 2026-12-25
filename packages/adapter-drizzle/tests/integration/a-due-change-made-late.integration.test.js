@@ -33,7 +33,7 @@ describe('a scheduled plan change made after its date, against PostgreSQL', () =
     test('a run the database refused, and the next five weeks late: every month since is charged at the price shown', (t) =>
         assertARunThatFailedIsMadeUpFor(t, installation));
 
-    // @requirement SC-CHG-041 — A tenant who acts while a change is due acts on the plan it changes to
+    // @requirement SC-CHG-042 — While a change is due, acting and cancelling go by the plan it changes to
     test('no run yet, and the tenant cancels: the change is made first, and the end is that of its month', (t) =>
         assertACancellationMakesTheDueChangeFirst(t, installation));
 });

@@ -1,9 +1,10 @@
-// A change into a longer rhythm that hangs while its subscriber cancels. Where
-// it can be made as they cancel, it is made first, and they leave at the end of
-// the period it opened, as after a run that came on time. Where it cannot, the
-// cancellation lands as the subscription stands, on the day its page named, and
-// the change is settled with it: nobody pays a year for a month. The months up
-// to the end cost, and grant, the plan the subscriber stayed on.
+// A change into a longer rhythm that hangs while its subscription ends. Where
+// the subscriber cancels, they leave at the end of the year it opens, as after a
+// run that came on time, whether the change can be made as they cancel or not.
+// Where the subscription ends otherwise before that year would, by a write of
+// the application's own, the change is settled with it: nobody pays a year for a
+// month. The months up to the end cost, and grant, the plan the subscriber
+// stayed on.
 //
 // STANDARD costs 49 a month and 490 a year, BUSINESS 99 a month.
 
@@ -23,6 +24,7 @@ import {
     chargedFor,
     costsInEveryOrder,
     failingFor,
+    looksAndCancels,
     onBusiness,
     onStandard,
     schedules,
@@ -33,13 +35,11 @@ Logger.overrideLogger(false);
 
 const UNTIL = '2027-02-20';
 const AFTER_THE_END = { ...failingFor(20), ...failingFor(40) };
-/** Cancels on 10 December, and the change due first cannot be made. */
-const cancelsBesideAFailure = [
+/** The application itself writes, on 10 December, that the subscription ends at `end`. */
+const endsBy = (end) => [
     '2026-12-10T09:00',
-    async (tenant) => {
-        tenant.failAt('change', new Error('the store is down'));
-        const { canceledEffectiveAt } = await tenant.cancels();
-        return canceledEffectiveAt.toISOString().slice(0, 10);
+    ({ account: { subscription } }) => {
+        Object.assign(subscription, { canceledAt: new Date(), canceledEffectiveAt: end });
     },
 ];
 
@@ -51,7 +51,7 @@ function neverMade(tenant, [plan, billingCycle]) {
 }
 
 // @requirement SC-CANC-043 — A cancellation settles a scheduled change that would begin nothing
-describe('a cancellation beside a change into the year', () => {
+describe('an end beside a change into the year', () => {
     for (const [what, given, charged, stays] of [
         [
             'of the same plan',
@@ -66,43 +66,25 @@ describe('a cancellation beside a change into the year', () => {
             ['BUSINESS', 'MONTHLY'],
         ],
     ]) {
-        test(`${what} that could not be made: the last month is charged as it ran, and no year`, async (t) => {
+        test(`${what}, with the month: that month is charged as it ran, and no year`, async (t) => {
             for (const order of Object.values(AFTER_THE_END)) {
                 t.mock.timers.reset();
                 const tenant = await throughTheNights(t, {
                     ...given(),
-                    steps: [schedules('STANDARD', 'YEARLY'), cancelsBesideAFailure],
+                    steps: [schedules('STANDARD', 'YEARLY'), endsBy(utc('2027-01-01'))],
                     until: UNTIL,
                     order,
                 });
-                assert.equal(tenant.answers.at(-1), '2027-01-01');
                 assert.deepEqual(chargedFor(tenant.account), charged);
                 neverMade(tenant, stays);
             }
         });
     }
 
-    costsInEveryOrder(
-        'that can be made, on time or as the subscriber cancels: they leave at the end of that year',
-        () => ({
-            tenant: onStandard(),
-            steps: [schedules('STANDARD', 'YEARLY'), cancels('2026-12-10T09:00')],
-            until: UNTIL,
-        }),
-        { plan: 49 + 490 },
-        {
-            orders: {
-                'the renewal before the run': ORDERS['the renewal before the run'],
-                ...AFTER_THE_END,
-            },
-            also: (tenant) => assert.equal(tenant.answers.at(-1), '2027-12-01'),
-        },
-    );
-
     test('of a smaller plan, settled: the subscriber keeps what they pay for up to the end', async (t) => {
         const tenant = await throughTheNights(t, {
             tenant: onBusiness(),
-            steps: [schedules('STANDARD', 'YEARLY'), cancelsBesideAFailure],
+            steps: [schedules('STANDARD', 'YEARLY'), endsBy(utc('2027-01-01'))],
             until: '2026-12-20',
             order: { first: 'renewal', fails: 40 },
         });
@@ -135,54 +117,32 @@ describe('a cancellation declared before the change, too late for the end it fol
     );
 });
 
-// @requirement SC-CANC-009 — A missed notice deadline moves the cancellation to the end of the next period
-// @requirement SC-CANC-043 — A cancellation settles a scheduled change that would begin nothing
-describe('a cancellation declared while the change hangs, too late for the month that was renewed', () => {
-    const LATE = { ...failingFor(30), ...failingFor(60) };
-    /** Looks at the page and cancels at `at`, while the change due first cannot be made. */
-    const looksAndCancels = (at) => [
-        at,
-        async (tenant) => {
-            const shown = await tenant.wouldCancelTo();
-            tenant.failAt('change', new Error('the store is down'));
-            const { canceledEffectiveAt } = await tenant.cancels(shown.toISOString());
-            return canceledEffectiveAt.toISOString().slice(0, 10);
-        },
-    ];
-
-    // The renewal carried the month on to 1 January. On 25 December that end
-    // is past its fourteen days, and what follows is the year from 1 December.
-    costsInEveryOrder(
-        'they leave at the end of the year the change opened, as the page said',
-        () => ({
-            tenant: onStandard({ noticeDays: 14 }),
-            steps: [schedules('STANDARD', 'YEARLY'), looksAndCancels('2026-12-25T09:00')],
-            until: '2028-02-05',
-        }),
-        { plan: 49 + 490 },
-        {
-            orders: LATE,
-            also: (tenant) => {
-                assert.equal(tenant.answers.at(-1), '2027-12-01');
-                assert.deepEqual(tenant.account.subscription.minimumTermUntil, utc('2027-12-01'));
-            },
-        },
-    );
-
-    test('in time for the month, they leave with it, and the change is settled', async (t) => {
-        for (const order of Object.values(LATE)) {
-            t.mock.timers.reset();
-            const tenant = await throughTheNights(t, {
+// @requirement SC-CHG-042 — While a change is due, acting and cancelling go by the plan it changes to
+describe('a cancellation declared while the change hangs', () => {
+    // The renewal carried the month on to 1 January, and fourteen days of notice
+    // are owed: in time for that end on the tenth, too late on the 25th. What
+    // counts is the year from 1 December.
+    for (const [when, at] of [
+        ['in time for the month that was renewed', '2026-12-10T09:00'],
+        ['too late for it', '2026-12-25T09:00'],
+    ]) {
+        costsInEveryOrder(
+            `${when}, they leave at the end of the year the change opened, as the page said`,
+            () => ({
                 tenant: onStandard({ noticeDays: 14 }),
-                steps: [schedules('STANDARD', 'YEARLY'), looksAndCancels('2026-12-10T09:00')],
-                until: UNTIL,
-                order,
-            });
-            assert.equal(tenant.answers.at(-1), '2027-01-01');
-            assert.deepEqual(chargedFor(tenant.account), { plan: 2 * 49 });
-            neverMade(tenant, ['STANDARD', 'MONTHLY']);
-        }
-    });
+                steps: [schedules('STANDARD', 'YEARLY'), looksAndCancels(at, { fails: true })],
+                until: '2028-02-05',
+            }),
+            { plan: 49 + 490 },
+            {
+                orders: { ...failingFor(30), ...failingFor(60) },
+                also: ({ answers, account: { subscription } }) => {
+                    assert.equal(answers.at(-1), '2027-12-01');
+                    assert.deepEqual(subscription.minimumTermUntil, utc('2027-12-01'));
+                },
+            },
+        );
+    }
 });
 
 // @requirement SC-CANC-043 — A cancellation settles a scheduled change that would begin nothing
@@ -238,18 +198,7 @@ describe('where the line between settled and made runs', () => {
     const cancelledTo = (t, end, { tenant = onStandard(), to = 'YEARLY' } = {}) =>
         throughTheNights(t, {
             tenant,
-            steps: [
-                schedules('STANDARD', to),
-                [
-                    '2026-12-10T09:00',
-                    ({ account: { subscription } }) => {
-                        Object.assign(subscription, {
-                            canceledAt: new Date(),
-                            canceledEffectiveAt: end,
-                        });
-                    },
-                ],
-            ],
+            steps: [schedules('STANDARD', to), endsBy(end)],
             until: '2027-01-03',
             order: { first: 'renewal', fails: 12 },
         });

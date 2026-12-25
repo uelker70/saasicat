@@ -6321,7 +6321,8 @@ of the answer to `POST billing/cancel` and of a `CANCELLATION_TERMS_CHANGED` ref
   cancellation that lands between the moment and the run no longer declines the change: the days
   from the moment to the end are charged at the new plan's price (`SC-CANC-043`).
 - **No migration**: no column, no constraint and no setting changes.
-- **Requirement identifiers** you wrote down: `SC-CHG-040` and `SC-CANC-035` are new.
+- **Requirement identifiers** you wrote down: `SC-CHG-028` and `SC-CANC-035` are new. `SC-CHG-040`
+  has superseded the first since ([A due change holds its date](#a-due-change-holds-its-date)).
   `SC-CANC-009`, `SC-CANC-010`, `SC-UI-028`, `SC-SUB-034` and `SC-BUN-056` stand, their days now
   calendar days in the installation's zone.
 - **No codemod step**: a query of your own selects what it selects, and where your own code reads a
@@ -8738,7 +8739,7 @@ Where it stops:
   difference with that tenant yourself.
 - **There is no migration.** `SC-CHG-036` supersedes `SC-CHG-025`, `SC-CHG-037` supersedes
   `SC-CHG-026`, `SC-CHG-038` supersedes `SC-CHG-034`, `SC-CHG-039` supersedes `SC-CHG-029`,
-  `SC-PRIC-145` supersedes `SC-PRIC-105`, `SC-PRIC-147` supersedes `SC-PRIC-113`, and `SC-BUN-098`
+  `SC-PRIC-145` supersedes `SC-PRIC-105`, `SC-PRIC-146` supersedes `SC-PRIC-113`, and `SC-BUN-098`
   supersedes `SC-BUN-093`.
 - **No codemod step**: the compiler names every removed export, and the rest is behaviour.
 
@@ -8749,10 +8750,12 @@ renewal had charged December at 99. A scheduled change now costs what was shown 
 whichever of your jobs comes first and however late it is made (`SC-PRIC-147`): made on 5 January,
 it charges December and January at 49 each. Until it is made the account waits, and the log says so.
 
-A tenant who acts while their change is due now acts on the plan it changes to (`SC-CHG-041`).
+A tenant who acts while their change is due now acts on the plan it changes to (`SC-CHG-042`).
 Somebody who moved from the month to the year on 1 December and cancels on 10 December leaves at the
-end of that year, as after a run that came on time, and no longer at the end of a month. The due
-change is made first, and the page is asked again where that moved what it showed.
+end of that year, as after a run that came on time, and no longer at the end of a month. Somebody who
+moved from the year to the month leaves on 1 January instead of a year later. The account shows that
+day at once, whether the change is made by then or not. Everything else a tenant asks for makes the
+due change first, and the page is asked again where that moved what it showed.
 
 | before                                                                                                                                   | after                                                                                                                                                                                                   |
 | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -8773,17 +8776,18 @@ change is made first, and the page is asked again where that moved what it showe
 Composed through `SaaSiCatModule.forRoot` with the shipped adapters, points 1 to 3 are what is left.
 
 1. **Renew subscriptions that wait for their change like any other**, their add-ons included. A
-   renewal that leaves out rows whose `pendingEffectiveAt` has come leaves their window behind, and
-   a tenant who cancels then is out at once where the change cannot be made.
+   renewal that leaves out rows whose `pendingEffectiveAt` has come leaves their windows behind: an
+   add-on cancelled then ends at once instead of at the end of its month, and where the subscription
+   ends before the change is made, the add-ons' last month is never charged.
 2. **Name a change in `findDuePendingPlanChanges` until it is made**, also after the subscription or
    its contract has ended. A query that drops ended subscriptions leaves their last period
    uncharged. Hand over `pendingEffectiveAt` and `pendingChangeVersionId` with it.
 3. **Look for open `SCHEDULED_PLAN_CHANGE_FAILED` entries** in the audit log. A tenant whose change
    stays due is charged nothing from its date on, add-ons included, until its cause is removed.
 4. **Before a plan change or a billing window your own code writes**, call
-   `recordChargesBefore(tenantId, now)` where you called `recordDueCharges`. The latter charges
-   nothing from the date of a due change on, and a period skipped as the window moves is not found
-   again.
+   `recordChargesBefore(tenantId, movesAt)` with the moment the new window opens, where you called
+   `recordDueCharges`. The latter charges nothing from the date of a due change on, and a period
+   skipped as the window moves is not found again.
 5. **Where you implement `TenantSubscriptionWritePort` yourself**, read both new fields in
    `changePlanImmediate`: the billing day and the version in effect from `periodsCountFrom`, and
    `minimumTermUntil` into its column where it is not `null`. The compiler does not report a field
@@ -8805,7 +8809,7 @@ Composed through `SaaSiCatModule.forRoot` with the shipped adapters, points 1 to
 - **There is no migration**: no column, no constraint and no setting changes.
 - **Requirement identifiers** you wrote down: `SC-PRIC-147` supersedes `SC-PRIC-146`, `SC-CHG-040`
   supersedes `SC-CHG-028`, `SC-PRIC-148` supersedes `SC-PRIC-115`, `SC-PRIC-149` supersedes
-  `SC-PRIC-054` and `SC-CANC-042` supersedes `SC-CANC-004`; `SC-CHG-041` and `SC-CANC-043` are new.
+  `SC-PRIC-054` and `SC-CANC-042` supersedes `SC-CANC-004`; `SC-CHG-042` and `SC-CANC-043` are new.
 - **No codemod step**: the compiler names the two required fields, and the rest is behaviour.
 
 How the pieces fit together is in
