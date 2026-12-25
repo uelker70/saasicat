@@ -4442,8 +4442,9 @@ says it requires; the tenant has it from the plan booked, from an add-on running
 cancelled for a later day still brings its own until then —, from the add-on itself, or because it
 was agreed for this tenant alone (`SC-SPEC-008`). What counts is what these are granted as:
 
-- A feature that was replaced counts as the ones that replaced it, whether it is held or needed, as
-  soon as they have code; until then it counts itself.
+- A feature that was replaced counts as the ones that replaced it, whether it is held or needed, once
+  every one of them has code. Until then it counts itself: the code does not say which part of it a
+  successor that is not built yet is to take over.
 - A feature the catalogue marks as without code is brought by nothing (`SC-ENTL-003`).
 - A plan granted for a trial, a pilot or a wait on sales over the one booked brings nothing here:
   the add-on is paid for beyond it.
@@ -22318,6 +22319,7 @@ _Tested by:_
         - a contract line item that carries it is treated the same
         - a successor reached through a replaces chain does not slip past it
         - a successor that is built is still granted through the same chain
+        - a feature renamed before it was built is granted by its new name from ${where}
         - a contract keeps everything the catalog does say is built
         - a feature the catalog has never heard of is left alone
     - EntitlementService — a feature marked planned only after the service was built

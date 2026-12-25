@@ -98,6 +98,7 @@ _Tested by:_
         - a contract line item that carries it is treated the same
         - a successor reached through a replaces chain does not slip past it
         - a successor that is built is still granted through the same chain
+        - a feature renamed before it was built is granted by its new name from ${where}
         - a contract keeps everything the catalog does say is built
         - a feature the catalog has never heard of is left alone
     - EntitlementService — a feature marked planned only after the service was built

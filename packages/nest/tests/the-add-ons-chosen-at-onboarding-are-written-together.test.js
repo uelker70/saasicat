@@ -146,6 +146,7 @@ function aSignUp(
             agreed: tenantId === 't1' ? agreed : [],
             asGranted: (features) =>
                 new Set([...features].flatMap((key) => [key, ...(replacedBy[key] ?? [])])),
+            namesOfToday: (key) => replacedBy[key] ?? [key],
         }),
     };
     const before = structuredClone(account.subscription);

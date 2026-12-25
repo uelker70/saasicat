@@ -33,6 +33,7 @@ const NOTHING_NEEDED: FeatureNeeds = {
     requires: new Map(),
     agreed: [],
     asGranted: (features) => features,
+    namesOfToday: (key) => [key],
 };
 
 /**
@@ -56,19 +57,15 @@ export async function featureNeedsOf(
  * sorted: neither by it, nor by `beside`, nor by what was agreed for the tenant.
  * An add-on cancelled for later still brings its own until it ends.
  *
- * What it brings and what that needs are both read by the features that run
- * today: a feature whose successor is granted with it is carried to the
- * successor, since its own needs stay in the catalogue after its code is gone.
- * One whose successor has no code yet still runs itself.
+ * What it brings and what that needs are both read by the names of today, since
+ * the needs of a replaced feature stay in the catalogue after its code is gone.
  */
 export function missingDependenciesOf(
     addOn: Pick<BundleFeatureShape, 'features'>,
     beside: SuppliersOfFeatures,
-    { requires, agreed, asGranted }: FeatureNeeds,
+    { requires, agreed, asGranted, namesOfToday }: FeatureNeeds,
 ): string[] {
     if (requires.size === 0) return [];
-    const runningToday = (key: string): string[] =>
-        [...asGranted(new Set([key]))].filter((one) => asGranted(new Set([one])).size === 1);
     const granted = asGranted(
         new Set([
             ...addOn.features,
@@ -77,11 +74,8 @@ export function missingDependenciesOf(
             ...beside.addOns.flatMap((other) => other.features),
         ]),
     );
-    const brings = addOn.features.flatMap(runningToday);
-    const needed = collectUnsatisfiedRequires(brings, requires).flatMap((key) => {
-        const today = runningToday(key);
-        return today.length > 0 ? today : [key];
-    });
+    const brings = [...asGranted(new Set(addOn.features))].flatMap(namesOfToday);
+    const needed = collectUnsatisfiedRequires(brings, requires).flatMap(namesOfToday);
     return [...new Set(needed)]
         .filter((key) => !granted.has(key))
         .sort((a, b) => a.localeCompare(b));

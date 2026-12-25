@@ -63,6 +63,28 @@ export function expandReplacedFeatures(
 }
 
 /**
+ * The names `key` goes by today: its successors, followed to the end of their
+ * chains, once every one of them has code — and `key` itself until then. A
+ * split of which one part is not built yet leaves the old feature in place,
+ * since `replaces` does not say which part its code still does.
+ */
+export function namesOfToday(
+    key: string,
+    index: ReplacedByIndex,
+    hasCode: (key: string) => boolean,
+): string[] {
+    const isReplaced = (one: string): boolean => {
+        const successors = index.get(one) ?? [];
+        return (
+            successors.length > 0 && successors.every((next) => hasCode(next) || isReplaced(next))
+        );
+    };
+    if (!isReplaced(key)) return [key];
+    const names = (index.get(key) ?? []).flatMap((next) => namesOfToday(next, index, hasCode));
+    return [...new Set(names)];
+}
+
+/**
  * DFS cycle detection over the replaces edges. A cycle means: two
  * features replace each other — the alias resolution could not be defined
  * to terminate, so a hard error with the concrete chain.

@@ -184,7 +184,7 @@ export function mergeSubscriptionBundlesIntoLimits(
     limits: EffectiveLimits,
     bundles: readonly SubscriptionBundleSnapshot[],
     coveredBundleVersionIds: ReadonlySet<string>,
-    catalog: PlanCatalog,
+    catalog: PlanCatalog | null,
     now: Date,
 ): EffectiveLimits {
     const additional = filterActiveSubscriptionBundles(bundles, now).filter(
@@ -217,11 +217,16 @@ export function mergeSubscriptionBundlesIntoLimits(
  * Consistently filters out `plannedOnly` features — regardless of whether they
  * come from the plan, a bundle or customLimits. `plannedOnly` means: the feature
  * is declared in the catalog, but not yet rolled out to production.
+ *
+ * Without a catalogue they stay in: a caller that still carries features to
+ * their successors filters after that, or a successor that is built would be
+ * lost with a predecessor that never was.
  */
 export function filterPlannedOnlyFeatures(
     features: ReadonlySet<FeatureKey>,
-    catalog: PlanCatalog,
+    catalog: PlanCatalog | null,
 ): Set<FeatureKey> {
+    if (catalog === null) return new Set(features);
     const out = new Set<FeatureKey>();
     for (const f of features) {
         if (!isFeaturePlannedOnly(catalog, f)) {
@@ -263,11 +268,11 @@ export function applyCustomLimits(
  *   2. Sum plan quotas + bundle quotas per `quotaKey`. -1 (unlimited) dominates.
  *   3. Collect plan features ∪ bundle features (set union, deduplicated).
  *   4. Apply CustomLimits (quotas override, features add).
- *   5. Consistently hide plannedOnly features.
+ *   5. Consistently hide plannedOnly features (without a catalogue, the caller does).
  */
 export function aggregateLimits(
     input: SubscriptionLimitsInput,
-    catalog: PlanCatalog,
+    catalog: PlanCatalog | null,
     now: Date,
 ): EffectiveLimits {
     const activeBundles = filterActiveSubscriptionBundles(input.subscriptionBundles ?? [], now);

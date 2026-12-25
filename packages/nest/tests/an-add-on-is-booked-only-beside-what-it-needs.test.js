@@ -169,6 +169,22 @@ describe('booking an add-on that needs a feature it does not bring', () => {
             },
         ],
         [
+            'one of the two that are to replace the one it needs has no code yet, and the plan brings the other',
+            {
+                discovery: discoveryWhere({ EXPORT: 'DMS', SCAN: 'DMS' }),
+                plannedOnly: ['SCAN'],
+                features: 'DMS',
+            },
+        ],
+        [
+            'its own feature needs it, and one of the two that are to replace that has no code yet',
+            {
+                discovery: discoveryWhere({ ESIGN: 'SIGN', SEAL: 'SIGN' }),
+                plannedOnly: ['SEAL'],
+                features: 'DMS',
+            },
+        ],
+        [
             'two replaced the one it needs, and only the other is in the plan',
             { discovery: discoveryWhere({ EXPORT: 'DMS', SCAN: 'DMS' }), features: 'SCAN' },
         ],
@@ -239,6 +255,13 @@ describe('booking an add-on that needs a feature it does not bring', () => {
             {
                 needs: { SIGN: ['EXPORT'] },
                 discovery: discoveryWhere({ ARCHIVE: 'EXPORT', SCAN: 'EXPORT' }),
+                plannedOnly: ['SCAN'],
+            },
+        ],
+        [
+            'the plan brings what replaced it by way of a name that never had code',
+            {
+                discovery: discoveryWhere({ SCAN: 'DMS', EXPORT: 'SCAN' }),
                 plannedOnly: ['SCAN'],
             },
         ],
@@ -387,6 +410,7 @@ describe('the booking and its preview, as their module composes them', () => {
             grantsBesideThePlanOf: async (tenantId) => ({
                 agreed: tenantId === 't1' ? ['DMS'] : [],
                 asGranted: (features) => features,
+                namesOfToday: (key) => [key],
             }),
         },
     };
