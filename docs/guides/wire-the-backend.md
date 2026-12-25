@@ -1733,7 +1733,9 @@ the subscriber in the confirmation as "Plan price from".
 What your code does for it:
 
 - **Hand over the moment the change was scheduled for** as `pendingEffectiveAt`, and the version it
-  was quoted at as `pendingChangeVersionId`.
+  was quoted at as `pendingChangeVersionId`. Hand on these, the plan, the rhythm and the cancellation
+  as the subscription holds them: a change your query describes otherwise than your
+  `SubscriptionUsagePort` is not made, and the audit entry names both readings.
 - **Name a change until it is made**, also after the subscription or its contract has ended: its
   account waits for it, and the run that makes it charges the last month.
 - **Renew a subscription that waits**, its add-ons included. Left out of your renewal, their windows
@@ -1764,9 +1766,9 @@ from the date on, made or not. Moved from the month to the year on 1 December an
 10th, the subscription ends a year after the 1st; moved from the year to the month, on 1 January.
 
 **A subscription that ends before the change would begin anything settles it** (`SC-CANC-043`): a
-change whose date is the end or later, and one into the year where the subscription was ended at
-once, or by a write of yours, before that first year is over. The tenant then pays the month, not
-the year.
+change whose date is the end or later, and one into the year where the subscription ends before that
+first year is over: cancelled before the date to an end after it, ended at once, or ended by a write
+of yours. The tenant then pays the month, not the year.
 
 Where it stops:
 

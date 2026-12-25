@@ -125,6 +125,9 @@ _Tested by:_
         - having agreed to ${what} as they scheduled it, it owes that
         - two at the same moment declare one cancellation after one change
         - one the port does not name yet, or that nothing ever makes
+        - one the port describes otherwise is recorded, and it lands on the day shown
+        - in the last millisecond of a period, it lands at its end, whatever time it is once the
+          change is made
         - where ${which}
         - before its date it lands on it, settles it, and asks nothing
         - in a trial, whose change its conversion makes, it asks nothing
@@ -215,11 +218,13 @@ _Tested by:_
 🟢 💰 A change is not made where the subscription ends by its date: no day of the new plan is left.
 Nor is one from the month into the year where the subscription ends before that first year would. A
 tenant who cancels after the date leaves at the end of that year (`SC-CHG-042`), so it comes to that
-only where the subscription ends otherwise: at once, while a feature it holds is withdrawn
-(`SC-CANC-024`) and the change cannot be made first, or by a write of the application's own. On 49 a
-month, ended in December for 1 January, the tenant pays December at 49 and no year at 490, and keeps
-the plan they pay for up to the end. Every other change is made, also after the subscription has
-ended, since the days from its date to the end were the new plan's and are charged at its price.
+only where the end was declared before the date and falls after it, as where the application's own
+minimum term ends inside a period; where the subscription ends at once, while a feature it holds is
+withdrawn (`SC-CANC-024`) and the change cannot be made first; or by a write of the application's
+own. On 49 a month, ended in December for 1 January, the tenant pays December at 49 and no year at
+490, and keeps the plan they pay for up to the end. Every other change is made, also after the
+subscription has ended, since the days from its date to the end were the new plan's and are charged
+at its price.
 
 _Source:_ #339 (decided 2026-12-25)
 

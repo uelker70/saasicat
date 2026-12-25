@@ -137,6 +137,22 @@ type ChangeFailure =
           readonly error: string;
       };
 
+/** What the run, or the action of a tenant that makes their change first, makes changes with. */
+interface Making {
+    /** The moment it was asked at, which a change it makes is due by. */
+    readonly now: Date;
+    /** The time it is by then, which a contract that cannot begin at the date begins at. */
+    readonly clock: () => Date;
+    /**
+     * The moment whose period a change leaves its subscription in: the time it
+     * is for a run, and `now` for a tenant's action, which decides on that
+     * period next and showed it as of then.
+     */
+    readonly periodAt: () => Date;
+    /** Every tenant's due changes, as the application's query names them. */
+    readonly named: () => Promise<DuePendingPlanChange[]>;
+}
+
 /** A due change as decided before the lock, for the moment it takes effect. */
 interface DueChangeDecided {
     /** The subscription as read for it; null where no usage port reads it. */
@@ -255,12 +271,17 @@ export class PendingPlanMaterializationService {
         const timeZone = installationZoneOf(this.settings);
         const due = dueChangeOf(read, now, timeZone);
         if (!due) return false;
+        const making: Making = {
+            now,
+            clock: countingOnFrom(now),
+            periodAt: () => now,
+            named: () =>
+                readAcrossTenants(this.rlsBypass, () => this.query.findDuePendingPlanChanges(now)),
+        };
         try {
-            const everyTenants = await readAcrossTenants(this.rlsBypass, () =>
-                this.query.findDuePendingPlanChanges(now),
-            );
+            const everyTenants = await making.named();
             for (const change of everyTenants.filter((one) => one.tenantId === tenantId)) {
-                if ((await this.apply(change, now, countingOnFrom(now))) === 'applied') return true;
+                if ((await this.apply(change, making)) === 'applied') return true;
             }
             const stands = await this.usage?.findForTenant(tenantId);
             if (!stands) return false;
@@ -276,13 +297,19 @@ export class PendingPlanMaterializationService {
 
     private async materializeAll(now: Date): Promise<{ applied: number }> {
         const clock = countingOnFrom(now);
-        const due = await this.query.findDuePendingPlanChanges(now);
+        const making: Making = {
+            now,
+            clock,
+            periodAt: clock,
+            named: () => this.query.findDuePendingPlanChanges(now),
+        };
+        const due = await making.named();
 
         let applied = 0;
         let declined = 0;
         for (const change of due) {
             try {
-                const outcome = await this.apply(change, now, clock);
+                const outcome = await this.apply(change, making);
                 if (outcome === 'declined') declined += 1;
                 if (outcome === 'applied') applied += 1;
             } catch (err) {
@@ -310,15 +337,55 @@ export class PendingPlanMaterializationService {
     }
 
     /**
-     * Applies one due change, or leaves it due: decided before the lock on
-     * the subscription, each time at the time it is then, and written under it
-     * with the add-ons it ends and its contract.
+     * Applies one due change, or leaves it due. One that was not made and has
+     * no entry saying why was settled, or moved since the query found it; or
+     * the query does not describe it as the subscription schedules it, which
+     * no later run settles either.
      */
     private async apply(
         change: DuePendingPlanChange,
-        now: Date,
-        clock: () => Date,
+        making: Making,
     ): Promise<'applied' | 'declined' | 'left-due'> {
+        const outcome = await this.makeOrLeave(change, making);
+        if (outcome === 'recorded') return 'left-due';
+        if (outcome !== 'applied') await this.recordADisagreement(change, making);
+        return outcome;
+    }
+
+    /**
+     * Records `change`, left without an entry, where the account waits for it
+     * and the query, asked again, still names another change than the
+     * subscription schedules. A subscriber who scheduled anew while the run
+     * worked is not recorded: the query then names what they scheduled, and
+     * the next run makes it (`SC-BUN-098`).
+     */
+    private async recordADisagreement(
+        change: DuePendingPlanChange,
+        { now, named }: Making,
+    ): Promise<void> {
+        const read = (await this.usage?.findForTenant(change.tenantId)) ?? null;
+        if (!read || !dueChangeOf(read, now, installationZoneOf(this.settings))) return;
+        const again = (await named()).find((one) => one.tenantId === change.tenantId);
+        const apart = again ? describedOtherwise(read, again) : [];
+        if (apart.length === 0) return;
+        await this.failed(change, read, {
+            reason: 'failed',
+            error:
+                '`PendingPlanQueryPort.findDuePendingPlanChanges` does not describe the change as ' +
+                `the subscription schedules it (${apart.join('; ')})`,
+        });
+    }
+
+    /**
+     * Makes one due change, or says why not: `recorded` where the audit log
+     * holds the reason. Decided before the lock on the subscription, each time
+     * at the time it is then, and written under it with the add-ons it ends
+     * and its contract.
+     */
+    private async makeOrLeave(
+        change: DuePendingPlanChange,
+        { now, clock, periodAt }: Making,
+    ): Promise<'applied' | 'declined' | 'left-due' | 'recorded'> {
         // A change scheduled before the customer cancelled still comes due.
         // Where the subscription was over by its date, nothing of it is left to
         // make: applying it would open a billing period and write a contract on
@@ -330,9 +397,12 @@ export class PendingPlanMaterializationService {
             scheduledFor = scheduledMomentOf(change);
         } catch (error) {
             await this.failed(change, null, { reason: 'failed', error: String(error) });
+            return 'recorded';
+        }
+        if (scheduledFor > now) {
+            this.logger.error(notDueYet(change, scheduledFor, now));
             return 'left-due';
         }
-        assertItIsDue(change, scheduledFor, now);
         // The subscription as the last decision read it, which a change that
         // could not be made is recorded with.
         let lastRead: SubscriptionUsageRecord | null = null;
@@ -345,7 +415,10 @@ export class PendingPlanMaterializationService {
                     async () => {
                         const read = await this.schedulingAsFound(change, scheduledFor);
                         lastRead = read;
-                        return this.decide(change, read, scheduledFor, clock());
+                        return this.decide(change, read, scheduledFor, {
+                            now: clock(),
+                            periodAt: periodAt(),
+                        });
                     },
                     (decided, tx, running) => this.write(change, decided, { tx, running }),
                 ),
@@ -353,8 +426,9 @@ export class PendingPlanMaterializationService {
         } catch (error) {
             if (error instanceof SettledByItsCancellation) return 'declined';
             if (error instanceof DueChangeNotMade) {
-                if (error.failure) await this.failed(change, error.read, error.failure);
-                return 'left-due';
+                if (!error.failure) return 'left-due';
+                await this.failed(change, error.read, error.failure);
+                return 'recorded';
             }
             // Thrown by a port the decision reads, or by the lock itself: its
             // reads of the subscription, the add-ons running and the contracts
@@ -362,11 +436,11 @@ export class PendingPlanMaterializationService {
             // same (`SC-PRIC-147`), and the audit log is where an operator
             // looks for whom.
             await this.failed(change, lastRead, { reason: 'failed', error: String(error) });
-            return 'left-due';
+            return 'recorded';
         }
         if (!madeUnderTheLock) {
             await this.failed(change, lastRead, { reason: 'subscription-moved' });
-            return 'left-due';
+            return 'recorded';
         }
         // A cancellation arrived between the query and the write. Same answer
         // as the check above, reached the other way.
@@ -422,10 +496,6 @@ export class PendingPlanMaterializationService {
         // the change it schedules.
         const moved = read ? movedSinceQueried(read, change) : [];
         if (moved.length > 0) {
-            // Said in the log, since nothing else records it: a change left
-            // run after run is a query and a usage adapter that disagree, and
-            // this line is where an operator finds that — with what each of
-            // them says, so neither store has to be asked.
             this.logger.log(
                 `The scheduled change of tenant ${change.tenantId} is no longer scheduled as ` +
                     `the run found it (${moved.join('; ')}): left for the next run, which ` +
@@ -445,10 +515,10 @@ export class PendingPlanMaterializationService {
      * the lock: the window it opens, what the store writes, the add-ons it ends
      * then and the contract it concludes. Everything the subscriber was shown
      * counts from that moment, however late the run comes; only the contract
-     * may have to begin later (`contractBeginsAt`), and the window is the period
-     * that runs by now, counted on from there: what the subscriber does next is
-     * decided on the period they are in, and the account charges those in
-     * between. A change that cannot be made throws `DueChangeNotMade`; one its
+     * may have to begin later (`contractBeginsAt`), at `now`, and the window is
+     * the period that runs at `periodAt`, counted on from there: what the
+     * subscriber does next is decided on the period they are in, and the
+     * account charges those in between. A change that cannot be made throws `DueChangeNotMade`; one its
      * contract refuses answers it instead, which is final only under the lock
      * (`RefusedByItsContract`).
      */
@@ -456,7 +526,7 @@ export class PendingPlanMaterializationService {
         change: DuePendingPlanChange,
         read: SubscriptionUsageRecord | null,
         scheduledFor: Date,
-        now: Date,
+        { now, periodAt }: { readonly now: Date; readonly periodAt: Date },
     ): Promise<DueChangeDecided | DueChangeNotMade> {
         const cycle = rhythmTheChangeLandsIn(change);
         // Opened in the installation's zone, which the row records with it.
@@ -465,7 +535,7 @@ export class PendingPlanMaterializationService {
         const period = periodRunningAt(
             scheduledFor,
             cycle,
-            lastMomentRunning(change, now),
+            lastMomentRunning(change, periodAt),
             calendarOpenedAt(scheduledFor, timeZone),
         );
         let addOns: AddOnsOfAPlanChange;
@@ -724,23 +794,24 @@ export class PendingPlanMaterializationService {
                 ('error' in failure ? ` (${failure.error})` : '') +
                 '. It stays due, and the next run tries it again.',
         );
-        const subscriptionId = read?.id ?? change.tenantId;
         const key = auditKeyOf(change, failure);
         // Reserved before the write, so a run overlapping this one writes no
         // second entry, and released where the write fails, so the next run
         // tries it again.
         if (this.auditedFailures.has(key)) return;
         this.auditedFailures.add(key);
+        const subscription = read ?? (await this.readForTheRecord(change.tenantId));
         try {
             await this.audit?.log({
                 actor: platformJobActor(JOB),
-                entity: 'Subscription',
-                entityId: subscriptionId,
+                ...(subscription?.id
+                    ? { entity: 'Subscription', entityId: subscription.id }
+                    : { entity: 'Tenant', entityId: change.tenantId }),
                 tenantId: change.tenantId,
                 action: 'SCHEDULED_PLAN_CHANGE_FAILED',
                 changes: {
                     tenantId: change.tenantId,
-                    fromPlan: read?.plan ?? null,
+                    fromPlan: subscription?.plan ?? null,
                     toPlan: change.pendingPlan,
                     toCycle: rhythmTheChangeLandsIn(change),
                     toPlanVersionId: change.pendingChangeVersionId ?? null,
@@ -753,6 +824,19 @@ export class PendingPlanMaterializationService {
                 `Writing the audit entry SCHEDULED_PLAN_CHANGE_FAILED for tenant ` +
                     `${change.tenantId} failed: ${String(error)}`,
             );
+        }
+    }
+
+    /**
+     * The subscription of `tenantId`, for the entry of a failure met before it
+     * was read; null where it cannot be read now either, and the entry then
+     * names the tenant.
+     */
+    private async readForTheRecord(tenantId: string): Promise<SubscriptionUsageRecord | null> {
+        try {
+            return (await this.usage?.findForTenant(tenantId)) ?? null;
+        } catch {
+            return null;
         }
     }
 }
@@ -809,8 +893,7 @@ function bindingOnly(
  * would leave every change that names a version unmade, run after run.
  */
 function movedSinceQueried(read: SubscriptionUsageRecord, change: DuePendingPlanChange): string[] {
-    const moment = (at: Date | null | undefined): string | null => at?.toISOString() ?? null;
-    const parts: ReadonlyArray<readonly [string, string | null, string | null]> = [
+    return differing([
         ['plan', change.pendingPlan, read.pendingPlan],
         [
             'version',
@@ -820,11 +903,38 @@ function movedSinceQueried(read: SubscriptionUsageRecord, change: DuePendingPlan
                 : read.pendingChangeVersionId,
         ],
         ['rhythm', change.pendingBillingCycle ?? null, read.pendingBillingCycle ?? null],
-        ['moment', moment(change.pendingEffectiveAt), moment(read.pendingEffectiveAt)],
+        ['moment', change.pendingEffectiveAt, read.pendingEffectiveAt],
+    ]);
+}
+
+/**
+ * Where the query describes `change` otherwise than `read` schedules it, each
+ * part as the query names it and as the subscription does: what the change is
+ * built from, and the cancellation beside it, by which the run declines one or
+ * whose write claims nothing.
+ */
+function describedOtherwise(read: SubscriptionUsageRecord, change: DuePendingPlanChange): string[] {
+    return [
+        ...movedSinceQueried(read, change),
+        ...differing([
+            ['cancelled', change.canceledAt, read.canceledAt],
+            ['ends', change.canceledEffectiveAt, read.canceledEffectiveAt],
+        ]),
     ];
+}
+
+/** What a part of a scheduled change says: a key, a moment, or nothing. */
+type PartOfAChange = string | Date | null | undefined;
+
+/** The `parts` whose two readings differ, named with both. */
+function differing(
+    parts: ReadonlyArray<readonly [string, PartOfAChange, PartOfAChange]>,
+): string[] {
+    const said = (part: PartOfAChange): string =>
+        (part instanceof Date ? part.toISOString() : part) ?? 'none';
     return parts
-        .filter(([, found, now]) => found !== now)
-        .map(([part, found, now]) => `${part}: found ${found ?? 'none'}, now ${now ?? 'none'}`);
+        .filter(([, found, now]) => said(found) !== said(now))
+        .map(([part, found, now]) => `${part}: found ${said(found)}, now ${said(now)}`);
 }
 
 /**
@@ -845,20 +955,18 @@ function scheduledMomentOf(change: DuePendingPlanChange): Date {
 }
 
 /**
- * Refuses a change scheduled for a moment after `now`. Only the application's
- * query keeps one that is not yet due out of the run. Made anyway, it would
- * switch the plan at once, ahead of the moment the subscriber agreed to, and
- * open a window that begins in the future. Refused before anything is written,
- * it stays as it was, no account waits for it, and the first run at or after
- * its moment makes it.
+ * What the log says of a change scheduled for a moment after `now`. Only the
+ * application's query keeps one that is not yet due out of the run. Made
+ * anyway, it would switch the plan at once, ahead of the moment the subscriber
+ * agreed to, and open a window that begins in the future. Left as it is, the
+ * first run at or after its moment makes it.
  */
-function assertItIsDue(change: DuePendingPlanChange, scheduledFor: Date, now: Date): void {
-    if (scheduledFor <= now) return;
-    throw new Error(
+function notDueYet(change: DuePendingPlanChange, scheduledFor: Date, now: Date): string {
+    return (
         `The scheduled change of tenant ${change.tenantId} is scheduled for ` +
-            `${scheduledFor.toISOString()}, after this run at ${now.toISOString()}: ` +
-            '`PendingPlanQueryPort.findDuePendingPlanChanges` returns only changes ' +
-            'that are due, scheduled for the moment of the run or before it.',
+        `${scheduledFor.toISOString()}, after this run at ${now.toISOString()}: ` +
+        '`PendingPlanQueryPort.findDuePendingPlanChanges` returns only changes ' +
+        'that are due, scheduled for the moment of the run or before it.'
     );
 }
 

@@ -1435,6 +1435,9 @@ _Tested by:_
     - a scheduled change that cannot be decided
         - ${what}: it stays due, and is audited once in the runs that find it so
         - ${what}: it stays due, and is audited once in the runs that find it so
+    - a change the query describes otherwise than its subscription schedules it
+        - a query that ${what}: it stays due, and is audited once with both readings
+        - ${what}: no account waits, and nothing is recorded
     - a scheduled change whose contract is refused before it is written
         - is not written, stays due, and is audited with the contract’s reason
         - is tried again by every run, and audited once
@@ -1929,6 +1932,9 @@ _Tested by:_
         - having agreed to ${what} as they scheduled it, it owes that
         - two at the same moment declare one cancellation after one change
         - one the port does not name yet, or that nothing ever makes
+        - one the port describes otherwise is recorded, and it lands on the day shown
+        - in the last millisecond of a period, it lands at its end, whatever time it is once the
+          change is made
         - where ${which}
         - before its date it lands on it, settles it, and asks nothing
         - in a trial, whose change its conversion makes, it asks nothing

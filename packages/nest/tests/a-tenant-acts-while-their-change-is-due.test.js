@@ -394,6 +394,39 @@ describe('a cancellation while a change is due', () => {
         assert.deepEqual([unnamed.changesWritten, neverMade.changesWritten], [[], []]);
     });
 
+    test('one the port describes otherwise is recorded, and it lands on the day shown', async (t) => {
+        const tenant = await withAChangeDue(t, {
+            names: (found) => found.map((due) => ({ ...due, pendingBillingCycle: null })),
+        });
+        const shown = await tenant.wouldCancelTo();
+        assert.deepEqual(shown, utc('2027-12-01'));
+
+        const { canceledEffectiveAt } = await tenant.cancels(shown.toISOString());
+
+        assert.deepEqual(canceledEffectiveAt, utc('2027-12-01'));
+        assert.deepEqual(theRunRecorded(tenant), ONE_FAILURE);
+        assert.deepEqual(tenant.changesWritten, []);
+    });
+
+    test('in the last millisecond of a period, it lands at its end, whatever time it is once the change is made', async (t) => {
+        const tenant = await withAChangeDue(t, {
+            planVersionId: 'pv-business',
+            change: ['STANDARD', 'MONTHLY'],
+            prepare: oweNotice(0),
+            timeZone: 'UTC',
+            agreedNotice: { monthly: 0, yearly: 0 },
+            now: after(utc('2027-01-01'), -1),
+        });
+        theClockMovesOn(t, tenant.account.contracts);
+        const shown = utc('2027-01-01');
+
+        const { canceledEffectiveAt } = await tenant.cancels(shown.toISOString());
+
+        assert.ok(new Date() > shown, 'premise: the year is over by now');
+        assert.equal(tenant.subscription.plan, 'STANDARD', 'premise: the change is made');
+        assert.deepEqual(canceledEffectiveAt, shown);
+    });
+
     // On BUSINESS until 1 December and on STANDARD from then on, both by the
     // month, with fourteen days of notice: on the twentieth they are too late
     // for 1 January, unless the version they are on is being retired.

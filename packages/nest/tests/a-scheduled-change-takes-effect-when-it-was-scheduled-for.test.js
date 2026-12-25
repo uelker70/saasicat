@@ -115,6 +115,7 @@ function theRun({
     freeze,
     query = (state, now) =>
         state.row.pendingPlan && state.row.pendingEffectiveAt <= now ? [dueOf(state.row)] : [],
+    usage = (state) => ({ ...state.row }),
 } = {}) {
     const contractFreeze = freezeOfAChange({ write: freeze, inForceAt });
     const { composed, written: frozen } = contractFreeze.calls;
@@ -125,7 +126,7 @@ function theRun({
         entitlements: { invalidateTenant() {} },
         contractFreeze: contractFreeze.port,
         transactions: transactionsOverRow(state.row),
-        usage: { findForTenant: async () => ({ ...state.row }) },
+        usage: { findForTenant: async (tenantId) => usage(state, tenantId) },
         audit: { log: async () => {} },
         settings,
     });
@@ -330,6 +331,10 @@ describe('a scheduled change, whenever the run comes', () => {
         const { state, service } = theRun({
             // Another tenant's change, due at the run, as its subscription schedules it.
             row: rowBefore({ pendingEffectiveAt: at(run) }),
+            usage: (current, tenantId) => ({
+                ...current.row,
+                ...(tenantId === 't-early' && { pendingEffectiveAt: at(AGREED) }),
+            }),
             query: (current) => [
                 { ...dueOf(current.row), tenantId: 't-early', pendingEffectiveAt: at(AGREED) },
                 { ...dueOf(current.row), tenantId: 't2' },
@@ -346,7 +351,7 @@ describe('a scheduled change, whenever the run comes', () => {
         assert.equal(state.errors.length, 1);
         assert.equal(
             state.errors[0],
-            'Pending plan materialisation failed (tenant t-early): Error: The scheduled change ' +
+            'The scheduled change ' +
                 `of tenant t-early is scheduled for ${AGREED}, after this run at ${run}: ` +
                 '`PendingPlanQueryPort.findDuePendingPlanChanges` returns only changes that are ' +
                 'due, scheduled for the moment of the run or before it.',

@@ -102,7 +102,12 @@ export interface TrialProjectionPort {
  */
 export const PENDING_PLAN_QUERY_PORT_TOKEN = Symbol.for('saasicat/nest/PendingPlanQueryPort');
 
-/** A due scheduled plan change — minimal for materialization. */
+/**
+ * A due scheduled plan change — minimal for materialization. Every field as
+ * the subscription holds it: a change described otherwise than the usage port
+ * reads the subscription is not made, and is recorded with both readings,
+ * since the account waits for the one the subscription schedules.
+ */
 export interface DuePendingPlanChange {
     tenantId: string;
     /** Target plan key of the scheduled change (`pendingPlan`). */

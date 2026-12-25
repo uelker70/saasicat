@@ -11171,6 +11171,9 @@ _Tested by:_
     - a scheduled change that cannot be decided
         - ${what}: it stays due, and is audited once in the runs that find it so
         - ${what}: it stays due, and is audited once in the runs that find it so
+    - a change the query describes otherwise than its subscription schedules it
+        - a query that ${what}: it stays due, and is audited once with both readings
+        - ${what}: no account waits, and nothing is recorded
     - a scheduled change whose contract is refused before it is written
         - is not written, stays due, and is audited with the contract’s reason
         - is tried again by every run, and audited once
@@ -11665,6 +11668,9 @@ _Tested by:_
         - having agreed to ${what} as they scheduled it, it owes that
         - two at the same moment declare one cancellation after one change
         - one the port does not name yet, or that nothing ever makes
+        - one the port describes otherwise is recorded, and it lands on the day shown
+        - in the last millisecond of a period, it lands at its end, whatever time it is once the
+          change is made
         - where ${which}
         - before its date it lands on it, settles it, and asks nothing
         - in a trial, whose change its conversion makes, it asks nothing
@@ -11824,6 +11830,9 @@ _Tested by:_
         - having agreed to ${what} as they scheduled it, it owes that
         - two at the same moment declare one cancellation after one change
         - one the port does not name yet, or that nothing ever makes
+        - one the port describes otherwise is recorded, and it lands on the day shown
+        - in the last millisecond of a period, it lands at its end, whatever time it is once the
+          change is made
         - where ${which}
         - before its date it lands on it, settles it, and asks nothing
         - in a trial, whose change its conversion makes, it asks nothing
@@ -11914,11 +11923,13 @@ _Tested by:_
 🟢 💰 A change is not made where the subscription ends by its date: no day of the new plan is left.
 Nor is one from the month into the year where the subscription ends before that first year would. A
 tenant who cancels after the date leaves at the end of that year (`SC-CHG-042`), so it comes to that
-only where the subscription ends otherwise: at once, while a feature it holds is withdrawn
-(`SC-CANC-024`) and the change cannot be made first, or by a write of the application's own. On 49 a
-month, ended in December for 1 January, the tenant pays December at 49 and no year at 490, and keeps
-the plan they pay for up to the end. Every other change is made, also after the subscription has
-ended, since the days from its date to the end were the new plan's and are charged at its price.
+only where the end was declared before the date and falls after it, as where the application's own
+minimum term ends inside a period; where the subscription ends at once, while a feature it holds is
+withdrawn (`SC-CANC-024`) and the change cannot be made first; or by a write of the application's
+own. On 49 a month, ended in December for 1 January, the tenant pays December at 49 and no year at
+490, and keeps the plan they pay for up to the end. Every other change is made, also after the
+subscription has ended, since the days from its date to the end were the new plan's and are charged
+at its price.
 
 _Source:_ #339 (decided 2026-12-25)
 
@@ -21964,6 +21975,10 @@ _Tested by:_
         - ${what}: February ${february}, March ${march}
     - the plan a charged period is said to be of
         - it is the one of the change made late, not of a contract written in between: ${name}
+- `packages/nest/tests/a-scheduled-change-comes-due-with-its-contract.test.js`
+    - a change the query describes otherwise than its subscription schedules it
+        - a query that ${what}: it stays due, and is audited once with both readings
+        - ${what}: no account waits, and nothing is recorded
 - `packages/nest/tests/a-scheduled-change-is-charged-when-it-is-made.test.js`
     - the run charges the change it makes
         - its first period is on the account at the new price once the change is made, and no period
