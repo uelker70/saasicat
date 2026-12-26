@@ -200,6 +200,13 @@ export const tenantsMessages = defineMessages(
                 'Der aktuelle Stand je Mandant, wie die Anwendung ihn führt. Jeden abgeschlossenen Vertrag, auch früherer Vertragspartner und gelöschter Mandanten, zeigt die Seite „Verträge“.',
             columnEndsAt: 'Endet',
             loadFailed: 'Die Abonnements konnten nicht geladen werden.',
+            statuses: {
+                TRIAL: 'Testphase',
+                ACTIVE: 'Aktiv',
+                PAST_DUE: 'Zahlung überfällig',
+                CANCELED: 'Gekündigt',
+                PENDING_SALES: 'Wartet auf Vertrieb',
+            },
         },
         // A tenant whose subscription is paid for and under no contract, on
         // both lists (`SC-ADM-073`).
@@ -405,6 +412,13 @@ export const tenantsMessages = defineMessages(
                 "The current state per tenant, as the application keeps it. Every contract concluded, former subscribers' and deleted tenants' included, is on the Contracts page.",
             columnEndsAt: 'Ends',
             loadFailed: 'The subscriptions could not be loaded.',
+            statuses: {
+                TRIAL: 'Trial',
+                ACTIVE: 'Active',
+                PAST_DUE: 'Payment overdue',
+                CANCELED: 'Cancelled',
+                PENDING_SALES: 'Waiting for sales',
+            },
         },
         withoutContract: {
             pill: 'No contract',

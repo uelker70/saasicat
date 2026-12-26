@@ -12,6 +12,10 @@ export const usersMessages = defineMessages(
         reasonPrompt: 'Grund fürs Protokoll (Pflichtfeld):',
         reasonMissing: 'Nichts geändert: Bitte geben Sie einen Grund an.',
         errorAction: 'Aktion fehlgeschlagen',
+        // The platform's own role; every other is the application's and reads as its value.
+        roles: {
+            SUPER_ADMIN: 'Administrator der Plattform',
+        },
         tiles: {
             blocked: 'Gesperrt',
             neverLoggedIn: 'Nie eingeloggt',
@@ -49,6 +53,9 @@ export const usersMessages = defineMessages(
         reasonPrompt: 'Reason for the audit log (required):',
         reasonMissing: 'Nothing changed: please give a reason.',
         errorAction: 'Action failed',
+        roles: {
+            SUPER_ADMIN: 'Platform administrator',
+        },
         tiles: {
             blocked: 'Blocked',
             neverLoggedIn: 'Never logged in',

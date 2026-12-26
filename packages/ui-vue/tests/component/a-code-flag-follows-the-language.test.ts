@@ -70,6 +70,23 @@ describe('a code flag follows the language that was chosen', () => {
         expect(text).toContain('Besitzer');
     });
 
+    test('the kind of a capability follows it too, and an unknown one reads as it was sent', () => {
+        const kinds = ['endpoint', 'service', 'job', 'event', 'webhook'];
+        const read = (locale: string) =>
+            render(
+                locale,
+                kinds.map((kind) =>
+                    capability({ id: kind, capabilityKey: `notes.${kind}s`, kind }),
+                ),
+            );
+        for (const name of ['Schnittstelle', 'Dienst', 'Hintergrundlauf', 'Ereignis', 'webhook']) {
+            expect(read('de')).toContain(name);
+        }
+        for (const name of ['Endpoint', 'Service', 'Background job', 'Event', 'webhook']) {
+            expect(read('en')).toContain(name);
+        }
+    });
+
     test('the flag a status raises follows it too', () => {
         expect(render('en', [capability({ codeStatus: 'experimental' })])).toContain(
             'experimental',

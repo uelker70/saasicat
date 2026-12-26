@@ -18,7 +18,11 @@ export interface AdminManifest {
     project: {
         key: string;
         displayName: string;
-        /** Tag/subtitle (e.g. "SuperAdmin"). From `saas.yaml#app.label`. */
+        /**
+         * Stands under the name on the sign-in page (e.g. "MyApp Cockpit"). Left
+         * out, the page says "Administration" in its own language. From
+         * `saas.yaml#app.label`.
+         */
         label?: string;
         /** Short abbreviation for the logo badge (e.g. "ma", "da"). From `saas.yaml#app.icon`. */
         icon?: string;
@@ -203,7 +207,11 @@ export interface PublicBootResponse {
     project: {
         key: string;
         displayName: string;
-        /** Tag/subtitle (e.g. "SuperAdmin"). From `saas.yaml#app.label`. */
+        /**
+         * Stands under the name on the sign-in page (e.g. "MyApp Cockpit"). Left
+         * out, the page says "Administration" in its own language. From
+         * `saas.yaml#app.label`.
+         */
         label?: string;
         /** Short abbreviation for the logo badge (e.g. "ma", "da"). From `saas.yaml#app.icon`. */
         icon?: string;

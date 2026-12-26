@@ -1,7 +1,7 @@
 <template>
     <div class="sa-kv-grid">
         <KvBlock :label="labels.plan" :value="data.subscription?.plan ?? EMPTY" />
-        <KvBlock :label="labels.status" :value="data.subscription?.status ?? EMPTY" />
+        <KvBlock :label="labels.status" :value="status" />
         <KvBlock :label="labels.pilot" :value="data.subscription?.isPilot ? yes : no" />
         <KvBlock :label="labels.trialEnd" :value="trialEnd" />
         <KvBlock :label="labels.pilotEnd" :value="pilotEnd" />
@@ -19,6 +19,8 @@ import type { TenantDetailData, TenantMasterDataLabels } from './types.js';
 defineProps<{
     data: TenantDetailData;
     labels: TenantMasterDataLabels;
+    /** What the subscription's status is called, a dash where there is none. */
+    status: string;
     /** The trial's last day, as the page writes a day. */
     trialEnd: string;
     /** The day picked as the pilot's end, as the page writes a day. */

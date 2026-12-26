@@ -17,6 +17,8 @@
         </AdminHero>
 
         <AdminBody>
+            <AdminErrorBanner :error="error" :title="common.errorLoadFailed" :retry="reload" />
+
             <AdminSection>
                 <AdminStatistics :label="nav.pages.promoCodes">
                     <AdminKpi
@@ -54,6 +56,7 @@
                 </AdminFilters>
 
                 <AdminTable
+                    v-if="loaded || !error"
                     :rows="filteredRows"
                     :columns="effectiveColumns"
                     :loading="loading"
@@ -61,7 +64,10 @@
                 >
                     <template #body-cell-status="{ row }">
                         <q-td>
-                            <q-badge :color="statusColor(row.status)" :label="row.status" />
+                            <AdminStatusPill
+                                :tone="promoStatusTone(row.status)"
+                                :label="statusName(row.status)"
+                            />
                         </q-td>
                     </template>
                     <template #row-actions="{ row }">
@@ -134,15 +140,22 @@ export function computePlanColors(
 </script>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, reactive, ref } from 'vue';
+import type { PromoCodeStatus } from '@saasicat/core';
 import AdminBody from '../ui/page/AdminBody.vue';
 import AdminFilters from '../ui/page/AdminFilters.vue';
 import AdminHero from '../ui/page/AdminHero.vue';
 import AdminSection from '../ui/page/AdminSection.vue';
+import AdminErrorBanner from '../ui/feedback/AdminErrorBanner.vue';
 import AdminKpi from '../ui/data/AdminKpi.vue';
 import AdminPage from '../ui/page/AdminPage.vue';
 import AdminStatistics from '../ui/data/AdminStatistics.vue';
-import { formatMessage } from '../client/i18n/format.js';
+import AdminStatusPill from '../ui/data/AdminStatusPill.vue';
+import { formatMessage, formatShortDay } from '../client/i18n/format.js';
+import { promoDiscountText } from '../client/promo-discount.js';
+import { nameOfValue } from '../client/value-names.js';
+import { promoStatusTone } from '../vue/status.js';
+import { useAsyncData } from '../vue/use-async-data.js';
 import {
     useAdminErrorText,
     useSaMessages,
@@ -156,11 +169,7 @@ import PromoCodeCreateDialog from '../internal/dialogs/PromoCodeCreateDialog.vue
 import PromoCodeEditDialog, {
     type PromoCodeEditRow,
 } from '../internal/dialogs/PromoCodeEditDialog.vue';
-import type {
-    PromoCodeDurationType,
-    PromoCodeUpdatePayload,
-    PromoCodeValueType,
-} from '../internal/dialogs/types.js';
+import type { PromoCodeDurationType, PromoCodeValueType } from '../internal/dialogs/types.js';
 
 // Platform standard page: promo codes. Data-agnostic.
 //
@@ -254,7 +263,7 @@ const msg = useSaMessages('promos');
 const nav = useSaMessages('nav');
 const errorText = useAdminErrorText();
 const common = useSaMessages('common');
-const { intlLocale } = useSuperAdminI18n();
+const { locale, intlLocale } = useSuperAdminI18n();
 const promoCodes = useSuperAdminPromoCodes();
 const resolvedCreateLabel = computed(() => props.options?.createLabel ?? msg.value.createAction);
 
@@ -267,15 +276,27 @@ const promos = useResource('promoCodes', props.resources);
 // before the props were grouped into `options`; without it the status filter
 // is a dropdown that opens on nothing.
 const DEFAULT_STATUS_OPTIONS = ['ACTIVE', 'PAUSED', 'EXHAUSTED', 'EXPIRED'] as const;
-const resolvedStatusOptions = computed<readonly string[]>(
-    () => props.options?.statusOptions ?? DEFAULT_STATUS_OPTIONS,
+const resolvedStatusOptions = computed(() =>
+    (props.options?.statusOptions ?? DEFAULT_STATUS_OPTIONS).map((status) => ({
+        label: statusName(status),
+        value: status,
+    })),
 );
 
 const notify = useSuperAdminNotify();
 // `confirm` is taken — `window.confirm` shadows it.
 const askConfirm = useSuperAdminConfirm();
-const rows = ref<PromoRow[]>([]);
-const loading = ref(false);
+// Unfiltered on purpose: the tiles count the tenant's full set, and the table
+// narrows locally, so filtering costs no round trip. `null` until the codes were
+// read: no code is something else than none read.
+const {
+    data: loaded,
+    pending: loading,
+    error,
+    refresh: reload,
+} = useAsyncData<PromoRow[] | null>(() => promos.list({}), { initial: null });
+// Copied because a table takes plain records, which an interface is not.
+const rows = computed(() => (loaded.value ?? []).map((row) => ({ ...row })));
 const filter = reactive({ search: '', status: null as string | null });
 const showCreate = ref(false);
 const showEdit = ref(false);
@@ -327,7 +348,8 @@ const statTiles = computed<
     Array<{
         id: StatusFilter;
         label: string;
-        count: number;
+        /** `null` where no code was read; the tile then shows a dash. */
+        count: number | null;
         tone?: 'positive' | 'info' | 'warn' | 'muted';
         hint?: string;
     }>
@@ -337,24 +359,35 @@ const statTiles = computed<
         const c = classifyRow(r);
         if (c) counts[c]++;
     }
+    const counted = (count: number) => (loaded.value ? count : null);
     return [
-        { id: 'all', label: common.value.all, count: rows.value.length },
+        { id: 'all', label: common.value.all, count: counted(rows.value.length) },
         {
             id: 'active',
             label: common.value.active,
-            count: counts.active,
+            count: counted(counts.active),
             tone: 'positive',
             hint: msg.value.list.hintRedeemable,
         },
         {
             id: 'scheduled',
             label: msg.value.list.tileScheduled,
-            count: counts.scheduled,
+            count: counted(counts.scheduled),
             tone: 'info',
             hint: msg.value.list.hintStartsLater,
         },
-        { id: 'paused', label: msg.value.list.tilePaused, count: counts.paused, tone: 'warn' },
-        { id: 'expired', label: common.value.expired, count: counts.expired, tone: 'muted' },
+        {
+            id: 'paused',
+            label: msg.value.list.tilePaused,
+            count: counted(counts.paused),
+            tone: 'warn',
+        },
+        {
+            id: 'expired',
+            label: common.value.expired,
+            count: counted(counts.expired),
+            tone: 'muted',
+        },
     ];
 });
 
@@ -373,10 +406,19 @@ const baseColumns = computed(() => [
     {
         name: 'valueType',
         label: common.value.type,
-        field: 'valueType',
+        field: (r: PromoRow) => nameOfValue<PromoCodeValueType>(msg.value.valueTypes, r.valueType),
         align: 'left' as const,
     },
-    { name: 'value', label: msg.value.list.columnValue, field: 'value', align: 'right' as const },
+    {
+        name: 'value',
+        label: msg.value.list.columnValue,
+        field: (r: PromoRow) =>
+            promoDiscountText(r.valueType, r.value, {
+                locale: locale.value,
+                intlLocale: intlLocale.value,
+            }),
+        align: 'right' as const,
+    },
     { name: 'status', label: common.value.status, field: 'status', align: 'left' as const },
     {
         name: 'redemptions',
@@ -417,7 +459,7 @@ const bakedActions = computed<PromoRowAction[]>(() => {
             icon: 'pause',
             color: 'warning',
             condition: (row) => row.status === 'ACTIVE',
-            handler: (row) => onPatch(row, { status: 'PAUSED' }),
+            handler: (row) => onStatusChange(row, 'PAUSED'),
         });
         out.push({
             id: 'activate',
@@ -425,7 +467,7 @@ const bakedActions = computed<PromoRowAction[]>(() => {
             icon: 'play_arrow',
             color: 'primary',
             condition: (row) => row.status === 'PAUSED',
-            handler: (row) => onPatch(row, { status: 'ACTIVE' }),
+            handler: (row) => onStatusChange(row, 'ACTIVE'),
         });
     }
     if (props.options?.enableDelete) {
@@ -470,30 +512,11 @@ function redemptionsOf(row: PromoRow): string {
     });
 }
 
-function statusColor(status: string): string {
-    if (status === 'ACTIVE') return 'positive';
-    if (status === 'PAUSED') return 'amber-7';
-    if (status === 'EXPIRED') return 'grey';
-    return 'negative';
-}
-
-async function reload() {
-    loading.value = true;
-    try {
-        // Unfiltered on purpose: the tiles count the tenant's full set, and
-        // the table narrows locally, so filtering costs no round trip.
-        rows.value = await promos.list({});
-    } catch (err) {
-        rows.value = [];
-        console.warn('[PromoCodesPage] loading promo codes failed:', err);
-    } finally {
-        loading.value = false;
-    }
+function statusName(status: string): string {
+    return nameOfValue<PromoCodeStatus>(msg.value.status, status);
 }
 
 defineExpose({ reload });
-
-onMounted(reload);
 
 function openEdit(row: PromoRow): void {
     editingRow.value = {
@@ -557,10 +580,10 @@ function normalizeStringArray(value: unknown): string[] {
     return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
 }
 
-async function onPatch(row: PromoRow, data: PromoCodeUpdatePayload): Promise<void> {
+async function onStatusChange(row: PromoRow, status: 'ACTIVE' | 'PAUSED'): Promise<void> {
     try {
-        await promos.update(row.id, data);
-        notify('positive', `${row.code} → ${data.status}`);
+        await promos.update(row.id, { status });
+        notify('positive', `${row.code} → ${statusName(status)}`);
         await reload();
     } catch (err) {
         notify('negative', errorText(err));
@@ -603,18 +626,7 @@ function onUpdated(): void {
 function formatDate(iso: string | Date | null | undefined): string | null {
     if (!iso) return null;
     const day = promoDayOf(iso instanceof Date ? iso.toISOString() : iso, promoCodes.timeZone);
-    if (!day) return String(iso);
-    try {
-        // The day's own UTC midnight, written in UTC, is that day in every zone.
-        return new Date(`${day}T00:00:00Z`).toLocaleDateString(intlLocale.value, {
-            day: '2-digit',
-            month: 'short',
-            year: 'numeric',
-            timeZone: 'UTC',
-        });
-    } catch {
-        return String(iso);
-    }
+    return day ? formatShortDay(day, intlLocale.value) : String(iso);
 }
 </script>
 

@@ -10,6 +10,7 @@ export const shellMessages = defineMessages(
             productionWarning: 'Aktionen wirken sich sofort auf alle Mandanten aus.',
             subtitle: 'SuperAdmin · Plattform-Verwaltung',
             roleBadge: 'SUPER ADMIN',
+            brandTag: 'Verwaltung',
             logout: 'Abmelden',
             language: 'Sprache',
             theme: {
@@ -92,6 +93,7 @@ export const shellMessages = defineMessages(
             productionWarning: 'Actions take effect immediately for all tenants.',
             subtitle: 'SuperAdmin · Platform administration',
             roleBadge: 'SUPER ADMIN',
+            brandTag: 'Administration',
             logout: 'Sign out',
             language: 'Language',
             theme: {

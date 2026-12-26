@@ -142,6 +142,7 @@
                 :entry="transEntry"
                 :fields="['label', 'description']"
                 :active-locales="activeLocales"
+                :refused="refused"
                 @update:base="onTransBase"
                 @update:locale="
                     (locale, patch) => emit('feature-locale', feature.featureKey, locale, patch)
@@ -174,6 +175,7 @@ import {
     localeShort,
     type TransEntry,
 } from './discovery-ui.js';
+import { dropRefusedDrafts, type RefusedFields } from './unsaved-edits.js';
 
 // Expandable feature card (#20, Sim `FeatureCard`): header with
 // StatusControl (approval state machine) + i18n coverage, body with subtabs
@@ -188,6 +190,8 @@ const props = defineProps<{
     declaredAtByKey: Record<string, string>;
     activeLocales: string[];
     expanded: boolean;
+    /** The fields whose save the server refused. */
+    refused?: RefusedFields;
 }>();
 
 const emit = defineEmits<{
@@ -208,6 +212,7 @@ const sub = ref<'stamm' | 'i18n'>('stamm');
 // PATCH response — without a buffer a late echo would reset typed characters
 // (see CatalogEntryTransPanel).
 const drafts = reactive<Record<string, string>>({});
+dropRefusedDrafts(drafts, () => props.refused);
 type Field = 'icon' | 'tier' | 'label' | 'description';
 
 function fieldValue(field: Field): string {

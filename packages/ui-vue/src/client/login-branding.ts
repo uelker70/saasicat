@@ -18,6 +18,7 @@ export interface LoginBootProject {
 /** App-configured branding, used wherever boot says nothing. */
 export interface LoginBrandFallback {
     name?: string;
+    /** What stands under the name. The caller's to word: these functions know no language. */
     tag?: string;
     logoText?: string;
 }
@@ -30,8 +31,6 @@ export interface LoginBranding {
     /** Environment worth showing, i.e. anything but production. `null` hides it. */
     environment: string | null;
 }
-
-const DEFAULT_TAG = 'SuperAdmin';
 
 /**
  * `boot` is whatever the endpoint returned — possibly `null`, possibly an
@@ -46,7 +45,7 @@ export function resolveLoginBranding(
     const environment = project?.environment ?? null;
     return {
         name: project?.displayName || fallback.name || '',
-        tag: project?.label || fallback.tag || DEFAULT_TAG,
+        tag: project?.label || fallback.tag || '',
         icon: project?.icon || fallback.logoText || '',
         logoUrl: project?.logoUrl || null,
         environment: environment && environment !== 'production' ? environment : null,

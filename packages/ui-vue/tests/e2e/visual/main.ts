@@ -201,7 +201,7 @@ app.use(
     }),
 );
 
-app.provide(SUPER_ADMIN_BRAND_KEY, { tag: 'SuperAdmin', name: 'Fixture', logoText: 'FX' });
+app.provide(SUPER_ADMIN_BRAND_KEY, { name: 'Fixture', logoText: 'FX' });
 app.provide(SUPER_ADMIN_I18N_KEY, createSuperAdminI18n({ locale, persist: false }));
 app.provide(SUPER_ADMIN_ENDPOINTS_KEY, {
     apiBase: ADMIN_BASE,

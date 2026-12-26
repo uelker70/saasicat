@@ -4,6 +4,21 @@ import { defineMessages } from '../define.js';
 export const promosMessages = defineMessages(
     {
         createAction: 'Promo-Code anlegen',
+        status: {
+            ACTIVE: 'Aktiv',
+            PAUSED: 'Pausiert',
+            EXPIRED: 'Abgelaufen',
+            EXHAUSTED: 'Aufgebraucht',
+        },
+        valueTypes: {
+            PERCENT: 'Prozent',
+            ABSOLUTE: 'Betrag',
+        },
+        redemptionStatus: {
+            ACTIVE: 'Aktiv',
+            REVERSED: 'Zurückgenommen',
+            EXPIRED: 'Beendet',
+        },
         list: {
             searchLabel: 'Suche (Code)',
             tileScheduled: 'Geplant',
@@ -36,6 +51,15 @@ export const promosMessages = defineMessages(
             columnStart: 'Start',
             columnEnd: 'Ende',
             columnRedeemedAt: 'Eingelöst',
+            statistics: {
+                validations: 'Prüfungen',
+                redemptions: 'Einlösungen',
+                active: 'davon aktiv',
+                reversed: 'davon zurückgenommen',
+                expired: 'davon beendet',
+                held: 'Reserviert',
+                revenueDeductionGross: 'Erlösminderung brutto',
+            },
         },
         form: {
             sectionCodeDiscount: 'Code & Rabatt',
@@ -85,8 +109,8 @@ export const promosMessages = defineMessages(
             revenueAccountPlaceholder: 'z. B. 8736',
             previewEyebrow: 'Vorschau im Catalog',
             previewOnce: 'einmalig',
-            previewMonths: '{count} Monate',
-            previewCycles: '{count} Perioden',
+            previewMonths: 'Monate: {count}',
+            previewCycles: 'Abrechnungszeiträume: {count}',
             previewAllPlans: 'alle Pläne',
             previewNoPlanFilter: 'kein Plan-Filter',
             previewMax: 'max. {count}',
@@ -102,6 +126,21 @@ export const promosMessages = defineMessages(
     },
     {
         createAction: 'Create promo code',
+        status: {
+            ACTIVE: 'Active',
+            PAUSED: 'Paused',
+            EXPIRED: 'Expired',
+            EXHAUSTED: 'Used up',
+        },
+        valueTypes: {
+            PERCENT: 'Percent',
+            ABSOLUTE: 'Amount',
+        },
+        redemptionStatus: {
+            ACTIVE: 'Active',
+            REVERSED: 'Reversed',
+            EXPIRED: 'Ended',
+        },
         list: {
             searchLabel: 'Search (code)',
             tileScheduled: 'Scheduled',
@@ -134,6 +173,15 @@ export const promosMessages = defineMessages(
             columnStart: 'Start',
             columnEnd: 'End',
             columnRedeemedAt: 'Redeemed',
+            statistics: {
+                validations: 'Checks',
+                redemptions: 'Redemptions',
+                active: 'of which active',
+                reversed: 'of which reversed',
+                expired: 'of which ended',
+                held: 'Held',
+                revenueDeductionGross: 'Revenue deduction, gross',
+            },
         },
         form: {
             sectionCodeDiscount: 'Code & discount',
@@ -183,8 +231,8 @@ export const promosMessages = defineMessages(
             revenueAccountPlaceholder: 'e.g. 8736',
             previewEyebrow: 'Preview in the catalog',
             previewOnce: 'once',
-            previewMonths: '{count} months',
-            previewCycles: '{count} billing cycles',
+            previewMonths: 'Months: {count}',
+            previewCycles: 'Billing periods: {count}',
             previewAllPlans: 'all plans',
             previewNoPlanFilter: 'no plan filter',
             previewMax: 'max. {count}',

@@ -16,7 +16,7 @@
                 </div>
                 <div class="sa-login-brand__text">
                     <div class="sa-login-brand__name">{{ brandName }}</div>
-                    <div class="sa-login-brand__tag">{{ tagText }}</div>
+                    <div class="sa-login-brand__tag">{{ bootSettled ? tagText : '\u00A0' }}</div>
                 </div>
                 <LocaleSwitcher class="sa-login-locale" />
                 <ThemeSwitcher class="sa-login-theme" />
@@ -128,6 +128,12 @@ const endpoints = useSuperAdminEndpoints();
 const adapter = useSuperAdminLoginAdapter();
 const http = useSuperAdminHttp();
 const boot = usePublicBoot({ endpoint: endpoints.publicBootEndpoint, http });
+/**
+ * Whether the boot request answered or failed. The installation may name what
+ * stands under the name; until then the line is empty rather than a word that
+ * is replaced under the reader's eyes.
+ */
+const bootSettled = ref(false);
 
 const form = reactive({ email: adapter.devHint?.email ?? '', password: '' });
 const showPw = ref(false);
@@ -137,7 +143,12 @@ const errorMessage = ref<string | null>(null);
 // wizard instead of the login. Apps without a SetupModule return 404 → stays false.
 const needsSetup = ref(false);
 
-const branding = computed(() => resolveLoginBranding(boot.boot.value, brand));
+const branding = computed(() =>
+    resolveLoginBranding(boot.boot.value, {
+        ...brand,
+        tag: brand.tag || msg.value.header.brandTag,
+    }),
+);
 const brandName = computed(() => branding.value.name);
 const tagText = computed(() => branding.value.tag);
 const iconText = computed(() => branding.value.icon);
@@ -155,7 +166,9 @@ const canSubmit = computed(
 );
 
 onMounted(() => {
-    void boot.load();
+    void boot.load().then(() => {
+        bootSettled.value = true;
+    });
     void checkSetup();
 });
 

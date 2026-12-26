@@ -2,7 +2,7 @@
     <AdminPage class="sa-audit">
         <AdminHero
             :title="nav.pages.audit"
-            :subtitle="formatMessage(msg.subtitle, { count: rows.length })"
+            :subtitle="loaded ? formatMessage(msg.subtitle, { count: loaded.length }) : undefined"
         >
             <template #actions>
                 <AdminRefreshBtn :loading="loading" @refresh="reload" />
@@ -10,6 +10,8 @@
         </AdminHero>
 
         <AdminBody>
+            <AdminErrorBanner :error="error" :title="common.errorLoadFailed" :retry="reload" />
+
             <AdminSection class="sa-audit__card">
                 <AdminFilters class="q-mb-lg">
                     <q-input
@@ -19,7 +21,6 @@
                         :label="msg.filters.actor"
                         clearable
                         debounce="250"
-                        @update:model-value="reload"
                     />
                     <q-input
                         v-model="filter.action"
@@ -28,7 +29,6 @@
                         :label="msg.filters.action"
                         clearable
                         debounce="250"
-                        @update:model-value="reload"
                     />
                     <q-input
                         v-model="filter.entity"
@@ -37,7 +37,6 @@
                         :label="msg.filters.entity"
                         clearable
                         debounce="250"
-                        @update:model-value="reload"
                     />
                     <q-input
                         v-model="filter.since"
@@ -46,11 +45,16 @@
                         type="date"
                         :label="msg.filters.since"
                         clearable
-                        @update:model-value="reload"
                     />
                 </AdminFilters>
 
-                <AdminTable :rows="rows" :columns="columns" :loading="loading" storage-key="audit">
+                <AdminTable
+                    v-if="loaded || !error"
+                    :rows="tableRows"
+                    :columns="columns"
+                    :loading="loading"
+                    storage-key="audit"
+                >
                     <template #body-cell-changes="{ row }">
                         <q-td>
                             <q-btn flat dense icon="code" color="primary" @click="openDetail(row)">
@@ -84,7 +88,8 @@ import { useResource } from '../vue/resource-registry.js';
 import type { ResourceOverride } from '../vue/resource-registry.js';
 import type { auditResource } from '../client/resources/audit.resource.js';
 import AdminDialog from '../ui/overlay/AdminDialog.vue';
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, reactive, ref } from 'vue';
+import AdminErrorBanner from '../ui/feedback/AdminErrorBanner.vue';
 import AdminRefreshBtn from '../ui/feedback/AdminRefreshBtn.vue';
 import AdminBody from '../ui/page/AdminBody.vue';
 import AdminFilters from '../ui/page/AdminFilters.vue';
@@ -92,6 +97,7 @@ import AdminHero from '../ui/page/AdminHero.vue';
 import AdminSection from '../ui/page/AdminSection.vue';
 import AdminPage from '../ui/page/AdminPage.vue';
 import { formatMessage } from '../client/i18n/format.js';
+import { useAsyncData } from '../vue/use-async-data.js';
 import { useSaMessages, useSuperAdminI18n } from '../vue/use-super-admin-i18n.js';
 
 // Platform standard page: audit trail. It reads the platform's audit resource
@@ -128,11 +134,12 @@ const nav = useSaMessages('nav');
 const common = useSaMessages('common');
 const { intlLocale } = useSuperAdminI18n();
 
-const rows = ref<AuditRow[]>([]);
-const loading = ref(false);
 const filter = reactive({ actor: '', action: '', entity: '', since: '' });
 const detailOpen = ref(false);
 const detail = ref<AuditRow | null>(null);
+
+// Copied because a table takes plain records, which an interface is not.
+const tableRows = computed(() => (loaded.value ?? []).map((row) => ({ ...row })));
 
 // When and by whom, as one line — AdminDialog takes a subtitle as text.
 const detailSubtitle = computed(() => {
@@ -166,26 +173,23 @@ const columns = computed(() => [
     { name: 'changes', label: '', field: 'id', align: 'right' as const },
 ]);
 
-async function reload() {
-    loading.value = true;
-    try {
-        rows.value = await audit.list({
+// `null` until the trail was read: no entries is something else than none read.
+const {
+    data: loaded,
+    pending: loading,
+    error,
+    refresh: reload,
+} = useAsyncData<AuditRow[] | null>(
+    () =>
+        audit.list({
             actor: filter.actor || undefined,
             action: filter.action || undefined,
             entity: filter.entity || undefined,
             since: filter.since || undefined,
             limit: props.pageSize ?? 200,
-        });
-    } catch (err) {
-        // Backend endpoint missing → empty table, no page crash.
-        rows.value = [];
-        console.warn('[AuditPage] loading the audit trail failed:', err);
-    } finally {
-        loading.value = false;
-    }
-}
-
-onMounted(reload);
+        }),
+    { initial: null, watch: [() => ({ ...filter })] },
+);
 
 function openDetail(row: AuditRow) {
     detail.value = row;

@@ -28,7 +28,9 @@
             </template>
         </AdminHero>
 
-        <AdminBody :loading="loading" :empty="!data">
+        <AdminBody :loading="loading" :empty="!data && !error">
+            <AdminErrorBanner :error="error" :title="common.errorLoadFailed" :retry="load" />
+
             <template v-if="data">
                 <!-- Master data -->
                 <AdminSection
@@ -43,6 +45,7 @@
                         <TenantMasterData
                             :data="data"
                             :labels="labels"
+                            :status="subscriptionStatus"
                             :trial-end="days.lastBefore(data.subscription?.trialEndsAt)"
                             :pilot-end="days.stored(data.subscription?.pilotEndsAt)"
                             :yes="common.yes"
@@ -135,8 +138,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
+import AdminErrorBanner from '../ui/feedback/AdminErrorBanner.vue';
 import AdminBody from '../ui/page/AdminBody.vue';
+import { useAsyncData } from '../vue/use-async-data.js';
 import { useMfaPrompt } from '../vue/use-mfa-prompt.js';
 import AdminHero from '../ui/page/AdminHero.vue';
 import AdminSection from '../ui/page/AdminSection.vue';
@@ -152,8 +157,15 @@ import type {
 } from '../internal/tenant-detail/types.js';
 import type { QTableColumn } from 'quasar';
 import { useSuperAdminNotify } from '../quasar/notify.js';
-import type { AdminManifest, TenantAccessState, TenantActionDef, TenantDto } from '@saasicat/core';
+import type {
+    AdminManifest,
+    SubscriptionStatus,
+    TenantAccessState,
+    TenantActionDef,
+    TenantDto,
+} from '@saasicat/core';
 import { formatMessage } from '../client/i18n/format.js';
+import { nameOfValue } from '../client/value-names.js';
 import TenantAccessReasons from '../internal/tenant-detail/TenantAccessReasons.vue';
 import TenantDeletionDialog from '../internal/tenant-detail/TenantDeletionDialog.vue';
 import TenantDeletionState from '../internal/tenant-detail/TenantDeletionState.vue';
@@ -228,6 +240,7 @@ const props = defineProps<{
 }>();
 
 const msg = useSaMessages('tenants');
+const userMsg = useSaMessages('users');
 const common = useSaMessages('common');
 const days = useInstallationDays();
 
@@ -263,8 +276,6 @@ const accessLabels = computed<TenantAccessLabels>(() => ({
 }));
 
 const notify = useSuperAdminNotify();
-const data = ref<TenantDetailData | null>(null);
-const loading = ref(false);
 
 // The data layer, reached by name. The page used to take a pre-bound
 // `loadDetail` prop, which meant every consumer wrote a closure over the route
@@ -273,25 +284,22 @@ const tenants = useResource('tenants', props.resources);
 const route = useRoute();
 const tenantSlug = computed(() => props.slug ?? String(route.params.slug ?? ''));
 
-async function load(): Promise<void> {
-    if (!tenantSlug.value) {
-        data.value = null;
-        return;
-    }
-    loading.value = true;
-    try {
-        data.value = (await tenants.detail(tenantSlug.value)) as TenantDetailData | null;
-    } finally {
-        loading.value = false;
-    }
-}
+// Vue Router reuses this component between `tenants/:slug` URLs, so the slug is
+// the subject: the previous tenant left under the new URL is the one the hero's
+// actions would suspend or reactivate.
+const {
+    data,
+    pending: loading,
+    error,
+    refresh: load,
+} = useAsyncData<TenantDetailData | null>(
+    async () => (tenantSlug.value ? tenants.detail(tenantSlug.value) : null),
+    { initial: null, subject: tenantSlug },
+);
 
-onMounted(load);
-// Vue Router reuses this component between `tenants/:slug` URLs; loading on
-// mount alone leaves the previous tenant under the new URL, and the hero's
-// actions would suspend or reactivate that one.
-watch(tenantSlug, () => {
-    void load();
+const subscriptionStatus = computed(() => {
+    const status = data.value?.subscription?.status;
+    return status ? nameOfValue<SubscriptionStatus>(msg.value.subscriptions.statuses, status) : '—';
 });
 
 defineExpose({ reload: load });
@@ -455,7 +463,12 @@ const defaultUserColumns = computed<QTableColumn[]>(() => [
         },
         align: 'left',
     },
-    { name: 'role', label: msg.value.detail.userRole, field: 'role', align: 'left' },
+    {
+        name: 'role',
+        label: msg.value.detail.userRole,
+        field: (r: { role?: string }) => nameOfValue(userMsg.value.roles, r.role ?? ''),
+        align: 'left',
+    },
     {
         name: 'status',
         label: common.value.status,

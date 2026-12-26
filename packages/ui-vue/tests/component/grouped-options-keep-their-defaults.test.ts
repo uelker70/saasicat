@@ -88,6 +88,11 @@ describe('a page configured with nothing still shows what it used to', () => {
 
         const select = wrapper.findComponent({ name: 'QSelect' });
         expect(select.exists(), 'the status filter did not render').toBe(true);
-        expect(select.props('options')).toEqual(['ACTIVE', 'PAUSED', 'EXHAUSTED', 'EXPIRED']);
+        expect(select.props('options').map((option: { value: string }) => option.value)).toEqual([
+            'ACTIVE',
+            'PAUSED',
+            'EXHAUSTED',
+            'EXPIRED',
+        ]);
     });
 });

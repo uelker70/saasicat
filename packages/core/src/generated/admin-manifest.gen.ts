@@ -16,7 +16,7 @@ export interface AdminManifest {
         key: string;
         displayName: string;
         /**
-         * Tag/subtitle (e.g. "SuperAdmin"). From saas.yaml#app.label.
+         * Stands under the name on the sign-in page (e.g. "MyApp Cockpit"). Left out, the page says "Administration" in its own language. From saas.yaml#app.label.
          */
         label?: string;
         /**

@@ -18,6 +18,9 @@
 //   - action-registry:      ActionRegistry, MissingHandlerError, ActionDefNotInManifestError
 //   - batch-column-fetcher: BatchColumnFetcher + BatchColumnDriftError
 //   - i18n:                 SaLocale, typed DE/EN catalogs, formatMessage
+//   - value-names:          nameOfValue — a value of the platform as the interface calls it
+//   - promo-discount:       promoDiscountText — what a promo code takes off, in its unit
+//   - promotion-type-names: promotionTypeNames — the kinds of promotion by name
 //   - price-input:          readPrice, writePrice — an amount typed in the interface's language
 //   - version-draft-check:  what a version's draft is missing before it is saved or published
 //   - strict-mode-hints:    what the check of a version found, in the operator's words
@@ -79,3 +82,6 @@ export * from './strict-mode-hints.js';
 export * from './identity-accents.js';
 export * from './version-change-fields.js';
 export { looksLikeEmail, trimChar } from './text-shape.js';
+export { nameOfValue } from './value-names.js';
+export { promoDiscountText, type DiscountLanguage } from './promo-discount.js';
+export { promotionTypeNames } from './promotion-type-names.js';

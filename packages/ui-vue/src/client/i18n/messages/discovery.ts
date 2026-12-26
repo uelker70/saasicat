@@ -22,6 +22,14 @@ export const discoveryMessages = defineMessages(
         replacedBy: 'ersetzt durch {key}',
         replaces: 'ersetzt: {keys}',
         reapproveEmphasis: 'erneut freigeben',
+        capabilityKinds: {
+            endpoint: 'Schnittstelle',
+            service: 'Dienst',
+            job: 'Hintergrundlauf',
+            event: 'Ereignis',
+        },
+        saveFailed: 'Nicht gespeichert: {entries}',
+        scanFailed: 'Einlesen fehlgeschlagen',
         capList: {
             orphanFeature:
                 'Funktion im Katalog ohne implementierende Capability — blockiert im blocking-Strict-Mode das Plan-Publish.',
@@ -90,6 +98,10 @@ export const discoveryMessages = defineMessages(
         quota: {
             usageProvider: 'UsageProvider',
             usageProviderMissing: 'fehlt',
+            enforcementModes: {
+                hard: 'feste Grenze',
+                soft: 'Richtwert',
+            },
             noUsageProviderWarning:
                 'Eine harte Quota ohne UsageProvider ist nicht deploy-fähig (Preflight).',
             outdatedBanner:
@@ -126,6 +138,14 @@ export const discoveryMessages = defineMessages(
         replacedBy: 'replaced by {key}',
         replaces: 'replaces: {keys}',
         reapproveEmphasis: 'approve again',
+        capabilityKinds: {
+            endpoint: 'Endpoint',
+            service: 'Service',
+            job: 'Background job',
+            event: 'Event',
+        },
+        saveFailed: 'Not saved: {entries}',
+        scanFailed: 'Scan failed',
         capList: {
             orphanFeature:
                 'Feature in the catalog without an implementing capability — blocks plan publishing in blocking strict mode.',
@@ -191,6 +211,10 @@ export const discoveryMessages = defineMessages(
         quota: {
             usageProvider: 'UsageProvider',
             usageProviderMissing: 'missing',
+            enforcementModes: {
+                hard: 'fixed limit',
+                soft: 'guideline',
+            },
             noUsageProviderWarning:
                 'A hard quota without a UsageProvider is not deployable (preflight).',
             outdatedBanner:

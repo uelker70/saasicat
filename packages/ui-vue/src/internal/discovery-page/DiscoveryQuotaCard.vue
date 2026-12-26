@@ -19,7 +19,7 @@
                     <div class="sa-qc__titlerow">
                         <span class="sa-qc__label">{{ labelValue || quota.quotaKey }}</span>
                         <code class="sa-qc__key">{{ quota.quotaKey }}</code>
-                        <span class="sa-chip">{{ quota.enforcementMode }}</span>
+                        <span class="sa-chip">{{ enforcementName }}</span>
                         <span
                             v-if="quota.successorKey"
                             class="sa-qc__flag sa-qc__flag--succ"
@@ -82,6 +82,7 @@
                 :entry="transEntry"
                 :fields="['label', 'unit', 'description']"
                 :active-locales="activeLocales"
+                :refused="refused"
                 @update:base="onTransBase"
                 @update:locale="
                     (locale, patch) => emit('quota-locale', quota.quotaKey, locale, patch)
@@ -97,12 +98,14 @@ import type {
     CatalogEntryI18nFields,
     DiscoveryStatus,
     QuotaCatalogEntryRow,
+    QuotaEnforcementMode,
     UpdateCatalogEntryBaseData,
 } from '@saasicat/core';
 import AdminAccordion from '../../ui/page/AdminAccordion.vue';
 import CatalogEntryTransPanel from './CatalogEntryTransPanel.vue';
 import DiscoveryStatusControl from './DiscoveryStatusControl.vue';
 import { formatMessage } from '../../client/i18n/format.js';
+import { nameOfValue } from '../../client/value-names.js';
 import { useSaMessages } from '../../vue/use-super-admin-i18n.js';
 import {
     coverageClass,
@@ -112,6 +115,7 @@ import {
     localeShort,
     type TransEntry,
 } from './discovery-ui.js';
+import { dropRefusedDrafts, type RefusedFields } from './unsaved-edits.js';
 
 // Expandable Quota card (#20 Slice 1, sim `QuotaRow`) — same lifecycle as
 // Features. Body = translations (label/unit/description); `unit` is
@@ -121,6 +125,8 @@ const props = defineProps<{
     quota: QuotaCatalogEntryRow;
     activeLocales: string[];
     expanded: boolean;
+    /** The fields whose save the server refused. */
+    refused?: RefusedFields;
 }>();
 
 const emit = defineEmits<{
@@ -135,8 +141,15 @@ const msg = useSaMessages('discovery');
 // Draft buffer for the header label — the fields themselves are buffered by
 // the CatalogEntryTransPanel; here only so the title follows along while typing.
 const drafts = reactive<{ label?: string }>({});
+dropRefusedDrafts(drafts, () => props.refused);
 const labelValue = computed(() => drafts.label ?? props.quota.label ?? '');
 
+const enforcementName = computed(() =>
+    nameOfValue<QuotaEnforcementMode>(
+        msg.value.quota.enforcementModes,
+        props.quota.enforcementMode,
+    ),
+);
 const replacedByLabel = computed(() =>
     formatMessage(msg.value.replacedBy, { key: props.quota.successorKey ?? '' }),
 );

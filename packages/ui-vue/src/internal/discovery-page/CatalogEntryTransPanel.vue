@@ -80,6 +80,7 @@ import {
     type I18nField,
     type TransEntry,
 } from './discovery-ui.js';
+import { dropRefusedDrafts, fieldId, type RefusedFields } from './unsaved-edits.js';
 
 // Translation block of a single catalog entry (feature / quota) —
 // embedded in the collapsible card (#20, Sim `TransPanel`). Default-
@@ -93,9 +94,11 @@ const props = withDefaults(
         fields: I18nField[];
         /** All active locales incl. default. */
         activeLocales: string[];
+        /** The fields whose save the server refused; their text goes back to what is stored. */
+        refused?: RefusedFields;
         defaultLocale?: string;
     }>(),
-    { defaultLocale: DISCOVERY_DEFAULT_LOCALE },
+    { defaultLocale: DISCOVERY_DEFAULT_LOCALE, refused: undefined },
 );
 
 const emit = defineEmits<{
@@ -116,16 +119,17 @@ const targetLocales = computed(() => props.activeLocales.filter((l) => l !== pro
 // returning PATCH response would reset the field to a stale state and
 // swallow the most recently typed characters.
 const drafts = reactive<Record<string, string>>({});
+dropRefusedDrafts(drafts, () => props.refused);
 
 function baseValue(f: I18nField): string {
     if (f === 'unit') return props.entry.unit ?? '';
-    const dk = `b|${f}`;
+    const dk = fieldId({ field: f, locale: null });
     if (dk in drafts) return drafts[dk];
     return (f === 'label' ? props.entry.label : props.entry.description) ?? '';
 }
 
 function localeValue(locale: string, f: I18nField): string {
-    const dk = `l|${locale}|${f}`;
+    const dk = fieldId({ field: f, locale });
     if (dk in drafts) return drafts[dk];
     return props.entry.i18n?.[locale]?.[f] ?? '';
 }
@@ -138,12 +142,12 @@ function fallbackPlaceholder(f: I18nField): string {
 
 function onBase(f: I18nField, value: string): void {
     if (f === 'unit') return;
-    drafts[`b|${f}`] = value;
+    drafts[fieldId({ field: f, locale: null })] = value;
     emit('update:base', { [f]: value });
 }
 
 function onLocale(locale: string, f: I18nField, value: string): void {
-    drafts[`l|${locale}|${f}`] = value;
+    drafts[fieldId({ field: f, locale })] = value;
     emit('update:locale', locale, { [f]: value });
 }
 
@@ -158,7 +162,7 @@ function copyFromDefault(locale: string): void {
     }
     if (Object.keys(patch).length === 0) return;
     for (const [f, value] of Object.entries(patch)) {
-        drafts[`l|${locale}|${f}`] = value ?? '';
+        drafts[fieldId({ field: f, locale })] = value ?? '';
     }
     emit('update:locale', locale, patch);
 }

@@ -10,7 +10,9 @@
             class="sa-caps-row"
             :class="{ dep: cap.codeStatus === 'deprecated', gone: cap.codeStatus === 'retired' }"
         >
-            <span class="sa-caps-row__kind" :style="kindStyle(cap.kind)">{{ cap.kind }}</span>
+            <span class="sa-caps-row__kind" :style="kindStyle(cap.kind)">{{
+                kindName(cap.kind)
+            }}</span>
             <div class="sa-caps-row__main">
                 <div class="sa-caps-row__titlerow">
                     <code class="sa-caps-row__key">{{ cap.capabilityKey }}</code>
@@ -56,7 +58,8 @@
 </template>
 
 <script setup lang="ts">
-import type { CapabilityCatalogEntryRow } from '@saasicat/core';
+import type { CapabilityCatalogEntryRow, CapabilityKind } from '@saasicat/core';
+import { nameOfValue } from '../../client/value-names.js';
 import { kindStyle } from './discovery-ui.js';
 import { useSaMessages } from '../../vue/use-super-admin-i18n.js';
 
@@ -74,6 +77,10 @@ const props = defineProps<{
 }>();
 
 const msg = useSaMessages('discovery');
+
+function kindName(kind: string): string {
+    return nameOfValue<CapabilityKind>(msg.value.capabilityKinds, kind);
+}
 
 function isNew(cap: CapabilityCatalogEntryRow): boolean {
     return Boolean(props.newSince && cap.createdAt > props.newSince);

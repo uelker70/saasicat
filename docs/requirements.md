@@ -31539,6 +31539,45 @@ _Source:_ `docs/explanation/design-guide.md` · internal engineering guidelines
 
 _Tested by:_
 
+- `packages/ui-vue/tests/component/a-list-that-did-not-load-says-so.test.ts`
+    - that loads is shown without a word about failure
+    - that holds nothing says that it holds nothing
+    - is read again on request, and then says nothing about the failure
+    - count nothing where nothing was read
+    - count nought where the list is empty
+    - stays there when only the refresh fails
+    - a promo code the server does not know is not there, which is no failure
+    - reads the list again for what was typed, and for all once it is empty
+    - that cannot be read leaves nothing of the list before it
+    - a detail page reached under another address
+        - forgets what went wrong with %s before
+        - does not leave the first code under the address of the second that did not load
+    - the pilots that end soon
+        - could not be read: the page says so, and the pilots stay
+        - are not asked for while the pilots themselves cannot be read
+    - the scan of the catalogue
+        - that failed is told apart from the lists that did not load, and both go with a second try
+        - follows a second try that finds a project nobody scanned, once
+        - is not run by a second try that finds a scanned project
+- `packages/ui-vue/tests/component/a-review-that-was-not-saved-says-so.test.ts`
+    - that is saved stays, and the page says nothing
+    - that was refused leaves the text of another field alone, and its save to come
+    - a refused text goes even where the entry cannot be read again
+    - a save refused after the operator typed on leaves the newer text, whose own save decides
+    - a list read before another text was saved does not take that text back
+    - a refusal the page itself names is not said a second time
+    - a decision on an entry
+        - that was refused names the entry, and the entry stays as it was
+        - of which the first is refused and the second saved names only the first
+        - refused twice for two entries names both
+        - that goes through the second time is no longer named
+        - that the server took although its answer failed is shown as taken, and as nothing else
+        - is forgotten once the catalogue is read anew
+        - is still named where reading the catalogue anew fails, beside that failure
+        - refused while the catalogue is read anew is named after it
+    - a text whose page was left before it was saved
+        - and that is refused%s is named wherever the operator went
+        - and that %s is not worth a word
 - `packages/ui-vue/tests/component/an-operator-sends-a-payment-link.test.ts`
     - a payment link sent from the subscriber’s record
         - whose mail did not go out, and the record out of reach: the dialog stays with what was
@@ -36257,6 +36296,7 @@ _Tested by:_
     - a code flag follows the language that was chosen
         - English reads English
         - German reads German
+        - the kind of a capability follows it too, and an unknown one reads as it was sent
         - the flag a status raises follows it too
         - and so does the sentence for a feature with nothing behind it
 - `packages/ui-vue/tests/component/a-mail-that-was-not-sent-says-so.test.ts`
@@ -36268,9 +36308,38 @@ _Tested by:_
     - that was refused before it was tried says why, in the page’s language
 - `packages/ui-vue/tests/component/a-page-nobody-set-up-says-so.test.ts`
     - says so to the operator where %s
+- `packages/ui-vue/tests/component/a-promo-code-reads-in-words.test.ts`
+    - the list of promo codes
+        - writes the discount in its unit and the kind beside it
+        - offers its filter by name, an application’s own status included
+        - says by name what a code became
+    - the page of one promo code
+        - says under its name what it takes off and where it stands
+        - leaves out of that line what the application does not send
+        - lists every setting under the label the dialog gives it
+        - reads a code without campaign, note, days or limits as one that has none
+        - claims nothing about a setting the application does not send
+        - reads %j under
+        - hands the dialog a limit sent as text, so saving does not lift it
+        - names each figure of its use
+        - says that there are no figures where the application sends %s
+        - says by name how each redemption stands
+    - a discount as text
+        - %s of %s reads %s
+        - follows the language
 - `packages/ui-vue/tests/component/a-sign-in-that-fails-says-why.test.ts`
     - refused for %s
     - failing with %s
+- `packages/ui-vue/tests/component/a-status-and-a-role-read-in-words.test.ts`
+    - the subscriptions list says how each subscription stands
+    - a quota
+        - that is %s says when nobody counts its usage
+        - that is %s says when nobody counts its usage
+    - what stands under the name on the sign-in page
+        - is what the application names
+        - is the label of the running installation before either
+        - is left open until the installation answered, so no word is replaced
+        - is the word of the page where the installation does not answer
 - `packages/ui-vue/tests/component/a-tenant-count-is-written-as-the-language-writes-it.test.ts`
     - in %s writes %s
 - `packages/ui-vue/tests/component/pilot-dialogs.test.ts`

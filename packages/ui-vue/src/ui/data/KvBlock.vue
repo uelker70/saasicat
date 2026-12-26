@@ -38,6 +38,8 @@ defineProps<{
     font-weight: 600;
     color: var(--sa-color-fg-heading);
     margin-top: var(--sa-space-2);
+    /* A link or a tag somebody typed has no space to break at. */
+    overflow-wrap: anywhere;
 }
 .kv__note {
     font-size: var(--sa-text-sm);

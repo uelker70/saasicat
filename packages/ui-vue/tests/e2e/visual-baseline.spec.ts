@@ -481,3 +481,28 @@ test.describe('the brand mark keeps its shape', () => {
         });
     }
 });
+
+// Free text of an operator, a link or a tag without a space, has nowhere to
+// break. The overflow check above measures the boxes of elements, and a word
+// that runs out of its tile leaves the box as it is, so the text is measured
+// against its own tile here.
+test('a fact tile holds the text it shows — every breakpoint band', async ({ page }) => {
+    const offenders: string[] = [];
+    for (const { width, label } of BREAKPOINT_WIDTHS) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto('/?page=promo-code-detail');
+        await visualReady(page);
+
+        const tiles = await page.locator('.kv__value').evaluateAll((values) =>
+            values.map((el) => ({
+                text: el.textContent,
+                over: el.scrollWidth - el.clientWidth,
+            })),
+        );
+        expect(tiles.map(({ text }) => text)).toContainEqual(expect.stringContaining('https://'));
+        for (const { text, over } of tiles) {
+            if (over > 0) offenders.push(`${width}px (${label}): "${text}" runs ${over}px out`);
+        }
+    }
+    expect(offenders).toEqual([]);
+});

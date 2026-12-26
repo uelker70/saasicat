@@ -9055,6 +9055,24 @@ them and does not call `useBulkPublish` has nothing to change.
 
 There is no codemod step: whether your words still fit is yours to say.
 
+### The sign-in page says "Administration" under the name
+
+What stands under the name of the application was "SuperAdmin" where the application named nothing.
+It is a word of the catalogue now, `shell.header.brandTag`: "Administration", in German
+"Verwaltung". An application that names its own keeps it, in this order:
+
+1. `app.label` of `saas.yaml`, which the page reads from the boot response,
+2. `brand.tag` of `createSuperAdminApp`,
+3. the word of the catalogue, in the language of the page.
+
+**Where your `saas.yaml` says `label: SuperAdmin`, delete the line.** The value was the example in
+the schema, and it stands before the word of the catalogue in every language. A label of your own,
+such as "MyApp Cockpit", stays. The line under the name is empty until the boot request answers or
+fails. A caller of `resolveLoginBranding` of its own passes the word as `tag`; without one, `tag`
+is empty.
+
+There is no codemod step: whether the label is yours is yours to say.
+
 ## What the codemod leaves to you
 
 1. **`FEATURE_UI_REGISTRY_TOKEN` imported from `@saasicat/nest`** — pick the entry you mean.

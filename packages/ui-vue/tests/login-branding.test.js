@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 
 import { isProductionBoot, resolveLoginBranding } from '../dist/index.js';
 
-const FALLBACK = { name: 'NotesApp', tag: 'SuperAdmin', logoText: 'NA' };
+const FALLBACK = { name: 'NotesApp', tag: 'Administration', logoText: 'NA' };
 
 describe('resolveLoginBranding — boot values win, app branding fills in', () => {
     test('a complete boot response is used as-is', () => {
@@ -58,7 +58,7 @@ describe('resolveLoginBranding — malformed boot must not take the card down', 
             const branding = resolveLoginBranding(payload, FALLBACK);
             assert.deepEqual(branding, {
                 name: 'NotesApp',
-                tag: 'SuperAdmin',
+                tag: 'Administration',
                 icon: 'NA',
                 logoUrl: null,
                 environment: null,
@@ -70,7 +70,7 @@ describe('resolveLoginBranding — malformed boot must not take the card down', 
         const branding = resolveLoginBranding(null);
         assert.deepEqual(branding, {
             name: '',
-            tag: 'SuperAdmin',
+            tag: '',
             icon: '',
             logoUrl: null,
             environment: null,

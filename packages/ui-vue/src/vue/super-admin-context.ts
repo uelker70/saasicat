@@ -22,7 +22,7 @@ export interface SuperAdminBrand {
     logoText: string;
     /** Full display name (`'DemoApp'`, `'ClubApp'`, …). */
     name: string;
-    /** Optional: tag to the right of the name, default `'SuperAdmin'`. */
+    /** Optional: what stands under the name. Default: `shell.header.brandTag` of the catalogue. */
     tag?: string;
     /**
      * The brand colour, as any CSS colour value.

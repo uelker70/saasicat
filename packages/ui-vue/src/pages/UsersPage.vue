@@ -3,6 +3,8 @@
         <AdminHero :title="resolvedTitle" :subtitle="options?.subtitle" />
 
         <AdminBody>
+            <AdminErrorBanner :error="error" :title="common.errorLoadFailed" :retry="reload" />
+
             <AdminSection>
                 <AdminStatistics :label="resolvedTitle">
                     <AdminKpi
@@ -26,7 +28,6 @@
                         :label="msg.filterQuery"
                         clearable
                         debounce="250"
-                        @update:model-value="reload"
                     />
                     <q-input
                         v-model="filter.tenant"
@@ -35,12 +36,12 @@
                         :label="msg.filterTenant"
                         clearable
                         debounce="250"
-                        @update:model-value="reload"
                     />
                     <slot name="filters-extra" />
                 </AdminFilters>
 
                 <AdminTable
+                    v-if="loaded || !error"
                     :rows="filteredRows"
                     :columns="effectiveColumns"
                     :loading="loading"
@@ -120,7 +121,9 @@ import AdminTable from '../ui/data/AdminTable.vue';
 import { useResource } from '../vue/resource-registry.js';
 import type { ResourceOverride } from '../vue/resource-registry.js';
 import type { usersResource } from '../client/resources/users.resource.js';
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, reactive, ref } from 'vue';
+import { useAsyncData } from '../vue/use-async-data.js';
+import AdminErrorBanner from '../ui/feedback/AdminErrorBanner.vue';
 import { useMfaPrompt } from '../vue/use-mfa-prompt.js';
 import { useSuperAdminNotify } from '../quasar/notify.js';
 import { useSuperAdminConfirm } from '../quasar/confirm.js';
@@ -135,6 +138,7 @@ import AdminSection from '../ui/page/AdminSection.vue';
 import AdminStatistics from '../ui/data/AdminStatistics.vue';
 import MfaPromptDialog from '../ui/overlay/MfaPromptDialog.vue';
 import { formatMessage, formatShortDay } from '../client/i18n/format.js';
+import { nameOfValue } from '../client/value-names.js';
 import { useInstallationDays } from '../vue/use-installation-days.js';
 import {
     useAdminErrorText,
@@ -233,9 +237,18 @@ const { intlLocale } = useSuperAdminI18n();
 const days = useInstallationDays();
 
 const resolvedTitle = computed(() => props.options?.title ?? nav.value.pages.users);
-const rows = ref<UserRow[]>([]);
-const loading = ref(false);
 const filter = reactive({ q: '', tenant: '' });
+// `null` until the users were read: nobody found is something else than nobody read.
+const {
+    data: loaded,
+    pending: loading,
+    error,
+    refresh: reload,
+} = useAsyncData<UserRow[] | null>(
+    () => users.list({ q: filter.q || undefined, tenant: filter.tenant || undefined }),
+    { initial: null, watch: [() => ({ ...filter })] },
+);
+const rows = computed(() => loaded.value ?? []);
 
 // Per-flow MFA for reset/deactivate: the action handler awaits `mfa.prompt`,
 // which resolves with the code or with null when the user closes the dialog.
@@ -273,10 +286,12 @@ const statTiles = computed<
     Array<{
         id: StatusFilter;
         label: string;
-        count: number;
+        /** `null` where no user was read; the tile then shows a dash. */
+        count: number | null;
         tone?: 'positive' | 'warn' | 'muted' | 'purple';
     }>
 >(() => {
+    const counted = (count: number) => (loaded.value ? count : null);
     let active = 0;
     let blocked = 0;
     let never = 0;
@@ -288,11 +303,11 @@ const statTiles = computed<
         if (isSuperAdmin(r)) supr++;
     }
     return [
-        { id: 'all', label: common.value.all, count: rows.value.length },
-        { id: 'active', label: common.value.active, count: active, tone: 'positive' },
-        { id: 'blocked', label: msg.value.tiles.blocked, count: blocked, tone: 'muted' },
-        { id: 'never', label: msg.value.tiles.neverLoggedIn, count: never, tone: 'warn' },
-        { id: 'super', label: msg.value.tiles.superAdmins, count: supr, tone: 'purple' },
+        { id: 'all', label: common.value.all, count: counted(rows.value.length) },
+        { id: 'active', label: common.value.active, count: counted(active), tone: 'positive' },
+        { id: 'blocked', label: msg.value.tiles.blocked, count: counted(blocked), tone: 'muted' },
+        { id: 'never', label: msg.value.tiles.neverLoggedIn, count: counted(never), tone: 'warn' },
+        { id: 'super', label: msg.value.tiles.superAdmins, count: counted(supr), tone: 'purple' },
     ];
 });
 
@@ -316,7 +331,12 @@ const baseColumns = computed(() => [
         field: (r: UserRow) => r.tenantSlug ?? msg.value.tenantFallback,
         align: 'left' as const,
     },
-    { name: 'role', label: msg.value.columns.role, field: 'role', align: 'left' as const },
+    {
+        name: 'role',
+        label: msg.value.columns.role,
+        field: (r: UserRow) => nameOfValue(msg.value.roles, r.role),
+        align: 'left' as const,
+    },
     { name: 'status', label: common.value.status, field: 'isActive', align: 'left' as const },
     {
         name: 'lastLogin',
@@ -365,23 +385,6 @@ const effectiveColumns = computed(() => {
 function visibleActions(row: UserRow): UserRowAction[] {
     return mergedActions.value.filter((a) => !a.condition || a.condition(row));
 }
-
-async function reload() {
-    loading.value = true;
-    try {
-        rows.value = await users.list({
-            q: filter.q || undefined,
-            tenant: filter.tenant || undefined,
-        });
-    } catch (err) {
-        rows.value = [];
-        console.warn('[UsersPage] loadUsers failed:', err);
-    } finally {
-        loading.value = false;
-    }
-}
-
-onMounted(reload);
 
 defineExpose({ reload });
 

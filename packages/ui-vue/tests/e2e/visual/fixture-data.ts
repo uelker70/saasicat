@@ -1187,17 +1187,39 @@ const PROMO_ROWS = [
 ];
 
 const PROMO_DETAIL = {
-    promo: PROMO_ROWS[0],
-    // Required. The page serialises this block, so leaving it out baselines an
-    // empty one — an invalid response recorded as if it were the design.
-    stats: {
-        redemptions: 12,
-        remaining: 88,
-        discountedNetTotal: '240.00',
-        firstRedeemedAt: '2026-01-08T10:00:00.000Z',
-        lastRedeemedAt: '2026-02-19T16:30:00.000Z',
+    // A tag and a link are typed without a space, and stand in tiles of a fixed width.
+    promo: {
+        ...PROMO_ROWS[0],
+        durationType: 'MONTHS',
+        durationValue: 3,
+        appliesToPlans: [],
+        appliesToBilling: null,
+        minimumPlanAmountGross: 49,
+        firstTimeCustomersOnly: true,
+        allowZeroInvoice: false,
+        revenueDeductionAccount: null,
+        campaignTag: 'SPRING_LAUNCH_2026_NEWSLETTER_EUROPE',
+        description:
+            'https://docs.fixture.test/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789',
     },
-    redemptions: [],
+    // What `GET promo-codes/:id` answers with; the page names these figures and no others.
+    stats: {
+        code: 'WELCOME20',
+        validations: 31,
+        redemptions: { active: 9, total: 12, reversed: 1, expired: 2 },
+        held: 1,
+        revenueDeductionGross: '240.00',
+    },
+    redemptions: [
+        {
+            id: 'r-1',
+            tenant: { slug: 'northwind' },
+            status: 'ACTIVE',
+            startsAt: '2026-01-08T00:00:00.000Z',
+            endsAt: null,
+            redeemedAt: '2026-01-08T10:00:00.000Z',
+        },
+    ],
 };
 
 const PILOT_ROWS = [

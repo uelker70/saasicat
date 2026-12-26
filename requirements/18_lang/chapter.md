@@ -295,6 +295,7 @@ _Tested by:_
     - a code flag follows the language that was chosen
         - English reads English
         - German reads German
+        - the kind of a capability follows it too, and an unknown one reads as it was sent
         - the flag a status raises follows it too
         - and so does the sentence for a feature with nothing behind it
 - `packages/ui-vue/tests/component/a-mail-that-was-not-sent-says-so.test.ts`
@@ -306,9 +307,38 @@ _Tested by:_
     - that was refused before it was tried says why, in the page’s language
 - `packages/ui-vue/tests/component/a-page-nobody-set-up-says-so.test.ts`
     - says so to the operator where %s
+- `packages/ui-vue/tests/component/a-promo-code-reads-in-words.test.ts`
+    - the list of promo codes
+        - writes the discount in its unit and the kind beside it
+        - offers its filter by name, an application’s own status included
+        - says by name what a code became
+    - the page of one promo code
+        - says under its name what it takes off and where it stands
+        - leaves out of that line what the application does not send
+        - lists every setting under the label the dialog gives it
+        - reads a code without campaign, note, days or limits as one that has none
+        - claims nothing about a setting the application does not send
+        - reads %j under
+        - hands the dialog a limit sent as text, so saving does not lift it
+        - names each figure of its use
+        - says that there are no figures where the application sends %s
+        - says by name how each redemption stands
+    - a discount as text
+        - %s of %s reads %s
+        - follows the language
 - `packages/ui-vue/tests/component/a-sign-in-that-fails-says-why.test.ts`
     - refused for %s
     - failing with %s
+- `packages/ui-vue/tests/component/a-status-and-a-role-read-in-words.test.ts`
+    - the subscriptions list says how each subscription stands
+    - a quota
+        - that is %s says when nobody counts its usage
+        - that is %s says when nobody counts its usage
+    - what stands under the name on the sign-in page
+        - is what the application names
+        - is the label of the running installation before either
+        - is left open until the installation answered, so no word is replaced
+        - is the word of the page where the installation does not answer
 - `packages/ui-vue/tests/component/a-tenant-count-is-written-as-the-language-writes-it.test.ts`
     - in %s writes %s
 - `packages/ui-vue/tests/component/pilot-dialogs.test.ts`

@@ -2,7 +2,9 @@
     <AdminPage class="sa-pilots">
         <AdminHero
             :title="nav.pages.pilots"
-            :subtitle="formatMessage(msg.subtitleCount, { count: rows.length })"
+            :subtitle="
+                loaded ? formatMessage(msg.subtitleCount, { count: loaded.length }) : undefined
+            "
         >
             <template #actions>
                 <slot name="head-options?.actions">
@@ -20,6 +22,8 @@
         </AdminHero>
 
         <AdminBody>
+            <AdminErrorBanner :error="error" :title="common.errorLoadFailed" :retry="reload" />
+
             <AdminStatistics :label="nav.pages.pilots">
                 <AdminKpi
                     v-for="tile in statTiles"
@@ -39,6 +43,7 @@
 
             <AdminSection class="sa-pilots__card">
                 <AdminTable
+                    v-if="loaded || !error"
                     :rows="filteredRows"
                     :columns="effectiveColumns"
                     :loading="loading || release.reading.value"
@@ -109,8 +114,10 @@ import type { pilotsResource } from '../client/resources/pilots.resource.js';
 import type { plansResource } from '../client/resources/plans.resource.js';
 import type { tenantsResource } from '../client/resources/tenants.resource.js';
 import AdminBanner from '../ui/feedback/AdminBanner.vue';
+import AdminErrorBanner from '../ui/feedback/AdminErrorBanner.vue';
 import { computed, onMounted, ref } from 'vue';
 import { useMfaPrompt } from '../vue/use-mfa-prompt.js';
+import { useAsyncData } from '../vue/use-async-data.js';
 import { useDeletionHoldRelease } from '../vue/use-deletion-hold-release.js';
 import { useSuperAdminManifest } from '../vue/use-super-admin-context.js';
 import { formatMessage, formatShortDay } from '../client/i18n/format.js';
@@ -230,9 +237,20 @@ const release = useDeletionHoldRelease(
     computed(() => shellManifest),
     tenants,
 );
-const rows = ref<PilotRow[]>([]);
-const reviewSoon = ref<PilotRow[]>([]);
-const loading = ref(false);
+// `null` until the pilots were read: no pilot is something else than none read.
+const list = useAsyncData<PilotRow[] | null>(() => pilots.list(), {
+    initial: null,
+    immediate: false,
+});
+const review = useAsyncData<PilotRow[]>(() => pilots.reviewSoon(), {
+    initial: [],
+    immediate: false,
+});
+const loaded = list.data;
+const rows = computed(() => loaded.value ?? []);
+const reviewSoon = review.data;
+const loading = computed(() => list.pending.value || review.pending.value);
+const error = computed(() => list.error.value ?? review.error.value);
 
 const showCreate = ref(false);
 const showEdit = ref(false);
@@ -286,24 +304,36 @@ const statTiles = computed<
     Array<{
         id: StatusFilter;
         label: string;
-        count: number;
+        /** `null` where no pilot was read; the tile then shows a dash. */
+        count: number | null;
         tone?: 'positive' | 'warn' | 'danger';
         hint?: string;
     }>
 >(() => {
     const counts = { all: rows.value.length, active: 0, expiring: 0, expired: 0 };
     for (const r of rows.value) counts[classifyRow(r)]++;
+    const counted = (count: number) => (loaded.value ? count : null);
     return [
-        { id: 'all', label: common.value.all, count: counts.all },
-        { id: 'active', label: common.value.active, count: counts.active, tone: 'positive' },
+        { id: 'all', label: common.value.all, count: counted(counts.all) },
+        {
+            id: 'active',
+            label: common.value.active,
+            count: counted(counts.active),
+            tone: 'positive',
+        },
         {
             id: 'expiring',
             label: msg.value.list.tileExpiring,
-            count: counts.expiring,
+            count: counted(counts.expiring),
             tone: 'warn',
             hint: msg.value.list.tileExpiringHint,
         },
-        { id: 'expired', label: common.value.expired, count: counts.expired, tone: 'danger' },
+        {
+            id: 'expired',
+            label: common.value.expired,
+            count: counted(counts.expired),
+            tone: 'danger',
+        },
     ];
 });
 
@@ -390,23 +420,10 @@ function visibleActions(row: PilotRow): PilotRowAction[] {
     return mergedActions.value.filter((a) => !a.condition || a.condition(row));
 }
 
-async function reload() {
-    loading.value = true;
-    try {
-        rows.value = await pilots.list();
-        {
-            try {
-                reviewSoon.value = await pilots.reviewSoon();
-            } catch {
-                reviewSoon.value = [];
-            }
-        }
-    } catch (err) {
-        rows.value = [];
-        console.warn('[PilotsPage] loadPilots failed:', err);
-    } finally {
-        loading.value = false;
-    }
+async function reload(): Promise<void> {
+    await list.refresh();
+    // Which pilots end soon is a question about the list, and the banner says one failure.
+    if (!list.error.value) await review.refresh();
 }
 
 defineExpose({ reload });

@@ -327,7 +327,7 @@ export function createSuperAdminApp(options: CreateSuperAdminAppOptions): SuperA
     const stopThemeBridge = bindSaThemeToDocument(theme);
     const restoreBrandColour = applyBrandColour(options.brand.color);
 
-    app.provide(SUPER_ADMIN_BRAND_KEY, { tag: 'SuperAdmin', ...options.brand });
+    app.provide(SUPER_ADMIN_BRAND_KEY, options.brand);
     app.provide(SUPER_ADMIN_I18N_KEY, i18n);
     app.provide(SA_THEME_KEY, theme);
     app.provide(SUPER_ADMIN_ENDPOINTS_KEY, endpoints);
