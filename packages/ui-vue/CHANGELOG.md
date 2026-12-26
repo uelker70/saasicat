@@ -1,5 +1,440 @@
 # @saasicat/ui-vue
 
+## 1.0.0-rc.38
+
+### Minor Changes
+
+- 29101d3: A scheduled plan change costs what was shown, however late it is made
+
+    From the date a plan change was scheduled for, the subscription and its add-ons
+    cost what the tenant was shown, whether the renewal or the run that makes the
+    change comes first, and however late that run is (`SC-PRIC-147`). A tenant
+    moving from 99 to 49 a month on 1 December, whose change was made on 5 January,
+    was charged 99 for December; they are now charged 49 for each month since the
+    date. While a change is due and not made, the account charges nothing from its
+    date on, and the log says so.
+
+    A tenant who cancels, changes plan or comes back while a change is due acts on
+    the plan it changes to: the change is made first, and the page asks again where
+    that moved what it showed (`SC-CHG-042`). A cancellation lands where it would
+    after a change made on time, and the account names that day from the date on:
+    moved from the year to the month on 1 December and cancelled on the 10th, the
+    subscription ends on 1 January and no longer a year later. An end settles a
+    change only where none of its days would be left, or where it would begin a year
+    that the subscription does not last (`SC-CANC-043`).
+
+    This corrects 1.0.0-rc.34, whose changelog said that a change takes effect when
+    the run makes it where another contract began since. Only its contract begins
+    then; its price, its periods and the billing day count from the date
+    (`SC-CHG-040`). The operator's page and the subscriber's confirmation name the
+    day the price of such a contract holds from.
+
+    - **Breaking:** `ImmediatePlanChangeInput` gains `periodsCountFrom` and
+      `minimumTermUntil`, both required. A `TenantSubscriptionWritePort` of your own
+      reads them in `changePlanImmediate`; no compiler reports a field it leaves
+      unread, the persistence contract does.
+    - **Breaking:** `AdminContractLine` gains `pricedFrom`, required.
+    - **Breaking:** a stand-in for `SubscriberChargeService` needs
+      `recordChargesBefore` as well. Call it instead of `recordDueCharges` before a
+      plan change or a billing window your own code writes.
+    - **Do this:** renew subscriptions that wait for their change like any other,
+      their add-ons included.
+    - **Do this:** name a change in `findDuePendingPlanChanges` until it is made,
+      also after the subscription or its contract has ended.
+    - **Do this:** look for open `SCHEDULED_PLAN_CHANGE_FAILED` entries in the audit
+      log. That tenant is charged nothing from the date on, for as long as the cause
+      stands: nobody else is told, and nothing charges the plan before instead.
+      Every change your query names and nothing could make has such an entry now. The
+      reason `query-disagrees` is new: the query describes the change otherwise than
+      the subscription schedules it (`SC-CHG-043`).
+    - **Do this:** conclude an offer for a tenant whose subscription ended without
+      `tx`, and write the subscription in `within`.
+    - A change made at once that opens a period commits the subscription to its end,
+      or to a later day it is committed to already.
+    - More answers with `409`: `SUBSCRIPTION_CHANGED`, `CANCELLATION_TERMS_CHANGED`,
+      `TENANT_RETURN_DUE_CHANGED`, `VERSION_OFFER_CHANGED` and
+      `BUNDLE_VERSION_OFFER_CHANGED` where a change or a retirement's move that was
+      due was made first.
+    - A start without `tenantBilling.pendingPlanQueryPort` warns that nothing makes
+      the changes tenants schedule.
+    - The first run after the update makes the changes earlier versions left due,
+      and charges from their date on each period nothing has charged yet.
+
+    See "A due change holds its date" in `docs/guides/upgrade-to-1.0.md`.
+
+- 57b2958: An add-on booked before a contract begins is in that contract
+
+    A tenant that concluded an offer in its trial has a contract that begins when
+    the trial ends. An add-on it booked before then stood in no contract and ran
+    uncharged. It is now written into that contract: with an offer at 49 and an
+    add-on at 15 the tenant pays 64 from the first day, nothing before, and the
+    offer's discount runs as it was agreed (`SC-BUN-094`). The booking and the
+    contract are written together or not at all, and a booking the contract could
+    not take in is refused, as its preview says. Cancelling the add-on, taking that
+    back and taking a newer version are written into the contract too. The contract
+    replaced ends as it begins: nothing is charged under it, and no confirmation of
+    it is mailed.
+
+    Where an add-on moved and its contract was not written — a retirement moved it
+    in the trial, or the contract of a cancellation failed —, the account brings the
+    contract in line the next time it is brought up to date, before or after the
+    contract begins, and keeps what was agreed.
+
+    An offer concluded beside an add-on that is cancelled already no longer grants
+    it for good. One that ends by the contract's first day is not in the contract
+    nor in its price; one that ends later is named and charged until then, and its
+    booking alone grants it. Contracts concluded that way before are put right the
+    next time the account is brought up to date. An add-on the offer names itself
+    stays agreed, whatever became of an earlier booking of it.
+
+    An add-on that ends another one before a later contract begins has that one's
+    unused rest credited at once, and its preview quotes no charge for a first
+    period no contract covers.
+
+    For integrators:
+
+    - Breaking for a `SubscriptionContractRepository` of your own: `supersede`
+      writes `confirmationDue` false with the end where its data says so. For a
+      `ContractConfirmationRepository` of your own: `listAwaitingDelivery` lists
+      only contracts due a confirmation. The persistence contract checks both.
+    - A booking made before the contract in force began that no line of it names is
+      taken in and charged from the period it is in, also where your freeze source
+      left it out. A contract with an add-on line without `sourceVersionId` is left
+      as it is.
+    - The contract of an offer concluded beside a cancelled add-on carries an
+      `entitlementSnapshot` with `leftOutBundleVersionIds`, also where you passed
+      none; what that add-on brings is taken out of one you passed.
+    - `SubscriptionContractService` has `replaceBeforeItBegins`, and its `list`
+      takes a transaction. `ContractAheadService`, new in `@saasicat/nest/billing`,
+      is the last argument of `SubscriberChargeService` and of
+      `BundleVersionSwitchService` where you construct them by hand; Nest injects
+      it.
+    - `SC-BUN-093` supersedes `SC-BUN-089`, and `SC-BUN-095` supersedes
+      `SC-BUN-079`. The upgrade guide lists the steps under "An add-on booked before
+      a contract begins is in it".
+
+- c9b0572: The menu groups its pages, and a page is called what the menu calls it
+
+    The menu of the administration has five sections: Overview, Tenants, Billing,
+    Plans & add-ons and Operations. Billing is new and holds the invoices, the open
+    items and the unmatched payments. One section is open at a time, and a section
+    with a single entry is that entry, without a heading.
+
+    Several pages have a new name: Bundles is Add-ons, Discovery is Features,
+    Marketing catalog is Pricing page, Reconciliation is Unmatched payments,
+    Platform email is Email sender, Plans & versions is Plans, and Tenants is All
+    tenants. The German names changed with them. The title of a page is its name in
+    the menu now, in every language. Addresses, routes, capabilities and the form of
+    the manifest stay as they are.
+
+    - **Do this:** add `'billing'` where you pass `AdminLayout` a `sectionOrder`.
+      Without it, Billing stands below the sections you name.
+    - **Do this:** where you wrote the name of a platform section, write its word:
+      `overview`, `customers`, `billing`, `catalog` or `system`. This holds for
+      `sectionOrder`, `standardPageNavSection`, `localItemsSection` and the
+      `navSection` of a project page. `'Customers'`, `'Product catalog'` and
+      `'System'` name no section of the platform any more; a page that names one
+      stands in a section of its own.
+    - **Breaking:** the pages' own title keys are gone from the catalogue, such as
+      `tenants.list.title` and `bundles.header.title`. Move an override to
+      `nav.pages`, which names the menu entry and the title. The guide lists all of
+      them.
+    - **Breaking:** `SaNavMessages` requires `sections.billing`, `projectPages` and
+      `projectSections`. Only a catalogue you build whole has to add them; a
+      language you add with `additionalLocales` shows the word of the language it is
+      based on until you translate it.
+    - **Do this:** remove the title you hand to `PlatformEmailPage`,
+      `EmailHistoryPage` or `UsersPage`, unless it is meant to differ from the menu.
+    - **Do this:** where you replace the page at `email-history`, claim
+      `platform-email-history` as well. The menu opens that address, and
+      `standardAdminChildren()` mounts the platform's page there now; before, the
+      entry led nowhere.
+    - **Do this:** where `standardPageRoutes` moves `tenants` or `subscribers`,
+      mount the page of a single record below that address as well. Links to a
+      record lead there now.
+    - **Do this:** look through the tests that call a page by its name or click an
+      entry of the menu, and take the new hash where your pipeline pins the one of
+      the manifest.
+    - New: your own pages and sections can have a name in each language, under
+      `nav.projectPages` and `nav.projectSections`.
+    - The dashboard's tiles for the platform's pages stand in the platform's order
+      of the menu, your own pages after them. An order you give the menu does not
+      reach the tiles. A tile leads where `standardPageRoutes` puts its page; it led
+      to the default address before.
+    - An entry of the menu is also marked on the pages below its list, such as one
+      tenant's.
+    - The refusals an operator reads say add-on, and unmatched payment, as the pages
+      do. Their codes and fields are unchanged.
+
+    See "The menu groups its pages, and a page is called what the menu calls it" in
+    `docs/guides/upgrade-to-1.0.md`.
+
+- 637a405: The operator sees which subscriptions run without a contract
+
+    An active subscription without a contract is used and charged nothing, and
+    nothing said so. Where the platform writes your contracts (`contractFreeze`),
+    the tenant list and the subscriptions page now mark each of them with "No
+    contract", and the subscriptions page says how many there are and can show just
+    those (`SC-ADM-073`). A trial that ran out two days ago or longer, and that the
+    application neither converted nor ended, is among them: it goes on granting the
+    package. A pilot, any other trial, a subscription in `PENDING_SALES` and one that
+    ended are not marked, nor is one whose contract begins later. The guide "Wire the
+    backend" says what to do about one.
+
+    The pages ask `GET admin/subscriptions/without-contract?tenantId=…`, announced as
+    `subscriptions.withoutContract`. Where you compose the manifest yourself,
+    announce it; where you implement `SubscriptionUsagePort` yourself, add
+    `listForTenants(tenantIds)`. Without it the question is not offered, and
+    everything else runs as before.
+
+    **The subscriptions page lists every subscription.** The Prisma adapter left out
+    all but the newest 200 without saying so. `listLimit` still bounds the tenants,
+    the users and the audit log.
+
+    **The subscriptions page says when it cannot read the list**, and offers to try
+    again. It showed an empty list before.
+
+    **Long lists get through a proxy.** The lists asked for up to 200 tenants in one
+    address, which nginx refuses with `414` for tenant ids as long as a UUID. They
+    ask for 100 at a time now.
+
+### Patch Changes
+
+- 637a405: Revoking a pilot or lifting a suspension says what becomes of the tenant's
+  deletion
+
+    A pilot is not deleted on its day after its subscription has ended, and neither
+    is a suspended tenant. Once the operator revoked the one or lifted the other,
+    the next run deleted the tenant for good and without another reminder, and the
+    dialog did not say so. The dialogs on the pilots page, in the tenant list and on
+    the tenant's page now name the day and what happens: the tenant is deleted on
+    that day, the next run deletes it, or something else still holds the deletion,
+    and what (`SC-ADM-071`). Where the deletion could not be read, they say so.
+
+    The deletion is read where the manifest announces `deletions.read`, and nothing
+    can be confirmed before it is. Without it, and for a subscription that runs, the
+    dialogs are as they were. An application that does either in a dialog of its own
+    can word it with `useDeletionHoldRelease` or `deletionHoldReleaseText`.
+
+    The tenant's page reads the deletion it shows again once the tenant was
+    suspended or reactivated.
+
+- 9d294bb: An add-on is published at the price that is typed, and a refused entry stays in its form
+
+    **Publishing an add-on could put the wrong price on sale.** The button published
+    what was stored last. An operator who typed a new price and pressed "Publish
+    version" without saving first published the old one, and a published version
+    cannot be changed. The form is now stored first, and where that fails nothing is
+    published. Look at the add-on versions you published from the administration:
+    their prices are what new bookings pay.
+
+    The dialog names the prices, the days, the offer and the last day the version
+    before is sold, and shows what changed in features, quotas and prices, and which
+    plans it can be booked with. A first version shows what it gives. With nothing
+    typed the draft is read again first, so the dialog shows what somebody else
+    stored meanwhile, or says that the draft was published or discarded.
+
+    A version that costs more or takes something away could not be published from the
+    administration at all, because the switch that confirms it was missing from the
+    dialog. It is there.
+
+    Amounts are typed and shown in the language of the interface, 12.345,67 or
+    12,345.67, and are readable in full at every width. An entry that cannot be used
+    is said at its field when you leave it, and saving or publishing brings you to
+    the first one. A version needs a change note to be published. Creating an add-on
+    says what is missing instead of offering a disabled button. Where only the first
+    version was refused, a second attempt no longer tries to create the add-on
+    again, and closing the form shows the add-on that exists. "Discard" stands only
+    at a draft, since the server refuses it for a scheduled version.
+
+    ENTER confirms the six digits of the second factor.
+
+    The fields of the pricing page keep the focus while you type. Each is stored
+    when you leave it, or with ENTER, and only if it changed. Two fields filled in
+    quickly no longer create two entries. Switching the plan, the version or the
+    language stores what is typed where it was typed: top features left open while
+    switching were written to the other version. A refused entry, a top feature as
+    well, stays in its field with the reason beside it, and is said once more when
+    you go on to another plan or leave the page.
+
+    In the dark theme the calendar button of a date field can be seen. The token
+    `--sa-touch-target` holds the least size a finger hits a control at.
+
+- ed61a08: An add-on pays each day once where its plan's day moves, and no day is reduced
+  below its price
+
+    A tenant pays 15 a month for an add-on, paid to 1 December, and on 16 November
+    moves its plan to yearly billing. The add-on's next period ran to 16 January:
+    46 days for the price of a month. It ends on 16 December now, at 7.50, and
+    whole months follow (`SC-BUN-097`). The end a cancellation lands on, the day of
+    a retirement and the period a tax is stated for follow the same day, and the
+    preview of a cancellation names what the first period no longer paid for would
+    have cost. A contract goes on counting every period of an add-on as a whole
+    one, and what comes off it the same way, so it states 7.50 more here.
+
+    A period already charged is read in the rhythm and on the day it was charged
+    on. After a change of the plan's rhythm the account took back what it had taken
+    off for a withdrawn feature, almost whole.
+
+    A reduction for a withdrawn feature takes its share off each day without the
+    feature, and no more than that day costs (`SC-PRIC-142`, which supersedes
+    `SC-PRIC-073`). A plan that is free until an upgrade on the 16th is no longer
+    reduced for the days before it. A cancellation follows the same rule
+    (`SC-PRIC-143`, which supersedes `SC-PRIC-133`).
+
+    Three amounts around a month that ended before its last day are right now. A
+    reduction for days the month no longer reaches is taken back whole. An upgrade
+    after a return in the same month costs what its preview said, not the days of
+    the old month alone. A subscription that ends at once twice in a month is
+    credited once for an add-on that ended the first time.
+
+    The first run after the update puts reductions of earlier periods right, in
+    either direction, by entries on the next invoice. It asks a tenant for more in
+    three cases: its plan became dearer inside a reduced period; several withdrawn
+    features took more together than the days without them cost; or an add-on paid by
+    the year with its plan was credited too much as the plan moved to months, 90 of
+    a year at 150 with 60 taken off. The upgrade guide has the query that lists the
+    accounts to look at first. An installation that never withdrew a feature sees
+    none of it. There is no migration.
+
+    `bundleNextPeriodEnd` takes the cycles of the plan third, from
+    `planCyclesOf(subscription)`, instead of its calendar. The plan's
+    `currentPeriodStart` and `currentPeriodEnd` are required where a renewal job
+    calls `computeNextBundlePeriod`: pass both from the subscription, `null` where
+    it has none. `@saasicat/core` adds `sumOfShares`. The upgrade guide has the steps
+    under "An add-on pays each day once where its plan's day moves, and no day is
+    reduced below its price".
+
+- 9d294bb: The add-ons page says what happens in plain words
+
+    The texts of the add-ons page are worded for the person who sells, in English
+    and in German: what a field is for, when a version is on sale, what a change
+    means for the tenants who booked it. Several were wrong about what the platform
+    does: a quota the plan has as well is no longer called paid twice, because the
+    two add up, and an add-on without a chosen plan is said to be bookable with
+    every plan, which it always was. The filters for drafts and scheduled versions
+    find an add-on that has one beside the version on sale.
+
+    Where the server refuses an add-on or one of its versions, the page says why in
+    the language of the interface, and each hint of the check before publishing
+    names the feature, the quota or the plan it is about. The days in a refusal of a
+    version, of a plan as well, are written the way the reader's language writes
+    them; in `params` they are days now, `YYYY-MM-DD`, where they were timestamps.
+
+    The upgrade guide lists the messages that moved, for an application that words
+    them itself.
+
+- 9d294bb: The list of plans fits the window, and the plans page can be moved
+
+    Reading the list of plans meant scrolling sideways on most screens. It is a
+    table where there is room for one, a closer table where there is less, and one
+    card per plan on a tablet and a phone, with every value under its name and
+    buttons a finger can hit. A card leaves out the buttons that are disabled. A
+    screen reader is told the name of each value at every width. The number of
+    tenants stands with the plan, and list, matrix and review write it as the
+    operator's language does.
+
+    On a phone every page leaves more of the screen to its content: one margin
+    around the page and one inside a section, in place of four that added up. The
+    page controls below a list no longer run off the left edge there.
+
+    The editor and the review of a plan version open below the address the plans
+    page is mounted at. They led to `/admin/plans` even where an application had
+    moved the page, so the wizard left the new address, or found no page where
+    `/admin/plans` was not mounted. Mount `adminPages.PlansPage` at the new address;
+    `standardAdminChildren()` adds the two steps there. The admin guide shows it,
+    and what to list for any other component. Opened without a draft — a bookmark, a
+    reload, the way back after a save — either step leads to the list of plans.
+
+    An application that lists the plans page and its two steps in routes of its own
+    no longer sees the list above the open step.
+
+    The review of a version says why the server refused to save or publish it, where
+    it stayed silent. A new version whose publishing was refused can be published
+    from there again; the second attempt no longer tries to create it once more. The
+    browser's way forward no longer opens a draft under another plan than its own.
+
+- 9d294bb: The plans page says what happens in plain words, and publishes the version it shows
+
+    The texts of the plans page, its editor, its review and its dialogs are worded
+    for the person who sells, in English and in German. Several said what the
+    platform does not do. Renaming a plan is said to apply at once, not in a draft.
+    No tenant is moved to a new version, it is offered to them. The last day of sale
+    is the day that is still sold, and it may be today.
+
+    **Publishing from the page of a plan shows what is stored.** The dialog reads the
+    draft again, names its days, its prices and its change note, and says so where
+    somebody else has published or discarded it meanwhile. Every way to publish a
+    plan version from the administration asks for the change note. A version that is
+    published and not on sale yet is saved, not published a second time, and is
+    compared with the version before it instead of with itself. Where somebody else
+    published a version while yours was in the review, yours is saved as a draft
+    under its new number, and published once you have confirmed it beside theirs.
+    Opening another plan before the first one was read no longer shows, or
+    publishes, the versions of the first.
+
+    **Behaviour change:** a version that is published and not on sale yet keeps its
+    place behind the version before it. Publishing it gave that one its last day, and
+    moving the first day afterwards left days on which the plan could not be bought.
+    Moved to today or to a day gone by, the version went on sale without anybody
+    confirming it. The server refuses both, with
+    `422 PLAN_VERSION_VALID_FROM_NOT_GAPLESS` and the new
+    `422 PLAN_VERSION_VALID_FROM_NOT_FUTURE`, as it did for add-ons, and the editor
+    says so at the field. A plan version whose days are sent as they stand is saved,
+    whatever they are. Look at the plans whose next version you moved since you
+    published it.
+
+    **Versions that cannot be read are not called none.** The page says why, offers
+    to read them again, and until then offers neither a new version nor to delete
+    the plan. The list and the matrix call them unknown. The pricing page and the
+    page of the add-ons say it as well; an add-on that could not be read does not
+    open.
+
+    The two prices of a plan version are typed in the language of the interface:
+    19,90, 1.234,56 or 1,234.56. An amount that cannot be read is said at its field
+    and keeps the editor open.
+
+    Every refusal of the server is said in the language of the interface, where you
+    are looking: at the name of a plan, in the dialog that creates one, in the review
+    and in every other dialog, and aloud where you have left that place meanwhile. A
+    session that has ended, a second factor that is not set up and a missing
+    permission are three different sentences. Where a `401` does not name what it
+    refused, the dialog that asks for the code says that the session may have ended.
+
+    The page of a plan counts the tenants on the plan, also when nothing is on sale.
+    Its audit log shows what happened to its versions; it was always empty. A
+    version with a successor no longer offers to end its sale, which the server
+    refuses. A deleted plan leaves the screen. On a phone the versions stand below
+    each other, and nothing covers anything else.
+
+    `useBulkPublish` takes `draftEndpoints`, the address of each draft. The change
+    note is stored there before the draft is published. Without it the note is lost,
+    because the publish route reads none. A failed item carries the sentence of the
+    refusal, without `HTTP 409:` in front of it. A second `run` sends only what is
+    not published yet; it used to send everything again and turn a published version
+    into a failed one.
+
+    For a client of the API: the codes are unchanged, the English `message` of
+    refusals about plans, add-ons and their versions is worded anew, and the numbers
+    in one stand in `params`. `params.operation` is gone from
+    `PLAN_HAS_PUBLISHED_VERSIONS`, the refusal to delete a plan, and
+    `PLAN_TERMINATE_BEFORE_RETIREMENT_MOVES` says in `dayParams` that its `date` is
+    a day. The upgrade guide lists the messages of the administration that moved.
+
+- Updated dependencies [823e2f1]
+- Updated dependencies [29101d3]
+- Updated dependencies [3454da5]
+- Updated dependencies [b1751c0]
+- Updated dependencies [6ef72db]
+- Updated dependencies [57b2958]
+- Updated dependencies [ed61a08]
+- Updated dependencies [4401c2c]
+- Updated dependencies [9d294bb]
+- Updated dependencies [c9b0572]
+- Updated dependencies [637a405]
+- Updated dependencies [9d294bb]
+    - @saasicat/core@1.0.0-rc.38
+
 ## 1.0.0-rc.37
 
 ### Minor Changes
