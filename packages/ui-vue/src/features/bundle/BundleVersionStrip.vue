@@ -14,6 +14,7 @@
                     `bv-vtab-${statusMetaOf(v).cls}`,
                     { 'bv-vtab-current': v.id === modelValue },
                 ]"
+                :aria-current="v.id === modelValue ? 'true' : undefined"
                 :title="statusMetaOf(v).tooltip"
                 @click="$emit('update:modelValue', v.id)"
             >
@@ -22,13 +23,10 @@
                     {{ statusMetaOf(v).label }}
                 </span>
                 <span class="bv-vtab-dates">
-                    {{ dayOf(v.validFrom) }}
-                    <template v-if="v.validUntil"> – {{ dayOf(v.validUntil) }}</template>
-                    <template v-else> – {{ msg.fields.validUntilOpen }}</template>
+                    {{ salePeriodOf(v) }}
                 </span>
                 <span class="bv-vtab-price">
-                    {{ v.monthlyNet ?? '—' }}<template v-if="v.monthlyNet"> €</template>
-                    {{ msg.versionStrip.perMonth }}
+                    {{ formatCurrency(v.monthlyNet, locale) }} {{ msg.versionStrip.perMonth }}
                 </span>
             </button>
             <q-btn
@@ -59,6 +57,7 @@ import {
     bundleVersionsSorted,
     type BundleStatusMeta,
 } from './internal/bundle-version-status';
+import { formatCurrency } from '../../client/i18n/currency.js';
 import { formatStoredDay } from '../../client/installation-day.js';
 import { useSaMessages, useSuperAdminI18n } from '../../vue/use-super-admin-i18n.js';
 
@@ -84,7 +83,7 @@ defineEmits<{
 
 const msg = useSaMessages('bundles');
 const common = useSaMessages('common');
-const { intlLocale } = useSuperAdminI18n();
+const { locale, intlLocale } = useSuperAdminI18n();
 
 const sortedVersions = computed(() => bundleVersionsSorted(props.versions));
 
@@ -103,8 +102,12 @@ function statusMetaOf(v: BundleVersionRow): BundleStatusMeta {
     );
 }
 
-function dayOf(iso: string | null): string {
-    return iso ? formatStoredDay(iso, intlLocale.value) : '—';
+function salePeriodOf(v: BundleVersionRow): string {
+    if (!v.validFrom) return msg.value.versionStrip.noFirstDay;
+    const until = v.validUntil
+        ? formatStoredDay(v.validUntil, intlLocale.value)
+        : msg.value.fields.validUntilOpen;
+    return `${formatStoredDay(v.validFrom, intlLocale.value)} – ${until}`;
 }
 </script>
 
@@ -209,7 +212,7 @@ function dayOf(iso: string | null): string {
     padding: var(--sa-space-3) var(--sa-space-4);
     background: var(--sa-color-bg-surface);
     border: 1px dashed var(--sa-color-border-strong);
-    color: var(--sa-color-accent);
+    color: var(--sa-color-accent-strong);
     font-size: var(--sa-text-md);
     font-weight: 600;
 }

@@ -210,6 +210,12 @@ _Tested by:_
         - a focused invalid field keeps its negative label
         - an invalid field that was never focused keeps it too
         - a list item has no error state for the sibling rule to trample
+- `packages/ui-vue/tests/component/the-add-ons-page-says-what-is-true.test.ts`
+    - what a control says to somebody who does not see it
+        - a feature, a plan and a quota say whether they are chosen
+        - the button of a quota is called what the quota is, chosen or not
+        - a plan keeps its name when it warns, and the warning describes it
+        - the version that is open is the current one
 
 <!-- END proof -->
 
@@ -218,6 +224,16 @@ _Tested by:_
 🟢 An icon is not text, and a control that is only an icon needs a label beside it or attached to it.
 
 _Source:_ `docs/explanation/design-guide.md`
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/ui-vue/tests/component/the-add-ons-page-says-what-is-true.test.ts`
+    - what a control says to somebody who does not see it
+        - the button of a quota is called what the quota is, chosen or not
+
+<!-- END proof -->
 
 ### SC-A11Y-008 — Each screen has one heading that names it, and every section is labelled
 
@@ -283,6 +299,8 @@ _Source:_ release 0.24.2
 
 _Tested by:_
 
+- `packages/ui-vue/tests/e2e/plan-list.spec.ts`
+    - nothing scrolls sideways or is cut off, from 320 to 1600 (${locale})
 - `packages/ui-vue/tests/wide-content-reaches-its-edge.test.js`
     - wide content reaches its edge rather than being cut off
         - every table either scrolls or is bound to its container

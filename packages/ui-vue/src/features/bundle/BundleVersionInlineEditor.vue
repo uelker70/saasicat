@@ -2,14 +2,6 @@
     <div class="bve">
         <BundleStatusBanner :version="version" :now="now" @discard="$emit('discard')" />
 
-        <div v-if="hasOverlap" class="bve-overlap-banner" role="alert">
-            <span class="bve-overlap-ico">⚠</span>
-            <span>
-                <b>{{ overlapPlansCount }}</b>
-                {{ overlapPlansCount === 1 ? msg.editor.overlapOne : msg.editor.overlapMany }}
-            </span>
-        </div>
-
         <div class="bve-grid">
             <!-- LEFT: Features + Quotas -->
             <section class="bve-col">
@@ -24,7 +16,7 @@
                     :features="form.features"
                     :locked="locked"
                     :feature-registry="featureRegistry"
-                    :overlap-keys="aggregatedOverlapFeatures"
+                    :overlap-keys="overlap.features"
                     @toggle="onToggleFeature"
                 />
 
@@ -38,7 +30,6 @@
                     :available-quotas="availableQuotas"
                     :quotas="form.quotas"
                     :locked="locked"
-                    :overlap-keys="aggregatedOverlapQuotas"
                     :quota-registry="quotaRegistry"
                     @toggle="onToggleQuota"
                     @set-value="onSetQuotaValue"
@@ -51,123 +42,106 @@
                     <span>{{ msg.editor.sectionPricing }}</span>
                     <span class="bve-section-count">{{ msg.editor.pricingHint }}</span>
                 </div>
-                <div class="bve-row bve-row--pricing">
-                    <label class="bve-field">
-                        <span class="bve-field-label">{{ msg.fields.monthlyPrice }}</span>
-                        <div class="bve-input-grp">
-                            <q-input
-                                :model-value="form.monthlyNet ?? ''"
-                                outlined
-                                dense
-                                inputmode="decimal"
-                                class="bve-money"
-                                :disable="locked"
-                                @update:model-value="onPrice('monthlyNet', $event)"
-                            />
-                            <span class="bve-input-unit">{{ msg.fields.perMonthUnit }}</span>
-                        </div>
-                    </label>
-                    <label class="bve-field">
-                        <span class="bve-field-label">{{ msg.fields.yearlyPrice }}</span>
-                        <div class="bve-input-grp">
-                            <q-input
-                                :model-value="form.yearlyNet ?? ''"
-                                outlined
-                                dense
-                                inputmode="decimal"
-                                class="bve-money"
-                                :disable="locked"
-                                @update:model-value="onPrice('yearlyNet', $event)"
-                            />
-                            <span class="bve-input-unit">{{ msg.fields.perYearUnit }}</span>
-                        </div>
-                    </label>
-                    <div class="bve-savings">
-                        <template v-if="savingsPercent !== null">
-                            {{ yearlyEquivalentText }}
-                            <span v-if="savingsPercent > 0" class="bve-savings-pill">
-                                {{ savingsText }}
-                            </span>
-                        </template>
-                    </div>
+                <div class="bve-pair">
+                    <PriceField
+                        ref="monthlyNetControl"
+                        v-model="form.monthlyNet"
+                        :label="msg.fields.monthlyPrice"
+                        :unit="msg.fields.perMonthUnit"
+                        :error="problems.messageAt('monthlyNet')"
+                        :disable="locked"
+                        @left="problems.leave('monthlyNet')"
+                    />
+                    <PriceField
+                        ref="yearlyNetControl"
+                        v-model="form.yearlyNet"
+                        :label="msg.fields.yearlyPrice"
+                        :unit="msg.fields.perYearUnit"
+                        :error="problems.messageAt('yearlyNet')"
+                        :disable="locked"
+                        @left="problems.leave('yearlyNet')"
+                    />
+                </div>
+                <div v-if="savingsPercent !== null" class="bve-savings">
+                    {{ yearlyEquivalentText }}
+                    <span v-if="savingsPercent > 0" class="bve-savings-pill">
+                        {{ savingsText }}
+                    </span>
                 </div>
 
                 <div class="bve-section-label bve-section-label--top">
                     <span>{{ common.validity }}</span>
-                    <span class="bve-section-count">{{ msg.editor.validityHint }}</span>
                 </div>
-                <div class="bve-row bve-row--validity">
-                    <label class="bve-field">
-                        <span class="bve-field-label">{{ msg.fields.validFrom }}</span>
-                        <q-input
-                            :model-value="form.validFrom ?? ''"
-                            outlined
-                            dense
-                            type="date"
-                            :disable="locked"
-                            @update:model-value="onValidFrom"
-                        />
-                    </label>
-                    <label class="bve-field">
-                        <span class="bve-field-label">{{ msg.fields.validUntil }}</span>
-                        <q-input :model-value="validUntilDisplay" outlined dense disable />
-                        <span class="bve-field-hint">{{ msg.editor.validUntilHint }}</span>
-                    </label>
+                <div class="bve-pair">
+                    <EntryField
+                        ref="validFromControl"
+                        type="date"
+                        :model-value="form.validFrom ?? ''"
+                        :label="msg.fields.validFrom"
+                        :error="problems.messageAt('validFrom')"
+                        :disable="locked"
+                        @update:model-value="form.validFrom = $event || null"
+                        @left="problems.leave('validFrom')"
+                    />
+                    <EntryField
+                        ref="validUntilControl"
+                        type="date"
+                        :model-value="form.validUntil ?? ''"
+                        :label="msg.fields.validUntil"
+                        :hint="locked ? undefined : msg.editor.validUntilHint"
+                        :error="problems.messageAt('validUntil')"
+                        :disable="locked"
+                        @update:model-value="form.validUntil = $event || null"
+                        @left="problems.leave('validUntil')"
+                    />
                 </div>
 
                 <div class="bve-section-label bve-section-label--top">
                     <span>{{ msg.editor.sectionMarketing }}</span>
                 </div>
-                <label class="bve-toggle-row">
-                    <q-toggle
-                        :model-value="form.marketed"
-                        dense
-                        :disable="locked"
-                        :label="msg.editor.marketed"
-                        @update:model-value="form.marketed = $event"
-                    />
-                </label>
-
-                <div class="bve-section-label bve-section-label--top">
-                    <span>{{ msg.editor.sectionChangeNote }}</span>
-                    <span class="bve-section-count">{{ msg.editor.changeNoteRequired }}</span>
-                </div>
-                <q-input
-                    v-model="form.changeNote"
-                    outlined
+                <q-toggle
+                    v-model="form.marketed"
+                    class="bve-toggle"
                     dense
-                    type="textarea"
-                    :rows="2"
                     :disable="locked"
+                    :label="msg.editor.marketed"
+                />
+
+                <EntryField
+                    ref="changeNoteControl"
+                    v-model="form.changeNote"
+                    class="bve-note"
+                    type="textarea"
+                    :label="msg.editor.sectionChangeNote"
+                    :hint="publishable ? msg.editor.changeNoteRequired : undefined"
                     :placeholder="msg.editor.changeNotePlaceholder"
+                    :error="problems.messageAt('changeNote')"
+                    :disable="locked"
+                    @left="problems.leave('changeNote')"
                 />
 
                 <div class="bve-section-label bve-section-label--top">
                     <span>{{ msg.fields.planCompat }}</span>
-                    <span class="bve-section-count">{{ selectedCountText }}</span>
+                    <span class="bve-section-count">{{ selectedPlansText }}</span>
                 </div>
+                <p class="bve-hint">{{ msg.compatPicker.hint }}</p>
                 <BundlePlanCompatPicker
                     :plans="plans"
                     :live-plan-versions="livePlanVersions"
                     :bundle-features="form.features"
-                    :bundle-quotas="form.quotas"
                     :selected-keys="form.planIds"
                     :locked="locked"
                     :feature-registry="featureRegistry"
-                    :available-quotas="availableQuotas"
-                    :quota-registry="quotaRegistry"
                     @toggle="onTogglePlan"
                 />
             </section>
         </div>
 
         <!--
-            Save and publish in one bar, in the order they happen: you save the
-            draft, then you release it. Publish used to sit in the card footer
-            below, beside an irreversible bundle-wide delete — one releases a
-            version, the other destroys every version there is, and they looked
-            like peers. Discard stays in the status banner above, where it
-            reads as part of the draft's own state.
+            Save and publish in one bar, in the order they happen. Publishing
+            saves what is still open first, so what is typed here is what goes
+            on sale. Discard stays in the status banner above, where it reads
+            as part of the draft's own state.
         -->
         <div v-if="!locked" class="bve-actions">
             <q-btn
@@ -183,8 +157,8 @@
                 no-caps
                 color="primary"
                 :label="saving ? common.saving : msg.editor.saveVersion"
-                :disable="!canSave || saving"
-                :title="!canSave ? msg.editor.saveDisabledTooltip : msg.editor.saveTooltip"
+                :disable="!hasChanges || saving"
+                :title="hasChanges ? msg.editor.saveTooltip : msg.editor.saveDisabledTooltip"
                 @click="onSave"
             />
             <q-btn
@@ -194,17 +168,18 @@
                 color="positive"
                 icon="rocket_launch"
                 :label="msg.detail.publishVersion"
-                @click="emit('publish')"
+                :disable="saving"
+                @click="onPublish"
             />
         </div>
-        <div v-if="saveError" class="bve-error">
+        <div v-if="saveError" class="bve-error" role="alert">
             {{ saveError }}
         </div>
     </div>
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, watch } from 'vue';
+import { computed, reactive, ref, shallowRef, watch, type Ref } from 'vue';
 import type {
     BundleVersionRow,
     DiscoveredFeature,
@@ -219,10 +194,16 @@ import BundlePlanCompatPicker from './internal/BundlePlanCompatPicker.vue';
 import BundleQuotasEditor from './internal/BundleQuotasEditor.vue';
 import BundleStatusBanner from './internal/BundleStatusBanner.vue';
 import type { QuotaMeta } from './internal/catalog-i18n.js';
-import { bundleVersionStatus, findBundlePlanOverlap } from './internal/bundle-version-status';
-import { formatDay, formatMessage } from '../../client/i18n/format.js';
+import { bundleVersionStatus, overlapWithPlans } from './internal/bundle-version-status';
+import EntryField from '../version-draft/EntryField.vue';
+import PriceField from '../version-draft/PriceField.vue';
+import { formatCurrency } from '../../client/i18n/currency.js';
+import { formatMessage } from '../../client/i18n/format.js';
 import { storedDayOf } from '../../client/installation-day.js';
+import { storedPrice } from '../../client/price-input.js';
+import type { VersionDraftEntries } from '../../client/version-draft-check.js';
 import { useSaMessages, useSuperAdminI18n } from '../../vue/use-super-admin-i18n.js';
+import { useVersionDraftProblems } from '../../vue/use-version-draft-problems.js';
 
 // BundleVersionInlineEditor — orchestrates the five sub-components (status
 // banner + features editor + quotas editor + pricing/validity block +
@@ -231,12 +212,17 @@ import { useSaMessages, useSuperAdminI18n } from '../../vue/use-super-admin-i18n
 //
 // Editability follows the backend helper: live/superseded are read-only,
 // draft/scheduled (pre-active, latest-in-chain, 0 subs) are freely editable.
-// Saving emits a `save` event with the diff to the original — the
-// consumer calls the composable method (`updateDraft`).
+// Saving emits `save` with the whole form. Publishing emits `publish` with the
+// form where something in it is not stored yet, for the page to store first.
+
+interface Focusable {
+    focus: () => void;
+}
 
 interface Form {
     features: string[];
     quotas: Record<string, number>;
+    /** As stored (`"12345.67"`), or as typed while nobody can read it. */
     monthlyNet: string | null;
     yearlyNet: string | null;
     marketed: boolean;
@@ -274,21 +260,20 @@ const props = withDefaults(
 const emit = defineEmits<{
     (e: 'save', data: UpdateBundleVersionDraftData): void;
     (e: 'discard'): void;
-    (e: 'publish'): void;
+    /** Carries what has to be saved first, or `null` where the version is stored as it stands. */
+    (e: 'publish', unsaved: UpdateBundleVersionDraftData | null): void;
 }>();
-
-const PRICE_RE = /^\d+(\.\d{1,2})?$/;
 
 const msg = useSaMessages('bundles');
 const common = useSaMessages('common');
-const { intlLocale } = useSuperAdminI18n();
+const { locale } = useSuperAdminI18n();
 
 function buildForm(v: BundleVersionRow): Form {
     return {
         features: [...v.features],
         quotas: { ...v.quotas },
-        monthlyNet: v.monthlyNet,
-        yearlyNet: v.yearlyNet,
+        monthlyNet: storedPrice(v.monthlyNet),
+        yearlyNet: storedPrice(v.yearlyNet),
         marketed: v.marketed,
         changeNote: v.changeNote,
         validFrom: v.validFrom ? storedDayOf(v.validFrom) : null,
@@ -298,16 +283,33 @@ function buildForm(v: BundleVersionRow): Form {
 }
 
 const form = reactive<Form>(buildForm(props.version));
-let baseline: Form = buildForm(props.version);
+/** The version as it was last read: what counts as a change is measured from it. */
+const stored = shallowRef<Form>(buildForm(props.version));
 
-watch(
-    () => props.version.id,
-    () => {
-        const next = buildForm(props.version);
-        Object.assign(form, next);
-        baseline = next;
-    },
-);
+const isSame: { [K in keyof Form]: (a: Form[K], b: Form[K]) => boolean } = {
+    features: arraysEqual,
+    quotas: recordsEqual,
+    monthlyNet: Object.is,
+    yearlyNet: Object.is,
+    marketed: Object.is,
+    // Blanks around the note are no change of what it says.
+    changeNote: (a, b) => a.trim() === b.trim(),
+    validFrom: Object.is,
+    validUntil: Object.is,
+    planIds: arraysEqual,
+};
+
+function isChanged<K extends keyof Form>(field: K): boolean {
+    return !isSame[field](form[field], stored.value[field]);
+}
+
+// SAFETY: `isSame` names every key of `Form` and no other, which its type holds.
+const FIELDS = Object.keys(isSame) as (keyof Form)[];
+
+/** Takes one field of the version just read, unless something else was typed there meanwhile. */
+function takeOver<K extends keyof Form>(field: K, next: Form, follow: boolean): void {
+    if (follow || !isChanged(field)) form[field] = next[field];
+}
 
 const status = computed(() => bundleVersionStatus(props.version, props.now));
 // A version that has started selling is what contracts were made on; one still
@@ -316,103 +318,71 @@ const locked = computed(() => status.value === 'on-sale' || status.value === 'of
 /** Publishing is what ends a draft; a scheduled version already has its date. */
 const publishable = computed(() => props.version.publishedAt === null);
 
+// ── Entries that are not right yet ─────────────────────────
+const monthlyNetControl = ref<Focusable | null>(null);
+const yearlyNetControl = ref<Focusable | null>(null);
+const validFromControl = ref<Focusable | null>(null);
+const validUntilControl = ref<Focusable | null>(null);
+const changeNoteControl = ref<Focusable | null>(null);
+const controls: Record<keyof VersionDraftEntries, Ref<Focusable | null>> = {
+    monthlyNet: monthlyNetControl,
+    yearlyNet: yearlyNetControl,
+    validFrom: validFromControl,
+    validUntil: validUntilControl,
+    changeNote: changeNoteControl,
+};
+
+const problems = useVersionDraftProblems({
+    entries: () => form,
+    published: () => !publishable.value,
+    focus: (field) => controls[field].value?.focus(),
+});
+
+watch(
+    () => props.version,
+    (version, before) => {
+        const next = buildForm(version);
+        const follow = version.id !== before.id || locked.value;
+        // What was typed while a save was under way stays, and counts as a
+        // change of the version it stored.
+        for (const field of FIELDS) takeOver(field, next, follow);
+        stored.value = buildForm(version);
+        if (follow) problems.forget();
+    },
+);
+
+const MONTHS_A_YEAR = 12;
+
 // ── Pricing display ────────────────────────────────────────
 const savingsPercent = computed<number | null>(() => {
     const m = Number(form.monthlyNet);
     const y = Number(form.yearlyNet);
     if (!Number.isFinite(m) || !Number.isFinite(y) || m <= 0 || y <= 0) return null;
-    const fullYear = m * 12;
+    const fullYear = m * MONTHS_A_YEAR;
     if (y >= fullYear) return 0;
     return Math.round((1 - y / fullYear) * 100);
 });
 
-const monthlyEquivalent = computed(() => {
-    const y = Number(form.yearlyNet);
-    if (!Number.isFinite(y) || y <= 0) return '—';
-    return (y / 12).toFixed(2);
-});
-
 const yearlyEquivalentText = computed(() =>
-    formatMessage(msg.value.editor.yearlyEquivalent, { amount: monthlyEquivalent.value }),
+    formatMessage(msg.value.editor.yearlyEquivalent, {
+        amount: formatCurrency(Number(form.yearlyNet) / MONTHS_A_YEAR, locale.value),
+    }),
 );
 const savingsText = computed(() =>
     formatMessage(msg.value.editor.savings, { percent: savingsPercent.value ?? 0 }),
 );
-const selectedCountText = computed(() =>
-    formatMessage(msg.value.editor.selectedCount, { count: form.planIds.length }),
-);
-const validUntilDisplay = computed(() =>
-    form.validUntil
-        ? formatDay(form.validUntil, intlLocale.value)
-        : msg.value.fields.validUntilOpen,
+const selectedPlansText = computed(() =>
+    form.planIds.length === 0
+        ? msg.value.editor.everyPlan
+        : formatMessage(msg.value.editor.selectedCount, { count: form.planIds.length }),
 );
 
-// ── Validation ─────────────────────────────────────────────
-const validFromError = computed<string | null>(() => {
-    if (locked.value) return null;
-    if (!form.validFrom) return msg.value.validation.validFromRequired;
-    return null;
-});
-
-const priceError = computed<string | null>(() => {
-    if (locked.value) return null;
-    if (form.monthlyNet && !PRICE_RE.test(form.monthlyNet)) {
-        return msg.value.validation.monthlyPriceFormat;
-    }
-    if (form.yearlyNet && !PRICE_RE.test(form.yearlyNet)) {
-        return msg.value.validation.yearlyPriceFormat;
-    }
-    return null;
-});
-
-const validationError = computed(() => priceError.value ?? validFromError.value);
-
-// ── Overlap aggregated over all selected plans ─────────────
-const aggregatedOverlap = computed(() => {
-    const features = new Set<string>();
-    const quotas = new Set<string>();
-    for (const planKey of form.planIds) {
-        const overlap = findBundlePlanOverlap(
-            { features: form.features, quotas: form.quotas },
-            props.livePlanVersions[planKey] ?? null,
-        );
-        for (const f of overlap.features) features.add(f);
-        for (const q of overlap.quotas) quotas.add(q);
-    }
-    return { features: [...features], quotas: [...quotas] };
-});
-
-const aggregatedOverlapFeatures = computed(() => aggregatedOverlap.value.features);
-const aggregatedOverlapQuotas = computed(() => aggregatedOverlap.value.quotas);
-
-const overlapPlansCount = computed(
-    () =>
-        form.planIds.filter(
-            (k) =>
-                findBundlePlanOverlap(
-                    { features: form.features, quotas: form.quotas },
-                    props.livePlanVersions[k] ?? null,
-                ).hasAny,
-        ).length,
+const overlap = computed(() =>
+    overlapWithPlans(form.features, form.planIds, props.livePlanVersions),
 );
-
-const hasOverlap = computed(() => overlapPlansCount.value > 0);
 
 // ── Change detection ───────────────────────────────────────
-const hasChanges = computed(() => {
-    if (form.monthlyNet !== baseline.monthlyNet) return true;
-    if (form.yearlyNet !== baseline.yearlyNet) return true;
-    if (form.marketed !== baseline.marketed) return true;
-    if (form.changeNote !== baseline.changeNote) return true;
-    if (form.validFrom !== baseline.validFrom) return true;
-    if (form.validUntil !== baseline.validUntil) return true;
-    if (!arraysEqual(form.features, baseline.features)) return true;
-    if (!arraysEqual(form.planIds, baseline.planIds)) return true;
-    if (!recordsEqual(form.quotas, baseline.quotas)) return true;
-    return false;
-});
-
-const canSave = computed(() => hasChanges.value && validationError.value === null);
+const hasChanges = computed(() => FIELDS.some((field) => isChanged(field)));
 
 // ── Event handlers ─────────────────────────────────────────
 function onToggleFeature(featureKey: string): void {
@@ -448,37 +418,36 @@ function onTogglePlan(planKey: string): void {
     else form.planIds.push(planKey);
 }
 
-/** An empty field is `null`, not `''` — the version has no price rather than a blank one. */
-function onPrice(field: 'monthlyNet' | 'yearlyNet', raw: string | number | null): void {
-    const value = String(raw ?? '').trim();
-    form[field] = value.length === 0 ? null : value;
-}
-
-function onValidFrom(raw: string | number | null): void {
-    const value = String(raw ?? '');
-    form.validFrom = value.length === 0 ? null : value;
-}
-
 function onReset(): void {
     Object.assign(form, buildForm(props.version));
+    problems.forget();
 }
 
-function onSave(): void {
-    if (!canSave.value || props.saving) return;
-    emit('save', {
+function formData(): UpdateBundleVersionDraftData {
+    return {
         features: [...form.features],
         quotas: { ...form.quotas },
         monthlyNet: form.monthlyNet,
         yearlyNet: form.yearlyNet,
         marketed: form.marketed,
-        changeNote: form.changeNote,
+        changeNote: form.changeNote.trim(),
         validFrom: form.validFrom,
         validUntil: form.validUntil,
         compatibility: {
             ...props.version.compatibility,
             planIds: [...form.planIds],
         },
-    });
+    };
+}
+
+function onSave(): void {
+    if (!hasChanges.value || props.saving || !problems.maySave()) return;
+    emit('save', formData());
+}
+
+function onPublish(): void {
+    if (props.saving || !problems.mayPublish()) return;
+    emit('publish', hasChanges.value ? formData() : null);
 }
 
 function arraysEqual(a: string[], b: string[]): boolean {
@@ -499,36 +468,19 @@ function recordsEqual(a: Record<string, number>, b: Record<string, number>): boo
 
 <style scoped>
 .bve {
+    container: version-form / inline-size;
     display: flex;
     flex-direction: column;
     gap: var(--sa-space-4);
 }
-.bve-overlap-banner {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--sa-space-3);
-    padding: var(--sa-space-3) var(--sa-space-4);
-    background: var(--sa-color-negative-surface);
-    border: 1px solid var(--sa-color-negative-border);
-    border-radius: var(--sa-radius-field);
-    color: var(--sa-color-negative-fg);
-    font-size: var(--sa-text-md);
-    line-height: 1.5;
-}
-.bve-overlap-ico {
-    font-weight: 700;
-}
 .bve-grid {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--sa-space-5);
 }
-@media (max-width: 1023.98px) {
-    .bve-grid {
-        grid-template-columns: 1fr;
-    }
-}
 .bve-col {
+    container: version-column / inline-size;
+    min-width: 0;
     display: flex;
     flex-direction: column;
     gap: var(--sa-space-3);
@@ -555,55 +507,36 @@ function recordsEqual(a: Record<string, number>, b: Record<string, number>): boo
     text-transform: none;
     letter-spacing: 0;
 }
-.bve-row {
-    display: grid;
-    gap: var(--sa-space-3);
-}
-.bve-row--pricing {
-    grid-template-columns: 1fr 1fr auto;
-    align-items: end;
-}
-.bve-row--validity {
-    grid-template-columns: 1fr 1fr;
-}
-/* The row a money field and its unit share. */
-.bve-input-grp {
-    display: flex;
-    align-items: center;
-    gap: var(--sa-space-2);
-}
-
-.bve-input-unit {
+.bve-hint {
+    margin: 0;
+    font-size: var(--sa-text-sm);
     color: var(--sa-color-fg-muted);
-    font-size: var(--sa-text-sm);
+    line-height: 1.5;
 }
-
-/* A width, not a look. */
-.bve-money {
-    max-width: 120px;
+/* Two entries that belong together: the prices, and the days below them on the
+ * same line of sight. */
+.bve-pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: var(--sa-space-4);
 }
-
-.bve-field {
+/* An amount in the tens of thousands stands whole beside its unit. */
+@container version-column (max-width: 399.98px) {
+    .bve-pair {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+.bve-note {
+    margin-top: var(--sa-space-3);
+}
+.bve-savings {
     display: flex;
-    flex-direction: column;
-    gap: var(--sa-space-2);
-}
-.bve-field-label {
-    font-size: var(--sa-text-xs);
-    color: var(--sa-color-fg-secondary);
-    font-weight: 600;
-}
-.bve-field-hint {
-    font-size: var(--sa-text-xs);
-    color: var(--sa-color-fg-subtle);
-}
-.bve-input-grp .bve-savings {
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sa-space-2) var(--sa-space-3);
     font-size: var(--sa-text-sm);
     color: var(--sa-color-fg-secondary);
-    display: inline-flex;
-    align-items: center;
-    gap: var(--sa-space-3);
-    padding-bottom: var(--sa-space-2);
 }
 .bve-savings-pill {
     padding: var(--sa-space-0) var(--sa-space-2);
@@ -614,11 +547,8 @@ function recordsEqual(a: Record<string, number>, b: Record<string, number>): boo
     font-size: var(--sa-text-xs);
     letter-spacing: var(--sa-tracking-wide);
 }
-.bve-toggle-row {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--sa-space-3);
-    cursor: pointer;
+.bve-toggle {
+    align-self: flex-start;
     font-size: var(--sa-text-md);
 }
 .bve-actions {
@@ -633,5 +563,19 @@ function recordsEqual(a: Record<string, number>, b: Record<string, number>): boo
     border-radius: var(--sa-radius-badge);
     color: var(--sa-color-negative-fg);
     font-size: var(--sa-text-md);
+}
+@container version-form (max-width: 859.98px) {
+    .bve-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+/* A phone: every action as wide as the form, the one that sells last. */
+@container version-form (max-width: 519.98px) {
+    .bve-actions {
+        flex-direction: column;
+    }
+    .bve-actions :deep(.q-btn) {
+        min-height: var(--sa-touch-target);
+    }
 }
 </style>

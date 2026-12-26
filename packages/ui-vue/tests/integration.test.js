@@ -300,6 +300,6 @@ describe('Bulk publish: end-to-end with server path', () => {
         assert.equal(bp.done.value, true);
         assert.equal(bp.progress.value, 1);
         const failed = bp.items.value.find((i) => i.draftId === 'draft-2');
-        assert.match(failed.error, /HTTP 409/);
+        assert.equal(failed.error, 'Draft wurde bereits publiziert');
     });
 });

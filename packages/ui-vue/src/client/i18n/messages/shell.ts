@@ -78,7 +78,9 @@ export const shellMessages = defineMessages(
             defaultDescription:
                 'Diese Aktion ist sicherheitskritisch. Bitte 6-stelligen TOTP-Code aus Authenticator eingeben.',
             codeLabel: 'TOTP-Code',
-            invalidCode: 'TOTP-Code ungültig oder MFA nicht eingerichtet.',
+            invalidCode: 'TOTP-Code ungültig.',
+            codeOrSession:
+                'Der Code ist falsch, oder Ihre Sitzung ist abgelaufen. Hilft ein neuer Code nicht, melden Sie sich neu an.',
         },
     },
     {
@@ -156,7 +158,9 @@ export const shellMessages = defineMessages(
             defaultDescription:
                 'This action is security-critical. Please enter the 6-digit TOTP code from your authenticator.',
             codeLabel: 'TOTP code',
-            invalidCode: 'TOTP code invalid or MFA not set up.',
+            invalidCode: 'TOTP code invalid.',
+            codeOrSession:
+                'The code is wrong, or your session has expired. If a new code does not help, sign in again.',
         },
     },
 );

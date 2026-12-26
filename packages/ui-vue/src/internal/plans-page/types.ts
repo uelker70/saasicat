@@ -9,10 +9,3 @@ export interface PlanDiscardTarget {
     plan: PlanRow;
     draft: PlanVersionRow;
 }
-
-export interface RegressionChange {
-    field: string;
-    oldValue: unknown;
-    newValue: unknown;
-    direction: 'REGRESSION' | 'IMPROVEMENT' | (string & {});
-}

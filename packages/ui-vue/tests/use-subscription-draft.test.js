@@ -2,7 +2,7 @@
 // Tests against the built bundle (`dist/index.js`) without DOM/Vue Test Utils —
 // the composable is HTTP-free and reactivity-only, so directly callable.
 
-// @requirement SC-UI-004 — Nothing is written until the person saves or publishes
+// @requirement SC-UI-039 — An editor with a button that saves writes nothing before it is pressed
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';

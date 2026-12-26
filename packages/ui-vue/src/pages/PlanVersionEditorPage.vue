@@ -4,6 +4,7 @@
         :plan-key="area.plan.value.planKey"
         :editing-id="wizard.editing.value.editingId"
         :initial-form="wizard.editing.value.initialForm"
+        :published="published"
         :saving="area.saving.value"
         :available-features="area.availableFeatures.value"
         :available-quotas="area.availableQuotas.value"
@@ -13,20 +14,18 @@
         :save-error="area.saveError.value"
         :predecessor-version="predecessor"
         @save="onNext"
-        @cancel="onCancel"
+        @cancel="leaveWizard"
     />
-    <AdminEmptyState v-else :title="msg.list.emptyNoPlans" />
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue';
-import { useRouter } from 'vue-router';
 
+import { predecessorOf } from '../client/plan-predecessor.js';
+import { storedPrice } from '../client/price-input.js';
 import PlanVersionEditor from '../features/plan/PlanVersionEditor.vue';
-import AdminEmptyState from '../ui/feedback/AdminEmptyState.vue';
-import { usePlanArea, type EditorFormPayload } from '../features/plan/plan-area-context.js';
-import { usePlanWizard } from '../vue/plan-wizard.js';
-import { useSaMessages } from '../vue/use-super-admin-i18n.js';
+import type { EditorFormPayload } from '../features/plan/plan-area-context.js';
+import { usePlanStep } from '../features/plan/plan-step.js';
 import type { PredecessorVersion } from '../features/plan/internal/plan-version-editor.types.js';
 
 // Step 2 of the plan-version wizard, as its own route.
@@ -36,32 +35,32 @@ import type { PredecessorVersion } from '../features/plan/internal/plan-version-
 // route provides. That is what lets an operator go forward to the review and
 // back again without losing what they typed — nothing has been saved yet at
 // either point.
-const router = useRouter();
-const area = usePlanArea();
-const wizard = usePlanWizard();
-const msg = useSaMessages('plans');
+const { router, area, wizard, leaveWizard } = usePlanStep();
 
-/**
- * The version this draft would supersede: the published one with the highest
- * number, excluding the draft itself. `null` for a first version.
- */
+/** Whether the version is published already, and only not on sale yet. */
+const published = computed(() =>
+    area.versions.value.some(
+        ({ id, publishedAt }) => id === wizard.editing.value?.editingId && publishedAt !== null,
+    ),
+);
+
+/** The version this one follows, `null` for a first one. */
 const predecessor = computed<PredecessorVersion | null>(() => {
-    const editingId = wizard.editing.value?.editingId ?? null;
-    const published = area.versions.value.filter(
-        (v) => v.publishedAt !== null && v.supersededAt === null && v.id !== editingId,
-    );
-    if (published.length === 0) return null;
-    const latest = published.reduce((a, b) => (a.version > b.version ? a : b));
-    // Projected, not passed whole: the editor needs six fields to check that a
-    // draft starts after its predecessor, and handing it a full row would let a
-    // later field rename compile while the check silently read `undefined`.
+    const form = wizard.editing.value?.initialForm;
+    const latest = form ? predecessorOf(area.versions.value, form) : null;
+    if (!latest) return null;
+    // Projected, not passed whole: the editor checks that a version starts after
+    // its predecessor, and handing it a full row would let a later field rename
+    // compile while the check silently read `undefined`.
     return {
         version: latest.version,
         features: [...latest.features],
         quotas: { ...latest.quotas },
-        monthlyNet: latest.monthlyNet,
-        yearlyNet: latest.yearlyNet,
+        monthlyNet: storedPrice(latest.monthlyNet) ?? '',
+        yearlyNet: storedPrice(latest.yearlyNet) ?? '',
         validFrom: latest.validFrom,
+        validUntil: latest.validUntil,
+        endsAt: latest.endsAt ?? null,
     };
 });
 
@@ -71,15 +70,6 @@ function onNext(payload: EditorFormPayload): void {
         editingId: wizard.editing.value?.editingId ?? null,
         initialForm: { ...payload },
     };
-    void router.push(`${plansBase()}/version/review`);
-}
-
-function onCancel(): void {
-    wizard.reset();
-    void router.push(plansBase());
-}
-
-function plansBase(): string {
-    return '/admin/plans';
+    void router.push(area.routes.value.review);
 }
 </script>

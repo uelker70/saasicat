@@ -1,10 +1,10 @@
 <template>
     <div class="pr">
-        <AdminHero :title="msg.review.title">
+        <AdminHero :title="isPublished ? msg.review.titleVersion : msg.review.title">
             <template #subtitle>
-                {{ msg.review.subtitleLead }}
+                {{ isPublished ? msg.review.subtitleVersionLead : msg.review.subtitleLead }}
                 <code class="pr-mono">{{ plan.planKey }}@v{{ version.version }}</code>
-                {{ msg.review.subtitleTail }}
+                {{ isPublished ? msg.review.subtitleVersionTail : msg.review.subtitleTail }}
             </template>
             <template #actions>
                 <q-btn
@@ -16,6 +16,7 @@
                     @click="$emit('back')"
                 />
                 <q-btn
+                    v-if="!isPublished"
                     flat
                     no-caps
                     :label="saving ? msg.review.saving : msg.review.saveAsDraft"
@@ -26,17 +27,20 @@
                     unelevated
                     no-caps
                     color="primary"
-                    icon="bolt"
-                    :label="publishing ? msg.review.publishing : publishLabel"
-                    :disable="!canPublish || publishing || saving"
-                    :title="canPublish ? undefined : msg.review.publishBlocked"
-                    @click="onPublish"
+                    :icon="isPublished ? undefined : 'bolt'"
+                    :label="mainLabel"
+                    :disable="!passesChecks || publishing || saving"
+                    :title="passesChecks ? undefined : blockedText"
+                    @click="onMain"
                 />
             </template>
         </AdminHero>
 
         <AdminBody>
-            <div v-if="publishError" class="pr-banner">{{ publishError }}</div>
+            <AdminBanner v-if="publishError" tone="warning" class="pr-banner">
+                {{ publishError }}
+            </AdminBanner>
+            <StrictModeHints :warnings="findings" :labels="hintLabels" class="q-mb-md" />
 
             <div class="pr-grid">
                 <!-- Left column -->
@@ -117,7 +121,10 @@
                                 </div>
                                 <div v-for="q in quotaList" :key="q.key" class="pr-comp-item">
                                     <span>{{ q.label }}</span>
-                                    <b>{{ q.value }}{{ q.unit ? ' ' + q.unit : '' }}</b>
+                                    <b
+                                        >{{ q.value.toLocaleString(intlLocale)
+                                        }}{{ q.unit ? ' ' + q.unit : '' }}</b
+                                    >
                                 </div>
                                 <div v-if="quotaList.length === 0" class="pr-comp-empty">
                                     {{ msg.review.componentEmpty }}
@@ -156,8 +163,8 @@
                             {{ msg.review.cardChangeNote }} <span class="pr-req">*</span>
                         </h3>
                         <p class="pr-card-hint">{{ msg.review.changeNoteHint }}</p>
-                        <div v-if="version.changeNote" class="pr-note">
-                            {{ version.changeNote }}
+                        <div v-if="changeNote" class="pr-note">
+                            {{ changeNote }}
                         </div>
                         <div v-else class="pr-note pr-note--missing">
                             {{ msg.review.changeNoteMissing }}
@@ -165,7 +172,13 @@
                     </div>
 
                     <div class="pr-card">
-                        <h3 class="pr-card-title">{{ msg.review.cardChecklist }}</h3>
+                        <h3 class="pr-card-title">
+                            {{
+                                isPublished
+                                    ? msg.review.cardChecklistVersion
+                                    : msg.review.cardChecklist
+                            }}
+                        </h3>
                         <div class="pr-checks">
                             <div
                                 v-for="c in checks"
@@ -182,7 +195,7 @@
                         </div>
                     </div>
 
-                    <div v-if="predecessor" class="pr-card pr-card--regress">
+                    <div v-if="predecessor && !isPublished" class="pr-card pr-card--regress">
                         <h3 class="pr-card-title">{{ msg.review.cardRegression }}</h3>
                         <p class="pr-card-hint">{{ msg.review.regressionHint }}</p>
                         <label class="pr-toggle">
@@ -194,7 +207,7 @@
                         </label>
                     </div>
 
-                    <div class="pr-card">
+                    <div v-if="!isPublished" class="pr-card">
                         <h3 class="pr-card-title">{{ msg.review.cardZeroPrice }}</h3>
                         <p class="pr-card-hint">{{ msg.review.zeroPriceHint }}</p>
                         <label class="pr-toggle">
@@ -209,7 +222,7 @@
                     <div class="pr-card pr-card--impact">
                         <h3 class="pr-card-title">{{ msg.review.cardTenantImpact }}</h3>
                         <div class="pr-impact">
-                            <div class="pr-impact-num">{{ tenantImpactCount }}</div>
+                            <div class="pr-impact-num">{{ tenantImpact }}</div>
                             <div class="pr-impact-text">{{ impactText }}</div>
                         </div>
                     </div>
@@ -220,21 +233,24 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue';
-import type { PlanRow, PlanVersionRow } from '@saasicat/core';
+import { computed, ref, watch } from 'vue';
+import type { PlanRow, PlanVersionRow, StrictModeWarning } from '@saasicat/core';
 import { formatMessage } from '../../client/i18n/format.js';
 import { formatCurrency } from '../../client/i18n/currency.js';
 import { formatStoredDay, storedDayOf } from '../../client/installation-day.js';
+import type { HintLabels } from '../../client/strict-mode-hints.js';
 import { useSaMessages, useSuperAdminI18n } from '../../vue/use-super-admin-i18n.js';
 // This view replaces the page hero while it is open: its actions hang on the
 // publish checklist and the force flags below, which live here.
 import AdminBody from '../../ui/page/AdminBody.vue';
 import AdminHero from '../../ui/page/AdminHero.vue';
+import AdminBanner from '../../ui/feedback/AdminBanner.vue';
+import StrictModeHints from '../version-draft/StrictModeHints.vue';
 
-// PlanReview — step 3 of the plan wizard (plan simulation
-// "Review & Publish"). Shows the saved draft read-only, checks the
-// publish checklist and triggers publish. The draft was already persisted
-// in the editor (step 2); review mutates nothing except publish.
+// PlanReview — step 3 of the plan wizard. Shows what the editor holds, read
+// only and not stored yet, and says what is still missing. A draft is saved or
+// published from here; a version that is published and not on sale yet is only
+// saved.
 
 interface DiscoveryQuota {
     quotaKey: string;
@@ -253,14 +269,14 @@ interface FeatureMeta {
 const props = withDefaults(
     defineProps<{
         plan: PlanRow;
-        /** The draft to be reviewed (publishedAt === null). */
+        /** The version to be reviewed, with `publishedAt` where it is published already. */
         version: PlanVersionRow;
-        /** Current live version being published against (null for v1). */
+        /** The version it follows, or null for the first one. */
         predecessor?: PlanVersionRow | null;
         availableQuotas?: DiscoveryQuota[];
         availableBundles?: BundleEntry[];
         featureRegistry?: Record<string, FeatureMeta>;
-        /** Tenants on the current live version (for the impact card). */
+        /** Tenants with a subscription on this plan, whichever version it is. */
         tenantImpactCount?: number;
         /** "Save as draft" in progress. */
         saving?: boolean;
@@ -268,6 +284,8 @@ const props = withDefaults(
         publishing?: boolean;
         /** Error text of a review action (save or publish). */
         publishError?: string | null;
+        /** What the check of the version found, where that is what refused it. */
+        findings?: StrictModeWarning[];
     }>(),
     {
         predecessor: null,
@@ -278,6 +296,7 @@ const props = withDefaults(
         saving: false,
         publishing: false,
         publishError: null,
+        findings: () => [],
     },
 );
 
@@ -293,9 +312,37 @@ const common = useSaMessages('common');
 
 const forceRegressive = ref(false);
 const allowZeroPrice = ref(false);
+// The word was given for a comparison with one version, not with whichever comes to be before this.
+watch(
+    () => props.predecessor?.id,
+    () => {
+        forceRegressive.value = false;
+    },
+);
 
-const publishLabel = computed(() =>
-    formatMessage(msg.value.review.publishVersion, { version: props.version.version }),
+const isPublished = computed(() => props.version.publishedAt !== null);
+/** The note; blanks say nothing, so they are none. */
+const changeNote = computed(() => props.version.changeNote?.trim() ?? '');
+
+const hintLabels = computed<HintLabels>(() => ({
+    features: Object.fromEntries(
+        Object.entries(props.featureRegistry).map(([key, meta]) => [key, meta.label]),
+    ),
+    quotas: Object.fromEntries(
+        props.availableQuotas.map(({ quotaKey, label }) => [quotaKey, label ?? undefined]),
+    ),
+}));
+
+/** What the one coloured button does: it publishes, or saves what is published already. */
+const mainLabel = computed(() => {
+    const { saving, saveVersion, publishing, publishVersion } = msg.value.review;
+    if (isPublished.value) return props.saving ? saving : saveVersion;
+    if (props.publishing) return publishing;
+    return formatMessage(publishVersion, { version: props.version.version });
+});
+
+const blockedText = computed(() =>
+    isPublished.value ? msg.value.review.saveBlocked : msg.value.review.publishBlocked,
 );
 
 const pricingCardTitle = computed(() =>
@@ -351,11 +398,13 @@ const bundleSectionTitle = computed(() =>
     formatMessage(msg.value.review.componentBundles, { count: bundleList.value.length }),
 );
 
+const tenantImpact = computed(() => props.tenantImpactCount.toLocaleString(intlLocale.value));
+
 const impactText = computed(() =>
     props.tenantImpactCount === 0
         ? msg.value.review.impactNone
         : formatMessage(msg.value.review.impactSome, {
-              count: props.tenantImpactCount,
+              count: tenantImpact.value,
               version: props.version.version,
           }),
 );
@@ -388,19 +437,28 @@ interface Check {
     ok: boolean;
 }
 
+/**
+ * What stands between the version and its sale. One that is published already is
+ * only saved, and a plan may be sold without a quota or a feature of its own:
+ * the server lets it, so a price or a note can be put right there.
+ */
 const checks = computed<Check[]>(() => [
     { id: 'key', label: msg.value.review.checkPlanKey, ok: Boolean(props.plan.planKey) },
     { id: 'label', label: msg.value.review.checkDisplayName, ok: Boolean(props.plan.label) },
-    {
-        id: 'quota',
-        label: msg.value.review.checkQuota,
-        ok: quotaList.value.length > 0,
-    },
-    {
-        id: 'feature',
-        label: msg.value.review.checkFeature,
-        ok: featureList.value.length > 0,
-    },
+    ...(isPublished.value
+        ? []
+        : [
+              {
+                  id: 'quota',
+                  label: msg.value.review.checkQuota,
+                  ok: quotaList.value.length > 0,
+              },
+              {
+                  id: 'feature',
+                  label: msg.value.review.checkFeature,
+                  ok: featureList.value.length > 0,
+              },
+          ]),
     {
         id: 'validFrom',
         label: msg.value.review.checkValidFrom,
@@ -418,14 +476,18 @@ const checks = computed<Check[]>(() => [
     {
         id: 'changeNote',
         label: msg.value.review.checkChangeNote,
-        ok: Boolean(props.version.changeNote && props.version.changeNote.trim()),
+        ok: changeNote.value !== '',
     },
 ]);
 
-const canPublish = computed(() => checks.value.every((c) => c.ok));
+const passesChecks = computed(() => checks.value.every((c) => c.ok));
 
-function onPublish(): void {
-    if (!canPublish.value || props.publishing || props.saving) return;
+function onMain(): void {
+    if (!passesChecks.value || props.publishing || props.saving) return;
+    if (isPublished.value) {
+        emit('saveAndExit');
+        return;
+    }
     emit('publish', {
         forceRegressive: forceRegressive.value,
         allowZeroPrice: allowZeroPrice.value,
@@ -444,12 +506,6 @@ function onPublish(): void {
 }
 
 .pr-banner {
-    background: var(--sa-color-warning-surface);
-    border: 1px solid var(--sa-color-warning-border);
-    color: var(--sa-color-warning);
-    border-radius: var(--sa-radius-field);
-    padding: var(--sa-space-3) var(--sa-space-4);
-    font-size: var(--sa-text-md);
     margin-bottom: var(--sa-space-4);
 }
 

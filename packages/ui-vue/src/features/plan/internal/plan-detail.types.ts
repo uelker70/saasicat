@@ -51,7 +51,8 @@ export interface DiffRow {
     sign: string;
     tag: string;
     label: string;
-    key: string;
+    /** The key of what changed, where it has one. */
+    key?: string;
     from?: string;
     to?: string;
 }

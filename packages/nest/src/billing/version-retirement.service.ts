@@ -65,6 +65,7 @@ import {
     versionSale,
 } from '@saasicat/core';
 
+import { codedError } from '../errors/coded-error.js';
 import { AdminAuditService } from '../admin/admin-audit.service.js';
 import { RLS_BYPASS_PORT_TOKEN } from '../admin/admin.tokens.js';
 import { readAcrossTenants } from '../admin/read-across-tenants.js';
@@ -762,6 +763,7 @@ export class VersionRetirementService implements OnModuleInit, PlanVersionEnding
                     planKey: replacement.planKey,
                     date: pickedDayOf(earliest),
                 },
+                dayParams: ['date'],
             });
         });
     }
@@ -783,11 +785,9 @@ export class VersionRetirementService implements OnModuleInit, PlanVersionEnding
         // `onModuleInit` refused a repository without it.
         const version = await this.plans.findVersionById!(id);
         if (!version) {
-            throw new NotFoundException({
-                code: CATALOG_ERROR_CODES.PLAN_VERSION_NOT_FOUND,
-                message: `PlanVersion '${id}' not found`,
-                params: { versionId: id },
-            });
+            throw new NotFoundException(
+                codedError(CATALOG_ERROR_CODES.PLAN_VERSION_NOT_FOUND, { versionId: id }),
+            );
         }
         return version;
     }

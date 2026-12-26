@@ -147,6 +147,6 @@ describe('a plan version’s days, counted east of Greenwich', () => {
         // 25 October 2026 is the night the clocks go back in Berlin.
         const wrapper = await mountEditor('2026-10-26');
 
-        expect(wrapper.find('code.pve-mono').text()).toBe('2026-10-25');
+        expect(wrapper.text()).toContain('sold for the last time on 10/25/2026.');
     });
 });

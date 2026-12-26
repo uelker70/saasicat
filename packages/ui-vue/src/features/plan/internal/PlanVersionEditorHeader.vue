@@ -7,10 +7,10 @@
             </span>
         </template>
         <template #subtitle>
-            <span class="pve-chip pve-chip--draft pve-chip--dot">{{ msg.header.draftChip }}</span>
-            {{ msg.header.supersedeNoteBefore }}
-            <code class="pve-mono">{{ predecessorValidUntilHint }}</code>
-            {{ msg.header.supersedeNoteAfter }}
+            <span v-if="!published" class="pve-chip pve-chip--draft pve-chip--dot">{{
+                msg.header.draftChip
+            }}</span>
+            {{ supersedeNote }}
         </template>
         <template #actions>
             <q-btn
@@ -29,7 +29,7 @@
                 color="primary"
                 icon="arrow_forward"
                 :label="msg.header.saveButton"
-                :disable="!canSave"
+                :disable="saving"
                 @click="$emit('save')"
             />
         </template>
@@ -48,9 +48,12 @@ const props = defineProps<{
     planKey: string;
     editingId: string | null;
     version: number;
-    predecessorValidUntilHint: string;
+    /** Whether the version is published already, and only not on sale yet. */
+    published: boolean;
+    /** The day the version before is sold for the last time, or `null` where this ends no sale. */
+    lastDayOfPredecessor: string | null;
     hasPredecessor: boolean;
-    canSave: boolean;
+    saving: boolean;
 }>();
 
 defineEmits<{
@@ -62,9 +65,15 @@ defineEmits<{
 const msg = useSaMessages('planEditor');
 const common = useSaMessages('common');
 
-const title = computed(() =>
-    formatMessage(props.editingId ? msg.value.header.editDraft : msg.value.header.newVersion, {
-        version: props.version,
-    }),
+const title = computed(() => {
+    const { newVersion, editDraft, editVersion } = msg.value.header;
+    if (!props.editingId) return formatMessage(newVersion, { version: props.version });
+    return formatMessage(props.published ? editVersion : editDraft, { version: props.version });
+});
+
+const supersedeNote = computed(() =>
+    props.lastDayOfPredecessor === null
+        ? ''
+        : formatMessage(msg.value.header.supersedeNote, { day: props.lastDayOfPredecessor }),
 );
 </script>

@@ -34,6 +34,7 @@
                                         dense
                                         size="sm"
                                         icon="more_horiz"
+                                        :aria-label="`${common.open}: ${p.label}`"
                                         @click="$emit('openPlan', p.plan)"
                                     />
                                 </div>
@@ -51,7 +52,9 @@
                                         >{{ versionChip(p.primary) }}</span
                                     >
                                     <span v-else class="pm-chip pm-chip--supersed pm-chip--dot">{{
-                                        msg.matrix.chipNothingOnSale
+                                        p.versionsKnown
+                                            ? msg.matrix.chipNothingOnSale
+                                            : msg.page.versionsUnknown
                                     }}</span>
                                     <span
                                         v-if="p.draft"
@@ -83,8 +86,7 @@
                                         <span class="pm-price-yearly"
                                             >·
                                             {{
-                                                formatMoney(p.primary.yearlyNet) +
-                                                msg.matrix.perYearShort
+                                                `${formatMoney(p.primary.yearlyNet)} ${msg.matrix.perYearShort}`
                                             }}</span
                                         >
                                     </template>
@@ -100,7 +102,9 @@
                                         }}</span>
                                     </template>
                                     <template v-else>
-                                        <span class="pm-price-free">{{ msg.matrix.noPrices }}</span>
+                                        <span class="pm-price-free">{{
+                                            p.versionsKnown ? msg.matrix.noPrices : '—'
+                                        }}</span>
                                     </template>
                                 </div>
 
@@ -111,6 +115,7 @@
                                         <span>{{ validFromLabel(p.primary.validFrom) }}</span>
                                     </template>
                                     <span
+                                        v-if="p.versionsKnown"
                                         :class="[
                                             'pm-chip pm-chip--tiny',
                                             p.primary?.marketed ? '' : 'pm-chip--supersed',
@@ -133,6 +138,7 @@
                                         @click="$emit('openPlan', p.plan)"
                                     />
                                     <q-btn
+                                        v-if="p.versionsKnown"
                                         flat
                                         dense
                                         no-caps
@@ -194,7 +200,7 @@
                                     quotaUnit(qKey)
                                 }}</span>
                             </div>
-                            <span v-else class="pm-dash">—</span>
+                            <span v-else class="pm-dash">{{ absent(p) }}</span>
                         </td>
                         <td />
                     </tr>
@@ -246,7 +252,7 @@
                                 >
                                     <q-icon name="check" size="12px" />
                                 </span>
-                                <span v-else class="pm-dash">—</span>
+                                <span v-else class="pm-dash">{{ absent(p) }}</span>
                             </td>
                         </template>
                         <td />
@@ -285,7 +291,7 @@
                             >
                                 <q-icon name="check" size="12px" />
                             </span>
-                            <span v-else class="pm-dash">—</span>
+                            <span v-else class="pm-dash">{{ absent(p) }}</span>
                         </td>
                         <td />
                     </tr>
@@ -402,7 +408,9 @@ function versionChip(version: PlanVersionRow): string {
 }
 
 function tenantCountLabel(count: number): string {
-    return formatMessage(msg.value.matrix.tenantCount, { count });
+    return formatMessage(msg.value.matrix.tenantCount, {
+        count: count.toLocaleString(intlLocale.value),
+    });
 }
 
 function validFromLabel(validFrom: string): string {
@@ -447,6 +455,11 @@ function quotasOf(v: PlanVersionRow | null): Record<string, number> {
  */
 function effectiveOf(p: ResolvedPlan): PlanVersionRow | null {
     return p.primary ?? p.draft;
+}
+
+/** What stands for a component the plan lacks; whether it does is open while its versions are. */
+function absent(p: ResolvedPlan): string {
+    return p.versionsKnown ? '—' : '?';
 }
 
 function isDraftSource(p: ResolvedPlan): boolean {

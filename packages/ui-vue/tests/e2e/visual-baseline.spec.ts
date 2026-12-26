@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { VISUAL_CASES } from './visual/pages.js';
-import { COLLECT, reveal, visualReady } from './visual/collect.js';
+import { COLLECT, openCase, reveal, visualReady } from './visual/collect.js';
 
 declare global {
     interface Window {
@@ -252,8 +252,7 @@ test.describe('design-token visual baselines', () => {
             const problems: string[] = [];
             page.on('pageerror', (err) => problems.push(`pageerror: ${err.message}`));
 
-            await page.goto(`/?page=${visualCase.id}`);
-            await visualReady(page);
+            await openCase(page, visualCase);
 
             // The fixture renders this only when the page module failed to load
             // — a baseline of an error string proves nothing.

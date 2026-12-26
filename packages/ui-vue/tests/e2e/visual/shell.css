@@ -1,0 +1,17 @@
+/* What `AdminLayout` keeps free around a page. The fixture mounts pages without
+ * the shell, and a page's width there is only true with the shell's inset. */
+
+/* Every case, on a phone: the margin is the shell's alone, the page adds none. */
+@media (max-width: 599.98px) {
+    .sa-admin-content {
+        padding-inline: var(--sa-pad-page);
+    }
+}
+
+/* Above it, the cases whose subject is a width: the others are recorded at the
+ * width of the window. */
+@media (min-width: 600px) {
+    .in-the-shell {
+        padding-inline: var(--sa-space-7);
+    }
+}

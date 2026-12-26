@@ -1,5 +1,6 @@
 import 'quasar/src/css/index.sass';
 import '../../../src/ui/theme/index.css';
+import './shell.css';
 
 import {
     createApp,
@@ -104,7 +105,10 @@ window.fetch = (input: RequestInfo | URL) => {
 
 const ADMIN_BASE = '/api/admin';
 
-const caseId = new URL(window.location.href).searchParams.get('page') ?? VISUAL_CASES[0].id;
+const query = new URL(window.location.href).searchParams;
+const caseId = query.get('page') ?? VISUAL_CASES[0].id;
+/** The language the case is shown in; a baseline is taken in English. */
+const locale = query.get('locale') ?? 'en';
 const visualCase = VISUAL_CASES.find((c) => c.id === caseId);
 
 /**
@@ -198,7 +202,7 @@ app.use(
 );
 
 app.provide(SUPER_ADMIN_BRAND_KEY, { tag: 'SuperAdmin', name: 'Fixture', logoText: 'FX' });
-app.provide(SUPER_ADMIN_I18N_KEY, createSuperAdminI18n({ locale: 'en', persist: false }));
+app.provide(SUPER_ADMIN_I18N_KEY, createSuperAdminI18n({ locale, persist: false }));
 app.provide(SUPER_ADMIN_ENDPOINTS_KEY, {
     apiBase: ADMIN_BASE,
     publicBootEndpoint: `${ADMIN_BASE}/boot`,
@@ -230,7 +234,7 @@ app.provide(
     SUPER_ADMIN_RESOURCES_KEY,
     createResourceRegistry({
         http,
-        context: { apiBase: ADMIN_BASE, locale: 'en' },
+        context: { apiBase: ADMIN_BASE, locale },
         resources: platformResources,
     }),
 );

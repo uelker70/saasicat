@@ -109,7 +109,7 @@ properties it has while doing it.
 | --- | -------------------------------------------- | ------------ | ------- |
 | 1   | The product and its boundary                 | `SC-SCOPE-…` | 13      |
 | 2   | Capabilities, features and quotas            | `SC-CAT-…`   | 18      |
-| 3   | Plans and their versions                     | `SC-PLAN-…`  | 30      |
+| 3   | Plans and their versions                     | `SC-PLAN-…`  | 31      |
 | 4   | Add-on bundles                               | `SC-BUN-…`   | 101     |
 | 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 58      |
 | 6   | Changing a plan                              | `SC-CHG-…`   | 44      |
@@ -121,7 +121,7 @@ properties it has while doing it.
 | 12  | Self-registration                            | `SC-REG-…`   | 24      |
 | 13  | The public catalogue, checkout and contracts | `SC-MKT-…`   | 36      |
 | 14  | Administration and access to it              | `SC-ADM-…`   | 74      |
-| 15  | Working in the interface                     | `SC-UI-…`    | 35      |
+| 15  | Working in the interface                     | `SC-UI-…`    | 41      |
 | 16  | Configuring and running an installation      | `SC-CFG-…`   | 39      |
 | 17  | Accessibility                                | `SC-A11Y-…`  | 12      |
 | 18  | Language and wording                         | `SC-LANG-…`  | 16      |
@@ -132,8 +132,8 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 897 entries: 🟢 726 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
-🔵 148 superseded, 🔴 8 withdrawn.
+Of 904 entries: 🟢 732 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
+🔵 149 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -281,6 +281,7 @@ Of 897 entries: 🟢 726 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-ADM-072](#sc-adm-072--the-operator-is-shown-which-paid-subscriptions-run-without-a-contract),
 [SC-ADM-047](#sc-adm-047--the-invoice-registers-export-is-one-archive-whose-bytes-repeat),
 [SC-ADM-051](#sc-adm-051--an-invoice-in-the-record-names-its-replacement-and-says-where-its-payment-stands),
+[SC-UI-004](#sc-ui-004--nothing-is-written-until-the-person-saves-or-publishes),
 [SC-CFG-034](#sc-cfg-034--an-installation-whose-plans-live-in-the-database-reads-its-settings-from-the-file),
 [SC-CFG-026](#sc-cfg-026--the-record-of-the-applied-configuration-is-a-mirror-never-a-source),
 [SC-LANG-014](#sc-lang-014--a-contract-line-the-platform-writes-itself-reads-in-german-and-in-english),
@@ -309,7 +310,7 @@ Of 897 entries: 🟢 726 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-ADM-006](#sc-adm-006--two-actions-require-a-written-reason-before-they-run),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 897 requirements. Do not edit by hand:
+Generated from `requirements/` — 904 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -1314,6 +1315,7 @@ _Tested by:_
         - publishPlanVersion: lowering an installation's own quota → 422
         - publishPlanVersion: raising an installation's own quota publishes
         - publishPlanVersion: forceRegressive lets an own quota's cut through
+        - ${method}: a version that is gone is refused in the words of its code
         - getPlanVersion: NotFound for unknown ID
         - discardPlanDraft: draft → removed, listPlanVersions returns empty list
         - discardPlanDraft: published version → 422 PLAN_VERSION_ALREADY_PUBLISHED
@@ -1385,6 +1387,7 @@ _Tested by:_
         - publishPlanVersion: lowering an installation's own quota → 422
         - publishPlanVersion: raising an installation's own quota publishes
         - publishPlanVersion: forceRegressive lets an own quota's cut through
+        - ${method}: a version that is gone is refused in the words of its code
         - getPlanVersion: NotFound for unknown ID
         - discardPlanDraft: draft → removed, listPlanVersions returns empty list
         - discardPlanDraft: published version → 422 PLAN_VERSION_ALREADY_PUBLISHED
@@ -1468,6 +1471,7 @@ _Tested by:_
         - publishPlanVersion: lowering an installation's own quota → 422
         - publishPlanVersion: raising an installation's own quota publishes
         - publishPlanVersion: forceRegressive lets an own quota's cut through
+        - ${method}: a version that is gone is refused in the words of its code
         - getPlanVersion: NotFound for unknown ID
         - discardPlanDraft: draft → removed, listPlanVersions returns empty list
         - discardPlanDraft: published version → 422 PLAN_VERSION_ALREADY_PUBLISHED
@@ -1508,6 +1512,22 @@ _Tested by:_
         - updatePlanDraft allows published-but-future version (latest, 0 subs)
         - updatePlanDraft blocks published-but-future version with subscription
         - updatePlanDraft blocks published version that is not latest-in-chain
+        - the window of a version that is published and not on sale yet › is not moved ${what}, and
+          nothing is stored
+        - the window of a version that is published and not on sale yet › takes an end after its
+          first day
+        - the window of a version that is published and not on sale yet › is sent back as it stands
+          with another price
+        - the window of a version that is published and not on sale yet › that an earlier write left
+          with a gap keeps neither a price nor the right day from being stored
+        - the window of a version that is published and not on sale yet › that an earlier write left
+          with a gap takes an end, and is not asked about its start
+        - the window of a version that is published and not on sale yet › of a first version › moves
+          to ${when}, since nothing ends the day before it
+        - the window of a version that is published and not on sale yet › of a first version › does
+          not move to ${when}: nobody confirmed that sale
+        - the window of a version that is published and not on sale yet › of a draft is judged when
+          it is published, not before
         - listPlanVersions annotates isLatestInChain + subscriptionCount on the latest version
         - updatePlanDraft fail-closed without SubscriptionRepository
 
@@ -1517,8 +1537,9 @@ _Tested by:_
 
 🟡 _(Decided, not yet delivered.)_ A version is published with a note describing the change, and an
 empty note is refused, because the note is what an operator reads a year later when a customer asks
-why their price moved. Today the note is optional in the publish interface and a version carrying
-none publishes.
+why their price moved. The administration asks for it wherever it publishes a plan version: in the
+review, in the dialog on the page of a plan, and for several versions at once. The publish interface
+of the server does not yet, so a version published there with none publishes.
 
 _Source:_ current practice
 
@@ -1532,6 +1553,14 @@ _Tested by:_
         - rejects an empty note
         - rejects null/undefined
         - rejects whitespace-only
+- `packages/ui-vue/tests/component/publishing-a-plan-takes-what-is-stored.test.ts`
+    - the dialog on the page of a plan
+        - is not confirmed without a change note: %s
+    - the review of a version
+        - does not publish without a change note: %s
+- `packages/ui-vue/tests/use-bulk-publish.test.js`
+    - useBulkPublish.run — parallel publishes
+        - the note is stored on each draft before that draft is published
 
 <!-- END proof -->
 
@@ -1789,12 +1818,37 @@ _Source:_ `docs/reference/error-codes.md`
 
 _Tested by:_
 
+- `packages/nest/tests/plan-versions-service.test.js`
+    - PlanVersionsService — published-but-future editing (Pack 2c)
+        - the window of a version that is published and not on sale yet › is not moved ${what}, and
+          nothing is stored
+        - the window of a version that is published and not on sale yet › takes an end after its
+          first day
+        - the window of a version that is published and not on sale yet › is sent back as it stands
+          with another price
+        - the window of a version that is published and not on sale yet › that an earlier write left
+          with a gap keeps neither a price nor the right day from being stored
+        - the window of a version that is published and not on sale yet › that an earlier write left
+          with a gap takes an end, and is not asked about its start
+        - the window of a version that is published and not on sale yet › of a first version › moves
+          to ${when}, since nothing ends the day before it
+        - the window of a version that is published and not on sale yet › of a first version › does
+          not move to ${when}: nobody confirmed that sale
+        - the window of a version that is published and not on sale yet › of a draft is judged when
+          it is published, not before
 - `packages/nest/tests/validity-window.test.js`
     - the window a version is published with
         - the publish call wins over the draft for the start
         - the draft carries the start when the call does not
         - an explicit null end means unbounded, not "ask the draft"
         - a silent call still takes the draft’s end
+- `packages/ui-vue/tests/plan-first-day.test.js`
+    - the day a version of a plan may start on
+        - of ${what}: ${only ??
+    - what is wrong with the day a version is moved to
+        - ${what}: ${problem ?? 'nothing'}
+    - the day that is over is the UTC day, as the sale counts it
+        - at ${now}, ${day} is ${problem ? 'on sale already' : 'to come'}
 - `packages/ui-vue/tests/version-maps.test.js`
     - useLivePlanVersions
         - the endpoint and the plan list are both required
@@ -1901,6 +1955,22 @@ _Tested by:_
         - updatePlanDraft allows published-but-future version (latest, 0 subs)
         - updatePlanDraft blocks published-but-future version with subscription
         - updatePlanDraft blocks published version that is not latest-in-chain
+        - the window of a version that is published and not on sale yet › is not moved ${what}, and
+          nothing is stored
+        - the window of a version that is published and not on sale yet › takes an end after its
+          first day
+        - the window of a version that is published and not on sale yet › is sent back as it stands
+          with another price
+        - the window of a version that is published and not on sale yet › that an earlier write left
+          with a gap keeps neither a price nor the right day from being stored
+        - the window of a version that is published and not on sale yet › that an earlier write left
+          with a gap takes an end, and is not asked about its start
+        - the window of a version that is published and not on sale yet › of a first version › moves
+          to ${when}, since nothing ends the day before it
+        - the window of a version that is published and not on sale yet › of a first version › does
+          not move to ${when}: nobody confirmed that sale
+        - the window of a version that is published and not on sale yet › of a draft is judged when
+          it is published, not before
         - listPlanVersions annotates isLatestInChain + subscriptionCount on the latest version
         - updatePlanDraft fail-closed without SubscriptionRepository
 - `packages/nest/tests/public-marketing-catalog-bundles.test.js`
@@ -2005,6 +2075,15 @@ _Tested by:_
         - all successful → success count = 3, done=true
         - single error → success=2, failure=1, done=true
         - a failed item says what the server said, and never the body itself
+        - a refusal the platform knows is worded in the language of the interface
+        - a request that never arrived says so
+        - the note is stored on each draft before that draft is published
+        - a draft that did not take the note is not published, and the others are
+        - without a note (${JSON.stringify(note)}) nothing is sent, and each item names its version
+        - a second attempt › sends only what is not published yet
+        - a second attempt › without a note leaves what is published as it is
+        - a second attempt › sends nothing a second time that is on its way
+        - a second attempt › says nothing of the first one while it runs
         - empty changeNote → all items failed
         - mfaCode sets X-Mfa-Code header
         - auth token is sent along
@@ -2084,6 +2163,7 @@ _Tested by:_
         - does not sell a version superseded without a last day
         - does not sell a version that has ended, and hides a plan with nothing else
         - sorts by sortOrder, then by key
+        - tells a plan whose versions were not read from one without versions
     - countPlans
         - counts what the tiles above the list show
 
@@ -2597,6 +2677,33 @@ _Tested by:_
     - a subscriber on an older version of the plan
         - is quoted a change at a version the change can name › another plan at the version on sale
           now, priced from that version and named by it
+
+<!-- END proof -->
+
+### SC-PLAN-031 — A plan's page says what happened to it and to its versions
+
+🟢 The audit log below a plan lists the entries of that plan and of its versions, newest first and
+none of another plan: which version was published, taken off sale or retired, when, and by whom. What
+the platform writes itself is named in words; an entry an application adds keeps the name the
+application gave it. Where it stops: the page reads the newest 200 entries about plans and the newest
+200 about their versions, so an older one may be found only on the page of the audit log.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/ui-vue/tests/component/the-plans-page-says-what-is-true.test.ts`
+    - the audit log of a plan
+        - holds what happened to its versions, in words
+        - names the year of what happened, in %s
+        - that cannot be read says so, instead of leaving the page without it
+- `packages/ui-vue/tests/the-audit-log-of-one-plan.test.js`
+    - the audit log of one plan
+        - holds the plan and its versions, the newest first
+        - of a plan that was left meanwhile is not shown at the next one
+        - that cannot be read is said to be that, not to be empty
 
 <!-- END proof -->
 
@@ -4594,6 +4701,7 @@ _Tested by:_
         - updateBundleDraft blocks published-but-future validFrom in the past
         - updateBundleDraft blocks validFrom before the predecessor version
         - updateBundleDraft blocks validUntil before validFrom
+        - what updateBundleDraft refuses names its days as days
         - updateBundleDraft blocks published-but-future BundleVersion with subscription
         - discardBundleDraft removes draft + throws on published
         - updateBundleDraft blocks published version that is not latest-in-chain
@@ -4927,6 +5035,9 @@ _Tested by:_
         - …and an override that nulls a cycle takes that plan’s price away
         - without a plan repository the catalogue cannot be derived, so nothing is claimed
         - an override that removes the price for one plan still publishes
+- `packages/ui-vue/tests/component/publishing-an-add-on-takes-what-is-typed.test.ts`
+    - what has to be confirmed first
+        - $price has to be meant
 
 <!-- END proof -->
 
@@ -30861,18 +30972,24 @@ _Tested by:_
     - TenantDetailPage follows the route param
         - navigating from one slug to another loads the second
 - `packages/ui-vue/tests/component/the-plan-page-steps-aside-for-its-steps.test.ts`
-    - the route table marks the plan steps as steps
-        - the plans route has the two steps as children
-        - every nested standard route carries the step marker
-        - a claimed plans route keeps the steps beneath it
-        - an own children list on a claimed route wins outright
-        - a top-level standard route is not marked
-    - the condition the page reads answers per route
-        - the paths resolve at all
-        - on the plans route itself the page owns the hero
-        - on the editor step the page stands aside
-        - on the review step the page stands aside
-        - and on a sibling page it owns the hero again
+    - shows its list where no step is open
+    - steps aside for a step, and is back when the step is left
+    - leads a step opened without a draft to the list
+    - leads through the wizard below its own address, with the draft
+    - comes back from the review once the draft is saved, for good
+    - the page follows from one of its addresses to another
+    - a save that ends after the operator went elsewhere still leads to the plans
+    - a step reached by the browser once its plan was left
+        - leads to the list, not to a page with nothing on it
+        - does not open the draft under the plan opened since
+    - a write the server refuses, in the review
+        - says why a draft was not saved, and no longer once it is opened again
+        - writes a new version once, however often publishing it is refused
+    - the standard pages bring the steps of the wizard
+        - below the plans page, at its own address and at another
+        - below the plans page at the address of another standard page
+        - and leave the children an application lists itself
+        - and give no other page any
 - `packages/ui-vue/tests/integration.test.js`
     - Full bootstrap flow: Boot → Manifest → Routes → Actions
         - Consumer login bootstrap sequence
@@ -30906,8 +31023,9 @@ _Tested by:_
         - the path parser finds the parameter
 - `packages/ui-vue/tests/plan-step-routes-exist.test.js`
     - every step of the plan wizard navigates to a registered route
-        - the plan pages and their routes are found
-        - ${page} pushes only to standard routes
+        - the addresses of the steps are the routes below the plans page
+        - the plan pages are found, and an address written in one would be too
+        - ${page} writes no address itself
 - `packages/ui-vue/tests/platform-loaders.test.js`
     - createPlatformLoaders
         - returns BootLoader + ManifestLoader instances
@@ -31084,127 +31202,11 @@ _Tested by:_
 
 ### SC-UI-004 — Nothing is written until the person saves or publishes
 
-🟢 Editors keep unsaved work across the steps of a wizard, and a step only moves on when the save
-actually succeeded — a rejected save used to look exactly like a successful one.
+🔵 _(Superseded on 2026-12-26 by `SC-UI-039`.)_ Editors keep unsaved work across the steps of a
+wizard, and a step only moves on when the save actually succeeded — a rejected save used to look
+exactly like a successful one.
 
 _Source:_ release 1.0.0-rc.0
-
-<!-- BEGIN proof -->
-
-_Tested by:_
-
-- `packages/ui-vue/tests/component/bundles-page-owns-what-it-saves.test.ts`
-    - BundlesPage loads the live plan versions the overlap check reads
-        - each plan maps to its live version
-    - BundlesPage writes back what a mutation returns
-        - an edited label shows in the row the page owns
-        - a saved version reaches the aggregate map the KPIs read
-- `packages/ui-vue/tests/component/clearable-fields.test.ts`
-    - clearable fields
-        - the sweep finds the fields it claims to check
-        - no clearable model has a string method called on it unguarded
-- `packages/ui-vue/tests/component/discovery-page-keeps-the-first-edit.test.ts`
-    - DiscoveryPage carries a saved translation into the next save
-        - the second payload still holds the first edit
-- `packages/ui-vue/tests/component/grouped-options-keep-their-defaults.test.ts`
-    - a page configured with nothing still shows what it used to
-        - TenantsPage renders the plan column
-        - PromoCodesPage offers the four statuses in its filter
-- `packages/ui-vue/tests/component/plan-wizard-keeps-its-draft.test.ts`
-    - the wizard carries its unsaved draft across the two routes
-        - the editor writes what was typed into the wizard, not into the page
-        - the review renders the unsaved values, not the published version
-        - the draft outlives the navigation between the two steps
-        - cancelling clears the draft rather than leaving it for the next plan
-    - a step leaves the wizard only when the write happened
-        - a refused save keeps the draft and stays on the step
-        - a save that succeeds clears the draft
-        - publish carries the form and the checklist flags
-        - a publish that does not go through keeps the draft
-- `packages/ui-vue/tests/kv-store.test.js`
-    - defaultKvStore
-        - without localStorage it is a no-op store
-        - a throwing localStorage getter does not escape
-        - reads and writes go through when localStorage works
-        - a failing write is swallowed — quota or private mode
-        - a failing read yields null rather than throwing
-- `packages/ui-vue/tests/use-plan-editor.test.js`
-    - usePlanEditor — Discovery (availableFeatures)
-        - lists all catalog features with correct marker flags
-        - featuresByTier groups + sorts by tier order
-        - features without tier land in OTHER group at the end
-        - manifest without features block: empty but no crash
-    - usePlanEditor — toggleFeature
-        - toggle add + remove
-        - toggle on plannedOnly feature is ignored (no state change)
-        - nonRegressive: inherited feature cannot be removed
-        - nonRegressive=false: inherited feature may be removed
-    - usePlanEditor — validateDraft + snapshot
-        - snapshot returns sorted selection
-        - validateDraft accepts a clean selection
-        - validateDraft throws PlannedOnlyFeatureError when (e.g. via direct set) a plannedOnly key
-          is present
-- `packages/ui-vue/tests/use-steps.test.js`
-    - a linear wizard knows where it is
-        - it starts on the first step
-        - every step is done, current or upcoming
-        - back on the first step is refused rather than wrapping around
-        - next on the last step is refused
-        - reset takes it back to the start
-    - a guarded step refuses to advance
-        - the guard stops the move and says so
-        - a click on a next button the guard refuses moves nothing
-        - the same predicate answers the button and the move
-    - focus follows the step
-        - advancing puts focus on the new heading
-        - going back puts focus on the heading too
-        - a refused move does not move focus
-        - the heading is focusable without joining the tab order
-    - a wizard with no steps is a mistake, not an empty wizard
-        - it refuses to be built
-- `packages/ui-vue/tests/use-subscription-draft.test.js`
-    - useSubscriptionDraft — plan selection
-        - selectedPlan is null before selection
-        - setPlan removes bundles incompatible with the new plan
-        - setPlan keeps universally compatible bundles
-    - useSubscriptionDraft — cycle toggle
-        - Monthly uses monthlyNet, Yearly uses yearlyNet
-        - yearSavings = 12*monthly − yearly
-        - a plan without a yearly price is not sold yearly, and costs nothing to show
-        - a bundle without a price for the cycle is neither charged nor sent, until its cycle is
-          back
-    - useSubscriptionDraft — Bundles
-        - Bundle toggle marks bundle + activates its features
-        - Bundle deselect removes activated features again
-        - Bundle price flows into subtotalNet
-    - useSubscriptionDraft — an add-on costs the chosen plan's price
-        - beside a plan with an override it is charged that plan's price
-        - follows the plan when the draft changes it
-        - with no price beside the plan in the rhythm is neither charged nor sent, rather than 0
-        - priced through one plan only is charged beside it, and dropped for a plan without it
-        - is not charged while no plan is chosen, since its price depends on the plan
-    - useSubscriptionDraft — Promo-Discount
-        - the discount is the net amount the server previewed, off the plan and not the bundles
-        - a discount above the plan price stops at the plan price
-        - changing the plan or the cycle forgets the preview, and keeps the code
-        - choosing the plan and cycle already chosen keeps the preview
-        - clearPromo removes discount + sets status idle
-        - setPromoCode clears a previous valid status
-    - useSubscriptionDraft — toApiPayload
-        - serializes plan + cycle + bundle version IDs
-        - without bundle selection bundleVersionIds is missing from the payload
-        - serializes promoCode only when status is valid
-        - throws when plan is not set
-    - useSubscriptionDraft — redundant (covered) bundles
-        - covered bundle does not flow into bundlesNet nor into the breakdown
-        - covered bundle is missing from toApiPayload().bundleVersionIds
-        - deselecting the covering bundle charges the other one again
-        - mutual coverage Y={C},Z={C} → exactly ONE bundle charged + sent
-    - useSubscriptionDraft — isDirty
-        - false with fresh state
-        - true as soon as a bundle is added
-
-<!-- END proof -->
 
 ### SC-UI-005 — A failure appears where the person was looking
 
@@ -31306,6 +31308,38 @@ _Tested by:_
         - an AdminError carries it at `status`
         - an axios rejection carries it at `response.status`
         - anything else has none
+- `packages/ui-vue/tests/component/a-pricing-field-is-saved-when-it-is-left.test.ts`
+    - versions that cannot be read are said to be that, not to be missing
+    - versions of one plan that cannot be read leave the other to be worked on
+- `packages/ui-vue/tests/component/an-add-on-refused-says-why.test.ts`
+    - a finding of the check
+        - of a save that went through stands below the editor, with names for the keys
+        - can be put away
+        - that refused the save says what to correct, not only that something was found
+        - that refused the publish says so in the dialog
+        - with a code the catalog does not know keeps the server’s sentence
+    - a refusal of the server
+        - of the master data stands beside its button, and the entries stay
+        - of a deletion is said on the page, and the add-on stays
+    - master data refused after the operator moved on
+        - to another add-on: said once, with the name of the one it is about
+        - to another page: the same
+    - a refusal that arrives after the operator moved on
+        - to another add-on: said once, with the add-on and its version
+        - to another version of it: the same
+        - to another page: the same
+        - nowhere else: it stands at the editor and is not said twice
+    - a first version refused where the add-on has none yet is said there
+    - versions that cannot be read offer no new one, which would copy nothing
+    - what a draft and a scheduled version offer
+        - a draft can be discarded
+        - a version that is published already cannot, for the server refuses it
+- `packages/ui-vue/tests/component/each-plan-keeps-its-own.test.ts`
+    - a plan renamed and left at once
+        - leaves the plan opened since on the page
+        - leaves the list on the page
+        - is told that it was refused, though the field is gone
+        - is told so in the editor of the same plan too
 - `packages/ui-vue/tests/component/error-state-outranks-the-accent.test.ts`
     - the accent label yields to the error state
         - the stylesheet the theme has to outrank really parsed
@@ -31313,6 +31347,37 @@ _Tested by:_
         - a focused invalid field keeps its negative label
         - an invalid field that was never focused keeps it too
         - a list item has no error state for the sibling rule to trample
+- `packages/ui-vue/tests/component/the-plan-page-steps-aside-for-its-steps.test.ts`
+    - a write the server refuses, in the review
+        - says why a draft was not saved, and no longer once it is opened again
+- `packages/ui-vue/tests/component/the-plans-page-says-what-is-true.test.ts`
+    - versions that cannot be read
+        - are not called none on the page of the plan
+        - are not called none in the %s
+        - of one plan leave the others as they are
+- `packages/ui-vue/tests/component/the-plans-page-says-why-not.test.ts`
+    - publishing says so in the dialog, which stays open
+    - ending the sale says so in the dialog, which keeps the day
+    - deleting a plan says so in the dialog
+    - saving a draft says so in the review, which stays
+    - discarding a draft says so in the dialog
+    - creating a plan says so in the dialog, which keeps what was typed
+    - renaming a plan says so at the name, which keeps what was typed
+    - a 401 while the code is asked for
+        - that names nothing says that the session may have ended
+        - that names the code says only that
+    - what somebody else removed
+        - a plan is gone from the page, not only called so
+        - a draft is gone from the list
+    - a plan just deleted
+        - is no longer the page that is shown
+    - the last day of sale
+        - may be today, and is sold until its end
+        - %s is refused with the day as the language writes it
+        - is not asked for where a version that follows sets it
+- `packages/ui-vue/tests/use-bulk-publish.test.js`
+    - useBulkPublish.run — parallel publishes
+        - a refusal the platform knows is worded in the language of the interface
 
 <!-- END proof -->
 
@@ -31672,6 +31737,15 @@ _Tested by:_
         - all successful → success count = 3, done=true
         - single error → success=2, failure=1, done=true
         - a failed item says what the server said, and never the body itself
+        - a refusal the platform knows is worded in the language of the interface
+        - a request that never arrived says so
+        - the note is stored on each draft before that draft is published
+        - a draft that did not take the note is not published, and the others are
+        - without a note (${JSON.stringify(note)}) nothing is sent, and each item names its version
+        - a second attempt › sends only what is not published yet
+        - a second attempt › without a note leaves what is published as it is
+        - a second attempt › sends nothing a second time that is on its way
+        - a second attempt › says nothing of the first one while it runs
         - empty changeNote → all items failed
         - mfaCode sets X-Mfa-Code header
         - auth token is sent along
@@ -31857,6 +31931,14 @@ _Tested by:_
     - AdminFieldGrid
         - the column count reaches the DOM, because the layout is CSS
         - a field carries its span, so one wide input can sit in a narrow grid
+- `packages/ui-vue/tests/e2e/add-on-forms.spec.ts`
+    - an amount is read whole at every width (${locale})
+    - on a phone every control is as high as a finger needs
+- `packages/ui-vue/tests/e2e/consumer-phone-margins.spec.ts`
+    - leaves the screen to its content, and nothing leaves the screen
+- `packages/ui-vue/tests/e2e/plan-list.spec.ts`
+    - nothing scrolls sideways or is cut off, from 320 to 1600 (${locale})
+    - a card offers every action that can be taken, each as large as a finger
 - `packages/ui-vue/tests/flex-direction-override.test.js`
     - a rule that changes flex-direction states its own main-axis alignment
         - the sweep found the stylesheets
@@ -31972,6 +32054,7 @@ _Tested by:_
         - L3 component sheets do not reach past the roles into the palette
         - every font-size names a step of the type scale
         - the package does not use its own deprecation shims
+        - every token used without a fallback is declared
         - a foreground role is never used as a background
         - surfaces that do not follow the theme use only roles that do not flip
         - pages and components do not reach past the roles into the palette
@@ -33691,6 +33774,412 @@ _Tested by:_
 
 <!-- END proof -->
 
+### SC-UI-036 — Publishing an add-on puts on sale what the form says
+
+🟢 💰 An operator who types a price and presses publish means that price. What stands unsaved in the
+form of the draft is stored first and then published: prices, days, features, quotas, plans, the
+public offer and the change note. The dialog names the prices and days that take effect, the plans
+it can be booked with, and what the version gives or changes, from a draft read again from the
+server where nothing was unsaved; where the store fails, nothing is published. An entry that cannot
+be published — an amount that cannot be read, a missing first day, an end that is not after it, a
+missing change note — is said at its field, before the dialog opens. Where it stops: what somebody
+else saves in the draft while the dialog is open is published without having been shown there.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/ui-vue/tests/component/publishing-an-add-on-takes-what-is-typed.test.ts`
+    - publishing puts on sale what the form says
+        - the change note, typed and not saved
+        - the dialog shows the price just typed, not the one stored before
+        - with nothing typed, nothing is saved first
+        - while the draft before it is still being saved › what is typed on stays a change, and the
+          dialog shows what was stored
+        - while the draft before it is still being saved › another version chosen: no dialog about
+          the one that was left
+        - the publish sends no dates: the server takes those of the draft
+    - what keeps the dialog shut
+        - a refused save: the reason stands at the editor, and nothing is published
+        - nothing typed, but the draft cannot be read again: it says so
+        - published by somebody else meanwhile: it says so, and shows the version locked
+        - published for a later day meanwhile, with a price typed: it says both
+        - discarded by somebody else meanwhile: the page says so, naming it
+        - a last day right after the first is accepted
+        - two fields wrong: both say so, the first has the focus
+        - nothing complains before publishing is asked for
+    - the dialog shows the draft the server holds
+        - changed by somebody else since the page read it
+        - saved, not read again, and the form set back: the saved price is the one shown
+    - the dialog is the last check, not a second form
+        - it asks for nothing the form already has
+        - a first version: its days, prices and offer, and nothing to compare
+        - a version that ends, and one offered to nobody publicly
+        - a price not set is said, not shown as zero
+        - a plan with a price of its own for the add-on is named with it
+        - a plan whose own price says there is none has none
+        - a price of its own that names no plan applies to none, and is not shown
+        - a first version: its features and quotas, with names and amounts
+        - a quota without a limit is said, not shown as minus one
+        - %s that gives nothing says so
+        - which plans it goes with: $says
+        - other plans than its predecessor: both are said
+        - from chosen plans to every one
+        - the same plans in another order are no change
+        - a predecessor without an end stops the day before
+        - a predecessor with an end keeps it
+        - the changes are in the operator’s words
+        - the same content twice: it says so
+
+<!-- END proof -->
+
+### SC-UI-037 — A field of the pricing page is stored when it is left, not while it is typed into
+
+🟢 The pricing page has no button that saves: leaving a field, or ENTER in a field of one line, is
+what says the text is finished. So nobody reads half a word on the public page, and a field left as
+it was found stores nothing. What is typed stays with the plan version and the language it was typed
+for, whatever the operator opens next, and a refusal leaves the text in its field with the reason
+beside it; the top features are one list and have theirs below it. Once that field is out of sight,
+behind another plan, language or tab or with the page left, the refusal is said once in a
+notification that names the plan. Where it stops: with the page left, the text that was refused is
+gone.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/ui-vue/tests/component/a-pricing-field-is-saved-when-it-is-left.test.ts`
+    - typing into a field
+        - %s: keeps the focus to the end, and is one save
+        - the plan’s name in another language
+    - when a field is saved
+        - ENTER saves, and leaving it afterwards does not save again
+        - ENTER and leaving at once are one save
+        - ENTER in the teaser is a new line
+        - nothing changed, nothing sent
+        - an emptied button text goes back to the automatic one
+        - an emptied teaser goes back to the plan’s own description
+    - a draft that is still open when the page moves on
+        - another plan: stored for the one it was typed for
+        - another version: stored for the one it was typed for
+        - another language: stored for the one it was typed for
+        - another tab, and the page itself
+    - a save that is refused
+        - leaves the entry in its field, with the reason beside it
+        - is tried again with ENTER, and the reason goes once it is stored
+        - after the page moved on is said where the operator is, and the entry waits
+    - what was not stored is said once its field is out of sight
+        - a badge refused while the language is switched
+        - days that are none, then %s
+        - is not said again before it is typed into again
+        - corrected before going on: nothing is said
+    - the top features
+        - refused › stay in their fields with the reason beside them, whatever is switched next
+        - refused › are tried again when a field is left again, and the reason goes
+        - refused › and set back to what is stored: nothing is sent, and the reason goes
+        - refused › while the page is left: said, naming the plan
+        - refused › while another plan is opened: said once, and they wait there
+
+<!-- END proof -->
+
+### SC-UI-038 — A price of an add-on is typed and read in the language of the interface
+
+🟢 💰 A German operator types 12.345,67 and an English one 12,345.67, and both store the same amount.
+Nine ninety is understood in either spelling, because one or two digits after a comma or a point
+cannot be a group of thousands. An amount with more than two decimal places or with misplaced groups
+is refused at its field rather than rounded or guessed.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/ui-vue/tests/a-typed-price-is-read-in-the-interfaces-language.test.js`
+    - reading what was typed
+        - ${locale}: "${typed}" is ${stored}
+        - "${typed}" is not guessed at
+        - a text of a hundred thousand spaces is read at once
+    - writing a stored amount
+        - ${locale}: ${stored} shows "${shown}"
+        - what is written is read back as the same amount
+- `packages/ui-vue/tests/component/creating-an-add-on-takes-what-is-typed.test.ts`
+    - what is typed is what is stored
+        - prices, the first day and the name
+        - a price in the interface’s language
+        - an emptied price is no price, and an emptied first day is none yet
+
+<!-- END proof -->
+
+### SC-UI-039 — An editor with a button that saves writes nothing before it is pressed
+
+🟢 Such an editor keeps unsaved work across the steps of a wizard, and a step only moves on when the
+save actually succeeded: a refused save leaves what was typed in the form, with the reason beside
+it. The pricing page has no such button; there a field is stored when it is left (`SC-UI-037`).
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/ui-vue/tests/component/bundles-page-owns-what-it-saves.test.ts`
+    - BundlesPage loads the live plan versions the overlap check reads
+        - each plan maps to its live version
+    - BundlesPage writes back what a mutation returns
+        - an edited label shows in the row the page owns
+        - a saved version reaches the aggregate map the KPIs read
+- `packages/ui-vue/tests/component/clearable-fields.test.ts`
+    - clearable fields
+        - the sweep finds the fields it claims to check
+        - no clearable model has a string method called on it unguarded
+- `packages/ui-vue/tests/component/discovery-page-keeps-the-first-edit.test.ts`
+    - DiscoveryPage carries a saved translation into the next save
+        - the second payload still holds the first edit
+- `packages/ui-vue/tests/component/grouped-options-keep-their-defaults.test.ts`
+    - a page configured with nothing still shows what it used to
+        - TenantsPage renders the plan column
+        - PromoCodesPage offers the four statuses in its filter
+- `packages/ui-vue/tests/component/plan-wizard-keeps-its-draft.test.ts`
+    - the wizard carries its unsaved draft across the two routes
+        - the editor writes what was typed into the wizard, not into the page
+        - the review renders the unsaved values, not the published version
+        - the draft outlives the navigation between the two steps
+        - cancelling clears the draft rather than leaving it for the next plan
+    - a step leaves the wizard only when the write happened
+        - a refused save keeps the draft and stays on the step
+        - a save that succeeds clears the draft
+        - publish carries the form and the checklist flags
+        - a publish that does not go through keeps the draft
+- `packages/ui-vue/tests/component/publishing-an-add-on-takes-what-is-typed.test.ts`
+    - publishing puts on sale what the form says
+        - the change note, typed and not saved
+        - the dialog shows the price just typed, not the one stored before
+        - with nothing typed, nothing is saved first
+        - while the draft before it is still being saved › what is typed on stays a change, and the
+          dialog shows what was stored
+        - while the draft before it is still being saved › another version chosen: no dialog about
+          the one that was left
+        - the publish sends no dates: the server takes those of the draft
+    - what keeps the dialog shut
+        - a refused save: the reason stands at the editor, and nothing is published
+        - nothing typed, but the draft cannot be read again: it says so
+        - published by somebody else meanwhile: it says so, and shows the version locked
+        - published for a later day meanwhile, with a price typed: it says both
+        - discarded by somebody else meanwhile: the page says so, naming it
+        - a last day right after the first is accepted
+        - two fields wrong: both say so, the first has the focus
+        - nothing complains before publishing is asked for
+    - what keeps a version from being saved
+        - a scheduled version without a note: the field says so, and then it is saved
+        - a draft may still lack the note
+        - a price nobody can read: the field has the focus, and nothing is sent
+        - nothing changed: there is nothing to save
+    - the dialog shows the draft the server holds
+        - changed by somebody else since the page read it
+        - saved, not read again, and the form set back: the saved price is the one shown
+    - the publishing given up
+        - the dialog cancelled: the draft stays saved, nothing is published
+        - the second factor cancelled: the dialog stays, nothing is published
+        - a refused publish says why in the dialog
+    - a second attempt in the same dialog
+        - a wrong code, then the right one: published once, and the hints stay
+        - refused, then accepted: the reason goes, and the version is on sale
+    - pressed twice
+        - the editor’s button saves once
+        - the dialog’s button publishes once
+    - the dialog is the last check, not a second form
+        - it asks for nothing the form already has
+        - a first version: its days, prices and offer, and nothing to compare
+        - a version that ends, and one offered to nobody publicly
+        - a price not set is said, not shown as zero
+        - a plan with a price of its own for the add-on is named with it
+        - a plan whose own price says there is none has none
+        - a price of its own that names no plan applies to none, and is not shown
+        - a first version: its features and quotas, with names and amounts
+        - a quota without a limit is said, not shown as minus one
+        - %s that gives nothing says so
+        - which plans it goes with: $says
+        - other plans than its predecessor: both are said
+        - from chosen plans to every one
+        - the same plans in another order are no change
+        - a predecessor without an end stops the day before
+        - a predecessor with an end keeps it
+        - the changes are in the operator’s words
+        - the same content twice: it says so
+    - what has to be confirmed first
+        - $price has to be meant
+        - $price is not zero
+        - a dearer version can be published once the operator says so
+        - a cheaper one needs no such word
+    - after the save
+        - the form has nothing left to save, and a second change counts from it
+        - a version without a first day is saved, for the date is only needed to publish
+- `packages/ui-vue/tests/kv-store.test.js`
+    - defaultKvStore
+        - without localStorage it is a no-op store
+        - a throwing localStorage getter does not escape
+        - reads and writes go through when localStorage works
+        - a failing write is swallowed — quota or private mode
+        - a failing read yields null rather than throwing
+- `packages/ui-vue/tests/use-plan-editor.test.js`
+    - usePlanEditor — Discovery (availableFeatures)
+        - lists all catalog features with correct marker flags
+        - featuresByTier groups + sorts by tier order
+        - features without tier land in OTHER group at the end
+        - manifest without features block: empty but no crash
+    - usePlanEditor — toggleFeature
+        - toggle add + remove
+        - toggle on plannedOnly feature is ignored (no state change)
+        - nonRegressive: inherited feature cannot be removed
+        - nonRegressive=false: inherited feature may be removed
+    - usePlanEditor — validateDraft + snapshot
+        - snapshot returns sorted selection
+        - validateDraft accepts a clean selection
+        - validateDraft throws PlannedOnlyFeatureError when (e.g. via direct set) a plannedOnly key
+          is present
+- `packages/ui-vue/tests/use-steps.test.js`
+    - a linear wizard knows where it is
+        - it starts on the first step
+        - every step is done, current or upcoming
+        - back on the first step is refused rather than wrapping around
+        - next on the last step is refused
+        - reset takes it back to the start
+    - a guarded step refuses to advance
+        - the guard stops the move and says so
+        - a click on a next button the guard refuses moves nothing
+        - the same predicate answers the button and the move
+    - focus follows the step
+        - advancing puts focus on the new heading
+        - going back puts focus on the heading too
+        - a refused move does not move focus
+        - the heading is focusable without joining the tab order
+    - a wizard with no steps is a mistake, not an empty wizard
+        - it refuses to be built
+- `packages/ui-vue/tests/use-subscription-draft.test.js`
+    - useSubscriptionDraft — plan selection
+        - selectedPlan is null before selection
+        - setPlan removes bundles incompatible with the new plan
+        - setPlan keeps universally compatible bundles
+    - useSubscriptionDraft — cycle toggle
+        - Monthly uses monthlyNet, Yearly uses yearlyNet
+        - yearSavings = 12*monthly − yearly
+        - a plan without a yearly price is not sold yearly, and costs nothing to show
+        - a bundle without a price for the cycle is neither charged nor sent, until its cycle is
+          back
+    - useSubscriptionDraft — Bundles
+        - Bundle toggle marks bundle + activates its features
+        - Bundle deselect removes activated features again
+        - Bundle price flows into subtotalNet
+    - useSubscriptionDraft — an add-on costs the chosen plan's price
+        - beside a plan with an override it is charged that plan's price
+        - follows the plan when the draft changes it
+        - with no price beside the plan in the rhythm is neither charged nor sent, rather than 0
+        - priced through one plan only is charged beside it, and dropped for a plan without it
+        - is not charged while no plan is chosen, since its price depends on the plan
+    - useSubscriptionDraft — Promo-Discount
+        - the discount is the net amount the server previewed, off the plan and not the bundles
+        - a discount above the plan price stops at the plan price
+        - changing the plan or the cycle forgets the preview, and keeps the code
+        - choosing the plan and cycle already chosen keeps the preview
+        - clearPromo removes discount + sets status idle
+        - setPromoCode clears a previous valid status
+    - useSubscriptionDraft — toApiPayload
+        - serializes plan + cycle + bundle version IDs
+        - without bundle selection bundleVersionIds is missing from the payload
+        - serializes promoCode only when status is valid
+        - throws when plan is not set
+    - useSubscriptionDraft — redundant (covered) bundles
+        - covered bundle does not flow into bundlesNet nor into the breakdown
+        - covered bundle is missing from toApiPayload().bundleVersionIds
+        - deselecting the covering bundle charges the other one again
+        - mutual coverage Y={C},Z={C} → exactly ONE bundle charged + sent
+    - useSubscriptionDraft — isDirty
+        - false with fresh state
+        - true as soon as a bundle is added
+
+<!-- END proof -->
+
+### SC-UI-040 — A price of a plan is typed and read in the language of the interface
+
+🟢 💰 The editor of a plan version takes its two prices as the one of an add-on does (`SC-UI-038`):
+19,90 and 19.90 are the same amount, 1.234,56 is read in German and 1,234.56 in English, and an
+amount nobody can read for certain is refused at its field, which keeps what was typed. Until it is
+put right the version goes no further.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/ui-vue/tests/component/the-plans-page-says-what-is-true.test.ts`
+    - a price typed into the editor
+        - in %s, %s is stored as %s
+        - that nobody can read keeps the editor open and says so at the field
+
+<!-- END proof -->
+
+### SC-UI-041 — What is published is the plan version that is stored, and the dialog shows it
+
+🟢 💰 The dialog on the page of a plan reads the draft again before it opens and shows its days, its
+prices and its change note, so an operator confirms what goes on sale and not what the page held. A
+draft without its note is not published there: the dialog says what is missing and leads to the
+editor. Where somebody else published or discarded the draft meanwhile, nothing is published and the
+page says which of the two happened. A new version that somebody else's went ahead of is stored as a
+draft and published once it is confirmed beside that one. Versions are shown and written under the
+plan they are of, also where another plan is opened before the answer arrives.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/ui-vue/tests/component/each-plan-keeps-its-own.test.ts`
+    - a plan opened while the one before is still being read
+        - shows its own versions, and its own log
+        - publishes its own draft
+        - does not lead into the editor that was asked for at the one before
+    - a version being stored while its plan is left
+        - is published under the name of its own plan
+- `packages/ui-vue/tests/component/publishing-a-plan-takes-what-is-stored.test.ts`
+    - the dialog on the page of a plan
+        - says what is stored, also what somebody else stored since the page was opened
+        - publishes once the code is entered, and says so
+        - is not confirmed without a change note: %s
+        - is not opened for a draft somebody else has %s
+        - is not opened where the draft cannot be read, and the page says why
+        - speaks of a version before only where there is one
+        - says how long the version before is sold: one %s
+        - asks for a word on a price of zero only where a price is zero
+        - lists what a refused version takes away in the words of the reader
+    - the review of a version
+        - stores what was reviewed before it publishes
+        - does not publish without a change note: %s
+        - of one published and not on sale yet only saves it
+        - of one published and not on sale yet › stores another price where the plan has %s
+        - of one published and not on sale yet › is not saved without a change note
+        - of one published and not on sale yet › does not move to a day gone by, where no version is
+          before it
+        - of one published and not on sale yet › is not asked about a gap that an earlier write left
+        - says that a draft was published meanwhile, and publishes it no second time
+        - of a new version, while somebody else publishes one › stops before the version nobody has
+          seen beside theirs is sold
+        - of a new version, while somebody else publishes one › publishes it once it is confirmed
+          under its own number
+        - of a new version, while somebody else publishes one › asks for a later first day where
+          theirs starts after it
+        - of a new version, while somebody else publishes one › saves it as a draft without asking
+        - keeps what was typed where the draft was discarded, and saves it as a new one
+        - says what the check of the version found where it was refused for it
+
+<!-- END proof -->
+
 ## 16. Configuring and running an installation
 
 Where a setting lives, what happens when it is missing, and what an operator can see about the
@@ -35302,6 +35791,12 @@ _Tested by:_
         - a focused invalid field keeps its negative label
         - an invalid field that was never focused keeps it too
         - a list item has no error state for the sibling rule to trample
+- `packages/ui-vue/tests/component/the-add-ons-page-says-what-is-true.test.ts`
+    - what a control says to somebody who does not see it
+        - a feature, a plan and a quota say whether they are chosen
+        - the button of a quota is called what the quota is, chosen or not
+        - a plan keeps its name when it warns, and the warning describes it
+        - the version that is open is the current one
 
 <!-- END proof -->
 
@@ -35310,6 +35805,16 @@ _Tested by:_
 🟢 An icon is not text, and a control that is only an icon needs a label beside it or attached to it.
 
 _Source:_ `docs/explanation/design-guide.md`
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/ui-vue/tests/component/the-add-ons-page-says-what-is-true.test.ts`
+    - what a control says to somebody who does not see it
+        - the button of a quota is called what the quota is, chosen or not
+
+<!-- END proof -->
 
 ### SC-A11Y-008 — Each screen has one heading that names it, and every section is labelled
 
@@ -35375,6 +35880,8 @@ _Source:_ release 0.24.2
 
 _Tested by:_
 
+- `packages/ui-vue/tests/e2e/plan-list.spec.ts`
+    - nothing scrolls sideways or is cut off, from 320 to 1600 (${locale})
 - `packages/ui-vue/tests/wide-content-reaches-its-edge.test.js`
     - wide content reaches its edge rather than being cut off
         - every table either scrolls or is bound to its container
@@ -35531,7 +36038,7 @@ _Tested by:_
         - storageKeyPrefix separates apps sharing one origin
     - helper modules reach app-supplied languages
         - discovery status labels follow an app language
-        - relative-date wording follows an app language
+        - the words of a version comparison follow an app language
         - version sale labels follow an app language
         - untranslated keys in those namespaces fall back, not blank
         - overrides reach the same namespaces
@@ -35678,7 +36185,7 @@ _Tested by:_
         - storageKeyPrefix separates apps sharing one origin
     - helper modules reach app-supplied languages
         - discovery status labels follow an app language
-        - relative-date wording follows an app language
+        - the words of a version comparison follow an app language
         - version sale labels follow an app language
         - untranslated keys in those namespaces fall back, not blank
         - overrides reach the same namespaces
@@ -35696,6 +36203,16 @@ _Source:_ release 0.18.0
 
 _Tested by:_
 
+- `packages/nest/tests/bundles-service.test.js`
+    - BundlesService — Editability annotation (Pack 2c)
+        - what updateBundleDraft refuses names its days as days
+- `packages/nest/tests/validity-window.test.js`
+    - the days a refusal names are days, as the stored versions give them back
+        - a gap after the predecessor
+        - a start before the predecessor’s
+        - an end that is not after the start
+        - a plan’s version too, over the same rule
+        - what is no day at all is quoted as it was given
 - `packages/ui-vue/tests/admin-error.test.js`
     - a refusal the platform knows by its code
         - reads in the interface’s language with its values, not in the server’s
@@ -35710,6 +36227,8 @@ _Tested by:_
         - German reads German
         - the flag a status raises follows it too
         - and so does the sentence for a feature with nothing behind it
+- `packages/ui-vue/tests/component/a-tenant-count-is-written-as-the-language-writes-it.test.ts`
+    - in %s writes %s
 - `packages/ui-vue/tests/component/pilot-dialogs.test.ts`
     - a pilot dialog shows what the route answered
         - creating › a refused address reads as the catalogue sentence, and the prompt closes
@@ -35792,7 +36311,7 @@ _Tested by:_
         - storageKeyPrefix separates apps sharing one origin
     - helper modules reach app-supplied languages
         - discovery status labels follow an app language
-        - relative-date wording follows an app language
+        - the words of a version comparison follow an app language
         - version sale labels follow an app language
         - untranslated keys in those namespaces fall back, not blank
         - overrides reach the same namespaces
@@ -41084,7 +41603,7 @@ _Tested by:_
         - grouping is grouping, and a decoy is not a Symbol.for
         - an assertion may contain what a type contains
         - a key reached through a property is reported, not skipped
-        - a key declared outside the tree is reported, not skipped
+        - a key declared outside the tree is reported, unless a peer dependency declares it
         - a used key that is not declared as an InjectionKey
         - a local binding spelled Symbol is not the global Symbol
         - a comment and a string are not call sites
@@ -43432,6 +43951,12 @@ _Source:_ ADR 0008 · #217
 _Tested by:_
 
 - `packages/ui-vue/tests/the-administration-says-what-the-menu-says.test.js`
+    - the chapters in plain words
+        - every built-in language has its builders’ words, and every chapter is there
+        - ${locale}: none says a builder’s word
+        - finds “${text}”
+        - leaves “${text}”
+        - an exception is kept while its sentence needs it, and reported afterwards
     - the sentences of the administration
         - every built-in language has its retired names
         - ${locale}: no sentence says a name the menu has retired

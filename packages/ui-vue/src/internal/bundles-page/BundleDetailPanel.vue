@@ -88,9 +88,11 @@
                 />
             </div>
 
+            <AdminErrorBanner :error="editError" />
             <q-btn
                 class="sa-bd-save"
                 unelevated
+                no-caps
                 color="primary"
                 :label="msg.detail.save"
                 :loading="editSubmitting"
@@ -121,9 +123,16 @@
                 :save-error="inlineEditorError"
                 @save="(data) => emit('inlineSave', bundle.id, selectedVersion!.id, data)"
                 @discard="emit('discardVersion', bundle.id, selectedVersion!.id)"
-                @publish="emit('publishVersion', selectedVersion!)"
+                @publish="(unsaved) => emit('publishVersion', selectedVersion!, unsaved)"
             />
-            <div v-else class="sa-bd-empty-row">{{ msg.detail.noVersion }}</div>
+            <template v-else>
+                <div class="sa-bd-empty-row">{{ msg.detail.noVersion }}</div>
+                <AdminBanner v-if="inlineEditorError" tone="negative" role="alert">
+                    {{ inlineEditorError }}
+                </AdminBanner>
+            </template>
+            <!-- What the last check found in the version above. -->
+            <slot name="below-editor" />
         </div>
     </div>
 </template>
@@ -141,6 +150,8 @@ import type {
 } from '@saasicat/core';
 import BundleVersionInlineEditor from '../../features/bundle/BundleVersionInlineEditor.vue';
 import BundleVersionStrip from '../../features/bundle/BundleVersionStrip.vue';
+import AdminBanner from '../../ui/feedback/AdminBanner.vue';
+import AdminErrorBanner from '../../ui/feedback/AdminErrorBanner.vue';
 import type { FeatureMeta } from '../../features/bundle/internal/BundleFeaturesEditor.vue';
 import type { QuotaMeta } from '../../features/bundle/internal/catalog-i18n.js';
 import { formatMessage } from '../../client/i18n/format.js';
@@ -153,6 +164,8 @@ const props = defineProps<{
     i18nDraft: CatalogEntryI18n;
     translatableLocales: string[];
     editSubmitting: boolean;
+    /** Why the master data could not be saved, or null. */
+    editError: unknown;
     detailVersions: BundleVersionRow[];
     selectedVersionId: string | null;
     selectedVersion: BundleVersionRow | null;
@@ -163,6 +176,7 @@ const props = defineProps<{
     featureRegistry: Record<string, FeatureMeta>;
     quotaRegistry: Record<string, QuotaMeta>;
     inlineEditorSaving: boolean;
+    /** Why the last step on the version shown was refused, or null. */
     inlineEditorError: string | null;
 }>();
 
@@ -174,7 +188,7 @@ const emit = defineEmits<{
     addVersion: [bundleId: string];
     inlineSave: [bundleId: string, versionId: string, data: UpdateBundleVersionDraftData];
     discardVersion: [bundleId: string, versionId: string];
-    publishVersion: [version: BundleVersionRow];
+    publishVersion: [version: BundleVersionRow, unsaved: UpdateBundleVersionDraftData | null];
     deleteBundle: [bundle: BundleRow];
 }>();
 

@@ -464,8 +464,32 @@ children: standardAdminChildren([
 ```
 
 `adminPages` comes from `@saasicat/ui-vue/pages`. For `subscribers` the two are `SubscribersPage` and,
-with `/:id`, `SubscriberRecordPage`. Leave `plans` where it is: its editor, its review and the way back
-from them are under `/admin/plans`.
+with `/:id`, `SubscriberRecordPage`.
+
+With `plans` its editor and its review move along: they are children of the page, and it leads to
+them below its own address. Mounted as `adminPages.PlansPage`, it brings them with it, as with
+`:standard-page-routes="{ plans: '/admin/offers' }"`:
+
+```ts
+children: standardAdminChildren([{ path: 'offers', component: adminPages.PlansPage }]);
+```
+
+`standardAdminChildren()` recognises the page by that name alone. At another address than `plans`,
+every other component needs the two steps listed with it: a page of your own around the plans page,
+and also `PlansPage.vue` imported directly:
+
+```ts
+children: standardAdminChildren([
+    {
+        path: 'offers',
+        component: MyPlansPage,
+        children: [
+            { path: 'version/edit', component: adminPages.PlanVersionEditorPage },
+            { path: 'version/review', component: adminPages.PlanReviewPage },
+        ],
+    },
+]);
+```
 
 ## UI Language (i18n)
 

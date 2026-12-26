@@ -15,78 +15,67 @@
         </div>
 
         <div class="pve-basket-settings">
-            <div class="pve-bs-row">
-                <div class="pve-bs-label">{{ msg.basket.validFrom }}</div>
-                <q-input
+            <div class="pve-bs-pair">
+                <EntryField
+                    ref="validFromControl"
+                    type="date"
                     :model-value="form.validFrom ?? ''"
-                    outlined
-                    dense
-                    type="date"
+                    :label="msg.basket.validFrom"
                     :min="minValidFrom"
-                    :error="Boolean(validFromError)"
-                    hide-bottom-space
-                    placeholder="YYYY-MM-DD"
-                    @update:model-value="emitText('update:validFrom', $event)"
+                    :error="validFromError ?? messageAt('validFrom')"
+                    @update:model-value="emit('update:validFrom', $event || null)"
+                    @left="emit('left', 'validFrom')"
                 />
-                <div class="pve-bs-label pve-bs-label--inline">{{ msg.basket.until }}</div>
-                <q-input
-                    :model-value="form.validUntil ?? ''"
-                    outlined
-                    dense
+                <EntryField
+                    ref="validUntilControl"
                     type="date"
-                    placeholder="∞"
-                    @update:model-value="emitText('update:validUntil', $event)"
+                    :model-value="form.validUntil ?? ''"
+                    :label="msg.basket.validUntil"
+                    :error="messageAt('validUntil')"
+                    @update:model-value="emit('update:validUntil', $event || null)"
+                    @left="emit('left', 'validUntil')"
                 />
             </div>
-            <div v-if="validFromError" class="pve-bs-error">
-                <q-icon name="warning" size="13px" />
-                <span>{{ validFromError }}</span>
-            </div>
-            <div class="pve-bs-row">
-                <div class="pve-bs-label">{{ msg.sections.price }}</div>
-                <div class="pve-bs-input-grp">
-                    <span class="pve-bs-prefix">€</span>
-                    <q-input
-                        :model-value="form.monthlyNet"
-                        outlined
-                        dense
-                        inputmode="decimal"
-                        class="pve-bs-money"
-                        @update:model-value="emitText('update:monthlyNet', $event)"
-                    />
-                    <span class="pve-bs-suffix">{{ msg.perMonthShort }}</span>
-                </div>
-                <div class="pve-bs-input-grp pve-bs-input-grp--gap">
-                    <span class="pve-bs-prefix">€</span>
-                    <q-input
-                        :model-value="form.yearlyNet"
-                        outlined
-                        dense
-                        inputmode="decimal"
-                        class="pve-bs-money"
-                        @update:model-value="emitText('update:yearlyNet', $event)"
-                    />
-                    <span class="pve-bs-suffix">{{ msg.perYearShort }}</span>
-                </div>
-            </div>
-            <div class="pve-bs-row">
-                <div class="pve-bs-label">{{ msg.basket.inPublicCatalog }}</div>
-                <label class="pve-toggle">
-                    <q-toggle
-                        :model-value="form.marketed"
-                        dense
-                        @update:model-value="emit('update:marketed', $event)"
-                    />
-                </label>
-                <q-input
-                    :model-value="form.changeNote"
-                    outlined
-                    dense
-                    class="pve-bs-grow"
-                    :placeholder="msg.basket.changeNotePlaceholder"
-                    @update:model-value="emitText('update:changeNote', $event)"
+            <div class="pve-bs-pair">
+                <PriceField
+                    ref="monthlyNetControl"
+                    :model-value="form.monthlyNet"
+                    :label="msg.basket.monthlyPrice"
+                    :unit="msg.basket.perMonthUnit"
+                    :error="messageAt('monthlyNet')"
+                    @update:model-value="emit('update:monthlyNet', $event ?? '')"
+                    @left="emit('left', 'monthlyNet')"
+                />
+                <PriceField
+                    ref="yearlyNetControl"
+                    :model-value="form.yearlyNet"
+                    :label="msg.basket.yearlyPrice"
+                    :unit="msg.basket.perYearUnit"
+                    :error="messageAt('yearlyNet')"
+                    @update:model-value="emit('update:yearlyNet', $event ?? '')"
+                    @left="emit('left', 'yearlyNet')"
                 />
             </div>
+            <EntryField
+                ref="changeNoteControl"
+                type="textarea"
+                :model-value="form.changeNote"
+                :label="msg.basket.changeNote"
+                :placeholder="
+                    published
+                        ? msg.basket.changeNotePlaceholderVersion
+                        : msg.basket.changeNotePlaceholder
+                "
+                :error="messageAt('changeNote')"
+                @update:model-value="emit('update:changeNote', $event)"
+                @left="emit('left', 'changeNote')"
+            />
+            <q-toggle
+                :model-value="form.marketed"
+                dense
+                :label="msg.basket.inPublicCatalog"
+                @update:model-value="emit('update:marketed', $event)"
+            />
         </div>
 
         <div class="pve-basket-group">
@@ -108,6 +97,7 @@
                             outlined
                             dense
                             type="number"
+                            :aria-label="row.label"
                             class="pve-sel-val-input"
                             @update:model-value="
                                 emit('set-quota-value', row.quotaKey, Number($event) || 0)
@@ -197,9 +187,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { formatMessage } from '../../../client/i18n/format.js';
 import { useSaMessages } from '../../../vue/use-super-admin-i18n.js';
+import type { VersionDraftEntries } from '../../../client/version-draft-check.js';
+import EntryField from '../../version-draft/EntryField.vue';
+import PriceField from '../../version-draft/PriceField.vue';
 import type { BundleEntry, DraftForm, SelectedQuotaRow } from './plan-version-editor.types.js';
 
 const props = defineProps<{
@@ -207,7 +200,12 @@ const props = defineProps<{
     dragOver: boolean;
     changeCount: number;
     minValidFrom?: string;
+    /** Whether the version is published already, and only not on sale yet. */
+    published: boolean;
+    /** Why the first day does not go with the version before. */
     validFromError: string | null;
+    /** What a field says about itself, `null` while there is nothing to say. */
+    messageAt: (field: keyof VersionDraftEntries) => string | null;
     selectedQuotaList: SelectedQuotaRow[];
     sortedSelectedFeatures: string[];
     activeBundles: BundleEntry[];
@@ -221,6 +219,8 @@ const emit = defineEmits<{
     (e: 'update:yearlyNet', value: string): void;
     (e: 'update:marketed', value: boolean): void;
     (e: 'update:changeNote', value: string): void;
+    /** The field was left, so what it says is what the operator means. */
+    (e: 'left', field: keyof VersionDraftEntries): void;
     (e: 'set-quota-value', key: string, value: number): void;
     (e: 'toggle-quota', key: string, on: boolean): void;
     (e: 'toggle-feature', key: string, on: boolean): void;
@@ -248,31 +248,24 @@ function bundleFeatureCount(count: number): string {
     return formatMessage(msg.value.basket.bundleFeatureCount, { count });
 }
 
-type TextInputEvent =
-    | 'update:validFrom'
-    | 'update:validUntil'
-    | 'update:monthlyNet'
-    | 'update:yearlyNet'
-    | 'update:changeNote';
-
-/** `q-input` hands over the value; the routing below is unchanged. */
-function emitText(name: TextInputEvent, raw: string | number | null): void {
-    const value = String(raw ?? '');
-    switch (name) {
-        case 'update:validFrom':
-            emit('update:validFrom', value || null);
-            return;
-        case 'update:validUntil':
-            emit('update:validUntil', value || null);
-            return;
-        case 'update:monthlyNet':
-            emit('update:monthlyNet', value);
-            return;
-        case 'update:yearlyNet':
-            emit('update:yearlyNet', value);
-            return;
-        case 'update:changeNote':
-            emit('update:changeNote', value);
-    }
+interface Focusable {
+    focus: () => void;
 }
+const validFromControl = ref<Focusable | null>(null);
+const validUntilControl = ref<Focusable | null>(null);
+const monthlyNetControl = ref<Focusable | null>(null);
+const yearlyNetControl = ref<Focusable | null>(null);
+const changeNoteControl = ref<Focusable | null>(null);
+const controls = {
+    validFrom: validFromControl,
+    validUntil: validUntilControl,
+    monthlyNet: monthlyNetControl,
+    yearlyNet: yearlyNetControl,
+    changeNote: changeNoteControl,
+};
+
+defineExpose({
+    /** Brings the operator to a field of the form. */
+    focus: (field: keyof VersionDraftEntries) => controls[field].value?.focus(),
+});
 </script>

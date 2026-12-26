@@ -9,46 +9,30 @@
     >
         <div>
             <div class="pcd-row pcd-row--2col">
-                <div class="pcd-field">
-                    <div class="pcd-field-label">
-                        {{ msg.createDialog.labelPlanKey }}
-                        <span class="pcd-kbd">UNIQUE</span>
-                    </div>
-                    <q-input
-                        ref="keyInput"
-                        :model-value="form.planKey"
-                        outlined
-                        dense
-                        :placeholder="msg.createDialog.placeholderPlanKey"
-                        :error="Boolean(keyError)"
-                        :error-message="keyError ?? undefined"
-                        :hint="msg.createDialog.hintPlanKey"
-                        @update:model-value="onPlanKeyInput"
-                    />
-                </div>
-                <div class="pcd-field">
-                    <div class="pcd-field-label">{{ msg.createDialog.labelDisplayName }}</div>
-                    <q-input
-                        v-model="form.label"
-                        outlined
-                        dense
-                        :placeholder="msg.createDialog.placeholderDisplayName"
-                    />
-                    <div class="pcd-hint">{{ msg.createDialog.hintDisplayName }}</div>
-                </div>
-            </div>
-
-            <div class="pcd-field">
-                <div class="pcd-field-label">{{ common.description }}</div>
-                <q-input
-                    v-model="form.description"
-                    outlined
-                    dense
-                    type="textarea"
-                    :rows="2"
-                    :placeholder="msg.createDialog.placeholderDescription"
+                <EntryField
+                    ref="keyInput"
+                    :model-value="form.planKey"
+                    :label="msg.createDialog.labelPlanKey"
+                    :placeholder="msg.createDialog.placeholderPlanKey"
+                    :error="keyError"
+                    :hint="msg.createDialog.hintPlanKey"
+                    @update:model-value="onPlanKeyInput"
+                />
+                <EntryField
+                    v-model="form.label"
+                    :label="msg.createDialog.labelDisplayName"
+                    :placeholder="msg.createDialog.placeholderDisplayName"
+                    :hint="msg.createDialog.hintDisplayName"
                 />
             </div>
+
+            <EntryField
+                v-model="form.description"
+                class="pcd-field"
+                type="textarea"
+                :label="common.description"
+                :placeholder="msg.createDialog.placeholderDescription"
+            />
 
             <div class="pcd-field">
                 <div class="pcd-field-label">{{ msg.createDialog.labelBasis }}</div>
@@ -70,6 +54,7 @@
             </div>
         </div>
         <template #footer>
+            <AdminBanner v-if="error" tone="negative" class="q-mb-md">{{ error }}</AdminBanner>
             <div class="pcd-foot">
                 <q-btn flat dense no-caps :label="common.cancel" @click="onCancel" />
                 <q-btn
@@ -88,9 +73,11 @@
 
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue';
+import AdminBanner from '../../ui/feedback/AdminBanner.vue';
 import AdminDialog from '../../ui/overlay/AdminDialog.vue';
 import { formatMessage } from '../../client/i18n/format.js';
 import { useSaMessages } from '../../vue/use-super-admin-i18n.js';
+import EntryField from '../version-draft/EntryField.vue';
 
 // PlanCreateDialog — step 1 of the "new plan" flow from the plan
 // simulation. Collects the plan master data (key, label, description) plus the
@@ -128,12 +115,15 @@ const props = withDefaults(
         /** Optionally preselected basis (e.g. when started from a "Klon" button). */
         defaultBasis?: string;
         submitting?: boolean;
+        /** Why the plan was not created; what was typed stays. */
+        error?: string | null;
     }>(),
     {
         availableTemplates: () => [],
         existingPlanKeys: () => [],
         defaultBasis: 'empty',
         submitting: false,
+        error: null,
     },
 );
 
@@ -161,7 +151,7 @@ const form = reactive({
     basis: 'empty',
 });
 
-const keyInput = ref<HTMLInputElement | null>(null);
+const keyInput = ref<InstanceType<typeof EntryField> | null>(null);
 
 // Open → reset state + focus.
 watch(
@@ -176,10 +166,8 @@ watch(
     },
 );
 
-function onPlanKeyInput(value: string | number | null): void {
-    form.planKey = String(value ?? '')
-        .toUpperCase()
-        .replace(/[^A-Z0-9_]/g, '');
+function onPlanKeyInput(value: string): void {
+    form.planKey = value.toUpperCase().replace(/[^A-Z0-9_]/g, '');
 }
 
 const keyError = computed<string | null>(() => {
@@ -188,7 +176,7 @@ const keyError = computed<string | null>(() => {
         return msg.value.createDialog.errorKeyFormat;
     }
     if (props.existingPlanKeys.includes(form.planKey)) {
-        return formatMessage(msg.value.createDialog.errorKeyExists, { key: form.planKey });
+        return msg.value.createDialog.errorKeyExists;
     }
     return null;
 });
@@ -207,7 +195,7 @@ const choiceOptions = computed(() => {
         ...props.availableTemplates.map((t) => ({
             key: t.key,
             title: formatMessage(msg.value.createDialog.cloneOf, { label: t.label }),
-            subtitle: countsLabel(t),
+            subtitle: `${countsLabel(t)}. ${msg.value.createDialog.cloneOwnPrices}`,
         })),
     ];
     return options;
@@ -259,10 +247,6 @@ function onCancel(): void {
 .pcd-field {
     margin-bottom: var(--sa-space-5);
 }
-.pcd-row--2col .pcd-field {
-    margin-bottom: 0;
-}
-.pcd-row .pcd-field:last-child,
 .pcd-field-label {
     font-size: var(--sa-text-sm);
     font-weight: 600;
@@ -271,20 +255,6 @@ function onCancel(): void {
     align-items: center;
     gap: var(--sa-space-2);
     margin-bottom: var(--sa-space-2);
-}
-.pcd-kbd {
-    font: 600 var(--sa-text-xs) var(--sa-font-mono);
-    background: var(--sa-color-border-soft);
-    color: var(--sa-color-fg-secondary);
-    padding: var(--sa-space-1) var(--sa-space-2);
-    border-radius: var(--sa-radius-badge);
-    border: 1px solid var(--sa-color-border);
-    letter-spacing: var(--sa-tracking-wide);
-}
-.pcd-hint {
-    font-size: var(--sa-text-xs);
-    color: var(--sa-color-fg-subtle);
-    margin-top: var(--sa-space-2);
 }
 .pcd-choice-grid {
     display: grid;

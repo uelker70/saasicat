@@ -4,7 +4,7 @@
             <PlanDetailKpis
                 :on-sale-version="onSaleVersion"
                 :draft-version="draftVersion"
-                :tenant-total="tenantTotal"
+                :tenant-total="tenantCount"
                 :version-count="versions.length"
                 :published-count="publishedCount"
             />
@@ -18,7 +18,6 @@
                 :draft-version="draftVersion"
                 :next-draft-version="nextDraftVersion"
                 :timeline-ticks="timelineTicks"
-                :impact-by-version="impactByVersion"
                 :status-of="statusOf"
                 :status-chip="statusChip"
                 :editability-of="editabilityOf"
@@ -45,7 +44,7 @@
                 :quotas-of="quotasOf"
                 :feature-label="featureLabel"
                 :quota-label="quotaLabel"
-                :quota-unit="quotaUnit"
+                :quota-text="quotaText"
                 :bundle-label="bundleLabel"
             />
         </div>
@@ -63,9 +62,11 @@
         <PlanRetireDialog v-if="retirement" :flow="retirement" :plan="plan" />
 
         <PlanAuditLog
-            v-if="auditRows.length > 0 || loadingAudit"
+            v-if="auditRows.length > 0 || loadingAudit || auditUnreadable"
             :audit-rows="auditRows"
+            :versions="versions"
             :loading-audit="loadingAudit"
+            :unreadable="auditUnreadable"
         />
     </div>
 </template>
@@ -76,12 +77,17 @@ import { isVersionEditable, type PlanRow, type PlanVersionRow } from '@saasicat/
 import { formatCurrency } from '../../client/i18n/currency.js';
 import { formatStoredDay, storedDayOf } from '../../client/installation-day.js';
 import { versionOnSale, versionSale } from '../../client/version-sale.js';
-import { useSaMessages, useSuperAdminI18n } from '../../vue/use-super-admin-i18n.js';
+import {
+    useAdminErrorText,
+    useSaMessages,
+    useSuperAdminI18n,
+} from '../../vue/use-super-admin-i18n.js';
 import PlanAuditLog from './internal/PlanAuditLog.vue';
 import AdminSection from '../../ui/page/AdminSection.vue';
 import PlanDetailKpis from './internal/PlanDetailKpis.vue';
 import PlanRetireDialog from './PlanRetireDialog.vue';
 import PlanTerminateDialog from './PlanTerminateDialog.vue';
+import { useInstallationDays } from '../../vue/use-installation-days.js';
 import type { VersionRetirementFlow } from '../../vue/use-version-retirement.js';
 import PlanVersionDiffPanel from './internal/PlanVersionDiffPanel.vue';
 import PlanVersionsPanel from './internal/PlanVersionsPanel.vue';
@@ -105,9 +111,11 @@ const props = withDefaults(
     defineProps<{
         plan: PlanRow;
         versions: PlanVersionRow[];
-        impactByVersion?: Record<number, number>;
+        /** Tenants with a subscription on this plan, whichever version it is. */
+        tenantCount?: number;
         auditRows?: AuditRow[];
         loadingAudit?: boolean;
+        auditUnreadable?: boolean;
         availableQuotas?: DiscoveryQuota[];
         availableBundles?: BundleEntry[];
         featureRegistry?: Record<string, FeatureMeta>;
@@ -126,9 +134,10 @@ const props = withDefaults(
         retirement?: VersionRetirementFlow;
     }>(),
     {
-        impactByVersion: () => ({}),
+        tenantCount: 0,
         auditRows: () => [],
         loadingAudit: false,
+        auditUnreadable: false,
         availableQuotas: () => [],
         availableBundles: () => [],
         featureRegistry: () => ({}),
@@ -146,6 +155,8 @@ const emit = defineEmits<{
 
 const msg = useSaMessages('planDetail');
 const { locale, intlLocale } = useSuperAdminI18n();
+const errorText = useAdminErrorText();
+const days = useInstallationDays();
 
 // ── Status / Selection ──────────────────────────────────────────────
 function statusOf(v: PlanVersionRow): PlanVersionStatus {
@@ -179,7 +190,6 @@ const publishedCount = computed(() => props.versions.filter((v) => v.publishedAt
 const nextDraftVersion = computed(
     () => props.versions.reduce((m, v) => Math.max(m, v.version), 0) + 1,
 );
-const tenantTotal = computed(() => Object.values(props.impactByVersion).reduce((s, n) => s + n, 0));
 
 const newest = computed(() => chronological.value[chronological.value.length - 1] ?? null);
 const selectedId = ref<string | null>(newest.value?.id ?? null);
@@ -200,12 +210,26 @@ const predecessor = computed<PlanVersionRow | null>(() => {
 });
 
 // ── Timeline ticks ──────────────────────────────────────────────────
+/** The month of a day somebody picked, which is stored as its UTC midnight. */
+function monthOf(stored: string): string {
+    return new Date(`${storedDayOf(stored)}T00:00:00.000Z`).toLocaleDateString(intlLocale.value, {
+        month: 'short',
+        year: 'numeric',
+        timeZone: 'UTC',
+    });
+}
 const timelineTicks = computed(() => {
     const ticks: string[] = [];
     for (const v of chronological.value) {
-        if (v.validFrom) ticks.push(v.validFrom.slice(0, 7));
+        if (v.validFrom) ticks.push(monthOf(v.validFrom));
     }
-    ticks.push(msg.value.versions.timelineNow);
+    // Each month stands where its version begins, the last tick at the end of
+    // the bar: that is now, unless a version there has yet to begin.
+    const today = days.today();
+    const allBegun = props.versions.every(
+        ({ validFrom }) => !validFrom || storedDayOf(validFrom) <= today,
+    );
+    ticks.push(allBegun ? msg.value.versions.timelineNow : '');
     return ticks;
 });
 
@@ -234,6 +258,9 @@ function quotaLabel(key: string): string {
 }
 function quotaUnit(key: string): string {
     return props.availableQuotas.find((q) => q.quotaKey === key)?.unit || '';
+}
+function quotaText(key: string, amount: number): string {
+    return `${amount.toLocaleString(intlLocale.value)} ${quotaUnit(key)}`.trim();
 }
 function bundleLabel(key: string): string {
     return props.availableBundles.find((b) => b.bundleKey === key)?.label || key;
@@ -306,7 +333,6 @@ const diffRows = computed<DiffRow[]>(() => {
             key: f,
         });
     for (const q of diff.value.quotasChanged) {
-        const u = quotaUnit(q.key);
         out.push({
             id: 'cq-' + q.key,
             kind: 'mod',
@@ -314,12 +340,11 @@ const diffRows = computed<DiffRow[]>(() => {
             tag: msg.value.diff.tagChanged,
             label: quotaLabel(q.key),
             key: q.key,
-            from: `${q.from} ${u}`.trim(),
-            to: `${q.to} ${u}`.trim(),
+            from: quotaText(q.key, q.from),
+            to: quotaText(q.key, q.to),
         });
     }
     for (const q of diff.value.quotasAdded) {
-        const u = quotaUnit(q.key);
         out.push({
             id: 'aq-' + q.key,
             kind: 'add',
@@ -328,11 +353,10 @@ const diffRows = computed<DiffRow[]>(() => {
             label: quotaLabel(q.key),
             key: q.key,
             from: '—',
-            to: `${q.value} ${u}`.trim(),
+            to: quotaText(q.key, q.value),
         });
     }
     for (const q of diff.value.quotasRemoved) {
-        const u = quotaUnit(q.key);
         out.push({
             id: 'rq-' + q.key,
             kind: 'rm',
@@ -340,7 +364,7 @@ const diffRows = computed<DiffRow[]>(() => {
             tag: msg.value.diff.tagRemoved,
             label: quotaLabel(q.key),
             key: q.key,
-            from: `${q.value} ${u}`.trim(),
+            from: quotaText(q.key, q.value),
             to: '—',
         });
     }
@@ -351,7 +375,6 @@ const diffRows = computed<DiffRow[]>(() => {
             sign: '~',
             tag: msg.value.diff.tagChanged,
             label: msg.value.diff.priceLabel,
-            key: 'pricing',
             from: `${formatMoney(predecessor.value.monthlyNet)} / ${formatMoney(predecessor.value.yearlyNet)}`,
             to: `${formatMoney(selectedVersion.value.monthlyNet)} / ${formatMoney(selectedVersion.value.yearlyNet)}`,
         });
@@ -393,22 +416,7 @@ async function executeTerminate(): Promise<void> {
         terminateOpen.value = false;
         terminateTarget.value = null;
     } catch (err: unknown) {
-        const e = err as { status?: number; body?: { code?: string; message?: string } };
-        const code = e?.body?.code;
-        if (code === 'PLAN_TERMINATE_DATE_NOT_FUTURE') {
-            terminateError.value = msg.value.terminateDialog.errorDateNotFuture;
-        } else if (code === 'PLAN_VERSION_NOT_PUBLISHED' || code === 'PLAN_VERSION_SUPERSEDED') {
-            // Split out of the former PLAN_VERSION_NOT_LIVE; both mean the
-            // version cannot be terminated, so they share one message.
-            terminateError.value = msg.value.terminateDialog.errorVersionNotLive;
-        } else if (code === 'PLAN_TERMINATE_NOT_IMPLEMENTED') {
-            terminateError.value = msg.value.terminateDialog.errorNotImplemented;
-        } else if (e?.body?.message) {
-            terminateError.value = e.body.message;
-        } else {
-            terminateError.value =
-                err instanceof Error ? err.message : msg.value.terminateDialog.errorFailed;
-        }
+        terminateError.value = errorText(err);
     } finally {
         terminating.value = false;
     }
@@ -484,18 +492,16 @@ async function executeTerminate(): Promise<void> {
     content: '';
     width: 6px;
     height: 6px;
+    flex: none;
     border-radius: 50%;
     background: currentColor;
 }
 
-/* header */
-
-/* KPI cards */
-
 /* body */
 .pd-body {
     display: grid;
-    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+    /* The versions hold five columns side by side, the changes one. */
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
     gap: var(--sa-space-5);
     align-items: start;
 }
@@ -620,17 +626,22 @@ async function executeTerminate(): Promise<void> {
     color: var(--sa-color-fg-subtle);
 }
 
-/* versions table */
+/* versions table: on a width of its own that five columns do not fit, each
+ * version stands as a block instead (the `@container` rule below). */
+.pd-versions {
+    container: pd-versions / inline-size;
+}
 .pd-versions-tbl {
     display: grid;
     /* minmax(0, …) instead of a bare fr: otherwise the content columns do
        not shrink below their min-content width (long change notes) → the grid
        overflows and the card's overflow:hidden clips it on the right.
+       The first one holds the state, whose chip must not cover the days.
        Action column with a fixed minimum width (96px): a bare `auto`
        track collapses to pure padding width in the consumer context, and then
        the draft buttons are cut off. */
     grid-template-columns:
-        64px minmax(0, 1.4fr) minmax(0, 1.1fr) minmax(0, 0.8fr) minmax(0, 1fr)
+        minmax(min-content, 1fr) minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1.1fr)
         minmax(96px, auto);
     align-items: stretch;
     border-top: 1px solid var(--sa-color-border-soft);
@@ -641,7 +652,7 @@ async function executeTerminate(): Promise<void> {
 }
 .pd-versions-head > div {
     background: var(--sa-color-bg-surface-raised);
-    padding: var(--sa-space-3) var(--sa-space-4);
+    padding: var(--sa-space-3);
     font-size: var(--sa-text-2xs);
     text-transform: uppercase;
     letter-spacing: var(--sa-tracking-wider);
@@ -649,12 +660,16 @@ async function executeTerminate(): Promise<void> {
     font-weight: 700;
     border-bottom: 1px solid var(--sa-color-border);
 }
+/* The actions carry no name, so the last one has their column too. */
+.pd-versions-head > div:last-child {
+    grid-column: span 2;
+}
 .pd-vrow {
     display: contents;
     cursor: pointer;
 }
 .pd-vrow > div {
-    padding: var(--sa-space-4) var(--sa-space-4);
+    padding: var(--sa-space-4) var(--sa-space-3);
     border-bottom: 1px solid var(--sa-color-border-soft);
     display: flex;
     align-items: center;
@@ -697,6 +712,11 @@ async function executeTerminate(): Promise<void> {
     gap: var(--sa-space-2);
     align-items: flex-start;
 }
+/* A state that names its day takes several lines here, and a pill of several
+   lines is an oval. */
+.pd-vcol .chip {
+    border-radius: var(--sa-radius-tile);
+}
 .pd-v-num {
     font: 700 var(--sa-text-lg) var(--sa-font-body);
 }
@@ -707,6 +727,7 @@ async function executeTerminate(): Promise<void> {
 }
 .pd-validity-line {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--sa-space-2);
 }
@@ -729,19 +750,12 @@ async function executeTerminate(): Promise<void> {
     color: var(--sa-color-fg-subtle);
     margin-top: var(--sa-space-1);
 }
-.pd-impact-num {
-    font: 700 var(--sa-text-lg) var(--sa-font-body);
-}
-.pd-impact-sub {
-    font-size: var(--sa-text-xs);
-    color: var(--sa-color-fg-subtle);
-}
 .pd-change-note {
     color: var(--sa-color-fg-subtle);
     font-style: italic;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    /* All of it, on as many lines as it takes: a note cut short says nothing. */
+    hyphens: auto;
+    overflow-wrap: anywhere;
 }
 .pd-row-actions {
     display: flex;
@@ -764,22 +778,15 @@ async function executeTerminate(): Promise<void> {
 /* diff */
 .pd-diff-chips {
     display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
     gap: var(--sa-space-2);
 }
 .pd-diff-chip {
+    white-space: nowrap;
     font: 700 var(--sa-text-xs) var(--sa-font-mono);
     padding: var(--sa-space-1) var(--sa-space-3);
     border-radius: var(--sa-radius-badge);
-}
-.pd-diff-chip.add {
-    background: var(--sa-color-positive-surface);
-    color: var(--sa-color-positive-fg);
-    border: 1px solid var(--sa-color-positive-border);
-}
-.pd-diff-chip.rm {
-    background: var(--sa-color-negative-surface);
-    color: var(--sa-color-negative-fg);
-    border: 1px solid var(--sa-color-negative-border);
 }
 .pd-diff-chip.mod {
     background: var(--sa-color-border-soft);
@@ -992,6 +999,7 @@ async function executeTerminate(): Promise<void> {
 }
 .pd-audit-row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--sa-space-4);
     padding: var(--sa-space-3) 0;
@@ -1045,7 +1053,34 @@ async function executeTerminate(): Promise<void> {
 .pd-audit-what {
     font-size: var(--sa-text-md);
     color: var(--sa-color-fg-heading);
-    flex: 1;
+    flex: 1 1 200px;
+}
+
+/* A block: the version beside its actions, its days beside its price, and the
+ * note below. The ground alone says which one is a draft or selected. */
+@container pd-versions (max-width: 480px) {
+    .pd-versions-tbl {
+        display: block;
+    }
+    .pd-versions-head {
+        display: none;
+    }
+    .pd-vrow {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        border-bottom: 1px solid var(--sa-color-border-soft);
+    }
+    .pd-vrow > div {
+        padding: var(--sa-space-3) var(--sa-space-4);
+        border-bottom: 0;
+        box-shadow: none !important;
+    }
+    .pd-vrow > div:nth-child(4) {
+        grid-area: 3 / 1 / auto / -1;
+    }
+    .pd-vrow > div:nth-child(5) {
+        grid-area: 1 / 2;
+    }
 }
 
 @media (max-width: 1023.98px) {

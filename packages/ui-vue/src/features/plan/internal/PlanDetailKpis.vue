@@ -12,7 +12,7 @@
 
         <AdminKpi
             :label="msg.kpis.tenantImpact"
-            :value="tenantTotal"
+            :value="tenantTotal.toLocaleString(intlLocale)"
             :sub="msg.kpis.tenantsOnPlan"
         />
 

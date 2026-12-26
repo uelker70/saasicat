@@ -11,22 +11,19 @@
         :saving="area.saving.value"
         :publishing="area.publishing.value"
         :publish-error="area.saveError.value"
+        :findings="area.findings.value"
         @back="onBack"
         @save-and-exit="onSaveAndExit"
         @publish="onPublish"
     />
-    <AdminEmptyState v-else :title="msg.list.emptyNoPlans" />
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue';
-import { useRouter } from 'vue-router';
 
+import { predecessorOf } from '../client/plan-predecessor.js';
 import PlanReview from '../features/plan/PlanReview.vue';
-import AdminEmptyState from '../ui/feedback/AdminEmptyState.vue';
-import { usePlanArea } from '../features/plan/plan-area-context.js';
-import { usePlanWizard } from '../vue/plan-wizard.js';
-import { useSaMessages } from '../vue/use-super-admin-i18n.js';
+import { usePlanStep } from '../features/plan/plan-step.js';
 
 // Step 3 of the plan-version wizard, as its own route.
 //
@@ -34,10 +31,12 @@ import { useSaMessages } from '../vue/use-super-admin-i18n.js';
 // the server — nothing has been written at this point, and that is the whole
 // purpose of the step: look at the impact before committing to it. Going back
 // therefore returns to a form that still holds every value.
-const router = useRouter();
-const area = usePlanArea();
-const wizard = usePlanWizard();
-const msg = useSaMessages('plans');
+const { router, area, wizard, leaveWizard } = usePlanStep();
+
+/** The version as the server holds it, or `undefined` for one that is not stored yet. */
+const stored = computed(() =>
+    area.versions.value.find(({ id }) => id === wizard.editing.value?.editingId),
+);
 
 /** The unsaved version the review renders, assembled from the wizard's form. */
 const reviewVersion = computed(() => {
@@ -54,7 +53,7 @@ const reviewVersion = computed(() => {
         monthlyNet: form?.monthlyNet ?? '0.00',
         yearlyNet: form?.yearlyNet ?? '0.00',
         marketed: form?.marketed ?? true,
-        publishedAt: null,
+        publishedAt: stored.value?.publishedAt ?? null,
         supersededAt: null,
         publishedChanges: null,
         changeNote: form?.changeNote ?? '',
@@ -69,18 +68,12 @@ const reviewVersion = computed(() => {
     };
 });
 
-/** The version this draft would supersede. */
-const predecessor = computed(() => {
-    const live = area.versions.value.filter(
-        (v) => v.publishedAt !== null && v.supersededAt === null,
-    );
-    if (live.length === 0) return null;
-    return live.reduce((a, b) => (a.version > b.version ? a : b));
-});
+/** The version this one follows. */
+const predecessor = computed(() => predecessorOf(area.versions.value, reviewVersion.value));
 
 /** Step 3 → step 2. The form is untouched, so nothing has to be restored. */
 function onBack(): void {
-    void router.push('/admin/plans/version/edit');
+    void router.push(area.routes.value.edit);
 }
 
 /**
@@ -119,10 +112,5 @@ async function onPublish(payload: {
     );
     if (!published) return;
     leaveWizard();
-}
-
-function leaveWizard(): void {
-    wizard.reset();
-    void router.push('/admin/plans');
 }
 </script>

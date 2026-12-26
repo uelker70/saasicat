@@ -54,6 +54,19 @@
     color: var(--sa-color-fg-body);
 }
 
+/* On a phone a page has one margin, wherever it stands: the shell's around it,
+ * or its own where the shell gives it the full width or there is no shell.
+ * `:where()` keeps both at one class, so a screen that brings its own frame —
+ * the login, the setup — keeps it here as well. */
+@media (max-width: 599.98px) {
+    .sa-page {
+        padding: var(--sa-pad-page);
+    }
+    :where(.sa-admin-content:not(.sa-admin-content--fullbleed)) .sa-page {
+        padding: 0;
+    }
+}
+
 /* Consumer apps load Quasar, whose element-level h1–h6 rules carry display
  * sizes and huge line-heights. Neutralised here so a bare heading inside a
  * page is legible without a class of its own.

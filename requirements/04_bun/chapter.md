@@ -1994,6 +1994,7 @@ _Tested by:_
         - updateBundleDraft blocks published-but-future validFrom in the past
         - updateBundleDraft blocks validFrom before the predecessor version
         - updateBundleDraft blocks validUntil before validFrom
+        - what updateBundleDraft refuses names its days as days
         - updateBundleDraft blocks published-but-future BundleVersion with subscription
         - discardBundleDraft removes draft + throws on published
         - updateBundleDraft blocks published version that is not latest-in-chain
@@ -2327,6 +2328,9 @@ _Tested by:_
         - …and an override that nulls a cycle takes that plan’s price away
         - without a plan repository the catalogue cannot be derived, so nothing is claimed
         - an override that removes the price for one plan still publishes
+- `packages/ui-vue/tests/component/publishing-an-add-on-takes-what-is-typed.test.ts`
+    - what has to be confirmed first
+        - $price has to be meant
 
 <!-- END proof -->
 

@@ -6,7 +6,7 @@
             :value="totalScheduledVersions"
             :sub="msg.kpis.scheduledSub"
         />
-        <AdminKpi :label="msg.kpis.drafts" :value="totalDraftVersions" :sub="draftsSub" />
+        <AdminKpi :label="msg.kpis.drafts" :value="totalDraftVersions" :sub="msg.kpis.draftsSub" />
         <AdminKpi :label="msg.kpis.translated" :value="translatedCount" :sub="translatedSub" />
     </AdminStatistics>
 </template>
@@ -26,7 +26,6 @@ const props = defineProps<{
     scheduledBundlesCount: number;
     totalScheduledVersions: number;
     totalDraftVersions: number;
-    draftBundlesCount: number;
     translatedCount: number;
     localesCount: number;
 }>();
@@ -38,9 +37,6 @@ const totalSub = computed(() =>
         onSale: props.onSaleCount,
         scheduled: props.scheduledBundlesCount,
     }),
-);
-const draftsSub = computed(() =>
-    formatMessage(msg.value.kpis.draftsSub, { count: props.draftBundlesCount }),
 );
 const translatedSub = computed(() =>
     formatMessage(msg.value.kpis.translatedSub, { count: props.localesCount }),

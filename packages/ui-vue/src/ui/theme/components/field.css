@@ -24,6 +24,15 @@
     background: var(--sa-color-bg-surface);
 }
 
+/* The calendar button inside a date field is the browser's, which draws it dark
+ * until it is told the field stands on a dark surface. `.sa-dialog` is named as
+ * well: the pages bring their own Quasar, and the class `.sa-portal` is given to
+ * the one the application installs. */
+body.body--dark :is(.sa-page, .sa-portal) .q-field input[type='date'],
+body.body--dark .sa-dialog .q-field input[type='date'] {
+    color-scheme: dark;
+}
+
 /* The filter row (see AdminFilters). Declared once so no page writes its own
  * flex rule — which is how five pages ended up with five filter bars. */
 .sa-filters .sa-filters__body {

@@ -1,20 +1,22 @@
 // useBulkPublish — bulk-publish modal orchestration.
 //
-// SuperAdmin selects N drafts from the versions page list, enters a shared
-// `changeNote` and triggers the publish. The platform composable runs the
-// publishes **in parallel** and tracks the status per draft (pending/
-// publishing/published/failed) — the modal renders a live table with a
-// progress bar per item.
+// SuperAdmin selects N drafts, enters a shared `changeNote` and triggers the
+// publish. The publish endpoint puts the stored draft on sale and reads no
+// note from the request, so the note is stored on each draft first, at its
+// `draftEndpoints` URL. The platform composable runs the publishes **in
+// parallel** and tracks the status per draft (pending/publishing/published/
+// failed) — the modal renders a live table with a progress bar per item.
 //
 // What the platform does NOT do: TOTP code entry + setting the MFA header.
 // The consumer shell (Quasar modal or similar) does that and passes the
 // `mfaCode` parameter through.
 
 import { computed, ref, type ComputedRef, type Ref } from 'vue';
-import { readErrorDetail } from '../client/admin-error.js';
+import { formatMessage } from '../client/i18n/format.js';
+import { sendJson } from '../client/http-json.js';
 import { mfaHeader } from '../client/mfa-header.js';
 import { defaultHttpClient, type HttpClient } from '../client/types.js';
-import { useSaMessages } from './use-super-admin-i18n.js';
+import { useAdminErrorText, useSaMessages } from './use-super-admin-i18n.js';
 
 export type BulkItemKind = 'plan';
 
@@ -40,6 +42,14 @@ export interface UseBulkPublishOptions {
      * `/api/v1/admin/...`), so consumers supply the full URL per kind.
      */
     endpoints: Record<BulkItemKind, (draftId: string) => string>;
+    /**
+     * Where a draft is stored, per kind (`PATCH /admin/catalog/plan-versions/:id`).
+     * The change note goes onto the draft there before it is published. Without
+     * it the note only travels with the publish request, which the platform's
+     * endpoint does not read: the version is then published with the note its
+     * draft had, or with none.
+     */
+    draftEndpoints?: Record<BulkItemKind, (draftId: string) => string>;
     http?: HttpClient;
 }
 
@@ -56,9 +66,10 @@ export interface UseBulkPublishResult {
     /** Resets the bulk set — e.g. after modal open. */
     setItems: (items: Array<Omit<BulkPublishItem, 'status'>>) => void;
     /**
-     * Triggers the bulk publish. `changeNote` is required for all
-     * drafts; `mfaCode` is optional and is sent in the `X-Mfa-Code`
-     * header when present.
+     * Publishes every draft that is not published yet, so a second call sends
+     * only those that failed. `changeNote` is required: without one nothing is
+     * sent, and each of them says so under its label. `mfaCode` is optional and
+     * is sent in the `X-Mfa-Code` header when present.
      */
     run: (input: { changeNote: string; mfaCode?: string }) => Promise<void>;
 }
@@ -73,7 +84,8 @@ export function useBulkPublish(options: UseBulkPublishOptions): UseBulkPublishRe
         );
     }
     const http = options.http ?? defaultHttpClient();
-    const endpoints = options.endpoints;
+    const { endpoints, draftEndpoints } = options;
+    const errorText = useAdminErrorText();
     const items = ref<BulkPublishItem[]>([]) as Ref<BulkPublishItem[]>;
 
     const successCount = computed(() => items.value.filter((i) => i.status === 'published').length);
@@ -98,43 +110,46 @@ export function useBulkPublish(options: UseBulkPublishOptions): UseBulkPublishRe
         body: { changeNote: string },
         mfaCode?: string,
     ): Promise<void> {
+        const withCode: HttpClient = (url, init) =>
+            http(url, { ...init, headers: { ...init?.headers, ...mfaHeader(mfaCode) } });
         item.status = 'publishing';
+        item.error = undefined;
+        item.result = undefined;
         try {
-            const url = endpoints[item.kind](item.draftId);
-            const res = await http(url, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', ...mfaHeader(mfaCode) },
-                body: JSON.stringify(body),
-            });
-            if (res.status >= 200 && res.status < 300) {
-                item.result = await res.json();
-                item.status = 'published';
-            } else {
-                // What the server said in words; the page of a proxy that
-                // answered in its place says nothing an operator can use.
-                const said = readErrorDetail(await res.json().catch(() => undefined));
-                item.error = said ? `HTTP ${res.status}: ${said}` : `HTTP ${res.status}`;
-                item.status = 'failed';
+            if (draftEndpoints) {
+                await sendJson(http, 'PATCH', draftEndpoints[item.kind](item.draftId), body);
             }
+            item.result = await sendJson(
+                withCode,
+                'POST',
+                endpoints[item.kind](item.draftId),
+                body,
+            );
+            item.status = 'published';
         } catch (err) {
-            item.error = err instanceof Error ? err.message : String(err);
+            item.error = errorText(err);
             item.status = 'failed';
         }
     }
 
     async function run(input: { changeNote: string; mfaCode?: string }): Promise<void> {
         const note = input.changeNote.trim();
+        // A version on sale takes no other note, and one on its way is not sent twice.
+        const open = items.value.filter(
+            ({ status }) => status === 'pending' || status === 'failed',
+        );
         if (note.length === 0) {
-            // Mark all items as failed with a clear reason.
-            for (const item of items.value) {
+            for (const item of open) {
                 item.status = 'failed';
-                item.error = msg.value.bulkPublish.changeNoteRequired;
+                item.error = formatMessage(msg.value.bulkPublish.changeNoteRequired, {
+                    version: item.label,
+                });
             }
             return;
         }
         // Parallel publishes — the server enforces an optimistic lock per draft.
         await Promise.all(
-            items.value.map((item) => publishOne(item, { changeNote: note }, input.mfaCode)),
+            open.map((item) => publishOne(item, { changeNote: note }, input.mfaCode)),
         );
     }
 

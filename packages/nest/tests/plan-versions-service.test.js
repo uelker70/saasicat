@@ -523,6 +523,34 @@ describe('PlanVersionsService — Lifecycle', () => {
         );
     });
 
+    for (const [method, ask] of [
+        ['discardPlanDraft', (versions) => versions.discardPlanDraft('v-gone')],
+        ['getPlanVersion', (versions) => versions.getPlanVersion('v-gone')],
+        ['updatePlanDraft', (versions) => versions.updatePlanDraft('v-gone', {})],
+        ['publishPlanVersion', (versions) => versions.publishPlanVersion('v-gone')],
+        [
+            'terminatePlanVersion',
+            (versions) =>
+                versions.terminatePlanVersion('v-gone', new Date('2099-01-01T23:59:59.000Z')),
+        ],
+    ]) {
+        test(`${method}: a version that is gone is refused in the words of its code`, async () => {
+            const { versions } = await setupWithPlan();
+            await assert.rejects(
+                () => ask(versions),
+                (error) => {
+                    assert.equal(error.getStatus(), 404);
+                    assert.deepEqual(error.getResponse(), {
+                        code: 'PLAN_VERSION_NOT_FOUND',
+                        message: 'Version “v-gone” of the plan was not found.',
+                        params: { versionId: 'v-gone' },
+                    });
+                    return true;
+                },
+            );
+        });
+    }
+
     test('getPlanVersion: NotFound for unknown ID', async () => {
         const { versions } = await setupWithPlan();
         await assert.rejects(
@@ -893,6 +921,163 @@ describe('PlanVersionsService — published-but-future editing (Pack 2c)', () =>
                 return true;
             },
         );
+    });
+
+    // @requirement SC-PLAN-012 — There is no gap and no overlap between two versions of a plan
+    describe('the window of a version that is published and not on sale yet', () => {
+        const entries = { features: ['A'], quotas: {}, monthlyNet: '5.00', yearlyNet: '50.00' };
+        const window = ({ validFrom, validUntil }) => [validFrom, validUntil].map(dayOf);
+        const dayOf = (moment) => moment && String(moment).slice(0, 10);
+
+        /** v1 on sale, and v2 published to follow it on 1 June 2099. */
+        async function followed() {
+            const { versions, plan, repo } = await setupWithPlan(
+                'STARTER',
+                new FakeSubscriptionRepository(),
+            );
+            const publish = async (validFrom) => {
+                const { planVersion } = await versions.createPlanDraft({
+                    planId: plan.id,
+                    ...entries,
+                });
+                const published = await versions.publishPlanVersion(planVersion.id, {
+                    publishedByUserId: null,
+                    validFrom,
+                });
+                return published.planVersion.id;
+            };
+            const v1 = await publish(FUTURE);
+            const v2 = await publish(FUTURE_NEXT);
+            return { versions, repo, v1, v2 };
+        }
+
+        for (const [what, sent, code] of [
+            ['a day later', { validFrom: '2099-06-02' }, 'PLAN_VERSION_VALID_FROM_NOT_GAPLESS'],
+            ['a day earlier', { validFrom: '2099-05-31' }, 'PLAN_VERSION_VALID_FROM_NOT_GAPLESS'],
+            [
+                'onto the first day of the version before',
+                { validFrom: FUTURE },
+                'PLAN_VERSION_VALID_FROM_NOT_AFTER_PREVIOUS',
+            ],
+            ['to no first day', { validFrom: null }, 'PLAN_VERSION_VALID_FROM_REQUIRED'],
+            [
+                'to an end on its first day',
+                { validUntil: FUTURE_NEXT },
+                'PLAN_VERSION_VALID_UNTIL_BEFORE_FROM',
+            ],
+        ]) {
+            test(`is not moved ${what}, and nothing is stored`, async () => {
+                const { versions, v2 } = await followed();
+                await assert.rejects(
+                    () => versions.updatePlanDraft(v2, { monthlyNet: '7.00', ...sent }),
+                    (error) => error.getResponse().code === code,
+                );
+                const stored = await versions.getPlanVersion(v2);
+                assert.equal(stored.monthlyNet, '5.00');
+                assert.deepEqual(window(stored), [FUTURE_NEXT, null]);
+            });
+        }
+
+        test('takes an end after its first day', async () => {
+            const { versions, v2 } = await followed();
+            await versions.updatePlanDraft(v2, { validUntil: '2099-06-02' });
+            assert.deepEqual(window(await versions.getPlanVersion(v2)), [
+                FUTURE_NEXT,
+                '2099-06-02',
+            ]);
+        });
+
+        test('is sent back as it stands with another price', async () => {
+            const { versions, v2 } = await followed();
+            const { planVersion } = await versions.updatePlanDraft(v2, {
+                monthlyNet: '7.00',
+                validFrom: FUTURE_NEXT,
+                validUntil: null,
+            });
+            assert.equal(planVersion.monthlyNet, '7.00');
+        });
+
+        test('that an earlier write left with a gap keeps neither a price nor the right day from being stored', async () => {
+            const { versions, repo, v2 } = await followed();
+            await repo.updatePlanVersionDraft(v2, { validFrom: '2099-07-01' });
+
+            const priced = await versions.updatePlanDraft(v2, {
+                monthlyNet: '7.00',
+                validFrom: '2099-07-01',
+            });
+            assert.equal(priced.planVersion.monthlyNet, '7.00');
+            await versions.updatePlanDraft(v2, { validFrom: FUTURE_NEXT });
+            assert.deepEqual(window(await versions.getPlanVersion(v2)), [FUTURE_NEXT, null]);
+        });
+
+        test('that an earlier write left with a gap takes an end, and is not asked about its start', async () => {
+            const { versions, repo, v2 } = await followed();
+            await repo.updatePlanVersionDraft(v2, { validFrom: '2099-07-01' });
+
+            await versions.updatePlanDraft(v2, { validUntil: '2099-12-31' });
+            assert.deepEqual(window(await versions.getPlanVersion(v2)), [
+                '2099-07-01',
+                '2099-12-31',
+            ]);
+        });
+
+        describe('of a first version', () => {
+            const dayFromToday = (days) =>
+                new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+            async function first() {
+                const { versions, plan } = await setupWithPlan(
+                    'STARTER',
+                    new FakeSubscriptionRepository(),
+                );
+                const { planVersion } = await versions.createPlanDraft({
+                    planId: plan.id,
+                    ...entries,
+                });
+                await versions.publishPlanVersion(planVersion.id, {
+                    publishedByUserId: null,
+                    validFrom: FUTURE,
+                });
+                return { versions, v1: planVersion.id };
+            }
+
+            for (const [when, days] of [
+                ['tomorrow', 1],
+                ['a year from now', 365],
+            ]) {
+                test(`moves to ${when}, since nothing ends the day before it`, async () => {
+                    const { versions, v1 } = await first();
+                    const day = dayFromToday(days);
+                    await versions.updatePlanDraft(v1, { validFrom: day });
+                    assert.deepEqual(window(await versions.getPlanVersion(v1)), [day, null]);
+                });
+            }
+
+            for (const [when, days] of [
+                ['today', 0],
+                ['yesterday', -1],
+            ]) {
+                test(`does not move to ${when}: nobody confirmed that sale`, async () => {
+                    const { versions, v1 } = await first();
+                    await assert.rejects(
+                        () => versions.updatePlanDraft(v1, { validFrom: dayFromToday(days) }),
+                        (error) =>
+                            error.getResponse().code === 'PLAN_VERSION_VALID_FROM_NOT_FUTURE',
+                    );
+                    assert.deepEqual(window(await versions.getPlanVersion(v1)), [FUTURE, null]);
+                });
+            }
+        });
+
+        test('of a draft is judged when it is published, not before', async () => {
+            const { versions, plan } = await setupWithPlan();
+            const { planVersion } = await versions.createPlanDraft({
+                planId: plan.id,
+                ...entries,
+            });
+            const updated = await versions.updatePlanDraft(planVersion.id, { validFrom: null });
+            assert.equal(updated.planVersion.validFrom, null);
+        });
     });
 
     test('listPlanVersions annotates isLatestInChain + subscriptionCount on the latest version', async () => {

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import { PlansService, PlanVersionsService } from '../dist/catalog/index.js';
 import { FakePlanRepository } from '../dist/testing/index.js';
+import { ERROR_MESSAGES_EN, resolveErrorMessage } from '@saasicat/core';
 
 // PlansService — plan-root CRUD.
 // PlanVersion lifecycle is explicitly not part of this package (follows in Pack 2).
@@ -204,6 +205,14 @@ describe('PlansService — root operations', () => {
                 assert.equal(err.response.publishedCount, 2);
                 assert.equal(err.response.liveCount, 1);
                 assert.equal(err.response.supersededCount, 1);
+                // The sentence a caller reads is the catalogue's, with every
+                // value it names filled in from `params`.
+                assert.equal(
+                    err.response.message,
+                    resolveErrorMessage(err.response, {}, ERROR_MESSAGES_EN),
+                );
+                assert.match(err.response.message, /published versions: 2, not replaced: 1/);
+                assert.equal(err.response.params.planKey, 'WITH_SUPERSEDED');
                 return true;
             },
         );
@@ -271,6 +280,11 @@ describe('PlansService — root operations', () => {
                 assert.equal(err.status, 422);
                 assert.equal(err.response.code, 'PLAN_HAS_DRAFTS');
                 assert.equal(err.response.draftCount, 1);
+                assert.equal(
+                    err.response.message,
+                    resolveErrorMessage(err.response, {}, ERROR_MESSAGES_EN),
+                );
+                assert.match(err.response.message, /open drafts \(1\)/);
                 return true;
             },
         );

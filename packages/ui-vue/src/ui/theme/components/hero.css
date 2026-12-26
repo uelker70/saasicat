@@ -44,3 +44,11 @@
     gap: 8px;
     align-items: center;
 }
+
+/* On a phone the hero shares the inset of the sections below it, so the page
+ * title stands above theirs. */
+@media (max-width: 599.98px) {
+    .sa-page-head {
+        padding-inline: var(--sa-pad-section);
+    }
+}

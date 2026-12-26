@@ -354,6 +354,29 @@ describe('the token layers only point one way', () => {
         );
     });
 
+    // CSS drops a declaration that names a token nobody declares, without a word:
+    // the corner is square, the text inherits its colour. A name with a fallback
+    // is one an application may declare.
+    test('every token used without a fallback is declared', () => {
+        const declared = new Set();
+        const used = [];
+        for (const file of walk(SRC, (name) => /\.(?:vue|css|ts)$/.test(name))) {
+            const text = withoutComments(readFileSync(file, 'utf8'));
+            for (const [, name] of text.matchAll(/(--sa-[a-z0-9-]+)['"]?\]?\s*:/g)) {
+                declared.add(name);
+            }
+            for (const [, name] of text.matchAll(/var\((--sa-[a-z0-9-]+)\)/g)) {
+                used.push(`${name}  ${relative(SRC, file)}`);
+            }
+        }
+        assert.ok(used.length > 500, `the sweep found only ${used.length} uses`);
+        assert.deepEqual(
+            used.filter((use) => !declared.has(use.split(' ')[0])),
+            [],
+            'no stylesheet declares these. docs/reference/design-tokens.md lists the names.',
+        );
+    });
+
     test('a foreground role is never used as a background', () => {
         // `background: var(--sa-color-fg-heading)` is right in light and white
         // on white in dark, and it is how seven rules were written after the

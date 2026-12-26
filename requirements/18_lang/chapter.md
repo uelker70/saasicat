@@ -100,7 +100,7 @@ _Tested by:_
         - storageKeyPrefix separates apps sharing one origin
     - helper modules reach app-supplied languages
         - discovery status labels follow an app language
-        - relative-date wording follows an app language
+        - the words of a version comparison follow an app language
         - version sale labels follow an app language
         - untranslated keys in those namespaces fall back, not blank
         - overrides reach the same namespaces
@@ -247,7 +247,7 @@ _Tested by:_
         - storageKeyPrefix separates apps sharing one origin
     - helper modules reach app-supplied languages
         - discovery status labels follow an app language
-        - relative-date wording follows an app language
+        - the words of a version comparison follow an app language
         - version sale labels follow an app language
         - untranslated keys in those namespaces fall back, not blank
         - overrides reach the same namespaces
@@ -265,6 +265,16 @@ _Source:_ release 0.18.0
 
 _Tested by:_
 
+- `packages/nest/tests/bundles-service.test.js`
+    - BundlesService — Editability annotation (Pack 2c)
+        - what updateBundleDraft refuses names its days as days
+- `packages/nest/tests/validity-window.test.js`
+    - the days a refusal names are days, as the stored versions give them back
+        - a gap after the predecessor
+        - a start before the predecessor’s
+        - an end that is not after the start
+        - a plan’s version too, over the same rule
+        - what is no day at all is quoted as it was given
 - `packages/ui-vue/tests/admin-error.test.js`
     - a refusal the platform knows by its code
         - reads in the interface’s language with its values, not in the server’s
@@ -279,6 +289,8 @@ _Tested by:_
         - German reads German
         - the flag a status raises follows it too
         - and so does the sentence for a feature with nothing behind it
+- `packages/ui-vue/tests/component/a-tenant-count-is-written-as-the-language-writes-it.test.ts`
+    - in %s writes %s
 - `packages/ui-vue/tests/component/pilot-dialogs.test.ts`
     - a pilot dialog shows what the route answered
         - creating › a refused address reads as the catalogue sentence, and the prompt closes
@@ -361,7 +373,7 @@ _Tested by:_
         - storageKeyPrefix separates apps sharing one origin
     - helper modules reach app-supplied languages
         - discovery status labels follow an app language
-        - relative-date wording follows an app language
+        - the words of a version comparison follow an app language
         - version sale labels follow an app language
         - untranslated keys in those namespaces fall back, not blank
         - overrides reach the same namespaces

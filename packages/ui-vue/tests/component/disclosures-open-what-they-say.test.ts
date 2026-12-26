@@ -19,7 +19,10 @@ import { reactive, ref } from 'vue';
 import type { PlanVersionRow, PromotionRow } from '@saasicat/core';
 
 import MarketingCatalogAdmin from '../../src/internal/marketing-catalog-page/MarketingCatalogAdmin.vue';
-import type { MarketingRow } from '../../src/internal/marketing-catalog-page/types.js';
+import type {
+    MarketingFieldEdits,
+    MarketingRow,
+} from '../../src/internal/marketing-catalog-page/types.js';
 import MarketingPromotionsTab from '../../src/features/marketing/MarketingPromotionsTab.vue';
 import PromoCodeDialogFields, {
     type PromoCodeSharedForm,
@@ -40,6 +43,14 @@ const provide = {
     global: {
         provide: { [SUPER_ADMIN_I18N_KEY as symbol]: createSuperAdminI18n({ locale: ref('en') }) },
     },
+};
+
+/** Fields nobody types into here. */
+const FIELDS_AS_STORED: MarketingFieldEdits = {
+    textOf: () => '',
+    errorOf: () => null,
+    type: () => {},
+    commit: () => {},
 };
 
 function promotion(id: string, internalLabel: string): PromotionRow {
@@ -257,10 +268,11 @@ describe('a marketing row opens its editor from anywhere but its fields', () => 
     // Only its presence is read here: it is what makes the row openable.
     const liveVersion = { id: 'ver-1', planId: 'plan-1', version: 1 } as PlanVersionRow;
 
-    const row = {
+    const row: MarketingRow = {
         plan,
         accent: '#3f6bff',
         liveVersion,
+        versionsKnown: true,
         publishedVersions: [liveVersion],
         projection: null,
         m: {
@@ -276,7 +288,7 @@ describe('a marketing row opens its editor from anywhere but its fields', () => 
             topFeatures: [],
             priceTag: null,
         },
-    } as MarketingRow;
+    };
 
     const secondRow = { ...row, plan: { ...plan, id: 'plan-2', planKey: 'BASIC', label: 'Basic' } };
     const thirdRow = { ...row, plan: { ...plan, id: 'plan-3', planKey: 'FREE', label: 'Free' } };
@@ -290,6 +302,8 @@ describe('a marketing row opens its editor from anywhere but its fields', () => 
             props: {
                 adminRows: rows,
                 busy: false,
+                unread: false,
+                fields: FIELDS_AS_STORED,
                 expandedKey: null,
                 activeLocale: 'en',
                 defaultLocale: 'en',
@@ -297,7 +311,6 @@ describe('a marketing row opens its editor from anywhere but its fields', () => 
                 formatVersionTitle: () => 'v1',
                 formatVersionTab: () => 'v1',
                 autoCtaText: () => 'Start now',
-                ctaValue: (raw: string) => raw || null,
                 resolveComponentLabel: (key: string) => key,
                 suggestionsFor: () => [],
             },

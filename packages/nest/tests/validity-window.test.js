@@ -1,6 +1,8 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
+import { ERROR_MESSAGES_DE, catalogueSentenceFor, writeDayParams } from '@saasicat/core';
+
 import {
     BUNDLE_VERSION_WINDOW_CODES,
     PLAN_VERSION_WINDOW_CODES,
@@ -197,5 +199,69 @@ describe('the window a version is refused for', () => {
             assert.equal(body.previousValidUntil, '2026-03-31');
             assert.match(body.message, /2026-04-01/);
         }
+    });
+});
+
+/** What a German reader is told: the days a refusal names, in the sentence of its code. */
+function germanSentence(publishMeta, draft, previous, codes = CODES) {
+    try {
+        resolveValidityWindow(publishMeta, draft, previous, codes);
+    } catch (err) {
+        const body = err.getResponse();
+        const inGerman = (day) => day.split('-').reverse().join('.');
+        const params = writeDayParams(body.params, body.dayParams, inGerman);
+        return catalogueSentenceFor({ ...body, params }, ERROR_MESSAGES_DE);
+    }
+    return null;
+}
+
+// @requirement SC-LANG-005 — Every string on a screen follows the language that was chosen
+describe('the days a refusal names are days, as the stored versions give them back', () => {
+    const previous = {
+        validFrom: '2026-01-01T00:00:00.000Z',
+        validUntil: '2026-03-31T00:00:00.000Z',
+    };
+
+    test('a gap after the predecessor', () => {
+        assert.equal(
+            germanSentence({}, { validFrom: '2026-05-01T00:00:00.000Z' }, previous),
+            'Die vorige Version gilt bis 31.03.2026. Die neue muss am Tag danach beginnen, am 01.04.2026. Angegeben ist 01.05.2026.',
+        );
+    });
+
+    test('a start before the predecessor’s', () => {
+        assert.equal(
+            germanSentence({}, { validFrom: '2025-12-31T00:00:00.000Z' }, previous),
+            '„Gültig ab“ (31.12.2025) muss nach dem „Gültig ab“ der vorigen Version (01.01.2026) liegen.',
+        );
+    });
+
+    test('an end that is not after the start', () => {
+        assert.equal(
+            germanSentence(
+                {},
+                { validFrom: '2026-03-01T00:00:00.000Z', validUntil: '2026-02-28T00:00:00.000Z' },
+                null,
+            ),
+            '„Gültig bis“ (28.02.2026) muss nach „Gültig ab“ (01.03.2026) liegen.',
+        );
+    });
+
+    test('a plan’s version too, over the same rule', () => {
+        const said = germanSentence(
+            {},
+            { validFrom: '2026-05-01T00:00:00.000Z' },
+            previous,
+            PLAN_VERSION_WINDOW_CODES,
+        );
+        for (const day of ['31.03.2026', '01.04.2026', '01.05.2026']) assert.ok(said.includes(day));
+        assert.ok(!said.includes('T00:00'));
+    });
+
+    test('what is no day at all is quoted as it was given', () => {
+        assert.equal(
+            germanSentence({ validFrom: 'someday' }, {}, null),
+            '„Gültig ab“ (someday) ist kein Datum in der Form JJJJ-MM-TT.',
+        );
     });
 });

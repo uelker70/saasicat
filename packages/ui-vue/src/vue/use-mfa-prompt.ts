@@ -2,6 +2,7 @@ import { AUTH_ERROR_CODES } from '@saasicat/core';
 import { ref, type Ref } from 'vue';
 
 import { toAdminError } from '../client/admin-error.js';
+import { useSaMessages } from './use-super-admin-i18n.js';
 
 /** The status a route answers with when it refuses the code: wrong, expired, or missing. */
 const CODE_REFUSED = 401;
@@ -16,11 +17,17 @@ const NO_CODE_HELPS: ReadonlySet<string> = new Set([
     AUTH_ERROR_CODES.NOT_AUTHENTICATED,
 ]);
 
-/** Whether the route refused the code itself, so another code may pass. */
-function refusedTheCode(err: unknown): boolean {
-    const error = toAdminError(err);
-    if (error.status !== CODE_REFUSED) return false;
-    return error.code === undefined || !NO_CODE_HELPS.has(error.code);
+/**
+ * What a refusal says about the code: that it was refused, that it `may` have
+ * been, or `null` where another code changes nothing. A `401` without a code of
+ * its own comes from a guard in front of the platform's, or through a filter
+ * that drops it, and an ended session answers the same way.
+ */
+function refusalOfTheCode(err: unknown): 'it was' | 'it may have been' | null {
+    const { status, code } = toAdminError(err);
+    if (status !== CODE_REFUSED) return null;
+    if (code === undefined) return 'it may have been';
+    return NO_CODE_HELPS.has(code) ? null : 'it was';
 }
 
 /** What became of an action taken behind the second factor. */
@@ -59,7 +66,9 @@ export interface MfaPrompt {
      * code or the user cancels.
      *
      * A refused code keeps the dialog open with `invalidCode` and asks again,
-     * because the operator can fix that without starting over. Any other
+     * because the operator can fix that without starting over. Where a `401`
+     * does not name what it refused, the dialog says that the session may have
+     * ended. Any other
      * failure closes the dialog and is rethrown: it is the action's own error,
      * and the caller already knows how to show it. So is a `401` whose code
      * says no code helps — `MFA_NOT_SET_UP`, `NOT_AUTHENTICATED` — whose own
@@ -73,6 +82,7 @@ export interface MfaPrompt {
 }
 
 export function useMfaPrompt(): MfaPrompt {
+    const shell = useSaMessages('shell');
     const show = ref(false);
     const description = ref('');
     const error = ref('');
@@ -117,12 +127,12 @@ export function useMfaPrompt(): MfaPrompt {
             invalidCode: string,
             action: (code: string) => Promise<T>,
         ): Promise<MfaOutcome<T>> {
-            let refused = false;
+            let refused = '';
             for (;;) {
                 const pending = prompt(next);
                 // `prompt` opens with a clean slate, so a refused code is said
                 // on the dialog it reopens rather than before it.
-                if (refused) error.value = invalidCode;
+                error.value = refused;
                 const code = await pending;
                 if (code === null) return { done: false };
                 try {
@@ -130,11 +140,12 @@ export function useMfaPrompt(): MfaPrompt {
                     show.value = false;
                     return { done: true, value };
                 } catch (err) {
-                    if (!refusedTheCode(err)) {
+                    const refusal = refusalOfTheCode(err);
+                    if (refusal === null) {
                         show.value = false;
                         throw err;
                     }
-                    refused = true;
+                    refused = refusal === 'it was' ? invalidCode : shell.value.mfa.codeOrSession;
                 }
             }
         },

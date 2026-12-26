@@ -152,11 +152,10 @@ const READABLE_ACCENT_SHARE = 50;
  * reaches here from a stored plan colour or from a consumer's `planAccents`; on
  * whichever theme it lands nearest the surface it fades into its own wash.
  *
- * Callers may still override any of the three. `PromoCodeDialogFields` replaces
- * the border with the plan's undiluted colour, and `PlanDiffCard` takes only the
- * wash and the edge — an inline style beats the class beneath it, which is how
- * the chip kept its own unreadable foreground through a fix applied to the
- * selected-state rules around it.
+ * Callers may still override any of the three, as `PromoCodeDialogFields` does
+ * with the plan's undiluted colour for the border. An inline style beats the
+ * class beneath it, so a chip that sets its own foreground in a class does not
+ * get it.
  */
 export function identityChipStyle(accent: string): Record<string, string> {
     return {

@@ -8972,6 +8972,89 @@ in `nav.pages`:
 The sections, their words and how to name your own are in
 [The menu](build-the-admin-frontend.md#the-menu).
 
+### The add-ons page takes what is typed, and the pricing page stores a field when it is left
+
+Publishing an add-on's draft used to publish what was stored last: a price typed and not saved was
+not in it. It now stores the form first (`SC-UI-036`), and asks for a change note, which the
+administration no longer lets a version go out without. A field of the pricing page is stored when it
+is left (`SC-UI-037`). An application that words no text of these pages in its `i18n` and tests none
+of them has nothing to change.
+
+| before, in `SaMessages` (`@saasicat/ui-vue`)                          | after                                                                                                                          |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `bundles.validation`, with four sentences about dates and prices      | `versionDraft.problems`, a sentence for each entry that cannot be saved or published                                           |
+| `bundles.page.strictWarnings`, `bundles.publishDialog.strictWarnings` | `versionDraft.hintsTitle` and `versionDraft.hints`, a sentence for each code of the check                                      |
+| `bundles.page.loadError`                                              | gone: the page says the server's reason                                                                                        |
+| `bundles.publishDialog.loadingDiff`, `regressionBodySuffix`           | gone                                                                                                                           |
+| `bundles.compatPicker.summaryOne`, `summaryMany`                      | `bundles.editor.overlapOne`, `overlapMany`                                                                                     |
+| `bundles.create.planCompatHint`, `bundles.editor.validityHint`        | gone: the hint of the plans and the one under the last day say it                                                              |
+| `bundles.compatPicker.overlapQuotas`                                  | gone: a quota of the add-on adds to the plan's, so nothing is paid twice                                                       |
+| `bundles.kpis.draftsSub` with `{count}`                               | the same key without a value: an add-on has at most one draft, so the tile counts both                                         |
+| —                                                                     | `bundles.page.publishedMeanwhile`, `publishedMeanwhileAndStored`, `discardedMeanwhile`, `bundles.editor.everyPlan`             |
+| —                                                                     | `bundles.publishDialog.bookableWith`, `everyPlan`, `untilNow`, `noContent`                                                     |
+| —                                                                     | `bundles.create.errorLabelMissing`, `firstChangeNote`, `bundles.versionStrip.noFirstDay`                                       |
+| —                                                                     | `bundles.publishDialog.offer`, `offeredPublicly`, `offeredPrivately`, `noPrice`, `planPrice`, `planPriceValue`, `previousEnds` |
+| —                                                                     | `marketing.admin.trialDaysProblem`, `notStored`                                                                                |
+
+1. **Where your `i18n.overrides` name a message that is gone**, move the text to the one in the
+   second column, or delete the entry. The compiler names the key; where nothing compiles it, it is
+   ignored. Most other texts of `bundles` are worded anew under the same key: look whether yours
+   still says what the page does.
+2. **In a language of your own**, translate the new messages. What you leave out reads in the
+   language it is based on; a catalogue you build whole needs all of them.
+3. **Where a browser test publishes an add-on**, let it fill in the change note first. A test that
+   types a field of the pricing page leaves the field before it reads what was stored.
+
+There is no codemod step: whether your words still fit is yours to say. The refusals of an add-on's
+version that an operator reads are worded anew too, under the codes they had.
+
+The refusals of a version's days, a plan's as well as an add-on's, carry those days in `params` as
+`YYYY-MM-DD` and name them in `dayParams`; until now they stood there as timestamps. A client that
+reads `params.validFrom`, `validUntil`, `previousValidFrom`, `previousValidUntil` or
+`requiredValidFrom` gets a day. The fields beside `params` in the body are unchanged, and so is what
+an entry that is no date answers.
+
+### The plans page takes what is typed, and says every refusal itself
+
+The texts of the plans page are worded anew, most of them under the same key. An application that
+words no text of `plans`, `planDetail`, `planEditor` or `planVersions` in its `i18n`, tests none of
+them and does not call `useBulkPublish` has nothing to change.
+
+| gone from `SaMessages` (`@saasicat/ui-vue`)                                                                                                                                                                                       | instead                                                                           |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| every `plans.page.error…` but `errorPlanAlreadyRemoved` and `errorDraftAlreadyRemoved`; `planDetail.terminateDialog.errorDateNotFuture`, `errorVersionNotLive`, `errorNotImplemented`, `errorFailed`                              | `errors`, and `errors.codes` for each code                                        |
+| `plans.regressionFields`                                                                                                                                                                                                          | `planVersions.diffFields`                                                         |
+| `plans.list.actionOpenInCockpit`                                                                                                                                                                                                  | `plans.list.actionOpenPlan`                                                       |
+| `planEditor.header.supersedeNoteBefore`, `supersedeNoteAfter`                                                                                                                                                                     | `planEditor.header.supersedeNote` with `{day}`                                    |
+| `planEditor.basket.until`                                                                                                                                                                                                         | `planEditor.basket.validUntil`                                                    |
+| `planEditor.editor.validUntilHintFallback`, `checklistTenantImpact`, `planEditor.catalogPreview.footerChangeNote`                                                                                                                 | nothing: a tenant is offered the version, and the note is not on the pricing page |
+| `planDetail.impact`; `planDetail.header.backToList`, `viewInCatalog`, `draftAlreadyOpen`; `planDetail.versions.colPricing`, `colEffect`, `colImpact`, `colChangeNoteShort`, `tenants`, `empty`, `publish`, `viewDiff`, `updated…` | nothing: no page shows them                                                       |
+| `planDetail.diff.title`, `noComparison`, `noChangesDetected`, `sectionLabel…`, `priceYearMonthLabel`, `pricePair`                                                                                                                 | nothing: no page shows them                                                       |
+| `planVersions.compareEnd`, `status`, `timeline`, `diff`, `format`                                                                                                                                                                 | nothing: no page shows them                                                       |
+
+1. **Where your `i18n.overrides` name a message that is gone**, delete the entry. The compiler names
+   the key. `planVersions.bulkPublish.changeNoteRequired` carries `{version}` now;
+   `plans.createDialog.errorKeyExists` has lost its `{key}`, and `planDetail.diff.emptyText` its
+   `{selected}`. If yours words `shell.mfa.invalidCode`, look at `shell.mfa.codeOrSession` as well:
+   it is said where a `401` does not name what it refused, a code or a session that has ended.
+2. **Where you call `useBulkPublish`**, pass `draftEndpoints` beside `endpoints`:
+   `{ plan: (id) => '/api/v1/admin/catalog/plan-versions/' + id }`, with the prefix of your
+   application. The change note is stored there before each draft is published; the publish route
+   reads none, so without it the note is lost. A failed item's `error` is the sentence of the refusal
+   and no longer begins with `HTTP 409:`. A second `run` sends only what is not published yet.
+3. **Where a client of your own reads a refusal of a plan or of an add-on**, read its `code` and
+   `params`. The codes are the ones they were; the English `message` is worded anew, a number that
+   stood in it is in `params` as well, and `params.operation` is gone from
+   `PLAN_HAS_PUBLISHED_VERSIONS`, the refusal to delete a plan.
+4. **Where a client of your own moves the days of a plan version** that is published and not on sale
+   yet, expect a `422` from `PATCH …/plan-versions/:id`. Its first day is the day after the last one
+   of the version before (`PLAN_VERSION_VALID_FROM_NOT_GAPLESS`) and a day to come
+   (`PLAN_VERSION_VALID_FROM_NOT_FUTURE`, a new code). Whatever else publishing refuses about the
+   two days is refused there as well, with its `PLAN_VERSION_VALID_…` code. The route stored any day
+   before. Days sent as they stand are not judged.
+
+There is no codemod step: whether your words still fit is yours to say.
+
 ## What the codemod leaves to you
 
 1. **`FEATURE_UI_REGISTRY_TOKEN` imported from `@saasicat/nest`** — pick the entry you mean.

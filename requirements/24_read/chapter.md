@@ -372,6 +372,12 @@ _Source:_ ADR 0008 · #217
 _Tested by:_
 
 - `packages/ui-vue/tests/the-administration-says-what-the-menu-says.test.js`
+    - the chapters in plain words
+        - every built-in language has its builders’ words, and every chapter is there
+        - ${locale}: none says a builder’s word
+        - finds “${text}”
+        - leaves “${text}”
+        - an exception is kept while its sentence needs it, and reported afterwards
     - the sentences of the administration
         - every built-in language has its retired names
         - ${locale}: no sentence says a name the menu has retired

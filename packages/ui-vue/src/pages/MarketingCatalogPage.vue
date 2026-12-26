@@ -106,25 +106,25 @@
                     :expanded-key="expandedKey"
                     :active-locale="activeLocale"
                     :default-locale="defaultLocale"
-                    :edit-features="editFeatures"
+                    :unread="unread"
+                    :fields="edits.fields"
+                    :edit-features="edits.topFeatures.value"
+                    :edit-features-error="edits.topFeaturesError.value"
                     :format-version-title="formatVersionTitle"
                     :format-version-tab="formatVersionTab"
                     :auto-cta-text="autoCtaText"
-                    :cta-value="ctaValue"
                     :resolve-component-label="resolveComponentLabel"
                     :suggestions-for="suggestionsFor"
                     @select-version="selectVersion"
                     @patch="patch"
-                    @patch-display-label="patchDisplayLabel"
                     @toggle-expand="toggleExpand"
-                    @update-feature-label="updateFeatureLabel"
-                    @update-feature-strong="updateFeatureStrong"
-                    @persist-features="persistFeatures"
                     @reorder="reorderRows"
-                    @move-feature="moveFeature"
-                    @remove-feature="removeFeature"
-                    @add-feature="addFeature"
-                    @add-suggestion="addSuggestion"
+                    @update-feature="edits.updateFeature"
+                    @persist-features="edits.persistFeatures"
+                    @move-feature="edits.moveFeature"
+                    @remove-feature="edits.removeFeature"
+                    @add-feature="edits.addFeature"
+                    @add-suggestion="edits.addSuggestion"
                 />
             </AdminSection>
         </AdminBody>
@@ -132,7 +132,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import {
     useSuperAdminEndpoints,
     useSuperAdminHttp,
@@ -157,7 +157,8 @@ import {
     roundToCents,
 } from '@saasicat/core';
 import { reorderedPriorities } from '../client/reorder-priorities.js';
-import { usePlans } from '../vue/use-plans.js';
+import { usePlans, usePlanVersions } from '../vue/use-plans.js';
+import { usePlanVersionReadings } from '../vue/use-plan-version-readings.js';
 import { useMarketingProjections } from '../vue/use-marketing-projections.js';
 import { usePromotions } from '../vue/use-promotions.js';
 import { useCatalogEntries } from '../vue/use-catalog-entries.js';
@@ -171,8 +172,9 @@ import {
 import { formatMessage } from '../client/i18n/format.js';
 import { formatStoredDay } from '../client/installation-day.js';
 import { versionOnSaleOrNext } from '../client/version-sale.js';
-import { defaultHttpClient, type HttpClient } from '../client/types.js';
 import MarketingPromotionsTab from '../features/marketing/MarketingPromotionsTab.vue';
+import { useSuperAdminNotify } from '../quasar/notify.js';
+import { useMarketingEntryEdits } from '../internal/marketing-catalog-page/use-marketing-entry-edits.js';
 import MarketingCatalogAdmin from '../internal/marketing-catalog-page/MarketingCatalogAdmin.vue';
 import MarketingCatalogHeader from '../internal/marketing-catalog-page/MarketingCatalogHeader.vue';
 import MarketingCatalogPreview from '../internal/marketing-catalog-page/MarketingCatalogPreview.vue';
@@ -209,6 +211,7 @@ const nav = useSaMessages('nav');
 const common = useSaMessages('common');
 const days = useInstallationDays();
 const errorText = useAdminErrorText();
+const notify = useSuperAdminNotify();
 const { locale, intlLocale } = useSuperAdminI18n();
 
 /**
@@ -284,10 +287,6 @@ function removeLocale(loc: string): void {
 }
 const busy = ref(false);
 const pageError = ref<string | null>(null);
-const versionsByPlanId = ref<Record<string, PlanVersionRow[]>>({});
-
-/** Local editing copy of the top features of the currently expanded row. */
-const editFeatures = ref<MarketingTopFeature[]>([]);
 
 // Transport and project from the shell, not from props. `SuperAdminEndpoints`
 // says why in its own doc: the project is app-wide and constant, and a page
@@ -307,6 +306,10 @@ const plansApi = usePlans({
     http: shellHttpClient,
 });
 
+const readings = usePlanVersionReadings((planId) =>
+    usePlanVersions({ adminEndpoint: apiBase, planId, http: shellHttpClient }),
+);
+
 const projectionsApi = useMarketingProjections({
     adminEndpoint: apiBase,
     http: shellHttpClient,
@@ -325,7 +328,23 @@ const catalogEntriesApi = useCatalogEntries({
     http: shellHttpClient,
 });
 
-const loading = computed(() => plansApi.loading.value || projectionsApi.loading.value);
+/**
+ * The page is being read as a whole. Not what the list of entries says of
+ * itself: it is read again after a save too, and taking the fields away for
+ * that would take the focus with them.
+ */
+const loading = ref(true);
+
+/** The language whose entries are on hand, or `null` where they could not be read. */
+const readLocale = ref<string | null>(null);
+const unread = computed(() => !loading.value && readLocale.value !== activeLocale.value);
+
+/** Whether the entries of the language shown were read; says so where they were not. */
+function noteWhatWasRead(): void {
+    const failure = projectionsApi.error.value;
+    readLocale.value = failure ? null : activeLocale.value;
+    if (failure) pageError.value = bannerText(failure);
+}
 
 /**
  * Translated label of a feature/quota key for the editing locale.
@@ -393,26 +412,19 @@ const activePromoCount = computed(
     () => promotions.value.filter((p) => promoStatus(p) === 'active').length,
 );
 
-const httpClient: HttpClient = shellHttpClient ?? defaultHttpClient();
-
+/** Reads the versions of every plan; one that cannot be read leaves the others as they are. */
 async function reloadVersions(): Promise<void> {
-    const results = await Promise.all(
-        plansApi.plans.value.map(async (p) => {
-            const res = await httpClient(`${apiBase}/catalog/plans/${p.id}/versions`);
-            if (res.status !== 200) return [p.id, [] as PlanVersionRow[]] as const;
-            const body = (await res.json().catch(() => [])) as PlanVersionRow[];
-            return [p.id, Array.isArray(body) ? body : []] as const;
-        }),
-    );
-    const next: Record<string, PlanVersionRow[]> = {};
-    for (const [id, vs] of results) next[id] = vs;
-    versionsByPlanId.value = next;
+    await readings.readAll(plansApi.plans.value);
+    const [failure] = Object.values(readings.unreadable.value);
+    if (failure) pageError.value = bannerText(failure);
 }
 
 async function reloadAll(): Promise<void> {
     busy.value = true;
     pageError.value = null;
     try {
+        await edits.saveAll();
+        loading.value = true;
         await Promise.all([
             plansApi.load(),
             projectionsApi.load(),
@@ -421,9 +433,12 @@ async function reloadAll(): Promise<void> {
             loadMarketingSettings(),
         ]);
         await reloadVersions();
+        noteWhatWasRead();
+        edits.reread();
     } catch (err) {
         pageError.value = bannerText(err);
     } finally {
+        loading.value = false;
         busy.value = false;
     }
 }
@@ -437,7 +452,7 @@ onMounted(() => {
  * Serves as the tab list in the marketing-catalog administration.
  */
 function publishedVersionsOf(plan: PlanRow): PlanVersionRow[] {
-    const versions = versionsByPlanId.value[plan.id] ?? [];
+    const versions = readings.byPlanId.value[plan.id] ?? [];
     return versions
         .filter((v) => v.publishedAt !== null)
         .sort((a, b) => {
@@ -455,7 +470,7 @@ function publishedVersionsOf(plan: PlanRow): PlanVersionRow[] {
  * still curatable.
  */
 function activeVersionOf(plan: PlanRow, now: Date = new Date()): PlanVersionRow | null {
-    const versions = versionsByPlanId.value[plan.id] ?? [];
+    const versions = readings.byPlanId.value[plan.id] ?? [];
     const shown = versionOnSaleOrNext(versions, now);
     if (shown) return shown;
     const published = publishedVersionsOf(plan);
@@ -470,7 +485,7 @@ const selectedVersionByPlanId = ref<Record<string, string>>({});
 function selectedVersionOf(plan: PlanRow): PlanVersionRow | null {
     const explicit = selectedVersionByPlanId.value[plan.id];
     if (explicit) {
-        const found = (versionsByPlanId.value[plan.id] ?? []).find((v) => v.id === explicit);
+        const found = (readings.byPlanId.value[plan.id] ?? []).find((v) => v.id === explicit);
         if (found) return found;
     }
     return activeVersionOf(plan);
@@ -559,13 +574,15 @@ const rows = computed<MarketingRow[]>(() =>
             const liveVersion = selectedVersionOf(plan);
             const projection = liveVersion
                 ? (projectionsApi.projections.value.find(
-                      (p) => p.targetVersionId === liveVersion.id,
+                      (p) =>
+                          p.targetVersionId === liveVersion.id && p.locale === activeLocale.value,
                   ) ?? null)
                 : null;
             return {
                 plan,
                 accent: props.planAccents?.[plan.planKey] ?? DEFAULT_ACCENT,
                 liveVersion,
+                versionsKnown: readings.byPlanId.value[plan.id] !== undefined,
                 publishedVersions: publishedVersionsOf(plan),
                 projection,
                 m: resolveMarketing(plan, projection),
@@ -666,16 +683,13 @@ function ctaText(row: MarketingRow): string {
 function showTrialNote(row: MarketingRow): boolean {
     return Boolean(row.liveVersion) && row.m.trialEnabled && !row.m.ctaLabel;
 }
-/** Persist an empty CTA text as `null` (= auto text). */
-function ctaValue(raw: string): string | null {
-    const trimmed = raw.trim();
-    return trimmed.length > 0 ? trimmed : null;
-}
 
 // ─── Top-feature suggestions from the plan components ───
 function suggestionsFor(row: MarketingRow): FeatureSuggestion[] {
     if (!row.liveVersion) return [];
-    const usedKeys = new Set(editFeatures.value.map((f) => f.key).filter((k): k is string => !!k));
+    const usedKeys = new Set(
+        edits.topFeatures.value.map((f) => f.key).filter((k): k is string => !!k),
+    );
     const fromFeatures: FeatureSuggestion[] = row.liveVersion.features.map((key) => ({
         key,
         label: resolveComponentLabel(key),
@@ -696,116 +710,64 @@ function suggestionsFor(row: MarketingRow): FeatureSuggestion[] {
 }
 
 // ─── Persistence ───
-function fallbackText(row: MarketingRow): string {
-    return row.plan.description ?? row.plan.label;
+const openRow = computed(
+    () =>
+        (tab.value === 'admin' &&
+            rows.value.find((row) => row.plan.planKey === expandedKey.value)) ||
+        null,
+);
+
+const TRIAL_DAYS_MAX = 365;
+
+function trialDaysProblem(typed: string): string | null {
+    const days = Number(typed);
+    const isWithin = Number.isInteger(days) && days >= 1 && days <= TRIAL_DAYS_MAX;
+    return isWithin
+        ? null
+        : formatMessage(msg.value.admin.trialDaysProblem, { max: TRIAL_DAYS_MAX });
 }
 
-/**
- * Persists a partial against the MarketingProjection of the live version.
- * If the projection does not exist yet, it is created from the resolved
- * values + partial. Plans without a live version are not marketable.
- */
-/**
- * Sets the plan name in the current locale.
- * Empty input = explicit "no translation" → persists `plan.label`,
- * the public-catalog service then renders the DE name anyway.
- */
-async function patchDisplayLabel(row: MarketingRow, value: string): Promise<void> {
-    const trimmed = value.trim();
-    const displayLabel = trimmed || row.plan.label;
-    await patch(row, { displayLabel });
-}
+const edits = useMarketingEntryEdits({
+    projections: projectionsApi,
+    locale: activeLocale,
+    openRow,
+    isShown: (versionId, entryLocale, part) =>
+        tab.value === 'admin' &&
+        entryLocale === activeLocale.value &&
+        (part === 'badge'
+            ? rows.value.some((row) => row.liveVersion?.id === versionId)
+            : openRow.value?.liveVersion?.id === versionId),
+    defaultsOf: (plan) => resolveMarketing(plan, null),
+    fallbackDescription: (plan) => plan.description ?? plan.label,
+    // An entry whose label is a known key refers to it, and so follows its translations.
+    normalizeFeature: (feature) =>
+        !feature.key && feature.label && knownComponentKeys.value.has(feature.label)
+            ? { key: feature.label, label: '', strong: feature.strong }
+            : { ...feature },
+    trialDaysProblem,
+    sayWhy: errorText,
+    onRefused: (reason) => {
+        pageError.value = reason;
+    },
+    onRefusedElsewhere: (plan, reason) =>
+        notify('negative', formatMessage(msg.value.admin.notStored, { plan: plan.label, reason })),
+});
 
-async function patch(row: MarketingRow, partial: Partial<ResolvedMarketing>): Promise<void> {
-    if (!row.liveVersion) return;
+async function patch(row: MarketingRow, partial: Partial<ResolvedMarketing>): Promise<boolean> {
     busy.value = true;
     pageError.value = null;
     try {
-        if (row.projection) {
-            await projectionsApi.update(row.projection.id, partial);
-        } else {
-            const merged: ResolvedMarketing = { ...row.m, ...partial };
-            await projectionsApi.create({
-                targetType: 'PLAN',
-                targetVersionId: row.liveVersion.id,
-                locale: activeLocale.value,
-                displayLabel: merged.displayLabel.trim() || row.plan.label,
-                description: merged.description.trim() || fallbackText(row),
-                visible: merged.visible,
-                badge: merged.badge,
-                topFeatures: merged.topFeatures,
-                trialEnabled: merged.trialEnabled,
-                trialDays: merged.trialDays,
-                ctaLabel: merged.ctaLabel,
-                priority: merged.priority,
-                highlight: merged.highlight,
-            });
-        }
-    } catch (err) {
-        pageError.value = bannerText(err);
-        await projectionsApi.load();
+        return await edits.write(row, partial);
     } finally {
         busy.value = false;
     }
 }
 
-// ─── Expand / top-feature editor ───
+/** What was typed before the tab changed belongs to the entry it was typed for. */
+watch(tab, () => void edits.saveAll());
+
 function toggleExpand(row: MarketingRow): void {
-    if (expandedKey.value === row.plan.planKey) {
-        expandedKey.value = null;
-        editFeatures.value = [];
-        return;
-    }
-    expandedKey.value = row.plan.planKey;
-    // Migration: legacy entries whose `label` is a known feature/quota
-    // key become key-referenced (auto-translated) entries.
-    editFeatures.value = row.m.topFeatures.map((f) => {
-        if (!f.key && f.label && knownComponentKeys.value.has(f.label)) {
-            return { key: f.label, label: '', strong: f.strong };
-        }
-        return { ...f };
-    });
-}
-
-/**
- * Persists the local editing copy. Entries without `key` AND without `label`
- * are dropped; key-referenced entries remain (label is resolved).
- */
-async function persistFeatures(row: MarketingRow): Promise<void> {
-    const cleaned: MarketingTopFeature[] = editFeatures.value
-        .filter((f) => (f.key && f.key.trim().length > 0) || f.label.trim().length > 0)
-        .map((f) => ({
-            ...(f.key && f.key.trim() ? { key: f.key.trim() } : {}),
-            label: f.label.trim(),
-            strong: f.strong.trim(),
-        }));
-    await patch(row, { topFeatures: cleaned });
-}
-
-function addFeature(row: MarketingRow): void {
-    void row;
-    editFeatures.value.push({ label: '', strong: '' });
-}
-
-function updateFeatureLabel(index: number, value: string): void {
-    const item = editFeatures.value[index];
-    if (item) item.label = value;
-}
-
-function updateFeatureStrong(index: number, value: string): void {
-    const item = editFeatures.value[index];
-    if (item) item.strong = value;
-}
-
-async function addSuggestion(row: MarketingRow, s: FeatureSuggestion): Promise<void> {
-    // `label` empty → the label is resolved from `key` depending on the locale.
-    editFeatures.value.push({ key: s.key, label: '', strong: s.strong });
-    await persistFeatures(row);
-}
-
-async function removeFeature(row: MarketingRow, idx: number): Promise<void> {
-    editFeatures.value.splice(idx, 1);
-    await persistFeatures(row);
+    expandedKey.value = expandedKey.value === row.plan.planKey ? null : row.plan.planKey;
 }
 
 /**
@@ -834,33 +796,23 @@ async function reorderRows(from: number, to: number): Promise<void> {
     );
     for (const [index, priority] of updates.entries()) {
         if (priority === null) continue;
-        await patch(rows[index]!, { priority });
-        if (pageError.value) return;
+        if (!(await patch(rows[index]!, { priority }))) return;
     }
-}
-
-async function moveFeature(row: MarketingRow, idx: number, dir: -1 | 1): Promise<void> {
-    const j = idx + dir;
-    if (j < 0 || j >= editFeatures.value.length) return;
-    const list = editFeatures.value;
-    [list[idx], list[j]] = [list[j], list[idx]];
-    await persistFeatures(row);
 }
 
 async function onLocaleChange(loc: string): Promise<void> {
     if (loc === activeLocale.value) return;
-    activeLocale.value = loc;
-    expandedKey.value = null;
-    editFeatures.value = [];
     busy.value = true;
+    pageError.value = null;
     try {
-        await projectionsApi.setFilter({
-            targetType: 'PLAN',
-            locale: loc,
-        });
-    } catch (err) {
-        pageError.value = bannerText(err);
+        await edits.saveAll();
+        loading.value = true;
+        activeLocale.value = loc;
+        expandedKey.value = null;
+        await projectionsApi.setFilter({ targetType: 'PLAN', locale: loc });
+        noteWhatWasRead();
     } finally {
+        loading.value = false;
         busy.value = false;
     }
 }
@@ -1564,12 +1516,12 @@ async function onLocaleChange(loc: string): Promise<void> {
     color: var(--sa-color-fg-subtle);
 }
 /* Widths, not looks: the look is the theme's `field.css`. */
-.sa-marketing-field--badge {
+.sa-marketing-field--badge .q-field {
     max-width: 120px;
 }
 
 /* The trial-days field: a number that is two digits wide, in a row of prose. */
-.sa-marketing-field--number {
+.sa-marketing-field--number .q-field {
     max-width: 96px;
 }
 
@@ -1687,6 +1639,11 @@ async function onLocaleChange(loc: string): Promise<void> {
     background: var(--sa-color-bg-surface);
     border: 1px dashed var(--sa-color-border-strong);
     border-radius: var(--sa-radius-field);
+}
+.sa-marketing-tf-reason {
+    margin: var(--sa-space-1) 0 0;
+    font-size: var(--sa-text-sm);
+    color: var(--sa-color-negative-fg);
 }
 .sa-marketing-tf-add {
     display: flex;

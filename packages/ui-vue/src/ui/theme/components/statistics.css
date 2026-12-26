@@ -94,6 +94,14 @@
     order: 2;
 }
 
+/* One below the other on a phone: beside its icon, half a phone does not hold
+ * a word like `SUBSCRIPTIONS`. */
+@media (max-width: 599.98px) {
+    .sa-stats:has(> .sa-kpi--inline) {
+        grid-template-columns: 1fr;
+    }
+}
+
 /* Interactive tiles — rendered as <button> by AdminKpi when it has an action. */
 .sa-kpi--action {
     cursor: pointer;

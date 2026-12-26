@@ -6,22 +6,23 @@
 // reached the server at either point — that is the purpose of the step, to look
 // at the impact before committing to it.
 //
-// 4.11 made those steps their own routes. Route navigation discards a page's
-// component state, so the draft now lives in `providePlanWizard()`, provided by
-// the plans route the two are children of. This file is what holds that
-// arrangement to its promise: it drives the STEPS, not the page that used to
-// contain them, because the handlers inside that page are no longer what the
-// operator reaches.
+// The steps are routes of their own. Route navigation discards a page's
+// component state, so the draft lives in `providePlanWizard()`, provided by the
+// plans route the two are children of. This drives the steps themselves,
+// because they are what the operator reaches.
 
-// @requirement SC-UI-004 — Nothing is written until the person saves or publishes
+// @requirement SC-UI-039 — An editor with a button that saves writes nothing before it is pressed
 
+import { flushPromises } from '@vue/test-utils';
 import { afterEach, describe, expect, test } from 'vitest';
-import { defineComponent, h } from 'vue';
+import { computed, defineComponent, h, ref } from 'vue';
 import { createMemoryHistory, createRouter } from 'vue-router';
 
+import PlanReview from '../../src/features/plan/PlanReview.vue';
+import PlanVersionEditor from '../../src/features/plan/PlanVersionEditor.vue';
 import PlanReviewPage from '../../src/pages/PlanReviewPage.vue';
 import PlanVersionEditorPage from '../../src/pages/PlanVersionEditorPage.vue';
-import { providePlanArea } from '../../src/features/plan/plan-area-context.js';
+import { planRoutesBelow, providePlanArea } from '../../src/features/plan/plan-area-context.js';
 import { providePlanWizard, type PlanWizardState } from '../../src/vue/plan-wizard.js';
 import { mountWithQuasar } from '../../src/testing/mount-with-quasar.js';
 
@@ -64,6 +65,14 @@ const EDITED = {
     validUntil: null,
 };
 
+/** What the editor was opened with, before any of it was typed. */
+const OPENED = {
+    ...EDITED,
+    features: ['export'],
+    quotas: { notes: 100 },
+    monthlyNet: '10.00',
+};
+
 const mounted: { unmount: () => void }[] = [];
 afterEach(() => {
     while (mounted.length) mounted.pop()?.unmount();
@@ -84,10 +93,19 @@ function mountArea(outcome: { save?: boolean; publish?: boolean } = {}) {
     const published: Array<{ payload: unknown; editingId: string | null; options: unknown }> = [];
 
     const Host = defineComponent({
-        props: { step: { type: String, required: true } },
+        props: {
+            step: { type: String, required: true },
+            editingId: { type: String, default: null },
+        },
         setup(props) {
             wizard = providePlanWizard();
+            wizard.planKey.value = PLAN.planKey;
+            wizard.editing.value = {
+                editingId: props.editingId,
+                initialForm: props.step === 'edit' ? OPENED : EDITED,
+            };
             providePlanArea({
+                routes: computed(() => planRoutesBelow('/admin/plans')),
                 plan: { value: PLAN } as never,
                 versions: { value: [LIVE_VERSION] } as never,
                 availableFeatures: { value: [] } as never,
@@ -98,6 +116,7 @@ function mountArea(outcome: { save?: boolean; publish?: boolean } = {}) {
                 saving: { value: false } as never,
                 publishing: { value: false } as never,
                 saveError: { value: null } as never,
+                findings: ref([]),
                 // The real ones report whether the write happened; the steps
                 // are only allowed to leave when it did.
                 saveDraft: async (payload) => {
@@ -118,9 +137,10 @@ function mountArea(outcome: { save?: boolean; publish?: boolean } = {}) {
         routes: [{ path: '/:rest(.*)', component: { template: '<div />' } }],
     });
 
-    function render(step: 'edit' | 'review') {
+    /** Enters a step with the draft in the wizard, as the plans page does. */
+    function render(step: 'edit' | 'review', editingId: string | null = null) {
         const wrapper = mountWithQuasar(Host, {
-            props: { step },
+            props: { step, editingId },
             global: { plugins: [router] },
         });
         mounted.push(wrapper);
@@ -147,13 +167,11 @@ describe('the wizard carries its unsaved draft across the two routes', () => {
     test('the editor writes what was typed into the wizard, not into the page', async () => {
         const area = mountArea();
         const { page: editor } = area.render('edit');
-        area.wizard.editing.value = { editingId: null, initialForm: { ...EDITED } };
-        await editor.vm.$nextTick();
 
         // The editor's "next" is what moves the wizard on. Driven directly
         // because what this file measures is the state that survives the step,
         // not how a value is typed into a 1,600-line split view.
-        (editor.vm as unknown as { onNext: (p: typeof EDITED) => void }).onNext(EDITED);
+        editor.findComponent(PlanVersionEditor).vm.$emit('save', EDITED);
 
         expect(area.wizard.editing.value?.initialForm.quotas).toEqual({ notes: 500 });
         expect(area.wizard.editing.value?.initialForm.monthlyNet).toBe('19.00');
@@ -162,11 +180,8 @@ describe('the wizard carries its unsaved draft across the two routes', () => {
     test('the review renders the unsaved values, not the published version', async () => {
         const area = mountArea();
         const { page: review } = area.render('review');
-        area.wizard.editing.value = { editingId: null, initialForm: { ...EDITED } };
-        await review.vm.$nextTick();
 
-        const version = (review.vm as unknown as { reviewVersion: Record<string, unknown> })
-            .reviewVersion;
+        const version = review.findComponent(PlanReview).props('version');
         // `notes: 100` here would mean the review read the server's version and
         // would publish something the operator never saw.
         expect(version.quotas).toEqual({ notes: 500 });
@@ -181,8 +196,7 @@ describe('the wizard carries its unsaved draft across the two routes', () => {
     test('the draft outlives the navigation between the two steps', async () => {
         const area = mountArea();
         const { wrapper: editorWrapper, page: editor } = area.render('edit');
-        area.wizard.editing.value = { editingId: null, initialForm: { ...EDITED } };
-        (editor.vm as unknown as { onNext: (p: typeof EDITED) => void }).onNext(EDITED);
+        editor.findComponent(PlanVersionEditor).vm.$emit('save', EDITED);
 
         // Unmounting the editor is what navigating away does. The draft has to
         // be somewhere else by then — this is the assertion the whole split
@@ -196,10 +210,8 @@ describe('the wizard carries its unsaved draft across the two routes', () => {
     test('cancelling clears the draft rather than leaving it for the next plan', async () => {
         const area = mountArea();
         const { page: editor } = area.render('edit');
-        area.wizard.editing.value = { editingId: null, initialForm: { ...EDITED } };
-        await editor.vm.$nextTick();
 
-        (editor.vm as unknown as { onCancel: () => void }).onCancel();
+        editor.findComponent(PlanVersionEditor).vm.$emit('cancel');
 
         expect(area.wizard.editing.value).toBeNull();
     });
@@ -215,10 +227,9 @@ describe('a step leaves the wizard only when the write happened', () => {
     test('a refused save keeps the draft and stays on the step', async () => {
         const area = mountArea({ save: false });
         const { page: review } = area.render('review');
-        area.wizard.editing.value = { editingId: null, initialForm: { ...EDITED } };
-        await review.vm.$nextTick();
 
-        await (review.vm as unknown as { onSaveAndExit: () => Promise<void> }).onSaveAndExit();
+        review.findComponent(PlanReview).vm.$emit('saveAndExit');
+        await flushPromises();
 
         expect(area.saved).toHaveLength(1);
         expect(area.wizard.editing.value?.initialForm.quotas).toEqual({ notes: 500 });
@@ -228,28 +239,21 @@ describe('a step leaves the wizard only when the write happened', () => {
     test('a save that succeeds clears the draft', async () => {
         const area = mountArea({ save: true });
         const { page: review } = area.render('review');
-        area.wizard.editing.value = { editingId: null, initialForm: { ...EDITED } };
-        await review.vm.$nextTick();
 
-        await (review.vm as unknown as { onSaveAndExit: () => Promise<void> }).onSaveAndExit();
+        review.findComponent(PlanReview).vm.$emit('saveAndExit');
+        await flushPromises();
 
         expect(area.wizard.editing.value).toBeNull();
     });
 
     test('publish carries the form and the checklist flags', async () => {
         const area = mountArea();
-        const { page: review } = area.render('review');
-        area.wizard.editing.value = { editingId: 'draft-7', initialForm: { ...EDITED } };
-        await review.vm.$nextTick();
+        const { page: review } = area.render('review', 'draft-7');
 
-        await (
-            review.vm as unknown as {
-                onPublish: (p: {
-                    forceRegressive: boolean;
-                    allowZeroPrice: boolean;
-                }) => Promise<void>;
-            }
-        ).onPublish({ forceRegressive: true, allowZeroPrice: false });
+        review
+            .findComponent(PlanReview)
+            .vm.$emit('publish', { forceRegressive: true, allowZeroPrice: false });
+        await flushPromises();
 
         expect(area.published).toHaveLength(1);
         // The operator's unsaved numbers, not the page's copy of them: the
@@ -271,17 +275,11 @@ describe('a step leaves the wizard only when the write happened', () => {
     test('a publish that does not go through keeps the draft', async () => {
         const area = mountArea({ publish: false });
         const { page: review } = area.render('review');
-        area.wizard.editing.value = { editingId: null, initialForm: { ...EDITED } };
-        await review.vm.$nextTick();
 
-        await (
-            review.vm as unknown as {
-                onPublish: (p: {
-                    forceRegressive: boolean;
-                    allowZeroPrice: boolean;
-                }) => Promise<void>;
-            }
-        ).onPublish({ forceRegressive: false, allowZeroPrice: false });
+        review
+            .findComponent(PlanReview)
+            .vm.$emit('publish', { forceRegressive: false, allowZeroPrice: false });
+        await flushPromises();
 
         expect(area.wizard.editing.value?.initialForm.quotas).toEqual({ notes: 500 });
     });

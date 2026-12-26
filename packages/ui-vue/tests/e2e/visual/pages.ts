@@ -122,6 +122,11 @@ export interface VisualCase {
      * and leaves the baselines of every other case of the page as they were.
      */
     capabilities?: Readonly<Record<string, boolean>>;
+    /**
+     * The width of the window the case is measured in, where it is not the
+     * project's own: for a layout that changes its form with the room it has.
+     */
+    width?: number;
 }
 
 /**
@@ -329,6 +334,14 @@ export const VISUAL_CASES: readonly VisualCase[] = [
         load: () => import('../../../src/pages/PlansPage.vue'),
         revealBy: ['header .q-btn[tabindex]:first-of-type'],
     }),
+    // The list of plans in each of its forms, by the width of the window: a
+    // table, a closer table, cards, and cards on a phone.
+    ...[
+        { id: 'plans-list', width: 1440 },
+        { id: 'plans-list-compact', width: 1024 },
+        { id: 'plans-list-cards', width: 768 },
+        { id: 'plans-list-phone', width: 390 },
+    ].map((form) => visualCase({ ...form, load: () => import('./plan-list-case.js') })),
     visualCase({
         id: 'login',
         load: () => import('../../../src/auth/SuperAdminLoginPage.vue'),
@@ -593,6 +606,17 @@ export const VISUAL_CASES: readonly VisualCase[] = [
         // foreground and a different key colour. That is this PR's own subject
         // one level in: a state the fixture renders and the check cannot reach.
         hoverBy: ['.bd-feature-pill.on', '.bd-feature-pill:not(.on)'],
+    }),
+    // The two forms an add-on's prices are typed into. The case above opens a
+    // version on sale, whose fields are locked; here a draft is edited, and a
+    // new add-on is created, each with amounts of five digits.
+    visualCase({
+        id: 'add-on-draft',
+        load: async () => ({ default: (await import('./add-on-forms-case.js')).draftForm }),
+    }),
+    visualCase({
+        id: 'add-on-create',
+        load: async () => ({ default: (await import('./add-on-forms-case.js')).createForm }),
     }),
     // ── Tenant-facing. These render in the CONSUMER's app, not in the admin
     // shell, and nothing in this suite reached them before. Three defects in a

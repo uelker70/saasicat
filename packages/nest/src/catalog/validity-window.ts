@@ -1,6 +1,6 @@
 import { UnprocessableEntityException } from '@nestjs/common';
 
-import { CATALOG_ERROR_CODES, pickedDayOf, startOfUtcDay } from '@saasicat/core';
+import { CATALOG_ERROR_CODES, pickedDayOf, startOfUtcDay, type CalendarDay } from '@saasicat/core';
 
 // When is a version of a catalog entity valid, and what makes a succession
 // sound?
@@ -53,20 +53,27 @@ export interface ValidityWindowCodes {
     readonly validUntilBeforeFrom: string;
 }
 
-export const PLAN_VERSION_WINDOW_CODES: ValidityWindowCodes = {
+/** With the one a version meets only while it is published and not on sale yet. */
+export interface ScheduledWindowCodes extends ValidityWindowCodes {
+    readonly validFromNotFuture: string;
+}
+
+export const PLAN_VERSION_WINDOW_CODES: ScheduledWindowCodes = {
     validFromRequired: CATALOG_ERROR_CODES.PLAN_VERSION_VALID_FROM_REQUIRED,
     validFromInvalid: CATALOG_ERROR_CODES.PLAN_VERSION_VALID_FROM_INVALID,
     validFromNotAfterPrevious: CATALOG_ERROR_CODES.PLAN_VERSION_VALID_FROM_NOT_AFTER_PREVIOUS,
     validFromNotGapless: CATALOG_ERROR_CODES.PLAN_VERSION_VALID_FROM_NOT_GAPLESS,
+    validFromNotFuture: CATALOG_ERROR_CODES.PLAN_VERSION_VALID_FROM_NOT_FUTURE,
     validUntilInvalid: CATALOG_ERROR_CODES.PLAN_VERSION_VALID_UNTIL_INVALID,
     validUntilBeforeFrom: CATALOG_ERROR_CODES.PLAN_VERSION_VALID_UNTIL_BEFORE_FROM,
 };
 
-export const BUNDLE_VERSION_WINDOW_CODES: ValidityWindowCodes = {
+export const BUNDLE_VERSION_WINDOW_CODES: ScheduledWindowCodes = {
     validFromRequired: CATALOG_ERROR_CODES.BUNDLE_VERSION_VALID_FROM_REQUIRED,
     validFromInvalid: CATALOG_ERROR_CODES.BUNDLE_VERSION_VALID_FROM_INVALID,
     validFromNotAfterPrevious: CATALOG_ERROR_CODES.BUNDLE_VERSION_VALID_FROM_NOT_AFTER_PREVIOUS,
     validFromNotGapless: CATALOG_ERROR_CODES.BUNDLE_VERSION_VALID_FROM_NOT_GAPLESS,
+    validFromNotFuture: CATALOG_ERROR_CODES.BUNDLE_VERSION_VALID_FROM_NOT_FUTURE,
     validUntilInvalid: CATALOG_ERROR_CODES.BUNDLE_VERSION_VALID_UNTIL_INVALID,
     validUntilBeforeFrom: CATALOG_ERROR_CODES.BUNDLE_VERSION_VALID_UNTIL_BEFORE_FROM,
 };
@@ -102,35 +109,7 @@ export function resolveValidityWindow(
         });
     }
 
-    if (previous?.validFrom) {
-        const previousFrom = new Date(previous.validFrom);
-        if (validFrom <= previousFrom) {
-            throw new UnprocessableEntityException({
-                code: codes.validFromNotAfterPrevious,
-                message: `validFrom (${validFrom.toISOString()}) must be strictly after the validFrom of the previous version (${previous.validFrom}).`,
-                params: {
-                    validFrom: validFrom.toISOString(),
-                    previousValidFrom: previous.validFrom,
-                },
-            });
-        }
-
-        if (previous.validUntil) {
-            const requiredStart = new Date(new Date(previous.validUntil).getTime() + DAY_MS);
-            if (validFrom.getTime() !== requiredStart.getTime()) {
-                throw new UnprocessableEntityException({
-                    code: codes.validFromNotGapless,
-                    message:
-                        `The predecessor has validUntil=${pickedDayOf(new Date(previous.validUntil))} — the successor must ` +
-                        `start seamlessly on the next day (${pickedDayOf(requiredStart)}). ` +
-                        `Received: ${pickedDayOf(validFrom)}.`,
-                    params: { received: pickedDayOf(validFrom) },
-                    requiredValidFrom: pickedDayOf(requiredStart),
-                    previousValidUntil: previous.validUntil,
-                });
-            }
-        }
-    }
+    refuseOutOfSuccession(validFrom, previous, codes);
 
     const validUntilInput =
         publishMeta.validUntil !== undefined ? publishMeta.validUntil : draft.validUntil;
@@ -142,18 +121,119 @@ export function resolveValidityWindow(
             params: { validUntil: validUntilInput },
         });
     }
-    if (validUntil && validUntil <= validFrom) {
-        throw new UnprocessableEntityException({
-            code: codes.validUntilBeforeFrom,
-            message: `validUntil (${validUntil.toISOString()}) must be strictly after validFrom (${validFrom.toISOString()}).`,
-            params: {
-                validUntil: validUntil.toISOString(),
-                validFrom: validFrom.toISOString(),
-            },
-        });
-    }
+    refuseEndBeforeStart(validFrom, validUntil, codes);
 
     return { validFrom, validUntil };
+}
+
+/**
+ * Refuses to move the window of a version that is published and not on sale yet
+ * to where it does not belong. Publishing it has given the version before its
+ * last day, so another start would leave a gap or an overlap; and a start that
+ * has passed would put it on sale without anybody confirming it.
+ *
+ * Only what moves is judged. Whoever corrects a price, or an end, is not asked
+ * about a start an earlier write put there.
+ */
+export function refuseMovedWindow(
+    stored: ValidityWindowInput,
+    sent: ValidityWindowInput,
+    previous: PreviousWindow | null,
+    codes: ScheduledWindowCodes,
+    now: Date = new Date(),
+): void {
+    const next: ValidityWindowInput = {
+        validFrom: sent.validFrom === undefined ? stored.validFrom : sent.validFrom,
+        validUntil: sent.validUntil === undefined ? stored.validUntil : sent.validUntil,
+    };
+    const startMoves = !isSameMoment(next.validFrom, stored.validFrom);
+    if (!startMoves && isSameMoment(next.validUntil, stored.validUntil)) return;
+    const { validFrom } = resolveValidityWindow(next, next, startMoves ? previous : null, codes);
+    if (startMoves) refuseStartNotAhead(validFrom, now, codes);
+}
+
+/** A version that is published and not on sale yet starts on a day to come. */
+export function refuseStartNotAhead(
+    validFrom: Date,
+    now: Date,
+    codes: Pick<ScheduledWindowCodes, 'validFromNotFuture'>,
+): void {
+    if (validFrom > now) return;
+    const day = pickedDayOf(validFrom);
+    throw namingDays(
+        codes.validFromNotFuture,
+        `validFrom (${day}) must lie in the future: the version is published and not on sale yet.`,
+        { validFrom: day },
+    );
+}
+
+function isSameMoment(a: string | null | undefined, b: string | null | undefined): boolean {
+    if (!a || !b) return !a && !b;
+    return new Date(a).getTime() === new Date(b).getTime();
+}
+
+/** Rules 3 and 4: where a version may start, given the one it succeeds. */
+export function refuseOutOfSuccession(
+    validFrom: Date,
+    previous: PreviousWindow | null,
+    codes: Pick<ValidityWindowCodes, 'validFromNotAfterPrevious' | 'validFromNotGapless'>,
+): void {
+    if (!previous?.validFrom) return;
+    const given = pickedDayOf(validFrom);
+    const previousFrom = new Date(previous.validFrom);
+    if (validFrom <= previousFrom) {
+        const previousValidFrom = pickedDayOf(previousFrom);
+        throw namingDays(
+            codes.validFromNotAfterPrevious,
+            `validFrom (${given}) must be strictly after the validFrom of the previous version (${previousValidFrom}).`,
+            { validFrom: given, previousValidFrom },
+        );
+    }
+
+    if (!previous.validUntil) return;
+    const previousUntil = new Date(previous.validUntil);
+    const requiredStart = new Date(previousUntil.getTime() + DAY_MS);
+    if (validFrom.getTime() === requiredStart.getTime()) return;
+    const previousValidUntil = pickedDayOf(previousUntil);
+    const requiredValidFrom = pickedDayOf(requiredStart);
+    throw namingDays(
+        codes.validFromNotGapless,
+        `The predecessor has validUntil=${previousValidUntil} — the successor must ` +
+            `start seamlessly on the next day (${requiredValidFrom}). Received: ${given}.`,
+        { received: given, previousValidUntil, requiredValidFrom },
+        { requiredValidFrom, previousValidUntil: previous.validUntil },
+    );
+}
+
+/** Rule 5: an end, if there is one, comes after the start. */
+export function refuseEndBeforeStart(
+    validFrom: Date,
+    validUntil: Date | null,
+    codes: Pick<ValidityWindowCodes, 'validUntilBeforeFrom'>,
+): void {
+    if (!validUntil || validUntil > validFrom) return;
+    const days = { validUntil: pickedDayOf(validUntil), validFrom: pickedDayOf(validFrom) };
+    throw namingDays(
+        codes.validUntilBeforeFrom,
+        `validUntil (${days.validUntil}) must be strictly after validFrom (${days.validFrom}).`,
+        days,
+    );
+}
+
+/** A refusal whose values are days, said to be days, so that each reader's page writes them. */
+export function namingDays(
+    code: string,
+    message: string,
+    params: Readonly<Record<string, CalendarDay>>,
+    besides: Readonly<Record<string, string>> = {},
+): UnprocessableEntityException {
+    return new UnprocessableEntityException({
+        code,
+        message,
+        params,
+        dayParams: Object.keys(params),
+        ...besides,
+    });
 }
 
 /** A valid date at the first moment of its UTC day. */

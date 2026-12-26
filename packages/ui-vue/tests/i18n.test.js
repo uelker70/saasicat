@@ -504,7 +504,7 @@ describe('helper modules reach app-supplied languages', () => {
         basedOn: 'en',
         messages: {
             discovery: { statusLabels: { pending: 'En attente' } },
-            planVersions: { format: { today: "aujourd'hui" } },
+            planVersions: { diffPreview: { neutral: 'Modifié' } },
             common: { versionSale: { onSale: 'En vente' } },
             bundles: { status: { retired: { label: 'Retiré' } } },
         },
@@ -517,8 +517,8 @@ describe('helper modules reach app-supplied languages', () => {
         assert.equal(fr.discovery.statusLabels.pending, 'En attente');
     });
 
-    test('relative-date wording follows an app language', () => {
-        assert.equal(fr.planVersions.format.today, "aujourd'hui");
+    test('the words of a version comparison follow an app language', () => {
+        assert.equal(fr.planVersions.diffPreview.neutral, 'Modifié');
     });
 
     test('version sale labels follow an app language', () => {

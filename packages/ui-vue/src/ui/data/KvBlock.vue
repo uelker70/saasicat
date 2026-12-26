@@ -2,6 +2,7 @@
     <div class="kv">
         <div class="kv__label">{{ label }}</div>
         <div class="kv__value">{{ value }}</div>
+        <div v-if="note" class="kv__note">{{ note }}</div>
     </div>
 </template>
 
@@ -10,7 +11,12 @@
 // everywhere a label/value pair should be rendered in a consistent
 // style.
 
-defineProps<{ label: string; value: string }>();
+defineProps<{
+    label: string;
+    value: string;
+    /** What puts the value into relation, such as the one it replaces. */
+    note?: string;
+}>();
 </script>
 
 <style scoped>
@@ -32,5 +38,10 @@ defineProps<{ label: string; value: string }>();
     font-weight: 600;
     color: var(--sa-color-fg-heading);
     margin-top: var(--sa-space-2);
+}
+.kv__note {
+    font-size: var(--sa-text-sm);
+    color: var(--sa-color-fg-muted);
+    margin-top: var(--sa-space-1);
 }
 </style>

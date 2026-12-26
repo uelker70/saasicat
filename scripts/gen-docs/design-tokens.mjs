@@ -31,6 +31,9 @@ const LAYERS = [
     },
 ];
 
+/** Opens the block, last in its file, that holds the values of a phone. */
+const PHONE = '@media (max-width: 599.98px)';
+
 /**
  * Declarations in a stylesheet, in source order.
  *
@@ -110,10 +113,16 @@ export async function render({ root }) {
     const read = (file) => readFileSync(join(root, THEME, file), 'utf8');
 
     const sections = LAYERS.map(({ file, title, blurb }) => {
-        const rows = declarations(read(file));
+        const [everywhere, onAPhone = ''] = withoutComments(read(file)).split(PHONE);
+        const rows = declarations(everywhere);
         if (rows.length < 10) throw new Error(`${file}: only ${rows.length} tokens found`);
+        const phone = new Map(declarations(onAPhone).map((d) => [d.name, d.value]));
         const table = rows
-            .map(({ name, value }) => `| \`${name}\` | \`${collapse(value)}\` |`)
+            .map(({ name, value }) => {
+                const narrow = phone.get(name);
+                const other = narrow ? `, on a phone \`${collapse(narrow)}\`` : '';
+                return `| \`${name}\` | \`${collapse(value)}\`${other} |`;
+            })
             .join('\n');
         return `## ${title}\n\n${blurb}\n\n| Token | Value |\n| ----- | ----- |\n${table}`;
     });

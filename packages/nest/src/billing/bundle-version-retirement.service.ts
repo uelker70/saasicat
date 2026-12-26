@@ -61,6 +61,7 @@ import {
     type VersionRetiredNotice,
 } from '@saasicat/core';
 
+import { codedError } from '../errors/coded-error.js';
 import { AdminAuditService } from '../admin/admin-audit.service.js';
 import { RLS_BYPASS_PORT_TOKEN } from '../admin/admin.tokens.js';
 import { readAcrossTenants } from '../admin/read-across-tenants.js';
@@ -1129,11 +1130,11 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
     private async versionOf(id: string): Promise<BundleVersionRow> {
         const version = await this.bundles.findVersionById(id);
         if (!version) {
-            throw new NotFoundException({
-                code: CATALOG_ERROR_CODES.BUNDLE_VERSION_NOT_FOUND,
-                message: `BundleVersion '${id}' not found`,
-                params: { bundleVersionId: id },
-            });
+            throw new NotFoundException(
+                codedError(CATALOG_ERROR_CODES.BUNDLE_VERSION_NOT_FOUND, {
+                    bundleVersionId: id,
+                }),
+            );
         }
         return version;
     }

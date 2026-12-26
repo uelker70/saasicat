@@ -2513,6 +2513,8 @@ export class FakePlanRepository implements PlanRepository {
             yearlyNet: data.yearlyNet ?? existing.yearlyNet,
             marketed: data.marketed ?? existing.marketed,
             changeNote: data.changeNote ?? existing.changeNote,
+            validFrom: data.validFrom === undefined ? existing.validFrom : data.validFrom,
+            validUntil: data.validUntil === undefined ? existing.validUntil : data.validUntil,
             updatedAt: this.nowIso(),
         };
         this.versions.set(versionId, updated);

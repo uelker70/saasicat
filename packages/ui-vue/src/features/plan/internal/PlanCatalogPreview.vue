@@ -36,13 +36,13 @@
                 <span class="pve-prev-dot" style="background: var(--sa-color-negative-strong)" />
                 <span class="pve-prev-dot" style="background: var(--sa-color-warning-strong)" />
                 <span class="pve-prev-dot" style="background: var(--sa-color-positive-strong)" />
-                <div class="pve-prev-url">{{ catalogUrl }}</div>
+                <div class="pve-prev-url">{{ msg.catalogPreview.footerLabel }}</div>
             </div>
             <div class="pve-prev-body">
                 <div class="pve-prev-eyebrow">{{ eyebrow }}</div>
                 <div class="pve-prev-title">{{ planDisplayName }}</div>
                 <div class="pve-prev-desc">
-                    {{ changeNote || msg.catalogPreview.descriptionFallback }}
+                    {{ msg.catalogPreview.descriptionFallback }}
                 </div>
                 <div class="pve-prev-price">
                     <span class="pve-prev-price-big">{{ formattedMonthly }}</span>
@@ -60,8 +60,8 @@
                         <span class="pve-prev-tick" aria-hidden="true">
                             <q-icon name="check" size="10px" />
                         </span>
-                        <b>{{ quotas[row.quotaKey] }}</b>
-                        {{ (row.unit || row.label).toLowerCase() }}
+                        <b>{{ quotas[row.quotaKey]?.toLocaleString(intlLocale) }}</b>
+                        {{ row.unit || row.label }}
                     </li>
                     <li v-for="key in sortedSelectedFeatures" :key="`pf-${key}`">
                         <span class="pve-prev-tick" aria-hidden="true">
@@ -80,7 +80,6 @@
                 <div class="pve-prev-foot">
                     {{ msg.catalogPreview.footerLabel }} ·
                     <code class="pve-mono pve-mono--xs">{{ planKey }}@v{{ version }}</code>
-                    <template v-if="changeNote"> · {{ footerChangeNote }} </template>
                 </div>
             </div>
         </div>
@@ -90,7 +89,7 @@
                 <span class="pve-prev-validate-tick" aria-hidden="true">
                     <q-icon name="check" size="14px" />
                 </span>
-                <span class="pve-prev-validate-title">{{ msg.catalogPreview.checklistTitle }}</span>
+                <span class="pve-prev-validate-title">{{ checklistTitle }}</span>
                 <span class="pve-prev-validate-count">{{ checklistCountLabel }}</span>
             </div>
             <div
@@ -102,12 +101,7 @@
                     <q-icon v-if="item.ok" name="check" size="14px" />
                     <q-icon v-else name="warning" size="14px" />
                 </span>
-                <!-- Checklist labels come from the i18n catalog, where one
-                     entry (`checklistTenantImpact`) emphasises the affected
-                     tenant count with a bold span. Both interpolated values are
-                     numbers the platform computed, never request data. -->
-                <!-- eslint-disable-next-line vue/no-v-html -->
-                <span v-html="item.label" />
+                <span>{{ item.label }}</span>
             </div>
         </div>
     </section>
@@ -116,15 +110,13 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { formatMessage } from '../../../client/i18n/format.js';
-import { useSaMessages } from '../../../vue/use-super-admin-i18n.js';
+import { useSaMessages, useSuperAdminI18n } from '../../../vue/use-super-admin-i18n.js';
 import type { ChecklistItem, PreviewMode, SelectedQuotaRow } from './plan-version-editor.types.js';
 
 const props = defineProps<{
     previewMode: PreviewMode;
-    catalogUrl: string;
     planKey: string;
     version: number;
-    changeNote: string;
     quotas: Record<string, number>;
     planDisplayName: string;
     formattedMonthly: string;
@@ -134,6 +126,8 @@ const props = defineProps<{
     sortedSelectedFeatures: string[];
     checklist: ChecklistItem[];
     checklistOkCount: number;
+    /** Whether the version is published already, and only not on sale yet. */
+    published: boolean;
     featureLabel: (key: string) => string;
 }>();
 
@@ -142,6 +136,7 @@ defineEmits<{
 }>();
 
 const msg = useSaMessages('planEditor');
+const { intlLocale } = useSuperAdminI18n();
 
 const eyebrow = computed(() =>
     formatMessage(msg.value.catalogPreview.eyebrow, { version: props.version }),
@@ -154,9 +149,10 @@ const yearlyAlternative = computed(() =>
     }),
 );
 
-const footerChangeNote = computed(() =>
-    formatMessage(msg.value.catalogPreview.footerChangeNote, { note: props.changeNote }),
-);
+const checklistTitle = computed(() => {
+    const { checklistTitle: ofDraft, checklistTitleVersion } = msg.value.catalogPreview;
+    return props.published ? checklistTitleVersion : ofDraft;
+});
 
 const checklistCountLabel = computed(() =>
     formatMessage(msg.value.catalogPreview.checklistCount, {

@@ -24,7 +24,6 @@ import {
 import {
     CATALOG_ERROR_CODES,
     isVersionEditable,
-    pickedDayOf,
     type BundleCompatibility,
     type BundleRepository,
     type BundleRow,
@@ -46,7 +45,13 @@ import {
 
 import { classifyBundleVersionDiff } from '../billing/version-diff.js';
 import { cyclesSoldFor, resolveBundlePriceNet } from '../billing/bundle-price.js';
-import { BUNDLE_VERSION_WINDOW_CODES, resolveValidityWindow } from './validity-window.js';
+import {
+    BUNDLE_VERSION_WINDOW_CODES,
+    refuseEndBeforeStart,
+    refuseOutOfSuccession,
+    refuseStartNotAhead,
+    resolveValidityWindow,
+} from './validity-window.js';
 import { DISCOVERY_SNAPSHOT_TOKEN } from '../discovery/discovery.tokens.js';
 import { DiscoveryScanner } from '../discovery/discovery.scanner.js';
 import {
@@ -65,6 +70,7 @@ import {
     type BundleDeletionCheck,
 } from './catalog.tokens.js';
 import { answeringRefusals } from '../errors/answering-refusals.js';
+import { codedError } from '../errors/coded-error.js';
 import { loadApprovedCatalogKeys } from './approved-keys.js';
 import { blockingStrictModeWarnings, validateBundleDraft } from './strict-mode-check.js';
 
@@ -211,11 +217,11 @@ export class BundlesService {
     async discardBundleDraft(versionId: string): Promise<void> {
         const existing = await this.repo.findVersionById(versionId);
         if (!existing) {
-            throw new NotFoundException({
-                code: CATALOG_ERROR_CODES.BUNDLE_VERSION_NOT_FOUND,
-                message: `Add-on version '${versionId}' not found`,
-                params: { bundleVersionId: versionId },
-            });
+            throw new NotFoundException(
+                codedError(CATALOG_ERROR_CODES.BUNDLE_VERSION_NOT_FOUND, {
+                    bundleVersionId: versionId,
+                }),
+            );
         }
         if (existing.publishedAt !== null) {
             throw new UnprocessableEntityException({
@@ -247,11 +253,11 @@ export class BundlesService {
     async getBundleVersion(versionId: string): Promise<BundleVersionRow> {
         const version = await this.repo.findVersionById(versionId);
         if (!version) {
-            throw new NotFoundException({
-                code: CATALOG_ERROR_CODES.BUNDLE_VERSION_NOT_FOUND,
-                message: `Add-on version '${versionId}' not found`,
-                params: { bundleVersionId: versionId },
-            });
+            throw new NotFoundException(
+                codedError(CATALOG_ERROR_CODES.BUNDLE_VERSION_NOT_FOUND, {
+                    bundleVersionId: versionId,
+                }),
+            );
         }
         const [annotated] = await this.annotateEditability([version]);
         return annotated;
@@ -349,11 +355,11 @@ export class BundlesService {
     ): Promise<BundleVersionMutationResult> {
         const existing = await this.repo.findVersionById(versionId);
         if (!existing) {
-            throw new NotFoundException({
-                code: CATALOG_ERROR_CODES.BUNDLE_VERSION_NOT_FOUND,
-                message: `Add-on version '${versionId}' not found`,
-                params: { bundleVersionId: versionId },
-            });
+            throw new NotFoundException(
+                codedError(CATALOG_ERROR_CODES.BUNDLE_VERSION_NOT_FOUND, {
+                    bundleVersionId: versionId,
+                }),
+            );
         }
 
         const [annotated] = await this.annotateEditability([existing]);
@@ -398,11 +404,11 @@ export class BundlesService {
     ): Promise<BundleVersionMutationResult> {
         const draft = await this.repo.findVersionById(versionId);
         if (!draft) {
-            throw new NotFoundException({
-                code: CATALOG_ERROR_CODES.BUNDLE_VERSION_NOT_FOUND,
-                message: `Add-on version '${versionId}' not found`,
-                params: { bundleVersionId: versionId },
-            });
+            throw new NotFoundException(
+                codedError(CATALOG_ERROR_CODES.BUNDLE_VERSION_NOT_FOUND, {
+                    bundleVersionId: versionId,
+                }),
+            );
         }
         if (draft.publishedAt !== null) {
             throw new UnprocessableEntityException({
@@ -458,10 +464,7 @@ export class BundlesService {
                 v !== null && v !== undefined && Number.parseFloat(String(v)) <= 0;
             if (explicitZero(draft.monthlyNet) || explicitZero(draft.yearlyNet)) {
                 throw new UnprocessableEntityException({
-                    code: CATALOG_ERROR_CODES.BUNDLE_VERSION_ZERO_PRICE,
-                    message:
-                        'An add-on version cannot be published with an explicit price of 0.00 (guard ' +
-                        'against seed placeholders). For free add-ons leave it null, or set allowZeroPrice.',
+                    ...codedError(CATALOG_ERROR_CODES.BUNDLE_VERSION_ZERO_PRICE),
                     monthlyNet: draft.monthlyNet,
                     yearlyNet: draft.yearlyNet,
                 });
@@ -645,62 +648,16 @@ export class BundlesService {
             'BUNDLE_VERSION_VALID_FROM_INVALID',
         );
 
-        if (existing.publishedAt !== null && validFrom.getTime() <= Date.now()) {
-            throw new UnprocessableEntityException({
-                code: CATALOG_ERROR_CODES.BUNDLE_VERSION_VALID_FROM_NOT_FUTURE,
-                message:
-                    `validFrom (${validFrom.toISOString()}) must, for a published-but-future ` +
-                    'add-on version, still lie in the future.',
-                params: { validFrom: validFrom.toISOString() },
-            });
+        if (existing.publishedAt !== null) {
+            refuseStartNotAhead(validFrom, new Date(), BUNDLE_VERSION_WINDOW_CODES);
         }
 
-        if (validUntil && validUntil <= validFrom) {
-            throw new UnprocessableEntityException({
-                code: CATALOG_ERROR_CODES.BUNDLE_VERSION_VALID_UNTIL_BEFORE_FROM,
-                message: `validUntil (${validUntil.toISOString()}) must be strictly after validFrom (${validFrom.toISOString()}).`,
-                params: {
-                    validUntil: validUntil.toISOString(),
-                    validFrom: validFrom.toISOString(),
-                },
-            });
-        }
-
-        const previous = await this.findPreviousBundleVersion(existing);
-        if (!previous?.validFrom) return;
-
-        const previousValidFrom = new Date(previous.validFrom);
-        if (Number.isNaN(previousValidFrom.getTime())) return;
-
-        if (validFrom <= previousValidFrom) {
-            throw new UnprocessableEntityException({
-                code: CATALOG_ERROR_CODES.BUNDLE_VERSION_VALID_FROM_NOT_AFTER_PREVIOUS,
-                message: `validFrom (${validFrom.toISOString()}) must be strictly after the validFrom of the previous version (${previous.validFrom}).`,
-                params: {
-                    validFrom: validFrom.toISOString(),
-                    previousValidFrom: previous.validFrom,
-                },
-            });
-        }
-
-        if (!previous.validUntil) return;
-        const previousValidUntil = new Date(previous.validUntil);
-        if (Number.isNaN(previousValidUntil.getTime())) return;
-
-        const dayMs = 24 * 60 * 60 * 1000;
-        const requiredStart = new Date(previousValidUntil.getTime() + dayMs);
-        if (validFrom.getTime() !== requiredStart.getTime()) {
-            throw new UnprocessableEntityException({
-                code: CATALOG_ERROR_CODES.BUNDLE_VERSION_VALID_FROM_NOT_GAPLESS,
-                message:
-                    `The predecessor has validUntil=${pickedDayOf(previousValidUntil)} — the successor must ` +
-                    `start seamlessly on the next day (${pickedDayOf(requiredStart)}). ` +
-                    `Received: ${pickedDayOf(validFrom)}.`,
-                params: { received: pickedDayOf(validFrom) },
-                requiredValidFrom: pickedDayOf(requiredStart),
-                previousValidUntil: previous.validUntil,
-            });
-        }
+        refuseEndBeforeStart(validFrom, validUntil, BUNDLE_VERSION_WINDOW_CODES);
+        refuseOutOfSuccession(
+            validFrom,
+            await this.findPreviousBundleVersion(existing),
+            BUNDLE_VERSION_WINDOW_CODES,
+        );
     }
 
     private async findPreviousBundleVersion(

@@ -32,7 +32,7 @@
             </div>
         </div>
         <q-btn
-            v-if="status === 'scheduled' || status === 'draft'"
+            v-if="status === 'draft'"
             class="bv-status-discard"
             flat
             dense
@@ -189,5 +189,11 @@ function saleText(version: BundleVersionRow): string {
 }
 .bv-status-retire {
     flex: 0 0 auto;
+}
+/* A finger's width where the form stands on a phone. */
+@container version-form (max-width: 519.98px) {
+    .bv-status-discard {
+        min-height: var(--sa-touch-target);
+    }
 }
 </style>

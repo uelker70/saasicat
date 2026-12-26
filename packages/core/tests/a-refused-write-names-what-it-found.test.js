@@ -79,6 +79,12 @@ describe('a refusal reads as its message says', () => {
                     }
                 }
             });
+
+            test(`${refuse.name} for a ${kind} says the sentence of its code`, () => {
+                const { code, message, params } = refuse(kind, 'v-1');
+
+                assert.equal(message, formatErrorMessage(ERROR_MESSAGES_EN[code], params));
+            });
         }
     }
 

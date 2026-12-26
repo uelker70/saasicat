@@ -8,9 +8,14 @@
                 dense
                 class="pd-title-edit__input"
                 :aria-label="msg.header.editNameAria"
+                :loading="saving"
+                :error="refusal !== null"
+                :error-message="refusal ?? undefined"
+                hide-bottom-space
+                no-error-icon
                 @keydown.enter="commit"
                 @keydown.escape="cancel"
-                @blur="commit"
+                @blur="onLeft"
             />
             <span class="pd-title-edit__hint">{{ msg.header.nameEditHint }}</span>
         </template>
@@ -47,10 +52,8 @@ const props = defineProps<{
     plan: PlanRow;
     /** Renaming a plan is only offered while an unpublished draft exists. */
     editable: boolean;
-}>();
-
-const emit = defineEmits<{
-    (e: 'updatePlan', patch: { label: string }): void;
+    /** Stores the name. Answers why it was refused, or `null`. */
+    rename: (label: string) => Promise<string | null>;
 }>();
 
 const msg = useSaMessages('planDetail');
@@ -58,7 +61,11 @@ const msg = useSaMessages('planDetail');
 const editing = ref(false);
 const nameDraft = ref(props.plan.label);
 const nameInput = ref<HTMLInputElement | null>(null);
+const saving = ref(false);
+/** Why the name was not stored, for as long as it stands in the field. */
+const refusal = ref<string | null>(null);
 
+watch(nameDraft, () => (refusal.value = null));
 watch(
     () => props.plan.label,
     (label) => {
@@ -68,15 +75,27 @@ watch(
 
 function start(): void {
     nameDraft.value = props.plan.label;
+    refusal.value = null;
     editing.value = true;
     void nextTick(() => nameInput.value?.focus());
 }
 
-function commit(): void {
-    if (!editing.value) return;
+async function commit(): Promise<void> {
+    if (!editing.value || saving.value) return;
     const next = nameDraft.value.trim();
-    editing.value = false;
-    if (next && next !== props.plan.label) emit('updatePlan', { label: next });
+    if (!next || next === props.plan.label) {
+        cancel();
+        return;
+    }
+    saving.value = true;
+    refusal.value = await props.rename(next);
+    saving.value = false;
+    if (refusal.value === null) editing.value = false;
+}
+
+/** Leaving the field stores the name; one just refused is stored again by Enter alone. */
+function onLeft(): void {
+    if (refusal.value === null) void commit();
 }
 
 function cancel(): void {

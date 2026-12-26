@@ -134,6 +134,17 @@ const ROUTES = [
     ...new Set([...TABLE.visit, ...PLATFORM_ROUTES.map((path) => `/admin/${sample(path)}`)]),
 ];
 
+/**
+ * Where a step of a page leads when it is opened directly: to its page, because
+ * what the step is about — a draft nobody has saved — is only there once the
+ * page has opened it. A step without a route ends at the dashboard instead.
+ */
+const LANDS_ON = new Map(
+    STANDARD_ADMIN_ROUTES.flatMap(({ path, children = [] }) =>
+        children.map((child) => [`/admin/${path}/${child.path}`, `/admin/${path}`]),
+    ),
+);
+
 test.describe('an assembled consumer app resolves every one of its routes', () => {
     test('every record in the route table was accounted for', () => {
         // The parse reached the file, and the platform table reached this spec.
@@ -238,7 +249,9 @@ test.describe('an assembled consumer app resolves every one of its routes', () =
 
             // Landed where we asked. A silent redirect to the dashboard is how
             // a route that does not exist looks exactly like one that works.
-            expect(new URL(page.url()).pathname, `${route} redirected`).toBe(route);
+            expect(new URL(page.url()).pathname, `${route} redirected`).toBe(
+                LANDS_ON.get(route) ?? route,
+            );
 
             // The routed area rendered. Measured on the page container rather
             // than the body, or the shell's own navigation would carry every

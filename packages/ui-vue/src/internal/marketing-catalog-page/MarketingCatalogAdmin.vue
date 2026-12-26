@@ -46,7 +46,7 @@
                                 'sa-marketing-grip--dragging':
                                     reorder.draggingIndex.value === dragIndexOf(row),
                             }"
-                            :disabled="busy"
+                            :disabled="busy || unread"
                             :aria-label="
                                 formatMessage(msg.admin.reorderLabel, {
                                     plan: row.m.displayLabel || row.plan.label,
@@ -97,7 +97,11 @@
                                         v-if="!row.liveVersion"
                                         class="sa-marketing-chip sa-marketing-chip--muted"
                                     >
-                                        {{ msg.admin.noVersion }}
+                                        {{
+                                            row.versionsKnown
+                                                ? msg.admin.noVersion
+                                                : msg.admin.versionsUnknown
+                                        }}
                                     </span>
                                     <span
                                         v-else-if="!row.m.visible"
@@ -153,28 +157,26 @@
                         <q-toggle
                             :model-value="row.m.visible"
                             dense
-                            :disable="!row.liveVersion || busy"
+                            :disable="!row.liveVersion || busy || unread"
                             @update:model-value="$emit('patch', row, { visible: $event })"
                         />
                     </div>
                     <div>
-                        <q-input
-                            :model-value="row.m.badge"
-                            outlined
-                            dense
+                        <MarketingEntryField
                             class="sa-marketing-field--badge"
+                            :row="row"
+                            field="badge"
+                            :fields="fields"
+                            :label="`${msg.admin.colBadge} · ${row.plan.label}`"
                             placeholder="—"
-                            :disable="!row.liveVersion || busy"
-                            @update:model-value="
-                                $emit('patch', row, { badge: String($event ?? '') })
-                            "
+                            :disable="!row.liveVersion || unread"
                         />
                     </div>
                     <div>
                         <q-toggle
                             :model-value="row.m.highlight"
                             dense
-                            :disable="!row.liveVersion || busy"
+                            :disable="!row.liveVersion || busy || unread"
                             @update:model-value="$emit('patch', row, { highlight: $event })"
                         />
                     </div>
@@ -215,16 +217,14 @@
                                         {{ msg.admin.planNameLocked }}
                                     </span>
                                 </div>
-                                <q-input
+                                <MarketingEntryField
                                     v-else
-                                    :model-value="row.m.displayLabel"
-                                    outlined
-                                    dense
+                                    :row="row"
+                                    field="displayLabel"
+                                    :fields="fields"
+                                    :label="msg.admin.planNameLabel"
                                     :placeholder="row.plan.label"
-                                    :disable="busy"
-                                    @update:model-value="
-                                        $emit('patch-display-label', row, String($event ?? ''))
-                                    "
+                                    :disable="unread"
                                 />
                                 <div
                                     v-if="activeLocale !== defaultLocale && !row.m.displayLabel"
@@ -242,17 +242,14 @@
                                 <label class="sa-marketing-expand-label">{{
                                     msg.admin.teaserLabel
                                 }}</label>
-                                <q-input
-                                    :model-value="row.m.description"
-                                    outlined
-                                    dense
+                                <MarketingEntryField
+                                    :row="row"
+                                    field="description"
+                                    :fields="fields"
                                     type="textarea"
-                                    :rows="2"
+                                    :label="msg.admin.teaserLabel"
                                     :placeholder="msg.admin.teaserPlaceholder"
-                                    :disable="busy"
-                                    @update:model-value="
-                                        $emit('patch', row, { description: String($event ?? '') })
-                                    "
+                                    :disable="unread"
                                 />
                                 <div class="sa-marketing-expand-hint">
                                     {{ msg.admin.teaserHint }}
@@ -267,7 +264,7 @@
                                     <q-toggle
                                         :model-value="row.m.trialEnabled"
                                         dense
-                                        :disable="busy"
+                                        :disable="busy || unread"
                                         @update:model-value="
                                             $emit('patch', row, { trialEnabled: $event })
                                         "
@@ -280,20 +277,14 @@
                                         }}
                                     </span>
                                     <span class="sa-marketing-trial-days">
-                                        <q-input
-                                            :model-value="row.m.trialDays"
-                                            outlined
-                                            dense
-                                            type="number"
-                                            min="1"
-                                            max="365"
+                                        <MarketingEntryField
                                             class="sa-marketing-field--number"
-                                            :disable="!row.m.trialEnabled || busy"
-                                            @update:model-value="
-                                                $emit('patch', row, {
-                                                    trialDays: Number($event) || 0,
-                                                })
-                                            "
+                                            :row="row"
+                                            field="trialDays"
+                                            :fields="fields"
+                                            type="number"
+                                            :label="`${msg.admin.trialLabel} (${msg.admin.trialDaysUnit})`"
+                                            :disable="!row.m.trialEnabled || unread"
                                         />
                                         <span class="sa-marketing-trial-unit">
                                             {{ msg.admin.trialDaysUnit }}
@@ -307,17 +298,13 @@
                                 <label class="sa-marketing-expand-label">
                                     {{ msg.admin.ctaOverrideLabel }}
                                 </label>
-                                <q-input
-                                    :model-value="row.m.ctaLabel ?? ''"
-                                    outlined
-                                    dense
+                                <MarketingEntryField
+                                    :row="row"
+                                    field="ctaLabel"
+                                    :fields="fields"
+                                    :label="msg.admin.ctaOverrideLabel"
                                     :placeholder="autoCtaText(row)"
-                                    :disable="busy"
-                                    @update:model-value="
-                                        $emit('patch', row, {
-                                            ctaLabel: ctaValue(String($event ?? '')),
-                                        })
-                                    "
+                                    :disable="unread"
                                 />
                                 <div class="sa-marketing-expand-hint">
                                     {{ msg.admin.ctaOverrideHint }}
@@ -343,7 +330,14 @@
                                     </span>
                                 </div>
 
-                                <div class="sa-marketing-tf-list">
+                                <div
+                                    class="sa-marketing-tf-list"
+                                    role="group"
+                                    :aria-label="msg.topFeatures"
+                                    :aria-describedby="
+                                        editFeaturesError === null ? undefined : featuresReasonId
+                                    "
+                                >
                                     <div
                                         v-for="(f, i) in editFeatures"
                                         :key="i"
@@ -360,15 +354,14 @@
                                                     ? resolveComponentLabel(f.key)
                                                     : msg.admin.featureLabelPlaceholder
                                             "
-                                            :disable="busy"
+                                            :disable="unread"
                                             @update:model-value="
-                                                $emit(
-                                                    'update-feature-label',
-                                                    i,
-                                                    String($event ?? ''),
-                                                )
+                                                $emit('update-feature', i, {
+                                                    label: String($event ?? ''),
+                                                })
                                             "
-                                            @blur="$emit('persist-features', row)"
+                                            @blur="$emit('persist-features')"
+                                            @keydown.enter="$emit('persist-features')"
                                         />
                                         <q-input
                                             :model-value="f.strong"
@@ -376,15 +369,14 @@
                                             dense
                                             class="sa-marketing-tf-strong"
                                             :placeholder="msg.admin.featureStrongPlaceholder"
-                                            :disable="busy"
+                                            :disable="unread"
                                             @update:model-value="
-                                                $emit(
-                                                    'update-feature-strong',
-                                                    i,
-                                                    String($event ?? ''),
-                                                )
+                                                $emit('update-feature', i, {
+                                                    strong: String($event ?? ''),
+                                                })
                                             "
-                                            @blur="$emit('persist-features', row)"
+                                            @blur="$emit('persist-features')"
+                                            @keydown.enter="$emit('persist-features')"
                                         />
                                         <div class="sa-marketing-tf-actions">
                                             <q-btn
@@ -393,8 +385,8 @@
                                                 dense
                                                 icon="arrow_upward"
                                                 :title="msg.admin.moveUp"
-                                                :disable="i === 0 || busy"
-                                                @click="$emit('move-feature', row, i, -1)"
+                                                :disable="i === 0 || busy || unread"
+                                                @click="$emit('move-feature', i, -1)"
                                             />
                                             <q-btn
                                                 class="sa-marketing-iconbtn"
@@ -402,8 +394,10 @@
                                                 dense
                                                 icon="arrow_downward"
                                                 :title="msg.admin.moveDown"
-                                                :disable="i === editFeatures.length - 1 || busy"
-                                                @click="$emit('move-feature', row, i, 1)"
+                                                :disable="
+                                                    i === editFeatures.length - 1 || busy || unread
+                                                "
+                                                @click="$emit('move-feature', i, 1)"
                                             />
                                             <q-btn
                                                 class="sa-marketing-iconbtn"
@@ -411,8 +405,8 @@
                                                 no-caps
                                                 color="negative"
                                                 :title="common.remove"
-                                                :disable="busy"
-                                                @click="$emit('remove-feature', row, i)"
+                                                :disable="busy || unread"
+                                                @click="$emit('remove-feature', i)"
                                             >
                                                 <q-icon name="close" size="12px" />
                                             </q-btn>
@@ -425,6 +419,14 @@
                                         {{ msg.admin.topFeaturesEmpty }}
                                     </div>
                                 </div>
+                                <p
+                                    v-if="editFeaturesError !== null"
+                                    :id="featuresReasonId"
+                                    class="sa-marketing-tf-reason"
+                                    role="alert"
+                                >
+                                    {{ editFeaturesError }}
+                                </p>
 
                                 <div class="sa-marketing-tf-add">
                                     <q-btn
@@ -432,8 +434,8 @@
                                         dense
                                         no-caps
                                         :label="msg.admin.addCustomFeature"
-                                        :disable="busy"
-                                        @click="$emit('add-feature', row)"
+                                        :disable="busy || unread"
+                                        @click="$emit('add-feature')"
                                     />
                                     <div
                                         v-if="suggestionsFor(row).length > 0"
@@ -450,13 +452,13 @@
                                             dense
                                             no-caps
                                             icon="add"
-                                            :disable="busy"
+                                            :disable="busy || unread"
                                             :title="
                                                 formatMessage(msg.admin.addSuggestionTitle, {
                                                     label: s.label,
                                                 })
                                             "
-                                            @click="$emit('add-suggestion', row, s)"
+                                            @click="$emit('add-suggestion', s)"
                                         >
                                             <span>{{ s.label }}</span>
                                             <em v-if="s.strong">· {{ s.strong }}</em>
@@ -482,19 +484,30 @@ import { versionSale } from '../../client/version-sale.js';
 import { useRowReorder } from '../../vue/use-row-reorder.js';
 import { useSaMessages } from '../../vue/use-super-admin-i18n.js';
 import { useVersionSaleText } from '../../vue/use-version-sale-text.js';
-import type { FeatureSuggestion, MarketingRow, ResolvedMarketing } from './types.js';
+import MarketingEntryField from './MarketingEntryField.vue';
+import type {
+    FeatureSuggestion,
+    MarketingFieldEdits,
+    MarketingRow,
+    ResolvedMarketing,
+} from './types.js';
 
 const props = defineProps<{
     adminRows: MarketingRow[];
+    /** A switch, a move or a reload is under way. The text fields stay open meanwhile. */
     busy: boolean;
+    /** What is stored in this language could not be read, so nothing is written over it. */
+    unread: boolean;
+    fields: MarketingFieldEdits;
     expandedKey: string | null;
     activeLocale: string;
     defaultLocale: string;
     editFeatures: MarketingTopFeature[];
+    /** Why the top features are not stored as they stand there, or `null`. */
+    editFeaturesError: string | null;
     formatVersionTitle: (version: PlanVersionRow) => string;
     formatVersionTab: (version: PlanVersionRow) => string;
     autoCtaText: (row: MarketingRow) => string;
-    ctaValue: (raw: string) => string | null;
     resolveComponentLabel: (key: string) => string;
     suggestionsFor: (row: MarketingRow) => FeatureSuggestion[];
 }>();
@@ -502,17 +515,15 @@ const props = defineProps<{
 const emit = defineEmits<{
     (e: 'select-version', plan: PlanRow, versionId: string): void;
     (e: 'patch', row: MarketingRow, partial: Partial<ResolvedMarketing>): void;
-    (e: 'patch-display-label', row: MarketingRow, value: string): void;
     (e: 'toggle-expand', row: MarketingRow): void;
     /** A row moved from one position to another. Positions, not priorities. */
     (e: 'reorder', from: number, to: number): void;
-    (e: 'update-feature-label', index: number, value: string): void;
-    (e: 'update-feature-strong', index: number, value: string): void;
-    (e: 'persist-features', row: MarketingRow): void;
-    (e: 'move-feature', row: MarketingRow, index: number, dir: -1 | 1): void;
-    (e: 'remove-feature', row: MarketingRow, index: number): void;
-    (e: 'add-feature', row: MarketingRow): void;
-    (e: 'add-suggestion', row: MarketingRow, suggestion: FeatureSuggestion): void;
+    (e: 'update-feature', index: number, change: Partial<MarketingTopFeature>): void;
+    (e: 'persist-features'): void;
+    (e: 'move-feature', index: number, dir: -1 | 1): void;
+    (e: 'remove-feature', index: number): void;
+    (e: 'add-feature'): void;
+    (e: 'add-suggestion', suggestion: FeatureSuggestion): void;
 }>();
 
 const msg = useSaMessages('marketing');
@@ -574,6 +585,8 @@ function saleChipClass(version: PlanVersionRow): string {
  */
 const CONTROL_SELECTOR = 'a[href], button, input, select, textarea, label, [tabindex]';
 const uid = useId();
+/** One list at most is open, so one id does. */
+const featuresReasonId = `${uid}-marketing-features-reason`;
 
 /** The panel a row opens — unique per row, and per instance of this list. */
 function panelId(row: MarketingRow): string {

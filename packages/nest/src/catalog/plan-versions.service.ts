@@ -35,7 +35,11 @@ import {
 } from '@saasicat/core';
 
 import { classifyPlanDiff } from '../billing/version-diff.js';
-import { PLAN_VERSION_WINDOW_CODES, resolveValidityWindow } from './validity-window.js';
+import {
+    PLAN_VERSION_WINDOW_CODES,
+    refuseMovedWindow,
+    resolveValidityWindow,
+} from './validity-window.js';
 import { DISCOVERY_SNAPSHOT_TOKEN } from '../discovery/discovery.tokens.js';
 import { DiscoveryScanner } from '../discovery/discovery.scanner.js';
 import {
@@ -54,6 +58,7 @@ import {
 } from './catalog.tokens.js';
 import type { CatalogServiceConfig } from './bundles.service.js';
 import { answeringRefusals } from '../errors/answering-refusals.js';
+import { codedError } from '../errors/coded-error.js';
 import { loadApprovedCatalogKeys } from './approved-keys.js';
 import { blockingStrictModeWarnings, validatePlanDraft } from './strict-mode-check.js';
 
@@ -139,18 +144,14 @@ export class PlanVersionsService {
     async discardPlanDraft(versionId: string): Promise<void> {
         const existing = await this.repo.findVersionById!(versionId);
         if (!existing) {
-            throw new NotFoundException({
-                code: CATALOG_ERROR_CODES.PLAN_VERSION_NOT_FOUND,
-                message: `PlanVersion '${versionId}' not found`,
-                params: { versionId },
-            });
+            throw new NotFoundException(
+                codedError(CATALOG_ERROR_CODES.PLAN_VERSION_NOT_FOUND, { versionId }),
+            );
         }
         if (existing.publishedAt !== null) {
-            throw new UnprocessableEntityException({
-                code: CATALOG_ERROR_CODES.PLAN_VERSION_ALREADY_PUBLISHED,
-                message: `PlanVersion '${versionId}' is already published and cannot be discarded.`,
-                params: { versionId },
-            });
+            throw new UnprocessableEntityException(
+                codedError(CATALOG_ERROR_CODES.PLAN_VERSION_ALREADY_PUBLISHED, { versionId }),
+            );
         }
         if (typeof this.repo.deletePlanVersionDraft !== 'function') {
             throw new UnprocessableEntityException({
@@ -172,11 +173,9 @@ export class PlanVersionsService {
     async listPlanVersions(planUuid: string): Promise<PlanVersionRow[]> {
         const plan = await this.repo.findById(planUuid);
         if (!plan) {
-            throw new NotFoundException({
-                code: CATALOG_ERROR_CODES.PLAN_NOT_FOUND,
-                message: `Plan '${planUuid}' not found`,
-                params: { planId: planUuid },
-            });
+            throw new NotFoundException(
+                codedError(CATALOG_ERROR_CODES.PLAN_NOT_FOUND, { planId: planUuid }),
+            );
         }
         const versions = await this.repo.listVersions!(plan.planKey);
         return this.annotateEditability(versions);
@@ -185,11 +184,9 @@ export class PlanVersionsService {
     async getPlanVersion(versionId: string): Promise<PlanVersionRow> {
         const version = await this.repo.findVersionById!(versionId);
         if (!version) {
-            throw new NotFoundException({
-                code: CATALOG_ERROR_CODES.PLAN_VERSION_NOT_FOUND,
-                message: `PlanVersion '${versionId}' not found`,
-                params: { versionId },
-            });
+            throw new NotFoundException(
+                codedError(CATALOG_ERROR_CODES.PLAN_VERSION_NOT_FOUND, { versionId }),
+            );
         }
         const [annotated] = await this.annotateEditability([version]);
         return annotated;
@@ -238,11 +235,9 @@ export class PlanVersionsService {
         // a draft could only be published into a plan nobody can buy. Publishing
         // an existing draft is refused the same way below.
         const notFound = () =>
-            new NotFoundException({
-                code: CATALOG_ERROR_CODES.PLAN_NOT_FOUND,
-                message: `Plan '${data.planId}' not found`,
-                params: { planId: data.planId },
-            });
+            new NotFoundException(
+                codedError(CATALOG_ERROR_CODES.PLAN_NOT_FOUND, { planId: data.planId }),
+            );
         if (!plan || plan.deletedAt !== null) throw notFound();
         const planKey = plan.planKey;
 
@@ -283,11 +278,9 @@ export class PlanVersionsService {
     ): Promise<PlanVersionMutationResult> {
         const existing = await this.repo.findVersionById!(versionId);
         if (!existing) {
-            throw new NotFoundException({
-                code: CATALOG_ERROR_CODES.PLAN_VERSION_NOT_FOUND,
-                message: `PlanVersion '${versionId}' not found`,
-                params: { versionId },
-            });
+            throw new NotFoundException(
+                codedError(CATALOG_ERROR_CODES.PLAN_VERSION_NOT_FOUND, { versionId }),
+            );
         }
 
         // Editability gate: draft (classic) or published-but-future
@@ -297,14 +290,9 @@ export class PlanVersionsService {
         const [annotated] = await this.annotateEditability([existing]);
         const { editable } = isVersionEditable(annotated);
         if (!editable) {
-            throw new UnprocessableEntityException({
-                code: CATALOG_ERROR_CODES.PLAN_VERSION_NOT_EDITABLE,
-                message:
-                    `PlanVersion '${versionId}' is not editable. ` +
-                    'Only drafts and published versions are editable that are latest-in-chain, ' +
-                    'bind no subscription yet, and whose validFrom lies in the future.',
-                params: { versionId },
-            });
+            throw new UnprocessableEntityException(
+                codedError(CATALOG_ERROR_CODES.PLAN_VERSION_NOT_EDITABLE, { versionId }),
+            );
         }
 
         const merged = {
@@ -313,9 +301,28 @@ export class PlanVersionsService {
         };
         const warnings = await this.runStrictCheck(merged);
         this.gateOrPass(warnings);
+        if (existing.publishedAt !== null) {
+            refuseMovedWindow(
+                existing,
+                data,
+                await this.findPreviousVersion(existing),
+                PLAN_VERSION_WINDOW_CODES,
+            );
+        }
 
         const planVersion = await this.repo.updatePlanVersionDraft!(versionId, data);
         return { planVersion, warnings };
+    }
+
+    /** The version `version` succeeded when it was published, or `null` for the first one. */
+    private async findPreviousVersion(version: PlanVersionRow): Promise<PlanVersionRow | null> {
+        const versions = await this.repo.listVersions!(version.planId);
+        return versions
+            .filter((other) => other.publishedAt !== null && other.version < version.version)
+            .reduce<PlanVersionRow | null>(
+                (latest, other) => (latest && latest.version > other.version ? latest : other),
+                null,
+            );
     }
 
     async publishPlanVersion(
@@ -324,29 +331,23 @@ export class PlanVersionsService {
     ): Promise<PlanVersionMutationResult> {
         const draft = await this.repo.findVersionById!(versionId);
         if (!draft) {
-            throw new NotFoundException({
-                code: CATALOG_ERROR_CODES.PLAN_VERSION_NOT_FOUND,
-                message: `PlanVersion '${versionId}' not found`,
-                params: { versionId },
-            });
+            throw new NotFoundException(
+                codedError(CATALOG_ERROR_CODES.PLAN_VERSION_NOT_FOUND, { versionId }),
+            );
         }
         if (draft.publishedAt !== null) {
-            throw new UnprocessableEntityException({
-                code: CATALOG_ERROR_CODES.PLAN_VERSION_ALREADY_PUBLISHED,
-                message: `PlanVersion '${versionId}' is already published`,
-                params: { versionId },
-            });
+            throw new UnprocessableEntityException(
+                codedError(CATALOG_ERROR_CODES.PLAN_VERSION_ALREADY_PUBLISHED, { versionId }),
+            );
         }
         // A draft left over from before its plan was retired is not published:
         // the retired plan would carry a live version, and a plan with a
         // published version can never be deleted.
         const plan = await this.repo.findByKey(draft.planId);
         if (!plan || plan.deletedAt !== null) {
-            throw new NotFoundException({
-                code: CATALOG_ERROR_CODES.PLAN_NOT_FOUND,
-                message: `Plan '${draft.planId}' not found`,
-                params: { planId: draft.planId },
-            });
+            throw new NotFoundException(
+                codedError(CATALOG_ERROR_CODES.PLAN_NOT_FOUND, { planId: draft.planId }),
+            );
         }
 
         const warnings = await this.runStrictCheck({
@@ -365,10 +366,7 @@ export class PlanVersionsService {
             const yearly = Number.parseFloat(String(draft.yearlyNet ?? '0'));
             if (monthly <= 0 || yearly <= 0) {
                 throw new UnprocessableEntityException({
-                    code: CATALOG_ERROR_CODES.PLAN_VERSION_ZERO_PRICE,
-                    message:
-                        'A plan version cannot be published with a price of 0.00 (guard against ' +
-                        'seed placeholder). For deliberately free special contracts, set allowZeroPrice.',
+                    ...codedError(CATALOG_ERROR_CODES.PLAN_VERSION_ZERO_PRICE),
                     monthlyNet: String(draft.monthlyNet),
                     yearlyNet: String(draft.yearlyNet),
                 });
@@ -396,10 +394,7 @@ export class PlanVersionsService {
 
         if (!diff.nonRegressive && !publishMeta.forceRegressive) {
             throw new UnprocessableEntityException({
-                code: CATALOG_ERROR_CODES.PLAN_VERSION_REGRESSION,
-                message:
-                    'This plan version is regressive (feature removed / quota lowered / price raised). ' +
-                    'Publishing requires an explicit `forceRegressive: true` (UI confirmation dialog with MFA).',
+                ...codedError(CATALOG_ERROR_CODES.PLAN_VERSION_REGRESSION),
                 changes: diff.changes,
             });
         }
@@ -435,25 +430,19 @@ export class PlanVersionsService {
     async terminatePlanVersion(versionId: string, endsAt: Date): Promise<PlanVersionRow> {
         const existing = await this.repo.findVersionById!(versionId);
         if (!existing) {
-            throw new NotFoundException({
-                code: CATALOG_ERROR_CODES.PLAN_VERSION_NOT_FOUND,
-                message: `PlanVersion '${versionId}' not found`,
-                params: { versionId },
-            });
+            throw new NotFoundException(
+                codedError(CATALOG_ERROR_CODES.PLAN_VERSION_NOT_FOUND, { versionId }),
+            );
         }
         if (existing.publishedAt === null) {
-            throw new UnprocessableEntityException({
-                code: CATALOG_ERROR_CODES.PLAN_VERSION_NOT_PUBLISHED,
-                message: `PlanVersion '${versionId}' is not published and cannot be terminated.`,
-                params: { versionId },
-            });
+            throw new UnprocessableEntityException(
+                codedError(CATALOG_ERROR_CODES.PLAN_VERSION_NOT_PUBLISHED, { versionId }),
+            );
         }
         if (existing.supersededAt !== null) {
-            throw new UnprocessableEntityException({
-                code: CATALOG_ERROR_CODES.PLAN_VERSION_SUPERSEDED,
-                message: `PlanVersion '${versionId}' has already been superseded by a newer version (supersededAt) and cannot be terminated.`,
-                params: { versionId },
-            });
+            throw new UnprocessableEntityException(
+                codedError(CATALOG_ERROR_CODES.PLAN_VERSION_SUPERSEDED, { versionId }),
+            );
         }
         if (Number.isNaN(endsAt.getTime())) {
             throw new UnprocessableEntityException({

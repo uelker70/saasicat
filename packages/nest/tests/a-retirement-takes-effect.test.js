@@ -1368,6 +1368,8 @@ describe('ending a version subscriptions still move onto', () => {
             planKey: 'PLUS',
             date: '2026-08-02',
         });
+        // A client writes a day as its reader does only where it is told which value is one.
+        assert.deepEqual(error.getResponse().dayParams, ['date']);
     });
 
     test('is allowed where nobody is left to move: moved already, or ended by their date', async () => {
