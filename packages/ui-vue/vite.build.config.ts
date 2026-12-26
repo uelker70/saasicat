@@ -7,6 +7,7 @@ import vue from '@vitejs/plugin-vue';
 import { defineConfig, type Plugin } from 'vite';
 
 import { publicEntryFor } from './scripts/own-layer-entries.mjs';
+import { pagesReadTheInstalledQuasarConfig } from './scripts/pages-quasar-config.mjs';
 
 // The SFC half of the build.
 //
@@ -89,6 +90,7 @@ function componentEntries(): Record<string, string> {
 export default defineConfig({
     plugins: [
         ownLayersStayExternal(),
+        pagesReadTheInstalledQuasarConfig(),
         vue(),
         // The plugin the consumer used to install, run once here instead.
         //

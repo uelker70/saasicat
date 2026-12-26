@@ -49,6 +49,8 @@ _Tested by:_
         - a page imports only from the layers below it
         - no primitive hard-codes a user-visible string
         - no file grows past the budget for its layer
+- `packages/ui-vue/tests/e2e/consumer-dialogs-wear-the-theme.spec.ts`
+    - a page, its dialog and the list of a select are set in one font
 - `packages/ui-vue/tests/pages-take-no-callbacks.test.js`
     - a page takes no callbacks
         - the guard reads every page in `src/pages/`
@@ -104,6 +106,9 @@ _Tested by:_
         - the app’s own config is kept
         - an app may replace a plugin with its own build
         - an app that passes only a config keeps the whole platform set
+    - the pages' own Quasar is configured like the application's
+        - with the class the theme reaches a dialog by
+        - with the class the application names, beside it
     - the resource registry is installed only with a real client
         - an app that names its client gets a registry
         - an app that does not gets none, rather than one wired to a bare fetch
@@ -191,6 +196,18 @@ _Tested by:_
     - the reader sees what a pattern would miss
         - a provide spread over several lines is found
         - a missing key is reported rather than passed over
+- `packages/ui-vue/tests/the-pages-read-the-installed-quasar-config.test.js`
+    - the node a page opens a dialog in is configured by the application
+        - every built chunk that reads the class of that node reads the shared configuration
+        - the class is all the pages' Quasar reads there
+    - a part an application mounts by itself
+        - opens a dialog without asking for the packages of the whole application
+        - and the reading above sees them where they are loaded
+    - a build in which Quasar keeps its configuration elsewhere
+        - fails, and names the module it looked for
+        - passes once the module was replaced
+        - is not mistaken for one on Windows, where Node writes the path with backslashes
+        - leaves the failure of a build that broke before standing
 
 <!-- END proof -->
 
@@ -1165,6 +1182,9 @@ _Tested by:_
 - `packages/ui-vue/tests/e2e/german-texts-fit.spec.ts`
     - the form of a promo code keeps its controls inside the dialog
     - the tiles of ${caseId} hold their labels
+    - the rows of ${caseId} keep their parts apart, in ${locale}
+    - words without a break stay in their row of ${caseId}
+    - a name takes the line it needs before it breaks, in ${caseId}
 - `packages/ui-vue/tests/e2e/plan-list.spec.ts`
     - nothing scrolls sideways or is cut off, from 320 to 1600 (${locale})
     - a card offers every action that can be taken, each as large as a finger
@@ -1541,6 +1561,9 @@ _Tested by:_
         - picking an entry writes the shared scheme
         - picking 'system' stores 'system' rather than what it resolves to
         - only the active entry carries the check mark
+- `packages/ui-vue/tests/e2e/consumer-dialogs-wear-the-theme.spec.ts`
+    - a page's dialog and its fields wear the theme
+    - the list of a dialog's select wears the theme
 - `packages/ui-vue/tests/identity-accents-match-theme.test.js`
     - the identity ramp is one ramp
         - the resolver reaches a hex at all

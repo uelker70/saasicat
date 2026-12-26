@@ -25,9 +25,11 @@
 //   - version-draft-check:  what a version's draft is missing before it is saved or published
 //   - strict-mode-hints:    what the check of a version found, in the operator's words
 //   - version:              ADMIN_UI_VERSION
+//   - pages-quasar-config:  what the Quasar inside the built pages is configured with
 //   - version-change-fields: quotaKeyOfField — reads a diff field path back
 
 export * from './brand-bridge.js';
+export * from './pages-quasar-config.js';
 export * from './version.js';
 export * from './types.js';
 export * from './http/index.js';

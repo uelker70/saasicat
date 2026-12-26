@@ -200,3 +200,39 @@ test.describe('the shell header keeps its controls reachable', () => {
         await expect(page.locator('.q-menu')).toBeVisible();
     });
 });
+
+/**
+ * How a button an application adds to `parent` shows its label.
+ *
+ * `examples/notesapp` fills neither `#header-actions` nor `#drawer-footer`, so
+ * the button is put where they render, as the markup `q-btn` produces without
+ * `no-caps`. Which rules reach it depends on nothing else.
+ */
+async function labelOfAnAddedButton(page: Page, parent: string): Promise<string> {
+    const place = page.locator(parent);
+    await expect(place).toHaveCount(1);
+    return place.evaluate((el) => {
+        const button = document.createElement('button');
+        button.className = 'q-btn q-btn-item q-btn--flat';
+        const label = document.createElement('span');
+        label.className = 'q-btn__content';
+        label.textContent = 'Help';
+        button.append(label);
+        el.append(button);
+        const shown = getComputedStyle(label).textTransform;
+        button.remove();
+        return shown;
+    });
+}
+
+test('a button an application adds shows its label as it is written', async ({ page }) => {
+    // The sign-in page stands outside the shell and has a frame of its own.
+    await page.goto('/login');
+    expect(await labelOfAnAddedButton(page, '.sa-page')).toBe('none');
+
+    await signIn(page);
+    await page.goto('/admin/tenants');
+    await settled(page);
+    expect(await labelOfAnAddedButton(page, '.sa-admin-header .q-toolbar')).toBe('none');
+    expect(await labelOfAnAddedButton(page, '.sa-admin-drawer__stack')).toBe('none');
+});

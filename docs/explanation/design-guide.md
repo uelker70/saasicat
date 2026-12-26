@@ -140,8 +140,9 @@ landmark, and the menu is one landmark already.
 fail-closed error page, anything full-viewport with a frame of its own — still
 puts `.sa-page` on its root, next to its own root class. That class is not
 decoration: `.sa-page` and `.sa-portal` (which `createSuperAdminApp` sets on
-every teleported node) are the only two prefixes through which the theme
-corrects Quasar's own DOM, so a screen carrying neither gets Quasar's outlined
+every teleported node, those of the platform's pages and those of the
+application's own) are the only two prefixes through which the theme corrects
+Quasar's own DOM, so a screen carrying neither gets Quasar's outlined
 field, its 4px radii and, in dark mode, its neutral grey card — with nothing to
 announce it. The screen's own root class is more specific than `.sa-page`, so
 its frame still wins; only the reach is shared.
@@ -156,7 +157,10 @@ the components themselves, so it cannot fall behind them. The recipe above uses
 Anything not on that roster comes from Quasar directly, styled through the
 theme. Buttons, inputs, tabs, badges and icons are Quasar components: a wrapper
 around one would add a layer that only forwards, and the roster is not extended
-on a whim.
+on a whim. A button or a tab needs no `no-caps`: Quasar sets their labels in
+capitals, and the administration shows them as they are written: the theme on a
+page and in a dialog, `AdminLayout` in its header and its drawer, where your own
+buttons stand as well.
 
 Icons are the entry that had been missing from that sentence, and the package
 paid for it: it drew 51 glyphs by hand while asking `q-icon` for the same

@@ -486,6 +486,12 @@ const currentPageTitle = computed(() => {
     background: var(--sa-admin-drawer-bg, var(--sa-color-inverse-bg));
     color: var(--sa-admin-drawer-fg, var(--sa-color-inverse-fg-muted));
 }
+/* A label stands as it is written, where an application puts its own buttons
+ * too. The theme says so for pages and dialogs (`button.css`), whose classes
+ * stand on neither of these. */
+.sa-admin-layout :deep(:is(.sa-admin-header, .sa-admin-drawer) :is(.q-btn, .q-tab)) {
+    text-transform: none;
+}
 .sa-admin-drawer__stack {
     display: flex;
     flex-direction: column;

@@ -208,6 +208,9 @@ const tenantPlanProps = (http: HttpClient, apiPrefix: string) => ({
 /** The rhythm the tenant of the wizard's cases is billed in. */
 const MONTHLY: BillingCycleStr = 'MONTHLY';
 
+/** The rhythm the package of the snapshot case was concluded in. */
+const YEARLY: BillingCycleStr = 'YEARLY';
+
 /**
  * What the plan-change wizard is handed on each of its cases: open, beside the
  * tenant's catalogue, with its preview answered by `preview`.
@@ -768,7 +771,7 @@ export const VISUAL_CASES: readonly VisualCase[] = [
         props: () => ({
             snapshot: {
                 planKey: 'PRO',
-                billingCycle: 'YEARLY',
+                billingCycle: YEARLY,
                 lineItems: [
                     { kind: 'bundle', sourceVersionId: 'bv-1', titleSnapshot: 'Analytics' },
                 ],

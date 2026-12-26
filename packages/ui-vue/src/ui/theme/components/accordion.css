@@ -111,6 +111,27 @@
     padding-right: var(--sa-space-5);
 }
 
+/* Below a desktop the controls stand under the header where both do not fit side
+ * by side: the trigger asks for most of the row and for its longest word, so an
+ * icon still finds its place beside it and a status with its buttons goes below. */
+@media (max-width: 1023.98px) {
+    .sa-accordion__head {
+        flex-wrap: wrap;
+    }
+    .sa-accordion__trigger {
+        flex-basis: 60%;
+        min-width: auto;
+        max-width: 100%;
+    }
+    .sa-accordion__actions {
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        margin-left: auto;
+        padding-block: var(--sa-space-3);
+        padding-left: var(--sa-space-5);
+    }
+}
+
 .sa-accordion__body {
     padding: var(--sa-space-5);
     border-top: 1px solid var(--sa-color-border);

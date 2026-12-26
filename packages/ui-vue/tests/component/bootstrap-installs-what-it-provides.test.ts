@@ -23,7 +23,9 @@ import { Notify } from 'quasar';
 import {
     createSuperAdminApp,
     resolveQuasarOptions,
+    type CreateSuperAdminAppOptions,
 } from '../../src/quasar/create-super-admin-app.js';
+import { pagesQuasarConfig } from '../../src/client/pages-quasar-config.js';
 import { SUPER_ADMIN_RESOURCES_KEY } from '../../src/vue/resource-registry.js';
 
 /** The plugins the shell's own ports call into. */
@@ -63,20 +65,41 @@ describe('resolveQuasarOptions', () => {
     });
 });
 
+const Root = defineComponent({ setup: () => () => h('div') });
+
+function boot(extra: Partial<CreateSuperAdminAppOptions>) {
+    return createSuperAdminApp({
+        rootComponent: Root,
+        brand: { name: 'Fixture', logoText: 'FX' },
+        endpoints: {
+            apiBase: '/api/v1/admin',
+            publicBootEndpoint: '/api/v1/admin/boot',
+            manifestEndpoint: '/api/v1/admin/manifest',
+        },
+        appRoutes: [{ path: '/:pathMatch(.*)*', component: Root }],
+        theme: { persist: false },
+        ...extra,
+    });
+}
+
+describe("the pages' own Quasar is configured like the application's", () => {
+    // The platform's pages carry a Quasar of their own, whose dialogs and menus
+    // take the class of the node they open in from this object.
+    const portalClass = () => pagesQuasarConfig.globalNodes;
+
+    test('with the class the theme reaches a dialog by', () => {
+        boot({});
+        expect(portalClass()).toEqual({ class: 'sa-portal' });
+    });
+
+    test('with the class the application names, beside it', () => {
+        const config = { globalNodes: { class: 'my-shell' } };
+        boot({ quasarOptions: { config } });
+        expect(portalClass()).toEqual({ class: 'my-shell sa-portal' });
+    });
+});
+
 describe('the resource registry is installed only with a real client', () => {
-    const Root = defineComponent({ setup: () => () => h('div') });
-
-    function boot(extra: Record<string, unknown>) {
-        return createSuperAdminApp({
-            rootComponent: Root,
-            brand: { name: 'Fixture', logoText: 'FX' },
-            endpoints: { apiBase: '/api/v1/admin' },
-            appRoutes: [{ path: '/:pathMatch(.*)*', component: Root }],
-            theme: { persist: false },
-            ...extra,
-        } as never);
-    }
-
     /** What the app provided under a key, without mounting anything. */
     function provided(app: ReturnType<typeof boot>['app'], key: symbol): unknown {
         return (app as unknown as { _context: { provides: Record<symbol, unknown> } })._context

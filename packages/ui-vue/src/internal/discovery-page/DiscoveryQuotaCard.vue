@@ -195,18 +195,26 @@ function coverage(locale: string): number {
 }
 .sa-qc__head {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: var(--sa-space-4);
+    gap: var(--sa-space-2) var(--sa-space-4);
 }
+/* At least as wide as its longest word, so the coverage goes below before a word
+ * breaks; `break-word` counts for that width as a whole word, `anywhere` would
+ * not. A word longer than the row breaks: keys and names are the application's. */
 .sa-qc__main {
-    flex: 1;
-    min-width: 0;
+    flex: 1 1 60%;
+    max-width: 100%;
+    overflow-wrap: break-word;
 }
 .sa-qc__titlerow {
     display: flex;
     gap: var(--sa-space-3);
     align-items: center;
     flex-wrap: wrap;
+}
+.sa-qc__titlerow > * {
+    min-width: 0;
 }
 .sa-qc__label {
     font-weight: 600;
@@ -246,8 +254,10 @@ function coverage(locale: string): number {
 }
 .sa-qc__coverage {
     display: flex;
+    flex-wrap: wrap;
     gap: var(--sa-space-2);
     flex-shrink: 0;
+    max-width: 100%;
 }
 .sa-qc__banner {
     display: flex;

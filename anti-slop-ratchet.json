@@ -1,11 +1,11 @@
 {
-    "require-safety-comment-for-type-assertion": 969,
+    "require-safety-comment-for-type-assertion": 965,
     "no-chained-type-assertions": 113,
     "no-widen-then-assert": 0,
     "no-reflect-get": 1,
     "no-reflect-apply": 0,
     "no-module-mocking": 0,
-    "no-unsafe-dictionary-type": 246,
+    "no-unsafe-dictionary-type": 244,
     "no-conditional-empty-object-spread": 158,
     "disable-directive": 0
 }

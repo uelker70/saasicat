@@ -194,6 +194,16 @@ const PAGE_IS_MOVING = () => {
     return running + document.querySelectorAll('[class*="-leave-active"]').length;
 };
 
+/**
+ * The buttons and tabs that show their label in other letters than it is
+ * written in. Quasar sets both in capitals of its own accord, and a computed
+ * `text-transform` is in no baseline above.
+ */
+const RECASED_CONTROLS = () =>
+    [...document.querySelectorAll('.q-btn__content, .q-tab__label')]
+        .filter((el) => el.textContent?.trim() && getComputedStyle(el).textTransform !== 'none')
+        .map((el) => el.textContent?.trim());
+
 test.describe('the collector reads a page at rest', () => {
     // `marketing-catalog` failed twice on CI with three extra nodes in its
     // reading: the refresh button's spinner, mid-departure. It never failed
@@ -291,6 +301,11 @@ test.describe('design-token visual baselines', () => {
             expect(
                 warnings,
                 `${visualCase.id} rendered with Vue warnings — the case is under-specified`,
+            ).toEqual([]);
+
+            expect(
+                await page.evaluate(RECASED_CONTROLS),
+                `${visualCase.id} shows a button or a tab in capitals its label does not have`,
             ).toEqual([]);
 
             const styles = await settledStyles(page);

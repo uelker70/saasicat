@@ -26,6 +26,14 @@
     font-weight: 500;
     line-height: 1.3;
     letter-spacing: 0;
+}
+
+/* A label stands as it is written. Quasar sets the ones of buttons and tabs in
+ * capitals unless each call site says `no-caps`; said here once, no page and no
+ * dialog has to. The header and the drawer of the shell stand outside both
+ * classes, and `AdminLayout` says it for them. */
+.sa-page :is(.q-btn, .q-tab),
+.sa-portal :is(.q-btn, .q-tab) {
     text-transform: none;
 }
 

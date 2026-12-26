@@ -6,15 +6,22 @@ import { VISUAL_CASES } from './visual/pages.js';
 // German joins words where English sets them side by side, and a joined word
 // does not break. The baselines are taken in English, so what a German label
 // does to a narrow box is measured here, in the browser: only a layout can say
-// whether a word has room.
+// whether a word has room. What a box has too little room for in either language
+// is measured in both.
 
 const PHONES = [360, 375, 390, 414];
+/** The last width the rows stack their parts at, and the first they do not. */
+const BAND_EDGE = [599, 600];
 const WINDOWS = [...PHONES, 768, 900, 1100, 1280, 1366, 1440, 1600, 1920];
 
 async function openInGerman(page: Page, caseId: string): Promise<void> {
+    await openIn(page, 'de', caseId);
+}
+
+async function openIn(page: Page, locale: 'de' | 'en', caseId: string): Promise<void> {
     const visualCase = VISUAL_CASES.find(({ id }) => id === caseId);
     if (!visualCase) throw new Error(`no visual case ${caseId}`);
-    await page.goto(`/?page=${caseId}&locale=de`);
+    await page.goto(`/?page=${caseId}&locale=${locale}`);
     await visualReady(page);
     // The fixture loads no icon font, so a glyph is set as the word that names
     // it. Kept inside the icon's own box, which is as wide as the glyph is.
@@ -78,5 +85,125 @@ for (const caseId of ['promo-code-detail', 'subscriber-record']) {
         );
 
         expect(cutOff).toEqual([]);
+    });
+}
+
+/**
+ * What the head of a row gets wrong: two of its parts lying on each other, or a
+ * part that leaves the row. A part is a button, the row's mark, or the outermost
+ * element that holds text; what stands inside a part is laid out with its text.
+ */
+const READ_ROW_HEADS = (heads: Element[]) => {
+    const SLACK = 1;
+    const holdsText = (el: Element) =>
+        [...el.childNodes].some(
+            (node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim(),
+        );
+    const isPart = (el: Element) =>
+        el.matches('.q-btn, .sa-accordion__mark') || (holdsText(el) && !el.closest('.q-icon'));
+    const name = (el: Element) => (el.textContent?.trim() || String(el.classList)).slice(0, 40);
+
+    return heads.flatMap((head) => {
+        const row = head.getBoundingClientRect();
+        const candidates = [...head.querySelectorAll('*')].filter(isPart);
+        const parts = candidates
+            .filter((el) => !candidates.some((other) => other !== el && other.contains(el)))
+            .map((el) => ({ says: name(el), box: el.getBoundingClientRect() }))
+            .filter(({ box }) => box.width > 0 && box.height > 0);
+        const outside = parts
+            .filter(({ box }) => box.right > row.right + SLACK || box.left < row.left - SLACK)
+            .map(({ says }) => `"${says}" leaves its row`);
+        const onEachOther = parts.flatMap((a, index) =>
+            parts
+                .slice(index + 1)
+                .filter(
+                    (b) =>
+                        Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left) >
+                            SLACK &&
+                        Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top) >
+                            SLACK,
+                )
+                .map((b) => `"${a.says}" lies on "${b.says}"`),
+        );
+        return [...outside, ...onEachOther];
+    });
+};
+
+for (const caseId of ['discovery', 'discovery-quotas', 'bundles', 'subscriber-record']) {
+    for (const locale of ['de', 'en'] as const) {
+        // @requirement SC-UI-012 — The interface works on desktop, tablet and phone
+        test(`the rows of ${caseId} keep their parts apart, in ${locale}`, async ({ page }) => {
+            await openIn(page, locale, caseId);
+            const heads = page.locator('.sa-accordion__head');
+            await expect(heads.first()).toBeVisible();
+
+            const found = await atEach(page, [...PHONES, ...BAND_EDGE, 768], () =>
+                heads.evaluateAll(READ_ROW_HEADS),
+            );
+
+            expect(found).toEqual([]);
+        });
+    }
+}
+
+// A key is written by whoever builds the application, in one word as long as they
+// like, and a function found in the code is called by its key until somebody names
+// it.
+const LONG_KEY = 'dealership.vehicle_documents_archived_export';
+const LONG_NAME = 'MULTIPLE_DOCUMENT_TEMPLATES';
+/** One word of a German name, which still has a line of its own on a phone. */
+const GERMAN_NAME = 'Ressourcenverwaltung';
+
+/** The widths at which a row has the least room, with its controls below or beside it. */
+const NARROW = [...PHONES, ...BAND_EDGE, 640, 700, 768, 1023];
+
+/** Writes `text` in place of what every match of `selector` says. */
+async function write(page: Page, selector: string, text: string): Promise<void> {
+    const matches = page.locator(selector);
+    await expect(matches.first()).toBeVisible();
+    await matches.evaluateAll((all, it) => {
+        for (const el of all) el.textContent = it;
+    }, text);
+}
+
+/** The matches whose text takes more than one line. */
+const BROKEN_WORDS = (all: Element[]) =>
+    all.flatMap((el) => {
+        const text = document.createRange();
+        text.selectNodeContents(el);
+        const lines = new Set([...text.getClientRects()].map(({ top }) => Math.round(top)));
+        return lines.size > 1 ? [`"${el.textContent}" stands on ${lines.size} lines`] : [];
+    });
+
+for (const [caseId, row] of [
+    ['discovery', '.sa-fc'],
+    ['discovery-quotas', '.sa-qc'],
+]) {
+    // @requirement SC-UI-012 — The interface works on desktop, tablet and phone
+    test(`words without a break stay in their row of ${caseId}`, async ({ page }) => {
+        await openInGerman(page, caseId);
+        await write(page, `${row}__key`, LONG_KEY);
+        await write(page, `${row}__label`, LONG_NAME);
+        await write(page, `${row}__flag`, `ersetzt durch ${LONG_NAME}`);
+        await write(page, `${row}__sub`, `Zuständig ${LONG_KEY}`);
+
+        const found = await atEach(page, NARROW, () =>
+            page.locator('.sa-accordion__head').evaluateAll(READ_ROW_HEADS),
+        );
+
+        expect(found).toEqual([]);
+    });
+
+    // @requirement SC-UI-012 — The interface works on desktop, tablet and phone
+    test(`a name takes the line it needs before it breaks, in ${caseId}`, async ({ page }) => {
+        await openInGerman(page, caseId);
+        await write(page, `${row}__label`, GERMAN_NAME);
+
+        const found = await atEach(page, NARROW, async () => [
+            ...(await page.locator('.sa-accordion__head').evaluateAll(READ_ROW_HEADS)),
+            ...(await page.locator(`${row}__label`).evaluateAll(BROKEN_WORDS)),
+        ]);
+
+        expect(found).toEqual([]);
     });
 }

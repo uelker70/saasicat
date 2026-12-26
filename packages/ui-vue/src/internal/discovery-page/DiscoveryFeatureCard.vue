@@ -290,12 +290,17 @@ function coverage(locale: string): number {
  * than any single rule here. The duplication was real and below the threshold. */
 .sa-fc__head {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: var(--sa-space-4);
+    gap: var(--sa-space-2) var(--sa-space-4);
 }
+/* At least as wide as its longest word, so the coverage goes below before a word
+ * breaks; `break-word` counts for that width as a whole word, `anywhere` would
+ * not. A word longer than the row breaks: keys and names are the application's. */
 .sa-fc__main {
-    flex: 1;
-    min-width: 0;
+    flex: 1 1 60%;
+    max-width: 100%;
+    overflow-wrap: break-word;
 }
 .sa-fc__titlerow {
     display: flex;
@@ -310,7 +315,9 @@ function coverage(locale: string): number {
     color: var(--sa-color-fg-secondary);
     padding: var(--sa-space-1) var(--sa-space-2);
     border-radius: var(--sa-radius-badge);
-    white-space: nowrap;
+}
+.sa-fc__titlerow > * {
+    min-width: 0;
 }
 .sa-fc__label {
     font-size: var(--sa-text-md);
@@ -360,8 +367,10 @@ function coverage(locale: string): number {
 }
 .sa-fc__coverage {
     display: flex;
+    flex-wrap: wrap;
     gap: var(--sa-space-2);
     flex-shrink: 0;
+    max-width: 100%;
 }
 .sa-fc__banner {
     display: flex;
