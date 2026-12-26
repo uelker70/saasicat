@@ -185,6 +185,11 @@ One run of [`ci.yml`](.github/workflows/ci.yml) names everything that is red: a 
 keeps neither the later ones of its job nor another job from running. Read the whole run before you
 correct anything, so one push corrects all of it.
 
+The suites are divided over jobs that run beside each other: `nest-suite`, `build-and-test` with
+every other suite that needs no database, and `persistence-contract` in three parts with a
+PostgreSQL each. A new package or a new suite belongs to exactly one of them;
+`tests/every-suite-runs-in-one-part-of-ci.test.js` fails when none runs it, or two do.
+
 CI runs on every pull request and again on the merge to `main`, which skips its checks where a
 successful pull request run tested the same tree
 (`.github/scripts/tree-tested-by-a-pull-request.sh`). Where `main` moved since, the lookup fails, or
@@ -202,7 +207,9 @@ child. A second branch that genuinely needs the first should have been one pull 
 
 `pnpm run coverage` is a ratchet: it fails when coverage drops and has no threshold to reach. It
 rebuilds only packages whose inputs changed (a stamp in `dist/`, `scripts/build-stamp.mjs`), so it
-is cheap after every change. Before assuming a number means what it looks like, read
+is cheap after every change. `--only=core,cli` and `--except=nest` measure a part of it, and
+`--list` prints which packages that is without measuring; a name it cannot measure is refused.
+Before assuming a number means what it looks like, read
 [`docs/explanation/test-coverage.md`](docs/explanation/test-coverage.md): what each suite exercises,
 which adapters the persistence contract does not reach, the gaps ranked by what a failure would
 cost, and why two packages carry two numbers each.

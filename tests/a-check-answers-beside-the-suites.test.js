@@ -149,6 +149,16 @@ describe('a check or a suite that fails', () => {
 });
 
 describe('a job that fails', () => {
+    test('fails the run', () => {
+        // Only the lookup of a tested tree is forgiven: every job runs without it.
+        const forgiven = jobs.flatMap(([name, job]) =>
+            [job, ...job.steps]
+                .filter((part) => 'continue-on-error' in part)
+                .map((part) => `${name}: ${part.id ?? part.name}`),
+        );
+        assert.deepEqual(forgiven, ['tested-before: lookup']);
+    });
+
     test('ends no other one', () => {
         const mayCancel = (permissions) =>
             permissions !== undefined &&

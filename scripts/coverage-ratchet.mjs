@@ -13,9 +13,17 @@
 //   pnpm run coverage           check against the baseline
 //   pnpm run coverage:update    record the current values
 //
+// Both take a selection, and --list prints what it comes to without measuring:
+//
+//   pnpm run coverage --only=core,cli
+//   pnpm run coverage --except=nest
+//   pnpm run coverage --except=nest --list
+//
 // Always through the scripts, never `node scripts/coverage-ratchet.mjs`
 // directly: they run `build-if-stale.mjs` first, and a current build is a
-// precondition of the measurement (see below).
+// precondition of the measurement (see below). A CI job that measures a few
+// packages calls it directly all the same: it has just built them, and
+// `build-if-stale.mjs` would build every other one too.
 //
 // Note on what is measured: the suites import from each package's `dist/`, not
 // from `src/` (see CONTRIBUTING.md, "Build before test"). Coverage therefore
@@ -137,6 +145,9 @@ const COVERAGE_EXCLUDE = ['dist/**/*.cjs'];
  */
 const SLACK = 0.5;
 
+/** How many tests a run held, so that two runs can be compared for a lost one. */
+const TESTS = /^ℹ tests (\d+)$/m;
+
 const SUMMARY = /^ℹ all files\s*\|\s*([\d.]+)\s*\|\s*([\d.]+)\s*\|\s*([\d.]+)/m;
 
 /**
@@ -219,13 +230,18 @@ function measure(pkg, { withDatabase = false } = {}) {
     const match = SUMMARY.exec(output);
     if (!match) return null;
     return {
-        line: Number(match[1]),
-        branch: Number(match[2]),
-        funcs: Number(match[3]),
+        value: {
+            line: Number(match[1]),
+            branch: Number(match[2]),
+            funcs: Number(match[3]),
+        },
+        tests: TESTS.exec(output)?.[1] ?? '?',
     };
 }
 
-const update = process.argv.includes('--update');
+/** Whether `pkg` keeps a contract suite, which only a database can run. */
+const hasContract = (pkg) =>
+    testFiles(join(REPO_ROOT, 'packages', pkg), 'tests/integration').length > 0;
 
 /**
  * Whether the persistence contract can run — and therefore be measured.
@@ -244,15 +260,65 @@ const update = process.argv.includes('--update');
  */
 const DATABASE_URL = process.env.SAASICAT_TEST_DATABASE_URL;
 
+const WITH_CONTRACT = ' (with the contract)';
+
+/** Refuses the command line instead of measuring something else than it names. */
+function refuse(reason) {
+    console.error(`coverage-ratchet: ${reason}`);
+    process.exit(1);
+}
+
 /**
- * `--only=a,b` narrows the run to those packages.
+ * What the command line asks for.
  *
- * For the CI job that has a database but builds only the adapters: measuring a
- * package whose `dist/` was never built would report a program nobody is
- * running, which is the failure the PRECONDITION note above is about.
+ * `--only=a,b` narrows the run to those packages, `--except=a,b` to every other
+ * one. CI divides the packages over jobs with both: the part that takes the
+ * rest names what it leaves out, so a new package lands in it without being
+ * written down anywhere.
+ *
+ * Whatever does not name exactly that is refused. A misspelled package would
+ * measure nothing, or everything in the case of `--except`, and a misspelled
+ * option would be ignored — each with a green gate.
  */
-const only = process.argv.find((arg) => arg.startsWith('--only='))?.slice('--only='.length);
-const SELECTED = only ? only.split(',').map((name) => name.trim()) : PACKAGES;
+function readArguments(args) {
+    const flags = args.filter((arg) => ['--update', '--list'].includes(arg));
+    // pnpm hands `--` through where somebody writes `pnpm run coverage -- …`.
+    const [selection, ...others] = args.filter((arg) => arg !== '--' && !flags.includes(arg));
+    const asked = { update: flags.includes('--update'), list: flags.includes('--list') };
+    if (selection === undefined) return { ...asked, selected: PACKAGES };
+
+    const [option, ...value] = selection.split('=');
+    if (!['--only', '--except'].includes(option)) refuse(`unknown argument ${selection}`);
+    if (others.length > 0) refuse(`one selection at a time, not also ${others.join(' ')}`);
+
+    const names = value
+        .join('=')
+        .split(',')
+        .map((name) => name.trim());
+    const unknown = names.filter((name) => !PACKAGES.includes(name));
+    if (unknown.length > 0) {
+        refuse(
+            `${option} names no package it can measure: ` +
+                `${unknown.map((name) => `"${name}"`).join(', ')}. ` +
+                `It can measure ${PACKAGES.join(', ')}.`,
+        );
+    }
+    if (new Set(names).size < names.length) refuse(`${selection} names a package twice`);
+
+    const selected = option === '--only' ? names : PACKAGES.filter((name) => !names.includes(name));
+    if (selected.length === 0) refuse(`${selection} leaves nothing to measure`);
+    return { ...asked, selected };
+}
+
+const { update, list, selected: SELECTED } = readArguments(process.argv.slice(2));
+
+if (list) {
+    for (const pkg of SELECTED) {
+        console.log(pkg);
+        if (DATABASE_URL && hasContract(pkg)) console.log(`${pkg}${WITH_CONTRACT}`);
+    }
+    process.exit(0);
+}
 
 const current = {};
 
@@ -274,14 +340,14 @@ try {
     for (const pkg of SELECTED) {
         process.stderr.write(`measuring ${pkg} … `);
         const startedAt = Date.now();
-        let value;
+        let measured;
         try {
-            value = measure(pkg);
+            measured = measure(pkg);
         } catch (err) {
             failure = { package: pkg, message: err instanceof Error ? err.message : String(err) };
             throw err;
         }
-        if (!value) {
+        if (!measured) {
             // Skipping is fine for a check — the comparison below reports the
             // missing package. Skipping during `--update` is not: the new baseline
             // would simply be written without it, dropping that package's ratchet
@@ -304,17 +370,15 @@ try {
             process.stderr.write('no coverage report — skipped\n');
             continue;
         }
-        current[pkg] = value;
+        current[pkg] = measured.value;
         process.stderr.write(
-            `${value.line.toFixed(2)}% lines (${((Date.now() - startedAt) / 1000).toFixed(0)} s)`,
+            `${measured.value.line.toFixed(2)}% lines, ${measured.tests} tests ` +
+                `(${((Date.now() - startedAt) / 1000).toFixed(0)} s)`,
         );
 
         // The same package again, with its contract suite, when there is a
         // database to run it against.
-        if (
-            DATABASE_URL &&
-            testFiles(join(REPO_ROOT, 'packages', pkg), 'tests/integration').length
-        ) {
+        if (DATABASE_URL && hasContract(pkg)) {
             let withDatabase;
             try {
                 withDatabase = measure(pkg, { withDatabase: true });
@@ -326,8 +390,11 @@ try {
                 throw err;
             }
             if (withDatabase) {
-                current[pkg].withDatabase = withDatabase;
-                process.stderr.write(` · ${withDatabase.line.toFixed(2)}% with the contract`);
+                current[pkg].withDatabase = withDatabase.value;
+                process.stderr.write(
+                    ` · ${withDatabase.value.line.toFixed(2)}% with the contract, ` +
+                        `${withDatabase.tests} tests`,
+                );
             }
         }
         process.stderr.write('\n');
@@ -350,7 +417,7 @@ try {
 
 if (update) {
     // Merged, not overwritten. Two things would otherwise be lost silently:
-    // a `--only` run would drop every package it did not measure, and a run
+    // a run over a selection would drop every package it did not measure, and a run
     // without a database would drop the `withDatabase` numbers of the two
     // adapters — in both cases lowering a bar by forgetting it, which is the
     // one thing a ratchet may never do.
@@ -368,7 +435,7 @@ if (update) {
         }
         for (const [label, before, now] of [
             ['', previous[pkg], value],
-            [' (with the contract)', previous[pkg]?.withDatabase, value.withDatabase],
+            [WITH_CONTRACT, previous[pkg]?.withDatabase, value.withDatabase],
         ]) {
             if (!before || !now) continue;
             for (const metric of ['line', 'branch', 'funcs']) {
@@ -434,7 +501,7 @@ for (const [pkg, before] of Object.entries(baseline)) {
 
     if (!before.withDatabase) continue;
     if (now.withDatabase) {
-        compare(pkg, before.withDatabase, now.withDatabase, ' (with the contract)');
+        compare(pkg, before.withDatabase, now.withDatabase, WITH_CONTRACT);
     } else {
         // Said out loud rather than passed over. Silence here would read as
         // "checked, nothing wrong" for a number nothing looked at.
