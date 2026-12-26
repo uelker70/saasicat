@@ -309,7 +309,9 @@ _Tested by:_
     - says so to the operator where %s
 - `packages/ui-vue/tests/component/a-promo-code-reads-in-words.test.ts`
     - the list of promo codes
+        - %s: a code that is %s reads "%s" (%s)
         - writes the discount in its unit and the kind beside it
+        - %s: counts the redemptions of %j as "%s"
         - offers its filter by name, an application’s own status included
         - says by name what a code became
     - the page of one promo code
@@ -318,7 +320,7 @@ _Tested by:_
         - lists every setting under the label the dialog gives it
         - reads a code without campaign, note, days or limits as one that has none
         - claims nothing about a setting the application does not send
-        - reads %j under
+        - reads %j under "%s" as "%s"
         - hands the dialog a limit sent as text, so saving does not lift it
         - says in the dialog how often it was redeemed, as the list writes it
         - names each figure of its use
@@ -329,17 +331,26 @@ _Tested by:_
         - follows the language
 - `packages/ui-vue/tests/component/a-sentence-of-several-texts-reads-as-one.test.ts`
     - the catalogue of features
+        - in %s says what it lists
+        - in %s says what a part without a feature lacks
+        - in %s counts only the parts the code still has
         - says what to do with a feature that is to be reviewed again
         - says what to do with a quota that is to be reviewed again
+        - in %s says who counts a quota: %s
+    - the initial setup
+        - in %s says which token it asks for
+    - an action on a tenant
+        - in %s says what it does to whom
 - `packages/ui-vue/tests/component/a-sign-in-that-fails-says-why.test.ts`
     - refused for %s
     - failing with %s
 - `packages/ui-vue/tests/component/a-status-and-a-role-read-in-words.test.ts`
     - the subscriptions list says how each subscription stands
     - a quota
-        - that is %s says when nobody counts its usage
+        - in %s that is %s reads "%s"
         - that is %s says when nobody counts its usage
     - what stands under the name on the sign-in page
+        - in %s is "%s" where the application names nothing
         - is what the application names
         - is the label of the running installation before either
         - is left open until the installation answered, so no word is replaced

@@ -6965,6 +6965,7 @@ _Tested by:_
         - GET billing/subscription-bundles states the tax of an offer beside a booking
 - `packages/ui-vue-tenant/tests/component/a-confirmed-amount-states-its-tax.test.ts`
     - the sentence a tax is said in
+        - %o
         - a server that states no tax: the amounts are net, and nothing more
         - in English, with the rate as the reader writes numbers
         - the gross due now where the server names it, and only then

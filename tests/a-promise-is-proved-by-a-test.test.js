@@ -309,6 +309,50 @@ describe('a parameterised case is a case', () => {
         );
     });
 
+    test('a table that states its type reads the same', () => {
+        const typed = [
+            "] as const)('handles %s', () => {});",
+            "] satisfies Array<[string, number]>)('handles %s', () => {});",
+        ];
+        for (const end of typed) {
+            for (const src of [
+                ['// @requirement SC-A-001', 'test.each([', "    ['one', 1],", end],
+                ['// @requirement SC-A-001', `test.each([['one', 1]${end}`],
+            ]) {
+                assert.deepEqual(
+                    casesIn(src.join('\n')).map((c) => c.case),
+                    ['handles %s'],
+                    src.join('\n'),
+                );
+            }
+        }
+    });
+
+    test('a name after a table is not cut short at a quote inside it', () => {
+        const src = [
+            '// @requirement SC-A-001',
+            `test.each([1])('in %s reads "%s", in full', () => {});`,
+        ].join('\n');
+        assert.deepEqual(
+            casesIn(src).map((c) => c.case),
+            ['in %s reads "%s", in full'],
+        );
+    });
+
+    test('a call inside a table is not its end', () => {
+        const src = [
+            '// @requirement SC-A-001',
+            'test.each([',
+            "    ['one', later(1)('row')],",
+            "    [LIST[0], later(1)('row')],",
+            "] as const)('handles %s', () => {});",
+        ].join('\n');
+        assert.deepEqual(
+            casesIn(src).map((c) => c.case),
+            ['handles %s'],
+        );
+    });
+
     test('a parameterised case inside a skipped suite still proves nothing', () => {
         const src = [
             '// @requirement SC-A-001',

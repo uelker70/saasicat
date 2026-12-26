@@ -526,8 +526,8 @@ _Tested by:_
     - says that the answer could not be read, and marks the tenant once it can
     - the notice of the subscription list
         - is not there where every subscription has its contract
-        - for %j says
-        - for %j says it in German:
+        - for %j says "%s"
+        - for %j says it in German: "%s"
         - its switch shows only those, and all again
         - says that the subscriptions could not be read rather than showing none
 - `packages/ui-vue/tests/component/maintenance-page-and-lock-banner.test.ts`
@@ -2425,6 +2425,7 @@ _Tested by:_
         - read by the administrator, goes on to the confirmation
         - from a server that does not say, goes on as it did
     - the preview of an add-on's booking or cancellation
+        - of %s, read by the administrator, offers to confirm it
         - from a server that does not say, offers to confirm it as it did
 - `packages/ui-vue-tenant/tests/component/a-retired-add-on-version-is-announced-beside-the-add-on.test.ts`
     - the add-ons, read by a user who may not change the subscription
@@ -3813,8 +3814,8 @@ _Tested by:_
     - says that the answer could not be read, and marks the tenant once it can
     - the notice of the subscription list
         - is not there where every subscription has its contract
-        - for %j says
-        - for %j says it in German:
+        - for %j says "%s"
+        - for %j says it in German: "%s"
         - its switch shows only those, and all again
         - says that the subscriptions could not be read rather than showing none
 - `packages/ui-vue/tests/tenant-subscriber-resource.test.js`

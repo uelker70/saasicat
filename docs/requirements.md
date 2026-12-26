@@ -21553,6 +21553,7 @@ _Tested by:_
         - GET billing/subscription-bundles states the tax of an offer beside a booking
 - `packages/ui-vue-tenant/tests/component/a-confirmed-amount-states-its-tax.test.ts`
     - the sentence a tax is said in
+        - %o
         - a server that states no tax: the amounts are net, and nothing more
         - in English, with the rate as the reader writes numbers
         - the gross due now where the server names it, and only then
@@ -26256,8 +26257,8 @@ _Tested by:_
     - says that the answer could not be read, and marks the tenant once it can
     - the notice of the subscription list
         - is not there where every subscription has its contract
-        - for %j says
-        - for %j says it in German:
+        - for %j says "%s"
+        - for %j says it in German: "%s"
         - its switch shows only those, and all again
         - says that the subscriptions could not be read rather than showing none
 - `packages/ui-vue/tests/component/maintenance-page-and-lock-banner.test.ts`
@@ -28155,6 +28156,7 @@ _Tested by:_
         - read by the administrator, goes on to the confirmation
         - from a server that does not say, goes on as it did
     - the preview of an add-on's booking or cancellation
+        - of %s, read by the administrator, offers to confirm it
         - from a server that does not say, offers to confirm it as it did
 - `packages/ui-vue-tenant/tests/component/a-retired-add-on-version-is-announced-beside-the-add-on.test.ts`
     - the add-ons, read by a user who may not change the subscription
@@ -29543,8 +29545,8 @@ _Tested by:_
     - says that the answer could not be read, and marks the tenant once it can
     - the notice of the subscription list
         - is not there where every subscription has its contract
-        - for %j says
-        - for %j says it in German:
+        - for %j says "%s"
+        - for %j says it in German: "%s"
         - its switch shows only those, and all again
         - says that the subscriptions could not be read rather than showing none
 - `packages/ui-vue/tests/tenant-subscriber-resource.test.js`
@@ -36533,7 +36535,9 @@ _Tested by:_
     - says so to the operator where %s
 - `packages/ui-vue/tests/component/a-promo-code-reads-in-words.test.ts`
     - the list of promo codes
+        - %s: a code that is %s reads "%s" (%s)
         - writes the discount in its unit and the kind beside it
+        - %s: counts the redemptions of %j as "%s"
         - offers its filter by name, an application’s own status included
         - says by name what a code became
     - the page of one promo code
@@ -36542,7 +36546,7 @@ _Tested by:_
         - lists every setting under the label the dialog gives it
         - reads a code without campaign, note, days or limits as one that has none
         - claims nothing about a setting the application does not send
-        - reads %j under
+        - reads %j under "%s" as "%s"
         - hands the dialog a limit sent as text, so saving does not lift it
         - says in the dialog how often it was redeemed, as the list writes it
         - names each figure of its use
@@ -36553,17 +36557,26 @@ _Tested by:_
         - follows the language
 - `packages/ui-vue/tests/component/a-sentence-of-several-texts-reads-as-one.test.ts`
     - the catalogue of features
+        - in %s says what it lists
+        - in %s says what a part without a feature lacks
+        - in %s counts only the parts the code still has
         - says what to do with a feature that is to be reviewed again
         - says what to do with a quota that is to be reviewed again
+        - in %s says who counts a quota: %s
+    - the initial setup
+        - in %s says which token it asks for
+    - an action on a tenant
+        - in %s says what it does to whom
 - `packages/ui-vue/tests/component/a-sign-in-that-fails-says-why.test.ts`
     - refused for %s
     - failing with %s
 - `packages/ui-vue/tests/component/a-status-and-a-role-read-in-words.test.ts`
     - the subscriptions list says how each subscription stands
     - a quota
-        - that is %s says when nobody counts its usage
+        - in %s that is %s reads "%s"
         - that is %s says when nobody counts its usage
     - what stands under the name on the sign-in page
+        - in %s is "%s" where the application names nothing
         - is what the application names
         - is the label of the running installation before either
         - is left open until the installation answered, so no word is replaced
