@@ -1,5 +1,133 @@
 # @saasicat/ui-vue-tenant
 
+## 1.0.0-rc.38
+
+### Minor Changes
+
+- e887883: A contract counts its discounts as the account does
+
+    A tenant whose subscription ended while a feature was withdrawn, and who came
+    back, was still charged less for the feature, month after month, although the
+    return had been shown at its full price. A return now costs what it shows. A
+    feature withdrawn after it reduces the price as before (`SC-PRIC-123`).
+
+    Such a tenant was also told that it pays less, and could end the new
+    subscription at once because of the earlier withdrawal. It can no longer. The
+    dialog it subscribes again through says beside the price which features of the
+    plan are withdrawn, from when, until when and why (`SC-CAT-018`).
+
+    A promotion concluded beside a promo code, and named again later without the
+    code, came off twice a period. It comes off once (`SC-PRIC-138`).
+
+    A tenant whose promo code ran, and who accepted an offer that names the code
+    again beside a new promotion, was not given the promotion while the code ran. It
+    is taken off from the next period on, as an entry of its own: its `sourceRef` is
+    the promotion's id where the code already names an entry of that period.
+
+    A contract counted the reduction for a withdrawn feature for its whole period.
+    It counts the days without the feature, as the account does: 10 a month takes 5
+    off a month in which the feature is missing for half of it (`SC-PRIC-141`). A
+    price held for a plan or an add-on counts only where it is held.
+
+    The first run after the update books nothing for the time before. An
+    application that constructs `ContractAheadService`, `ContractRefreshService` or
+    `FeatureWithdrawalContractService` itself passes them a `DiscountsAsCharged`,
+    and `EndAtOnceService` the contracts and the recorded ends; the upgrade guide
+    names each argument.
+
+- 4401c2c: Onboarding answers its warnings as codes
+
+    A German customer whose add-on could not be booked with the plan read `Bundle
+'bv-dms' could not be booked: …`, an English sentence with an internal
+    identifier. Each entry of `warnings` in the answer of
+    `POST billing/onboarding/initial-subscription` is a code with its values now, and
+    names the add-on by its name (`SC-REG-024`). German and English sentences ship
+    for the six new codes. A refusal of a booking or of a promo code keeps its own
+    code.
+
+    Seven of those refusals named the add-on by an identifier in both languages, on
+    the booking and its preview as well: not found, not published, superseded, not
+    on sale yet, deleted, sold through a contract only, booked already. They say
+    "this add-on" now; their codes and `params` are unchanged.
+
+    What a store said when it failed no longer leaves the server: not in a warning,
+    and not in `ONBOARDING_CREATE_FAILED`, whose `params` are empty now. A promo code
+    refused while the plan is written with it is answered with its own code instead
+    of `ONBOARDING_CREATE_FAILED`, and `OnboardingConfigurator` says it in your
+    `i18n.promoReason` text for the reason.
+
+    Two cases that said nothing now warn: add-ons chosen for a subscription without
+    an id, and a promo code a store took without answering a redemption. The audit
+    entry of the sign-up names the add-ons that were not booked.
+
+    This breaks a page that reads `warnings` as strings. The upgrade guide has the
+    steps under "Onboarding answers its warnings as codes".
+
+### Patch Changes
+
+- ed61a08: An add-on pays each day once where its plan's day moves, and no day is reduced
+  below its price
+
+    A tenant pays 15 a month for an add-on, paid to 1 December, and on 16 November
+    moves its plan to yearly billing. The add-on's next period ran to 16 January:
+    46 days for the price of a month. It ends on 16 December now, at 7.50, and
+    whole months follow (`SC-BUN-097`). The end a cancellation lands on, the day of
+    a retirement and the period a tax is stated for follow the same day, and the
+    preview of a cancellation names what the first period no longer paid for would
+    have cost. A contract goes on counting every period of an add-on as a whole
+    one, and what comes off it the same way, so it states 7.50 more here.
+
+    A period already charged is read in the rhythm and on the day it was charged
+    on. After a change of the plan's rhythm the account took back what it had taken
+    off for a withdrawn feature, almost whole.
+
+    A reduction for a withdrawn feature takes its share off each day without the
+    feature, and no more than that day costs (`SC-PRIC-142`, which supersedes
+    `SC-PRIC-073`). A plan that is free until an upgrade on the 16th is no longer
+    reduced for the days before it. A cancellation follows the same rule
+    (`SC-PRIC-143`, which supersedes `SC-PRIC-133`).
+
+    Three amounts around a month that ended before its last day are right now. A
+    reduction for days the month no longer reaches is taken back whole. An upgrade
+    after a return in the same month costs what its preview said, not the days of
+    the old month alone. A subscription that ends at once twice in a month is
+    credited once for an add-on that ended the first time.
+
+    The first run after the update puts reductions of earlier periods right, in
+    either direction, by entries on the next invoice. It asks a tenant for more in
+    three cases: its plan became dearer inside a reduced period; several withdrawn
+    features took more together than the days without them cost; or an add-on paid by
+    the year with its plan was credited too much as the plan moved to months, 90 of
+    a year at 150 with 60 taken off. The upgrade guide has the query that lists the
+    accounts to look at first. An installation that never withdrew a feature sees
+    none of it. There is no migration.
+
+    `bundleNextPeriodEnd` takes the cycles of the plan third, from
+    `planCyclesOf(subscription)`, instead of its calendar. The plan's
+    `currentPeriodStart` and `currentPeriodEnd` are required where a renewal job
+    calls `computeNextBundlePeriod`: pass both from the subscription, `null` where
+    it has none. `@saasicat/core` adds `sumOfShares`. The upgrade guide has the steps
+    under "An add-on pays each day once where its plan's day moves, and no day is
+    reduced below its price".
+
+- Updated dependencies [823e2f1]
+- Updated dependencies [29101d3]
+- Updated dependencies [3454da5]
+- Updated dependencies [b1751c0]
+- Updated dependencies [637a405]
+- Updated dependencies [6ef72db]
+- Updated dependencies [9d294bb]
+- Updated dependencies [57b2958]
+- Updated dependencies [ed61a08]
+- Updated dependencies [4401c2c]
+- Updated dependencies [9d294bb]
+- Updated dependencies [c9b0572]
+- Updated dependencies [637a405]
+- Updated dependencies [9d294bb]
+- Updated dependencies [9d294bb]
+    - @saasicat/core@1.0.0-rc.38
+    - @saasicat/ui-vue@1.0.0-rc.38
+
 ## 1.0.0-rc.37
 
 ### Minor Changes

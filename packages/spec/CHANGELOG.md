@@ -1,5 +1,140 @@
 # @saasicat/spec
 
+## 1.0.0-rc.38
+
+### Minor Changes
+
+- 823e2f1: A discount comes off what it is on, and has a line of its own
+
+    A customer with the plan at 49 and an add-on at 15, free for three months, was
+    charged 64 less 15 off the plan. Where the add-on ended inside a month, it was
+    credited for days nobody had paid; where the plan was replaced, too little of it
+    was set off. The promotion now comes off the add-on: it costs nothing, ends
+    without a credit, and the plan is charged and credited at its price. What is
+    left of the promotion stays with the add-on when the plan turns yearly, and ends
+    with it (`SC-PRIC-138`, `SC-PRIC-132`).
+
+    The offer, the contract and the invoice name each discount for itself: one line
+    for the plan, and "DMS: 3 Monate gratis" for the add-on (`SC-PRIC-140`). An
+    application that reads a contract's discount finds several lines now, and adds
+    them up.
+
+    A contract states what one of its periods costs. A discount of 20 a month for
+    two months takes 40 off a year at 490, where the contract said 240, and one that
+    has run out is not in a contract written later (`SC-PRIC-141`).
+
+    Cancelling an invoice takes back a discount on the charge that stands on another
+    invoice, in the same share, on the next invoice (`SC-PRIC-143`). The price held
+    for an add-on over an early switch comes off a short period in its share
+    (`SC-BUN-096`).
+
+    Contracts, offers and periods written before stay as they are, and there is no
+    migration. What an application that reads discount lines or the charge journal
+    changes is in the upgrade guide, "A discount comes off what it is on, on a line
+    of its own".
+
+- 29101d3: A scheduled plan change costs what was shown, however late it is made
+
+    From the date a plan change was scheduled for, the subscription and its add-ons
+    cost what the tenant was shown, whether the renewal or the run that makes the
+    change comes first, and however late that run is (`SC-PRIC-147`). A tenant
+    moving from 99 to 49 a month on 1 December, whose change was made on 5 January,
+    was charged 99 for December; they are now charged 49 for each month since the
+    date. While a change is due and not made, the account charges nothing from its
+    date on, and the log says so.
+
+    A tenant who cancels, changes plan or comes back while a change is due acts on
+    the plan it changes to: the change is made first, and the page asks again where
+    that moved what it showed (`SC-CHG-042`). A cancellation lands where it would
+    after a change made on time, and the account names that day from the date on:
+    moved from the year to the month on 1 December and cancelled on the 10th, the
+    subscription ends on 1 January and no longer a year later. An end settles a
+    change only where none of its days would be left, or where it would begin a year
+    that the subscription does not last (`SC-CANC-043`).
+
+    This corrects 1.0.0-rc.34, whose changelog said that a change takes effect when
+    the run makes it where another contract began since. Only its contract begins
+    then; its price, its periods and the billing day count from the date
+    (`SC-CHG-040`). The operator's page and the subscriber's confirmation name the
+    day the price of such a contract holds from.
+
+    - **Breaking:** `ImmediatePlanChangeInput` gains `periodsCountFrom` and
+      `minimumTermUntil`, both required. A `TenantSubscriptionWritePort` of your own
+      reads them in `changePlanImmediate`; no compiler reports a field it leaves
+      unread, the persistence contract does.
+    - **Breaking:** `AdminContractLine` gains `pricedFrom`, required.
+    - **Breaking:** a stand-in for `SubscriberChargeService` needs
+      `recordChargesBefore` as well. Call it instead of `recordDueCharges` before a
+      plan change or a billing window your own code writes.
+    - **Do this:** renew subscriptions that wait for their change like any other,
+      their add-ons included.
+    - **Do this:** name a change in `findDuePendingPlanChanges` until it is made,
+      also after the subscription or its contract has ended.
+    - **Do this:** look for open `SCHEDULED_PLAN_CHANGE_FAILED` entries in the audit
+      log. That tenant is charged nothing from the date on, for as long as the cause
+      stands: nobody else is told, and nothing charges the plan before instead.
+      Every change your query names and nothing could make has such an entry now. The
+      reason `query-disagrees` is new: the query describes the change otherwise than
+      the subscription schedules it (`SC-CHG-043`).
+    - **Do this:** conclude an offer for a tenant whose subscription ended without
+      `tx`, and write the subscription in `within`.
+    - A change made at once that opens a period commits the subscription to its end,
+      or to a later day it is committed to already.
+    - More answers with `409`: `SUBSCRIPTION_CHANGED`, `CANCELLATION_TERMS_CHANGED`,
+      `TENANT_RETURN_DUE_CHANGED`, `VERSION_OFFER_CHANGED` and
+      `BUNDLE_VERSION_OFFER_CHANGED` where a change or a retirement's move that was
+      due was made first.
+    - A start without `tenantBilling.pendingPlanQueryPort` warns that nothing makes
+      the changes tenants schedule.
+    - The first run after the update makes the changes earlier versions left due,
+      and charges from their date on each period nothing has charged yet.
+
+    See "A due change holds its date" in `docs/guides/upgrade-to-1.0.md`.
+
+- 637a405: The operator sees which subscriptions run without a contract
+
+    An active subscription without a contract is used and charged nothing, and
+    nothing said so. Where the platform writes your contracts (`contractFreeze`),
+    the tenant list and the subscriptions page now mark each of them with "No
+    contract", and the subscriptions page says how many there are and can show just
+    those (`SC-ADM-073`). A trial that ran out two days ago or longer, and that the
+    application neither converted nor ended, is among them: it goes on granting the
+    package. A pilot, any other trial, a subscription in `PENDING_SALES` and one that
+    ended are not marked, nor is one whose contract begins later. The guide "Wire the
+    backend" says what to do about one.
+
+    The pages ask `GET admin/subscriptions/without-contract?tenantId=…`, announced as
+    `subscriptions.withoutContract`. Where you compose the manifest yourself,
+    announce it; where you implement `SubscriptionUsagePort` yourself, add
+    `listForTenants(tenantIds)`. Without it the question is not offered, and
+    everything else runs as before.
+
+    **The subscriptions page lists every subscription.** The Prisma adapter left out
+    all but the newest 200 without saying so. `listLimit` still bounds the tenants,
+    the users and the audit log.
+
+    **The subscriptions page says when it cannot read the list**, and offers to try
+    again. It showed an empty list before.
+
+    **Long lists get through a proxy.** The lists asked for up to 200 tenants in one
+    address, which nginx refuses with `414` for tenant ids as long as a UUID. They
+    ask for 100 at a time now.
+
+### Patch Changes
+
+- 637a405: The manifest check accepts every capability of the platform
+
+    An application that announced writing off invoices or mailing payment links was
+    told by `manifest check` that `invoices.write-off` and `invoices.payment-link`
+    violate the pattern: errors about keys the platform gave it. The check and the
+    manifest's JSON Schema now take a hyphen inside a word, in a capability and in a
+    tenant action's key (`SC-ADM-070`).
+
+    The check reads the form from the schema, so the two accept the same keys. The
+    schema takes underscores and more than three words now, as the check always did.
+
+    An exception you made for these two keys can go.
+
 ## 1.0.0-rc.37
 
 ### Minor Changes

@@ -1,5 +1,45 @@
 # @saasicat/cli
 
+## 1.0.0-rc.38
+
+### Patch Changes
+
+- 637a405: The manifest check accepts every capability of the platform
+
+    An application that announced writing off invoices or mailing payment links was
+    told by `manifest check` that `invoices.write-off` and `invoices.payment-link`
+    violate the pattern: errors about keys the platform gave it. The check and the
+    manifest's JSON Schema now take a hyphen inside a word, in a capability and in a
+    tenant action's key (`SC-ADM-070`).
+
+    The check reads the form from the schema, so the two accept the same keys. The
+    schema takes underscores and more than three words now, as the check always did.
+
+    An exception you made for these two keys can go.
+
+- Updated dependencies [e887883]
+- Updated dependencies [823e2f1]
+- Updated dependencies [722451e]
+- Updated dependencies [29101d3]
+- Updated dependencies [ea69450]
+- Updated dependencies [3454da5]
+- Updated dependencies [4401c2c]
+- Updated dependencies [b1751c0]
+- Updated dependencies [637a405]
+- Updated dependencies [6ef72db]
+- Updated dependencies [57b2958]
+- Updated dependencies [ed61a08]
+- Updated dependencies [d409fca]
+- Updated dependencies [4401c2c]
+- Updated dependencies [9d294bb]
+- Updated dependencies [c9b0572]
+- Updated dependencies [637a405]
+- Updated dependencies [9d294bb]
+- Updated dependencies [42f3d92]
+    - @saasicat/nest@1.0.0-rc.38
+    - @saasicat/core@1.0.0-rc.38
+    - @saasicat/spec@1.0.0-rc.38
+
 ## 1.0.0-rc.37
 
 ### Minor Changes
