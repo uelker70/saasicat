@@ -41,3 +41,19 @@ export interface FeatureSuggestion {
     label: string;
     strong: string;
 }
+
+/** The fields of an entry that save themselves when they are left. */
+export type MarketingField = 'badge' | 'displayLabel' | 'description' | 'trialDays' | 'ctaLabel';
+
+/** What of an entry is drafted and stored on its own; the top features are one part. */
+export type MarketingEntryPart = MarketingField | 'topFeatures';
+
+export interface MarketingFieldEdits {
+    /** What the field shows: what is being typed, or else what is stored. */
+    textOf: (row: MarketingRow, field: MarketingField) => string;
+    /** Why what stands in the field is not stored, or `null`. */
+    errorOf: (row: MarketingRow, field: MarketingField) => string | null;
+    type: (row: MarketingRow, field: MarketingField, typed: string) => void;
+    /** Stores the field, where it says something else than before. */
+    commit: (row: MarketingRow, field: MarketingField) => void;
+}

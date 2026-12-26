@@ -4,10 +4,7 @@
             v-for="q in availableQuotas"
             :key="q.quotaKey"
             class="bd-quota-row"
-            :class="{
-                on: q.quotaKey in quotas,
-                overlap: overlapKeys.includes(q.quotaKey),
-            }"
+            :class="{ on: q.quotaKey in quotas }"
         >
             <!-- @optionSurface
                  A quota toggle with its own tick, sitting in a row with the value field.
@@ -15,6 +12,8 @@
             <button
                 type="button"
                 class="bd-quota-toggle"
+                :aria-label="quotaLabel(q)"
+                :aria-pressed="q.quotaKey in quotas"
                 :disabled="locked"
                 :title="
                     locked
@@ -40,7 +39,9 @@
                     outlined
                     dense
                     type="number"
+                    hide-bottom-space
                     class="bd-quota-val"
+                    :aria-label="`${quotaLabel(q)} (${quotaUnit(q)})`"
                     :disable="!(q.quotaKey in quotas) || locked"
                     :placeholder="String(0)"
                     @update:model-value="$emit('setValue', q.quotaKey, Number($event) || 0)"
@@ -55,7 +56,6 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
 import type { DiscoveredQuota } from '@saasicat/core';
 import type { QuotaMeta } from './catalog-i18n.js';
 import { useSaMessages } from '../../../vue/use-super-admin-i18n.js';
@@ -64,9 +64,6 @@ import { useSaMessages } from '../../../vue/use-super-admin-i18n.js';
 // snapshot as a library (after plan simulation). `quotas[key]` is the
 // configured amount; if the key is missing, the Quota is not in the bundle.
 //
-// `overlapKeys` marks Quotas that the selected compatible plan already
-// carries — warn about double counting.
-//
 // `quotaRegistry` provides the label/unit resolved in the display locale
 // (from the Quota catalog). If an entry is missing, the discovery value applies.
 
@@ -74,7 +71,6 @@ const props = defineProps<{
     availableQuotas: DiscoveredQuota[];
     quotas: Record<string, number>;
     locked?: boolean;
-    overlapKeys?: string[];
     quotaRegistry?: Record<string, QuotaMeta>;
 }>();
 
@@ -84,8 +80,6 @@ defineEmits<{
     (e: 'toggle', quotaKey: string): void;
     (e: 'setValue', quotaKey: string, value: number): void;
 }>();
-
-const overlapKeys = computed(() => props.overlapKeys ?? []);
 
 function quotaLabel(q: DiscoveredQuota): string {
     return props.quotaRegistry?.[q.quotaKey]?.label ?? q.label ?? q.quotaKey;
@@ -107,7 +101,7 @@ function quotaUnit(q: DiscoveredQuota): string {
 }
 .bd-quota-row {
     display: grid;
-    grid-template-columns: 28px 1fr auto;
+    grid-template-columns: 28px minmax(0, 1fr) auto;
     align-items: center;
     gap: var(--sa-space-3);
     padding: var(--sa-space-3) var(--sa-space-3);
@@ -121,10 +115,6 @@ function quotaUnit(q: DiscoveredQuota): string {
 .bd-quota-row.on {
     background: var(--sa-color-quota-surface);
     border-color: var(--sa-color-quota-border);
-}
-.bd-quota-row.overlap {
-    border-color: var(--sa-color-negative-border);
-    background: var(--sa-color-negative-surface);
 }
 .bd-quota-toggle {
     display: inline-flex;
@@ -153,6 +143,7 @@ function quotaUnit(q: DiscoveredQuota): string {
     min-width: 0;
 }
 .bd-quota-label {
+    overflow-wrap: anywhere;
     font-size: var(--sa-text-md);
     font-weight: 600;
     color: var(--sa-color-fg-heading);
@@ -164,28 +155,26 @@ function quotaUnit(q: DiscoveredQuota): string {
         monospace;
     color: var(--sa-color-fg-subtle);
 }
+.bd-quota-row.on .bd-quota-key {
+    color: var(--sa-color-fg-muted);
+}
 .bd-quota-valwrap {
     display: inline-flex;
     align-items: center;
     gap: var(--sa-space-2);
 }
 .bd-quota-val {
-    width: 90px;
-    padding: var(--sa-space-2) var(--sa-space-3);
-    border: 1px solid var(--sa-color-border-strong);
-    border-radius: var(--sa-radius-badge);
-    font:
-        600 var(--sa-text-md) 'JetBrains Mono',
-        ui-monospace,
-        monospace;
-    text-align: right;
-    background: var(--sa-color-bg-surface);
-    color: var(--sa-color-fg-heading);
+    width: 11ch;
 }
-.bd-quota-val:disabled {
-    background: var(--sa-color-border-soft);
-    color: var(--sa-color-fg-subtle);
-    cursor: not-allowed;
+.bd-quota-val :deep(input) {
+    text-align: right;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    appearance: textfield;
+}
+/* The arrows would take the room of two digits. */
+.bd-quota-val :deep(input)::-webkit-inner-spin-button {
+    appearance: none;
 }
 .bd-quota-unit {
     font-size: var(--sa-text-sm);
@@ -197,5 +186,22 @@ function quotaUnit(q: DiscoveredQuota): string {
     color: var(--sa-color-fg-subtle);
     font-style: italic;
     font-size: var(--sa-text-md);
+}
+/* A finger's width where the form stands on a phone, and the amount below the
+ * name, which would otherwise break inside its words. */
+@container version-form (max-width: 519.98px) {
+    .bd-quota-row {
+        grid-template-columns: var(--sa-touch-target) minmax(0, 1fr);
+    }
+    .bd-quota-valwrap {
+        grid-column: 2;
+    }
+    .bd-quota-toggle {
+        width: var(--sa-touch-target);
+        height: var(--sa-touch-target);
+    }
+    .bd-quota-row :deep(.q-field__control) {
+        height: var(--sa-touch-target);
+    }
 }
 </style>

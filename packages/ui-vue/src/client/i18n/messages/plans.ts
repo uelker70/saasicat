@@ -11,8 +11,7 @@ export const plansMessages = defineMessages(
             loading: 'Pläne werden geladen…',
             toastPlanCreated: 'Plan {planKey} angelegt — jetzt die erste Version zusammenstellen.',
             toastDraftSaved: 'Draft v{version} von {planKey} gespeichert.',
-            toastPlanPublished:
-                'Plan {planKey} wurde als v{version} veröffentlicht — sichtbar im Katalog.',
+            toastPlanPublished: 'v{version} von {planKey} ist veröffentlicht.',
             toastPlanDeleted: 'Plan {planKey} komplett aus der DB gelöscht.',
             toastDraftDiscarded:
                 'Draft v{version} von {planKey} verworfen — Live-Version unverändert.',
@@ -62,8 +61,8 @@ export const plansMessages = defineMessages(
         },
         // Field labels of the regression report the publish endpoint returns.
         regressionFields: {
-            monthlyNet: 'Preis (monatlich, netto)',
-            yearlyNet: 'Preis (jährlich, netto)',
+            monthlyNet: 'Monatspreis (netto)',
+            yearlyNet: 'Jahrespreis (netto)',
             featuresRemoved: 'Entfernte Funktionen',
             featuresAdded: 'Hinzugefügte Funktionen',
             quota: 'Kontingent „{key}"',
@@ -156,8 +155,8 @@ export const plansMessages = defineMessages(
             labelValidUntil: 'Gültig bis',
             missingRequiredOnPublish: 'fehlt — beim Publish Pflicht',
             unlimited: '∞ unbegrenzt',
-            labelMonthlyPrice: 'Preis monatlich',
-            labelYearlyPrice: 'Preis jährlich',
+            labelMonthlyPrice: 'Monatspreis (netto)',
+            labelYearlyPrice: 'Jahrespreis (netto)',
             labelPublicCatalog: 'Öffentlich angeboten',
             visibleInCatalog: 'Ja',
             hiddenFromCatalog: 'Nein (privat)',
@@ -266,8 +265,7 @@ export const plansMessages = defineMessages(
             loading: 'Loading plans…',
             toastPlanCreated: 'Plan {planKey} created — now assemble the first version.',
             toastDraftSaved: 'Draft v{version} of {planKey} saved.',
-            toastPlanPublished:
-                'Plan {planKey} was published as v{version} — visible in the catalog.',
+            toastPlanPublished: 'v{version} of {planKey} is published.',
             toastPlanDeleted: 'Plan {planKey} completely removed from the database.',
             toastDraftDiscarded:
                 'Draft v{version} of {planKey} discarded — live version unchanged.',
@@ -314,8 +312,8 @@ export const plansMessages = defineMessages(
             errorPublishFailedHttp: 'Publishing failed (HTTP {status})',
         },
         regressionFields: {
-            monthlyNet: 'Price (monthly, net)',
-            yearlyNet: 'Price (yearly, net)',
+            monthlyNet: 'Monthly price (net)',
+            yearlyNet: 'Yearly price (net)',
             featuresRemoved: 'Removed features',
             featuresAdded: 'Added features',
             quota: 'Quota "{key}"',
@@ -405,8 +403,8 @@ export const plansMessages = defineMessages(
             labelValidUntil: 'Valid until',
             missingRequiredOnPublish: 'missing — required when publishing',
             unlimited: '∞ unlimited',
-            labelMonthlyPrice: 'Monthly price',
-            labelYearlyPrice: 'Yearly price',
+            labelMonthlyPrice: 'Monthly price (net)',
+            labelYearlyPrice: 'Yearly price (net)',
             labelPublicCatalog: 'Offered publicly',
             visibleInCatalog: 'Yes',
             hiddenFromCatalog: 'No (private)',

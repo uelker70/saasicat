@@ -8972,6 +8972,48 @@ in `nav.pages`:
 The sections, their words and how to name your own are in
 [The menu](build-the-admin-frontend.md#the-menu).
 
+### The add-ons page takes what is typed, and the pricing page stores a field when it is left
+
+Publishing an add-on's draft used to publish what was stored last: a price typed and not saved was
+not in it. It now stores the form first (`SC-UI-036`), and asks for a change note, which the
+administration no longer lets a version go out without. A field of the pricing page is stored when it
+is left (`SC-UI-037`). An application that words no text of these pages in its `i18n` and tests none
+of them has nothing to change.
+
+| before, in `SaMessages` (`@saasicat/ui-vue`)                          | after                                                                                                                          |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `bundles.validation`, with four sentences about dates and prices      | `versionDraft.problems`, a sentence for each entry that cannot be saved or published                                           |
+| `bundles.page.strictWarnings`, `bundles.publishDialog.strictWarnings` | `versionDraft.hintsTitle` and `versionDraft.hints`, a sentence for each code of the check                                      |
+| `bundles.page.loadError`                                              | gone: the page says the server's reason                                                                                        |
+| `bundles.publishDialog.loadingDiff`, `regressionBodySuffix`           | gone                                                                                                                           |
+| `bundles.compatPicker.summaryOne`, `summaryMany`                      | `bundles.editor.overlapOne`, `overlapMany`                                                                                     |
+| `bundles.create.planCompatHint`, `bundles.editor.validityHint`        | gone: the hint of the plans and the one under the last day say it                                                              |
+| `bundles.compatPicker.overlapQuotas`                                  | gone: a quota of the add-on adds to the plan's, so nothing is paid twice                                                       |
+| `bundles.kpis.draftsSub` with `{count}`                               | the same key without a value: an add-on has at most one draft, so the tile counts both                                         |
+| —                                                                     | `bundles.page.publishedMeanwhile`, `publishedMeanwhileAndStored`, `discardedMeanwhile`, `bundles.editor.everyPlan`             |
+| —                                                                     | `bundles.publishDialog.bookableWith`, `everyPlan`, `untilNow`, `noContent`                                                     |
+| —                                                                     | `bundles.create.errorLabelMissing`, `firstChangeNote`, `bundles.versionStrip.noFirstDay`                                       |
+| —                                                                     | `bundles.publishDialog.offer`, `offeredPublicly`, `offeredPrivately`, `noPrice`, `planPrice`, `planPriceValue`, `previousEnds` |
+| —                                                                     | `marketing.admin.trialDaysProblem`, `notStored`                                                                                |
+
+1. **Where your `i18n.overrides` name a message that is gone**, move the text to the one in the
+   second column, or delete the entry. The compiler names the key; where nothing compiles it, it is
+   ignored. Most other texts of `bundles` are worded anew under the same key: look whether yours
+   still says what the page does.
+2. **In a language of your own**, translate the new messages. What you leave out reads in the
+   language it is based on; a catalogue you build whole needs all of them.
+3. **Where a browser test publishes an add-on**, let it fill in the change note first. A test that
+   types a field of the pricing page leaves the field before it reads what was stored.
+
+There is no codemod step: whether your words still fit is yours to say. The refusals of an add-on's
+version that an operator reads are worded anew too, under the codes they had.
+
+The refusals of a version's days, a plan's as well as an add-on's, carry those days in `params` as
+`YYYY-MM-DD` and name them in `dayParams`; until now they stood there as timestamps. A client that
+reads `params.validFrom`, `validUntil`, `previousValidFrom`, `previousValidUntil` or
+`requiredValidFrom` gets a day. The fields beside `params` in the body are unchanged, and so is what
+an entry that is no date answers.
+
 ## What the codemod leaves to you
 
 1. **`FEATURE_UI_REGISTRY_TOKEN` imported from `@saasicat/nest`** — pick the entry you mean.

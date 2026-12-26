@@ -30,6 +30,7 @@ import { invoicesMessages } from './messages/invoices.js';
 import { openItemsMessages } from './messages/open-items.js';
 import { contractRegisterMessages } from './messages/contract-register.js';
 import { usersMessages } from './messages/users.js';
+import { versionDraftMessages } from './messages/version-draft.js';
 
 /** Complete platform catalog for one locale, keyed by namespace. */
 export type SaMessages = {
@@ -50,6 +51,7 @@ export type SaMessages = {
     readonly planEditor: (typeof planEditorMessages)['de'];
     readonly planVersions: (typeof planVersionsMessages)['de'];
     readonly bundles: (typeof bundlesMessages)['de'];
+    readonly versionDraft: (typeof versionDraftMessages)['de'];
     readonly discovery: (typeof discoveryMessages)['de'];
     readonly marketing: (typeof marketingMessages)['de'];
     readonly promos: (typeof promosMessages)['de'];
@@ -83,6 +85,7 @@ function catalogFor(locale: SaBuiltinLocale): SaMessages {
         planEditor: planEditorMessages[locale],
         planVersions: planVersionsMessages[locale],
         bundles: bundlesMessages[locale],
+        versionDraft: versionDraftMessages[locale],
         discovery: discoveryMessages[locale],
         marketing: marketingMessages[locale],
         promos: promosMessages[locale],

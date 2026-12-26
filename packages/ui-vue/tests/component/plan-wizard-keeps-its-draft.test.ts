@@ -11,7 +11,7 @@
 // plans route the two are children of. This drives the steps themselves,
 // because they are what the operator reaches.
 
-// @requirement SC-UI-004 — Nothing is written until the person saves or publishes
+// @requirement SC-UI-039 — An editor with a button that saves writes nothing before it is pressed
 
 import { flushPromises } from '@vue/test-utils';
 import { afterEach, describe, expect, test } from 'vitest';

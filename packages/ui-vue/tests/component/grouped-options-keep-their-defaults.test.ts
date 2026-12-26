@@ -17,7 +17,7 @@
 // check cannot ask this question — the defect is what renders, not what is
 // written — so each case mounts the page with no options at all.
 
-// @requirement SC-UI-004 — Nothing is written until the person saves or publishes
+// @requirement SC-UI-039 — An editor with a button that saves writes nothing before it is pressed
 
 import { afterEach, describe, expect, test } from 'vitest';
 

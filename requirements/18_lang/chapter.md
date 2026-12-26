@@ -265,6 +265,16 @@ _Source:_ release 0.18.0
 
 _Tested by:_
 
+- `packages/nest/tests/bundles-service.test.js`
+    - BundlesService — Editability annotation (Pack 2c)
+        - what updateBundleDraft refuses names its days as days
+- `packages/nest/tests/validity-window.test.js`
+    - the days a refusal names are days, as the stored versions give them back
+        - a gap after the predecessor
+        - a start before the predecessor’s
+        - an end that is not after the start
+        - a plan’s version too, over the same rule
+        - what is no day at all is quoted as it was given
 - `packages/ui-vue/tests/admin-error.test.js`
     - a refusal the platform knows by its code
         - reads in the interface’s language with its values, not in the server’s

@@ -870,8 +870,8 @@ function hasAnyPublished(row: ResolvedPlan<PlanRow, PlanVersionRow>): boolean {
         margin-right: calc(-1 * var(--sa-space-4));
     }
     .sa-plan-list-actions > .q-btn {
-        width: 44px;
-        height: 44px;
+        width: var(--sa-touch-target);
+        height: var(--sa-touch-target);
     }
     /* What cannot be pressed says why in a tooltip, which a finger never opens:
      * a card offers what it can do. */

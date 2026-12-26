@@ -82,9 +82,9 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
     PLAN_TERMINATE_WHILE_NOTICES_UNDELIVERED:
         '{count} Abonnements wissen noch nicht, dass sie auf Version {version} von {planKey} umziehen. Sie kann erst enden, wenn sie es erfahren haben.',
     BUNDLE_VERSION_ALREADY_PUBLISHED:
-        "Die Version '{versionId}' des Zusatzpakets ist bereits veröffentlicht und wird weder erneut veröffentlicht noch verworfen.",
+        'Diese Version des Zusatzpakets ({versionId}) ist schon veröffentlicht. Sie lässt sich weder noch einmal veröffentlichen noch verwerfen.',
     BUNDLE_VERSION_NOT_EDITABLE:
-        "Die Version '{versionId}' des Zusatzpakets ist nicht bearbeitbar. Bearbeitbar sind nur Entwürfe sowie veröffentlichte Versionen, die letzte in der Kette sind, noch kein Abonnement binden und deren validFrom in der Zukunft liegt.",
+        'Diese Version des Zusatzpakets ({versionId}) lässt sich nicht mehr ändern. Ändern lassen sich ein Entwurf und die neueste Version, solange sie noch nicht im Verkauf ist und kein Abonnement auf ihr läuft.',
     BUNDLE_VERSION_NOT_PUBLISHED:
         'Diese Version des Add-ons ist nicht veröffentlicht und lässt sich nicht buchen.',
     BUNDLE_VERSION_SUPERSEDED: 'Dieses Add-on wurde durch eine neuere Version abgelöst.',
@@ -92,29 +92,30 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
         'Diese Version des Add-ons ist ab {validFrom} im Verkauf und kann vorher nicht gebucht werden.',
     BUNDLE_DELETED: 'Dieses Add-on wurde aus dem Katalog gelöscht und lässt sich nicht buchen.',
     BUNDLE_VERSION_REGRESSION:
-        'Diese Version des Zusatzpakets ist regressiv (Funktion entfernt / Quota gesenkt / Preis erhöht). Das Veröffentlichen erfordert ein ausdrückliches `forceRegressive: true` (Bestätigungsdialog in der UI mit MFA).',
+        'Diese Version des Zusatzpakets nimmt etwas weg oder wird teurer: Eine Funktion fehlt, ein Kontingent ist kleiner oder ein Preis ist höher. Zum Veröffentlichen ausdrücklich bestätigen, dass das so gewollt ist.',
     BUNDLE_VERSION_ZERO_PRICE:
-        'Eine Zusatzpaket-Version lässt sich nicht mit einem ausdrücklichen Preis von 0,00 veröffentlichen (Schutz vor Seed-Platzhaltern). Kostenlose Zusatzpakete lassen Sie auf null, oder Sie setzen allowZeroPrice.',
+        'Der Monats- oder der Jahrespreis dieser Version des Zusatzpakets steht auf 0,00. Zum Veröffentlichen ausdrücklich bestätigen, dass der Preis gewollt ist.',
     BUNDLE_VERSION_NO_PRICE:
-        'Diese Version des Zusatzpakets kann ohne Preis nicht veröffentlicht werden: weder ein Grundpreis noch eine Plan-Überschreibung ergibt einen.',
+        'Diese Version des Zusatzpakets hat keinen Preis, weder allgemein noch für einen einzelnen Plan. Ohne Preis lässt sie sich nicht veröffentlichen.',
     BUNDLE_VERSION_NOT_PRICED_FOR_PLAN:
-        "Dieses Zusatzpaket wird dem Plan '{planKey}' angeboten, der {billingCycle} verkauft wird, und dafür ergibt sich kein {billingCycle} Preis — weder als Grundpreis noch als Plan-Überschreibung.",
-    BUNDLE_VERSION_DISCARD_NOT_IMPLEMENTED:
-        'Das Verwerfen ist im aktuellen Repository nicht implementiert. Implementieren Sie BundleRepository.deleteDraft.',
+        'Dieses Zusatzpaket wird zum Plan „{planKey}“ angeboten, hat aber für einen Abrechnungsrhythmus keinen Preis, in dem dieser Plan verkauft wird ({billingCycle}). Bitte den Preis eintragen oder den Plan aus der Auswahl nehmen.',
+    BUNDLE_VERSION_DISCARD_NOT_IMPLEMENTED: 'Diese Installation kann Entwürfe nicht verwerfen.',
     BUNDLE_VERSION_VALID_FROM_REQUIRED:
-        'Veröffentlichte Versionen eines Zusatzpakets müssen ein validFrom behalten. Setzen Sie ein neues Datum in der Zukunft, oder bearbeiten Sie den Entwurf vor dem Veröffentlichen.',
-    BUNDLE_VERSION_VALID_FROM_INVALID: "validFrom '{validFrom}' ist kein Tag (JJJJ-MM-TT)",
+        'Eine veröffentlichte Version des Zusatzpakets braucht „Gültig ab“. Bitte ein Datum in der Zukunft angeben.',
+    BUNDLE_VERSION_VALID_FROM_INVALID:
+        '„Gültig ab“ ({validFrom}) ist kein Datum in der Form JJJJ-MM-TT.',
     BUNDLE_VERSION_VALID_FROM_NOT_AFTER_PREVIOUS:
-        'validFrom ({validFrom}) muss strikt nach dem validFrom der Vorgängerversion ({previousValidFrom}) liegen.',
+        '„Gültig ab“ ({validFrom}) muss nach dem „Gültig ab“ der vorigen Version ({previousValidFrom}) liegen.',
     BUNDLE_VERSION_VALID_FROM_NOT_GAPLESS:
-        'Der Vorgänger hat validUntil={previousValidUntil} — der Nachfolger muss lückenlos am Folgetag ({requiredValidFrom}) beginnen. Erhalten: {received}.',
+        'Die vorige Version gilt bis {previousValidUntil}. Die neue muss am Tag danach beginnen, am {requiredValidFrom}. Angegeben ist {received}.',
     BUNDLE_VERSION_VALID_FROM_NOT_FUTURE:
-        'validFrom ({validFrom}) muss bei einer veröffentlichten, aber zukünftigen Version des Zusatzpakets weiterhin in der Zukunft liegen.',
-    BUNDLE_VERSION_VALID_UNTIL_INVALID: "validUntil '{validUntil}' ist kein Tag (JJJJ-MM-TT)",
+        'Die Version des Zusatzpakets ist veröffentlicht, aber noch nicht im Verkauf. Ihr „Gültig ab“ ({validFrom}) muss deshalb in der Zukunft bleiben.',
+    BUNDLE_VERSION_VALID_UNTIL_INVALID:
+        '„Gültig bis“ ({validUntil}) ist kein Datum in der Form JJJJ-MM-TT.',
     BUNDLE_VERSION_VALID_UNTIL_BEFORE_FROM:
-        'validUntil ({validUntil}) muss strikt nach validFrom ({validFrom}) liegen.',
+        '„Gültig bis“ ({validUntil}) muss nach „Gültig ab“ ({validFrom}) liegen.',
     STRICT_MODE_VIOLATIONS:
-        'Die Strict-Mode-Prüfung hat eine Abweichung gegenüber dem Discovery-Snapshot gefunden.',
+        'Die Prüfung hat in dieser Version etwas gefunden, das es in der Anwendung oder im Katalog nicht gibt oder das nicht freigegeben ist.',
     PLAN_NOT_FOUND: "Plan '{planId}' nicht gefunden",
     PLAN_VERSION_NOT_FOUND: "PlanVersion '{versionId}' nicht gefunden",
     BUNDLE_NOT_FOUND: "Zusatzpaket '{bundleId}' nicht gefunden",
@@ -134,7 +135,7 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
     PLAN_DRAFT_ALREADY_EXISTS:
         "Plan '{planKey}' hat bereits die Entwurfsversion v{draftVersion}; veröffentlichen oder verwerfen Sie sie zuerst",
     BUNDLE_DRAFT_ALREADY_EXISTS:
-        "Zusatzpaket '{bundleKey}' hat bereits die Entwurfsversion v{draftVersion}; veröffentlichen oder verwerfen Sie sie zuerst",
+        'Das Zusatzpaket „{bundleKey}“ hat schon einen Entwurf (Version {draftVersion}). Er muss zuerst veröffentlicht oder verworfen werden.',
     QUOTA_NOT_IN_DISCOVERY_SNAPSHOT:
         "Quota '{quotaKey}' steht nicht im Discovery-Snapshot — eine Quota, die im Code nicht deklariert ist, lässt sich nicht freigeben",
     DISCOVERY_STATUS_TRANSITION_INVALID: "Der Übergang '{from}' → '{to}' ist nicht erlaubt",

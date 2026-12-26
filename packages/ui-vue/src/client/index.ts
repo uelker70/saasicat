@@ -18,6 +18,9 @@
 //   - action-registry:      ActionRegistry, MissingHandlerError, ActionDefNotInManifestError
 //   - batch-column-fetcher: BatchColumnFetcher + BatchColumnDriftError
 //   - i18n:                 SaLocale, typed DE/EN catalogs, formatMessage
+//   - price-input:          readPrice, writePrice — an amount typed in the interface's language
+//   - version-draft-check:  what a version's draft is missing before it is saved or published
+//   - strict-mode-hints:    what the check of a version found, in the operator's words
 //   - version:              ADMIN_UI_VERSION
 //   - version-change-fields: quotaKeyOfField — reads a diff field path back
 
@@ -68,6 +71,9 @@ export * from './subscriber-shrink-lines.js';
 export * from './subscriber-join-written-off.js';
 export * from './available-bundle.js';
 export * from './add-on-price.js';
+export * from './price-input.js';
+export * from './version-draft-check.js';
+export * from './strict-mode-hints.js';
 export * from './identity-accents.js';
 export * from './version-change-fields.js';
 export { looksLikeEmail, trimChar } from './text-shape.js';

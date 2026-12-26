@@ -40,6 +40,9 @@
     --sa-pad-control: var(--sa-space-3);
     --sa-pad-cell: var(--sa-space-4);
 
+    /* The least height and width a finger hits a control at. */
+    --sa-touch-target: 44px;
+
     /* ── Type. Eight steps, each with the line-height it was drawn for.
      *
      * The ladder is dense at the bottom because that is where the admin lives:

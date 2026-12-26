@@ -80,9 +80,9 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
     PLAN_TERMINATE_WHILE_NOTICES_UNDELIVERED:
         '{count} subscriptions have not yet been told that they move to version {version} of {planKey}, so it cannot end until they have been.',
     BUNDLE_VERSION_ALREADY_PUBLISHED:
-        "Add-on version '{versionId}' is already published; it is not published again or discarded.",
+        'This add-on version ({versionId}) is already published. It can neither be published again nor discarded.',
     BUNDLE_VERSION_NOT_EDITABLE:
-        "Add-on version '{versionId}' is not editable. Only drafts and published versions are editable that are latest-in-chain, bind no subscription yet, and whose validFrom lies in the future.",
+        'This add-on version ({versionId}) can no longer be changed. A draft can be, and so can the newest version while it is not on sale yet and no subscription runs on it.',
     BUNDLE_VERSION_NOT_PUBLISHED:
         'This version of the add-on is not published and cannot be booked.',
     BUNDLE_VERSION_SUPERSEDED: 'This add-on has been superseded by a newer version.',
@@ -90,28 +90,30 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
         'This version of the add-on goes on sale on {validFrom} and cannot be booked before.',
     BUNDLE_DELETED: 'This add-on has been deleted from the catalogue and cannot be booked.',
     BUNDLE_VERSION_REGRESSION:
-        'This add-on version is regressive (feature removed / quota lowered / price raised). Publishing requires an explicit `forceRegressive: true` (UI confirmation dialog with MFA).',
+        'This add-on version takes something away or costs more: a feature is missing, a quota is lower or a price is higher. To publish it, confirm explicitly that this is intended.',
     BUNDLE_VERSION_ZERO_PRICE:
-        'An add-on version cannot be published with an explicit price of 0.00 (guard against seed placeholders). For free add-ons leave it null, or set allowZeroPrice.',
+        'The monthly or the yearly price of this add-on version is 0.00. To publish it, confirm explicitly that the price is meant.',
     BUNDLE_VERSION_NO_PRICE:
         'This add-on version cannot be published without a price: neither a base price nor any plan override resolves one.',
     BUNDLE_VERSION_NOT_PRICED_FOR_PLAN:
-        "This add-on is offered to plan '{planKey}', which is sold {billingCycle}, and no {billingCycle} price resolves for it — neither a base price nor a plan override.",
-    BUNDLE_VERSION_DISCARD_NOT_IMPLEMENTED:
-        'Discard is not implemented in the current repository. Implement BundleRepository.deleteDraft.',
+        'This add-on is offered with plan “{planKey}” but has no price for a billing cycle that plan is sold in ({billingCycle}). Enter the price, or take the plan out of the selection.',
+    BUNDLE_VERSION_DISCARD_NOT_IMPLEMENTED: 'This installation cannot discard drafts.',
     BUNDLE_VERSION_VALID_FROM_REQUIRED:
-        'Published add-on versions must keep a validFrom. Set a new future date, or edit the draft before publishing.',
-    BUNDLE_VERSION_VALID_FROM_INVALID: "validFrom '{validFrom}' is not a day (YYYY-MM-DD)",
+        'A published add-on version needs “Valid from”. Please give a date in the future.',
+    BUNDLE_VERSION_VALID_FROM_INVALID:
+        '“Valid from” ({validFrom}) is not a date in the form YYYY-MM-DD.',
     BUNDLE_VERSION_VALID_FROM_NOT_AFTER_PREVIOUS:
-        'validFrom ({validFrom}) must be strictly after the validFrom of the previous version ({previousValidFrom}).',
+        '“Valid from” ({validFrom}) must be after the “Valid from” of the previous version ({previousValidFrom}).',
     BUNDLE_VERSION_VALID_FROM_NOT_GAPLESS:
-        'The predecessor has validUntil={previousValidUntil} — the successor must start seamlessly on the next day ({requiredValidFrom}). Received: {received}.',
+        'The previous version is valid until {previousValidUntil}. The new one has to start the day after, on {requiredValidFrom}. Given was {received}.',
     BUNDLE_VERSION_VALID_FROM_NOT_FUTURE:
-        'validFrom ({validFrom}) must, for a published-but-future add-on version, still lie in the future.',
-    BUNDLE_VERSION_VALID_UNTIL_INVALID: "validUntil '{validUntil}' is not a day (YYYY-MM-DD)",
+        'The add-on version is published but not on sale yet. Its “Valid from” ({validFrom}) therefore has to stay in the future.',
+    BUNDLE_VERSION_VALID_UNTIL_INVALID:
+        '“Valid until” ({validUntil}) is not a date in the form YYYY-MM-DD.',
     BUNDLE_VERSION_VALID_UNTIL_BEFORE_FROM:
-        'validUntil ({validUntil}) must be strictly after validFrom ({validFrom}).',
-    STRICT_MODE_VIOLATIONS: 'The strict-mode check found drift against the discovery snapshot.',
+        '“Valid until” ({validUntil}) must be after “Valid from” ({validFrom}).',
+    STRICT_MODE_VIOLATIONS:
+        'The check found something in this version that does not exist in the application or the catalogue, or is not approved.',
     PLAN_NOT_FOUND: "Plan '{planId}' not found",
     PLAN_VERSION_NOT_FOUND: "PlanVersion '{versionId}' not found",
     BUNDLE_NOT_FOUND: "Add-on '{bundleId}' not found",

@@ -5,47 +5,49 @@
         @update:model-value="emit('update:modelValue', $event)"
     >
         <q-card class="mfa-card">
-            <q-card-section class="header">
-                <q-icon name="lock" size="22px" color="warning" />
-                <div class="text-h6">{{ msg.mfa.title }}</div>
-            </q-card-section>
-            <q-card-section>
-                <p class="text-body2 q-mb-sm">{{ resolvedDescription }}</p>
-                <q-input
-                    v-model="code"
-                    autofocus
-                    mask="######"
-                    maxlength="6"
-                    outlined
-                    dense
-                    :label="msg.mfa.codeLabel"
-                    :error="!!error"
-                    :error-message="error"
-                />
-                <slot name="hint">
-                    <!-- `setupHint` is markup the hosting app authored in its
-                         own source (typically a link to its MFA setup docs). It
-                         never carries request data, and an app that wants full
-                         control over the node uses the `hint` slot instead. -->
-                    <!-- eslint-disable vue/no-v-html -->
-                    <div
-                        v-if="setupHint"
-                        class="text-caption text-grey-7 q-mt-xs"
-                        v-html="setupHint"
+            <q-form @submit.prevent="onConfirm">
+                <q-card-section class="header">
+                    <q-icon name="lock" size="22px" color="warning" />
+                    <div class="text-h6">{{ msg.mfa.title }}</div>
+                </q-card-section>
+                <q-card-section>
+                    <p class="text-body2 q-mb-sm">{{ resolvedDescription }}</p>
+                    <q-input
+                        v-model="code"
+                        autofocus
+                        mask="######"
+                        maxlength="6"
+                        outlined
+                        dense
+                        :label="msg.mfa.codeLabel"
+                        :error="!!error"
+                        :error-message="error"
                     />
-                    <!-- eslint-enable vue/no-v-html -->
-                </slot>
-            </q-card-section>
-            <q-card-actions align="right">
-                <q-btn v-close-popup flat :label="common.cancel" />
-                <q-btn
-                    unelevated
-                    color="primary"
-                    :label="common.confirm"
-                    :disable="code.length !== 6"
-                    @click="onConfirm"
-                />
-            </q-card-actions>
+                    <slot name="hint">
+                        <!-- `setupHint` is markup the hosting app authored in its
+                             own source (typically a link to its MFA setup docs). It
+                             never carries request data, and an app that wants full
+                             control over the node uses the `hint` slot instead. -->
+                        <!-- eslint-disable vue/no-v-html -->
+                        <div
+                            v-if="setupHint"
+                            class="text-caption text-grey-7 q-mt-xs"
+                            v-html="setupHint"
+                        />
+                        <!-- eslint-enable vue/no-v-html -->
+                    </slot>
+                </q-card-section>
+                <q-card-actions align="right">
+                    <q-btn v-close-popup flat :label="common.cancel" />
+                    <q-btn
+                        unelevated
+                        color="primary"
+                        :label="common.confirm"
+                        type="submit"
+                        :disable="code.length !== 6"
+                    />
+                </q-card-actions>
+            </q-form>
         </q-card>
     </q-dialog>
 </template>

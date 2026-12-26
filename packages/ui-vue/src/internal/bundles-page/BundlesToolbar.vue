@@ -58,10 +58,12 @@ const localeOptions = computed(() =>
 <style scoped>
 .sa-bundles__toolbar {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--sa-space-4);
 }
 .sa-bundles__locale {
-    min-width: 150px;
+    min-width: 180px;
+    max-width: 100%;
 }
 </style>

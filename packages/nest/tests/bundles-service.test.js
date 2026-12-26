@@ -1,6 +1,8 @@
 import { describe, test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 
+import { ERROR_MESSAGES_DE, catalogueSentenceFor, writeDayParams } from '@saasicat/core';
+
 import { BundlesService } from '../dist/catalog/index.js';
 import {
     FakeBundleRepository,
@@ -645,6 +647,54 @@ describe('BundlesService — Editability annotation (Pack 2c)', () => {
                 assert.equal(err.response?.code, 'BUNDLE_VERSION_VALID_UNTIL_BEFORE_FROM');
                 return true;
             },
+        );
+    });
+
+    // @requirement SC-LANG-005 — Every string on a screen follows the language that was chosen
+    test('what updateBundleDraft refuses names its days as days', async () => {
+        const subs = new FakeSubscriptionRepository();
+        service = new BundlesService(repo, null, { strictModeCheckMode: 'warn-only' }, subs);
+        const bundle = await service.createBundle({ bundleKey: 'BANKING', label: 'X' });
+        const version = async (window) => {
+            const { bundleVersion } = await service.createBundleDraft({
+                monthlyNet: '9.90',
+                bundleId: bundle.id,
+                features: ['A'],
+            });
+            await service.publishBundleVersion(bundleVersion.id, {
+                publishedByUserId: null,
+                ...window,
+            });
+            return bundleVersion.id;
+        };
+        await version({ validFrom: '2098-01-01', validUntil: '2098-03-31' });
+        const second = await version({ validFrom: '2098-04-01' });
+
+        const refused = async (data) => {
+            const body = await service.updateBundleDraft(second, data).then(
+                () => assert.fail('expected the change to be refused'),
+                (err) => err.getResponse(),
+            );
+            const inGerman = (day) => day.split('-').reverse().join('.');
+            const params = writeDayParams(body.params, body.dayParams, inGerman);
+            return catalogueSentenceFor({ ...body, params }, ERROR_MESSAGES_DE);
+        };
+
+        assert.equal(
+            await refused({ validFrom: '2098-05-01' }),
+            'Die vorige Version gilt bis 31.03.2098. Die neue muss am Tag danach beginnen, am 01.04.2098. Angegeben ist 01.05.2098.',
+        );
+        assert.equal(
+            await refused({ validFrom: '2097-12-31' }),
+            '„Gültig ab“ (31.12.2097) muss nach dem „Gültig ab“ der vorigen Version (01.01.2098) liegen.',
+        );
+        assert.equal(
+            await refused({ validUntil: '2098-03-31' }),
+            '„Gültig bis“ (31.03.2098) muss nach „Gültig ab“ (01.04.2098) liegen.',
+        );
+        assert.equal(
+            await refused({ validFrom: '2026-01-01' }),
+            'Die Version des Zusatzpakets ist veröffentlicht, aber noch nicht im Verkauf. Ihr „Gültig ab“ (01.01.2026) muss deshalb in der Zukunft bleiben.',
         );
     });
 

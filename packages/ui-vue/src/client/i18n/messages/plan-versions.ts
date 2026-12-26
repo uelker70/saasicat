@@ -35,8 +35,8 @@ export const planVersionsMessages = defineMessages(
             featuresAdded: 'Hinzugefügte Funktionen',
             featuresRemoved: 'Entfernte Funktionen',
             quota: 'Kontingent „{key}"',
-            monthlyNet: 'Preis monatlich (netto)',
-            yearlyNet: 'Preis jährlich (netto)',
+            monthlyNet: 'Monatspreis (netto)',
+            yearlyNet: 'Jahrespreis (netto)',
             unitSize: 'Einheitsgröße',
         },
         bulkPublish: {
@@ -86,8 +86,8 @@ export const planVersionsMessages = defineMessages(
             featuresAdded: 'Added features',
             featuresRemoved: 'Removed features',
             quota: 'Quota "{key}"',
-            monthlyNet: 'Price monthly (net)',
-            yearlyNet: 'Price yearly (net)',
+            monthlyNet: 'Monthly price (net)',
+            yearlyNet: 'Yearly price (net)',
             unitSize: 'Unit size',
         },
         bulkPublish: {

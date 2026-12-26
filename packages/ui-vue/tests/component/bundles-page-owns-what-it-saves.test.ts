@@ -3,7 +3,7 @@
 // keeps showing — and the next form keeps being built from — what was there
 // before the save. Same class as the discovery page's translations.
 
-// @requirement SC-UI-004 — Nothing is written until the person saves or publishes
+// @requirement SC-UI-039 — An editor with a button that saves writes nothing before it is pressed
 
 import { afterEach, describe, expect, test } from 'vitest';
 

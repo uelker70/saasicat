@@ -5,7 +5,7 @@
 // second save is assembled from the row as it was before the first — and sends
 // the first edit's absence, which the server takes as a deletion.
 
-// @requirement SC-UI-004 — Nothing is written until the person saves or publishes
+// @requirement SC-UI-039 — An editor with a button that saves writes nothing before it is pressed
 // @requirement SC-CAT-010 — Labels an operator has written are never overwritten by the scan
 
 import { afterEach, describe, expect, test } from 'vitest';

@@ -11,6 +11,10 @@
 // ends with the sentence: an entry that covers nothing any more fails, so the
 // list cannot outlive what it excuses.
 //
+// The second half asks a chapter of the catalog for the words of the trade that
+// built it — draft, diff, seed, strict mode. A chapter is held to it from the
+// moment it is named in `IN_PLAIN_WORDS`.
+//
 // Not read: text an application or a server hands in, and text written into a
 // template or a script. The latter follows no language, which is wrong whatever
 // word it says (`SC-LANG-005`).
@@ -37,7 +41,6 @@ const REFUSALS_THAT_SAY_BUNDLE = {
     ...keptBecause(
         CODE_NAME,
         codes(
-            'BUNDLE_VERSION_DISCARD_NOT_IMPLEMENTED',
             'SUBSCRIPTION_BUNDLE_NOT_CANCELLED',
             'SUBSCRIPTION_BUNDLE_NOT_FOUND',
             'BUNDLE_PREVIEW_ARGUMENT_AMBIGUOUS',
@@ -63,11 +66,7 @@ const REFUSALS_THAT_SAY_BUNDLE = {
 };
 
 const NAMES_THE_SNAPSHOT = keptBecause(SNAPSHOT, [
-    ...codes(
-        'STRICT_MODE_VIOLATIONS',
-        'QUOTA_NOT_IN_DISCOVERY_SNAPSHOT',
-        'DISCOVERY_NOT_INITIALIZED',
-    ),
+    ...codes('QUOTA_NOT_IN_DISCOVERY_SNAPSHOT', 'DISCOVERY_NOT_INITIALIZED'),
     'plans.page.errorStrictModeFallback',
 ]);
 
@@ -155,7 +154,7 @@ const RETIRED_NAMES = {
                         'SUBSCRIPTION_BUNDLE_VERSION_MOVED',
                     ),
                 ),
-                ...keptBecause(VERB, ['plans.page.subtitle', 'bundles.create.subtitle']),
+                ...keptBecause(VERB, ['plans.page.subtitle']),
             },
         },
         { page: 'discovery', spellings: ['discovery'], kept: NAMES_THE_SNAPSHOT },
@@ -222,6 +221,115 @@ function check(catalog, retiredNames) {
     }
     return { wrong, unneeded };
 }
+
+/** The chapters of the catalog that say what they mean without the builders' words. */
+const IN_PLAIN_WORDS = ['bundles', 'versionDraft'];
+
+/**
+ * The builders' words by language, each with what to say instead. A spelling is
+ * written as `wordsOf` leaves it and found only as a whole word, so “Keyboard”
+ * holds no key; an inflection is spelled out.
+ */
+const BUILDERS_WORDS = {
+    de: [
+        { say: 'veröffentlichen', spellings: ['publish', 'publishen', 'published', 'gepublisht'] },
+        { say: 'Entwurf', spellings: ['draft', 'drafts'] },
+        { say: 'Änderungsnotiz', spellings: ['change note', 'changenote'] },
+        { say: 'Preise', spellings: ['pricing'] },
+        { say: 'Kontingent', spellings: ['quota', 'quotas'] },
+        { say: 'Bezeichnung', spellings: ['label', 'labels'] },
+        { say: 'Schlüssel', spellings: ['key', 'keys', 'bundlekey'] },
+        { say: 'im Verkauf', spellings: ['live'] },
+        { say: 'Gültig ab, Gültig bis', spellings: ['validfrom', 'validuntil'] },
+        { say: 'endet, sobald die nächste Version gilt', spellings: ['sukzession'] },
+        { say: 'Änderungen', spellings: ['diff'] },
+        {
+            say: 'nimmt etwas weg oder wird teurer',
+            spellings: ['regressiv', 'regressive', 'regressiven'],
+        },
+        { say: 'Hinweis der Prüfung', spellings: ['strict mode'] },
+        { say: 'abgelöst', spellings: ['superseded'] },
+        { say: 'Mandant', spellings: ['tenant', 'tenants'] },
+        { say: 'löschen, und was bleibt', spellings: ['soft löschen', 'soft delete'] },
+        { say: 'was gilt und warum', spellings: ['seed', 'spec', 'backend', 'read only'] },
+    ],
+    en: [
+        { say: '“Valid from”, “Valid until”', spellings: ['validfrom', 'validuntil'] },
+        { say: 'it ends once the next version applies', spellings: ['succession'] },
+        { say: 'it takes something away or costs more', spellings: ['regressive'] },
+        { say: 'a hint from the check', spellings: ['strict mode'] },
+        { say: 'delete, and what remains', spellings: ['soft delete', 'soft deleted'] },
+        { say: 'on sale', spellings: ['live'] },
+        { say: 'what applies and why', spellings: ['seed', 'spec', 'backend', 'read only'] },
+    ],
+};
+
+/** Sentences that need a builder's word: `chapter.key` with the reason, per language. */
+const KEPT_WORDS = { de: {}, en: {} };
+
+/** The builders' words in the chapters held to plain ones, and the exceptions nothing needs. */
+function buildersWordsIn(catalog, chapters, vocabulary, kept) {
+    const wrong = [];
+    const needed = new Set();
+    for (const chapter of chapters) {
+        for (const [key, sentence] of sentencesOf(catalog[chapter], `${chapter}.`)) {
+            const words = ` ${wordsOf(sentence).trim()} `;
+            for (const { say, spellings } of vocabulary) {
+                const said = spellings.find((spelling) => words.includes(` ${spelling} `));
+                if (!said) continue;
+                if (Object.hasOwn(kept, key)) needed.add(key);
+                else wrong.push(`${key} says “${said}”: “${sentence}” — say: ${say}`);
+            }
+        }
+    }
+    return { wrong, unneeded: Object.keys(kept).filter((key) => !needed.has(key)) };
+}
+
+describe('the chapters in plain words', () => {
+    test('every built-in language has its builders’ words, and every chapter is there', () => {
+        assert.deepEqual(Object.keys(BUILDERS_WORDS).sort(), [...SA_LOCALES].sort());
+        for (const locale of SA_LOCALES) {
+            for (const chapter of IN_PLAIN_WORDS) {
+                assert.ok(SA_MESSAGES[locale][chapter], `${locale} has no chapter ${chapter}`);
+            }
+        }
+    });
+
+    for (const [locale, vocabulary] of Object.entries(BUILDERS_WORDS)) {
+        test(`${locale}: none says a builder’s word`, () => {
+            const { wrong, unneeded } = buildersWordsIn(
+                SA_MESSAGES[locale],
+                IN_PLAIN_WORDS,
+                vocabulary,
+                KEPT_WORDS[locale],
+            );
+            assert.equal(wrong.length, 0, `\n${wrong.join('\n')}\n`);
+            assert.deepEqual(unneeded, [], 'exceptions no sentence needs any more');
+        });
+    }
+
+    const found = (text, kept = {}) =>
+        buildersWordsIn({ page: { text } }, ['page'], BUILDERS_WORDS.de, kept);
+
+    for (const text of [
+        'Draft-Version',
+        'Diesen Draft verwerfen',
+        'Strict-Mode-Check',
+        'validFrom',
+    ]) {
+        test(`finds “${text}”`, () => assert.equal(found(text).wrong.length > 0, true));
+    }
+
+    for (const text of ['Der Entwurf', 'Das Kontingent {quota}', 'Lebendig', 'Keyboard']) {
+        test(`leaves “${text}”`, () => assert.deepEqual(found(text).wrong, []));
+    }
+
+    test('an exception is kept while its sentence needs it, and reported afterwards', () => {
+        const kept = { 'page.text': 'an example' };
+        assert.deepEqual(found('Der Draft', kept), { wrong: [], unneeded: [] });
+        assert.deepEqual(found('Der Entwurf', kept).unneeded, ['page.text']);
+    });
+});
 
 describe('the sentences of the administration', () => {
     test('every built-in language has its retired names', () => {

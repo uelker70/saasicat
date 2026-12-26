@@ -46,7 +46,13 @@ import {
 
 import { classifyBundleVersionDiff } from '../billing/version-diff.js';
 import { cyclesSoldFor, resolveBundlePriceNet } from '../billing/bundle-price.js';
-import { BUNDLE_VERSION_WINDOW_CODES, resolveValidityWindow } from './validity-window.js';
+import {
+    BUNDLE_VERSION_WINDOW_CODES,
+    namingDays,
+    refuseEndBeforeStart,
+    refuseOutOfSuccession,
+    resolveValidityWindow,
+} from './validity-window.js';
 import { DISCOVERY_SNAPSHOT_TOKEN } from '../discovery/discovery.tokens.js';
 import { DiscoveryScanner } from '../discovery/discovery.scanner.js';
 import {
@@ -646,61 +652,20 @@ export class BundlesService {
         );
 
         if (existing.publishedAt !== null && validFrom.getTime() <= Date.now()) {
-            throw new UnprocessableEntityException({
-                code: CATALOG_ERROR_CODES.BUNDLE_VERSION_VALID_FROM_NOT_FUTURE,
-                message:
-                    `validFrom (${validFrom.toISOString()}) must, for a published-but-future ` +
-                    'add-on version, still lie in the future.',
-                params: { validFrom: validFrom.toISOString() },
-            });
+            const day = pickedDayOf(validFrom);
+            throw namingDays(
+                CATALOG_ERROR_CODES.BUNDLE_VERSION_VALID_FROM_NOT_FUTURE,
+                `validFrom (${day}) must, for a published-but-future add-on version, still lie in the future.`,
+                { validFrom: day },
+            );
         }
 
-        if (validUntil && validUntil <= validFrom) {
-            throw new UnprocessableEntityException({
-                code: CATALOG_ERROR_CODES.BUNDLE_VERSION_VALID_UNTIL_BEFORE_FROM,
-                message: `validUntil (${validUntil.toISOString()}) must be strictly after validFrom (${validFrom.toISOString()}).`,
-                params: {
-                    validUntil: validUntil.toISOString(),
-                    validFrom: validFrom.toISOString(),
-                },
-            });
-        }
-
-        const previous = await this.findPreviousBundleVersion(existing);
-        if (!previous?.validFrom) return;
-
-        const previousValidFrom = new Date(previous.validFrom);
-        if (Number.isNaN(previousValidFrom.getTime())) return;
-
-        if (validFrom <= previousValidFrom) {
-            throw new UnprocessableEntityException({
-                code: CATALOG_ERROR_CODES.BUNDLE_VERSION_VALID_FROM_NOT_AFTER_PREVIOUS,
-                message: `validFrom (${validFrom.toISOString()}) must be strictly after the validFrom of the previous version (${previous.validFrom}).`,
-                params: {
-                    validFrom: validFrom.toISOString(),
-                    previousValidFrom: previous.validFrom,
-                },
-            });
-        }
-
-        if (!previous.validUntil) return;
-        const previousValidUntil = new Date(previous.validUntil);
-        if (Number.isNaN(previousValidUntil.getTime())) return;
-
-        const dayMs = 24 * 60 * 60 * 1000;
-        const requiredStart = new Date(previousValidUntil.getTime() + dayMs);
-        if (validFrom.getTime() !== requiredStart.getTime()) {
-            throw new UnprocessableEntityException({
-                code: CATALOG_ERROR_CODES.BUNDLE_VERSION_VALID_FROM_NOT_GAPLESS,
-                message:
-                    `The predecessor has validUntil=${pickedDayOf(previousValidUntil)} — the successor must ` +
-                    `start seamlessly on the next day (${pickedDayOf(requiredStart)}). ` +
-                    `Received: ${pickedDayOf(validFrom)}.`,
-                params: { received: pickedDayOf(validFrom) },
-                requiredValidFrom: pickedDayOf(requiredStart),
-                previousValidUntil: previous.validUntil,
-            });
-        }
+        refuseEndBeforeStart(validFrom, validUntil, BUNDLE_VERSION_WINDOW_CODES);
+        refuseOutOfSuccession(
+            validFrom,
+            await this.findPreviousBundleVersion(existing),
+            BUNDLE_VERSION_WINDOW_CODES,
+        );
     }
 
     private async findPreviousBundleVersion(

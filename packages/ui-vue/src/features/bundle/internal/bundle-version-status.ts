@@ -61,7 +61,8 @@ export interface BundleStatusTexts {
 
 /**
  * Label, chip class and tooltip for a status. The label is where `version`
- * stands, with its day; a retired bundle has a label of its own. Takes the
+ * stands, with its day; a retired bundle has a label of its own, and one without
+ * any version reads as a draft. Takes the
  * resolved slices rather than a locale code — that is what lets an
  * app-supplied language and `i18n.overrides` reach these labels.
  */
@@ -72,10 +73,10 @@ export function bundleStatusMeta(
     now: Date = new Date(),
 ): BundleStatusMeta {
     const label =
-        status === 'retired' || version === null
+        status === 'retired'
             ? texts.bundles.status.retired.label
             : describeVersionSale(
-                  versionSale(version, now),
+                  version ? versionSale(version, now) : { kind: 'draft' },
                   texts.common.versionSale,
                   texts.intlLocale,
               );
@@ -134,25 +135,32 @@ export function bundleAggregate(
 }
 
 /**
- * Overlap between a BundleVersion and a PlanVersion:
- * features + quotas that the plan already contains. Double counting
- * → warning in the editor (the bundle would count features multiple
- * times in the combined plan).
+ * The features of an add-on that a plan contains already, which the tenant would
+ * pay for twice. Quotas are no overlap: those of an add-on add to the plan's.
  */
-export interface BundlePlanOverlap {
-    features: string[];
-    quotas: string[];
-    hasAny: boolean;
+export function featuresAlreadyIn(
+    features: readonly string[],
+    plan: PlanVersionRow | null | undefined,
+): string[] {
+    const inPlan = new Set<string>(plan?.features);
+    return features.filter((feature) => inPlan.has(feature));
 }
 
-export function findBundlePlanOverlap(
-    bundle: { features: string[]; quotas?: Record<string, number> },
-    plan: PlanVersionRow | null | undefined,
-): BundlePlanOverlap {
-    if (!plan) return { features: [], quotas: [], hasAny: false };
-    const planFeatures = new Set(plan.features);
-    const planQuotas = new Set(Object.keys(plan.quotas ?? {}));
-    const features = bundle.features.filter((f) => planFeatures.has(f));
-    const quotas = Object.keys(bundle.quotas ?? {}).filter((q) => planQuotas.has(q));
-    return { features, quotas, hasAny: features.length > 0 || quotas.length > 0 };
+/** What an add-on has in common with the plans chosen for it. */
+export interface PlansOverlap {
+    /** Each feature that at least one of the plans contains already. */
+    readonly features: string[];
+    /** How many of the plans contain one. */
+    readonly planCount: number;
+}
+
+export function overlapWithPlans(
+    features: readonly string[],
+    planKeys: readonly string[],
+    livePlanVersions: Readonly<Record<string, PlanVersionRow | null>>,
+): PlansOverlap {
+    const perPlan = planKeys
+        .map((planKey) => featuresAlreadyIn(features, livePlanVersions[planKey]))
+        .filter((shared) => shared.length > 0);
+    return { features: [...new Set(perPlan.flat())], planCount: perPlan.length };
 }

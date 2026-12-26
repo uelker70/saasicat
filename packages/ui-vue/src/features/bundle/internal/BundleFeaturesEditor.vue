@@ -16,6 +16,7 @@
                             on: features.includes(f.featureKey),
                             overlap: overlapKeys.includes(f.featureKey),
                         }"
+                        :aria-pressed="features.includes(f.featureKey)"
                         :disabled="locked"
                         :title="pillTitle(f.featureKey)"
                         @click="onToggle(f.featureKey)"
@@ -210,5 +211,11 @@ function onToggle(featureKey: string): void {
     color: var(--sa-color-fg-subtle);
     font-style: italic;
     font-size: var(--sa-text-md);
+}
+/* A finger's width where the form stands on a phone. */
+@container version-form (max-width: 519.98px) {
+    .bd-feature-pill {
+        min-height: var(--sa-touch-target);
+    }
 }
 </style>

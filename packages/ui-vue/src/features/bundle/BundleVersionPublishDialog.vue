@@ -2,122 +2,88 @@
     <AdminDialog
         v-model="open"
         :title="msg.publishDialog.title"
-        :subtitle="`${msg.publishDialog.bundleLabel} ${bundleKey} · v${draft.version}`"
+        :subtitle="`${msg.publishDialog.bundleLabel} ${draft.label} (${bundleKey}) · v${draft.version}`"
         size="md"
         persistent
     >
-        <div v-if="!previewLoaded" class="bvpd__loading">
-            <q-spinner color="primary" size="32px" />
-            <span class="q-ml-sm">{{ msg.publishDialog.loadingDiff }}</span>
-        </div>
+        <div class="bvpd">
+            <StrictModeHints :warnings="warnings" :labels="hintLabels" />
 
-        <div v-else class="bvpd__body">
-            <!-- Pre-emptive strict-mode warnings from the last mutate -->
-            <AdminBanner v-if="warnings.length > 0" tone="warning">
-                <strong>{{ strictWarningsText }}</strong>
-                <ul class="bvpd__list">
-                    <li v-for="(w, i) in warnings" :key="i">
-                        <code>{{ w.code }}</code>
-                        <template v-if="w.value">
-                            · <code>{{ w.value }}</code></template
-                        >
-                        — {{ w.message }}
-                    </li>
-                </ul>
+            <div class="bvpd__facts">
+                <KvBlock
+                    v-for="fact in facts"
+                    :key="fact.label"
+                    :class="{ 'bvpd__fact--wide': fact.wide }"
+                    :label="fact.label"
+                    :value="fact.value"
+                    :note="fact.note"
+                />
+            </div>
+
+            <AdminBanner v-if="givesNothing" tone="warning">
+                {{ msg.publishDialog.noContent }}
             </AdminBanner>
 
-            <div class="bvpd__validity">
-                <div class="bvpd__label">{{ common.validity }}</div>
-                <div class="bvpd__validity-grid">
-                    <label class="bvpd__field">
-                        <span>{{ msg.fields.validFrom }}</span>
-                        <q-input
-                            v-model="validFromInput"
-                            outlined
-                            dense
-                            class="bvpd__input"
-                            type="date"
-                        />
-                    </label>
-                    <label class="bvpd__field">
-                        <span>{{ msg.fields.validUntil }}</span>
-                        <q-input
-                            v-model="validUntilInput"
-                            outlined
-                            dense
-                            class="bvpd__input"
-                            type="date"
-                        />
-                    </label>
-                </div>
-                <p v-if="validityError" class="bvpd__error">{{ validityError }}</p>
+            <div v-if="namesZeroPrice">
+                <q-toggle
+                    v-model="allowZeroPrice"
+                    dense
+                    :label="msg.publishDialog.allowZeroPrice"
+                />
+                <p class="bvpd__hint">{{ msg.publishDialog.allowZeroPriceHint }}</p>
             </div>
 
-            <div>
-                <q-toggle v-model="allowZeroPrice" :label="msg.publishDialog.allowZeroPrice" />
-                <p class="bvpd__label" style="margin-top: var(--sa-space-3)">
-                    {{ msg.publishDialog.allowZeroPriceHint }}
-                </p>
-            </div>
-
-            <!-- Diff against the previous version -->
-            <div>
-                <div class="bvpd__label">
-                    {{ msg.publishDialog.changesVs }}
-                    <span v-if="previousVersion"> v{{ previousVersion }} </span>
-                    <span v-else class="text-grey-7">
-                        {{ msg.publishDialog.noPrevious }}
-                    </span>
-                </div>
-                <AdminBanner v-if="changes.length === 0 && previousVersion" tone="info">
+            <section v-if="previous" class="bvpd__changes">
+                <h3 class="bvpd__label">
+                    {{ msg.publishDialog.changesVs }} v{{ previous.version }}
+                </h3>
+                <AdminBanner v-if="diff.changes.length === 0" tone="info">
                     {{ msg.publishDialog.noChanges }}
                 </AdminBanner>
-                <q-list v-else-if="changes.length > 0" bordered separator>
-                    <q-item v-for="(c, i) in changes" :key="i">
-                        <q-item-section side>
-                            <q-chip dense :color="directionColor(c.direction)" text-color="white">
-                                {{ directionLabel(c.direction) }}
-                            </q-chip>
-                        </q-item-section>
-                        <q-item-section>
-                            <q-item-label>
-                                <code>{{ c.field }}</code>
-                            </q-item-label>
-                            <q-item-label caption>
-                                <span class="bvpd__old">{{ formatValue(c.oldValue) }}</span>
-                                <q-icon name="arrow_forward" size="14px" class="q-mx-xs" />
-                                <span class="bvpd__new">{{ formatValue(c.newValue) }}</span>
-                            </q-item-label>
-                        </q-item-section>
-                    </q-item>
-                </q-list>
-            </div>
+                <VersionDiffPreview
+                    v-else
+                    :changes="diff.changes"
+                    :field-labels="quotaFieldLabels"
+                    :value-labels="featureLabels"
+                />
+            </section>
+            <p v-else class="bvpd__hint">{{ msg.publishDialog.noPrevious }}</p>
 
-            <!-- Regression warning -->
-            <AdminBanner v-if="isRegression" tone="negative">
-                <strong>{{ msg.publishDialog.regressionTitle }}</strong>
+            <AdminBanner
+                v-if="!diff.nonRegressive"
+                tone="negative"
+                :title="msg.publishDialog.regressionTitle"
+            >
                 {{ msg.publishDialog.regressionBody }}
-                <code>force</code>{{ msg.publishDialog.regressionBodySuffix }}
-                <template #action>
+                <div class="bvpd__confirm">
                     <q-toggle
                         v-model="forceRegressive"
+                        dense
                         :label="msg.publishDialog.forceRegressive"
                         color="negative"
                     />
-                </template>
+                </div>
             </AdminBanner>
         </div>
 
         <template #footer>
+            <AdminErrorBanner :error="refusal" />
             <div class="sa-dialog__actions">
-                <q-btn flat :label="common.cancel" @click="close" />
+                <q-btn
+                    flat
+                    no-caps
+                    :label="common.cancel"
+                    :disable="submitting"
+                    @click="open = false"
+                />
                 <q-btn
                     unelevated
-                    :color="isRegression ? 'negative' : 'positive'"
+                    no-caps
+                    :color="diff.nonRegressive ? 'positive' : 'negative'"
                     :label="
-                        isRegression
-                            ? msg.publishDialog.confirmRegressive
-                            : msg.publishDialog.confirm
+                        diff.nonRegressive
+                            ? msg.publishDialog.confirm
+                            : msg.publishDialog.confirmRegressive
                     "
                     :loading="submitting"
                     :disable="!canSubmit"
@@ -130,232 +96,307 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import AdminDialog from '../../ui/overlay/AdminDialog.vue';
-import AdminBanner from '../../ui/feedback/AdminBanner.vue';
 import type {
+    BundlePricingOverride,
     BundleVersionMutationResult,
     BundleVersionRow,
     StrictModeWarning,
     VersionChange,
 } from '@saasicat/core';
 
-import { formatMessage } from '../../client/i18n/format.js';
-import { storedDayOf } from '../../client/installation-day.js';
-import { useSaMessages } from '../../vue/use-super-admin-i18n.js';
+import { formatCurrency } from '../../client/i18n/currency.js';
+import { formatDay, formatMessage } from '../../client/i18n/format.js';
+import { formatStoredDay, lastDayBefore, storedDayOf } from '../../client/installation-day.js';
+import { isZeroPrice } from '../../client/price-input.js';
+import type { HintLabels, KeyLabels } from '../../client/strict-mode-hints.js';
+import KvBlock from '../../ui/data/KvBlock.vue';
+import AdminBanner from '../../ui/feedback/AdminBanner.vue';
+import AdminErrorBanner from '../../ui/feedback/AdminErrorBanner.vue';
+import AdminDialog from '../../ui/overlay/AdminDialog.vue';
+import { useSaMessages, useSuperAdminI18n } from '../../vue/use-super-admin-i18n.js';
+import StrictModeHints from '../version-draft/StrictModeHints.vue';
+import VersionDiffPreview from './VersionDiffPreview.vue';
 
-// BundleVersionPublishDialog — confirm modal for publishing a draft version.
-// Shows the diff against the previous version (publishedChanges) and blocks
-// regressive versions without a forceRegressive confirm.
+// BundleVersionPublishDialog — the last check before a version is sold. It
+// shows what the stored draft says and asks for nothing the editor already has:
+// a date entered here would be a second answer to the same question. The two
+// things it does ask are the ones the server refuses without being told they
+// are meant, a price of zero and a version that takes something away.
 
-const props = defineProps<{
-    modelValue: boolean;
-    bundleKey: string;
-    draft: BundleVersionRow;
-    /** Previous version (or null on first publication). */
-    previous: BundleVersionRow | null;
-    /** Pre-detected strict-mode warnings (e.g. from the last draft mutation). */
-    warnings: StrictModeWarning[];
-    /**
-     * Pure-function diff classifier. The consumer wrapper passes the
-     * appropriate `classifyBundleVersionDiff(...)` from the platform package
-     * through — the UI does not depend directly on the NestJS implementation.
-     */
-    classifyDiff: (
-        previous: BundleVersionRow,
-        draft: BundleVersionRow,
-    ) => { changes: VersionChange[]; nonRegressive: boolean };
-    /**
-     * Publishes the draft. Resolves `null` when the operator cancelled a step
-     * the page asked for, such as the second factor, which leaves the dialog
-     * open.
-     */
-    submit: (opts: {
-        forceRegressive: boolean;
-        allowZeroPrice?: boolean;
-        validFrom?: string | null;
-        validUntil?: string | null;
-    }) => Promise<BundleVersionMutationResult | null>;
-}>();
+const props = withDefaults(
+    defineProps<{
+        modelValue: boolean;
+        bundleKey: string;
+        /** The draft as it is stored; nothing else is published. */
+        draft: BundleVersionRow;
+        /** The version it follows, or null for the first one. */
+        previous: BundleVersionRow | null;
+        /** What the check found in this draft when it was last saved. */
+        warnings: StrictModeWarning[];
+        /** Names for the features, quotas and plans the dialog mentions. */
+        labels?: HintLabels;
+        /** What each quota is counted in. */
+        quotaUnits?: KeyLabels;
+        classifyDiff: (
+            previous: BundleVersionRow,
+            draft: BundleVersionRow,
+        ) => { changes: VersionChange[]; nonRegressive: boolean };
+        /**
+         * Publishes the draft. Resolves `null` when the operator cancelled a
+         * step the page asked for, such as the second factor, which leaves the
+         * dialog open; so does a refusal, which it shows.
+         */
+        submit: (opts: {
+            forceRegressive: boolean;
+            allowZeroPrice: boolean;
+        }) => Promise<BundleVersionMutationResult | null>;
+    }>(),
+    { labels: () => ({}), quotaUnits: () => ({}) },
+);
 
 const emit = defineEmits<{
     (e: 'update:modelValue', value: boolean): void;
     (e: 'submitted', result: BundleVersionMutationResult): void;
 }>();
 
+/** The amount that stands for a quota without a limit. */
+const UNLIMITED = -1;
+
 const msg = useSaMessages('bundles');
 const common = useSaMessages('common');
+const { locale, intlLocale } = useSuperAdminI18n();
 
 const open = computed({
     get: () => props.modelValue,
-    set: (v) => emit('update:modelValue', v),
+    set: (value) => emit('update:modelValue', value),
 });
 
-const previewLoaded = ref(false);
-const changes = ref<VersionChange[]>([]);
-const nonRegressive = ref(true);
 const forceRegressive = ref(false);
 const allowZeroPrice = ref(false);
 const submitting = ref(false);
-const validFromInput = ref('');
-const validUntilInput = ref('');
-
-const previousVersion = computed(() => props.previous?.version ?? null);
-const isRegression = computed(() => previewLoaded.value && !nonRegressive.value);
-const strictWarningsText = computed(() =>
-    formatMessage(msg.value.publishDialog.strictWarnings, { count: props.warnings.length }),
-);
-const validityError = computed<string | null>(() => {
-    if (!validFromInput.value) return msg.value.validation.validFromRequired;
-    if (validUntilInput.value && validUntilInput.value <= validFromInput.value) {
-        return msg.value.validation.validUntilAfterValidFrom;
-    }
-    return null;
-});
-const canSubmit = computed(
-    () =>
-        previewLoaded.value &&
-        !submitting.value &&
-        !validityError.value &&
-        (!isRegression.value || forceRegressive.value),
-);
+const refusal = ref<unknown>(null);
 
 watch(
-    () => [props.modelValue, props.draft, props.previous],
+    () => [props.modelValue, props.draft.id],
     () => {
-        if (!props.modelValue) return;
-        previewLoaded.value = false;
         forceRegressive.value = false;
         allowZeroPrice.value = false;
-        validFromInput.value = props.draft.validFrom ? storedDayOf(props.draft.validFrom) : '';
-        validUntilInput.value = props.draft.validUntil ? storedDayOf(props.draft.validUntil) : '';
-        try {
-            const diff = props.previous
-                ? props.classifyDiff(props.previous, props.draft)
-                : { changes: [], nonRegressive: true };
-            changes.value = diff.changes;
-            nonRegressive.value = diff.nonRegressive;
-        } finally {
-            previewLoaded.value = true;
-        }
+        refusal.value = null;
     },
-    { immediate: true },
 );
 
-function close(): void {
-    open.value = false;
+const diff = computed(() =>
+    props.previous
+        ? props.classifyDiff(props.previous, props.draft)
+        : { changes: [], nonRegressive: true },
+);
+
+/** The server asks for a word on an explicit zero; no price at all is another matter. */
+const namesZeroPrice = computed(
+    () => isZeroPrice(props.draft.monthlyNet) || isZeroPrice(props.draft.yearlyNet),
+);
+
+// ── What is sold ───────────────────────────────────────────
+function price(amount: string | null): string {
+    return amount === null ? msg.value.publishDialog.noPrice : formatCurrency(amount, locale.value);
 }
+
+/** A predecessor without an end stops selling the day before this version starts. */
+function lastDayOf(previous: BundleVersionRow): string {
+    if (previous.validUntil) return formatStoredDay(previous.validUntil, intlLocale.value);
+    if (!props.draft.validFrom) return '—';
+    const firstDay = `${storedDayOf(props.draft.validFrom)}T00:00:00.000Z`;
+    return formatDay(lastDayBefore(firstDay, 'UTC'), intlLocale.value);
+}
+
+interface Fact {
+    label: string;
+    value: string;
+    /** What it was in the version before. */
+    note?: string;
+    /** A list, which takes the whole row. */
+    wide?: boolean;
+}
+
+function planName(planKey: string): string {
+    return props.labels.plans?.[planKey] ?? planKey;
+}
+
+/** The plans a version can be booked with; one that names none goes with every plan. */
+function plansOf(version: BundleVersionRow): string[] {
+    return version.compatibility.planIds ?? [];
+}
+
+function plansText(planKeys: string[]): string {
+    if (planKeys.length === 0) return msg.value.publishDialog.everyPlan;
+    return planKeys.map(planName).join(', ');
+}
+
+const samePlans = (a: string[], b: string[]): boolean =>
+    [...a].sort().join('\n') === [...b].sort().join('\n');
+
+const bookableWith = computed<Fact>(() => {
+    const plans = plansOf(props.draft);
+    const before = props.previous && plansOf(props.previous);
+    return {
+        label: msg.value.publishDialog.bookableWith,
+        value: plansText(plans),
+        note:
+            before && !samePlans(before, plans)
+                ? formatMessage(msg.value.publishDialog.untilNow, { plans: plansText(before) })
+                : undefined,
+    };
+});
+
+function quotaText(key: string, amount: number): string {
+    const name = props.labels.quotas?.[key] ?? key;
+    if (amount === UNLIMITED) return `${name}: ${common.value.unlimited}`;
+    const unit = props.quotaUnits[key];
+    return `${name}: ${amount.toLocaleString(intlLocale.value)}${unit ? ` ${unit}` : ''}`;
+}
+
+const givesNothing = computed(
+    () => props.draft.features.length === 0 && Object.keys(props.draft.quotas).length === 0,
+);
+
+/** What a first version gives; a later one shows what it changes instead. */
+const content = computed<Fact[]>(() => {
+    if (props.previous) return [];
+    const { features, quotas } = props.draft;
+    return [
+        {
+            label: msg.value.editor.sectionFeatures,
+            value: features.map((key) => props.labels.features?.[key] ?? key).join(', '),
+            wide: true,
+        },
+        {
+            label: msg.value.fields.quotas,
+            value: Object.entries(quotas)
+                .map(([key, amount]) => quotaText(key, amount))
+                .join(', '),
+            wide: true,
+        },
+    ].filter((fact) => fact.value !== '');
+});
+
+/** A price of its own for a plan. `null` names none, a missing one leaves the list price. */
+function planPrices(override: BundlePricingOverride, planKey: string): Fact {
+    const { draft } = props;
+    const own = (amount: string | null | undefined, listed: string | null): string =>
+        price(amount === undefined ? listed : amount);
+    return {
+        label: formatMessage(msg.value.publishDialog.planPrice, { plan: planName(planKey) }),
+        value: formatMessage(msg.value.publishDialog.planPriceValue, {
+            monthly: own(override.monthlyNet, draft.monthlyNet),
+            yearly: own(override.yearlyNet, draft.yearlyNet),
+        }),
+    };
+}
+
+const facts = computed<Fact[]>(() => {
+    const { draft, previous } = props;
+    const text = msg.value;
+    const rows: Fact[] = [
+        { label: text.fields.validFrom, value: formatStoredDay(draft.validFrom, intlLocale.value) },
+        {
+            label: text.fields.validUntil,
+            value: draft.validUntil
+                ? formatStoredDay(draft.validUntil, intlLocale.value)
+                : text.fields.validUntilOpen,
+        },
+        { label: text.fields.monthlyPrice, value: price(draft.monthlyNet) },
+        { label: text.fields.yearlyPrice, value: price(draft.yearlyNet) },
+        // One that names no plan is applied to none.
+        ...draft.pricingOverrides.flatMap((override) =>
+            override.planId ? [planPrices(override, override.planId)] : [],
+        ),
+        bookableWith.value,
+        {
+            label: text.publishDialog.offer,
+            value: draft.marketed
+                ? text.publishDialog.offeredPublicly
+                : text.publishDialog.offeredPrivately,
+        },
+    ];
+    if (previous) {
+        rows.push({
+            label: formatMessage(text.publishDialog.previousEnds, { version: previous.version }),
+            value: lastDayOf(previous),
+        });
+    }
+    return [...rows, ...content.value];
+});
+
+const featureLabels = computed<KeyLabels>(() => props.labels.features ?? {});
+const quotaFieldLabels = computed<Record<string, string>>(() =>
+    Object.fromEntries(
+        Object.entries(props.labels.quotas ?? {}).flatMap(([key, label]) =>
+            label ? [[`quotas.${key}`, label]] : [],
+        ),
+    ),
+);
+const hintLabels = computed(() => props.labels);
+
+// ── Publishing ─────────────────────────────────────────────
+const canSubmit = computed(
+    () =>
+        !submitting.value &&
+        (diff.value.nonRegressive || forceRegressive.value) &&
+        (!namesZeroPrice.value || allowZeroPrice.value),
+);
 
 async function onSubmit(): Promise<void> {
     if (!canSubmit.value) return;
     submitting.value = true;
+    refusal.value = null;
     try {
         const result = await props.submit({
             forceRegressive: forceRegressive.value,
             allowZeroPrice: allowZeroPrice.value,
-            validFrom: validFromInput.value || null,
-            validUntil: validUntilInput.value || null,
         });
         if (!result) return;
         emit('submitted', result);
-        close();
+        open.value = false;
+    } catch (err) {
+        refusal.value = err;
     } finally {
         submitting.value = false;
     }
 }
-
-function directionColor(d: VersionChange['direction']): string {
-    switch (d) {
-        case 'IMPROVEMENT':
-            return 'positive';
-        case 'REGRESSION':
-            return 'negative';
-        default:
-            return 'grey-7';
-    }
-}
-
-function directionLabel(d: VersionChange['direction']): string {
-    switch (d) {
-        case 'IMPROVEMENT':
-            return '+';
-        case 'REGRESSION':
-            return '−';
-        default:
-            return '○';
-    }
-}
-
-function formatValue(v: unknown): string {
-    if (v === null || v === undefined) return '—';
-    if (Array.isArray(v)) return v.length === 0 ? '[]' : v.join(', ');
-    if (typeof v === 'object') return JSON.stringify(v);
-    return String(v);
-}
 </script>
 
 <style scoped>
-.bvpd__body {
+.bvpd {
     display: flex;
     flex-direction: column;
     gap: var(--sa-space-5);
 }
-.bvpd__label {
-    font-size: var(--sa-text-sm);
-    color: var(--sa-color-fg-muted);
-    text-transform: uppercase;
-    letter-spacing: var(--sa-tracking-wide);
-    margin-bottom: var(--sa-space-2);
+.bvpd__facts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+    gap: var(--sa-space-3);
 }
-.bvpd__loading {
+.bvpd__fact--wide {
+    grid-column: 1 / -1;
+}
+.bvpd__changes {
     display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: var(--sa-space-8);
+    flex-direction: column;
+    gap: var(--sa-space-3);
 }
-.bvpd__validity {
-    padding: var(--sa-space-4);
-    background: var(--sa-color-bg-sunken);
-    border: 1px solid var(--sa-color-border);
-    border-radius: var(--sa-radius-field);
-}
-.bvpd__validity-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--sa-space-4);
-}
-.bvpd__field {
-    display: grid;
-    gap: var(--sa-space-2);
-    font-size: var(--sa-text-sm);
-    font-weight: 700;
-    color: var(--sa-color-fg-secondary);
-}
-.bvpd__input {
-    min-height: 36px;
-    border: 1px solid var(--sa-color-border-strong);
-    border-radius: var(--sa-radius-badge);
-    padding: 0 var(--sa-space-3);
-    font: inherit;
-    color: var(--sa-color-fg-heading);
-    background: var(--sa-color-bg-surface);
-}
-.bvpd__error {
-    margin: var(--sa-space-3) 0 0;
-    color: var(--sa-color-negative);
-    font-size: var(--sa-text-sm);
-    font-weight: 700;
-}
-.bvpd__list {
-    margin: var(--sa-space-3) 0 0;
-    padding-left: var(--sa-space-6);
+.bvpd__label {
+    margin: 0;
     font-size: var(--sa-text-md);
-}
-.bvpd__old {
-    color: var(--sa-color-negative);
-    text-decoration: line-through;
-}
-.bvpd__new {
-    color: var(--sa-color-positive);
     font-weight: 600;
+    line-height: var(--sa-leading-md);
+    color: var(--sa-color-fg-heading);
+}
+.bvpd__hint {
+    margin: 0;
+    font-size: var(--sa-text-md);
+    color: var(--sa-color-fg-muted);
+}
+.bvpd__confirm {
+    margin-top: var(--sa-space-3);
 }
 </style>

@@ -103,6 +103,7 @@ Sizes, identical in every theme. Spacing, type, radii, shadows, z-index and moti
 | `--sa-pad-section`     | `var(--sa-space-6)`, on a phone `var(--sa-space-4)` |
 | `--sa-pad-control`     | `var(--sa-space-3)`                                 |
 | `--sa-pad-cell`        | `var(--sa-space-4)`                                 |
+| `--sa-touch-target`    | `44px`                                              |
 | `--sa-text-2xs`        | `10px`                                              |
 | `--sa-text-xs`         | `11px`                                              |
 | `--sa-text-sm`         | `12px`                                              |

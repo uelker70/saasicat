@@ -607,6 +607,17 @@ export const VISUAL_CASES: readonly VisualCase[] = [
         // one level in: a state the fixture renders and the check cannot reach.
         hoverBy: ['.bd-feature-pill.on', '.bd-feature-pill:not(.on)'],
     }),
+    // The two forms an add-on's prices are typed into. The case above opens a
+    // version on sale, whose fields are locked; here a draft is edited, and a
+    // new add-on is created, each with amounts of five digits.
+    visualCase({
+        id: 'add-on-draft',
+        load: async () => ({ default: (await import('./add-on-forms-case.js')).draftForm }),
+    }),
+    visualCase({
+        id: 'add-on-create',
+        load: async () => ({ default: (await import('./add-on-forms-case.js')).createForm }),
+    }),
     // ── Tenant-facing. These render in the CONSUMER's app, not in the admin
     // shell, and nothing in this suite reached them before. Three defects in a
     // single review round had exactly that as their root cause — a state no

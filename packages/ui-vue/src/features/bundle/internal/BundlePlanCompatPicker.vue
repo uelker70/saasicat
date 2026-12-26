@@ -1,24 +1,26 @@
 <template>
     <div class="bv-compat">
-        <div class="bv-compat-hint">{{ msg.compatPicker.hint }}</div>
         <div class="bv-compat-grid">
             <!-- @optionSurface
                  A compatibility card — a heading, a body and a state in one clickable
                  surface. Quasar has no component for a card that is also a control. -->
             <button
-                v-for="entry in entries"
+                v-for="(entry, index) in entries"
                 :key="entry.plan.planKey"
                 type="button"
                 class="bv-compat-card"
                 :class="{
-                    on: selectedKeys.includes(entry.plan.planKey),
-                    warn: showOverlap(entry),
+                    on: entry.selected,
+                    warn: entry.warns,
                 }"
+                :aria-pressed="entry.selected"
+                :aria-labelledby="`${id}-name-${index}`"
+                :aria-describedby="entry.warns ? `${id}-overlap-${index}` : undefined"
                 :disabled="locked"
                 :title="
                     locked
                         ? msg.compatPicker.lockedTooltip
-                        : selectedKeys.includes(entry.plan.planKey)
+                        : entry.selected
                           ? msg.compatPicker.removeTooltip
                           : msg.compatPicker.addTooltip
                 "
@@ -27,41 +29,27 @@
                 <div class="bv-compat-head">
                     <span class="bv-compat-mark">{{ entry.plan.planKey.slice(0, 3) }}</span>
                     <div class="bv-compat-body">
-                        <div class="bv-compat-name">{{ entry.plan.label }}</div>
+                        <div :id="`${id}-name-${index}`" class="bv-compat-name">
+                            {{ entry.plan.label }}
+                        </div>
                         <div class="bv-compat-key">{{ entry.plan.planKey }}</div>
                     </div>
-                    <span
-                        v-if="selectedKeys.includes(entry.plan.planKey)"
-                        class="bv-compat-check"
-                        aria-hidden="true"
-                    >
+                    <span v-if="entry.selected" class="bv-compat-check" aria-hidden="true">
                         <q-icon name="check" size="14px" />
                     </span>
                 </div>
-                <div v-if="showOverlap(entry)" class="bv-compat-overlap">
+                <div v-if="entry.warns" :id="`${id}-overlap-${index}`" class="bv-compat-overlap">
                     <div class="bv-compat-overlap-head">{{ msg.compatPicker.overlapHead }}</div>
-                    <div v-if="entry.overlap.features.length > 0" class="bv-compat-overlap-list">
+                    <div class="bv-compat-overlap-list">
                         <span class="bv-compat-overlap-kind">
                             {{ msg.compatPicker.overlapFeatures }}
                         </span>
                         <span
-                            v-for="fk in entry.overlap.features"
+                            v-for="fk in entry.paidTwice"
                             :key="fk"
                             class="bv-compat-overlap-chip"
                         >
                             {{ featureLabel(fk) }}
-                        </span>
-                    </div>
-                    <div v-if="entry.overlap.quotas.length > 0" class="bv-compat-overlap-list">
-                        <span class="bv-compat-overlap-kind">
-                            {{ msg.compatPicker.overlapQuotas }}
-                        </span>
-                        <span
-                            v-for="qk in entry.overlap.quotas"
-                            :key="qk"
-                            class="bv-compat-overlap-chip"
-                        >
-                            {{ quotaLabel(qk) }}
                         </span>
                     </div>
                 </div>
@@ -71,31 +59,28 @@
             </div>
         </div>
         <div v-if="overlapCount > 0" class="bv-compat-summary">
-            <span class="bv-compat-summary-ico">⚠</span>
+            <q-icon name="warning_amber" size="18px" />
             <span>
                 <b>{{ overlapCount }}</b>
-                {{
-                    overlapCount === 1 ? msg.compatPicker.summaryOne : msg.compatPicker.summaryMany
-                }}
+                {{ overlapCount === 1 ? msg.editor.overlapOne : msg.editor.overlapMany }}
             </span>
         </div>
     </div>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
-import type { DiscoveredQuota, PlanRow, PlanVersionRow } from '@saasicat/core';
+import { computed, useId } from 'vue';
+import type { PlanRow, PlanVersionRow } from '@saasicat/core';
 
-import { findBundlePlanOverlap, type BundlePlanOverlap } from './bundle-version-status';
+import { featuresAlreadyIn } from './bundle-version-status';
 
 import type { FeatureMeta } from './BundleFeaturesEditor.vue';
-import type { QuotaMeta } from './catalog-i18n.js';
 import { useSaMessages } from '../../../vue/use-super-admin-i18n.js';
 
 // BundlePlanCompatPicker — multi-select of the plans this bundle may be
 // booked with as an add-on (plan-bundle visibility, after plan
-// simulation). For each selected plan the feature/quota overlap is
-// computed live and shown as a warning.
+// simulation). A selected plan that contains features of the bundle already
+// says which.
 //
 // Note P11.7.4: the selection is currently persisted to
 // `BundleVersionRow.compatibility` (the field exists in the type)
@@ -104,7 +89,10 @@ import { useSaMessages } from '../../../vue/use-super-admin-i18n.js';
 
 interface CompatEntry {
     plan: PlanRow;
-    overlap: BundlePlanOverlap;
+    selected: boolean;
+    /** Features of the bundle the plan contains already. */
+    paidTwice: string[];
+    warns: boolean;
 }
 
 const props = defineProps<{
@@ -112,17 +100,13 @@ const props = defineProps<{
     plans: PlanRow[];
     /** Live (or latest) PlanVersion per planKey — overlap source. */
     livePlanVersions?: Record<string, PlanVersionRow | null>;
-    /** Features/quotas of the current BundleVersion (for overlap computation). */
+    /** The features of the current BundleVersion, to compare with the plans'. */
     bundleFeatures: string[];
-    bundleQuotas: Record<string, number>;
     /** Currently selected plan keys. */
     selectedKeys: string[];
     locked?: boolean;
     /** For overlap chip labels. */
     featureRegistry?: Record<string, FeatureMeta>;
-    availableQuotas?: DiscoveredQuota[];
-    /** Quota labels resolved in the display locale (from the quota catalog). */
-    quotaRegistry?: Record<string, QuotaMeta>;
 }>();
 
 const emit = defineEmits<{
@@ -131,36 +115,23 @@ const emit = defineEmits<{
 
 const msg = useSaMessages('bundles');
 
+const id = useId();
+
 const entries = computed<CompatEntry[]>(() =>
-    props.plans.map((plan) => ({
-        plan,
-        overlap: findBundlePlanOverlap(
-            { features: props.bundleFeatures, quotas: props.bundleQuotas },
-            props.livePlanVersions?.[plan.planKey] ?? null,
-        ),
-    })),
+    props.plans.map((plan) => {
+        const selected = props.selectedKeys.includes(plan.planKey);
+        const paidTwice = featuresAlreadyIn(
+            props.bundleFeatures,
+            props.livePlanVersions?.[plan.planKey],
+        );
+        return { plan, selected, paidTwice, warns: selected && paidTwice.length > 0 };
+    }),
 );
 
-const overlapCount = computed(
-    () =>
-        entries.value.filter((e) => props.selectedKeys.includes(e.plan.planKey) && e.overlap.hasAny)
-            .length,
-);
-
-function showOverlap(entry: CompatEntry): boolean {
-    return props.selectedKeys.includes(entry.plan.planKey) && entry.overlap.hasAny;
-}
+const overlapCount = computed(() => entries.value.filter((entry) => entry.warns).length);
 
 function featureLabel(key: string): string {
     return props.featureRegistry?.[key]?.label ?? key;
-}
-
-function quotaLabel(key: string): string {
-    return (
-        props.quotaRegistry?.[key]?.label ??
-        props.availableQuotas?.find((q) => q.quotaKey === key)?.label ??
-        key
-    );
 }
 
 function onToggle(planKey: string): void {
@@ -174,11 +145,6 @@ function onToggle(planKey: string): void {
     display: flex;
     flex-direction: column;
     gap: var(--sa-space-3);
-}
-.bv-compat-hint {
-    font-size: var(--sa-text-sm);
-    color: var(--sa-color-fg-muted);
-    line-height: 1.5;
 }
 .bv-compat-grid {
     display: grid;
@@ -308,8 +274,5 @@ function onToggle(planKey: string): void {
     color: var(--sa-color-negative-fg);
     font-size: var(--sa-text-md);
     line-height: 1.5;
-}
-.bv-compat-summary-ico {
-    font-weight: 700;
 }
 </style>

@@ -23,7 +23,6 @@
                     :scheduled-bundles-count="scheduledBundlesCount"
                     :total-scheduled-versions="totalScheduledVersions"
                     :total-draft-versions="totalDraftVersions"
-                    :draft-bundles-count="draftBundlesCount"
                     :translated-count="translatedCount"
                     :locales-count="locales.length"
                 />
@@ -54,6 +53,8 @@
                     @created="onWizardCreated"
                 />
 
+                <AdminErrorBanner class="q-mb-sm" :error="actionError" />
+
                 <AdminBanner v-if="bundles.length === 0 && !loading && !error" tone="info">
                     {{ msg.page.emptyBefore }} <strong>{{ msg.header.newBundle }}</strong>
                     {{ msg.page.emptyAfter }}
@@ -75,6 +76,7 @@
                             :i18n-draft="i18nDraft"
                             :translatable-locales="translatableLocales"
                             :edit-submitting="editSubmitting"
+                            :edit-error="editError"
                             :detail-versions="detailVersions"
                             :selected-version-id="selectedVersionIdByBundle[bundle.id] ?? null"
                             :selected-version="selectedVersion"
@@ -92,28 +94,19 @@
                             @add-version="onAddVersion"
                             @inline-save="onInlineSave"
                             @discard-version="onDiscardVersion"
-                            @publish-version="openPublish"
-                        />
+                            @publish-version="onPublishVersion"
+                        >
+                            <template #below-editor>
+                                <StrictModeHints
+                                    :warnings="warningsAbout(selectedVersion?.id)"
+                                    :labels="hintLabels"
+                                    dismissible
+                                />
+                            </template>
+                        </BundleDetailPanel>
                     </template>
                 </BundleAccordionList>
             </AdminSection>
-
-            <!-- Strict mode warnings after the last mutation -->
-            <AdminBanner v-if="lastWarnings.length > 0" tone="warning">
-                <strong>{{ strictWarningsText }}</strong>
-                <ul class="sa-bundles__warnings-list">
-                    <li v-for="(w, i) in lastWarnings" :key="i">
-                        <code>{{ w.code }}</code>
-                        <template v-if="w.value">
-                            · <code>{{ w.value }}</code></template
-                        >
-                        — {{ w.message }}
-                    </li>
-                </ul>
-                <template #action>
-                    <q-btn flat dense :label="common.close" @click="lastWarnings = []" />
-                </template>
-            </AdminBanner>
         </AdminBody>
 
         <!-- Publish confirmation modal -->
@@ -123,8 +116,10 @@
             :bundle-key="detailBundle.bundleKey"
             :draft="publishDraft"
             :previous="publishPrevious"
-            :warnings="lastWarnings"
-            :classify-diff="classifyDiff"
+            :warnings="warningsAbout(publishDraft.id)"
+            :labels="hintLabels"
+            :quota-units="quotaUnits"
+            :classify-diff="classifyBundleVersionDiff"
             :submit="onPublishSubmit"
             @submitted="onPublishSubmitted"
         />
@@ -142,7 +137,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useSuperAdminManifest } from '../vue/use-super-admin-context.js';
 import { classifyBundleVersionDiff } from '@saasicat/core';
 import { useResource } from '../vue/resource-registry.js';
@@ -156,6 +151,11 @@ import type { catalogResource } from '../client/resources/catalog.resource.js';
 import type { planVersionsResource, plansResource } from '../client/resources/plans.resource.js';
 import { findLatestLive } from '../vue/use-live-plan-versions.js';
 import type { discoveryResource } from '../client/resources/discovery.resource.js';
+import {
+    strictModeWarningsIn,
+    type HintLabels,
+    type KeyLabels,
+} from '../client/strict-mode-hints.js';
 import AdminBanner from '../ui/feedback/AdminBanner.vue';
 import AdminErrorBanner from '../ui/feedback/AdminErrorBanner.vue';
 import type {
@@ -174,6 +174,7 @@ import type {
 
 import BundleRetireDialog from '../features/bundle/BundleRetireDialog.vue';
 import BundleVersionPublishDialog from '../features/bundle/BundleVersionPublishDialog.vue';
+import StrictModeHints from '../features/version-draft/StrictModeHints.vue';
 import MfaPromptDialog from '../ui/overlay/MfaPromptDialog.vue';
 import { useMfaPrompt } from '../vue/use-mfa-prompt.js';
 import {
@@ -192,11 +193,13 @@ import {
     bundleVersionStatus,
     bundleVersionsSorted,
     type BundleAggregate,
+    type BundleVersionUiStatus,
 } from '../features/bundle/internal/bundle-version-status';
 import { formatMessage } from '../client/i18n/format.js';
 import { versionOnSale } from '../client/version-sale.js';
-import { useSaMessages } from '../vue/use-super-admin-i18n.js';
+import { useAdminErrorText, useSaMessages } from '../vue/use-super-admin-i18n.js';
 import { useSuperAdminConfirm } from '../quasar/confirm.js';
+import { useSuperAdminNotify } from '../quasar/notify.js';
 import BundleAccordionList from '../internal/bundles-page/BundleAccordionList.vue';
 import BundleDetailPanel from '../internal/bundles-page/BundleDetailPanel.vue';
 import BundlesFilterBar from '../internal/bundles-page/BundlesFilterBar.vue';
@@ -356,6 +359,8 @@ const common = useSaMessages('common');
 const shell = useSaMessages('shell');
 const mfa = useMfaPrompt();
 const askConfirm = useSuperAdminConfirm();
+const notify = useSuperAdminNotify();
+const errorText = useAdminErrorText();
 
 // The pool this project declares, unless the app narrows it. Read here rather
 // than taken as a required prop: the shell already holds the manifest, and a
@@ -397,16 +402,27 @@ function aggregateOf(b: BundleRow): BundleAggregate {
     return bundleAggregate(versionsOf(b.id), b.deletedAt);
 }
 
+function versionsIn(b: BundleRow, status: BundleVersionUiStatus): number {
+    return versionsOf(b.id).filter((v) => bundleVersionStatus(v) === status).length;
+}
+
+/**
+ * A draft and a scheduled version may stand beside the one on sale, so an add-on
+ * is found by having one; the other states are those of the add-on as a whole.
+ */
+function matchesStatus(b: BundleRow, filter: BundlesStatusFilter): boolean {
+    if (filter === 'all') return true;
+    if (filter === 'draft' || filter === 'scheduled') return versionsIn(b, filter) > 0;
+    return aggregateOf(b).status === filter;
+}
+
 const filteredBundles = computed(() => {
     const q = query.value?.trim().toLowerCase() ?? '';
     return bundles.value.filter((b) => {
         if (q && !b.bundleKey.toLowerCase().includes(q) && !b.label.toLowerCase().includes(q)) {
             return false;
         }
-        if (statusFilter.value !== 'all' && aggregateOf(b).status !== statusFilter.value) {
-            return false;
-        }
-        return true;
+        return matchesStatus(b, statusFilter.value);
     });
 });
 
@@ -419,29 +435,12 @@ const onSaleCount = computed(
     () => bundles.value.filter((b) => aggregateOf(b).status === 'on-sale').length,
 );
 const scheduledBundlesCount = computed(
-    () => bundles.value.filter((b) => aggregateOf(b).status === 'scheduled').length,
+    () => bundles.value.filter((b) => versionsIn(b, 'scheduled') > 0).length,
 );
-const draftBundlesCount = computed(
-    () => bundles.value.filter((b) => aggregateOf(b).status === 'draft').length,
-);
-const totalDraftVersions = computed(() => {
-    let n = 0;
-    for (const b of bundles.value) {
-        for (const v of versionsOf(b.id)) {
-            if (v.publishedAt === null) n += 1;
-        }
-    }
-    return n;
-});
-const totalScheduledVersions = computed(() => {
-    let n = 0;
-    for (const b of bundles.value) {
-        for (const v of versionsOf(b.id)) {
-            if (bundleVersionStatus(v) === 'scheduled') n += 1;
-        }
-    }
-    return n;
-});
+const totalOf = (status: BundleVersionUiStatus): number =>
+    bundles.value.reduce((total, b) => total + versionsIn(b, status), 0);
+const totalDraftVersions = computed(() => totalOf('draft'));
+const totalScheduledVersions = computed(() => totalOf('scheduled'));
 
 // ─── Inline creation panel (5 sections, at the top of the list) ───
 const createOpen = ref(false);
@@ -486,6 +485,17 @@ const editForm = ref<BundleEditForm>({
 });
 const i18nDraft = ref<CatalogEntryI18n>({});
 const editSubmitting = ref(false);
+const editError = ref<unknown>(null);
+/** What went wrong with an add-on as a whole: opening it, or deleting it. */
+const actionError = ref<unknown>(null);
+
+let isLeft = false;
+onBeforeUnmount(() => {
+    isLeft = true;
+});
+
+/** Whether the operator sees the add-on's form, and so what is said there. */
+const isOnScreen = (bundleId: string): boolean => !isLeft && openKey.value === bundleId;
 
 const detailBundle = computed<BundleRow | null>(
     () => bundles.value.find((b) => b.id === openKey.value) ?? null,
@@ -510,10 +520,12 @@ provideBundleVersionRetirement(retirement);
  * mutation that refreshed only the pane left the totals on the pre-mutation
  * list until the whole page was reloaded.
  */
-async function refreshVersions(bundleId: string): Promise<void> {
+async function refreshVersions(bundleId: string): Promise<BundleVersionRow[]> {
     const rows = await versionsOps.listForBundle(bundleId);
-    detailVersions.value = rows;
+    // The operator may have opened another add-on while the answer was on its way.
+    if (openKey.value === bundleId) detailVersions.value = rows;
     versionsByBundle.value = { ...versionsByBundle.value, [bundleId]: rows };
+    return rows;
 }
 
 async function toggle(bundle: BundleRow): Promise<void> {
@@ -530,13 +542,14 @@ async function toggle(bundle: BundleRow): Promise<void> {
     };
     i18nDraft.value = JSON.parse(JSON.stringify(bundle.i18n ?? {})) as CatalogEntryI18n;
     detailVersions.value = [];
-    inlineEditorError.value = null;
-    await refreshVersions(bundle.id);
-    if (!selectedVersionIdByBundle.value[bundle.id]) {
-        const defaultVersion = defaultSelectedVersion(detailVersions.value);
-        if (defaultVersion) {
-            onSelectVersion(bundle.id, defaultVersion.id);
-        }
+    editorRefusal.value = null;
+    editError.value = null;
+    actionError.value = null;
+    try {
+        const rows = await refreshVersions(bundle.id);
+        if (!selectedIdOf(bundle.id)) selectDefaultVersion(bundle.id, rows);
+    } catch (err) {
+        actionError.value = err;
     }
 }
 
@@ -553,10 +566,12 @@ function setI18n(locale: string, field: 'label' | 'description', value: string):
 }
 
 async function submitEdit(): Promise<void> {
-    if (!detailBundle.value) return;
+    const bundle = detailBundle.value;
+    if (!bundle) return;
     editSubmitting.value = true;
+    editError.value = null;
     try {
-        const saved = await bundlesOps.update(detailBundle.value.id, {
+        const saved = await bundlesOps.update(bundle.id, {
             label: editForm.value.label,
             description: editForm.value.description || null,
             icon: editForm.value.icon || null,
@@ -567,6 +582,9 @@ async function submitEdit(): Promise<void> {
         // row kept its old label, and reopening the pane rebuilt the form from
         // it — the saved edit looked undone until a manual refresh.
         bundles.value = bundles.value.map((b) => (b.id === saved.id ? saved : b));
+    } catch (err) {
+        if (isOnScreen(bundle.id)) editError.value = err;
+        else notify('negative', `${bundle.label}: ${errorText(err)}`);
     } finally {
         editSubmitting.value = false;
     }
@@ -589,7 +607,13 @@ async function confirmDelete(bundle: BundleRow): Promise<void> {
         tone: 'negative',
     });
     if (!ok) return;
-    await bundlesOps.softDelete(bundle.id);
+    actionError.value = null;
+    try {
+        await bundlesOps.softDelete(bundle.id);
+    } catch (err) {
+        actionError.value = err;
+        return;
+    }
     if (openKey.value === bundle.id) openKey.value = null;
     bundles.value = bundles.value.filter((b) => b.id !== bundle.id);
     const { [bundle.id]: _gone, ...rest } = versionsByBundle.value;
@@ -605,17 +629,83 @@ watch(
     },
 );
 
-// ─── Strict mode warnings ───
-const lastWarnings = ref<StrictModeWarning[]>([]);
+// ─── What the last check found ───
+interface CheckResult {
+    /** The version that was checked, or `null` where nothing was yet. */
+    versionId: string | null;
+    warnings: StrictModeWarning[];
+}
+const lastCheck = ref<CheckResult>({ versionId: null, warnings: [] });
 
-const strictWarningsText = computed(() =>
-    formatMessage(msg.value.page.strictWarnings, { count: lastWarnings.value.length }),
+function rememberCheck(versionId: string, warnings: StrictModeWarning[]): void {
+    lastCheck.value = { versionId, warnings };
+}
+
+/** Where the check is what refused, its findings say what to correct. */
+function rememberRefusedCheck(versionId: string | null, refusal: unknown): void {
+    const warnings = strictModeWarningsIn(refusal);
+    // Refused for another reason, what the last check found still holds.
+    if (warnings.length > 0) lastCheck.value = { versionId, warnings };
+}
+
+function warningsAbout(versionId: string | undefined): StrictModeWarning[] {
+    return lastCheck.value.versionId === versionId ? lastCheck.value.warnings : [];
+}
+
+const hintLabels = computed<HintLabels>(() => ({
+    features: labelsOf(featureRegistryResolved.value),
+    quotas: labelsOf(quotaRegistryResolved.value),
+    plans: Object.fromEntries(plans.value.map((plan) => [plan.planKey, plan.label])),
+}));
+
+const quotaUnits = computed<KeyLabels>(() =>
+    Object.fromEntries(
+        Object.entries(quotaRegistryResolved.value).map(([key, meta]) => [key, meta.unit]),
+    ),
 );
+
+function labelsOf(
+    registry: Record<string, { label?: string }>,
+): Record<string, string | undefined> {
+    return Object.fromEntries(Object.entries(registry).map(([key, meta]) => [key, meta.label]));
+}
 
 // ─── Inline editor (selected version per bundle) ───
 const selectedVersionIdByBundle = ref<Record<string, string | null>>({});
 const inlineEditorSaving = ref(false);
-const inlineEditorError = ref<string | null>(null);
+
+/** A version of an add-on, by the name the operator knows it by. */
+interface VersionPlace {
+    bundleId: string;
+    /** `null` for an add-on without any version. */
+    versionId: string | null;
+    name: string;
+}
+
+function placeOf(bundleId: string, versionId: string | null): VersionPlace {
+    const label = bundles.value.find((b) => b.id === bundleId)?.label ?? '';
+    const version = versionsOf(bundleId).find((v) => v.id === versionId)?.version;
+    return { bundleId, versionId, name: version ? `${label} · v${version}` : label };
+}
+
+const selectedIdOf = (bundleId: string): string | null =>
+    selectedVersionIdByBundle.value[bundleId] ?? null;
+
+function isInView({ bundleId, versionId }: VersionPlace): boolean {
+    return isOnScreen(bundleId) && selectedIdOf(bundleId) === versionId;
+}
+
+/** Why the last step on a version was refused, for as long as that version is open. */
+const editorRefusal = ref<{ place: VersionPlace; reason: string } | null>(null);
+const inlineEditorError = computed(() =>
+    editorRefusal.value && isInView(editorRefusal.value.place) ? editorRefusal.value.reason : null,
+);
+
+/** Says it at the version, or once on the page where the operator went on to another. */
+function sayWhyNot(place: VersionPlace, reason: string): void {
+    if (isInView(place)) editorRefusal.value = { place, reason };
+    else notify('negative', `${place.name}: ${reason}`);
+}
 
 const selectedVersion = computed<BundleVersionRow | null>(() => {
     if (!detailBundle.value) return null;
@@ -643,7 +733,14 @@ function onSelectVersion(bundleId: string, versionId: string): void {
         ...selectedVersionIdByBundle.value,
         [bundleId]: versionId,
     };
-    inlineEditorError.value = null;
+    editorRefusal.value = null;
+}
+
+function selectDefaultVersion(bundleId: string, rows: BundleVersionRow[]): void {
+    selectedVersionIdByBundle.value = {
+        ...selectedVersionIdByBundle.value,
+        [bundleId]: defaultSelectedVersion(rows)?.id ?? null,
+    };
 }
 
 /**
@@ -654,12 +751,13 @@ function onSelectVersion(bundleId: string, versionId: string): void {
  */
 async function onAddVersion(bundleId: string): Promise<void> {
     if (detailVersions.value.some((v) => v.publishedAt === null)) return;
+    const place = placeOf(bundleId, selectedIdOf(bundleId));
     const sortedVersions = bundleVersionsSorted(detailVersions.value);
     const previous =
         versionOnSale(detailVersions.value, new Date()) ??
         sortedVersions[sortedVersions.length - 1] ??
         null;
-    inlineEditorError.value = null;
+    editorRefusal.value = null;
     inlineEditorSaving.value = true;
     try {
         const result = await versionsOps.createDraft(bundleId, {
@@ -672,11 +770,12 @@ async function onAddVersion(bundleId: string): Promise<void> {
             marketed: previous?.marketed ?? true,
             changeNote: '',
         });
-        lastWarnings.value = result.warnings;
+        rememberCheck(result.bundleVersion.id, result.warnings);
         await refreshVersions(bundleId);
         onSelectVersion(bundleId, result.bundleVersion.id);
     } catch (err) {
-        inlineEditorError.value = err instanceof Error ? err.message : String(err);
+        sayWhyNot(place, errorText(err));
+        rememberRefusedCheck(place.versionId, err);
     } finally {
         inlineEditorSaving.value = false;
     }
@@ -687,31 +786,58 @@ async function onInlineSave(
     versionId: string,
     data: UpdateBundleVersionDraftData,
 ): Promise<void> {
+    await saveVersion(bundleId, versionId, data);
+}
+
+/** Stores the form. Answers the stored version, or `null` where the editor says why not. */
+async function saveVersion(
+    bundleId: string,
+    versionId: string,
+    data: UpdateBundleVersionDraftData,
+): Promise<BundleVersionRow | null> {
+    const place = placeOf(bundleId, versionId);
     inlineEditorSaving.value = true;
-    inlineEditorError.value = null;
+    editorRefusal.value = null;
     try {
         const result = await versionsOps.updateDraft(versionId, data);
-        lastWarnings.value = result.warnings;
+        rememberCheck(versionId, result.warnings);
         await refreshVersions(bundleId);
-        // If the backend does not change the ID, the selection stays put.
+        return result.bundleVersion;
     } catch (err) {
-        inlineEditorError.value = err instanceof Error ? err.message : String(err);
+        sayWhyNot(place, errorText(err));
+        rememberRefusedCheck(versionId, err);
+        return null;
     } finally {
         inlineEditorSaving.value = false;
     }
 }
 
-/**
- * Discards a draft or scheduled version. Works only if the
- * wrapper passes `discardDraft` through; without the prop we show a
- * clear error message instead of a silent no-op.
- */
-async function onDiscardVersion(bundleId: string, versionId: string): Promise<void> {
-    if (!versionsOps.discardDraft) {
-        inlineEditorError.value =
-            'Discard is not wired up in the wrapper — add the `discardDraft` prop.';
-        return;
+/** Reads a draft again. Answers it, or `null` where the page says why it cannot be published. */
+async function readDraftAgain({
+    bundleId,
+    id,
+}: BundleVersionRow): Promise<BundleVersionRow | null> {
+    const place = placeOf(bundleId, id);
+    inlineEditorSaving.value = true;
+    editorRefusal.value = null;
+    try {
+        const rows = await refreshVersions(bundleId);
+        const draft = rows.find((row) => row.id === id);
+        if (draft?.publishedAt === null) return draft;
+        if (!draft && selectedIdOf(bundleId) === id) selectDefaultVersion(bundleId, rows);
+        const { publishedMeanwhile, discardedMeanwhile } = msg.value.page;
+        sayWhyNot(place, draft ? publishedMeanwhile : discardedMeanwhile);
+        return null;
+    } catch (err) {
+        sayWhyNot(place, errorText(err));
+        return null;
+    } finally {
+        inlineEditorSaving.value = false;
     }
+}
+
+/** Discards a draft. */
+async function onDiscardVersion(bundleId: string, versionId: string): Promise<void> {
     const { ok } = await askConfirm({
         title: msg.value.page.confirmDiscardVersionTitle,
         message: msg.value.page.confirmDiscardVersion,
@@ -720,19 +846,15 @@ async function onDiscardVersion(bundleId: string, versionId: string): Promise<vo
         tone: 'negative',
     });
     if (!ok) return;
+    const place = placeOf(bundleId, versionId);
     inlineEditorSaving.value = true;
-    inlineEditorError.value = null;
+    editorRefusal.value = null;
     try {
         await versionsOps.discardDraft(versionId);
         // Remove from local list + re-select sensibly.
-        await refreshVersions(bundleId);
-        const next = defaultSelectedVersion(detailVersions.value);
-        selectedVersionIdByBundle.value = {
-            ...selectedVersionIdByBundle.value,
-            [bundleId]: next?.id ?? null,
-        };
+        selectDefaultVersion(bundleId, await refreshVersions(bundleId));
     } catch (err) {
-        inlineEditorError.value = err instanceof Error ? err.message : String(err);
+        sayWhyNot(place, errorText(err));
     } finally {
         inlineEditorSaving.value = false;
     }
@@ -751,17 +873,35 @@ const publishPrevious = computed<BundleVersionRow | null>(() => {
     );
 });
 
-function openPublish(version: BundleVersionRow): void {
-    if (version.publishedAt !== null) return;
-    publishDraft.value = version;
+/**
+ * Asks for the word that puts a version on sale, on exactly what is stored: the
+ * server publishes the draft it has, never what stands in a form. `unsaved` is
+ * what the editor holds beyond that, and is stored first. Without it the draft
+ * is read again, because somebody else may have changed it since.
+ */
+async function onPublishVersion(
+    version: BundleVersionRow,
+    unsaved: UpdateBundleVersionDraftData | null,
+): Promise<void> {
+    if (version.publishedAt !== null || inlineEditorSaving.value || publishOpen.value) return;
+    const draft = unsaved
+        ? await saveVersion(version.bundleId, version.id, unsaved)
+        : await readDraftAgain(version);
+    if (!draft) return;
+    if (draft.publishedAt !== null) {
+        // Until its first day a published version still takes what is stored in it.
+        sayWhyNot(placeOf(draft.bundleId, draft.id), msg.value.page.publishedMeanwhileAndStored);
+        return;
+    }
+    // Another version may have been chosen while this one was on its way.
+    if (selectedVersion.value?.id !== draft.id) return;
+    publishDraft.value = draft;
     publishOpen.value = true;
 }
 
 async function onPublishSubmit(opts: {
     forceRegressive: boolean;
-    allowZeroPrice?: boolean;
-    validFrom?: string | null;
-    validUntil?: string | null;
+    allowZeroPrice: boolean;
 }): Promise<BundleVersionMutationResult | null> {
     const draft = publishDraft.value;
     if (!draft) {
@@ -774,23 +914,29 @@ async function onPublishSubmit(opts: {
             version: draft.version,
         }),
         shell.value.mfa.invalidCode,
-        (code) => versionsOps.publish(draft.id, opts, code),
+        async (code) => {
+            try {
+                return await versionsOps.publish(draft.id, opts, code);
+            } catch (err) {
+                rememberRefusedCheck(draft.id, err);
+                throw err;
+            }
+        },
     );
     return outcome.done ? outcome.value : null;
 }
 
 async function onPublishSubmitted(result: BundleVersionMutationResult): Promise<void> {
-    lastWarnings.value = result.warnings;
+    const { id, bundleId } = result.bundleVersion;
+    rememberCheck(id, result.warnings);
     publishDraft.value = null;
-    if (detailBundle.value) {
-        await refreshVersions(detailBundle.value.id);
+    const place = placeOf(bundleId, id);
+    try {
+        await refreshVersions(bundleId);
+    } catch (err) {
+        sayWhyNot(place, errorText(err));
     }
 }
-
-// A platform function, imported rather than injected: it is pure, it lives in
-// `@saasicat/core`, and passing it in was the only way a page could reach it
-// before the page was allowed to import anything itself.
-const classifyDiff = computed(() => classifyBundleVersionDiff);
 </script>
 
 <style>
@@ -827,7 +973,8 @@ const classifyDiff = computed(() => classifyBundleVersionDiff);
 }
 .sa-bd-card__titlerow {
     display: flex;
-    gap: var(--sa-space-3);
+    flex-wrap: wrap;
+    gap: var(--sa-space-2) var(--sa-space-3);
     align-items: center;
 }
 .sa-bd-card__key {
@@ -933,10 +1080,5 @@ const classifyDiff = computed(() => classifyBundleVersionDiff);
     font-size: var(--sa-text-sm);
     border: 1px dashed var(--sa-color-border-strong);
     border-radius: var(--sa-radius-field);
-}
-.sa-bundles__warnings-list {
-    margin: var(--sa-space-3) 0 0;
-    padding-left: var(--sa-space-6);
-    font-size: var(--sa-text-md);
 }
 </style>

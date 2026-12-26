@@ -1,4 +1,4 @@
-// @requirement SC-UI-004 — Nothing is written until the person saves or publishes
+// @requirement SC-UI-039 — An editor with a button that saves writes nothing before it is pressed
 // @requirement SC-PLAN-002 — A plan has at most one unpublished draft at a time
 
 import { describe, test } from 'node:test';
