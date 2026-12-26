@@ -315,6 +315,18 @@ describe('the review of a version', () => {
             },
         );
 
+        test('does not move to a day gone by, where no version is before it', async () => {
+            const { app, page } = await edit(UPCOMING);
+            await typeAt(field(page, 'Valid from'), '2020-01-01');
+            await press(app, 'Next').catch(() => {});
+
+            expect(app.at()).toBe('/admin/plans/version/edit');
+            expect(field(page, 'Valid from').closest('.sa-field')?.textContent).toContain(
+                'has to stay in the future',
+            );
+            expect(app.written).toEqual([]);
+        });
+
         test('is not asked about a gap that an earlier write left', async () => {
             const { app } = await edit(ENDED, { ...UPCOMING, validFrom: '2099-02-01' });
             await press(app, 'Next');

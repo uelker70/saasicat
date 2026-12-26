@@ -9046,6 +9046,11 @@ them and does not call `useBulkPublish` has nothing to change.
    `params`. The codes are the ones they were; the English `message` is worded anew, a number that
    stood in it is in `params` as well, and `params.operation` is gone from
    `PLAN_HAS_PUBLISHED_VERSIONS`, the refusal to delete a plan.
+4. **Where a client of your own moves the days of a plan version** that is published and not on sale
+   yet, expect a `422` from `PATCH …/plan-versions/:id`. Its first day is the day after the last one
+   of the version before (`PLAN_VERSION_VALID_FROM_NOT_GAPLESS`) and a day to come
+   (`PLAN_VERSION_VALID_FROM_NOT_FUTURE`, a new code); an end lies after it. The route stored any day
+   before. Days sent as they stand are not judged.
 
 There is no codemod step: whether your words still fit is yours to say.
 

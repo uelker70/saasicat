@@ -53,20 +53,27 @@ export interface ValidityWindowCodes {
     readonly validUntilBeforeFrom: string;
 }
 
-export const PLAN_VERSION_WINDOW_CODES: ValidityWindowCodes = {
+/** With the one a version meets only while it is published and not on sale yet. */
+export interface ScheduledWindowCodes extends ValidityWindowCodes {
+    readonly validFromNotFuture: string;
+}
+
+export const PLAN_VERSION_WINDOW_CODES: ScheduledWindowCodes = {
     validFromRequired: CATALOG_ERROR_CODES.PLAN_VERSION_VALID_FROM_REQUIRED,
     validFromInvalid: CATALOG_ERROR_CODES.PLAN_VERSION_VALID_FROM_INVALID,
     validFromNotAfterPrevious: CATALOG_ERROR_CODES.PLAN_VERSION_VALID_FROM_NOT_AFTER_PREVIOUS,
     validFromNotGapless: CATALOG_ERROR_CODES.PLAN_VERSION_VALID_FROM_NOT_GAPLESS,
+    validFromNotFuture: CATALOG_ERROR_CODES.PLAN_VERSION_VALID_FROM_NOT_FUTURE,
     validUntilInvalid: CATALOG_ERROR_CODES.PLAN_VERSION_VALID_UNTIL_INVALID,
     validUntilBeforeFrom: CATALOG_ERROR_CODES.PLAN_VERSION_VALID_UNTIL_BEFORE_FROM,
 };
 
-export const BUNDLE_VERSION_WINDOW_CODES: ValidityWindowCodes = {
+export const BUNDLE_VERSION_WINDOW_CODES: ScheduledWindowCodes = {
     validFromRequired: CATALOG_ERROR_CODES.BUNDLE_VERSION_VALID_FROM_REQUIRED,
     validFromInvalid: CATALOG_ERROR_CODES.BUNDLE_VERSION_VALID_FROM_INVALID,
     validFromNotAfterPrevious: CATALOG_ERROR_CODES.BUNDLE_VERSION_VALID_FROM_NOT_AFTER_PREVIOUS,
     validFromNotGapless: CATALOG_ERROR_CODES.BUNDLE_VERSION_VALID_FROM_NOT_GAPLESS,
+    validFromNotFuture: CATALOG_ERROR_CODES.BUNDLE_VERSION_VALID_FROM_NOT_FUTURE,
     validUntilInvalid: CATALOG_ERROR_CODES.BUNDLE_VERSION_VALID_UNTIL_INVALID,
     validUntilBeforeFrom: CATALOG_ERROR_CODES.BUNDLE_VERSION_VALID_UNTIL_BEFORE_FROM,
 };
@@ -121,26 +128,43 @@ export function resolveValidityWindow(
 
 /**
  * Refuses to move the window of a version that is published and not on sale yet
- * out of its succession: publishing it has given the version before its last
- * day, so another start would leave a gap or an overlap.
+ * to where it does not belong. Publishing it has given the version before its
+ * last day, so another start would leave a gap or an overlap; and a start that
+ * has passed would put it on sale without anybody confirming it.
  *
- * A window that is sent as it stands is not judged. Whoever corrects a price is
- * not asked about days an earlier write put there.
+ * Only what moves is judged. Whoever corrects a price, or an end, is not asked
+ * about a start an earlier write put there.
  */
 export function refuseMovedWindow(
     stored: ValidityWindowInput,
     sent: ValidityWindowInput,
     previous: PreviousWindow | null,
-    codes: ValidityWindowCodes,
+    codes: ScheduledWindowCodes,
+    now: Date = new Date(),
 ): void {
     const next: ValidityWindowInput = {
         validFrom: sent.validFrom === undefined ? stored.validFrom : sent.validFrom,
         validUntil: sent.validUntil === undefined ? stored.validUntil : sent.validUntil,
     };
-    const isMoved =
-        !isSameMoment(next.validFrom, stored.validFrom) ||
-        !isSameMoment(next.validUntil, stored.validUntil);
-    if (isMoved) resolveValidityWindow(next, next, previous, codes);
+    const startMoves = !isSameMoment(next.validFrom, stored.validFrom);
+    if (!startMoves && isSameMoment(next.validUntil, stored.validUntil)) return;
+    const { validFrom } = resolveValidityWindow(next, next, startMoves ? previous : null, codes);
+    if (startMoves) refuseStartNotAhead(validFrom, now, codes);
+}
+
+/** A version that is published and not on sale yet starts on a day to come. */
+export function refuseStartNotAhead(
+    validFrom: Date,
+    now: Date,
+    codes: Pick<ScheduledWindowCodes, 'validFromNotFuture'>,
+): void {
+    if (validFrom > now) return;
+    const day = pickedDayOf(validFrom);
+    throw namingDays(
+        codes.validFromNotFuture,
+        `validFrom (${day}) must lie in the future: the version is published and not on sale yet.`,
+        { validFrom: day },
+    );
 }
 
 function isSameMoment(a: string | null | undefined, b: string | null | undefined): boolean {

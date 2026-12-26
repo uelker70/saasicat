@@ -72,6 +72,7 @@ export * from './subscriber-join-written-off.js';
 export * from './available-bundle.js';
 export * from './add-on-price.js';
 export * from './price-input.js';
+export * from './plan-first-day.js';
 export * from './plan-predecessor.js';
 export * from './version-draft-check.js';
 export * from './strict-mode-hints.js';

@@ -3316,6 +3316,8 @@ _Tested by:_
         - of one published and not on sale yet only saves it
         - of one published and not on sale yet › stores another price where the plan has %s
         - of one published and not on sale yet › is not saved without a change note
+        - of one published and not on sale yet › does not move to a day gone by, where no version is
+          before it
         - of one published and not on sale yet › is not asked about a gap that an earlier write left
         - says that a draft was published meanwhile, and publishes it no second time
         - of a new version, while somebody else publishes one › stops before the version nobody has

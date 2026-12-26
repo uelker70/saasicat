@@ -24,7 +24,6 @@ import {
 import {
     CATALOG_ERROR_CODES,
     isVersionEditable,
-    pickedDayOf,
     type BundleCompatibility,
     type BundleRepository,
     type BundleRow,
@@ -48,9 +47,9 @@ import { classifyBundleVersionDiff } from '../billing/version-diff.js';
 import { cyclesSoldFor, resolveBundlePriceNet } from '../billing/bundle-price.js';
 import {
     BUNDLE_VERSION_WINDOW_CODES,
-    namingDays,
     refuseEndBeforeStart,
     refuseOutOfSuccession,
+    refuseStartNotAhead,
     resolveValidityWindow,
 } from './validity-window.js';
 import { DISCOVERY_SNAPSHOT_TOKEN } from '../discovery/discovery.tokens.js';
@@ -649,13 +648,8 @@ export class BundlesService {
             'BUNDLE_VERSION_VALID_FROM_INVALID',
         );
 
-        if (existing.publishedAt !== null && validFrom.getTime() <= Date.now()) {
-            const day = pickedDayOf(validFrom);
-            throw namingDays(
-                CATALOG_ERROR_CODES.BUNDLE_VERSION_VALID_FROM_NOT_FUTURE,
-                `validFrom (${day}) must, for a published-but-future add-on version, still lie in the future.`,
-                { validFrom: day },
-            );
+        if (existing.publishedAt !== null) {
+            refuseStartNotAhead(validFrom, new Date(), BUNDLE_VERSION_WINDOW_CODES);
         }
 
         refuseEndBeforeStart(validFrom, validUntil, BUNDLE_VERSION_WINDOW_CODES);

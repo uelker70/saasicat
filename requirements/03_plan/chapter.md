@@ -302,8 +302,12 @@ _Tested by:_
           with another price
         - the window of a version that is published and not on sale yet › that an earlier write left
           with a gap keeps neither a price nor the right day from being stored
-        - the window of a version that is published and not on sale yet › of a first version moves
-          freely, since nothing ends the day before it
+        - the window of a version that is published and not on sale yet › that an earlier write left
+          with a gap takes an end, and is not asked about its start
+        - the window of a version that is published and not on sale yet › of a first version › moves
+          to ${when}, since nothing ends the day before it
+        - the window of a version that is published and not on sale yet › of a first version › does
+          not move to ${when}: nobody confirmed that sale
         - the window of a version that is published and not on sale yet › of a draft is judged when
           it is published, not before
         - listPlanVersions annotates isLatestInChain + subscriptionCount on the latest version
@@ -606,8 +610,12 @@ _Tested by:_
           with another price
         - the window of a version that is published and not on sale yet › that an earlier write left
           with a gap keeps neither a price nor the right day from being stored
-        - the window of a version that is published and not on sale yet › of a first version moves
-          freely, since nothing ends the day before it
+        - the window of a version that is published and not on sale yet › that an earlier write left
+          with a gap takes an end, and is not asked about its start
+        - the window of a version that is published and not on sale yet › of a first version › moves
+          to ${when}, since nothing ends the day before it
+        - the window of a version that is published and not on sale yet › of a first version › does
+          not move to ${when}: nobody confirmed that sale
         - the window of a version that is published and not on sale yet › of a draft is judged when
           it is published, not before
 - `packages/nest/tests/validity-window.test.js`
@@ -616,6 +624,11 @@ _Tested by:_
         - the draft carries the start when the call does not
         - an explicit null end means unbounded, not "ask the draft"
         - a silent call still takes the draft’s end
+- `packages/ui-vue/tests/plan-first-day.test.js`
+    - the day a version of a plan may start on
+        - of ${what}: ${only ??
+    - what is wrong with the day a version is moved to
+        - ${what}: ${problem ?? 'nothing'}
 - `packages/ui-vue/tests/version-maps.test.js`
     - useLivePlanVersions
         - the endpoint and the plan list are both required
@@ -730,8 +743,12 @@ _Tested by:_
           with another price
         - the window of a version that is published and not on sale yet › that an earlier write left
           with a gap keeps neither a price nor the right day from being stored
-        - the window of a version that is published and not on sale yet › of a first version moves
-          freely, since nothing ends the day before it
+        - the window of a version that is published and not on sale yet › that an earlier write left
+          with a gap takes an end, and is not asked about its start
+        - the window of a version that is published and not on sale yet › of a first version › moves
+          to ${when}, since nothing ends the day before it
+        - the window of a version that is published and not on sale yet › of a first version › does
+          not move to ${when}: nobody confirmed that sale
         - the window of a version that is published and not on sale yet › of a draft is judged when
           it is published, not before
         - listPlanVersions annotates isLatestInChain + subscriptionCount on the latest version

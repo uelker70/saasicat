@@ -26,8 +26,9 @@ publishes, the versions of the first.
 **Behaviour change:** a version that is published and not on sale yet keeps its
 place behind the version before it. Publishing it gave that one its last day, and
 moving the first day afterwards left days on which the plan could not be bought.
-The server refuses that with the codes it refuses it with at publishing, such as
-`422 PLAN_VERSION_VALID_FROM_NOT_GAPLESS`, as it always did for add-ons, and the
+Moved to a day gone by, the version went on sale without anybody confirming it.
+The server refuses both, with `422 PLAN_VERSION_VALID_FROM_NOT_GAPLESS` and the
+new `422 PLAN_VERSION_VALID_FROM_NOT_FUTURE`, as it did for add-ons, and the
 editor says so at the field. A version whose days are sent as they stand is
 saved, whatever they are. Look at the plans whose next version you moved since
 you published it.

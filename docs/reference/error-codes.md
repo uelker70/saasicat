@@ -14,7 +14,7 @@ amounts (`moneyParams`, in the currency `params.currency` names), so a
 screen writes them as it writes every other day and amount:
 `writeDayParams` and `writeMoneyParams` from `@saasicat/core` do it.
 
-Generated from `@saasicat/core` — 402 codes. Do not edit by hand:
+Generated from `@saasicat/core` — 403 codes. Do not edit by hand:
 `node scripts/gen-docs/index.mjs --write`.
 
 ## Setup
@@ -124,6 +124,7 @@ Plans, versions, bundles, marketing entries.
 | `PLAN_VERSION_SUPERSEDED`                      | A successor to this plan version ({versionId}) is already published. Its sale ends by itself the day before the successor applies.                                                                                 |
 | `PLAN_VERSION_VALID_FROM_INVALID`              | “Valid from” ({validFrom}) is not a date in the form YYYY-MM-DD.                                                                                                                                                   |
 | `PLAN_VERSION_VALID_FROM_NOT_AFTER_PREVIOUS`   | “Valid from” ({validFrom}) must be after the “Valid from” of the previous version ({previousValidFrom}).                                                                                                           |
+| `PLAN_VERSION_VALID_FROM_NOT_FUTURE`           | The plan version is published but not on sale yet. Its “Valid from” ({validFrom}) therefore has to stay in the future.                                                                                             |
 | `PLAN_VERSION_VALID_FROM_NOT_GAPLESS`          | The previous version is valid until {previousValidUntil}. The new one has to start the day after, on {requiredValidFrom}. Given was {received}.                                                                    |
 | `PLAN_VERSION_VALID_FROM_REQUIRED`             | “Valid from” is missing. Please give a date to publish.                                                                                                                                                            |
 | `PLAN_VERSION_VALID_UNTIL_BEFORE_FROM`         | “Valid until” ({validUntil}) must be after “Valid from” ({validFrom}).                                                                                                                                             |

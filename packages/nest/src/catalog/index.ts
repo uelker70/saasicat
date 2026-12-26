@@ -80,6 +80,7 @@ export {
     BUNDLE_VERSION_WINDOW_CODES,
     PLAN_VERSION_WINDOW_CODES,
     type PreviousWindow,
+    type ScheduledWindowCodes,
     type ValidityWindowCodes,
     type ValidityWindowInput,
 } from './validity-window.js';

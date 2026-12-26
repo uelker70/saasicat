@@ -67,6 +67,8 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
         '„Gültig ab“ ({validFrom}) muss nach dem „Gültig ab“ der vorigen Version ({previousValidFrom}) liegen.',
     PLAN_VERSION_VALID_FROM_NOT_GAPLESS:
         'Die vorige Version gilt bis {previousValidUntil}. Die neue muss am Tag danach beginnen, am {requiredValidFrom}. Angegeben ist {received}.',
+    PLAN_VERSION_VALID_FROM_NOT_FUTURE:
+        'Die Version des Plans ist veröffentlicht, aber noch nicht im Verkauf. Ihr „Gültig ab“ ({validFrom}) muss deshalb in der Zukunft bleiben.',
     PLAN_VERSION_VALID_UNTIL_INVALID:
         '„Gültig bis“ ({validUntil}) ist kein Datum in der Form JJJJ-MM-TT.',
     PLAN_VERSION_VALID_UNTIL_BEFORE_FROM:

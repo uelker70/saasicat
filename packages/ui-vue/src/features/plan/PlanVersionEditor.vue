@@ -103,10 +103,16 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
-import { CALENDAR_DAY_PATTERN, addDaysToDay } from '@saasicat/core';
 import { formatMessage } from '../../client/i18n/format.js';
 import { formatCurrency } from '../../client/i18n/currency.js';
 import { formatStoredDay, storedDayOf } from '../../client/installation-day.js';
+import {
+    earliestFirstDay,
+    firstDayProblem,
+    onlyFirstDay,
+    type FirstDayCase,
+    type FirstDayProblem,
+} from '../../client/plan-first-day.js';
 import { lastDayOfSale } from '../../client/plan-predecessor.js';
 import { isStoredPrice, storedPrice } from '../../client/price-input.js';
 import { useInstallationDays } from '../../vue/use-installation-days.js';
@@ -441,57 +447,59 @@ const yearlySavingsLabel = computed(() => {
 
 // ── Validation ──────────────────────────────────────────────────────
 
-// Publishing a version gave the one before its last day, so a version that is
-// published and only not on sale yet starts the day after it and on no other:
-// the server refuses the gap. `null` where nothing fixes the day.
-const fixedValidFrom = computed<string | null>(() => {
-    const last = props.published ? props.predecessorVersion?.validUntil : null;
-    return last ? addDaysToDay(storedDayOf(last), 1) : null;
+const firstDayCase = computed<FirstDayCase>(() => ({
+    published: props.published,
+    predecessor: props.predecessorVersion,
+    today: days.today(),
+}));
+
+/** What to say about each wrong first day, with the days it is about. */
+const firstDaySentences = computed<Record<FirstDayProblem, string>>(() => {
+    const { validFromError: notAfterPrevious } = msg.value.editor;
+    const {
+        PLAN_VERSION_VALID_FROM_NOT_GAPLESS: gap,
+        PLAN_VERSION_VALID_FROM_NOT_FUTURE: notFuture,
+    } = errors.value.codes;
+    const previous = props.predecessorVersion;
+    const written = (stored: string | null | undefined) =>
+        stored ? formatStoredDay(storedDayOf(stored), intlLocale.value) : '';
+    const day = written(form.validFrom);
+    return {
+        'not-after-previous': formatMessage(notAfterPrevious, {
+            draftDay: day,
+            version: previous?.version ?? '',
+            prevDay: written(previous?.validFrom),
+        }),
+        gap: formatMessage(gap, {
+            previousValidUntil: written(previous?.validUntil),
+            requiredValidFrom: written(onlyFirstDay(firstDayCase.value)),
+            received: day,
+        }),
+        'not-future': formatMessage(notFuture, { validFrom: day }),
+    };
 });
 
-// `validFrom` must be strictly after the predecessor version's `validFrom` —
-// otherwise the version timeline is wrong.
-// ISO date strings (YYYY-MM-DD) are lexicographically comparable.
 const validFromError = computed<string | null>(() => {
-    const prev = props.predecessorVersion;
-    if (!prev?.validFrom || !form.validFrom) return null;
-    const draftDay = storedDayOf(form.validFrom);
-    const prevDay = storedDayOf(prev.validFrom);
-    if (draftDay <= prevDay) {
-        return formatMessage(msg.value.editor.validFromError, {
-            draftDay: formatStoredDay(draftDay, intlLocale.value),
-            version: prev.version,
-            prevDay: formatStoredDay(prevDay, intlLocale.value),
-        });
-    }
-    // A day that stands there from before is not what is being changed.
-    const isMoved = draftDay !== storedDayOf(baseline.validFrom ?? '');
-    if (fixedValidFrom.value !== null && isMoved && draftDay !== fixedValidFrom.value) {
-        return formatMessage(errors.value.codes.PLAN_VERSION_VALID_FROM_NOT_GAPLESS, {
-            previousValidUntil: formatStoredDay(prev.validUntil ?? '', intlLocale.value),
-            requiredValidFrom: formatStoredDay(fixedValidFrom.value, intlLocale.value),
-            received: formatStoredDay(draftDay, intlLocale.value),
-        });
-    }
-    return null;
+    if (!form.validFrom) return null;
+    const problem = firstDayProblem(
+        storedDayOf(form.validFrom),
+        storedDayOf(baseline.validFrom ?? ''),
+        firstDayCase.value,
+    );
+    return problem && firstDaySentences.value[problem];
 });
 
-// First valid start day = the day after the predecessor version's `validFrom`.
-// Bound as `min` to the date field → earlier days are greyed out in the
-// native date picker.
-const minValidFrom = computed<string | undefined>(() => {
-    const prev = props.predecessorVersion;
-    if (!prev?.validFrom) return undefined;
-    const day = storedDayOf(prev.validFrom);
-    return CALENDAR_DAY_PATTERN.test(day) ? addDaysToDay(day, 1) : undefined;
-});
+// Bound as `min` to the date field: earlier days are greyed out in the native
+// date picker.
+const minValidFrom = computed<string | undefined>(
+    () => earliestFirstDay(firstDayCase.value) ?? undefined,
+);
 
-// Default start date when `validFrom` is missing or cleared: first
-// permitted day (successor) or today in the installation (initial version).
-// This keeps validFrom from ever being NULL — no new legacy-data gap (an
-// invisible plan in the catalog) arises.
+// Default start date when `validFrom` is missing or cleared: the only day, the
+// first permitted one, or today in the installation. It keeps validFrom from
+// ever being NULL, which would leave the plan out of the catalogue.
 const defaultValidFrom = computed<string>(
-    () => fixedValidFrom.value ?? minValidFrom.value ?? days.today(),
+    () => onlyFirstDay(firstDayCase.value) ?? minValidFrom.value ?? days.today(),
 );
 
 // Clearing the date field falls back to the default instead of emitting NULL.
@@ -507,7 +515,10 @@ const problems = useVersionDraftProblems({
 });
 
 const lastDayOfPredecessor = computed<string | null>(() => {
-    const last = lastDayOfSale(props.predecessorVersion, fixedValidFrom.value ?? form.validFrom);
+    const last = lastDayOfSale(
+        props.predecessorVersion,
+        onlyFirstDay(firstDayCase.value) ?? form.validFrom,
+    );
     return last && formatStoredDay(last, intlLocale.value);
 });
 
