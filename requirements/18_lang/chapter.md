@@ -100,7 +100,7 @@ _Tested by:_
         - storageKeyPrefix separates apps sharing one origin
     - helper modules reach app-supplied languages
         - discovery status labels follow an app language
-        - relative-date wording follows an app language
+        - the words of a version comparison follow an app language
         - version sale labels follow an app language
         - untranslated keys in those namespaces fall back, not blank
         - overrides reach the same namespaces
@@ -247,7 +247,7 @@ _Tested by:_
         - storageKeyPrefix separates apps sharing one origin
     - helper modules reach app-supplied languages
         - discovery status labels follow an app language
-        - relative-date wording follows an app language
+        - the words of a version comparison follow an app language
         - version sale labels follow an app language
         - untranslated keys in those namespaces fall back, not blank
         - overrides reach the same namespaces
@@ -373,7 +373,7 @@ _Tested by:_
         - storageKeyPrefix separates apps sharing one origin
     - helper modules reach app-supplied languages
         - discovery status labels follow an app language
-        - relative-date wording follows an app language
+        - the words of a version comparison follow an app language
         - version sale labels follow an app language
         - untranslated keys in those namespaces fall back, not blank
         - overrides reach the same namespaces

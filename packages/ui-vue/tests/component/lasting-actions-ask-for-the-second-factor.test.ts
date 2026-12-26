@@ -17,6 +17,7 @@ import BundlesPage from '../../src/pages/BundlesPage.vue';
 import PlansPage from '../../src/pages/PlansPage.vue';
 import { mountWithQuasar } from '../../src/testing/mount-with-quasar.js';
 import { usePlanVersions } from '../../src/vue/use-plans.js';
+import { SUPER_ADMIN_NOTIFY_KEY } from '../../src/vue/ui-notify.js';
 import type { MfaPrompt } from '../../src/vue/use-mfa-prompt.js';
 import {
     SUPER_ADMIN_BRAND_KEY,
@@ -68,6 +69,8 @@ function shell(http: unknown) {
             manifestEndpoint: `${API}/manifest`,
         },
         [SUPER_ADMIN_HTTP_KEY as symbol]: http,
+        // SAFETY: an injection key is a symbol; its type only names what it stands for.
+        [SUPER_ADMIN_NOTIFY_KEY as symbol]: () => {},
     };
 }
 
@@ -178,6 +181,7 @@ describe('PlansPage asks for the code before it purges, ends or publishes', () =
         archiveTarget: { plan: typeof PLAN; hasLive: boolean } | null;
         archiveError: string | null;
         executeArchive: () => Promise<void>;
+        selectedPlan: typeof PLAN | null;
         planVersions: unknown;
         onSubmitTerminate: (versionId: string, endsAt: string) => Promise<boolean>;
         publishTarget: typeof LIVE | null;
@@ -209,6 +213,7 @@ describe('PlansPage asks for the code before it purges, ends or publishes', () =
         mounted.push(wrapper);
         await settle();
         const page = wrapper.vm as unknown as Page;
+        page.selectedPlan = PLAN;
         page.planVersions = usePlanVersions({ adminEndpoint: API, planId: PLAN.id, http });
         return { page, writes };
     }

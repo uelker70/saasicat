@@ -3,13 +3,14 @@
         <template #actions>
             <div class="pd-panel-head-right pd-diff-chips">
                 <template v-if="predecessor">
-                    <span class="pd-diff-chip add">+{{ diff.featuresAdded.length }} F</span>
-                    <span class="pd-diff-chip rm">−{{ diff.featuresRemoved.length }} F</span>
-                    <span class="pd-diff-chip mod">{{ quotaChangeCount }} Q</span>
+                    <span class="pd-diff-chip mod">{{ featuresChanged }}</span>
+                    <span class="pd-diff-chip mod">{{ quotasCounted(quotaChangeCount) }}</span>
                 </template>
                 <template v-else-if="selectedVersion">
-                    <span class="pd-diff-chip add">{{ selectedVersion.features.length }} F</span>
-                    <span class="pd-diff-chip mod">{{ quotaCount(selectedVersion) }} Q</span>
+                    <span class="pd-diff-chip mod">{{ featuresCounted }}</span>
+                    <span class="pd-diff-chip mod">{{
+                        quotasCounted(quotaCount(selectedVersion))
+                    }}</span>
                 </template>
             </div>
         </template>
@@ -28,7 +29,7 @@
                         }}
                     </span>
                     <span class="pd-diff-label">{{ d.label }}</span>
-                    <code class="pd-diff-key">{{ d.key }}</code>
+                    <code v-if="d.key" class="pd-diff-key">{{ d.key }}</code>
                     <span v-if="d.from !== undefined" class="pd-diff-vals">
                         <span class="pd-diff-strike">{{ d.from }}</span>
                         <span class="pd-diff-arrow">→</span>
@@ -92,7 +93,7 @@
                     <div class="pd-diff-body">
                         <span class="pd-diff-label">{{ quotaLabel(k) }}</span>
                         <code class="pd-diff-key">{{ k }}</code>
-                        <span class="pd-diff-tag mod">{{ val }} {{ quotaUnit(k) }}</span>
+                        <span class="pd-diff-tag mod">{{ quotaText(k, val) }}</span>
                     </div>
                 </div>
             </template>
@@ -141,7 +142,7 @@ const props = defineProps<{
     quotasOf: (version: PlanVersionRow) => Record<string, number>;
     featureLabel: (key: string) => string;
     quotaLabel: (key: string) => string;
-    quotaUnit: (key: string) => string;
+    quotaText: (key: string, amount: number) => string;
     bundleLabel: (key: string) => string;
 }>();
 
@@ -171,9 +172,23 @@ const panelSubtitle = computed(() => {
           });
 });
 
+const featuresChanged = computed(() =>
+    formatMessage(msg.value.diff.chipFeaturesChanged, {
+        added: props.diff.featuresAdded.length,
+        removed: props.diff.featuresRemoved.length,
+    }),
+);
+const featuresCounted = computed(() =>
+    formatMessage(msg.value.diff.chipFeatures, {
+        count: props.selectedVersion?.features.length ?? 0,
+    }),
+);
+function quotasCounted(count: number): string {
+    return formatMessage(msg.value.diff.chipQuotas, { count });
+}
+
 const emptyText = computed(() =>
     formatMessage(msg.value.diff.emptyText, {
-        selected: props.selectedVersion?.version ?? '',
         predecessor: props.predecessor?.version ?? '',
     }),
 );

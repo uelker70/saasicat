@@ -97,7 +97,11 @@
                                         v-if="!row.liveVersion"
                                         class="sa-marketing-chip sa-marketing-chip--muted"
                                     >
-                                        {{ msg.admin.noVersion }}
+                                        {{
+                                            row.versionsKnown
+                                                ? msg.admin.noVersion
+                                                : msg.admin.versionsUnknown
+                                        }}
                                     </span>
                                     <span
                                         v-else-if="!row.m.visible"

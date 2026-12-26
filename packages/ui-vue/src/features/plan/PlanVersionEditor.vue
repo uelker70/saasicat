@@ -4,9 +4,10 @@
             :plan-key="planKey"
             :editing-id="editingId"
             :version="form.version"
-            :predecessor-valid-until-hint="predecessorValidUntilHint"
+            :published="published"
+            :last-day-of-predecessor="lastDayOfPredecessor"
             :has-predecessor="!!predecessorVersion"
-            :can-save="canSave"
+            :saving="saving"
             @show-diff="showDiff = true"
             @cancel="emit('cancel')"
             @save="emitSave"
@@ -44,11 +45,14 @@
                 />
 
                 <PlanVersionBasket
+                    ref="basket"
                     :form="form"
                     :drag-over="dragOver"
                     :change-count="changeCount"
                     :min-valid-from="minValidFrom"
+                    :published="published"
                     :valid-from-error="validFromError"
+                    :message-at="problems.messageAt"
                     :selected-quota-list="selectedQuotaList"
                     :sorted-selected-features="sortedSelectedFeatures"
                     :active-bundles="activeBundles"
@@ -59,6 +63,7 @@
                     @update:yearly-net="form.yearlyNet = $event"
                     @update:marketed="form.marketed = $event"
                     @update:change-note="form.changeNote = $event"
+                    @left="problems.leave($event)"
                     @set-quota-value="setQuotaValue"
                     @toggle-quota="toggleQuota"
                     @toggle-feature="toggleFeature"
@@ -70,10 +75,8 @@
 
                 <PlanCatalogPreview
                     v-model:preview-mode="previewMode"
-                    :catalog-url="catalogUrl"
                     :plan-key="planKey"
                     :version="form.version"
-                    :change-note="form.changeNote"
                     :quotas="form.quotas"
                     :plan-display-name="planDisplayName"
                     :formatted-monthly="formattedMonthly"
@@ -82,6 +85,7 @@
                     :selected-quota-list="selectedQuotaList"
                     :sorted-selected-features="sortedSelectedFeatures"
                     :checklist="checklist"
+                    :published="published"
                     :checklist-ok-count="checklistOkCount"
                     :feature-label="featureLabel"
                 />
@@ -102,9 +106,12 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import { CALENDAR_DAY_PATTERN, addDaysToDay } from '@saasicat/core';
 import { formatMessage } from '../../client/i18n/format.js';
 import { formatCurrency } from '../../client/i18n/currency.js';
-import { storedDayOf } from '../../client/installation-day.js';
+import { formatStoredDay, storedDayOf } from '../../client/installation-day.js';
+import { lastDayOfSale } from '../../client/plan-predecessor.js';
+import { isStoredPrice, storedPrice } from '../../client/price-input.js';
 import { useInstallationDays } from '../../vue/use-installation-days.js';
 import { useSaMessages, useSuperAdminI18n } from '../../vue/use-super-admin-i18n.js';
+import { useVersionDraftProblems } from '../../vue/use-version-draft-problems.js';
 import PlanComponentPool from './internal/PlanComponentPool.vue';
 import PlanCatalogPreview from './internal/PlanCatalogPreview.vue';
 import PlanVersionBasket from './internal/PlanVersionBasket.vue';
@@ -158,22 +165,19 @@ const props = withDefaults(
         featureRegistry?: Record<string, FeatureMeta>;
         /** Display name of the plan for the live preview (default: planKey). */
         planDisplayName?: string;
-        /** URL of the public catalog for the browser-chrome display. */
-        catalogUrl?: string;
-        /** Estimated number of affected Tenants — shown in the publish checklist. */
-        tenantImpactCount?: number;
+        /** Whether the version is published already, and only not on sale yet. */
+        published?: boolean;
         /** Error message from the last save attempt, e.g. the text for PLAN_DRAFT_ALREADY_EXISTS. */
         saveError?: string | null;
         /**
-         * Predecessor version (currently live) that the diff button
-         * compares against. `null` for v1 — the button is then disabled.
+         * The version this one follows, which the diff button compares
+         * against. `null` for the first one — the button is then disabled.
          */
         predecessorVersion?: PredecessorVersion | null;
     }>(),
     {
         planDisplayName: undefined,
-        catalogUrl: 'app.local/pricing',
-        tenantImpactCount: 0,
+        published: false,
         saveError: null,
         predecessorVersion: null,
     },
@@ -189,17 +193,7 @@ const days = useInstallationDays();
 const common = useSaMessages('common');
 const { locale, intlLocale } = useSuperAdminI18n();
 
-const form = reactive<DraftForm>({
-    version: props.initialForm.version,
-    features: [...props.initialForm.features],
-    quotas: { ...props.initialForm.quotas },
-    monthlyNet: props.initialForm.monthlyNet,
-    yearlyNet: props.initialForm.yearlyNet,
-    changeNote: props.initialForm.changeNote,
-    marketed: props.initialForm.marketed,
-    validFrom: props.initialForm.validFrom,
-    validUntil: props.initialForm.validUntil,
-});
+const form = reactive<DraftForm>(cloneForm(props.initialForm));
 
 // initialForm snapshot for change counting. The editor is a fullscreen
 // page that the consumer mounts via `v-if` — on every mount, form +
@@ -226,8 +220,8 @@ function cloneForm(f: DraftForm): DraftForm {
         version: f.version,
         features: [...f.features],
         quotas: { ...f.quotas },
-        monthlyNet: f.monthlyNet,
-        yearlyNet: f.yearlyNet,
+        monthlyNet: storedPrice(f.monthlyNet) ?? '',
+        yearlyNet: storedPrice(f.yearlyNet) ?? '',
         changeNote: f.changeNote,
         marketed: f.marketed,
         validFrom: f.validFrom,
@@ -425,10 +419,9 @@ function toTitleCase(s: string): string {
     return s.charAt(0) + s.slice(1).toLowerCase();
 }
 
+/** An amount as the reader writes it; a dash while nobody can read what was typed. */
 function formatMoney(raw: string): string {
-    if (!/^\d+(\.\d{1,2})?$/.test(raw)) return raw + ' €';
-    const num = Number(raw);
-    return formatCurrency(num, locale.value);
+    return raw !== '' && isStoredPrice(raw) ? formatCurrency(raw, locale.value) : '—';
 }
 
 const formattedMonthly = computed(() => formatMoney(form.monthlyNet));
@@ -457,9 +450,9 @@ const validFromError = computed<string | null>(() => {
     const prevDay = storedDayOf(prev.validFrom);
     if (draftDay <= prevDay) {
         return formatMessage(msg.value.editor.validFromError, {
-            draftDay,
+            draftDay: formatStoredDay(draftDay, intlLocale.value),
             version: prev.version,
-            prevDay,
+            prevDay: formatStoredDay(prevDay, intlLocale.value),
         });
     }
     return null;
@@ -486,30 +479,25 @@ function onValidFromInput(value: string | null): void {
     form.validFrom = value || defaultValidFrom.value;
 }
 
-const canSave = computed(() => {
-    return (
-        /^\d+(\.\d{1,2})?$/.test(form.monthlyNet) &&
-        /^\d+(\.\d{1,2})?$/.test(form.yearlyNet) &&
-        validFromError.value === null
-    );
+const basket = ref<InstanceType<typeof PlanVersionBasket> | null>(null);
+const problems = useVersionDraftProblems({
+    entries: () => form,
+    published: () => props.published,
+    focus: (field) => basket.value?.focus(field),
 });
 
-const predecessorValidUntilHint = computed(() => {
-    const fallback = msg.value.editor.validUntilHintFallback;
-    if (!form.validFrom) return fallback;
-    const day = storedDayOf(form.validFrom);
-    return CALENDAR_DAY_PATTERN.test(day) ? addDaysToDay(day, -1) : fallback;
+const lastDayOfPredecessor = computed<string | null>(() => {
+    const last = lastDayOfSale(props.predecessorVersion, form.validFrom);
+    return last && formatStoredDay(last, intlLocale.value);
 });
 
 const checklist = computed<ChecklistItem[]>(() => {
     const texts = msg.value.editor;
-    const items: ChecklistItem[] = [
+    return [
         {
             id: 'prices',
             label: texts.checklistPrices,
-            ok:
-                /^\d+(\.\d{1,2})?$/.test(form.monthlyNet) &&
-                /^\d+(\.\d{1,2})?$/.test(form.yearlyNet),
+            ok: isStoredPrice(form.monthlyNet) && isStoredPrice(form.yearlyNet),
         },
         {
             id: 'note',
@@ -532,17 +520,6 @@ const checklist = computed<ChecklistItem[]>(() => {
             ok: form.features.length > 0,
         },
     ];
-    if (props.tenantImpactCount > 0) {
-        items.push({
-            id: 'tenant-impact',
-            label: formatMessage(texts.checklistTenantImpact, {
-                count: props.tenantImpactCount,
-                version: form.version,
-            }),
-            ok: false,
-        });
-    }
-    return items;
 });
 
 const checklistOkCount = computed(() => checklist.value.filter((c) => c.ok).length);
@@ -623,7 +600,7 @@ const diffRows = computed<EditorDiffRow[]>(() => {
         const after = form.quotas[k];
         const unit = props.availableQuotas.find((q) => q.quotaKey === k)?.unit ?? '';
         const label = props.availableQuotas.find((q) => q.quotaKey === k)?.label || k;
-        const fmt = (v: number) => `${v}${unit ? ' ' + unit : ''}`;
+        const fmt = (v: number) => `${v.toLocaleString(intlLocale.value)}${unit ? ' ' + unit : ''}`;
         if (before === undefined && after !== undefined) {
             out.push({
                 id: `add-q-${k}`,
@@ -723,7 +700,11 @@ function onDrop(): void {
 
 // ── Save ────────────────────────────────────────────────────────────
 function emitSave(): void {
-    if (!canSave.value || props.saving) return;
+    if (props.saving || !problems.maySave()) return;
+    if (validFromError.value !== null) {
+        basket.value?.focus('validFrom');
+        return;
+    }
     emit('save', {
         version: form.version,
         features: [...form.features],
@@ -830,15 +811,6 @@ function emitSave(): void {
     border-color: var(--sa-color-warning-border);
 }
 
-.pve-kbd {
-    font: 600 var(--sa-text-xs) var(--sa-font-mono);
-    background: var(--sa-color-border-soft);
-    color: var(--sa-color-fg-secondary);
-    padding: var(--sa-space-1) var(--sa-space-2);
-    border-radius: var(--sa-radius-badge);
-    border: 1px solid var(--sa-color-border);
-}
-
 /* ── Body Grid ──────────────────────────────────────────────────── */
 .pve > .sa-page-body {
     display: flex;
@@ -905,8 +877,11 @@ function emitSave(): void {
     border: 1px solid var(--sa-color-border);
     border-radius: var(--sa-radius-field);
 }
-.pve-search input {
+.pve-pool-search {
     flex: 1;
+    min-width: 0;
+}
+.pve-search input {
     border: 0;
     outline: 0;
     background: transparent;
@@ -919,6 +894,7 @@ function emitSave(): void {
 }
 .pve-tabs {
     display: flex;
+    flex-wrap: wrap;
     gap: var(--sa-space-2);
     padding: var(--sa-space-4) var(--sa-space-4) var(--sa-space-2);
 }
@@ -1069,109 +1045,22 @@ function emitSave(): void {
     padding: var(--sa-space-4) var(--sa-space-6) var(--sa-space-5);
     display: flex;
     flex-direction: column;
-    gap: var(--sa-space-3);
+    gap: var(--sa-space-4);
+    /* The container the entry fields size themselves by. */
+    container: version-form / inline-size;
 }
-.pve-bs-row {
-    display: flex;
-    align-items: center;
-    gap: var(--sa-space-3);
+.pve-bs-pair {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+    gap: var(--sa-space-3) var(--sa-space-4);
+    align-items: start;
 }
-.pve-bs-label {
-    font-size: var(--sa-text-sm);
-    color: var(--sa-color-fg-secondary);
-    font-weight: 500;
-    min-width: 88px;
-}
-.pve-bs-label--inline {
-    min-width: 0;
-    margin-left: var(--sa-space-3);
-}
-.pve-bs-error {
-    display: flex;
-    align-items: center;
-    gap: var(--sa-space-2);
-    margin: calc(-1 * var(--sa-space-1)) 0 var(--sa-space-1);
-    font-size: var(--sa-text-sm);
-    font-weight: 500;
-    color: var(--sa-color-negative-fg);
-}
-.pve-bs-error .q-icon {
-    flex: 0 0 auto;
-}
-/* Widths, not looks. */
-.pve-bs-money {
-    max-width: 120px;
-}
-
-.pve-bs-grow {
-    flex: 1;
+.pve-basket-settings > .q-toggle {
+    align-self: flex-start;
 }
 
 .pve-sel-val-input {
     max-width: 96px;
-}
-
-.pve-bs-input-grp {
-    display: flex;
-    align-items: stretch;
-    border: 1px solid var(--sa-color-border);
-    border-radius: var(--sa-radius-badge);
-    background: var(--sa-color-bg-surface);
-    overflow: hidden;
-}
-.pve-bs-input-grp--gap {
-    margin-left: var(--sa-space-2);
-}
-.pve-bs-prefix,
-.pve-bs-suffix {
-    background: var(--sa-color-bg-sunken);
-    padding: var(--sa-space-2) var(--sa-space-3);
-    font-size: var(--sa-text-sm);
-    color: var(--sa-color-fg-muted);
-    display: grid;
-    place-items: center;
-    border-right: 1px solid var(--sa-color-border);
-}
-.pve-bs-suffix {
-    border-right: 0;
-    border-left: 1px solid var(--sa-color-border);
-}
-
-.pve-toggle {
-    position: relative;
-    width: 36px;
-    height: 20px;
-    display: inline-block;
-    cursor: pointer;
-}
-.pve-toggle input {
-    opacity: 0;
-    width: 0;
-    height: 0;
-}
-.pve-toggle span {
-    position: absolute;
-    inset: 0;
-    background: var(--sa-color-border-strong);
-    border-radius: var(--sa-radius-pill);
-    transition: background 0.15s;
-}
-.pve-toggle span::before {
-    content: '';
-    position: absolute;
-    top: var(--sa-space-1);
-    left: var(--sa-space-1);
-    width: 16px;
-    height: 16px;
-    border-radius: 50%;
-    background: var(--sa-color-bg-surface);
-    transition: transform 0.15s;
-}
-.pve-toggle input:checked + span {
-    background: var(--sa-color-accent);
-}
-.pve-toggle input:checked + span::before {
-    transform: translateX(16px);
 }
 
 .pve-basket-group {
@@ -1265,7 +1154,8 @@ function emitSave(): void {
 }
 .pve-sel-body {
     flex: 1;
-    min-width: 0;
+    /* A name keeps its words whole; the number beside it gives way first. */
+    min-width: min-content;
 }
 .pve-sel-label {
     font-size: var(--sa-text-md);
@@ -1278,6 +1168,7 @@ function emitSave(): void {
 }
 .pve-sel-val-edit {
     display: flex;
+    min-width: 0;
     align-items: center;
     gap: var(--sa-space-2);
     background: var(--sa-color-bg-sunken);
@@ -1513,24 +1404,22 @@ function emitSave(): void {
  *
  * On the CONTAINER's width, not the viewport's, because the viewport is not
  * what this grid has to fit into. The admin drawer is 240px and collapsible, so
- * a viewport threshold is wrong in one of its two states by construction — and
- * with the drawer open at 1024–1100px the old viewport rule left 784–860px for
- * `320px 1fr 360px`, squeezing the middle column to 104–180px and clipping its
- * form controls behind `overflow: hidden`.
+ * a viewport threshold is wrong in one of its two states by construction.
  *
- * The thresholds are the widths the columns actually need:
- *   1060px  →  320 + 360 fixed leaves ≥ 380px for the basket
- *    780px  →  below this the three-column form is not usable at all
+ * The middle column is the one typed into, two days and two prices side by
+ * side, so the thresholds are the widths it needs:
+ *   1240px  →  380 + 300 fixed instead of 380 + 400
+ *    900px  →  below this it would get less than 220px
  *
  * These are container queries, so they are not viewport breakpoints and the
  * Quasar-band rule does not reach them; `@container` needs no newer browser
  * than the theme already requires. */
-@container pve (max-width: 1060px) {
+@container pve (max-width: 1240px) {
     .pve-body {
-        grid-template-columns: 320px 1fr 360px;
+        grid-template-columns: 380px minmax(0, 1fr) 300px;
     }
 }
-@container pve (max-width: 780px) {
+@container pve (max-width: 900px) {
     .pve-body {
         grid-template-columns: 1fr;
         overflow-y: auto;

@@ -285,3 +285,22 @@ describe('what a draft and a scheduled version offer', () => {
         expect(() => buttonNamed('Discard', '.bv-status-banner')).toThrow();
     });
 });
+
+test('versions that cannot be read offer no new one, which would copy nothing', async () => {
+    const refusals: unknown[] = [];
+    const page = mountAddOnsPage({
+        versions: [addOnVersion({ publishedAt: '2026-01-20T12:00:00.000Z' })],
+        refuseList: () => refusals.shift(),
+    });
+    mounted.push(page.wrapper);
+    await settle();
+    refusals.push(new AdminError({ status: 503, detail: 'Down for now' }));
+    await openTheAddOn();
+
+    expect(document.body.textContent).toContain('Down for now');
+    expect(document.querySelector('.bv-vstrip')).toBeNull();
+
+    await openTheAddOn();
+    expect(document.body.textContent).not.toContain('Down for now');
+    expect(document.querySelector('.bv-vstrip')).not.toBeNull();
+});

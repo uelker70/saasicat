@@ -151,6 +151,12 @@ describe('resolvePlans', () => {
             ['C', 'A', 'B'],
         );
     });
+
+    it('tells a plan whose versions were not read from one without versions', () => {
+        const plans = [plan('A'), plan('B')];
+        const known = resolve(plans, { [plans[0].id]: [] }).map((p) => p.versionsKnown);
+        assert.deepEqual(known, [true, false]);
+    });
 });
 
 describe('countPlans', () => {

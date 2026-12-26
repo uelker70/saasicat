@@ -4,6 +4,7 @@
         :plan-key="area.plan.value.planKey"
         :editing-id="wizard.editing.value.editingId"
         :initial-form="wizard.editing.value.initialForm"
+        :published="published"
         :saving="area.saving.value"
         :available-features="area.availableFeatures.value"
         :available-quotas="area.availableQuotas.value"
@@ -20,6 +21,8 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 
+import { predecessorOf } from '../client/plan-predecessor.js';
+import { storedPrice } from '../client/price-input.js';
 import PlanVersionEditor from '../features/plan/PlanVersionEditor.vue';
 import type { EditorFormPayload } from '../features/plan/plan-area-context.js';
 import { usePlanStep } from '../features/plan/plan-step.js';
@@ -34,17 +37,18 @@ import type { PredecessorVersion } from '../features/plan/internal/plan-version-
 // either point.
 const { router, area, wizard, leaveWizard } = usePlanStep();
 
-/**
- * The version this draft would supersede: the published one with the highest
- * number, excluding the draft itself. `null` for a first version.
- */
+/** Whether the version is published already, and only not on sale yet. */
+const published = computed(() =>
+    area.versions.value.some(
+        ({ id, publishedAt }) => id === wizard.editing.value?.editingId && publishedAt !== null,
+    ),
+);
+
+/** The version this one follows, `null` for a first one. */
 const predecessor = computed<PredecessorVersion | null>(() => {
-    const editingId = wizard.editing.value?.editingId ?? null;
-    const published = area.versions.value.filter(
-        (v) => v.publishedAt !== null && v.supersededAt === null && v.id !== editingId,
-    );
-    if (published.length === 0) return null;
-    const latest = published.reduce((a, b) => (a.version > b.version ? a : b));
+    const form = wizard.editing.value?.initialForm;
+    const latest = form ? predecessorOf(area.versions.value, form) : null;
+    if (!latest) return null;
     // Projected, not passed whole: the editor needs six fields to check that a
     // draft starts after its predecessor, and handing it a full row would let a
     // later field rename compile while the check silently read `undefined`.
@@ -52,9 +56,10 @@ const predecessor = computed<PredecessorVersion | null>(() => {
         version: latest.version,
         features: [...latest.features],
         quotas: { ...latest.quotas },
-        monthlyNet: latest.monthlyNet,
-        yearlyNet: latest.yearlyNet,
+        monthlyNet: storedPrice(latest.monthlyNet) ?? '',
+        yearlyNet: storedPrice(latest.yearlyNet) ?? '',
         validFrom: latest.validFrom,
+        endsAt: latest.endsAt ?? null,
     };
 });
 

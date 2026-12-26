@@ -97,6 +97,7 @@ _Tested by:_
         - publishPlanVersion: lowering an installation's own quota → 422
         - publishPlanVersion: raising an installation's own quota publishes
         - publishPlanVersion: forceRegressive lets an own quota's cut through
+        - ${method}: a version that is gone is refused in the words of its code
         - getPlanVersion: NotFound for unknown ID
         - discardPlanDraft: draft → removed, listPlanVersions returns empty list
         - discardPlanDraft: published version → 422 PLAN_VERSION_ALREADY_PUBLISHED
@@ -168,6 +169,7 @@ _Tested by:_
         - publishPlanVersion: lowering an installation's own quota → 422
         - publishPlanVersion: raising an installation's own quota publishes
         - publishPlanVersion: forceRegressive lets an own quota's cut through
+        - ${method}: a version that is gone is refused in the words of its code
         - getPlanVersion: NotFound for unknown ID
         - discardPlanDraft: draft → removed, listPlanVersions returns empty list
         - discardPlanDraft: published version → 422 PLAN_VERSION_ALREADY_PUBLISHED
@@ -251,6 +253,7 @@ _Tested by:_
         - publishPlanVersion: lowering an installation's own quota → 422
         - publishPlanVersion: raising an installation's own quota publishes
         - publishPlanVersion: forceRegressive lets an own quota's cut through
+        - ${method}: a version that is gone is refused in the words of its code
         - getPlanVersion: NotFound for unknown ID
         - discardPlanDraft: draft → removed, listPlanVersions returns empty list
         - discardPlanDraft: published version → 422 PLAN_VERSION_ALREADY_PUBLISHED
@@ -300,8 +303,9 @@ _Tested by:_
 
 🟡 _(Decided, not yet delivered.)_ A version is published with a note describing the change, and an
 empty note is refused, because the note is what an operator reads a year later when a customer asks
-why their price moved. Today the note is optional in the publish interface and a version carrying
-none publishes.
+why their price moved. The administration asks for it wherever it publishes a plan version: in the
+review, in the dialog on the page of a plan, and for several versions at once. The publish interface
+of the server does not yet, so a version published there with none publishes.
 
 _Source:_ current practice
 
@@ -315,6 +319,14 @@ _Tested by:_
         - rejects an empty note
         - rejects null/undefined
         - rejects whitespace-only
+- `packages/ui-vue/tests/component/publishing-a-plan-takes-what-is-stored.test.ts`
+    - the dialog on the page of a plan
+        - is not confirmed without a change note: %s
+    - the review of a version
+        - does not publish without a change note: %s
+- `packages/ui-vue/tests/use-bulk-publish.test.js`
+    - useBulkPublish.run — parallel publishes
+        - the note is stored on each draft before that draft is published
 
 <!-- END proof -->
 
@@ -788,6 +800,15 @@ _Tested by:_
         - all successful → success count = 3, done=true
         - single error → success=2, failure=1, done=true
         - a failed item says what the server said, and never the body itself
+        - a refusal the platform knows is worded in the language of the interface
+        - a request that never arrived says so
+        - the note is stored on each draft before that draft is published
+        - a draft that did not take the note is not published, and the others are
+        - without a note (${JSON.stringify(note)}) nothing is sent, and each item names its version
+        - a second attempt › sends only what is not published yet
+        - a second attempt › without a note leaves what is published as it is
+        - a second attempt › sends nothing a second time that is on its way
+        - a second attempt › says nothing of the first one while it runs
         - empty changeNote → all items failed
         - mfaCode sets X-Mfa-Code header
         - auth token is sent along
@@ -867,6 +888,7 @@ _Tested by:_
         - does not sell a version superseded without a last day
         - does not sell a version that has ended, and hides a plan with nothing else
         - sorts by sortOrder, then by key
+        - tells a plan whose versions were not read from one without versions
     - countPlans
         - counts what the tiles above the list show
 
@@ -1380,5 +1402,32 @@ _Tested by:_
     - a subscriber on an older version of the plan
         - is quoted a change at a version the change can name › another plan at the version on sale
           now, priced from that version and named by it
+
+<!-- END proof -->
+
+### SC-PLAN-031 — A plan's page says what happened to it and to its versions
+
+🟢 The audit log below a plan lists the entries of that plan and of its versions, newest first and
+none of another plan: which version was published, taken off sale or retired, when, and by whom. What
+the platform writes itself is named in words; an entry an application adds keeps the name the
+application gave it. Where it stops: the page reads the newest 200 entries about plans and the newest
+200 about their versions, so an older one may be found only on the page of the audit log.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/ui-vue/tests/component/the-plans-page-says-what-is-true.test.ts`
+    - the audit log of a plan
+        - holds what happened to its versions, in words
+        - names the year of what happened, in %s
+        - that cannot be read says so, instead of leaving the page without it
+- `packages/ui-vue/tests/the-audit-log-of-one-plan.test.js`
+    - the audit log of one plan
+        - holds the plan and its versions, the newest first
+        - of a plan that was left meanwhile is not shown at the next one
+        - that cannot be read is said to be that, not to be empty
 
 <!-- END proof -->

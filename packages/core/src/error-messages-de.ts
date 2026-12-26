@@ -42,39 +42,40 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
     AUTH_GUARDS_NOT_CONFIGURED: 'TenantBillingModule.forRoot.authGuards ist nicht konfiguriert.',
     // ── catalog ──
     PLAN_HAS_DRAFTS:
-        "Plan '{planKey}' hat noch {draftCount} offene Entwurfsversion(en). Verwerfen Sie sie zuerst (DELETE /admin/catalog/plan-versions/:id) oder veröffentlichen Sie sie.",
+        'Der Plan „{planKey}“ hat noch offene Entwürfe (Anzahl: {draftCount}). Er lässt sich erst löschen, wenn sie verworfen sind.',
     PLAN_HAS_PUBLISHED_VERSIONS:
-        "Plan '{planKey}' kann nicht {operation} werden — er hat {publishedCount} veröffentlichte Version(en) ({liveCount} live, {supersededCount} abgelöst). Bestehende Abonnements verweisen auf diese Versionen (Vertragsschutz P1), deshalb muss der Plan-Datensatz erhalten bleiben.",
-    PLAN_HARD_DELETE_NOT_IMPLEMENTED:
-        'Hard Delete ist im aktuellen Repository nicht implementiert. Implementieren Sie PlanRepository.hardDelete.',
+        'Der Plan „{planKey}“ lässt sich nicht löschen, weil er schon veröffentlicht wurde und Abonnements auf seinen Versionen laufen können (veröffentlichte Versionen: {publishedCount}, davon nicht abgelöst: {liveCount}, abgelöst: {supersededCount}).',
+    PLAN_HARD_DELETE_NOT_IMPLEMENTED: 'Diese Installation kann Pläne nicht löschen.',
     PLAN_VERSION_ALREADY_PUBLISHED:
-        "PlanVersion '{versionId}' ist bereits veröffentlicht und wird weder erneut veröffentlicht noch verworfen.",
+        'Diese Version des Plans ({versionId}) ist schon veröffentlicht. Sie lässt sich weder noch einmal veröffentlichen noch verwerfen.',
     PLAN_VERSION_NOT_EDITABLE:
-        "PlanVersion '{versionId}' ist nicht bearbeitbar. Bearbeitbar sind nur Entwürfe sowie veröffentlichte Versionen, die letzte in der Kette sind, noch kein Abonnement binden und deren validFrom in der Zukunft liegt.",
+        'Diese Version des Plans ({versionId}) lässt sich nicht mehr ändern. Ändern lassen sich ein Entwurf und die neueste Version, solange sie noch nicht im Verkauf ist und kein Abonnement auf ihr läuft.',
     PLAN_VERSION_REGRESSION:
-        'Diese Planversion ist regressiv (Funktion entfernt / Quota gesenkt / Preis erhöht). Das Veröffentlichen erfordert ein ausdrückliches `forceRegressive: true` (Bestätigungsdialog in der UI mit MFA).',
+        'Diese Version des Plans nimmt etwas weg oder wird teurer: Eine Funktion fehlt, ein Kontingent ist kleiner oder ein Preis ist höher. Zum Veröffentlichen ausdrücklich bestätigen, dass das so gewollt ist.',
     PLAN_VERSION_ZERO_PRICE:
-        'Eine Planversion lässt sich nicht mit einem Preis von 0,00 veröffentlichen (Schutz vor Seed-Platzhaltern). Für bewusst kostenlose Sonderverträge setzen Sie allowZeroPrice.',
-    PLAN_VERSION_DISCARD_NOT_IMPLEMENTED:
-        'Das Verwerfen ist im aktuellen Repository nicht implementiert. Implementieren Sie PlanRepository.deletePlanVersionDraft.',
+        'Der Monats- oder der Jahrespreis dieser Version des Plans steht auf 0,00. Zum Veröffentlichen ausdrücklich bestätigen, dass der Preis gewollt ist.',
+    PLAN_VERSION_DISCARD_NOT_IMPLEMENTED: 'Diese Installation kann Entwürfe nicht verwerfen.',
     PLAN_VERSION_NOT_PUBLISHED:
-        "Die PlanVersion '{versionId}' ist nicht veröffentlicht und kann nicht beendet werden.",
+        'Diese Version des Plans ({versionId}) ist noch ein Entwurf. Sie wird nicht verkauft, also gibt es keinen Verkauf zu beenden.',
     PLAN_VERSION_SUPERSEDED:
-        "Die PlanVersion '{versionId}' wurde bereits von einer Nachfolgeversion abgelöst und kann nicht beendet werden.",
+        'Für diese Version des Plans ({versionId}) ist schon eine Nachfolgerin veröffentlicht. Ihr Verkauf endet von selbst am Tag, bevor die Nachfolgerin gilt.',
     PLAN_VERSION_VALID_FROM_REQUIRED:
-        'validFrom muss beim Veröffentlichen gesetzt sein (am Entwurf oder im Publish-Aufruf)..',
-    PLAN_VERSION_VALID_FROM_INVALID: "validFrom '{validFrom}' ist kein Tag (JJJJ-MM-TT)",
+        'Zum Veröffentlichen fehlt „Gültig ab“. Bitte ein Datum angeben.',
+    PLAN_VERSION_VALID_FROM_INVALID:
+        '„Gültig ab“ ({validFrom}) ist kein Datum in der Form JJJJ-MM-TT.',
     PLAN_VERSION_VALID_FROM_NOT_AFTER_PREVIOUS:
-        'validFrom ({validFrom}) muss strikt nach dem validFrom der Vorgängerversion ({previousValidFrom}) liegen.',
+        '„Gültig ab“ ({validFrom}) muss nach dem „Gültig ab“ der vorigen Version ({previousValidFrom}) liegen.',
     PLAN_VERSION_VALID_FROM_NOT_GAPLESS:
-        'Der Vorgänger hat validUntil={previousValidUntil} — der Nachfolger muss lückenlos am Folgetag ({requiredValidFrom}) beginnen. Erhalten: {received}.',
-    PLAN_VERSION_VALID_UNTIL_INVALID: "validUntil '{validUntil}' ist kein Tag (JJJJ-MM-TT)",
+        'Die vorige Version gilt bis {previousValidUntil}. Die neue muss am Tag danach beginnen, am {requiredValidFrom}. Angegeben ist {received}.',
+    PLAN_VERSION_VALID_UNTIL_INVALID:
+        '„Gültig bis“ ({validUntil}) ist kein Datum in der Form JJJJ-MM-TT.',
     PLAN_VERSION_VALID_UNTIL_BEFORE_FROM:
-        'validUntil ({validUntil}) muss strikt nach validFrom ({validFrom}) liegen.',
-    PLAN_TERMINATE_INVALID_DATE: 'endsAt ist kein gültiges Datum.',
-    PLAN_TERMINATE_DATE_NOT_FUTURE: 'endsAt ({endsAt}) muss strikt in der Zukunft liegen.',
+        '„Gültig bis“ ({validUntil}) muss nach „Gültig ab“ ({validFrom}) liegen.',
+    PLAN_TERMINATE_INVALID_DATE: 'Der letzte Verkaufstag ist kein gültiges Datum.',
+    PLAN_TERMINATE_DATE_NOT_FUTURE:
+        'Der letzte Verkaufstag ({endsAt}) darf nicht in der Vergangenheit liegen.',
     PLAN_TERMINATE_NOT_IMPLEMENTED:
-        'Das Beenden ist im aktuellen Repository nicht implementiert. Implementieren Sie PlanRepository.terminate.',
+        'Diese Installation kann den Verkauf einer Version nicht beenden.',
     PLAN_TERMINATE_BEFORE_RETIREMENT_MOVES:
         'Abonnements ziehen noch auf Version {version} von {planKey} um. Sie kann frühestens am {date} enden.',
     PLAN_TERMINATE_WHILE_MOVES_OVERDUE:
@@ -116,8 +117,8 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
         '„Gültig bis“ ({validUntil}) muss nach „Gültig ab“ ({validFrom}) liegen.',
     STRICT_MODE_VIOLATIONS:
         'Die Prüfung hat in dieser Version etwas gefunden, das es in der Anwendung oder im Katalog nicht gibt oder das nicht freigegeben ist.',
-    PLAN_NOT_FOUND: "Plan '{planId}' nicht gefunden",
-    PLAN_VERSION_NOT_FOUND: "PlanVersion '{versionId}' nicht gefunden",
+    PLAN_NOT_FOUND: 'Der Plan „{planId}“ wurde nicht gefunden.',
+    PLAN_VERSION_NOT_FOUND: 'Die Version „{versionId}“ des Plans wurde nicht gefunden.',
     BUNDLE_NOT_FOUND: "Zusatzpaket '{bundleId}' nicht gefunden",
     BUNDLE_DELETE_WHILE_RETIREMENT_MOVES_PENDING:
         '{count} Buchungen ziehen noch auf eine Version von {bundleKey} um, wie eine Stilllegung es ihnen mitgeteilt hat. Das Zusatzpaket lässt sich löschen, sobald sie umgezogen sind.',
@@ -128,12 +129,12 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
     PROMOTION_VALUE_INVALID:
         "Der Wert einer Aktion vom Typ '{type}' passt nicht zu ihrem Typ: ein Prozentsatz über 0 und höchstens 100, ein Betrag über 0, ein Einführungspreis ab 0 für eine ganze Zahl von Monaten oder eine ganze Zahl von Gratismonaten.",
     MARKETING_PROJECTION_NOT_FOUND: "MarketingProjection '{projectionId}' nicht gefunden",
-    PLAN_ALREADY_EXISTS: "Plan '{planKey}' gibt es bereits",
+    PLAN_ALREADY_EXISTS: 'Den Schlüssel „{planKey}“ gibt es schon.',
     BUNDLE_ALREADY_EXISTS: "Zusatzpaket '{bundleKey}' gibt es bereits",
     MARKETING_PROJECTION_ALREADY_EXISTS:
         'Für {targetType}/{targetVersionId}/{locale} gibt es bereits eine Marketing-Projektion — bearbeiten Sie sie per PATCH',
     PLAN_DRAFT_ALREADY_EXISTS:
-        "Plan '{planKey}' hat bereits die Entwurfsversion v{draftVersion}; veröffentlichen oder verwerfen Sie sie zuerst",
+        'Der Plan „{planKey}“ hat schon einen Entwurf (Version {draftVersion}). Er muss zuerst veröffentlicht oder verworfen werden.',
     BUNDLE_DRAFT_ALREADY_EXISTS:
         'Das Zusatzpaket „{bundleKey}“ hat schon einen Entwurf (Version {draftVersion}). Er muss zuerst veröffentlicht oder verworfen werden.',
     QUOTA_NOT_IN_DISCOVERY_SNAPSHOT:
@@ -143,7 +144,7 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
         'Die Freigabe braucht einen Discovery-Snapshot — Discovery ist nicht initialisiert',
     // ── catalogue import ──
     PLAN_CATALOG_UNREADABLE:
-        'Diese Datei ist kein Plankatalog — sie ließ sich nicht als einer lesen. Prüfen Sie, ob es die YAML-Datei ist, in der Ihre App ihre Pläne deklariert.',
+        'Diese Datei ließ sich nicht als Plankatalog lesen. Prüfen Sie, ob es die YAML-Datei ist, in der Ihre Anwendung ihre Pläne festlegt.',
     PLAN_CATALOG_INVALID: 'Der Plankatalog wurde gelesen und dann abgelehnt: {message}',
     // ── billing ──
     BUNDLE_ALREADY_SUBSCRIBED: 'Dieses Add-on ist für dieses Abonnement bereits gebucht.',

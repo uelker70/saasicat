@@ -19,7 +19,6 @@
                 :placeholder="msg.componentPool.searchPlaceholder"
                 @update:model-value="updateSearchTerm"
             />
-            <span class="pve-kbd">⌘ K</span>
         </div>
         <div class="pve-tabs" role="tablist">
             <!-- @optionSurface
@@ -75,7 +74,9 @@
                     </div>
                 </template>
                 <div v-if="filteredFeatureGroups.length === 0" class="pve-empty">
-                    {{ msg.componentPool.emptyFeatures }}
+                    {{
+                        searchTerm ? msg.componentPool.emptySearch : msg.componentPool.emptyFeatures
+                    }}
                 </div>
             </template>
 
@@ -114,7 +115,7 @@
                     </div>
                 </div>
                 <div v-if="filteredQuotas.length === 0" class="pve-empty">
-                    {{ msg.componentPool.emptyQuotas }}
+                    {{ searchTerm ? msg.componentPool.emptySearch : msg.componentPool.emptyQuotas }}
                 </div>
             </template>
 
@@ -154,7 +155,9 @@
                     </div>
                 </div>
                 <div v-if="filteredBundles.length === 0" class="pve-empty">
-                    {{ msg.componentPool.emptyBundles }}
+                    {{
+                        searchTerm ? msg.componentPool.emptySearch : msg.componentPool.emptyBundles
+                    }}
                 </div>
             </template>
         </div>

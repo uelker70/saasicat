@@ -52,156 +52,153 @@
             </div>
         </div>
 
-        <div class="pd-versions-tbl">
-            <div class="pd-versions-head">
-                <div>{{ msg.versions.colVersion }}</div>
-                <div>{{ msg.versions.colValidity }}</div>
-                <div>{{ msg.versions.colPrice }}</div>
-                <div>{{ msg.versions.colEffect }}</div>
-                <div>{{ msg.versions.colChangeNote }}</div>
-                <div></div>
-            </div>
+        <div class="pd-versions">
+            <div class="pd-versions-tbl">
+                <div class="pd-versions-head">
+                    <div>{{ msg.versions.colVersion }}</div>
+                    <div>{{ msg.versions.colValidity }}</div>
+                    <div>{{ msg.versions.colPrice }}</div>
+                    <div>{{ msg.versions.colChangeNote }}</div>
+                </div>
 
-            <div
-                v-for="v in tableRows"
-                :key="v.id"
-                :class="[
-                    'pd-vrow',
-                    statusOf(v) === 'draft' ? 'is-draft' : '',
-                    v.id === selectedId ? 'is-selected' : '',
-                ]"
-                @click="$emit('update:selectedId', v.id)"
-            >
-                <div>
-                    <div class="pd-vcol">
-                        <span class="pd-v-num">v{{ v.version }}</span>
-                        <span
-                            :class="['chip dot', statusChip(v)]"
-                            style="font-size: var(--sa-text-2xs)"
-                        >
-                            {{ saleText(v) }}
+                <div
+                    v-for="v in tableRows"
+                    :key="v.id"
+                    :class="[
+                        'pd-vrow',
+                        statusOf(v) === 'draft' ? 'is-draft' : '',
+                        v.id === selectedId ? 'is-selected' : '',
+                    ]"
+                    @click="$emit('update:selectedId', v.id)"
+                >
+                    <div>
+                        <div class="pd-vcol">
+                            <span class="pd-v-num">v{{ v.version }}</span>
+                            <span
+                                :class="['chip dot', statusChip(v)]"
+                                style="font-size: var(--sa-text-2xs)"
+                            >
+                                {{ saleText(v) }}
+                            </span>
+                        </div>
+                    </div>
+                    <div>
+                        <div class="pd-validity">
+                            <div class="pd-validity-line">
+                                <span class="pd-validity-date">
+                                    {{ formatDate(v.validFrom) }}
+                                </span>
+                                <span class="pd-arrow-inf">→</span>
+                                <span v-if="v.validUntil" class="pd-validity-date">
+                                    {{ formatDate(v.validUntil) }}
+                                </span>
+                                <span v-else class="pd-arrow-inf">∞</span>
+                            </div>
+                            <span class="pd-validity-sub">{{ validityLabel(v) }}</span>
+                        </div>
+                    </div>
+                    <div>
+                        <div>
+                            <div class="pd-pricing-m">
+                                {{ formatMoney(v.monthlyNet) }} {{ msg.versions.perMonthUnit }}
+                            </div>
+                            <div class="pd-pricing-y">
+                                {{ formatMoney(v.yearlyNet) }} {{ msg.versions.perYearUnit }}
+                            </div>
+                        </div>
+                    </div>
+                    <div>
+                        <span class="pd-change-note" :title="v.changeNote ?? ''">
+                            {{ v.changeNote || '—' }}
                         </span>
                     </div>
-                </div>
-                <div>
-                    <div class="pd-validity">
-                        <div class="pd-validity-line">
-                            <span class="pd-validity-date">
-                                {{ formatDate(v.validFrom) }}
-                            </span>
-                            <span class="pd-arrow-inf">→</span>
-                            <span v-if="v.validUntil" class="pd-validity-date">
-                                {{ formatDate(v.validUntil) }}
-                            </span>
-                            <span v-else class="pd-arrow-inf">∞</span>
-                        </div>
-                        <span class="pd-validity-sub">{{ validityLabel(v) }}</span>
-                    </div>
-                </div>
-                <div>
-                    <div>
-                        <div class="pd-pricing-m">
-                            {{ formatMoney(v.monthlyNet) }} {{ msg.versions.perMonthUnit }}
-                        </div>
-                        <div class="pd-pricing-y">
-                            {{ formatMoney(v.yearlyNet) }} {{ msg.versions.perYearUnit }}
-                        </div>
-                    </div>
-                </div>
-                <div>
-                    <div>
-                        <div class="pd-impact-num">{{ impactByVersion[v.version] ?? 0 }}</div>
-                        <div class="pd-impact-sub">{{ msg.versions.tenants }}</div>
-                    </div>
-                </div>
-                <div>
-                    <span class="pd-change-note" :title="v.changeNote ?? ''">
-                        {{ v.changeNote || '—' }}
-                    </span>
-                </div>
-                <div class="pd-row-actions" @click.stop>
-                    <span
-                        v-if="editabilityOf(v).reason === 'pre-active'"
-                        class="pd-pre-active-chip"
-                        :title="msg.versions.preActiveTitle"
-                    >
-                        {{ msg.versions.preActiveChip }}
-                    </span>
-                    <template v-if="statusOf(v) === 'draft'">
-                        <q-btn
-                            class="btn btn--sm primary"
-                            flat
-                            dense
-                            no-caps
-                            :title="msg.versions.publishDraftTitle"
-                            @click="$emit('publish', v)"
-                        >
-                            <q-icon name="bolt" size="12px" />
-                        </q-btn>
-                    </template>
-                    <template v-if="editabilityOf(v).editable">
-                        <q-btn
-                            class="btn btn--sm"
-                            flat
-                            dense
-                            no-caps
-                            :title="
-                                editabilityOf(v).reason === 'pre-active'
-                                    ? msg.versions.editFutureVersionTitle
-                                    : msg.versions.editDraftTitle
-                            "
-                            @click="$emit('editDraft', v)"
-                        >
-                            <q-icon name="edit" size="12px" />
-                        </q-btn>
-                    </template>
-                    <template v-if="statusOf(v) === 'on-sale'">
+                    <div class="pd-row-actions" @click.stop>
                         <span
-                            v-if="v.endsAt"
+                            v-if="editabilityOf(v).reason === 'pre-active'"
+                            class="pd-pre-active-chip"
+                            :title="msg.versions.preActiveTitle"
+                        >
+                            {{ msg.versions.preActiveChip }}
+                        </span>
+                        <template v-if="statusOf(v) === 'draft'">
+                            <q-btn
+                                class="btn btn--sm primary"
+                                flat
+                                dense
+                                no-caps
+                                :title="msg.versions.publishDraftTitle"
+                                @click="$emit('publish', v)"
+                            >
+                                <q-icon name="bolt" size="12px" />
+                            </q-btn>
+                        </template>
+                        <template v-if="editabilityOf(v).editable">
+                            <q-btn
+                                class="btn btn--sm"
+                                flat
+                                dense
+                                no-caps
+                                :title="
+                                    editabilityOf(v).reason === 'pre-active'
+                                        ? msg.versions.editFutureVersionTitle
+                                        : msg.versions.editDraftTitle
+                                "
+                                @click="$emit('editDraft', v)"
+                            >
+                                <q-icon name="edit" size="12px" />
+                            </q-btn>
+                        </template>
+                        <template v-if="statusOf(v) === 'on-sale'">
+                            <span
+                                v-if="v.endsAt"
+                                class="pd-endsat-badge"
+                                :title="endsAtTitle(v.endsAt)"
+                            >
+                                {{ endsAtBadge(v.endsAt) }}
+                            </span>
+                            <!-- A version that follows ends the sale of this one by
+                                 itself, and the server takes no other day then. -->
+                            <q-btn
+                                v-if="v.supersededAt === null"
+                                class="btn btn--sm"
+                                flat
+                                dense
+                                no-caps
+                                :label="
+                                    v.endsAt
+                                        ? msg.versions.changeEndDateAction
+                                        : msg.versions.terminateAction
+                                "
+                                :title="
+                                    v.endsAt
+                                        ? msg.terminateDialog.titleChangeEndDate
+                                        : msg.terminateDialog.titleTerminate
+                                "
+                                @click="$emit('openTerminate', v)"
+                            />
+                        </template>
+                        <span
+                            v-if="retirementOf?.(v)"
                             class="pd-endsat-badge"
-                            :title="endsAtTitle(v.endsAt)"
+                            :title="retiredTitle(retirementOf(v)!)"
                         >
-                            {{ endsAtBadge(v.endsAt) }}
+                            {{ retiredChip(retirementOf(v)!) }}
                         </span>
+                        <RetirementProgressPills
+                            v-if="retirementOf?.(v)"
+                            :progress="retirementOf(v)!.progress"
+                        />
                         <q-btn
+                            v-if="canRetire?.(v)"
                             class="btn btn--sm"
                             flat
                             dense
                             no-caps
-                            :label="
-                                v.endsAt
-                                    ? msg.versions.changeEndDateAction
-                                    : msg.versions.terminateAction
-                            "
-                            :title="
-                                v.endsAt
-                                    ? msg.terminateDialog.titleChangeEndDate
-                                    : msg.terminateDialog.titleTerminate
-                            "
-                            @click="$emit('openTerminate', v)"
+                            :label="msg.versions.retireAction"
+                            :title="msg.versions.retireTitle"
+                            @click="$emit('openRetire', v)"
                         />
-                    </template>
-                    <span
-                        v-if="retirementOf?.(v)"
-                        class="pd-endsat-badge"
-                        :title="retiredTitle(retirementOf(v)!)"
-                    >
-                        {{ retiredChip(retirementOf(v)!) }}
-                    </span>
-                    <RetirementProgressPills
-                        v-if="retirementOf?.(v)"
-                        :progress="retirementOf(v)!.progress"
-                    />
-                    <q-btn
-                        v-if="canRetire?.(v)"
-                        class="btn btn--sm"
-                        flat
-                        dense
-                        no-caps
-                        :label="msg.versions.retireAction"
-                        :title="msg.versions.retireTitle"
-                        @click="$emit('openRetire', v)"
-                    />
+                    </div>
                 </div>
             </div>
         </div>
@@ -227,7 +224,6 @@ const props = defineProps<{
     draftVersion: PlanVersionRow | null;
     nextDraftVersion: number;
     timelineTicks: string[];
-    impactByVersion: Record<number, number>;
     statusOf: StatusOf;
     statusChip: StatusChipOf;
     editabilityOf: EditabilityOf;

@@ -523,6 +523,34 @@ describe('PlanVersionsService — Lifecycle', () => {
         );
     });
 
+    for (const [method, ask] of [
+        ['discardPlanDraft', (versions) => versions.discardPlanDraft('v-gone')],
+        ['getPlanVersion', (versions) => versions.getPlanVersion('v-gone')],
+        ['updatePlanDraft', (versions) => versions.updatePlanDraft('v-gone', {})],
+        ['publishPlanVersion', (versions) => versions.publishPlanVersion('v-gone')],
+        [
+            'terminatePlanVersion',
+            (versions) =>
+                versions.terminatePlanVersion('v-gone', new Date('2099-01-01T23:59:59.000Z')),
+        ],
+    ]) {
+        test(`${method}: a version that is gone is refused in the words of its code`, async () => {
+            const { versions } = await setupWithPlan();
+            await assert.rejects(
+                () => ask(versions),
+                (error) => {
+                    assert.equal(error.getStatus(), 404);
+                    assert.deepEqual(error.getResponse(), {
+                        code: 'PLAN_VERSION_NOT_FOUND',
+                        message: 'Version “v-gone” of the plan was not found.',
+                        params: { versionId: 'v-gone' },
+                    });
+                    return true;
+                },
+            );
+        });
+    }
+
     test('getPlanVersion: NotFound for unknown ID', async () => {
         const { versions } = await setupWithPlan();
         await assert.rejects(

@@ -19,7 +19,7 @@ import { inject, provide, type ComputedRef, type InjectionKey, type Ref } from '
 
 import type { RouteLocationMatched, RouteLocationNormalizedLoaded } from 'vue-router';
 
-import type { PlanRow, PlanVersionRow } from '@saasicat/core';
+import type { PlanRow, PlanVersionRow, StrictModeWarning } from '@saasicat/core';
 import type {
     BundleEntry,
     DiscoveryFeature,
@@ -97,8 +97,10 @@ export interface PlanAreaContext {
     saving: Ref<boolean>;
     /** True while a version is being published. */
     publishing: Ref<boolean>;
-    /** The last write failure, or `null`. */
+    /** Why the last write did not go through as asked, or `null`. */
     saveError: Ref<string | null>;
+    /** What the check of the version found, where that is what refused it. */
+    findings: Ref<StrictModeWarning[]>;
     /**
      * Persists the draft, and says whether it was written.
      *

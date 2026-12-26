@@ -10,7 +10,7 @@ export interface PlanStep {
     router: Router;
     area: PlanAreaContext;
     wizard: PlanWizardState;
-    /** Forgets the draft and returns to the list. */
+    /** Forgets the draft and returns to the list, unless another plan's was opened since. */
     leaveWizard: () => void;
 }
 
@@ -30,8 +30,8 @@ export function usePlanStep(): PlanStep {
     const area = usePlanArea();
     const wizard = usePlanWizard();
 
-    const hasDraftOfThePlan =
-        wizard.editing.value !== null && wizard.planKey.value === area.plan.value?.planKey;
+    const planKey = wizard.planKey.value;
+    const hasDraftOfThePlan = wizard.editing.value !== null && planKey === area.plan.value?.planKey;
     if (!hasDraftOfThePlan) void router.replace(area.routes.value.list);
 
     return {
@@ -39,6 +39,7 @@ export function usePlanStep(): PlanStep {
         area,
         wizard,
         leaveWizard: () => {
+            if (wizard.planKey.value !== planKey) return;
             wizard.reset();
             void router.push(area.routes.value.list);
         },

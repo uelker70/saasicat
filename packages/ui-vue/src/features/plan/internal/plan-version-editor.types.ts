@@ -28,6 +28,8 @@ export interface PredecessorVersion {
     yearlyNet: string;
     /** "Valid from" of the predecessor version — the draft must start strictly after it. */
     validFrom: string | null;
+    /** The end set for its sale, where there is one. */
+    endsAt: string | null;
 }
 
 export interface EditorDiffRow {

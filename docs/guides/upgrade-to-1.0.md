@@ -9014,6 +9014,41 @@ reads `params.validFrom`, `validUntil`, `previousValidFrom`, `previousValidUntil
 `requiredValidFrom` gets a day. The fields beside `params` in the body are unchanged, and so is what
 an entry that is no date answers.
 
+### The plans page takes what is typed, and says every refusal itself
+
+The texts of the plans page are worded anew, most of them under the same key. An application that
+words no text of `plans`, `planDetail`, `planEditor` or `planVersions` in its `i18n`, tests none of
+them and does not call `useBulkPublish` has nothing to change.
+
+| gone from `SaMessages` (`@saasicat/ui-vue`)                                                                                                                                                                                       | instead                                                                           |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| every `plans.page.error…` but `errorPlanAlreadyRemoved` and `errorDraftAlreadyRemoved`; `planDetail.terminateDialog.errorDateNotFuture`, `errorVersionNotLive`, `errorNotImplemented`, `errorFailed`                              | `errors`, and `errors.codes` for each code                                        |
+| `plans.regressionFields`                                                                                                                                                                                                          | `planVersions.diffFields`                                                         |
+| `plans.list.actionOpenInCockpit`                                                                                                                                                                                                  | `plans.list.actionOpenPlan`                                                       |
+| `planEditor.header.supersedeNoteBefore`, `supersedeNoteAfter`                                                                                                                                                                     | `planEditor.header.supersedeNote` with `{day}`                                    |
+| `planEditor.basket.until`                                                                                                                                                                                                         | `planEditor.basket.validUntil`                                                    |
+| `planEditor.editor.validUntilHintFallback`, `checklistTenantImpact`, `planEditor.catalogPreview.footerChangeNote`                                                                                                                 | nothing: a tenant is offered the version, and the note is not on the pricing page |
+| `planDetail.impact`; `planDetail.header.backToList`, `viewInCatalog`, `draftAlreadyOpen`; `planDetail.versions.colPricing`, `colEffect`, `colImpact`, `colChangeNoteShort`, `tenants`, `empty`, `publish`, `viewDiff`, `updated…` | nothing: no page shows them                                                       |
+| `planDetail.diff.title`, `noComparison`, `noChangesDetected`, `sectionLabel…`, `priceYearMonthLabel`, `pricePair`                                                                                                                 | nothing: no page shows them                                                       |
+| `planVersions.compareEnd`, `status`, `timeline`, `diff`, `format`                                                                                                                                                                 | nothing: no page shows them                                                       |
+
+1. **Where your `i18n.overrides` name a message that is gone**, delete the entry. The compiler names
+   the key. `planVersions.bulkPublish.changeNoteRequired` carries `{version}` now;
+   `plans.createDialog.errorKeyExists` has lost its `{key}`, and `planDetail.diff.emptyText` its
+   `{selected}`. If yours words `shell.mfa.invalidCode`, look at `shell.mfa.codeOrSession` as well:
+   it is said where a `401` does not name what it refused, a code or a session that has ended.
+2. **Where you call `useBulkPublish`**, pass `draftEndpoints` beside `endpoints`:
+   `{ plan: (id) => '/api/v1/admin/catalog/plan-versions/' + id }`, with the prefix of your
+   application. The change note is stored there before each draft is published; the publish route
+   reads none, so without it the note is lost. A failed item's `error` is the sentence of the refusal
+   and no longer begins with `HTTP 409:`. A second `run` sends only what is not published yet.
+3. **Where a client of your own reads a refusal of a plan or of an add-on**, read its `code` and
+   `params`. The codes are the ones they were; the English `message` is worded anew, a number that
+   stood in it is in `params` as well, and `params.operation` is gone from
+   `PLAN_HAS_PUBLISHED_VERSIONS`, the refusal to delete a plan.
+
+There is no codemod step: whether your words still fit is yours to say.
+
 ## What the codemod leaves to you
 
 1. **`FEATURE_UI_REGISTRY_TOKEN` imported from `@saasicat/nest`** — pick the entry you mean.

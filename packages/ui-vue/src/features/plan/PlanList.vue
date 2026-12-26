@@ -28,10 +28,7 @@
             </div>
 
             <div v-if="filteredPlans.length === 0" class="sa-plan-list-empty">
-                <template v-if="resolvedPlans.length === 0">
-                    {{ msg.list.emptyNoPlans }}
-                </template>
-                <template v-else>{{ emptyNoMatch }}</template>
+                {{ emptyText }}
             </div>
 
             <ul v-else class="sa-plan-list-list" role="list">
@@ -91,7 +88,11 @@
                                     <span
                                         v-else
                                         class="sa-plan-list-chip sa-plan-list-chip--supersed sa-plan-list-chip--dot"
-                                        >{{ msg.list.chipNothingOnSale }}</span
+                                        >{{
+                                            p.versionsKnown
+                                                ? msg.list.chipNothingOnSale
+                                                : msg.page.versionsUnknown
+                                        }}</span
                                     >
                                 </div>
                             </div>
@@ -165,46 +166,54 @@
                         </div>
 
                         <div class="sa-plan-list-actions" @click.stop>
-                            <q-btn
-                                v-if="hasAnyPublished(p)"
-                                flat
-                                dense
-                                no-caps
-                                disable
-                                :title="msg.list.actionDeleteBlocked"
-                            >
-                                <q-icon name="lock" />
-                            </q-btn>
-                            <q-btn
-                                v-else
-                                flat
-                                dense
-                                no-caps
-                                color="negative"
-                                :title="msg.list.actionDeletePlan"
-                                @click="$emit('archivePlan', p.plan, false)"
-                            >
-                                <q-icon name="delete" />
-                            </q-btn>
-                            <q-btn
-                                flat
-                                dense
-                                no-caps
-                                :title="msg.list.actionClonePlan"
-                                @click="$emit('clonePlan', p.plan)"
-                            >
-                                <q-icon name="content_copy" />
-                            </q-btn>
-                            <q-btn
-                                flat
-                                dense
-                                no-caps
-                                :title="msg.list.actionNewVersion"
-                                :disable="!!p.draft"
-                                @click="onNewVersion(p)"
-                            >
-                                <q-icon name="edit" />
-                            </q-btn>
+                            <!-- What can be done with a plan hangs on its versions, so
+                                 one whose versions were not read can only be opened. -->
+                            <template v-if="p.versionsKnown">
+                                <q-btn
+                                    v-if="hasAnyPublished(p)"
+                                    flat
+                                    dense
+                                    no-caps
+                                    disable
+                                    :title="msg.list.actionDeleteBlocked"
+                                >
+                                    <q-icon name="lock" />
+                                </q-btn>
+                                <q-btn
+                                    v-else
+                                    flat
+                                    dense
+                                    no-caps
+                                    color="negative"
+                                    :title="msg.list.actionDeletePlan"
+                                    @click="$emit('archivePlan', p.plan, false)"
+                                >
+                                    <q-icon name="delete" />
+                                </q-btn>
+                                <q-btn
+                                    flat
+                                    dense
+                                    no-caps
+                                    :title="msg.list.actionClonePlan"
+                                    @click="$emit('clonePlan', p.plan)"
+                                >
+                                    <q-icon name="content_copy" />
+                                </q-btn>
+                                <q-btn
+                                    flat
+                                    dense
+                                    no-caps
+                                    :title="
+                                        p.onSale
+                                            ? msg.list.actionNewVersion
+                                            : msg.list.actionOpenPlan
+                                    "
+                                    :disable="!!p.draft"
+                                    @click="onNewVersion(p)"
+                                >
+                                    <q-icon name="edit" />
+                                </q-btn>
+                            </template>
                             <q-btn
                                 flat
                                 dense
@@ -321,7 +330,7 @@
                                 flat
                                 dense
                                 no-caps
-                                :title="msg.list.actionOpenInCockpit"
+                                :title="msg.list.actionOpenPlan"
                                 @click="$emit('openPlan', p.plan)"
                             >
                                 <q-icon name="chevron_right" />
@@ -398,22 +407,25 @@ const resolvedPlans = computed(() =>
     }),
 );
 
+// A plan with nothing on sale, nothing scheduled and no draft is hidden —
+// the admin listing shows what is sold now or will be.
+const listedPlans = computed(() => resolvedPlans.value.filter((p) => !p.allExpired));
 const filteredPlans = computed(() => {
-    // A plan with nothing on sale, nothing scheduled and no draft is hidden —
-    // the admin listing shows what is sold now or will be.
-    const base = resolvedPlans.value.filter((p) => !p.allExpired);
     const q = (search.value ?? '').trim().toLocaleLowerCase(intlLocale.value);
-    if (!q) return base;
-    return base.filter(
+    if (!q) return listedPlans.value;
+    return listedPlans.value.filter(
         (p) =>
             p.planKey.toLocaleLowerCase(intlLocale.value).includes(q) ||
             p.label.toLocaleLowerCase(intlLocale.value).includes(q),
     );
 });
 
-const emptyNoMatch = computed(() =>
-    formatMessage(msg.value.list.emptyNoMatch, { query: search.value ?? '' }),
-);
+const emptyText = computed(() => {
+    const { emptyNoPlans, emptyAllOffSale, emptyNoMatch } = msg.value.list;
+    if (resolvedPlans.value.length === 0) return emptyNoPlans;
+    if (listedPlans.value.length === 0) return emptyAllOffSale;
+    return formatMessage(emptyNoMatch, { query: (search.value ?? '').trim() });
+});
 
 function validityRange(prefix: string, validFrom: string, validUntil: string | null): string {
     const range = `${prefix} ${formatStoredDay(validFrom, intlLocale.value)}`;

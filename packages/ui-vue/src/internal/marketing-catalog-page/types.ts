@@ -28,6 +28,8 @@ export interface MarketingRow {
     accent: string;
     /** Version currently selected in the UI (default: today-active). */
     liveVersion: PlanVersionRow | null;
+    /** Whether the versions of the plan could be read, so that none means there is none. */
+    versionsKnown: boolean;
     /** All published versions of the plan, sorted by validFrom asc. */
     publishedVersions: PlanVersionRow[];
     projection: MarketingProjectionRow | null;

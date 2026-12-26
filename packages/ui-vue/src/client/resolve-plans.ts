@@ -39,6 +39,8 @@ export interface ResolvedPlan<P extends PlanRowLike, V extends PlanVersionLike> 
     primary: V | null;
     /** Versions on sale from a later day first, then drafts. */
     subRows: V[];
+    /** Whether the versions of the plan were read: nothing about its sale is known without them. */
+    versionsKnown: boolean;
     hasAnyVersion: boolean;
     /** Nothing on sale, nothing scheduled, no draft: hidden from the admin listing. */
     allExpired: boolean;
@@ -48,6 +50,7 @@ export interface ResolvedPlan<P extends PlanRowLike, V extends PlanVersionLike> 
 
 export interface ResolvePlansInput<P extends PlanRowLike, V extends PlanVersionLike> {
     plans: readonly P[];
+    /** The versions of each plan; one without an entry was not read. */
     versionsByPlanId: Record<string, V[]>;
     tenantCountsByPlanKey: Record<string, number>;
     /** Injectable for tests; defaults to the current moment. */
@@ -92,6 +95,7 @@ export function resolvePlans<P extends PlanRowLike, V extends PlanVersionLike>({
                 onSale,
                 primary,
                 subRows,
+                versionsKnown: versionsByPlanId[plan.id] !== undefined,
                 hasAnyVersion: versions.length > 0,
                 allExpired:
                     versions.length > 0 &&

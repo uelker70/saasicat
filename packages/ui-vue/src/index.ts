@@ -134,6 +134,10 @@ export * from './vue/use-steps.js';
 export * from './vue/plan-wizard.js';
 export * from './vue/use-mfa-prompt.js';
 export * from './vue/use-version-draft-problems.js';
+export * from './vue/use-plan-version-readings.js';
+export * from './vue/use-plan-version-writes.js';
+export * from './vue/use-plan-publish-dialog.js';
+export * from './vue/use-plan-audit.js';
 export * from './vue/use-sign-out.js';
 // Loader factory that builds BootLoader + ManifestLoader from the same
 // endpoint configuration as createSuperAdminApp() — so that endpoints live

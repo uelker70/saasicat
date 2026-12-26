@@ -537,3 +537,19 @@ test('a language that cannot be read is said, and nothing can be written over it
     expect(document.querySelector('.sa-marketing-banner--error')).not.toBeNull();
     expect(badge().disabled).toBe(true);
 });
+
+// @requirement SC-UI-005 — A failure appears where the person was looking
+test('versions that cannot be read are said to be that, not to be missing', async () => {
+    await open({ versionsUnreadable: () => true }, null);
+    expect(document.querySelector('.sa-marketing')?.textContent).toContain('Down for now');
+    expect(planRow().textContent).toContain('versions unknown');
+    expect(planRow().textContent).not.toContain('no version');
+});
+
+// @requirement SC-UI-005 — A failure appears where the person was looking
+test('versions of one plan that cannot be read leave the other to be worked on', async () => {
+    const page = await open({ versionsUnreadable: () => true }, OTHER_PLAN);
+    await paste(() => badge(OTHER_PLAN), 'New');
+    await leave(() => badge(OTHER_PLAN));
+    expect(page.writes).toMatchObject([{ at: 'v-max-1/en', data: { badge: 'New' } }]);
+});

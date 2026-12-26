@@ -71,6 +71,7 @@ import {
     type BundleDeletionCheck,
 } from './catalog.tokens.js';
 import { answeringRefusals } from '../errors/answering-refusals.js';
+import { codedError } from '../errors/coded-error.js';
 import { loadApprovedCatalogKeys } from './approved-keys.js';
 import { blockingStrictModeWarnings, validateBundleDraft } from './strict-mode-check.js';
 
@@ -217,11 +218,11 @@ export class BundlesService {
     async discardBundleDraft(versionId: string): Promise<void> {
         const existing = await this.repo.findVersionById(versionId);
         if (!existing) {
-            throw new NotFoundException({
-                code: CATALOG_ERROR_CODES.BUNDLE_VERSION_NOT_FOUND,
-                message: `Add-on version '${versionId}' not found`,
-                params: { bundleVersionId: versionId },
-            });
+            throw new NotFoundException(
+                codedError(CATALOG_ERROR_CODES.BUNDLE_VERSION_NOT_FOUND, {
+                    bundleVersionId: versionId,
+                }),
+            );
         }
         if (existing.publishedAt !== null) {
             throw new UnprocessableEntityException({
@@ -253,11 +254,11 @@ export class BundlesService {
     async getBundleVersion(versionId: string): Promise<BundleVersionRow> {
         const version = await this.repo.findVersionById(versionId);
         if (!version) {
-            throw new NotFoundException({
-                code: CATALOG_ERROR_CODES.BUNDLE_VERSION_NOT_FOUND,
-                message: `Add-on version '${versionId}' not found`,
-                params: { bundleVersionId: versionId },
-            });
+            throw new NotFoundException(
+                codedError(CATALOG_ERROR_CODES.BUNDLE_VERSION_NOT_FOUND, {
+                    bundleVersionId: versionId,
+                }),
+            );
         }
         const [annotated] = await this.annotateEditability([version]);
         return annotated;
@@ -355,11 +356,11 @@ export class BundlesService {
     ): Promise<BundleVersionMutationResult> {
         const existing = await this.repo.findVersionById(versionId);
         if (!existing) {
-            throw new NotFoundException({
-                code: CATALOG_ERROR_CODES.BUNDLE_VERSION_NOT_FOUND,
-                message: `Add-on version '${versionId}' not found`,
-                params: { bundleVersionId: versionId },
-            });
+            throw new NotFoundException(
+                codedError(CATALOG_ERROR_CODES.BUNDLE_VERSION_NOT_FOUND, {
+                    bundleVersionId: versionId,
+                }),
+            );
         }
 
         const [annotated] = await this.annotateEditability([existing]);
@@ -404,11 +405,11 @@ export class BundlesService {
     ): Promise<BundleVersionMutationResult> {
         const draft = await this.repo.findVersionById(versionId);
         if (!draft) {
-            throw new NotFoundException({
-                code: CATALOG_ERROR_CODES.BUNDLE_VERSION_NOT_FOUND,
-                message: `Add-on version '${versionId}' not found`,
-                params: { bundleVersionId: versionId },
-            });
+            throw new NotFoundException(
+                codedError(CATALOG_ERROR_CODES.BUNDLE_VERSION_NOT_FOUND, {
+                    bundleVersionId: versionId,
+                }),
+            );
         }
         if (draft.publishedAt !== null) {
             throw new UnprocessableEntityException({
@@ -464,10 +465,7 @@ export class BundlesService {
                 v !== null && v !== undefined && Number.parseFloat(String(v)) <= 0;
             if (explicitZero(draft.monthlyNet) || explicitZero(draft.yearlyNet)) {
                 throw new UnprocessableEntityException({
-                    code: CATALOG_ERROR_CODES.BUNDLE_VERSION_ZERO_PRICE,
-                    message:
-                        'An add-on version cannot be published with an explicit price of 0.00 (guard ' +
-                        'against seed placeholders). For free add-ons leave it null, or set allowZeroPrice.',
+                    ...codedError(CATALOG_ERROR_CODES.BUNDLE_VERSION_ZERO_PRICE),
                     monthlyNet: draft.monthlyNet,
                     yearlyNet: draft.yearlyNet,
                 });

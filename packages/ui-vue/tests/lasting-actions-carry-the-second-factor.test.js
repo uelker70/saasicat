@@ -15,7 +15,9 @@ import assert from 'node:assert/strict';
 
 import {
     AdminError,
+    DEFAULT_SA_LOCALE,
     MFA_CODE_HEADER,
+    SA_MESSAGES,
     bundleVersionsResource,
     createAdminResourceClient,
     createResourceRegistry,
@@ -167,6 +169,8 @@ describe('a lasting action carries the code in the header, and only when there i
 
 describe('the dialog loop the pages share', () => {
     const INVALID = 'That code was refused.';
+    /** What is said where the answer does not name what it refused. */
+    const CODE_OR_SESSION = SA_MESSAGES[DEFAULT_SA_LOCALE].shell.mfa.codeOrSession;
     const refused = () => new AdminError({ message: 'refused', status: 401 });
 
     test('the action runs with the entered code, and the dialog closes after it', async () => {
@@ -211,7 +215,11 @@ describe('the dialog loop the pages share', () => {
         for (let i = 0; i < 10; i += 1) await Promise.resolve();
 
         assert.equal(mfa.show.value, true);
-        assert.equal(mfa.error.value, INVALID, 'the refusal was not on the reopened dialog');
+        assert.equal(
+            mfa.error.value,
+            CODE_OR_SESSION,
+            'the refusal was not on the reopened dialog',
+        );
 
         mfa.onConfirm(CODE);
         assert.deepEqual(await outcome, { done: true, value: 'suspended' });
@@ -232,7 +240,7 @@ describe('the dialog loop the pages share', () => {
         });
         mfa.onConfirm('000000');
         for (let i = 0; i < 20; i += 1) await Promise.resolve();
-        assert.equal(mfa.error.value, INVALID);
+        assert.equal(mfa.error.value, CODE_OR_SESSION);
         mfa.onConfirm(CODE);
         assert.deepEqual(await outcome, { done: true, value: 'purged' });
     });

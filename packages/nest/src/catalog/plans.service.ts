@@ -24,6 +24,7 @@ import type {
 import { RLS_BYPASS_PORT_TOKEN } from '../admin/admin.tokens.js';
 import { readAcrossTenants } from '../admin/read-across-tenants.js';
 import { answeringRefusals } from '../errors/answering-refusals.js';
+import { codedError } from '../errors/coded-error.js';
 import { SUBSCRIPTION_REPOSITORY_TOKEN } from '../entitlement/entitlement.tokens.js';
 import { PLAN_REPOSITORY_TOKEN } from './catalog.tokens.js';
 import { CATALOG_ERROR_CODES } from '@saasicat/core';
@@ -64,22 +65,16 @@ export class PlansService {
     async getPlan(planId: string): Promise<PlanRow> {
         const plan = await this.repo.findById(planId);
         if (!plan) {
-            throw new NotFoundException({
-                code: CATALOG_ERROR_CODES.PLAN_NOT_FOUND,
-                message: `Plan '${planId}' not found`,
-                params: { planId },
-            });
+            throw new NotFoundException(codedError(CATALOG_ERROR_CODES.PLAN_NOT_FOUND, { planId }));
         }
         return plan;
     }
 
     async createPlan(data: CreatePlanData): Promise<PlanRow> {
         const taken = () =>
-            new UnprocessableEntityException({
-                code: CATALOG_ERROR_CODES.PLAN_ALREADY_EXISTS,
-                message: `Plan '${data.planKey}' already exists`,
-                params: { planKey: data.planKey },
-            });
+            new UnprocessableEntityException(
+                codedError(CATALOG_ERROR_CODES.PLAN_ALREADY_EXISTS, { planKey: data.planKey }),
+            );
         if (await this.repo.findByKey(data.planKey)) throw taken();
         return answeringRefusals(() => this.repo.create(data), {
             [CATALOG_ERROR_CODES.PLAN_ALREADY_EXISTS]: taken,
@@ -89,11 +84,7 @@ export class PlansService {
     async updatePlan(planId: string, data: UpdatePlanData): Promise<PlanRow> {
         const existing = await this.repo.findById(planId);
         if (!existing) {
-            throw new NotFoundException({
-                code: CATALOG_ERROR_CODES.PLAN_NOT_FOUND,
-                message: `Plan '${planId}' not found`,
-                params: { planId },
-            });
+            throw new NotFoundException(codedError(CATALOG_ERROR_CODES.PLAN_NOT_FOUND, { planId }));
         }
         return this.repo.update(planId, data);
     }
@@ -101,11 +92,7 @@ export class PlansService {
     async softDeletePlan(planId: string): Promise<void> {
         const existing = await this.repo.findById(planId);
         if (!existing) {
-            throw new NotFoundException({
-                code: CATALOG_ERROR_CODES.PLAN_NOT_FOUND,
-                message: `Plan '${planId}' not found`,
-                params: { planId },
-            });
+            throw new NotFoundException(codedError(CATALOG_ERROR_CODES.PLAN_NOT_FOUND, { planId }));
         }
         if (existing.deletedAt !== null) return; // idempotent
 
@@ -113,7 +100,7 @@ export class PlansService {
         // superseded) must not be deleted — existing subscriptions
         // reference the published versions (contract protection P1) and
         // audit trails need a stable plan master record.
-        await this.assertNoPublishedVersions(existing.planKey, 'soft-delete');
+        await this.assertNoPublishedVersions(existing.planKey);
         await this.repo.softDelete(planId);
     }
 
@@ -130,17 +117,13 @@ export class PlansService {
     async hardDeletePlan(planId: string): Promise<void> {
         const existing = await this.repo.findById(planId);
         if (!existing) {
-            throw new NotFoundException({
-                code: CATALOG_ERROR_CODES.PLAN_NOT_FOUND,
-                message: `Plan '${planId}' not found`,
-                params: { planId },
-            });
+            throw new NotFoundException(codedError(CATALOG_ERROR_CODES.PLAN_NOT_FOUND, { planId }));
         }
 
         // Strict protection rule: published versions block any deletion
         // (contract protection P1). Drafts additionally block hard-delete —
         // the caller must first discard them via the discard route.
-        await this.assertNoPublishedVersions(existing.planKey, 'hard-delete');
+        await this.assertNoPublishedVersions(existing.planKey);
         await this.assertNoDrafts(existing.planKey);
 
         if (typeof this.repo.hardDelete !== 'function') {
@@ -161,24 +144,21 @@ export class PlansService {
      * reference it via the version, and the audit log must be able to resolve
      * the plan.
      */
-    private async assertNoPublishedVersions(planKey: string, op: string): Promise<void> {
+    private async assertNoPublishedVersions(planKey: string): Promise<void> {
         if (typeof this.repo.listVersions !== 'function') return;
         const versions = await this.repo.listVersions(planKey);
         const published = versions.filter((v) => v.publishedAt !== null);
         if (published.length === 0) return;
         const live = published.filter((v) => v.supersededAt === null).length;
         const superseded = published.length - live;
-        throw new UnprocessableEntityException({
-            code: CATALOG_ERROR_CODES.PLAN_HAS_PUBLISHED_VERSIONS,
-            message:
-                `Plan '${planKey}' cannot be ${op === 'hard-delete' ? 'deleted' : 'archived'} — ` +
-                `it has ${published.length} published version(s) (${live} live, ${superseded} superseded). ` +
-                `Existing subscriptions reference those versions (contract protection P1), ` +
-                `so the plan record must be preserved.`,
-            params: { planKey, operation: op },
+        const counts = {
             publishedCount: published.length,
             liveCount: live,
             supersededCount: superseded,
+        };
+        throw new UnprocessableEntityException({
+            ...codedError(CATALOG_ERROR_CODES.PLAN_HAS_PUBLISHED_VERSIONS, { planKey, ...counts }),
+            ...counts,
         });
     }
 
@@ -187,13 +167,10 @@ export class PlansService {
         const versions = await this.repo.listVersions(planKey);
         const drafts = versions.filter((v) => v.publishedAt === null);
         if (drafts.length === 0) return;
+        const draftCount = drafts.length;
         throw new UnprocessableEntityException({
-            code: CATALOG_ERROR_CODES.PLAN_HAS_DRAFTS,
-            message:
-                `Plan '${planKey}' still has ${drafts.length} open draft version(s). ` +
-                `Discard them first (DELETE /admin/catalog/plan-versions/:id) or publish them.`,
-            params: { planKey },
-            draftCount: drafts.length,
+            ...codedError(CATALOG_ERROR_CODES.PLAN_HAS_DRAFTS, { planKey, draftCount }),
+            draftCount,
         });
     }
 }

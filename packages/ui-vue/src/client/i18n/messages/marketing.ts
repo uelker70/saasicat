@@ -59,6 +59,7 @@ export const marketingMessages = defineMessages(
             // An entry that was refused once its field is no longer in sight.
             notStored: '{plan}: nicht gespeichert. {reason}',
             noVersion: 'keine Version',
+            versionsUnknown: 'Versionen unbekannt',
             hidden: 'versteckt',
             featured: 'Featured',
             expandTitle: 'Teaser, Trial & Top-Features bearbeiten',
@@ -189,6 +190,7 @@ export const marketingMessages = defineMessages(
             versionValidFromUnknown: 'unknown',
             notStored: '{plan}: not stored. {reason}',
             noVersion: 'no version',
+            versionsUnknown: 'versions unknown',
             hidden: 'hidden',
             featured: 'Featured',
             expandTitle: 'Edit teaser, trial & top features',

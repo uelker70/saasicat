@@ -549,6 +549,10 @@ async function toggle(bundle: BundleRow): Promise<void> {
         const rows = await refreshVersions(bundle.id);
         if (!selectedIdOf(bundle.id)) selectDefaultVersion(bundle.id, rows);
     } catch (err) {
+        if (openKey.value !== bundle.id) return;
+        // Left open, it would show an add-on without versions, and a new one
+        // copies what is on sale.
+        openKey.value = null;
         actionError.value = err;
     }
 }

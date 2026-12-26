@@ -1,5 +1,5 @@
 import { CATALOG_ERROR_CODES } from './error-codes.js';
-import { PersistenceRefusal } from './errors.js';
+import type { PersistenceRefusal } from './errors.js';
 import { refusal } from './refusal.js';
 
 /** The two versioned catalogue entities, by the name their rows go by. */
@@ -35,9 +35,7 @@ export function catalogVersionGone(
     versionId: string,
 ): PersistenceRefusal {
     const { code, param } = CASES[kind].gone;
-    return new PersistenceRefusal(code, 'gone', `${kind} '${versionId}' not found.`, {
-        [param]: versionId,
-    });
+    return refusal(code, 'gone', { [param]: versionId });
 }
 
 /**

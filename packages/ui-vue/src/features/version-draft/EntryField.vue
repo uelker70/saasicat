@@ -14,6 +14,7 @@
                 :type="type"
                 :rows="type === 'textarea' ? 2 : undefined"
                 :inputmode="inputmode"
+                :min="min"
                 :placeholder="placeholder"
                 :disable="disable"
                 :error="error !== null"
@@ -46,6 +47,8 @@ withDefaults(
         label: string;
         type?: 'text' | 'date' | 'textarea';
         inputmode?: 'decimal';
+        /** The first day a date field offers, `YYYY-MM-DD`. */
+        min?: string;
         /** Stands inside the field, behind what is typed. */
         unit?: string;
         placeholder?: string;
@@ -56,6 +59,7 @@ withDefaults(
     {
         type: 'text',
         inputmode: undefined,
+        min: undefined,
         unit: undefined,
         placeholder: undefined,
         hint: undefined,

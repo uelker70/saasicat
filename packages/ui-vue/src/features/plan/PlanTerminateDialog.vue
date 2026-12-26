@@ -16,29 +16,13 @@
                 {{ bodyExpiry }} <b>{{ msg.terminateDialog.bodyWithout }}</b>
                 {{ msg.terminateDialog.bodySuffix }}
             </div>
-            <q-input
+            <EntryField
+                class="q-mt-md"
+                type="date"
                 :model-value="dateInput"
                 :label="msg.terminateDialog.dateLabel"
-                type="text"
-                class="q-mt-md"
-                mask="####-##-##"
-                placeholder="2026-12-31"
-                @update:model-value="$emit('update:dateInput', String($event ?? ''))"
-            >
-                <template #append>
-                    <q-icon name="event" class="cursor-pointer">
-                        <q-popup-proxy cover transition-show="scale" transition-hide="scale">
-                            <q-date
-                                :model-value="dateInput"
-                                mask="YYYY-MM-DD"
-                                @update:model-value="
-                                    $emit('update:dateInput', String($event ?? ''))
-                                "
-                            />
-                        </q-popup-proxy>
-                    </q-icon>
-                </template>
-            </q-input>
+                @update:model-value="$emit('update:dateInput', $event)"
+            />
         </div>
         <template #footer>
             <AdminBanner v-if="error" tone="negative">{{ error }}</AdminBanner>
@@ -58,6 +42,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
+import EntryField from '../version-draft/EntryField.vue';
 import AdminBanner from '../../ui/feedback/AdminBanner.vue';
 import AdminDialog from '../../ui/overlay/AdminDialog.vue';
 import type { PlanRow, PlanVersionRow } from '@saasicat/core';

@@ -15,7 +15,7 @@
 
 import { flushPromises } from '@vue/test-utils';
 import { afterEach, describe, expect, test } from 'vitest';
-import { computed, defineComponent, h } from 'vue';
+import { computed, defineComponent, h, ref } from 'vue';
 import { createMemoryHistory, createRouter } from 'vue-router';
 
 import PlanReview from '../../src/features/plan/PlanReview.vue';
@@ -116,6 +116,7 @@ function mountArea(outcome: { save?: boolean; publish?: boolean } = {}) {
                 saving: { value: false } as never,
                 publishing: { value: false } as never,
                 saveError: { value: null } as never,
+                findings: ref([]),
                 // The real ones report whether the write happened; the steps
                 // are only allowed to leave when it did.
                 saveDraft: async (payload) => {

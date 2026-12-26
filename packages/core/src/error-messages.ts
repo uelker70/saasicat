@@ -40,39 +40,37 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
     AUTH_GUARDS_NOT_CONFIGURED: 'TenantBillingModule.forRoot.authGuards is not configured.',
     // ── catalog ──
     PLAN_HAS_DRAFTS:
-        "Plan '{planKey}' still has {draftCount} open draft version(s). Discard them first (DELETE /admin/catalog/plan-versions/:id) or publish them.",
+        'Plan “{planKey}” still has open drafts ({draftCount}). It can be deleted once they are discarded.',
     PLAN_HAS_PUBLISHED_VERSIONS:
-        "Plan '{planKey}' cannot be {operation} — it has {publishedCount} published version(s) ({liveCount} live, {supersededCount} superseded). Existing subscriptions reference those versions (contract protection P1), so the plan record must be preserved.",
-    PLAN_HARD_DELETE_NOT_IMPLEMENTED:
-        'Hard delete is not implemented in the current repository. Implement PlanRepository.hardDelete.',
+        'Plan “{planKey}” cannot be deleted, because it has been published and subscriptions may run on its versions (published versions: {publishedCount}, not replaced: {liveCount}, replaced: {supersededCount}).',
+    PLAN_HARD_DELETE_NOT_IMPLEMENTED: 'This installation cannot delete plans.',
     PLAN_VERSION_ALREADY_PUBLISHED:
-        "PlanVersion '{versionId}' is already published; it is not published again or discarded.",
+        'This plan version ({versionId}) is already published. It can neither be published again nor discarded.',
     PLAN_VERSION_NOT_EDITABLE:
-        "PlanVersion '{versionId}' is not editable. Only drafts and published versions are editable that are latest-in-chain, bind no subscription yet, and whose validFrom lies in the future.",
+        'This plan version ({versionId}) can no longer be changed. A draft can be, and so can the newest version while it is not on sale yet and no subscription runs on it.',
     PLAN_VERSION_REGRESSION:
-        'This plan version is regressive (feature removed / quota lowered / price raised). Publishing requires an explicit `forceRegressive: true` (UI confirmation dialog with MFA).',
+        'This plan version takes something away or costs more: a feature is missing, a quota is lower or a price is higher. To publish it, confirm explicitly that this is intended.',
     PLAN_VERSION_ZERO_PRICE:
-        'A plan version cannot be published with a price of 0.00 (guard against seed placeholder). For deliberately free special contracts, set allowZeroPrice.',
-    PLAN_VERSION_DISCARD_NOT_IMPLEMENTED:
-        'Discard is not implemented in the current repository. Implement PlanRepository.deletePlanVersionDraft.',
+        'The monthly or the yearly price of this plan version is 0.00. To publish it, confirm explicitly that the price is meant.',
+    PLAN_VERSION_DISCARD_NOT_IMPLEMENTED: 'This installation cannot discard drafts.',
     PLAN_VERSION_NOT_PUBLISHED:
-        "PlanVersion '{versionId}' is not published and cannot be terminated.",
+        'This plan version ({versionId}) is still a draft. It is not sold, so there is no sale to end.',
     PLAN_VERSION_SUPERSEDED:
-        "PlanVersion '{versionId}' has already been superseded by a newer version and cannot be terminated.",
-    PLAN_VERSION_VALID_FROM_REQUIRED:
-        'validFrom must be set when publishing (on the draft or the publish call)..',
-    PLAN_VERSION_VALID_FROM_INVALID: "validFrom '{validFrom}' is not a day (YYYY-MM-DD)",
+        'A successor to this plan version ({versionId}) is already published. Its sale ends by itself the day before the successor applies.',
+    PLAN_VERSION_VALID_FROM_REQUIRED: '“Valid from” is missing. Please give a date to publish.',
+    PLAN_VERSION_VALID_FROM_INVALID:
+        '“Valid from” ({validFrom}) is not a date in the form YYYY-MM-DD.',
     PLAN_VERSION_VALID_FROM_NOT_AFTER_PREVIOUS:
-        'validFrom ({validFrom}) must be strictly after the validFrom of the previous version ({previousValidFrom}).',
+        '“Valid from” ({validFrom}) must be after the “Valid from” of the previous version ({previousValidFrom}).',
     PLAN_VERSION_VALID_FROM_NOT_GAPLESS:
-        'The predecessor has validUntil={previousValidUntil} — the successor must start seamlessly on the next day ({requiredValidFrom}). Received: {received}.',
-    PLAN_VERSION_VALID_UNTIL_INVALID: "validUntil '{validUntil}' is not a day (YYYY-MM-DD)",
+        'The previous version is valid until {previousValidUntil}. The new one has to start the day after, on {requiredValidFrom}. Given was {received}.',
+    PLAN_VERSION_VALID_UNTIL_INVALID:
+        '“Valid until” ({validUntil}) is not a date in the form YYYY-MM-DD.',
     PLAN_VERSION_VALID_UNTIL_BEFORE_FROM:
-        'validUntil ({validUntil}) must be strictly after validFrom ({validFrom}).',
-    PLAN_TERMINATE_INVALID_DATE: 'endsAt is not a valid date.',
-    PLAN_TERMINATE_DATE_NOT_FUTURE: 'endsAt ({endsAt}) must lie strictly in the future.',
-    PLAN_TERMINATE_NOT_IMPLEMENTED:
-        'Terminate is not implemented in the current repository. Implement PlanRepository.terminate.',
+        '“Valid until” ({validUntil}) must be after “Valid from” ({validFrom}).',
+    PLAN_TERMINATE_INVALID_DATE: 'The last day of sale is not a valid date.',
+    PLAN_TERMINATE_DATE_NOT_FUTURE: 'The last day of sale ({endsAt}) must not be in the past.',
+    PLAN_TERMINATE_NOT_IMPLEMENTED: 'This installation cannot end the sale of a version.',
     PLAN_TERMINATE_BEFORE_RETIREMENT_MOVES:
         'Subscriptions still move to version {version} of {planKey}, so it can end on {date} at the earliest.',
     PLAN_TERMINATE_WHILE_MOVES_OVERDUE:
@@ -114,8 +112,8 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
         '“Valid until” ({validUntil}) must be after “Valid from” ({validFrom}).',
     STRICT_MODE_VIOLATIONS:
         'The check found something in this version that does not exist in the application or the catalogue, or is not approved.',
-    PLAN_NOT_FOUND: "Plan '{planId}' not found",
-    PLAN_VERSION_NOT_FOUND: "PlanVersion '{versionId}' not found",
+    PLAN_NOT_FOUND: 'Plan “{planId}” was not found.',
+    PLAN_VERSION_NOT_FOUND: 'Version “{versionId}” of the plan was not found.',
     BUNDLE_NOT_FOUND: "Add-on '{bundleId}' not found",
     BUNDLE_DELETE_WHILE_RETIREMENT_MOVES_PENDING:
         '{count} bookings still move onto a version of {bundleKey}, as a retirement told them. The add-on can be deleted once they have.',
@@ -126,7 +124,7 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
     PROMOTION_VALUE_INVALID:
         "The value of a '{type}' promotion is not one its type takes: a percentage above 0 and at most 100, an amount above 0, an intro price of at least 0 for a whole number of months, or a whole number of free months.",
     MARKETING_PROJECTION_NOT_FOUND: "MarketingProjection '{projectionId}' not found",
-    PLAN_ALREADY_EXISTS: "Plan '{planKey}' already exists",
+    PLAN_ALREADY_EXISTS: 'The key “{planKey}” already exists.',
     BUNDLE_ALREADY_EXISTS: "Add-on '{bundleKey}' already exists",
     MARKETING_PROJECTION_ALREADY_EXISTS:
         'Marketing projection for {targetType}/{targetVersionId}/{locale} already exists — use PATCH to edit it',

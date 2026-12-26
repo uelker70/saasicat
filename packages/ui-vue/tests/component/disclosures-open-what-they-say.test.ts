@@ -268,10 +268,11 @@ describe('a marketing row opens its editor from anywhere but its fields', () => 
     // Only its presence is read here: it is what makes the row openable.
     const liveVersion = { id: 'ver-1', planId: 'plan-1', version: 1 } as PlanVersionRow;
 
-    const row = {
+    const row: MarketingRow = {
         plan,
         accent: '#3f6bff',
         liveVersion,
+        versionsKnown: true,
         publishedVersions: [liveVersion],
         projection: null,
         m: {
@@ -287,7 +288,7 @@ describe('a marketing row opens its editor from anywhere but its fields', () => 
             topFeatures: [],
             priceTag: null,
         },
-    } as MarketingRow;
+    };
 
     const secondRow = { ...row, plan: { ...plan, id: 'plan-2', planKey: 'BASIC', label: 'Basic' } };
     const thirdRow = { ...row, plan: { ...plan, id: 'plan-3', planKey: 'FREE', label: 'Free' } };

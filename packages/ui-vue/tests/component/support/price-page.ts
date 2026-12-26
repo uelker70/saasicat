@@ -93,6 +93,8 @@ export interface PricePageOptions {
     hold?: (write: Write) => Promise<void> | undefined;
     /** Answers the list of a locale with an error. */
     unreadable?: (locale: string) => boolean;
+    /** Answers the versions of `PLAN` with an error. */
+    versionsUnreadable?: () => boolean;
 }
 
 function answer(status: number, body: unknown) {
@@ -122,7 +124,10 @@ export function mountPricePage(options: PricePageOptions = {}) {
         const method = init?.method ?? 'GET';
         const data: Partial<MarketingProjectionRow> = init?.body ? JSON.parse(init.body) : {};
         if (pathname.endsWith('/catalog/plans')) return answer(200, [PLAN, OTHER_PLAN]);
-        if (pathname.endsWith(`/plans/${PLAN.id}/versions`)) return answer(200, versions);
+        if (pathname.endsWith(`/plans/${PLAN.id}/versions`)) {
+            if (options.versionsUnreadable?.()) return answer(503, { message: 'Down for now' });
+            return answer(200, versions);
+        }
         if (pathname.endsWith(`/plans/${OTHER_PLAN.id}/versions`)) {
             return answer(200, [planVersion({ id: 'v-max-1' })]);
         }

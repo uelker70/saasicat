@@ -157,7 +157,8 @@ import {
     roundToCents,
 } from '@saasicat/core';
 import { reorderedPriorities } from '../client/reorder-priorities.js';
-import { usePlans } from '../vue/use-plans.js';
+import { usePlans, usePlanVersions } from '../vue/use-plans.js';
+import { usePlanVersionReadings } from '../vue/use-plan-version-readings.js';
 import { useMarketingProjections } from '../vue/use-marketing-projections.js';
 import { usePromotions } from '../vue/use-promotions.js';
 import { useCatalogEntries } from '../vue/use-catalog-entries.js';
@@ -171,7 +172,6 @@ import {
 import { formatMessage } from '../client/i18n/format.js';
 import { formatStoredDay } from '../client/installation-day.js';
 import { versionOnSaleOrNext } from '../client/version-sale.js';
-import { defaultHttpClient, type HttpClient } from '../client/types.js';
 import MarketingPromotionsTab from '../features/marketing/MarketingPromotionsTab.vue';
 import { useSuperAdminNotify } from '../quasar/notify.js';
 import { useMarketingEntryEdits } from '../internal/marketing-catalog-page/use-marketing-entry-edits.js';
@@ -287,7 +287,6 @@ function removeLocale(loc: string): void {
 }
 const busy = ref(false);
 const pageError = ref<string | null>(null);
-const versionsByPlanId = ref<Record<string, PlanVersionRow[]>>({});
 
 // Transport and project from the shell, not from props. `SuperAdminEndpoints`
 // says why in its own doc: the project is app-wide and constant, and a page
@@ -306,6 +305,10 @@ const plansApi = usePlans({
     adminEndpoint: apiBase,
     http: shellHttpClient,
 });
+
+const readings = usePlanVersionReadings((planId) =>
+    usePlanVersions({ adminEndpoint: apiBase, planId, http: shellHttpClient }),
+);
 
 const projectionsApi = useMarketingProjections({
     adminEndpoint: apiBase,
@@ -409,20 +412,11 @@ const activePromoCount = computed(
     () => promotions.value.filter((p) => promoStatus(p) === 'active').length,
 );
 
-const httpClient: HttpClient = shellHttpClient ?? defaultHttpClient();
-
+/** Reads the versions of every plan; one that cannot be read leaves the others as they are. */
 async function reloadVersions(): Promise<void> {
-    const results = await Promise.all(
-        plansApi.plans.value.map(async (p) => {
-            const res = await httpClient(`${apiBase}/catalog/plans/${p.id}/versions`);
-            if (res.status !== 200) return [p.id, [] as PlanVersionRow[]] as const;
-            const body = (await res.json().catch(() => [])) as PlanVersionRow[];
-            return [p.id, Array.isArray(body) ? body : []] as const;
-        }),
-    );
-    const next: Record<string, PlanVersionRow[]> = {};
-    for (const [id, vs] of results) next[id] = vs;
-    versionsByPlanId.value = next;
+    await readings.readAll(plansApi.plans.value);
+    const [failure] = Object.values(readings.unreadable.value);
+    if (failure) pageError.value = bannerText(failure);
 }
 
 async function reloadAll(): Promise<void> {
@@ -458,7 +452,7 @@ onMounted(() => {
  * Serves as the tab list in the marketing-catalog administration.
  */
 function publishedVersionsOf(plan: PlanRow): PlanVersionRow[] {
-    const versions = versionsByPlanId.value[plan.id] ?? [];
+    const versions = readings.byPlanId.value[plan.id] ?? [];
     return versions
         .filter((v) => v.publishedAt !== null)
         .sort((a, b) => {
@@ -476,7 +470,7 @@ function publishedVersionsOf(plan: PlanRow): PlanVersionRow[] {
  * still curatable.
  */
 function activeVersionOf(plan: PlanRow, now: Date = new Date()): PlanVersionRow | null {
-    const versions = versionsByPlanId.value[plan.id] ?? [];
+    const versions = readings.byPlanId.value[plan.id] ?? [];
     const shown = versionOnSaleOrNext(versions, now);
     if (shown) return shown;
     const published = publishedVersionsOf(plan);
@@ -491,7 +485,7 @@ const selectedVersionByPlanId = ref<Record<string, string>>({});
 function selectedVersionOf(plan: PlanRow): PlanVersionRow | null {
     const explicit = selectedVersionByPlanId.value[plan.id];
     if (explicit) {
-        const found = (versionsByPlanId.value[plan.id] ?? []).find((v) => v.id === explicit);
+        const found = (readings.byPlanId.value[plan.id] ?? []).find((v) => v.id === explicit);
         if (found) return found;
     }
     return activeVersionOf(plan);
@@ -588,6 +582,7 @@ const rows = computed<MarketingRow[]>(() =>
                 plan,
                 accent: props.planAccents?.[plan.planKey] ?? DEFAULT_ACCENT,
                 liveVersion,
+                versionsKnown: readings.byPlanId.value[plan.id] !== undefined,
                 publishedVersions: publishedVersionsOf(plan),
                 projection,
                 m: resolveMarketing(plan, projection),
