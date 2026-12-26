@@ -26,12 +26,13 @@ publishes, the versions of the first.
 **Behaviour change:** a version that is published and not on sale yet keeps its
 place behind the version before it. Publishing it gave that one its last day, and
 moving the first day afterwards left days on which the plan could not be bought.
-Moved to a day gone by, the version went on sale without anybody confirming it.
-The server refuses both, with `422 PLAN_VERSION_VALID_FROM_NOT_GAPLESS` and the
-new `422 PLAN_VERSION_VALID_FROM_NOT_FUTURE`, as it did for add-ons, and the
-editor says so at the field. A version whose days are sent as they stand is
-saved, whatever they are. Look at the plans whose next version you moved since
-you published it.
+Moved to today or to a day gone by, the version went on sale without anybody
+confirming it. The server refuses both, with
+`422 PLAN_VERSION_VALID_FROM_NOT_GAPLESS` and the new
+`422 PLAN_VERSION_VALID_FROM_NOT_FUTURE`, as it did for add-ons, and the editor
+says so at the field. A plan version whose days are sent as they stand is saved,
+whatever they are. Look at the plans whose next version you moved since you
+published it.
 
 **Versions that cannot be read are not called none.** The page says why, offers
 to read them again, and until then offers neither a new version nor to delete

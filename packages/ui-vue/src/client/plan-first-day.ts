@@ -4,15 +4,20 @@
 
 import { addDaysToDay, CALENDAR_DAY_PATTERN, type PlanVersionRow } from '@saasicat/core';
 
-import { storedDayOf } from './installation-day.js';
+import { storedDayOf, todayIn } from './installation-day.js';
 
 export interface FirstDayCase {
     /** Whether the version is published already, and only not on sale yet. */
     published: boolean;
     predecessor: Pick<PlanVersionRow, 'validFrom' | 'validUntil'> | null;
-    /** Today in the installation, `YYYY-MM-DD`. */
-    today: string;
+    now: Date;
 }
+
+/**
+ * A version goes on sale with the UTC day, in whichever zone the installation
+ * stands, and the server measures by it.
+ */
+const saleDayAt = (now: Date) => todayIn('UTC', now);
 
 export type FirstDayProblem = 'not-after-previous' | 'gap' | 'not-future';
 
@@ -26,11 +31,11 @@ export function onlyFirstDay({ published, predecessor }: FirstDayCase): string |
 }
 
 /** The earliest day there is a choice from, `null` where nothing bounds it. */
-export function earliestFirstDay({ published, predecessor, today }: FirstDayCase): string | null {
+export function earliestFirstDay({ published, predecessor, now }: FirstDayCase): string | null {
     const previous = dayOrNull(predecessor?.validFrom);
     const afterPrevious = previous && addDaysToDay(previous, 1);
     if (!published) return afterPrevious;
-    const tomorrow = addDaysToDay(today, 1);
+    const tomorrow = addDaysToDay(saleDayAt(now), 1);
     return afterPrevious && afterPrevious > tomorrow ? afterPrevious : tomorrow;
 }
 
@@ -48,7 +53,7 @@ export function firstDayProblem(
     if (!version.published || day === storedDay) return null;
     const only = onlyFirstDay(version);
     if (only && day !== only) return 'gap';
-    return day <= version.today ? 'not-future' : null;
+    return day <= saleDayAt(version.now) ? 'not-future' : null;
 }
 
 function dayOrNull(stored: string | null | undefined): string | null {

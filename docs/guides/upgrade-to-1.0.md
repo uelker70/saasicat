@@ -9049,7 +9049,8 @@ them and does not call `useBulkPublish` has nothing to change.
 4. **Where a client of your own moves the days of a plan version** that is published and not on sale
    yet, expect a `422` from `PATCH …/plan-versions/:id`. Its first day is the day after the last one
    of the version before (`PLAN_VERSION_VALID_FROM_NOT_GAPLESS`) and a day to come
-   (`PLAN_VERSION_VALID_FROM_NOT_FUTURE`, a new code); an end lies after it. The route stored any day
+   (`PLAN_VERSION_VALID_FROM_NOT_FUTURE`, a new code). Whatever else publishing refuses about the
+   two days is refused there as well, with its `PLAN_VERSION_VALID_…` code. The route stored any day
    before. Days sent as they stand are not judged.
 
 There is no codemod step: whether your words still fit is yours to say.

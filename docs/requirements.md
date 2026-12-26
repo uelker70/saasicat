@@ -1847,6 +1847,8 @@ _Tested by:_
         - of ${what}: ${only ??
     - what is wrong with the day a version is moved to
         - ${what}: ${problem ?? 'nothing'}
+    - the day that is over is the UTC day, as the sale counts it
+        - at ${now}, ${day} is ${problem ? 'on sale already' : 'to come'}
 - `packages/ui-vue/tests/version-maps.test.js`
     - useLivePlanVersions
         - the endpoint and the plan list are both required

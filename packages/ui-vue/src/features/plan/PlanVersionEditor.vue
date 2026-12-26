@@ -450,7 +450,7 @@ const yearlySavingsLabel = computed(() => {
 const firstDayCase = computed<FirstDayCase>(() => ({
     published: props.published,
     predecessor: props.predecessorVersion,
-    today: days.today(),
+    now: new Date(),
 }));
 
 /** What to say about each wrong first day, with the days it is about. */

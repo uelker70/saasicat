@@ -4,14 +4,15 @@ import assert from 'node:assert/strict';
 import { earliestFirstDay, firstDayProblem, onlyFirstDay } from '../dist/client/index.js';
 
 const TODAY = '2026-12-26';
+const NOW = new Date(`${TODAY}T12:00:00.000Z`);
 /** On sale since 1 January, and followed by a version from 1 February. */
 const FOLLOWED = {
     validFrom: '2026-01-01T00:00:00.000Z',
     validUntil: '2027-01-31T00:00:00.000Z',
 };
 const OPEN = { ...FOLLOWED, validUntil: null };
-const scheduled = (predecessor) => ({ published: true, predecessor, today: TODAY });
-const draft = (predecessor) => ({ published: false, predecessor, today: TODAY });
+const scheduled = (predecessor) => ({ published: true, predecessor, now: NOW });
+const draft = (predecessor) => ({ published: false, predecessor, now: NOW });
 
 // @requirement SC-PLAN-012 — There is no gap and no overlap between two versions of a plan
 describe('the day a version of a plan may start on', () => {
@@ -53,6 +54,22 @@ describe('what is wrong with the day a version is moved to', () => {
     ]) {
         test(`${what}: ${problem ?? 'nothing'}`, () => {
             assert.equal(firstDayProblem(day, stored, version), problem);
+        });
+    }
+});
+
+// @requirement SC-PLAN-012 — There is no gap and no overlap between two versions of a plan
+describe('the day that is over is the UTC day, as the sale counts it', () => {
+    // The morning after in Berlin, and still the evening before in New York.
+    for (const [now, day, problem] of [
+        ['2026-12-26T23:59:59.999Z', '2026-12-27', null],
+        ['2026-12-27T00:00:00.000Z', '2026-12-27', 'not-future'],
+        ['2026-12-27T01:00:00.000Z', '2026-12-28', null],
+    ]) {
+        test(`at ${now}, ${day} is ${problem ? 'on sale already' : 'to come'}`, () => {
+            const version = { ...scheduled(null), now: new Date(now) };
+            assert.equal(firstDayProblem(day, '2027-02-01', version), problem);
+            assert.equal(earliestFirstDay(version) <= day, problem === null);
         });
     }
 });
