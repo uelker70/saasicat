@@ -22,6 +22,10 @@ import { noticeRecord } from './version-notices.js';
 
 export const ZONE = { timeZone: 'Europe/Berlin' };
 export const ENDED_AT = new Date('2026-10-31T12:00:00.000Z');
+/** When the plan change of `leaveAChangeDue` was due: a month before the end. */
+export const CHANGE_DUE_AT = new Date('2026-09-30T12:00:00.000Z');
+/** From when the contract runs that ends with the subscription at `ENDED_AT`. */
+const CONTRACTED_FROM = new Date('2025-11-01T00:00:00.000Z');
 export const DELETES_ON = '2026-12-01';
 /** The first second of 1 December in Berlin: the day `DELETES_ON` names. */
 export const DAY = new Date('2026-11-30T23:00:00.000Z');
@@ -292,12 +296,44 @@ export function aSubscriberForEveryTenant() {
 }
 
 /**
+ * An application's port that lists the changes subscribers scheduled, as an
+ * installation binds it whose run makes them. A deletion asks only whether it
+ * is there.
+ */
+export const CHANGES_ARE_MADE_BY_A_RUN = Object.freeze({
+    findDuePendingPlanChanges: async () => [],
+});
+
+/**
+ * The subscribers' accounts, of which nobody owes anything more. `break` has
+ * every read of them fail with `error`, as a row this version cannot read does
+ * on each run, and answers how to have them readable again.
+ */
+export function accountsOwingNothing() {
+    const readable = { recordDueCharges: async () => [], workOutDueCharges: async () => {} };
+    const accounts = {
+        ...readable,
+        break(error = Object.assign(new Error('for Anna Weber'), { code: 'ROW_UNKNOWN' })) {
+            const fail = async () => {
+                throw error;
+            };
+            Object.assign(accounts, { recordDueCharges: fail, workOutDueCharges: fail });
+        },
+        mend: () => void Object.assign(accounts, readable),
+    };
+    return accounts;
+}
+
+/**
  * The application's subscriptions as the platform reads them by id: one for
- * every end `ends` keeps, of the tenant the end names, and a pilot where
- * `pilots` names it. `reads` keeps the ids of each read.
+ * every end `ends` keeps, of the tenant the end names and cancelled to it, a
+ * pilot where `pilots` names it, and with the fields `changes` has for it: a
+ * change of its plan that is scheduled, or whatever else a test sets. `reads`
+ * keeps the ids of each read.
  */
 export class SubscriptionsOfTheEnds {
     pilots = new Set();
+    changes = new Map();
     reads = [];
 
     constructor(ends) {
@@ -307,14 +343,26 @@ export class SubscriptionsOfTheEnds {
     async listByIds(subscriptionIds) {
         this.reads.push([...subscriptionIds]);
         const asked = new Set(subscriptionIds);
-        const owners = new Map(
+        const ended = new Map(
             this.ends.ends
                 .filter((end) => asked.has(end.subscriptionId))
-                .map((end) => [end.subscriptionId, end.tenantId]),
+                .map((end) => [end.subscriptionId, end]),
         );
-        return [...owners].map(([id, tenantId]) => ({
+        return [...ended].map(([id, { tenantId, endsAt }]) => ({
             tenantId,
-            subscription: { id, isPilot: this.pilots.has(id) },
+            subscription: {
+                id,
+                isPilot: this.pilots.has(id),
+                status: 'ACTIVE',
+                billingCycle: 'MONTHLY',
+                trialEndsAt: null,
+                canceledAt: endsAt,
+                canceledEffectiveAt: endsAt,
+                pendingPlan: null,
+                pendingBillingCycle: null,
+                pendingEffectiveAt: null,
+                ...this.changes.get(id),
+            },
         }));
     }
 }
@@ -339,7 +387,9 @@ export function aDatabase() {
  * unless `marked` says otherwise, every tenant with a subscriber unless
  * `subscribers` says otherwise. `shared` hands it another run's ports, as a
  * second instance over the same database; `audit` is the audit log it writes
- * to, none unless given.
+ * to, none unless given. `scheduledChanges: null` is an installation without a
+ * run that makes scheduled changes, and `charges` keeps the subscribers'
+ * accounts, of which nothing is owed unless given.
  */
 export async function setUp({
     erasers,
@@ -349,6 +399,8 @@ export async function setUp({
     keep = aKeepReport(),
     subscribers = aSubscriberForEveryTenant(),
     audit = null,
+    scheduledChanges = CHANGES_ARE_MADE_BY_A_RUN,
+    charges = accountsOwingNothing(),
     shared,
 } = {}) {
     const calls = [];
@@ -375,11 +427,22 @@ export async function setUp({
         null,
         audit,
         ports.contracts,
+        scheduledChanges,
+        charges,
     );
     const logger = aQuietLogger();
     service.logger = logger;
     service.onModuleInit();
-    return { ...ports, ports, subscribers, service, calls, said: logger.said };
+    return {
+        ...ports,
+        ports,
+        subscribers,
+        scheduledChanges,
+        charges,
+        service,
+        calls,
+        said: logger.said,
+    };
 }
 
 /**
@@ -398,6 +461,8 @@ export function aReaderOf(run, subscribers = run.subscribers, zone = ZONE) {
         run.subscriptions,
         run.holds,
         run.contracts,
+        run.scheduledChanges,
+        run.charges,
     );
 }
 
@@ -423,6 +488,8 @@ export function anOperatorOver(run, { keep = aKeepReport(), audit = null, ports 
         null,
         audit,
         stores.contracts,
+        stores.scheduledChanges,
+        stores.charges,
     );
     const logger = aQuietLogger();
     service.logger = logger;
@@ -466,6 +533,37 @@ export async function endedAt(
         recordedBy,
     });
 }
+
+/** What a subscription carries of a change to a smaller plan in the same rhythm, scheduled for `at`. */
+export const aChangeScheduledFor = (at) => ({
+    pendingPlan: 'STARTER',
+    pendingBillingCycle: 'MONTHLY',
+    pendingEffectiveAt: at,
+});
+
+/**
+ * Schedules a change of the plan of `tenantId`'s subscription for `at`, by
+ * default a month before `ENDED_AT`, with `given` in place of some of it, and
+ * leaves it unmade, as a run leaves one it cannot make. The tenant is under a
+ * contract that ended with its subscription, unless `underAContract` is false.
+ */
+export async function leaveAChangeDue(
+    run,
+    tenantId,
+    at = CHANGE_DUE_AT,
+    given = {},
+    { underAContract = true } = {},
+) {
+    run.subscriptions.changes.set(`subscription-${tenantId}`, {
+        ...aChangeScheduledFor(at),
+        ...given,
+    });
+    if (underAContract) await contracted(run, tenantId, CONTRACTED_FROM, ENDED_AT);
+}
+
+/** What a run leaves of `tenantId`'s scheduled change once it has made it: nothing. */
+export const makeTheChange = (run, tenantId) =>
+    run.subscriptions.changes.delete(`subscription-${tenantId}`);
 
 /** The deletion record of `tenantId`, as the store keeps it. */
 export const recordOf = (run, tenantId) =>

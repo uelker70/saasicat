@@ -213,20 +213,21 @@ a deletion of either's tenant is under way —, 1 every other refusal. See
 
 `tenants delete-now` deletes a tenant whose subscription ended with the operator's own hand: before
 its deletion day for a legal reason, or after it where only the platform holds the deletion — a
-pilot, a suspension, or not knowing whether it is a pilot. Named by its slug, it shows what the
-deletion would do and the call that makes it: `--apply --preview <digest>` with the tenant's name as
-`--name`, the kind of reason as `--category` and the reason, naming nobody, as `--reason`. That call
-asks for the second factor and, against production, `--yes`, and is refused where anything the
-preview showed has changed since. `tenants resume-deletion` lets a deletion go on that a run halted
-because a store took part of the subscriber's commercial record. It is named by the tenant's id,
-which the run's log line gives, since the tenant's row may be gone by then; it shows each part
-before the first store erased and now, and `--apply --preview <digest>` resumes it, with
-`--accept-loss --reason "…"` where a part stays missing. Neither command writes without `--apply`,
-`-o json` prints the answer as it is, and a maintenance lock stops neither; it stops the run, which
-erases the stores once the lock ends. Exit code 6 is a deletion that cannot be begun or resumed now,
-or a preview that stands no longer, 4 the application not saying in time what the tenant keeps, 1
-every other refusal. See
-[Deleting a tenant with the operator's own hand](wire-the-backend.md#deleting-a-tenant-with-the-operators-own-hand).
+pilot, a suspension, not knowing whether it is a pilot, a change of plan that is due and not made,
+or an account that cannot be read; for the last two it says what is lost. Named by its slug, it
+shows what the deletion would do and the call that makes it: `--apply --preview <digest>` with the
+tenant's name as `--name`, the kind of reason as `--category` and the reason, naming nobody, as
+`--reason`. That call asks for the second factor and, against production, `--yes`, and is refused
+where anything the preview showed has changed since. `tenants resume-deletion` lets a deletion go on
+that a run halted because a store took part of the subscriber's commercial record. It is named by
+the tenant's id, which the run's log line gives, since the tenant's row may be gone by then; it
+shows each part before the first store erased and now, and `--apply --preview <digest>` resumes it,
+with `--accept-loss --reason "…"` where a part stays missing. Neither command writes without
+`--apply`, `-o json` prints the answer as it is, and a maintenance lock stops neither; it stops the
+run, which erases the stores once the lock ends. Exit code 6 is a deletion that cannot be begun or
+resumed now, or a preview that stands no longer, 4 the application not saying in time what the
+tenant keeps, 1 every other refusal. See [Deleting a tenant with the operator's own
+hand](wire-the-backend.md#deleting-a-tenant-with-the-operators-own-hand).
 
 A refusal with a code and the status `503` — something the platform asked did not answer — ends
 every one of these commands with exit code 4.

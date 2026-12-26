@@ -1349,11 +1349,13 @@ paths:
             description: >-
                 Begins the deletion the preview showed: before its day for a
                 legal reason, and on its day or later where only the platform
-                holds it, as a pilot or a suspended tenant. From then on nobody
-                acts in the tenant, and the next run erases its data; it cannot
-                be taken back. While the application is locked for maintenance
-                the deletion begins as well, and its data is erased once the
-                lock is gone. The record keeps the kind of reason, its text and
+                holds it, as a pilot, a suspended tenant, one whose change of
+                plan is due and not made, or one whose account cannot be read.
+                From then on nobody acts in the tenant, and the next run erases
+                its data; it cannot be taken back, and in the last two cases
+                what is not charged is lost with it. While the application is
+                locked for maintenance the deletion begins as well, and its data
+                is erased once the lock is gone. The record keeps the kind of reason, its text and
                 the moment, never who it was; the audit log records the operator
                 (`TENANT_DELETION_BROUGHT_FORWARD` before the day,
                 `TENANT_DELETION_RELEASED` on it or later). The manifest
@@ -4506,12 +4508,18 @@ components:
                                   contract-runs-past-end,
                                   pilot,
                                   suspended,
+                                  plan-change-due,
                                   pilot-unknown,
+                                  account-unreadable,
                               ]
                           description: >-
-                              `pilot` and `suspended` are the platform's own
-                              holds, as is `pilot-unknown`: whether the
-                              subscription is a pilot cannot be told.
+                              `pilot`, `suspended` and `plan-change-due` are the
+                              platform's own holds, as is what it cannot tell:
+                              `pilot-unknown`, whether the subscription is a
+                              pilot, and `account-unreadable`, what the tenant
+                              still owes. `plan-change-due` is a change of the
+                              tenant's plan that is due and not made, so that
+                              nothing is charged since its date.
                 - type: object
                   required: [reason, store, lost]
                   properties:
@@ -4643,7 +4651,7 @@ components:
                 by:
                     type: array
                     minItems: 1
-                    items: { type: string, enum: [pilot, suspended] }
+                    items: { type: string, enum: [pilot, suspended, plan-change-due] }
 
         AdminTenantDeletionResumption:
             type: object
@@ -4840,8 +4848,8 @@ components:
                 heldBy:
                     type: array
                     description: >-
-                        What holds the deletion, or would on its day. A pilot or
-                        a suspension among them refuses the operator nothing.
+                        What holds the deletion, or would on its day. The
+                        platform's own holds refuse the operator nothing.
                     items: { $ref: '#/components/schemas/AdminTenantDeletionHaltReason' }
                 heldPastDay:
                     description: >-

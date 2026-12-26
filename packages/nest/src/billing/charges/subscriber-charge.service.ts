@@ -27,7 +27,7 @@ import {
     SUBSCRIPTION_CONTRACT_REPOSITORY_TOKEN,
 } from '../../subscription-contract/subscription-contract.tokens.js';
 import { cancellationHasLanded } from '../../entitlement/landed-cancellation.js';
-import { dueChangeOf } from '../scheduled-change.js';
+import { changeWaitedFor } from '../scheduled-change.js';
 import { resolvePlanCalendar } from '../bundle-period.js';
 import type { ProrationDto } from '../proration.js';
 import { CONTRACT_FREEZE_PORT_TOKEN, type ContractFreezePort } from '../contract-freeze.tokens.js';
@@ -242,9 +242,12 @@ export class SubscriberChargeService {
     async recordDueCharges(tenantId: string, now = new Date()): Promise<SubscriberChargeRecord[]> {
         const rows = await this.rowsOf(tenantId);
         if (!rows) return [];
-        const due = this.scheduledChanges
-            ? dueChangeOf(rows.subscription, now, installationZoneOf(this.settings))
-            : null;
+        const due = changeWaitedFor(
+            rows.subscription,
+            now,
+            installationZoneOf(this.settings),
+            this.scheduledChanges !== null,
+        );
         if (due) {
             this.logger.log(
                 `The account of tenant ${tenantId} waits for the change scheduled for ` +
@@ -265,6 +268,18 @@ export class SubscriberChargeService {
     async recordChargesBefore(tenantId: string, movesAt: Date): Promise<SubscriberChargeRecord[]> {
         const rows = await this.rowsOf(tenantId);
         return rows ? this.record(rows, justBefore(movesAt), new Date()) : [];
+    }
+
+    /**
+     * Works out what the tenant's records give rise to by `now`, as they stand,
+     * and writes nothing: rejects where that cannot be done, as while a row the
+     * account is derived from cannot be read. For whoever has to know that
+     * without charging anything, such as a page on a deletion that waits for the
+     * account (`SC-PRIV-033`).
+     */
+    async workOutDueCharges(tenantId: string, now: Date): Promise<void> {
+        const input = await this.inputAsItStands(tenantId, now);
+        if (input) deriveDueCharges(input);
     }
 
     /** Writes every charge `rows`, read at `readAt`, give rise to by `now` that is not written yet. */

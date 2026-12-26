@@ -83,6 +83,10 @@ export const tenantsMessages = defineMessages(
                     'pilot-unknown':
                         'Ob das Abonnement des Mandanten ein Pilot ist, ist nicht bekannt. Den Grund nennt das Protokoll des Servers.',
                     suspended: 'Der Mandant ist gesperrt.',
+                    'plan-change-due':
+                        'Ein Planwechsel des Mandanten ist fällig und wurde nicht ausgeführt. Seit dem Tag, zu dem er vorgesehen war, wird nichts berechnet. Mit der Löschung ginge verloren, was der Vertragspartner seitdem schuldet. Warum der Wechsel scheitert, nennt das Protokoll. Steht dort nichts, nennt die Anwendung den Wechsel der Plattform nicht, und kein Lauf führt ihn aus.',
+                    'account-unreadable':
+                        'Was der Vertragspartner noch schuldet, lässt sich nicht ermitteln. Mit der Löschung ginge es verloren, ohne dass jemand den Betrag kennt. Den Grund nennt das Protokoll des Servers.',
                     'commercial-record-lost':
                         'Speicher „{store}“ hat Teile des kaufmännischen Datensatzes mitgenommen ({lost}). Kein weiterer Speicher löscht, bis der Betreiber die Löschung fortsetzt: „tenants resume-deletion {tenantId}“ in der Kommandozeile der Anwendung zeigt, was fehlt.',
                 },
@@ -93,6 +97,10 @@ export const tenantsMessages = defineMessages(
                         'Sobald feststeht, dass es keiner ist, löscht der nächste Lauf den Mandanten ohne weitere Erinnerung, sofern nichts anderes die Löschung anhält.',
                     suspended:
                         'Sobald die Sperre aufgehoben ist, löscht der nächste Lauf den Mandanten ohne weitere Erinnerung, sofern nichts anderes die Löschung anhält.',
+                    'plan-change-due':
+                        'Sobald der Wechsel ausgeführt und das Ausstehende berechnet ist, löscht der nächste Lauf den Mandanten ohne weitere Erinnerung, sofern nichts anderes die Löschung anhält.',
+                    'account-unreadable':
+                        'Sobald es sich ermitteln lässt, berechnet der nächste Lauf das Ausstehende und löscht den Mandanten ohne weitere Erinnerung, sofern nichts anderes die Löschung anhält.',
                 },
                 commercialRecordLostNoStore:
                     'Teile des kaufmännischen Datensatzes fehlen ({lost}). Kein weiterer Speicher löscht, bis der Betreiber die Löschung fortsetzt: „tenants resume-deletion {tenantId}“ in der Kommandozeile der Anwendung zeigt, was fehlt.',
@@ -143,7 +151,11 @@ export const tenantsMessages = defineMessages(
                     wouldHold: 'Würde die Löschung am Löschtag anhalten',
                     heldSince: 'Angehalten seit',
                     heldSinceLine: '{moment}, zuerst durch: {by}',
-                    heldBy: { pilot: 'Pilot', suspended: 'Sperre' },
+                    heldBy: {
+                        pilot: 'Pilot',
+                        suspended: 'Sperre',
+                        'plan-change-due': 'nicht ausgeführter Planwechsel',
+                    },
                     export: 'Export',
                     exportNotOffered: 'Dem Mandanten wurde kein Export angeboten.',
                     exportTaken: 'Heruntergeladen am {moment}, {size}, durch: {by}.',
@@ -299,6 +311,10 @@ export const tenantsMessages = defineMessages(
                     'pilot-unknown':
                         "Whether the tenant's subscription is a pilot is not known; the server log says why.",
                     suspended: 'The tenant is suspended.',
+                    'plan-change-due':
+                        "A change of the tenant's plan is due and was not made. Nothing has been charged since the day it was scheduled for. The deletion would lose what the subscriber owes from then on. The audit log says why the change fails. Where it says nothing, the application does not name the change to the platform, and no run makes it.",
+                    'account-unreadable':
+                        'What the subscriber still owes cannot be worked out. The deletion would lose it without anybody knowing the amount. The server log says why.',
                     'commercial-record-lost':
                         "Store “{store}” took parts of the commercial record with it ({lost}). No further store erases until the operator resumes the deletion: “tenants resume-deletion {tenantId}” on the application's command line shows what is missing.",
                 },
@@ -308,6 +324,10 @@ export const tenantsMessages = defineMessages(
                         'Once it is known to be none, the next run deletes the tenant without another reminder, unless something else holds the deletion.',
                     suspended:
                         'Once the suspension is lifted, the next run deletes the tenant without another reminder, unless something else holds the deletion.',
+                    'plan-change-due':
+                        'Once the change is made and what is outstanding is charged, the next run deletes the tenant without another reminder, unless something else holds the deletion.',
+                    'account-unreadable':
+                        'Once it can be worked out, the next run charges what is outstanding and deletes the tenant without another reminder, unless something else holds the deletion.',
                 },
                 commercialRecordLostNoStore:
                     "Parts of the commercial record are missing ({lost}). No further store erases until the operator resumes the deletion: “tenants resume-deletion {tenantId}” on the application's command line shows what is missing.",
@@ -355,7 +375,11 @@ export const tenantsMessages = defineMessages(
                     wouldHold: 'Would hold the deletion on its day',
                     heldSince: 'Held since',
                     heldSinceLine: '{moment}, first by: {by}',
-                    heldBy: { pilot: 'Pilot', suspended: 'Suspension' },
+                    heldBy: {
+                        pilot: 'Pilot',
+                        suspended: 'Suspension',
+                        'plan-change-due': 'change of plan not made',
+                    },
                     export: 'Export',
                     exportNotOffered: 'The tenant was offered no export.',
                     exportTaken: 'Downloaded on {moment}, {size}, by: {by}.',

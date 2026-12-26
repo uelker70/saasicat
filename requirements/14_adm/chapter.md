@@ -1262,12 +1262,12 @@ _Tested by:_
 
 ### SC-ADM-061 — The operator deletes a tenant held past its day with the safeguards of an early deletion
 
-🟢 🔒 A tenant whose deletion day has come and that only the platform
-holds (`SC-PRIV-030`) — it is a pilot or suspended, or whether it is a pilot is not known — is
-deleted by the operator from its page or the command line, with the second factor, its name typed
-and the kind and text of a reason, confirmed against the announced day (`SC-ADM-019`, `SC-ADM-020`).
-That the deletion was due is a kind of reason of its own, taken from that day on and refused before
-it, where a deletion is for a legal reason. Any other hold — the installation's mark
+🔵 _(Superseded on 2026-12-26 by `SC-ADM-075`.)_ 🔒 A tenant whose deletion day has come and that only
+the platform holds (`SC-PRIV-030`) — it is a pilot or suspended, or whether it is a pilot is not
+known — is deleted by the operator from its page or the command line, with the second factor, its
+name typed and the kind and text of a reason, confirmed against the announced day (`SC-ADM-019`,
+`SC-ADM-020`). That the deletion was due is a kind of reason of its own, taken from that day on and
+refused before it, where a deletion is for a legal reason. Any other hold — the installation's mark
 (`SC-PRIV-021`), a missing subscriber, a contract running past the end (`SC-PRIV-026`) — refuses it
 with its own code: its cause is the operator's to resolve. A tenant that nothing holds is refused as
 well, because the next run deletes it. The deletion record says that the deletion was held, from
@@ -1275,6 +1275,25 @@ when and by what (`SC-PRIV-029`); where it was only not known whether the tenant
 was found, and the operator's reason stands alone.
 
 _Source:_ #339 (decided 2026-11-24 and 2026-11-25)
+
+### SC-ADM-075 — The operator deletes a tenant held past its day, guarded like an early deletion
+
+🟢 🔒 A tenant whose deletion day has come and that only the platform holds — it is a pilot or
+suspended, or whether it is a pilot is not known (`SC-PRIV-030`), or a change of its plan is due and
+not made or its account cannot be read (`SC-PRIV-033`) — is deleted by the operator from its page or
+the command line, with the second factor, its name typed and the kind and text of a reason,
+confirmed against the announced day (`SC-ADM-019`, `SC-ADM-020`). That the deletion was due is a
+kind of reason of its own, taken from that day on and refused before it, where a deletion is for a
+legal reason. Any other hold — the installation's mark (`SC-PRIV-021`), a missing subscriber, a
+contract running past the end (`SC-PRIV-026`) — refuses it with its own code: its cause is the
+operator's to resolve. A tenant that nothing holds is refused as well, because the next run deletes
+it. The deletion record says that the deletion was held, from when and by what (`SC-PRIV-029`);
+where it was only not known whether the tenant is a pilot, or what it owes, no hold was found, and
+the operator's reason stands alone. Where the change of its plan was not made, what is not charged
+since the date of that change is lost with the tenant, and where its account cannot be read,
+whatever it owes; the operator is told so before they confirm.
+
+_Source:_ #339 (decided 2026-11-24, 2026-11-25 and 2026-12-26)
 
 <!-- BEGIN proof -->
 
@@ -1300,6 +1319,9 @@ _Tested by:_
         - it is one of five kinds of reason
         - refused up to the last moment before the day, taken from its first
         - ${category} holds before the day and after it
+- `packages/nest/tests/a-deletion-waits-for-a-plan-change-that-is-due.test.js`
+    - an account that cannot be read when the deletion day comes
+        - is what the page names, and the operator may delete the tenant past it
 - `packages/nest/tests/an-operator-deletes-a-held-tenant-past-its-day.test.js`
     - what the operator is shown of a tenant held past its day
         - ${what}: can be deleted from the first moment of the day, as due or for a legal reason
@@ -1325,9 +1347,12 @@ _Tested by:_
         - ${what}: says once it began who let it go, due on which day, held by what, never the
           reason
         - before its day a pilot is brought forward, not released: nothing had held it yet
+        - before its day a tenant whose change of plan is due is brought forward for a legal reason
         - where it cannot be written, the deletion stands and the server log says which entry is
           missing
     - a pilot past its day that something else holds as well
+        - a change of plan that is due does not refuse it, and a contract running past the end does
+          all the same
         - ${what}: ${body.code}, and nothing is written
     - what held the tenant falls after the operator looked
         - ${what} ${moment.when}: nothing begins here, and the next run deletes it as its own
@@ -1385,6 +1410,8 @@ _Tested by:_
     - every reason that holds a deletion, with what it names
         - a pilot, a suspension, and that a pilot cannot be told say from the day on what the next
           run does once they are gone
+        - a change of plan that is due says what the deletion would lose, where to read why it
+          fails, and what the next run does once it is made
 - `examples/notesapp/tests/integration/an-operator-deletes-a-tenant-from-the-command-line.integration.test.mjs`
     - the operator of the notes app at its command line, on PostgreSQL
         - deletes a tenant before its day: shown first, then with the code, and never without it
@@ -1854,7 +1881,7 @@ scheduled, due, halted — with every reason that holds it and what each one nam
 retried after a failure, or done; the record also once the application no longer has the tenant
 (`SC-ADM-021`). A deletion halted by the installation's mark is the operator's preview
 (`SC-PRIV-021`). The record only shows. The tenant's page offers the operator's own deletion where
-they may make it (`SC-ADM-020`, `SC-ADM-061`), and says what is in the way where they may not; a
+they may make it (`SC-ADM-020`, `SC-ADM-075`), and says what is in the way where they may not; a
 deletion halted over a lost commercial record goes on only on the operator's word at the command
 line (`SC-PRIV-031`).
 
@@ -1918,6 +1945,8 @@ _Tested by:_
           ended with it
         - is halted where the tenant has no subscriber to keep the record with
         - names every reason that holds it, in the order the run asks them
+        - is due, not held, where the change of plan has no run that would make it
+        - is due, not held, where the tenant whose change of plan is due never had a contract
         - names its day all the same while the platform holds it, ${what}: due and held on it,
           forecast before it
         - is nothing to come where the reason holding the tenant was lifted, though its end stands
@@ -2019,6 +2048,10 @@ _Tested by:_
         - three reasons at once are three sentences, in the order the run asks them
         - a pilot, a suspension, and that a pilot cannot be told say from the day on what the next
           run does once they are gone
+        - a change of plan that is due says what the deletion would lose, where to read why it
+          fails, and what the next run does once it is made
+        - an account that cannot be read says that nobody would know what is lost, where to read
+          why, and what the next run does once it can be
         - before the day they are the forecast alone: no run deletes the tenant next
         - a contract beside the pilot says nothing of the next run, and each stays its own sentence
         - before its day, what would hold it is the forecast, said as one

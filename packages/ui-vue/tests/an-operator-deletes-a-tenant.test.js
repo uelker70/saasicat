@@ -107,7 +107,7 @@ const scheduled = (...wouldBeHeldBy) =>
     deletionOf({ kind: 'scheduled', deletesOn: DAY, wouldBeHeldBy });
 const halted = (...heldBy) => deletionOf({ kind: 'halted', deletesOn: DAY, heldBy });
 
-// @requirement SC-ADM-061 — The operator deletes a tenant held past its day with the safeguards of an early deletion
+// @requirement SC-ADM-075 — The operator deletes a tenant held past its day, guarded like an early deletion
 describe('where the deletion of a tenant is offered', () => {
     const BEGUN = { stores: [], resumptions: [] };
     for (const [what, deletion, offer] of [
@@ -729,7 +729,7 @@ describe('reading what the deletion would do', () => {
     });
 });
 
-// @requirement SC-ADM-061 — The operator deletes a tenant held past its day with the safeguards of an early deletion
+// @requirement SC-ADM-075 — The operator deletes a tenant held past its day, guarded like an early deletion
 // @requirement SC-ADM-020 — Six actions require a written reason, cancelling an invoice among them
 describe('deleting the tenant', () => {
     // @requirement SC-ADM-019 — Early deletion, cancelling an invoice and joining a subscriber need a second factor

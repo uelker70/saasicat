@@ -489,7 +489,7 @@ describe('what is read of a deletion the operator began', () => {
     });
 
     // @requirement SC-PRIV-030 — The platform holds the deletion of a pilot and of a suspended tenant itself
-    // @requirement SC-ADM-061 — The operator deletes a tenant held past its day with the safeguards of an early deletion
+    // @requirement SC-ADM-075 — The operator deletes a tenant held past its day, guarded like an early deletion
     // @requirement SC-ADM-048 — Every day the administration shows is a day of the installation
     test('held past its day: the same routes, which say since when and on which day it was found held', async (t) => {
         const { tenant, admin } = await aHeldPilot(t);

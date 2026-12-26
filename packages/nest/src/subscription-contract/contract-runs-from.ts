@@ -60,18 +60,37 @@ export async function inForceOrSucceededSince(
     return replacedSince ? earliestRunningFrom(ofTheTenant, at) : null;
 }
 
+/** What the contracts of a tenant whose subscription ended say of its deletion. */
+export interface ContractsBesideAnEnd {
+    /**
+     * One in force at the end or beginning after it, or null where none is: the
+     * contract the end closed stops at it.
+     */
+    readonly running: SubscriptionContractRecord | null;
+    /** Whether the tenant has a contract or had one: without any, nothing was ever charged. */
+    readonly everContracted: boolean;
+}
+
 /**
- * A contract of `end`'s tenant in force at the end or beginning after it, or
- * null where none is, or the installation keeps no contracts: the contract the
- * end closed stops at it. One read of the tenant's contracts, on `tx` where it
- * is given.
+ * The contracts of `end`'s tenant beside that end, in one read, on `tx` where it
+ * is given; none where the installation keeps no contracts.
  */
-export async function contractRunningPast(
+export async function contractsBesideAnEnd(
     contracts: Pick<SubscriptionContractRepository, 'list'> | null,
     end: Pick<SubscriptionEnd, 'tenantId' | 'endsAt'>,
     tx?: TransactionContext,
+): Promise<ContractsBesideAnEnd> {
+    const ofTheTenant = (await contracts?.list({ tenantId: end.tenantId }, tx)) ?? [];
+    return {
+        running: ofTheTenant.find((contract) => contractRunsFrom(contract, end.endsAt)) ?? null,
+        everContracted: ofTheTenant.length > 0,
+    };
+}
+
+/** The contract of `end`'s tenant that runs past the end (`contractsBesideAnEnd`), or null. */
+export async function contractRunningPast(
+    contracts: Pick<SubscriptionContractRepository, 'list'> | null,
+    end: Pick<SubscriptionEnd, 'tenantId' | 'endsAt'>,
 ): Promise<SubscriptionContractRecord | null> {
-    if (!contracts) return null;
-    const ofTheTenant = await contracts.list({ tenantId: end.tenantId }, tx);
-    return ofTheTenant.find((contract) => contractRunsFrom(contract, end.endsAt)) ?? null;
+    return (await contractsBesideAnEnd(contracts, end)).running;
 }

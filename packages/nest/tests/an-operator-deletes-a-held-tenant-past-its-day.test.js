@@ -1,5 +1,6 @@
-// A pilot or a suspended tenant was held on its deletion day, and the operator
-// decides that it is deleted all the same (`SC-ADM-061`). They are shown what
+// A pilot, a suspended tenant, one whose change of plan is due and not made or one
+// whose account cannot be read was held on its deletion day, and the operator
+// decides that it is deleted all the same (`SC-ADM-075`). They are shown what
 // holds it and since when a run had found it held, and confirm as before the
 // day: the preview, the name, the kind of reason — that the deletion was due is
 // one from that day on — and the reason.
@@ -50,6 +51,8 @@ import {
     anOperatorOver,
     contracted,
     endedAt,
+    leaveAChangeDue,
+    makeTheChange,
     recordOf,
     setUp,
 } from './helpers/tenant-deletion.js';
@@ -63,6 +66,9 @@ const EVERY_KIND = ['abuse', 'authority-order', 'tenant-request', 'other-legal',
 
 const markPilot = (tenant) => void tenant.subscriptions.pilots.add(SUBSCRIPTION);
 const unmarkPilot = (tenant) => void tenant.subscriptions.pilots.delete(SUBSCRIPTION);
+const leaveChangeDue = (tenant) => leaveAChangeDue(tenant, TENANT.id);
+const makeChange = (tenant) => void makeTheChange(tenant, TENANT.id);
+const breakAccount = (tenant) => tenant.charges.break();
 /** Has the application's port answer nothing for the subscription. */
 const hideSubscription = (tenant) => {
     tenant.subscriptions.listByIds = async () => [];
@@ -94,6 +100,22 @@ const HOLDS = [
         found: ['pilot', 'suspended'],
     },
     {
+        what: 'a tenant whose change of plan is due and not made',
+        hold: leaveChangeDue,
+        heldBy: ['plan-change-due'],
+        found: ['plan-change-due'],
+    },
+    {
+        what: 'a suspended pilot whose change of plan is due and not made',
+        hold: async (tenant) => {
+            markPilot(tenant);
+            await suspend(tenant);
+            await leaveChangeDue(tenant);
+        },
+        heldBy: ['pilot', 'suspended', 'plan-change-due'],
+        found: ['pilot', 'suspended', 'plan-change-due'],
+    },
+    {
         what: 'a suspended tenant of which nobody can tell whether it is a pilot',
         hold: async (tenant) => {
             hideSubscription(tenant);
@@ -108,6 +130,21 @@ const HOLDS = [
         heldBy: ['pilot-unknown'],
         found: null,
     },
+    {
+        what: 'a tenant whose account cannot be read',
+        hold: breakAccount,
+        heldBy: ['account-unreadable'],
+        found: null,
+    },
+    {
+        what: 'a pilot whose account cannot be read',
+        hold: async (tenant) => {
+            markPilot(tenant);
+            breakAccount(tenant);
+        },
+        heldBy: ['pilot', 'account-unreadable'],
+        found: ['pilot'],
+    },
 ];
 
 const reasonsOf = ({ heldBy }) => heldBy.map(({ reason }) => reason);
@@ -121,7 +158,7 @@ const shownHeldFromItsDay = (by) =>
         by,
     };
 
-// @requirement SC-ADM-061 — The operator deletes a tenant held past its day with the safeguards of an early deletion
+// @requirement SC-ADM-075 — The operator deletes a tenant held past its day, guarded like an early deletion
 // @requirement SC-PRIV-030 — The platform holds the deletion of a pilot and of a suspended tenant itself
 describe('what the operator is shown of a tenant held past its day', () => {
     for (const { what, hold, heldBy, found } of HOLDS) {
@@ -178,7 +215,7 @@ describe('what the operator is shown of a tenant held past its day', () => {
     });
 });
 
-// @requirement SC-ADM-061 — The operator deletes a tenant held past its day with the safeguards of an early deletion
+// @requirement SC-ADM-075 — The operator deletes a tenant held past its day, guarded like an early deletion
 // @requirement SC-PRIV-029 — A tenant's deletion leaves a record with the subscriber that names no person
 // @requirement SC-PRIV-030 — The platform holds the deletion of a pilot and of a suspended tenant itself
 describe('a held tenant the operator deletes past its day', () => {
@@ -291,7 +328,7 @@ describe('a held tenant the operator deletes past its day', () => {
     });
 });
 
-// @requirement SC-ADM-061 — The operator deletes a tenant held past its day with the safeguards of an early deletion
+// @requirement SC-ADM-075 — The operator deletes a tenant held past its day, guarded like an early deletion
 describe('the audit log of a held tenant the operator deletes', () => {
     for (const { what, hold, heldBy } of HOLDS) {
         test(`${what}: says once it began who let it go, due on which day, held by what, never the reason`, async () => {
@@ -333,6 +370,17 @@ describe('the audit log of a held tenant the operator deletes', () => {
         assert.equal(recordOf(tenant, TENANT.id).heldPastDay, null);
     });
 
+    test('before its day a tenant whose change of plan is due is brought forward for a legal reason', async () => {
+        const tenant = await anInstallation();
+        await leaveChangeDue(tenant);
+        const preview = await tenant.operator.preview(TENANT, WEEKS_BEFORE);
+        assert.deepEqual([preview.refusal, preview.dayHasCome], [null, false]);
+        assert.deepEqual(reasonsOf(preview), ['plan-change-due']);
+        await deleteByHand(tenant, { at: WEEKS_BEFORE });
+        assert.equal(tenant.audit.entries[0].action, 'TENANT_DELETION_BROUGHT_FORWARD');
+        assert.equal(recordOf(tenant, TENANT.id).heldPastDay, null);
+    });
+
     test('where it cannot be written, the deletion stands and the server log says which entry is missing', async () => {
         const tenant = await aPilot();
         tenant.audit.log = async () => {
@@ -344,8 +392,21 @@ describe('the audit log of a held tenant the operator deletes', () => {
     });
 });
 
-// @requirement SC-ADM-061 — The operator deletes a tenant held past its day with the safeguards of an early deletion
+// @requirement SC-ADM-075 — The operator deletes a tenant held past its day, guarded like an early deletion
 describe('a pilot past its day that something else holds as well', () => {
+    test('a change of plan that is due does not refuse it, and a contract running past the end does all the same', async () => {
+        const tenant = await anInstallation();
+        await leaveChangeDue(tenant);
+        const contract = await contracted(tenant, TENANT.id, new Date('2026-01-01T00:00:00.000Z'));
+        const body = await assertRefused(
+            tenant,
+            () => tenant.operator.confirm(TENANT, {}, OPERATOR, WEEKS_AFTER),
+            409,
+            'TENANT_DELETION_CONTRACT_STILL_RUNNING',
+        );
+        assert.deepEqual(body.params, { contractId: contract.id });
+    });
+
     for (const { what, options, prepare, body } of [
         {
             what: 'a contract runs past the end',
@@ -409,9 +470,21 @@ const FALLEN = [
         underTheLock: true,
     },
     {
+        what: 'the change of plan was made',
+        hold: leaveChangeDue,
+        fall: makeChange,
+        had: ['plan-change-due'],
+    },
+    {
         what: 'the subscription of which nobody could tell is no pilot',
         hold: hideSubscription,
         fall: showSubscription,
+        had: null,
+    },
+    {
+        what: 'the account can be read again',
+        hold: breakAccount,
+        fall: (tenant) => tenant.charges.mend(),
         had: null,
     },
 ];
@@ -422,6 +495,15 @@ const STILL_HELD = [
         what: 'one of two holds fell',
         hold: HOLDS[2].hold,
         change: unmarkPilot,
+        heldBy: ['suspended'],
+    },
+    {
+        what: 'a suspended tenant’s change of plan was made',
+        hold: async (tenant) => {
+            await suspend(tenant);
+            await leaveChangeDue(tenant);
+        },
+        change: makeChange,
         heldBy: ['suspended'],
     },
     {
@@ -493,7 +575,7 @@ async function landing(tenant, moment, change) {
     return landed;
 }
 
-// @requirement SC-ADM-061 — The operator deletes a tenant held past its day with the safeguards of an early deletion
+// @requirement SC-ADM-075 — The operator deletes a tenant held past its day, guarded like an early deletion
 // @requirement SC-PRIV-030 — The platform holds the deletion of a pilot and of a suspended tenant itself
 describe('what held the tenant falls after the operator looked', () => {
     for (const fallen of FALLEN) {
@@ -539,7 +621,7 @@ describe('what held the tenant falls after the operator looked', () => {
     }
 });
 
-// @requirement SC-ADM-061 — The operator deletes a tenant held past its day with the safeguards of an early deletion
+// @requirement SC-ADM-075 — The operator deletes a tenant held past its day, guarded like an early deletion
 // @requirement SC-UI-017 — A confirmation shows the answer to the question actually being asked
 describe('what holds the tenant changes after the operator looked', () => {
     for (const changed of STILL_HELD) {
@@ -665,7 +747,7 @@ describe('a run that comes to the tenant after the operator began its deletion',
     });
 });
 
-// @requirement SC-ADM-061 — The operator deletes a tenant held past its day with the safeguards of an early deletion
+// @requirement SC-ADM-075 — The operator deletes a tenant held past its day, guarded like an early deletion
 // @requirement SC-PRIV-030 — The platform holds the deletion of a pilot and of a suspended tenant itself
 // @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
 describe(

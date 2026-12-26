@@ -349,6 +349,8 @@ _Tested by:_
         - a database from before ends up with the schema the fragments declare, twice
         - a database from before ends up with the constraints of the reference schema, word for word
         - a row from before was held by nothing, and a second run leaves one held since as it was
+        - checks that know no change of plan are widened by the constraints, and the migration run
+          again keeps them wide and the row as it was
         - ${table}: an application that knows no hold goes on writing ${ground}
         - ${table}: ${what} is refused ${ground}
         - the operator's deletion, and what they resumed with, are kept whole ${ground}
@@ -659,6 +661,8 @@ _Tested by:_
         - a database from before ends up with the schema the fragments declare, twice
         - a database from before ends up with the constraints of the reference schema, word for word
         - a row from before was held by nothing, and a second run leaves one held since as it was
+        - checks that know no change of plan are widened by the constraints, and the migration run
+          again keeps them wide and the row as it was
         - ${table}: an application that knows no hold goes on writing ${ground}
         - ${table}: ${what} is refused ${ground}
         - the operator's deletion, and what they resumed with, are kept whole ${ground}

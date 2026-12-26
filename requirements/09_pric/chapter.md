@@ -7753,5 +7753,8 @@ _Tested by:_
         - it says that it waits, for whom and since when, once in each run that finds it waiting
         - where ${what}, it says nothing of waiting
         - an add-on booked meanwhile is charged with the change, for the days from its booking
+- `examples/notesapp/tests/integration/a-deletion-waits-for-a-plan-change-that-is-due.integration.test.mjs`
+    - a tenant of the notes app whose plan change waits is due for deletion, on PostgreSQL
+        - once the add-on has a price, the month is charged and the next run deletes it
 
 <!-- END proof -->

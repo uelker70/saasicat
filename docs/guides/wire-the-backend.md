@@ -1625,10 +1625,23 @@ could not be read or ended is described under
 Three of a scheduled change's refusals need somebody to act, because an add-on that runs on does not
 fit the plan ahead: `BUNDLE_INCOMPATIBLE_WITH_PLAN`, `BUNDLE_CYCLE_EXCEEDS_PLAN` and
 `BUNDLE_NOT_PRICED_FOR_THIS_PLAN`. The preview blocks such a change; one your own code scheduled, or
-an add-on version whose terms changed since, reaches the run. End the add-on's booking, give its
-version a price for the plan, or have the tenant choose again. Until then the tenant stays on the plan
-it has, and is charged nothing from the date of the change on
-([A scheduled plan change comes due](#a-scheduled-plan-change-comes-due)).
+an add-on version whose terms changed since, reaches the run. What helps depends on when you act:
+
+- **Before the date of the change**, end the add-on's booking by that date, or have the tenant
+  choose again.
+- **From that date on**, ending the booking does not help, since the add-on ran on the date. Nor can
+  the administration give the version another price: one that is published and booked is not edited
+  (`BUNDLE_VERSION_NOT_EDITABLE`). While the subscription runs, have the tenant choose again: the
+  plan they choose takes the place of the one that cannot be made, and the time since its date is
+  charged at the plan they are on (`SC-CHG-042`). Or put right in your application what it wrote —
+  the terms of the version, or the change it scheduled —, and the next run makes the change; once
+  the subscription has ended, only that is left, or the operator's own deletion.
+
+Until then the tenant stays on the plan it has, and is charged nothing from the date of the change
+on ([A scheduled plan change comes due](#a-scheduled-plan-change-comes-due)). Where its subscription
+ends meanwhile, its data is not deleted on its day either (`SC-PRIV-033`); where the change can
+never be made, the operator deletes the tenant with their own hand and gives up what is not charged
+([Deleting a tenant with the operator's own hand](#deleting-a-tenant-with-the-operators-own-hand)).
 
 A scheduled change is not withdrawn on its own: what the tenant chooses next takes its place, the plan
 and rhythm they are on included.
@@ -1723,6 +1736,8 @@ its date on, add-ons included, and each call of `recordDueCharges` says in the l
 waits and since when. The run that makes the change charges what waited. So it does not matter
 whether you renew first or make the changes first, and an open `SCHEDULED_PLAN_CHANGE_FAILED` in the
 audit log means that this tenant gets no invoice from the date on until somebody removes its cause.
+Nor is it deleted before that, once its subscription has ended
+([What happens on the day](#what-happens-on-the-day)).
 
 **The rest counts from the date as well** (`SC-CHG-040`): the periods, the billing day and the ends
 of the add-ons the new plan includes. The subscription is left in the period that runs as the change
@@ -3606,7 +3621,11 @@ unrecorded, and the run names the booking.
   `listCancelled()`: every subscription with either cancellation date set, landed or not, with its
   tenant. The platform decides which have landed; the start refuses a port without it. It adds
   `listByIds(subscriptionIds)` too, the subscriptions of those ids in whichever tenant: the deletion
-  run reads `isPilot` from it, since a pilot is not deleted on its day (`SC-PRIV-030`), and holds a
+  run reads `isPilot` from it, since a pilot is not deleted on its day (`SC-PRIV-030`), and the change
+  of plan that is due and not made, which holds the deletion too (`SC-PRIV-033`), from `status`,
+  `billingCycle`, the two cancellation dates, `pendingPlan`, `pendingBillingCycle` and
+  `pendingEffectiveAt`. Answer each as `findForTenant` does: a scheduled change left out reads as
+  none, and the tenant is deleted with what it owes uncharged. The run also holds a
   tenant whose subscription it cannot read — a row your application deleted before the deletion
   day included, which the server log then names on `error`, once a day. Keep the row of an ended
   subscription until its tenant is deleted. The start refuses a port without `listByIds` as well.
@@ -4415,6 +4434,30 @@ the region (`de` for `de-AT`), and otherwise `en`.
   same reason, so of the two the one that comes second gives way — a suspension confirmed to the
   operator holds the deletion, and one that comes after the beginning is refused
   (`409 TENANT_DELETION_BEGUN`).
+- **A change of plan that is due and not made** (`SC-PRIV-033`) holds the deletion too, where you
+  pass `pendingPlanQueryPort`: nothing is charged from the date of the change on, and once the
+  tenant is deleted nothing can be. The run reads it from the same subscription as `isPilot`, says
+  so in the server log as an error once a day, and keeps it with the end as `plan-change-due`. Its
+  cause is in the audit log under `SCHEDULED_PLAN_CHANGE_FAILED`
+  ([A scheduled plan change comes due](#a-scheduled-plan-change-comes-due)); where no entry is
+  there, no run ever tried the change, because your `findDuePendingPlanChanges` does not name it.
+  A tenant that never had a contract is not held: it was charged nothing, and an application may
+  leave its change lying until it concludes one. Unlike the two holds before it, a run takes this
+  one away, not a person: the tenant is told its day and reminded of it as announced, and is deleted
+  by the next run after the change was made. A change the end of the
+  subscription settles, one of a trial, and a retirement's move that is due hold nothing. The wait
+  has no end of its own.
+- **What is still owed is charged first.** Before the run begins the deletion of a tenant nothing
+  holds, it brings the tenant's account up to date with `SubscriberChargeService.recordDueCharges`,
+  since the charges are derived from the subscription your erasers remove. Where that fails, the
+  deletion does not begin, the server log says why, and the next run tries again. Where the account
+  cannot even be read — a row of it holds a value this version does not know, or a store does not
+  answer —, the platform holds the deletion for it (`account-unreadable`, counted as held): the
+  tenant's page says so, and the operator may delete the tenant all the same and gives up what is
+  owed. Where it can be read and only writing the charge fails, the run counts the tenant as
+  `failed`, and the page still says that the next run deletes it. It writes only what your renewal
+  left out, and nothing for a tenant without a contract. A deletion the operator begins with their
+  own hand charges nothing first.
 - **The brake first.** The run asks the installation's mark once
   ([Mark the installation before the first deletion](#mark-the-installation-before-the-first-deletion)).
   Where the database is not marked, or is marked as another installation, nothing begins — no
@@ -4455,9 +4498,10 @@ the region (`de` for `de-AT`), and otherwise `en`.
 - **Held instead of begun.** A tenant whose end names no single tenant (`tenant-id-invalid`) or
   which has no subscriber to keep the record with (`no-subscriber`) is not begun either. The server
   log names every reason that holds a tenant in one line — on `error` where it has no subscriber,
-  its end names no single tenant or it cannot be told whether its subscription is a pilot, on `warn`
-  otherwise. Where only the platform holds it and the day has come, the line ends with the command
-  that deletes it all the same, `<app> tenants delete-now <slug>`
+  its end names no single tenant, it cannot be told whether its subscription is a pilot, a change of
+  its plan is due and not made or its account cannot be read, on `warn` otherwise. Where only the
+  platform holds it and the day has come, the line ends with the command that deletes it all the
+  same, `<app> tenants delete-now <slug>`
   ([What the operator sees](#what-the-operator-sees)).
 - **Said once a day.** The run comes every quarter of an hour, and on a database not yet marked
   every due tenant would be said 96 times a day while everything is as it should be. So a line about
@@ -4539,15 +4583,24 @@ what is in the way where it cannot:
   again; the operator can delete the tenant with their own hand either way.
 - **Suspended** (`suspended`): the operator lifts the suspension, or deletes the tenant with their
   own hand.
+- **A change of plan is due and not made** (`plan-change-due`, `SC-PRIV-033`): the audit log says
+  why it fails, under `SCHEDULED_PLAN_CHANGE_FAILED`; where it says nothing, your
+  `findDuePendingPlanChanges` does not name the change. Put its cause right, and a run makes the
+  change, charges what waited and deletes the tenant; or the operator deletes the tenant with their
+  own hand and gives up what is not charged.
+- **Its account cannot be read** (`account-unreadable`, `SC-PRIV-033`): what the subscriber still
+  owes cannot be worked out, and the server log says why. Once it can be, the next run charges what
+  is outstanding and deletes the tenant; or the operator deletes it with their own hand, and what is
+  owed is lost without anybody knowing how much.
 - **A store took part of the commercial record** (`commercial-record-lost`): the store and each part
   that fell, before → after. No further store erases; restore what it took, repair the eraser, and
   resume the deletion with `tenants resume-deletion <tenant-id>` on the application's command line
   (the guard in [Erase a tenant's stores](#erase-a-tenants-stores)).
 
-From the deletion day on, each of the three holds of the platform says beside it that the next run
-deletes the tenant without another reminder once it falls away, unless something else holds the
-deletion: taking a pilot's mark off then, or lifting a suspension, is the go-ahead to delete. The
-platform's dialogs for the two say so before they are confirmed (`SC-ADM-071`).
+From the deletion day on, each hold of the platform says beside it that the next run deletes the
+tenant without another reminder once it falls away, unless something else holds the deletion: taking
+a pilot's mark off then, or lifting a suspension, is the go-ahead to delete. The platform's dialogs
+for the two say so before they are confirmed (`SC-ADM-071`).
 
 A failure is shown by its code. The platform's own are explained — `timeout`, `invalid-counts`,
 `stores-changed`, `tenant-id-invalid`, `unknown` (`TENANT_DELETION_PLATFORM_FAILURE_CODES`) — and
@@ -4571,13 +4624,15 @@ also while the deletion is under way and the rows it is read from still do (`SC-
 #### Deleting a tenant with the operator's own hand
 
 The operator can delete a tenant whose subscription ended in two cases, with the second factor, its
-name typed, and the kind and text of a reason (`SC-ADM-019`, `SC-ADM-061`):
+name typed, and the kind and text of a reason (`SC-ADM-019`, `SC-ADM-075`):
 
 - **Before its deletion day**, for a legal reason — abuse, an order from an authority, the tenant's
   own request, another legal reason —, once its end is recorded and the export was offered with it.
 - **On the day or after it, where only the platform holds the deletion** — a pilot, a suspension,
-  or not knowing whether it is a pilot. That the deletion was due is then a kind of reason of its
-  own, `due`, which is refused before the day.
+  not knowing whether it is a pilot, a change of plan that is due and not made, or an account that
+  cannot be read. That the deletion was due is then a kind of reason of its own, `due`, which is
+  refused before the day. With a change of plan that is not made, what is not charged since its date
+  is lost, and with an account that cannot be read whatever is owed; the page and the command say so.
 
 Everything else refuses it, nothing written: a tenant whose end is not recorded
 (`409 TENANT_DELETION_NO_END`), whose deletion has begun (`409 TENANT_DELETION_BEGUN`), or that

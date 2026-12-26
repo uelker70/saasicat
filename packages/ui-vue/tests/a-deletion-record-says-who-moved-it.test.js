@@ -9,6 +9,8 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
+import { PLATFORM_DELETION_HOLDS } from '@saasicat/core';
+
 import {
     SA_MESSAGES,
     tenantDeletionCourse,
@@ -228,7 +230,7 @@ describe('who moved a deletion, in the record', () => {
                 );
                 assert.ok(line.includes(words.categories[category]), `${locale} ${category}`);
             }
-            for (const hold of ['pilot', 'suspended']) {
+            for (const hold of PLATFORM_DELETION_HOLDS) {
                 const [line] = course(
                     recordOf({ heldPastDay: heldPastDay('2026-12-01', [hold]) }),
                     locale,

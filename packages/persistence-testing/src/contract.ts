@@ -24145,6 +24145,100 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 );
                 assert.deepEqual(await usage.listByIds([]), []);
             });
+
+            // A deletion waits for a change of plan that is due, and one left
+            // out of this read reads as none (`SC-PRIV-033`).
+            // @requirement SC-PRIV-033
+            test('carry the change each has scheduled and its cancellation', async (t) => {
+                const { subscriptionUsage: usage, tenantSubscriptionWrite: writer } =
+                    harness.adapter;
+                if (!usage?.listByIds) {
+                    missing(t, 'subscriptionsById');
+                    return;
+                }
+                if (!writer) {
+                    missing(t, 'atomicPlanBinding');
+                    return;
+                }
+                const { seed } = harness;
+                const { planVersionId } = await seed.createPlanVersion({
+                    planKey: 'BY_ID_CHANGING',
+                    version: 1,
+                    quotas: {},
+                    features: [],
+                    published: true,
+                });
+                const target = await seed.createPlanVersion({
+                    planKey: 'BY_ID_TARGET',
+                    version: 1,
+                    quotas: {},
+                    features: [],
+                    published: true,
+                });
+                const changing = await seed.createSubscription({
+                    tenantId: 'tenant-by-id-changing',
+                    plan: 'BY_ID_CHANGING',
+                    planVersionId,
+                });
+                const cancelled = await seed.createSubscription({
+                    tenantId: 'tenant-by-id-cancelled',
+                    plan: 'BY_ID_CHANGING',
+                    planVersionId,
+                });
+                const pendingEffectiveAt = new Date('2027-05-01T00:00:00.000Z');
+                const { claimed } = await writer.schedulePlanChange('tenant-by-id-changing', {
+                    pendingPlan: 'BY_ID_TARGET',
+                    pendingBillingCycle: 'YEARLY',
+                    pendingEffectiveAt,
+                    pendingChangeVersionId: target.planVersionId,
+                    pendingAgreement: SCHEDULED_AGREEMENT,
+                    expectedCanceledAt: null,
+                });
+                assert.equal(claimed, true, 'premise: the change was scheduled');
+                const canceledAt = new Date('2026-02-01T00:00:00.000Z');
+                const canceledEffectiveAt = new Date('2099-01-01T00:00:00.000Z');
+                await writer.cancelSubscription('tenant-by-id-cancelled', {
+                    canceledAt,
+                    effectiveAt: canceledEffectiveAt,
+                    terminateNow: false,
+                });
+
+                const read = await usage.listByIds([
+                    changing.subscriptionId,
+                    cancelled.subscriptionId,
+                ]);
+                const standingOf = async (tenantId: string) => {
+                    const byId = read.find((row) => row.tenantId === tenantId)?.subscription;
+                    const ofTheTenant = await usage.findForTenant(tenantId);
+                    assert.deepEqual(
+                        [byId?.status, byId?.billingCycle],
+                        [ofTheTenant?.status, ofTheTenant?.billingCycle],
+                        `${tenantId} is read as findForTenant reads it`,
+                    );
+                    return {
+                        pendingPlan: byId?.pendingPlan,
+                        pendingBillingCycle: byId?.pendingBillingCycle,
+                        pendingEffectiveAt: byId?.pendingEffectiveAt,
+                        canceledAt: byId?.canceledAt,
+                        canceledEffectiveAt: byId?.canceledEffectiveAt,
+                    };
+                };
+
+                assert.deepEqual(await standingOf('tenant-by-id-changing'), {
+                    pendingPlan: 'BY_ID_TARGET',
+                    pendingBillingCycle: 'YEARLY',
+                    pendingEffectiveAt,
+                    canceledAt: null,
+                    canceledEffectiveAt: null,
+                });
+                assert.deepEqual(await standingOf('tenant-by-id-cancelled'), {
+                    pendingPlan: null,
+                    pendingBillingCycle: null,
+                    pendingEffectiveAt: null,
+                    canceledAt,
+                    canceledEffectiveAt,
+                });
+            });
         });
 
         // @requirement SC-ADM-073

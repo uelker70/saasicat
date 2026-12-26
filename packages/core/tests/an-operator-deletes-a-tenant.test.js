@@ -1,8 +1,8 @@
 // Whether the operator may delete a tenant with their own hand: before its day,
-// on an order or at the customer's wish, or past it where only a pilot or a
-// suspension holds it. The deletion cannot be taken back, so the dialog, the
-// command and the server ask one rule, and each refusal says which of its
-// conditions did not hold.
+// on an order or at the customer's wish, or past it where only the platform
+// holds it itself. The deletion cannot be taken back, so the dialog, the command
+// and the server ask one rule, and each refusal says which of its conditions did
+// not hold.
 //
 // The installation's days are read in its zone: `Europe/Berlin` begins
 // 30 November at 23:00 UTC on 29 November.
@@ -39,6 +39,8 @@ const NOTHING_HOLDS = {
     contractRunsPastEnd: false,
     isPilot: false,
     suspended: false,
+    planChangeDue: false,
+    accountUnreadable: false,
 };
 
 /** The holds the operator's deletion does not go past, each alone, in the order they are asked. */
@@ -55,6 +57,12 @@ const PLATFORM_HOLDS = [
     { name: 'a tenant that may be a pilot', holds: { isPilot: null } },
     { name: 'a suspended tenant', holds: { suspended: true } },
     { name: 'a suspended pilot', holds: { isPilot: true, suspended: true } },
+    { name: 'a tenant whose change of plan is due', holds: { planChangeDue: true } },
+    { name: 'a tenant whose account cannot be read', holds: { accountUnreadable: true } },
+    {
+        name: 'a pilot whose change of plan is due',
+        holds: { isPilot: true, planChangeDue: true },
+    },
 ];
 
 function refusalOf({ begun = false, end = END, holds = {}, now = LONG_BEFORE } = {}) {
@@ -99,7 +107,7 @@ describe('before its day, the operator deletes a tenant early', () => {
     });
 });
 
-// @requirement SC-ADM-061 — The operator deletes a tenant held past its day with the safeguards of an early deletion
+// @requirement SC-ADM-075 — The operator deletes a tenant held past its day, guarded like an early deletion
 describe('from its day on, the operator deletes only what the platform holds', () => {
     for (const { name, holds } of PLATFORM_HOLDS) {
         test(`${name}: from the first moment of the day, and as long as that holds`, () => {
@@ -124,7 +132,7 @@ describe('from its day on, the operator deletes only what the platform holds', (
     }
 });
 
-// @requirement SC-ADM-061 — The operator deletes a tenant held past its day with the safeguards of an early deletion
+// @requirement SC-ADM-075 — The operator deletes a tenant held past its day, guarded like an early deletion
 describe('where several conditions fail, the first the rule asks is the answer', () => {
     const EVERYTHING = {
         verdict: UNMARKED,
@@ -132,6 +140,8 @@ describe('where several conditions fail, the first the rule asks is the answer',
         contractRunsPastEnd: true,
         isPilot: true,
         suspended: true,
+        planChangeDue: true,
+        accountUnreadable: true,
     };
 
     for (const { refusal, state } of [
@@ -156,7 +166,7 @@ describe('where several conditions fail, the first the rule asks is the answer',
     }
 });
 
-// @requirement SC-ADM-061 — The operator deletes a tenant held past its day with the safeguards of an early deletion
+// @requirement SC-ADM-075 — The operator deletes a tenant held past its day, guarded like an early deletion
 describe('a page asks the rule of where the deletion stands, and is answered as the server is', () => {
     const LEASE_MS = 60_000;
     const VERDICTS = [NOTHING_HOLDS.verdict, UNMARKED, DIFFERS];
@@ -167,13 +177,19 @@ describe('a page asks the rule of where the deletion stands, and is answered as 
         [true, false].flatMap((hasSubscriber) =>
             [true, false].flatMap((contractRunsPastEnd) =>
                 [true, false, null].flatMap((isPilot) =>
-                    [true, false].map((suspended) => ({
-                        verdict,
-                        hasSubscriber,
-                        contractRunsPastEnd,
-                        isPilot,
-                        suspended,
-                    })),
+                    [true, false].flatMap((suspended) =>
+                        [true, false].flatMap((planChangeDue) =>
+                            [true, false].map((accountUnreadable) => ({
+                                verdict,
+                                hasSubscriber,
+                                contractRunsPastEnd,
+                                isPilot,
+                                suspended,
+                                planChangeDue,
+                                accountUnreadable,
+                            })),
+                        ),
+                    ),
                 ),
             ),
         ),
@@ -246,13 +262,13 @@ describe('a page asks the rule of where the deletion stands, and is answered as 
                         asked += 1;
                     }
                 }
-                assert.equal(asked, 3 * 2 * 2 * 3 * 2 * MOMENTS.length);
+                assert.equal(asked, 3 * 2 * 2 * 3 * 2 * 2 * 2 * MOMENTS.length);
             });
         }
     }
 });
 
-// @requirement SC-ADM-061 — The operator deletes a tenant held past its day with the safeguards of an early deletion
+// @requirement SC-ADM-075 — The operator deletes a tenant held past its day, guarded like an early deletion
 describe('that the deletion was due is a reason only from its day on', () => {
     const categoryRefusalAt = (category, now) =>
         operatorDeletionCategoryRefusal(category, { end: END, now, timeZone: ZONE });

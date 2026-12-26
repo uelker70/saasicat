@@ -65,9 +65,10 @@ model SubscriberTenantDeletion {
     // beginning, keeping the export from being taken then.
     exportBlockedBySuspension Boolean
     // When the platform was first found to hold the deletion on its day or
-    // after it, and by what: pilot, suspended — as the end kept it until the
-    // deletion began, or as the operator confirmed it where no run had found it
-    // yet. Null and empty where nothing was found to hold it past its day.
+    // after it, and by what: pilot, suspended, plan-change-due — as the end kept
+    // it until the deletion began, or as the operator confirmed it where no run
+    // had found it yet. Null and empty where nothing was found to hold it past
+    // its day.
     heldFrom                  DateTime?
     heldBy                    String[]  @default([])
     // The operator's own deletion: abuse, authority-order, tenant-request,

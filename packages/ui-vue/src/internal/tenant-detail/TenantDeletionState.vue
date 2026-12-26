@@ -45,7 +45,7 @@ import TenantDeletionStatus from './TenantDeletionStatus.vue';
 // page (`SC-ADM-063`). Absent where no deletion is to come. Once the deletion
 // has begun, what each store counted and erased is in the subscriber's
 // record, and the section leads there. Where the operator can delete the tenant
-// now, the section offers it (`SC-ADM-061`); where they cannot, the lines say
+// now, the section offers it (`SC-ADM-075`); where they cannot, the lines say
 // what is in the way.
 const props = defineProps<{
     deletion: AdminTenantDeletion | null;

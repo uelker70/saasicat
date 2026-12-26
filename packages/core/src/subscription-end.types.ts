@@ -44,9 +44,9 @@ export interface SubscriptionEnd {
     liftedAt: Date | null;
     /**
      * What held the tenant's deletion on its day or after it, as the run first
-     * found it (`SC-PRIV-030`); null where nothing was found to. It is kept
-     * here because a deletion that is held has no record of its own yet, and
-     * its record takes it over once it begins.
+     * found it (`SC-PRIV-030`, `SC-PRIV-033`); null where nothing was found to.
+     * It is kept here because a deletion that is held has no record of its own
+     * yet, and its record takes it over once it begins.
      */
     deletionHeld: TenantDeletionHeldPastDay | null;
 }

@@ -160,7 +160,8 @@ interface TenantDeletionPreviewed {
     dayHasCome: boolean;
     /**
      * What holds the deletion, or would on its day, in the order the run asks;
-     * a pilot or a suspension among them refuses the operator nothing.
+     * a hold of the platform's own (`deletionHeldByThePlatform`) among them
+     * refuses the operator nothing.
      */
     heldBy: readonly TenantDeletionHeldBeforeBeginning[];
     /**

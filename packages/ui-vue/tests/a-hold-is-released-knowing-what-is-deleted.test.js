@@ -29,6 +29,7 @@ const STARTED = '2026-11-30T23:15:00.000Z';
 const PILOT = { reason: 'pilot' };
 const PILOT_UNKNOWN = { reason: 'pilot-unknown' };
 const SUSPENDED = { reason: 'suspended' };
+const PLAN_CHANGE_DUE = { reason: 'plan-change-due' };
 const CONTRACT = { reason: 'contract-runs-past-end' };
 const NO_SUBSCRIBER = { reason: 'no-subscriber' };
 const UNMARKED = { reason: 'installation-unmarked', expected: 'ahp-prod' };
@@ -80,6 +81,12 @@ const EFFECTS = [
         halted(PILOT, SUSPENDED),
         stillHeld(SUSPENDED),
         stillHeld(PILOT),
+    ],
+    [
+        'the day has come, and a change of plan that no action makes holds beside both',
+        halted(PILOT, SUSPENDED, PLAN_CHANGE_DUE),
+        stillHeld(SUSPENDED, PLAN_CHANGE_DUE),
+        stillHeld(PILOT, PLAN_CHANGE_DUE),
     ],
     [
         'the day has come, and whether it is a pilot is not known',

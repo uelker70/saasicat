@@ -88,7 +88,7 @@ import type { TenantDeletionByOperator } from '../../vue/use-tenant-deletion-by-
 import TenantDeletionFacts from './TenantDeletionFacts.vue';
 
 // The operator deletes the tenant on the page with their own hand
-// (`SC-ADM-020`, `SC-ADM-061`), before its day or past it where only the
+// (`SC-ADM-020`, `SC-ADM-075`), before its day or past it where only the
 // platform holds it: one dialog for both, since what holds is the preview's to
 // say. It shows what would happen first and asks afterwards; where the server
 // refuses, its sentence stands in place of the questions, and reading the

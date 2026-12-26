@@ -76,6 +76,8 @@ const CONTRACT = { reason: 'contract-runs-past-end' };
 const PILOT = { reason: 'pilot' };
 const PILOT_UNKNOWN = { reason: 'pilot-unknown' };
 const SUSPENDED = { reason: 'suspended' };
+const PLAN_CHANGE_DUE = { reason: 'plan-change-due' };
+const ACCOUNT_UNREADABLE = { reason: 'account-unreadable' };
 
 const UNMARKED_EN =
     "The database is not marked as installation “ahp-prod”. Once it is the one to delete in: “installation mark ahp-prod” on the application's command line.";
@@ -136,7 +138,7 @@ describe('where a deletion stands, by state', () => {
         });
     });
 
-    // @requirement SC-ADM-061 — The operator deletes a tenant held past its day with the safeguards of an early deletion
+    // @requirement SC-ADM-075 — The operator deletes a tenant held past its day, guarded like an early deletion
     describe('begun by the operator', () => {
         const BY_OPERATOR = { category: 'abuse', reason: 'Spam', confirmedAt: STARTED };
         const storeOf = (countedAt) => ({
@@ -350,7 +352,7 @@ describe('every reason that holds a deletion, with what it names', () => {
         assert.deepEqual(wording.reasons, [UNMARKED_EN, NO_SUBSCRIBER_EN, CONTRACT_EN]);
     });
 
-    // @requirement SC-ADM-061 — The operator deletes a tenant held past its day with the safeguards of an early deletion
+    // @requirement SC-ADM-075 — The operator deletes a tenant held past its day, guarded like an early deletion
     test('a pilot, a suspension, and that a pilot cannot be told say from the day on what the next run does once they are gone', () => {
         const held = {
             kind: 'halted',
@@ -368,6 +370,53 @@ describe('every reason that holds a deletion, with what it names', () => {
             'Ob das Abonnement des Mandanten ein Pilot ist, ist nicht bekannt. Den Grund nennt das Protokoll des Servers. Sobald feststeht, dass es keiner ist, löscht der nächste Lauf den Mandanten ohne weitere Erinnerung, sofern nichts anderes die Löschung anhält.',
             'Der Mandant ist gesperrt. Sobald die Sperre aufgehoben ist, löscht der nächste Lauf den Mandanten ohne weitere Erinnerung, sofern nichts anderes die Löschung anhält.',
         ]);
+    });
+
+    // @requirement SC-ADM-075 — The operator deletes a tenant held past its day, guarded like an early deletion
+    // @requirement SC-PRIV-033 — A tenant is not deleted while a change of its plan is due and not made
+    test('a change of plan that is due says what the deletion would lose, where to read why it fails, and what the next run does once it is made', () => {
+        const LOSES_EN =
+            "A change of the tenant's plan is due and was not made. Nothing has been charged since the day it was scheduled for. The deletion would lose what the subscriber owes from then on. The audit log says why the change fails. Where it says nothing, the application does not name the change to the platform, and no run makes it.";
+        const LOSES_DE =
+            'Ein Planwechsel des Mandanten ist fällig und wurde nicht ausgeführt. Seit dem Tag, zu dem er vorgesehen war, wird nichts berechnet. Mit der Löschung ginge verloren, was der Vertragspartner seitdem schuldet. Warum der Wechsel scheitert, nennt das Protokoll. Steht dort nichts, nennt die Anwendung den Wechsel der Plattform nicht, und kein Lauf führt ihn aus.';
+        const held = deletionOf({ kind: 'halted', deletesOn: DAY, heldBy: [PLAN_CHANGE_DUE] });
+        const forecast = deletionOf({
+            kind: 'scheduled',
+            deletesOn: DAY,
+            wouldBeHeldBy: [PLAN_CHANGE_DUE],
+        });
+
+        assert.deepEqual(tenantDeletionWording(held, EN, WRITE).reasons, [
+            `${LOSES_EN} Once the change is made and what is outstanding is charged, the next run deletes the tenant without another reminder, unless something else holds the deletion.`,
+        ]);
+        assert.deepEqual(tenantDeletionWording(held, DE, WRITE).reasons, [
+            `${LOSES_DE} Sobald der Wechsel ausgeführt und das Ausstehende berechnet ist, löscht der nächste Lauf den Mandanten ohne weitere Erinnerung, sofern nichts anderes die Löschung anhält.`,
+        ]);
+        assert.deepEqual(tenantDeletionWording(forecast, EN, WRITE).reasons, [LOSES_EN]);
+        assert.deepEqual(tenantDeletionWording(forecast, DE, WRITE).reasons, [LOSES_DE]);
+    });
+
+    // @requirement SC-PRIV-033 — A tenant is not deleted while a change of its plan is due and not made
+    test('an account that cannot be read says that nobody would know what is lost, where to read why, and what the next run does once it can be', () => {
+        const held = deletionOf({ kind: 'halted', deletesOn: DAY, heldBy: [ACCOUNT_UNREADABLE] });
+        const forecast = deletionOf({
+            kind: 'scheduled',
+            deletesOn: DAY,
+            wouldBeHeldBy: [ACCOUNT_UNREADABLE],
+        });
+        const EN_TEXT =
+            'What the subscriber still owes cannot be worked out. The deletion would lose it without anybody knowing the amount. The server log says why.';
+        const DE_TEXT =
+            'Was der Vertragspartner noch schuldet, lässt sich nicht ermitteln. Mit der Löschung ginge es verloren, ohne dass jemand den Betrag kennt. Den Grund nennt das Protokoll des Servers.';
+
+        assert.deepEqual(tenantDeletionWording(held, EN, WRITE).reasons, [
+            `${EN_TEXT} Once it can be worked out, the next run charges what is outstanding and deletes the tenant without another reminder, unless something else holds the deletion.`,
+        ]);
+        assert.deepEqual(tenantDeletionWording(held, DE, WRITE).reasons, [
+            `${DE_TEXT} Sobald es sich ermitteln lässt, berechnet der nächste Lauf das Ausstehende und löscht den Mandanten ohne weitere Erinnerung, sofern nichts anderes die Löschung anhält.`,
+        ]);
+        assert.deepEqual(tenantDeletionWording(forecast, EN, WRITE).reasons, [EN_TEXT]);
+        assert.deepEqual(tenantDeletionWording(forecast, DE, WRITE).reasons, [DE_TEXT]);
     });
 
     test('before the day they are the forecast alone: no run deletes the tenant next', () => {

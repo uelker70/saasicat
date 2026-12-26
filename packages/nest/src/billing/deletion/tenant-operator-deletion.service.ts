@@ -1,7 +1,10 @@
 // The deletion of a tenant the operator begins with their own hand: before its
 // day and for a legal reason — abuse, an order from an authority, the tenant's
 // own request (`SC-ADM-019`, `SC-ADM-020`) —, or from its day on where only the
-// platform holds it, as a pilot or a suspended tenant (`SC-ADM-061`).
+// platform holds it: a pilot, a suspended tenant, one whose change of plan is
+// due and not made, or one whose account cannot be read (`SC-ADM-075`). In the
+// last two cases what is not charged is given up with the tenant, which is why
+// the run waits and only the operator may decide it.
 //
 // A deletion cannot be taken back, so it takes two steps. The preview says which
 // tenant it is, the day its end announced, what holds the deletion, what the
@@ -15,12 +18,13 @@
 // closes the tenant for everybody, in the transaction the run begins one in
 // (`beginDeletion`), and the next run erases store by store as it does on the
 // day. Under that transaction's locks the tenant is weighed once more on what it
-// reads itself. Whether the subscription is a pilot and what the tenant keeps are
-// read just before it: the application answers them, at its own pace and on no
-// transaction of the platform's. So is which downloads the export had; one taken
-// in that moment is the tenant's gain and keeps nothing from being right. Where
-// nothing holds the tenant any more on its day, nothing begins here: the next
-// run takes it.
+// reads itself. Whether the subscription is a pilot, whether a change of its plan
+// is due, whether its account can be read and what the tenant keeps are read just
+// before it: the application answers them, at its own pace and on no transaction
+// of the platform's. So is which downloads the export had; one taken in that
+// moment is the tenant's gain and keeps nothing from being right. Where nothing
+// holds the tenant any more on its day, nothing begins here: the next run takes
+// it.
 //
 // The record names the operator by role and keeps their reason as written; who
 // it was is the audit log's to say (`SC-PRIV-029`). Past the day it also says
@@ -70,13 +74,15 @@ import { RLS_BYPASS_PORT_TOKEN } from '../../admin/admin.tokens.js';
 import { AdminAuditService } from '../../admin/admin-audit.service.js';
 import { readAcrossTenants } from '../../admin/read-across-tenants.js';
 import { codedError } from '../../errors/coded-error.js';
-import { contractRunningPast } from '../../subscription-contract/contract-runs-from.js';
+import { contractsBesideAnEnd } from '../../subscription-contract/contract-runs-from.js';
 import { SUBSCRIPTION_CONTRACT_REPOSITORY_TOKEN } from '../../subscription-contract/subscription-contract.tokens.js';
 import { referencesOf } from '../../tenant-access/hold-references.js';
 import { TENANT_ACCESS_HOLDS_TOKEN } from '../../tenant-access/tenant-access.tokens.js';
+import { SubscriberChargeService } from '../charges/subscriber-charge.service.js';
 import { decidingEnds, type DecidingEnd } from '../deciding-end.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN } from '../plan-catalog.module.js';
 import {
+    PENDING_PLAN_QUERY_PORT_TOKEN,
     SUBSCRIPTION_END_PORT_TOKEN,
     SUBSCRIPTION_USAGE_PORT_TOKEN,
     TENANT_DELETION_RECORD_PORT_TOKEN,
@@ -84,7 +90,9 @@ import {
     TENANT_DELETION_TRANSACTION_RUNNER_TOKEN,
     TENANT_ERASERS_TOKEN,
     TENANT_KEEP_REPORT_PORT_TOKEN,
+    type PendingPlanQueryPort,
 } from '../tenant-billing.tokens.js';
+import { AccountReader, type AccountsWorkedOut } from './account-of-an-ended-tenant.js';
 import { InstallationMarkService } from './installation-mark.service.js';
 import { keepFailureCodeOf, whatATenantKeeps } from './keep-report.js';
 import { confirmedPreview, previewChanged } from './operator-confirmation.js';
@@ -121,6 +129,7 @@ const OPERATOR_ROLE: DeletionActorRole = 'operator';
 export class TenantOperatorDeletionService {
     private readonly logger = new Logger('SaaSiCat.TenantDeletion');
     private readonly pilots: PilotReader;
+    private readonly accounts: AccountReader;
 
     constructor(
         @Inject(TENANT_ERASERS_TOKEN) private readonly erasers: readonly TenantEraser[],
@@ -158,8 +167,18 @@ export class TenantOperatorDeletionService {
         @Optional()
         @Inject(SUBSCRIPTION_CONTRACT_REPOSITORY_TOKEN)
         private readonly contracts: Pick<SubscriptionContractRepository, 'list'> | null = null,
+        // Present where a run makes scheduled changes, which a due deletion then
+        // waits for.
+        @Optional()
+        @Inject(PENDING_PLAN_QUERY_PORT_TOKEN)
+        private readonly scheduledChanges: PendingPlanQueryPort | null = null,
+        // Absent where the installation keeps no account of its subscribers.
+        @Optional()
+        @Inject(SubscriberChargeService)
+        charges: AccountsWorkedOut | null = null,
     ) {
         this.pilots = new PilotReader(subscriptions, this.logger);
+        this.accounts = new AccountReader(charges, this.logger);
     }
 
     /**
@@ -267,15 +286,16 @@ export class TenantOperatorDeletionService {
         at: At,
     ): Promise<{ preview: AdminTenantDeletionPreview; standing: Standing; beside: ReadBeside }> {
         const standing = await this.standingNow(tenant.id);
-        const before = await this.besideOf(standing.deciding);
+        const before = await this.besideOf(standing.deciding, at);
         // Before the application is asked anything: where the deletion is
         // refused, nobody waits for an answer that changes nothing.
         const refused = refusedPreview({ tenant, ...standing, ...before }, at);
         if (refused) return { preview: refused, standing, beside: before };
         const keep = await this.keptBy(tenant.id);
         // Again: the application may have taken its time over the answer, and a
-        // pilot may have been marked or the export taken meanwhile.
-        const beside = await this.besideOf(standing.deciding);
+        // pilot may have been marked, a change of plan made or the export taken
+        // meanwhile.
+        const beside = await this.besideOf(standing.deciding, at);
         return {
             preview: previewOf({ tenant, ...standing, ...beside }, keep, at),
             standing,
@@ -322,19 +342,22 @@ export class TenantOperatorDeletionService {
             reasons,
             deciding,
             subscriber: await this.subscribers.findByTenantId(tenantId, tx),
-            running: deciding && (await contractRunningPast(this.contracts, deciding.end, tx)),
+            contracts: deciding && (await contractsBesideAnEnd(this.contracts, deciding.end, tx)),
         };
     }
 
-    private async besideOf(deciding: DecidingEnd | null): Promise<ReadBeside> {
+    private async besideOf(deciding: DecidingEnd | null, at: At): Promise<ReadBeside> {
         const verdict = await this.marks.verdict();
-        if (!deciding) return { verdict, isPilot: false, downloads: [] };
+        if (!deciding) return { verdict, ...NOTHING_OF_A_SUBSCRIPTION };
         const { end } = deciding;
-        const pilots = await this.pilots.among([end]);
+        const areMadeByARun = this.scheduledChanges !== null;
+        const readings = await this.pilots.readingsOf([end], { ...at, areMadeByARun });
+        const accountUnreadable = await this.accounts.isUnreadable(end.tenantId, at.now);
         const downloads = await this.ends.listExportDownloadsFor([end.subscriptionId]);
         return {
             verdict,
-            isPilot: pilots.get(end.id) ?? null,
+            pilot: readings.get(end.id) ?? { isPilot: null, changeDueSince: null },
+            accountUnreadable,
             downloads: downloads.filter(
                 (download) =>
                     download.tenantId === end.tenantId && downloadBelongsToEnd(download, end),
@@ -402,5 +425,12 @@ export class TenantOperatorDeletionService {
         }
     }
 }
+
+/** What is read beside a tenant no end decides the deletion of: there is no subscription to read. */
+const NOTHING_OF_A_SUBSCRIPTION: Omit<ReadBeside, 'verdict'> = {
+    pilot: { isPilot: false, changeDueSince: null },
+    accountUnreadable: false,
+    downloads: [],
+};
 
 const isOpen = (hold: TenantAccessHold): boolean => hold.liftedAt === null;

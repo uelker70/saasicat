@@ -12,6 +12,7 @@ import assert from 'node:assert/strict';
 import {
     TENANT_DELETION_CAPABILITY,
     deletionDayHasCome,
+    deletionDayIsWithheld,
     deletionGoesOn,
     deletionHeldBy,
     deletionHeldByTheMark,
@@ -37,6 +38,8 @@ const NOTHING_HOLDS = {
     contractRunsPastEnd: false,
     isPilot: false,
     suspended: false,
+    planChangeDue: false,
+    accountUnreadable: false,
 };
 
 const COMMERCIAL = {
@@ -172,6 +175,8 @@ describe('what holds a due deletion before it begins', () => {
                 contractRunsPastEnd: true,
                 isPilot: true,
                 suspended: true,
+                planChangeDue: true,
+                accountUnreadable: true,
             }),
             [
                 { reason: 'installation-unmarked', expected: 'ahp-prod' },
@@ -179,6 +184,8 @@ describe('what holds a due deletion before it begins', () => {
                 { reason: 'contract-runs-past-end' },
                 { reason: 'pilot' },
                 { reason: 'suspended' },
+                { reason: 'plan-change-due' },
+                { reason: 'account-unreadable' },
             ],
         );
     });
@@ -224,7 +231,8 @@ describe('what holds a due deletion before it begins', () => {
 });
 
 // @requirement SC-PRIV-030 — The platform holds the deletion of a pilot and of a suspended tenant itself
-describe('the platform holds the deletion of a pilot and of a suspended tenant itself', () => {
+// @requirement SC-PRIV-033 — A tenant is not deleted while a change of its plan is due and not made
+describe('the platform itself holds the deletion of a pilot, of a suspended tenant and over a due change', () => {
     for (const { name, held, heldBy } of [
         { name: 'a pilot', held: { isPilot: true }, heldBy: ['pilot'] },
         {
@@ -242,6 +250,21 @@ describe('the platform holds the deletion of a pilot and of a suspended tenant i
             name: 'a suspended tenant that may be a pilot',
             held: { isPilot: null, suspended: true },
             heldBy: ['pilot-unknown', 'suspended'],
+        },
+        {
+            name: 'a tenant whose change of plan is due',
+            held: { planChangeDue: true },
+            heldBy: ['plan-change-due'],
+        },
+        {
+            name: 'a suspended pilot whose change of plan is due',
+            held: { isPilot: true, suspended: true, planChangeDue: true },
+            heldBy: ['pilot', 'suspended', 'plan-change-due'],
+        },
+        {
+            name: 'a tenant whose account cannot be read',
+            held: { accountUnreadable: true },
+            heldBy: ['account-unreadable'],
         },
     ]) {
         const holds = { ...NOTHING_HOLDS, ...held };
@@ -271,23 +294,53 @@ describe('the platform holds the deletion of a pilot and of a suspended tenant i
         });
 
         test(`${name}: the platform's own holds are named alone`, () => {
-            assert.deepEqual(
-                deletionHeldByThePlatform({ isPilot: false, suspended: false, ...held }),
-                heldBy,
-            );
+            assert.deepEqual(deletionHeldByThePlatform(holds), heldBy);
         });
     }
 
-    test('neither a pilot nor suspended, the platform holds nothing', () => {
-        assert.deepEqual(deletionHeldByThePlatform({ isPilot: false, suspended: false }), []);
+    test('neither a pilot nor suspended, with no change due and an account to read, the platform holds nothing', () => {
+        assert.deepEqual(deletionHeldByThePlatform(NOTHING_HOLDS), []);
     });
 
-    test('a pilot and a suspension are holds it found; that it cannot tell is none', () => {
-        assert.deepEqual(['pilot', 'pilot-unknown', 'suspended'].filter(isPlatformDeletionHold), [
-            'pilot',
-            'suspended',
-        ]);
+    test('each of them is a hold it found; what it cannot tell, a pilot or the account, is none', () => {
+        assert.deepEqual(
+            ['pilot', 'pilot-unknown', 'suspended', 'plan-change-due', 'account-unreadable'].filter(
+                isPlatformDeletionHold,
+            ),
+            ['pilot', 'suspended', 'plan-change-due'],
+        );
     });
+});
+
+// @requirement SC-PRIV-033 — A tenant is not deleted while a change of its plan is due and not made
+describe('whether a tenant is told its deletion day', () => {
+    for (const { name, held, withheld } of [
+        { name: 'one nothing holds', held: {}, withheld: false },
+        { name: 'a pilot', held: { isPilot: true }, withheld: true },
+        { name: 'one that may be a pilot', held: { isPilot: null }, withheld: true },
+        { name: 'a suspended one', held: { suspended: true }, withheld: true },
+        {
+            // The next run deletes it once the change is made, with nobody
+            // deciding anything in between.
+            name: 'one whose change of plan is due',
+            held: { planChangeDue: true },
+            withheld: false,
+        },
+        {
+            name: 'one whose account cannot be read',
+            held: { accountUnreadable: true },
+            withheld: false,
+        },
+        {
+            name: 'a pilot whose change of plan is due',
+            held: { isPilot: true, planChangeDue: true },
+            withheld: true,
+        },
+    ]) {
+        test(`${name} is ${withheld ? 'told none' : 'told the day'}`, () => {
+            assert.equal(deletionDayIsWithheld({ ...NOTHING_HOLDS, ...held }), withheld);
+        });
+    }
 });
 
 // @requirement SC-ADM-063 — The operator sees where a tenant's deletion stands and what they may do about it

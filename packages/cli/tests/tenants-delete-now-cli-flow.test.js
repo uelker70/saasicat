@@ -25,7 +25,12 @@ import {
     stateOf,
     suspend,
 } from '../../nest/tests/helpers/operator-deletion.js';
-import { DAY, DELETES_ON, ENDED_AT } from '../../nest/tests/helpers/tenant-deletion.js';
+import {
+    DAY,
+    DELETES_ON,
+    ENDED_AT,
+    leaveAChangeDue,
+} from '../../nest/tests/helpers/tenant-deletion.js';
 import { outcomeOf } from './helpers/operator-cli.js';
 import {
     ACTOR,
@@ -162,6 +167,40 @@ describe('looking at a deletion before it is begun', () => {
         assert.ok(nextCallIn(stdout).includes((await standing(tenant, WEEKS_AFTER)).digest));
     });
 
+    // @requirement SC-PRIV-033 — A tenant is not deleted while a change of its plan is due and not made
+    test('of a tenant whose change of plan is due and not made says what deleting it loses', async () => {
+        const tenant = await anInstallation();
+        await leaveAChangeDue(tenant, TENANT.id);
+        assert.deepEqual(await tenant.run.deleteDue(DAY), { deleted: 0, halted: 1, failed: 0 });
+        const { command } = deletingIn(tenant, { at: WEEKS_AFTER });
+
+        const { stdout, error } = await outcomeOf(command, {}, [SLUG]);
+
+        assert.equal(error, null);
+        assertSays(stdout, [
+            'a change of its plan is due and not made',
+            'deleting the tenant loses what it owes from then on',
+            'Held past its day since 2026-12-01',
+        ]);
+        assert.ok(kindsIn(stdout).includes('due'));
+    });
+
+    // @requirement SC-PRIV-033 — A tenant is not deleted while a change of its plan is due and not made
+    test('of a tenant whose account cannot be read says that nobody knows what is lost', async () => {
+        const tenant = await anInstallation();
+        tenant.charges.break();
+        const { command } = deletingIn(tenant, { at: WEEKS_AFTER });
+
+        const { stdout, error } = await outcomeOf(command, {}, [SLUG]);
+
+        assert.equal(error, null);
+        assertSays(stdout, [
+            'what it still owes cannot be worked out',
+            'nobody knows how much; the server log says why',
+        ]);
+        assert.ok(kindsIn(stdout).includes('due'));
+    });
+
     test('writes moments as a clock of the installation shows them', async () => {
         const tenant = await anInstallation();
         await downloaded(tenant, new Date('2026-11-08T23:30:00.000Z'));
@@ -293,7 +332,7 @@ describe('what is asked for before a tenant is deleted', () => {
 });
 
 describe('deleting a tenant from the command line', () => {
-    // @requirement SC-ADM-061 — The operator deletes a tenant held past its day with the safeguards of an early deletion
+    // @requirement SC-ADM-075 — The operator deletes a tenant held past its day, guarded like an early deletion
     test('before its day: the tenant is closed, and the audit log has the one entry of the service', async () => {
         const tenant = await anInstallation();
         const { ctx, calls, command } = deletingIn(tenant);
@@ -318,7 +357,7 @@ describe('deleting a tenant from the command line', () => {
         assert.ok(!stdout.includes(REASON), 'the reason stays with the record');
     });
 
-    // @requirement SC-ADM-061 — The operator deletes a tenant held past its day with the safeguards of an early deletion
+    // @requirement SC-ADM-075 — The operator deletes a tenant held past its day, guarded like an early deletion
     test('held past its day: the deletion the run left goes on', async () => {
         const tenant = await heldPastItsDay();
         const before = tenant.audit.entries.length;

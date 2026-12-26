@@ -213,7 +213,8 @@ pnpm run cli doctor --as admin@notesapp.example
   among them.
 - `tenants delete-now <slug>` deletes a tenant whose subscription has ended
   before its deletion day, or after it where only the platform holds the
-  deletion — a pilot or a suspended tenant —, and
+  deletion — a pilot, a suspended tenant, or one whose change of plan is due and
+  could not be made —, and
   `tenants resume-deletion <tenant-id>` lets a deletion go on that a run halted
   because a store took part of the commercial record. Both only show what they
   would do, and print the call that does it; that one asks for the one-time

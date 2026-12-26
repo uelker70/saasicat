@@ -4160,6 +4160,7 @@ describe('what held a deletion past its day is kept, and what the operator did w
     // without the columns and the checks, with the rows an installation has.
 
     const MIGRATION = DELETION_MOVED_MIGRATION;
+    const CONSTRAINTS = 'constraints.postgres.sql';
     const RESUMPTIONS = 'subscriber_tenant_deletion_resumptions';
     const PAIRS = [
         {
@@ -4273,6 +4274,39 @@ describe('what held a deletion past its day is kept, and what the operator did w
         const held = await Promise.all(PAIRS.map(heldIn));
         await apply(MIGRATION);
         assert.deepEqual(await Promise.all(PAIRS.map(heldIn)), held);
+    });
+
+    // @requirement SC-PRIV-033 — A tenant is not deleted while a change of its plan is due and not made
+    test('checks that know no change of plan are widened by the constraints, and the migration run again keeps them wide and the row as it was', async () => {
+        await freshGround();
+        await anEndAndADeletion();
+        for (const { table, by, checks } of PAIRS) {
+            await client.query(
+                `ALTER TABLE "${table}" DROP CONSTRAINT ${checks}_by_the_platform, ` +
+                    `ADD CONSTRAINT ${checks}_by_the_platform ` +
+                    `CHECK ("${by}" <@ ARRAY['pilot', 'suspended']::TEXT[])`,
+            );
+        }
+        const hold = ({ table, from, by }) =>
+            `UPDATE "${table}" SET "${from}" = '2026-12-01', "${by}" = '{plan-change-due}'`;
+        for (const pair of PAIRS) {
+            const error = await refusalOf(hold(pair));
+            assert.equal(error.constraint, `${pair.checks}_by_the_platform`, 'the premise');
+        }
+
+        await apply(CONSTRAINTS);
+        await apply(CONSTRAINTS);
+
+        for (const pair of PAIRS) await client.query(hold(pair));
+        const held = await Promise.all(PAIRS.map(heldIn));
+        assert.deepEqual(
+            held.map(([{ by }]) => by),
+            [['plan-change-due'], ['plan-change-due']],
+        );
+        await apply(MIGRATION);
+        await apply(CONSTRAINTS);
+        assert.deepEqual(await Promise.all(PAIRS.map(heldIn)), held);
+        for (const pair of PAIRS) await client.query(hold(pair));
     });
 
     const grounds = [

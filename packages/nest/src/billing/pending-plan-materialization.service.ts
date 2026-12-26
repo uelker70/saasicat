@@ -49,6 +49,7 @@ import { noAddOnsOf, type AddOnsOfAPlanChange } from './add-ons-a-plan-change-en
 import { BOOKING_ATTEMPTS, BookingLock, type UnderTheBookingLock } from './booking-lock.js';
 import { CoveredAddOnEndService } from './end-covered-add-ons.js';
 import {
+    SCHEDULED_CHANGE_FAILED,
     calendarOpenedAt,
     dueChangeOf,
     isSettledByItsCancellation,
@@ -831,7 +832,7 @@ export class PendingPlanMaterializationService {
                     ? { entity: 'Subscription', entityId: subscription.id }
                     : { entity: 'Tenant', entityId: change.tenantId }),
                 tenantId: change.tenantId,
-                action: 'SCHEDULED_PLAN_CHANGE_FAILED',
+                action: SCHEDULED_CHANGE_FAILED,
                 changes: {
                     tenantId: change.tenantId,
                     fromPlan: subscription?.plan ?? null,
@@ -844,7 +845,7 @@ export class PendingPlanMaterializationService {
         } catch (error) {
             this.auditedFailures.delete(key);
             this.logger.error(
-                `Writing the audit entry SCHEDULED_PLAN_CHANGE_FAILED for tenant ` +
+                `Writing the audit entry ${SCHEDULED_CHANGE_FAILED} for tenant ` +
                     `${change.tenantId} failed: ${String(error)}`,
             );
         }

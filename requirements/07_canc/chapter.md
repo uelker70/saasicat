@@ -1134,6 +1134,8 @@ _Tested by:_
         - ${what}: none on its lead time's day, nothing on record, and the next run after it sends
           the one due
         - ${what} past a lead time, gone after the next: only the one due then is sent
+        - for a change of plan that is due and not made is reminded all the same: a run makes the
+          change, and the day comes
         - of one tenant alone holds up no reminder of another, the pilots read in one go
         - for one tenant the application cannot answer for, reminds the others, and the log says so
           without its message
@@ -1478,6 +1480,8 @@ _Tested by:_
     - while the platform holds the deletion
         - of ${what}: no user is told a day, on either read, and the operator still reads it
         - of none of them: the days, and that nothing holds it
+        - for a change of plan that is due and not made: the days all the same, since a run makes it
+          and the tenant is deleted then
         - that its subscription cannot be read is said once a day, with the code and not the message
         - the subscription is read once, and not at all where none ended
     - the operator's page names the day and every download of the export

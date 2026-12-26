@@ -67,7 +67,7 @@ async function toDelete(given = {}) {
 }
 
 describe('tenants delete-now, typed into a shell', () => {
-    // @requirement SC-ADM-061 — The operator deletes a tenant held past its day with the safeguards of an early deletion
+    // @requirement SC-ADM-075 — The operator deletes a tenant held past its day, guarded like an early deletion
     test('shown first, then confirmed with the code of the operator: the deletion begins', async () => {
         const looked = await look();
         assert.equal(looked.code, 0, looked.said);

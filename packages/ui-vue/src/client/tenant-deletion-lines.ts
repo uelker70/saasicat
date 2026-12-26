@@ -183,6 +183,8 @@ export function deletionReasonText(
         case 'pilot':
         case 'pilot-unknown':
         case 'suspended':
+        case 'plan-change-due':
+        case 'account-unreadable':
             return messages.reasons[held.reason];
         case 'commercial-record-lost': {
             // By its id, as the command takes it: the application may no longer have
@@ -215,6 +217,8 @@ export function deletionReasonPastDayText(
         case 'pilot':
         case 'pilot-unknown':
         case 'suspended':
+        case 'plan-change-due':
+        case 'account-unreadable':
             return `${reason} ${messages.onceGone[held.reason]}`;
         default:
             return reason;

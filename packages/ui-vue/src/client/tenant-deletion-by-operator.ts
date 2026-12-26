@@ -1,6 +1,6 @@
 // The operator deletes a tenant with their own hand: where the page offers it,
 // what its preview says in words, and what they have to give before it can be
-// confirmed (`SC-ADM-020`, `SC-ADM-061`).
+// confirmed (`SC-ADM-020`, `SC-ADM-075`).
 //
 // Nothing is decided here. Whether the operator can delete a tenant is core's
 // rule, asked of the view the page was answered; what the deletion would do,

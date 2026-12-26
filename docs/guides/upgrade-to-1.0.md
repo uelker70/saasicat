@@ -7975,7 +7975,9 @@ sent, whether or not anybody paid by it, an older one answers nothing at the lin
 no payment that a customer makes on a page still open at the gateway, stops at the notice of the link
 wherever it reads the notices of that subscription, and cannot read a payment that names a page.
 Everything else goes on while the instances are replaced one after another, with both migrations run
-beforehand.
+beforehand — unless the version you come from does not hold a deletion for a change of plan that is
+due: then
+[stop every older instance first](#a-tenant-is-not-deleted-while-a-change-of-its-plan-is-due-and-not-made).
 
 ### A cancellation lands in the period it finds
 
@@ -9072,6 +9074,101 @@ fails. A caller of `resolveLoginBranding` of its own passes the word as `tag`; w
 is empty.
 
 There is no codemod step: whether the label is yours is yours to say.
+
+### A tenant is not deleted while a change of its plan is due and not made
+
+**This changes what happens to your tenants.** A subscriber on STANDARD chose STARTER from
+1 December, and the change could not be made. From that date on their account charged nothing, since
+the price of the new plan holds from its date (`SC-PRIC-147`). Their subscription ended on
+1 January, and on the deletion day their tenant was deleted. December was never charged, and could
+not be any more. Now the run waits: it holds the deletion from its day on until the change is made,
+says so in the server log once a day, and keeps `plan-change-due` with the end (`SC-PRIV-033`). The
+operator reads the reason on the tenant's page and with `tenants delete-now`, and can delete the
+tenant all the same, giving up what is not charged (`SC-ADM-075`). The day the tenant was told and
+its reminders stay as they are.
+
+**The run also charges first what a tenant still owes.** Before it begins the deletion of a tenant
+nothing holds, it calls `SubscriberChargeService.recordDueCharges` for it, and begins nothing where
+that fails. So a charge that could not be written when the change was made is written here, and one
+your renewal never asked for as well. Expect such charges, and the invoice for them, for a tenant
+whose account was left behind. Where the account cannot be read at all, the deletion is held as
+`account-unreadable`: the page says so, and the operator may delete the tenant all the same.
+
+| before                                                          | after                                                                                                                        |
+| --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| the deletion day of a tenant whose change of plan is due        | the run holds it, where you pass `tenantBilling.pendingPlanQueryPort`; without it nobody makes the change, and it is deleted |
+| a tenant whose account cannot be brought up to date on that day | its deletion does not begin, and the next run tries again; where the account cannot be read, it is held                      |
+| `PlatformDeletionHold`, `PLATFORM_DELETION_HOLDS`               | `+ 'plan-change-due'`, as the last one                                                                                       |
+| `TenantDeletionHalt` and the `reason` of a halt                 | `+ 'plan-change-due'`, `+ 'account-unreadable'`                                                                              |
+| `PlatformDeletionHoldReason`                                    | the same two; `PLATFORM_DELETION_UNKNOWNS` lists `'pilot-unknown'` and `'account-unreadable'`                                |
+| `DeletionHoldInputs` (`@saasicat/core`)                         | `+ planChangeDue: boolean`, `+ accountUnreadable: boolean`, both required                                                    |
+| `deletionHoldReleaseEffect`, `deletionHoldReleaseText`          | take a hold the operator can take away: a pilot or a suspension                                                              |
+| the two checks on what held a deletion                          | allow `plan-change-due`                                                                                                      |
+
+1. **Apply `constraints.postgres.sql` before the new version starts:**
+
+    ```bash
+    psql "$DATABASE_URL" -f node_modules/@saasicat/spec/sql/constraints.postgres.sql
+    ```
+
+    It is safe to run twice, and the version you run now works on with it until the first hold is
+    kept (below the steps). **Where you copied its checks into migrations of your own**, write one
+    that drops
+    `subscription_ends_deletion_held_by_the_platform` and
+    `subscriber_tenant_deletions_held_by_the_platform` and adds them again as they stand in that file.
+    Without it no such tenant is deleted, but the run counts it as `failed` every quarter of an hour,
+    and the operator's own deletion of it fails on the check.
+
+2. **Look for changes that wait already.** An audit entry `SCHEDULED_PLAN_CHANGE_FAILED` of a tenant
+   whose subscription has ended, and whose change was not made since, names one that is held from its
+   deletion day on. Put its cause right
+   ([A scheduled plan change comes due](wire-the-backend.md#a-scheduled-plan-change-comes-due)), or
+   delete the tenant with your own hand. The wait does not end by itself.
+3. **Where you name the changes that are due yourself**, in `findDuePendingPlanChanges`, name a
+   change until it is made, also after the subscription ended. A filter on a contract in force today
+   leaves it out, because the contract ends with the subscription: ask for one in force at the date
+   of the change. A change you leave out is never made, and holds the deletion of a tenant that has
+   or had a contract for good; the audit log then has no entry of it.
+4. **Where you implement `SubscriptionUsagePort` yourself**, answer `listByIds` with the whole
+   record, as `findForTenant` does: `status`, `billingCycle`, the cancellation dates and the
+   scheduled change (`pendingPlan`, `pendingBillingCycle`, `pendingEffectiveAt`) beside `isPilot`. A
+   change left out reads as none: the tenant is deleted on its day, and what it owes is lost. The
+   persistence contract (`@saasicat/persistence-testing`) checks it with "carry the change each has
+   scheduled and its cancellation".
+5. **Where you `switch` exhaustively** over the reasons a deletion is held for, or build
+   `DeletionHoldInputs` yourself, add the cases and the fields. The compiler names each.
+6. **Where you word the administration in a language of your own**, add `plan-change-due` and
+   `account-unreadable` to `reasons` and `onceGone` of `tenants.detail.deletion`, and
+   `plan-change-due` to its `byOperator.heldBy`.
+7. **Where you build `TenantDeletionService`, `TenantDeletionReadingService` or
+   `TenantOperatorDeletionService` by hand**, pass your `PendingPlanQueryPort` as one more argument,
+   and your `SubscriberChargeService` after it. Without them nothing is waited for and nothing is
+   charged first.
+
+- **An older version does not read `plan-change-due`.** Once an end carries it, the deletion run of
+  an older version fails for every tenant — its log says that a row of `subscription_ends` holds
+  `'plan-change-due'`, "which is none of pilot, suspended" — and so does every page that reads that
+  end. So here the instances are not replaced one after another, as in
+  [Switching every instance over](#switching-every-instance-over): stop every older one before the
+  first new one starts.
+- **Going back**, once an end carries it: an older version deletes such a tenant on its next run, and
+  what is owed is lost. So first suspend each of them, which holds the deletion in an older version
+  too, and only then take the finding off its end, where that version keeps its own:
+
+    ```sql
+    SELECT "tenantId" FROM subscription_ends WHERE 'plan-change-due' = ANY ("deletionHeldBy");
+    -- once each of these tenants is suspended:
+    UPDATE subscription_ends SET "deletionHeldFrom" = NULL, "deletionHeldBy" = '{}'
+    WHERE 'plan-change-due' = ANY ("deletionHeldBy");
+    ```
+
+    The record of a deletion that has begun is evidence and stays as it is: once one names
+    `plan-change-due` in `heldBy` of `subscriber_tenant_deletions`, an older version cannot show the
+    deletions of that subscriber, and there is no going back.
+
+- **Requirement identifiers** you wrote down: `SC-PRIV-033` is new, and `SC-ADM-075` supersedes
+  `SC-ADM-061`.
+- **No codemod step**: the migration, the cause of a change that waits and your own code are yours.
 
 ## What the codemod leaves to you
 

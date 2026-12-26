@@ -12,6 +12,7 @@ import {
     PlanCatalogModule,
     SubscriptionCancellationService,
     SUBSCRIPTION_END_PORT_TOKEN,
+    SubscriberChargeService,
     SubscriberShrinkService,
     SubscriptionEndCron,
     SubscriptionEndService,
@@ -53,7 +54,14 @@ import { T1, aHaltedDeletion, accepting, theRecord } from './helpers/halted-dele
 import { aDeletion, aHandWiredDeletion } from './helpers/installation-mark.js';
 import { OPERATOR, TENANT, confirming } from './helpers/operator-deletion.js';
 import { anExport } from './helpers/tenant-data-export.js';
-import { ended, setUp } from './helpers/tenant-deletion.js';
+import {
+    CHANGES_ARE_MADE_BY_A_RUN,
+    DAY,
+    ended,
+    leaveAChangeDue,
+    recordOf,
+    setUp,
+} from './helpers/tenant-deletion.js';
 import { noticeRecord, sendingPort } from './helpers/version-notices.js';
 
 /**
@@ -433,11 +441,12 @@ describe("the application's stores a tenant is erased from, which the ends canno
     /**
      * The run as `SaaSiCatModule` wires it over the application's
      * `subscriptionUsagePort`, with `core` in place of the bundle's stores it
-     * names and `contracts` as the store the contracts are written to.
+     * names and `contracts` as the store the contracts are written to;
+     * `tenantBilling` adds to what the application passes there.
      */
     async function theRunOver(
         subscriptionUsagePort,
-        { core = {}, contracts = {}, subscriptionEnds = {} } = {},
+        { core = {}, contracts = {}, subscriptionEnds = {}, tenantBilling = {} } = {},
     ) {
         const options = bootable(withDeletion(aDeletion()));
         const { persistence } = options;
@@ -452,6 +461,7 @@ describe("the application's stores a tenant is erased from, which the ends canno
                     },
                     tenantBilling: {
                         ...options.tenantBilling,
+                        ...tenantBilling,
                         contractFreeze: {
                             ...options.tenantBilling.contractFreeze,
                             subscriptionContractRepository: contracts,
@@ -497,6 +507,77 @@ describe("the application's stores a tenant is erased from, which the ends canno
         } finally {
             await moduleRef.close();
         }
+    });
+
+    /**
+     * `t1`, its deletion day come and a change of its plan due and not made, in
+     * the platform composed with `tenantBilling`: what the run makes of it, and
+     * what holds it as the operator's page and the operator's own deletion say,
+     * its account read by `workOutDueCharges`.
+     */
+    async function aChangeDueUnder(t, tenantBilling, workOutDueCharges = async () => {}) {
+        const { ports, subscribers } = await setUp();
+        await ended(ports, 't1');
+        await leaveAChangeDue(ports, 't1');
+        const { moduleRef, run } = await theRunOver(ports.subscriptions, {
+            core: { ...coreOver(ports), transactionRunner: ports.transactions },
+            contracts: ports.contracts,
+            subscriptionEnds: { deletion: { ...aDeletion(), subscribers } },
+            tenantBilling,
+        });
+        t.after(() => moduleRef.close());
+        const find = (type) => moduleRef.get(type, { strict: false });
+        const reasonsOf = (heldBy = []) => heldBy.map(({ reason }) => reason);
+        const charged = t.mock.method(
+            find(SubscriberChargeService),
+            'recordDueCharges',
+            async () => [],
+        );
+        t.mock.method(find(SubscriberChargeService), 'workOutDueCharges', workOutDueCharges);
+        const { status } = await find(TenantDeletionReadingService).ofTenant('t1', DAY);
+        const { heldBy } = await find(TenantOperatorDeletionService).preview(TENANT, DAY);
+        return {
+            ports,
+            run,
+            charged,
+            shown: { status: reasonsOf(status.heldBy), preview: reasonsOf(heldBy) },
+        };
+    }
+
+    // @requirement SC-PRIV-033 — A tenant is not deleted while a change of its plan is due and not made
+    test('a change of plan that is due holds the deletion where the application passes the port that names due changes', async (t) => {
+        const { ports, run, charged, shown } = await aChangeDueUnder(t, {
+            pendingPlanQueryPort: CHANGES_ARE_MADE_BY_A_RUN,
+        });
+        assert.deepEqual(shown, { status: ['plan-change-due'], preview: ['plan-change-due'] });
+
+        assert.deepEqual(await run.deleteDue(DAY), { deleted: 0, halted: 1, failed: 0 });
+        assert.deepEqual(ports.ends.ends[0].deletionHeld, { from: DAY, by: ['plan-change-due'] });
+        assert.equal(charged.mock.callCount(), 0);
+    });
+
+    // @requirement SC-PRIV-033 — A tenant is not deleted while a change of its plan is due and not made
+    test('and holds none where it does not, since nobody would make it: the tenant’s account is brought up to date and its deletion begins', async (t) => {
+        const { ports, run, charged, shown } = await aChangeDueUnder(t, {});
+        assert.deepEqual(shown, { status: [], preview: [] });
+
+        await run.deleteDue(DAY);
+        assert.deepEqual(
+            charged.mock.calls.map((call) => call.arguments),
+            [['t1', DAY]],
+        );
+        assert.ok(recordOf(ports, 't1'));
+    });
+
+    // @requirement SC-PRIV-033 — A tenant is not deleted while a change of its plan is due and not made
+    test('the page and the operator’s own deletion ask the wired account whether it can be read', async (t) => {
+        const { shown } = await aChangeDueUnder(t, {}, async () => {
+            throw new Error('a row of the account is unknown');
+        });
+        assert.deepEqual(shown, {
+            status: ['account-unreadable'],
+            preview: ['account-unreadable'],
+        });
     });
 
     // @requirement SC-PRIV-030 — The platform holds the deletion of a pilot and of a suspended tenant itself
@@ -586,7 +667,7 @@ describe("the application's stores a tenant is erased from, which the ends canno
     });
 
     // @requirement SC-ADM-020 — Six actions require a written reason, cancelling an invoice among them
-    test('the operator’s own deletion reads the application’s stores, begins in a transaction of the runner the run begins through, and is audited', async () => {
+    test('the operator’s own deletion reads the application’s stores, begins in a transaction of the runner the run begins through, and is audited', async (t) => {
         const { ports, subscribers } = await setUp();
         await ended(ports, 't1');
         const audited = [];
@@ -601,6 +682,9 @@ describe("the application's stores a tenant is erased from, which the ends canno
         });
         try {
             const operator = moduleRef.get(TenantOperatorDeletionService, { strict: false });
+            // The stores of the account are the bundle's, which answer nothing.
+            const charges = moduleRef.get(SubscriberChargeService, { strict: false });
+            t.mock.method(charges, 'workOutDueCharges', async () => {});
             const at = new Date('2026-11-10T08:00:00.000Z');
             const preview = await operator.preview(TENANT, at);
             assert.equal(preview.refusal, null);

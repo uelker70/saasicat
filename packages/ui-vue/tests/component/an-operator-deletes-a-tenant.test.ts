@@ -264,7 +264,7 @@ async function fillIn({ kind = 'Abuse', reason = 'Spam', name = 'Wien' } = {}): 
 }
 const typedBack = () => [chosen(), fieldOf('Reason').value, fieldOf(NAME).value];
 
-// @requirement SC-ADM-061 — The operator deletes a tenant held past its day with the safeguards of an early deletion
+// @requirement SC-ADM-075 — The operator deletes a tenant held past its day, guarded like an early deletion
 // @requirement SC-ADM-063 — The operator sees where a tenant's deletion stands and what they may do about it
 describe('the button at the tenant’s deletion', () => {
     test.each([
@@ -531,7 +531,7 @@ describe('what the operator gives', () => {
     });
 });
 
-// @requirement SC-ADM-061 — The operator deletes a tenant held past its day with the safeguards of an early deletion
+// @requirement SC-ADM-075 — The operator deletes a tenant held past its day, guarded like an early deletion
 // @requirement SC-ADM-020 — Six actions require a written reason, cancelling an invoice among them
 describe('confirming', () => {
     // @requirement SC-ADM-019 — Early deletion, cancelling an invoice and joining a subscriber need a second factor

@@ -158,7 +158,7 @@ describe('the operator of the notes app at its command line, on PostgreSQL', () 
 
     after(() => prisma.$disconnect());
 
-    // @requirement SC-ADM-061 — The operator deletes a tenant held past its day with the safeguards of an early deletion
+    // @requirement SC-ADM-075 — The operator deletes a tenant held past its day, guarded like an early deletion
     // @requirement SC-ADM-019 — Early deletion, cancelling an invoice and joining a subscriber need a second factor
     test('deletes a tenant before its day: shown first, then with the code, and never without it', async () => {
         const unmarked = await notesapp(['tenants', 'delete-now', TENANT]);
