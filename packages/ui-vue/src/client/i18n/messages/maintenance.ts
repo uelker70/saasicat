@@ -3,7 +3,7 @@ import { defineMessages } from '../define.js';
 
 export const maintenanceMessages = defineMessages(
     {
-        subtitle: 'Mandanten vorab informieren und die Anwendung für einen Deploy sperren.',
+        subtitle: 'Mandanten vorab informieren und die Anwendung für eine Aktualisierung sperren.',
         announce: 'Wartungsfenster ankündigen',
         lockNow: 'Jetzt sperren',
         loadFailed: 'Die Wartungsfenster konnten nicht geladen werden.',
@@ -11,19 +11,18 @@ export const maintenanceMessages = defineMessages(
             title: 'Offenes Wartungsfenster',
             none: 'Kein Wartungsfenster offen.',
             noneHint:
-                'Ein angekündigtes Fenster sehen die Mandanten sofort als Hinweis in der Anwendung und auf der Anmeldeseite. Gesperrt wird erst, wenn jemand sperrt — hier, per CLI oder im Deploy-Skript.',
+                'Ein angekündigtes Fenster sehen die Mandanten sofort als Hinweis in der Anwendung und auf der Anmeldeseite. Gesperrt wird erst, wenn jemand sperrt: hier, auf der Kommandozeile oder im Skript, das die Anwendung aktualisiert.',
             startsAt: 'Beginn',
             endsAt: 'Voraussichtliches Ende',
             message: 'Nachricht',
             announcedBy: 'Angekündigt von',
-            lockedAt: 'Gesperrt seit',
             lockedBy: 'Gesperrt von',
             notAnnounced: 'ohne Ankündigung gesperrt',
-            lapsed: 'Das angekündigte Ende ist vorbei, ohne dass gesperrt wurde. Die Mandanten sehen das Fenster nicht mehr; es steht aber dem nächsten im Weg — streichen oder verschieben.',
+            lapsed: 'Das angekündigte Ende ist vorbei, ohne dass gesperrt wurde. Die Mandanten sehen das Fenster nicht mehr. Solange es offen ist, lässt sich kein weiteres ankündigen. Bitte streichen oder verschieben.',
             locked: 'Alle Mandanten sind ausgesperrt seit {since}.',
             overrun:
                 'Das angekündigte Ende {end} ist vorbei. Die Mandanten lesen, dass es länger dauert als angekündigt.',
-            takesEffect: 'Eine Sperre erreicht jeden Prozess innerhalb von {seconds} Sekunden.',
+            takesEffect: 'Eine Sperre wirkt überall spätestens nach {seconds} Sekunden.',
             lock: 'Sperren',
             unlock: 'Entsperren',
             reschedule: 'Verschieben',
@@ -47,9 +46,6 @@ export const maintenanceMessages = defineMessages(
         form: {
             announceTitle: 'Wartungsfenster ankündigen',
             rescheduleTitle: 'Wartungsfenster verschieben',
-            lockTitle: 'Jetzt sperren',
-            lockSubtitle:
-                'Ohne Ankündigung, für einen Deploy, der nicht warten kann. Die Mandanten sehen sofort die Wartungsseite.',
             startsAt: 'Beginn',
             endsAt: 'Voraussichtliches Ende',
             message: 'Nachricht an die Mandanten (optional)',
@@ -62,19 +58,19 @@ export const maintenanceMessages = defineMessages(
         confirm: {
             lockTitle: 'Alle Mandanten aussperren?',
             lockMessage:
-                'Jede Anfrage eines Mandanten wird abgelehnt, bis entsperrt wird — auch über das angekündigte Ende hinaus. Administration, CLI und die Health-Probes der Anwendung bleiben erreichbar.',
+                'Jede Anfrage eines Mandanten wird abgelehnt, bis jemand entsperrt, auch über das angekündigte Ende hinaus. Erreichbar bleiben die Verwaltung, die Kommandozeile und was die Anwendung selbst dafür freigegeben hat, etwa ihre Zustandsabfragen.',
             lockConfirm: 'Aussperren',
             unlockTitle: 'Mandanten wieder hereinlassen?',
             unlockMessage:
-                'Die Mandanten arbeiten sofort wieder mit der laufenden Version. Erst entsperren, wenn der Deploy durch ist.',
+                'Die Mandanten arbeiten sofort wieder mit der laufenden Version. Bitte erst entsperren, wenn die Aktualisierung abgeschlossen ist.',
             unlockConfirm: 'Entsperren',
             cancelTitle: 'Angekündigtes Fenster streichen?',
             cancelMessage:
                 'Die Mandanten sehen den Hinweis nicht mehr, und die Anwendung erfährt von der Streichung.',
             cancelConfirm: 'Streichen',
-            locked: 'Gesperrt. Jeder Prozess sieht die Sperre spätestens nach {seconds} Sekunden.',
+            locked: 'Gesperrt. Die Sperre wirkt überall spätestens nach {seconds} Sekunden.',
             alreadyLocked: 'Die Sperre bestand bereits.',
-            unlocked: 'Entsperrt — die Mandanten sind wieder drin.',
+            unlocked: 'Entsperrt. Die Mandanten haben wieder Zugang.',
             nothingLocked: 'Es war nichts gesperrt.',
             cancelled: 'Wartungsfenster gestrichen.',
             mfaLock: 'Zweiter Faktor, um alle Mandanten auszusperren',
@@ -103,7 +99,6 @@ export const maintenanceMessages = defineMessages(
             endsAt: 'Expected end',
             message: 'Message',
             announcedBy: 'Announced by',
-            lockedAt: 'Locked since',
             lockedBy: 'Locked by',
             notAnnounced: 'locked without an announcement',
             lapsed: 'The announced end has passed without a lock. Tenants no longer see the window, but it stands in the way of the next one — cancel or move it.',
@@ -134,9 +129,6 @@ export const maintenanceMessages = defineMessages(
         form: {
             announceTitle: 'Announce a maintenance window',
             rescheduleTitle: 'Move the maintenance window',
-            lockTitle: 'Lock now',
-            lockSubtitle:
-                'Without an announcement, for a deploy that cannot wait. Tenants see the maintenance page at once.',
             startsAt: 'Starts',
             endsAt: 'Expected end',
             message: 'Message to the tenants (optional)',
@@ -149,7 +141,7 @@ export const maintenanceMessages = defineMessages(
         confirm: {
             lockTitle: 'Lock every tenant out?',
             lockMessage:
-                'Every tenant request is refused until somebody unlocks — past the announced end too. The administration, the command line and the application’s health probes stay reachable.',
+                'Every request of a tenant is refused until somebody unlocks, even past the announced end. The administration, the command line and whatever the application has exempted itself, such as its health checks, stay reachable.',
             lockConfirm: 'Lock out',
             unlockTitle: 'Let the tenants back in?',
             unlockMessage:

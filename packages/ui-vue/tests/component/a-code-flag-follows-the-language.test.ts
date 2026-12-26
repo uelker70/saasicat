@@ -66,8 +66,8 @@ describe('a code flag follows the language that was chosen', () => {
     test('German reads German', () => {
         const text = render('de', [capability()]);
         expect(text).toContain('neu');
-        expect(text).toContain('implementiert in');
-        expect(text).toContain('Besitzer');
+        expect(text).toContain('umgesetzt in');
+        expect(text).toContain('Zuständig');
     });
 
     test('the kind of a capability follows it too, and an unknown one reads as it was sent', () => {

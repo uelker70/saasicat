@@ -374,6 +374,14 @@ export const VISUAL_CASES: readonly VisualCase[] = [
         id: 'promo-codes',
         load: () => import('../../../src/pages/PromoCodesPage.vue'),
     }),
+    // The same page with the form a promo code is set up in, its further
+    // restrictions open.
+    visualCase({
+        id: 'promo-code-create',
+        load: () => import('../../../src/pages/PromoCodesPage.vue'),
+        props: () => ({ options: { enableCreate: true } }),
+        revealBy: ['.sa-page-head button', '.sa-dialog .sa-accordion__trigger'],
+    }),
     visualCase({
         id: 'pilots',
         load: () => import('../../../src/pages/PilotsPage.vue'),

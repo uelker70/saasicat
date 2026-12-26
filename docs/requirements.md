@@ -31546,9 +31546,12 @@ _Tested by:_
     - count nothing where nothing was read
     - count nought where the list is empty
     - stays there when only the refresh fails
+    - a failure to read is said once, in the page and not beside it
     - a promo code the server does not know is not there, which is no failure
     - reads the list again for what was typed, and for all once it is empty
     - that cannot be read leaves nothing of the list before it
+    - the one sender a platform has
+        - %s
     - a detail page reached under another address
         - forgets what went wrong with %s before
         - does not leave the first code under the address of the second that did not load
@@ -31562,6 +31565,13 @@ _Tested by:_
 - `packages/ui-vue/tests/component/a-review-that-was-not-saved-says-so.test.ts`
     - that is saved stays, and the page says nothing
     - that was refused leaves the text of another field alone, and its save to come
+    - both arrive where the second is due before the first is answered
+    - the second arrives where the first was refused, and only the first is named
+    - a text saved while the catalogue is read anew is still there for the next one
+    - a list read after a text was saved is taken as it is
+    - a text the server took although its answer failed outlasts a list read before it
+    - all arrive where the operator left the page in between and came back
+    - changes to two entries do not wait for each other
     - a refused text goes even where the entry cannot be read again
     - a save refused after the operator typed on leaves the newer text, whose own save decides
     - a list read before another text was saved does not take that text back
@@ -31572,6 +31582,7 @@ _Tested by:_
         - refused twice for two entries names both
         - that goes through the second time is no longer named
         - that the server took although its answer failed is shown as taken, and as nothing else
+        - stands, where a text sent before it is answered only after it
         - is forgotten once the catalogue is read anew
         - is still named where reading the catalogue anew fails, beside that failure
         - refused while the catalogue is read anew is named after it
@@ -31999,6 +32010,9 @@ _Tested by:_
     - on a phone every control is as high as a finger needs
 - `packages/ui-vue/tests/e2e/consumer-phone-margins.spec.ts`
     - leaves the screen to its content, and nothing leaves the screen
+- `packages/ui-vue/tests/e2e/german-texts-fit.spec.ts`
+    - the form of a promo code keeps its controls inside the dialog
+    - the tiles of ${caseId} hold their labels
 - `packages/ui-vue/tests/e2e/plan-list.spec.ts`
     - nothing scrolls sideways or is cut off, from 320 to 1600 (${locale})
     - a card offers every action that can be taken, each as large as a finger
@@ -36321,12 +36335,17 @@ _Tested by:_
         - claims nothing about a setting the application does not send
         - reads %j under
         - hands the dialog a limit sent as text, so saving does not lift it
+        - says in the dialog how often it was redeemed, as the list writes it
         - names each figure of its use
         - says that there are no figures where the application sends %s
         - says by name how each redemption stands
     - a discount as text
         - %s of %s reads %s
         - follows the language
+- `packages/ui-vue/tests/component/a-sentence-of-several-texts-reads-as-one.test.ts`
+    - the catalogue of features
+        - says what to do with a feature that is to be reviewed again
+        - says what to do with a quota that is to be reviewed again
 - `packages/ui-vue/tests/component/a-sign-in-that-fails-says-why.test.ts`
     - refused for %s
     - failing with %s

@@ -495,7 +495,7 @@ describe('cancelling an invoice', () => {
 
         assert.deepEqual(cancelled, CANCELLED);
         assert.deepEqual(calls.slice(1), [
-            ['mfa', 'Cancel invoice AHP-2026-000123. Enter the TOTP code.'],
+            ['mfa', 'Cancel invoice AHP-2026-000123. Enter the code from the authenticator app.'],
             ['cancel', 'invoice-123', { ...ASKED, previewDigest: DIGEST }, '123456'],
         ]);
         assert.deepEqual(notices, [

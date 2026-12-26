@@ -316,7 +316,7 @@ export const bundlesMessages = defineMessages(
                 'to create an add-on, then choose features and quotas in the draft of its first version.',
             confirmSoftDeleteTitle: 'Delete add-on?',
             confirmSoftDelete:
-                'Delete add-on "{label}"? It leaves the administration with its versions (count: {versions}) and can no longer be booked. Running bookings stay.',
+                'Delete add-on “{label}”? It leaves the administration with its versions (count: {versions}) and can no longer be booked. Running bookings stay.',
             confirmDiscardVersionTitle: 'Discard draft?',
             confirmDiscardVersion:
                 'Discard this draft? Its content is lost and cannot be restored.',
@@ -377,7 +377,7 @@ export const bundlesMessages = defineMessages(
             noTranslatableLocales:
                 'No other language is set up. Which ones there are is in the configuration of the application (marketing.availableLocales).',
             fallbackFromDe: 'Empty: the German text appears.',
-            labelPlaceholder: 'Label (empty: "{label}")',
+            labelPlaceholder: 'Label (empty: “{label}”)',
             descriptionPlaceholder: 'Description (empty: the German text)',
             save: 'Save master data and translations',
             noVersion: 'No version yet. Create one to set features, quotas and prices.',

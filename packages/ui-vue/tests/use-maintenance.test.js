@@ -95,7 +95,7 @@ describe('locking from the administration', () => {
         assert.equal(outcome, 'done');
         assert.equal(questions.length, 1);
         assert.equal(questions[0].tone, 'negative');
-        assert.match(questions[0].message, /Every tenant request is refused/);
+        assert.match(questions[0].message, /Every request of a tenant is refused/);
         assert.deepEqual(writes(requests), [['lock', { windowId: 'w-1' }, '123456']]);
         assert.match(
             notifications.at(-1).message,

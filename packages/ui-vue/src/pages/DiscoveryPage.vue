@@ -28,7 +28,7 @@
                 <DiscoveryKpis
                     :loaded="listed"
                     :features-count="features.length"
-                    :capabilities-count="capabilities.length"
+                    :capabilities-count="codeCapabilities.length"
                     :approved-count="approvedCount"
                     :pending-count="pendingCount"
                     :outdated-count="outdatedCount"
@@ -154,7 +154,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, type Ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, type ComputedRef, type Ref } from 'vue';
 import { useSuperAdminManifest } from '../vue/use-super-admin-context.js';
 import { useResource } from '../vue/resource-registry.js';
 import type { ResourceOverride } from '../vue/resource-registry.js';
@@ -190,6 +190,10 @@ import {
     useSuperAdminI18n,
 } from '../vue/use-super-admin-i18n.js';
 import { statusLabel } from '../internal/discovery-page/discovery-ui.js';
+import {
+    useStoredCatalogue,
+    type StoredEntries,
+} from '../internal/discovery-page/stored-entries.js';
 import {
     fieldId,
     isStored,
@@ -236,8 +240,9 @@ const discoveryOps = useResource('discovery', props.resources?.discovery);
 
 const snapshot = ref<DiscoverySnapshot | null>(null);
 const capabilities = ref<CapabilityCatalogEntryRow[]>([]);
-const features = ref<FeatureCatalogEntryRow[]>([]);
-const quotas = ref<QuotaCatalogEntryRow[]>([]);
+const stored = useStoredCatalogue();
+const { listedKeys: listedFeatures, rows: features } = listedOf(stored.features);
+const { listedKeys: listedQuotas, rows: quotas } = listedOf(stored.quotas);
 const loading = ref(false);
 const loadError = ref<unknown>(null);
 const scanError = ref<unknown>(null);
@@ -247,16 +252,33 @@ const unsaved = useUnsavedEdits();
 /** Whether the operator went to another page; a save they set off here may still be running. */
 let left = false;
 
+/** The entries of the last list read, in its order, each as the server last said it. */
+function listedOf<Row>(entries: StoredEntries<Row>): {
+    listedKeys: Ref<string[]>;
+    rows: ComputedRef<Row[]>;
+} {
+    const listedKeys = ref<string[]>([]);
+    const rows = computed(() =>
+        listedKeys.value.flatMap((key) => {
+            const row = entries.rowOf(key);
+            return row ? [row] : [];
+        }),
+    );
+    return { listedKeys, rows };
+}
+
 /** The three catalog lists, in one round trip each. */
 async function loadEntries(): Promise<void> {
+    const featuresAsOf = stored.features.now();
+    const quotasAsOf = stored.quotas.now();
     const [caps, feats, qs] = await Promise.all([
         catalog.capabilities(),
         catalog.features(),
         catalog.quotas(),
     ]);
     capabilities.value = caps;
-    features.value = feats;
-    quotas.value = qs;
+    putList(featureShelf, feats, featuresAsOf);
+    putList(quotaShelf, qs, quotasAsOf);
     listed.value = true;
 }
 
@@ -402,9 +424,11 @@ const ownersByFeature = computed<Map<string, string[]>>(() => {
     return map;
 });
 
-const orphanCaps = computed(() =>
-    capabilities.value.filter((c) => !c.featureKey && c.codeStatus !== 'retired'),
+/** What the code declares today; the catalogue keeps a capability that left it as `retired`. */
+const codeCapabilities = computed(() =>
+    capabilities.value.filter((c) => c.codeStatus !== 'retired'),
 );
+const orphanCaps = computed(() => codeCapabilities.value.filter((c) => !c.featureKey));
 
 const approvedCount = computed(
     () => features.value.filter((f) => f.discoveryStatus === 'approved').length,
@@ -492,7 +516,8 @@ async function onRunDiscovery(): Promise<void> {
 /** One of the two lists the operator edits, with the requests that write to it. */
 interface EntryShelf<Row extends { i18n?: CatalogEntryI18n }> {
     kind: EntryKind;
-    rows: Ref<Row[]>;
+    listedKeys: Ref<string[]>;
+    stored: StoredEntries<Row>;
     keyOf: (row: Row) => string;
     read: () => Promise<Row[]>;
     review: (key: string, target: DiscoveryStatus) => Promise<Row>;
@@ -502,7 +527,8 @@ interface EntryShelf<Row extends { i18n?: CatalogEntryI18n }> {
 
 const featureShelf: EntryShelf<FeatureCatalogEntryRow> = {
     kind: 'feature',
-    rows: features,
+    listedKeys: listedFeatures,
+    stored: stored.features,
     keyOf: (row) => row.featureKey,
     read: () => catalog.features(),
     review: (key, target) => catalog.reviewFeature(key, { discoveryStatus: target }),
@@ -511,7 +537,8 @@ const featureShelf: EntryShelf<FeatureCatalogEntryRow> = {
 };
 const quotaShelf: EntryShelf<QuotaCatalogEntryRow> = {
     kind: 'quota',
-    rows: quotas,
+    listedKeys: listedQuotas,
+    stored: stored.quotas,
     keyOf: (row) => row.quotaKey,
     read: () => catalog.quotas(),
     review: (key, target) => catalog.reviewQuota(key, { discoveryStatus: target }),
@@ -526,7 +553,7 @@ function onReview<Row extends { i18n?: CatalogEntryI18n }>(
 ): void {
     const sent = [{ field: 'discoveryStatus', locale: null, value: target }];
     unsaved.edited(shelf.kind, key, sent.map(fieldId));
-    persist(shelf, key, sent, shelf.review(key, target));
+    persist(shelf, key, sent, () => shelf.review(key, target));
 }
 function onFeatureReview(key: string, target: DiscoveryStatus): void {
     onReview(featureShelf, key, target);
@@ -555,53 +582,46 @@ function debounced(id: string, fn: () => void): void {
 const pendingBase = new Map<string, UpdateCatalogEntryBaseData>();
 const pendingLocale = new Map<string, CatalogEntryI18nFields>();
 
-function rowOf<Row extends { i18n?: CatalogEntryI18n }>(
+function putList<Row extends { i18n?: CatalogEntryI18n }>(
     shelf: EntryShelf<Row>,
-    key: string,
-): Row | undefined {
-    return shelf.rows.value.find((row) => shelf.keyOf(row) === key);
-}
-
-function putRow<Row extends { i18n?: CatalogEntryI18n }>(
-    shelf: EntryShelf<Row>,
-    key: string,
-    next: Row,
+    list: Row[],
+    asOf: number,
 ): void {
-    shelf.rows.value = shelf.rows.value.map((row) => (shelf.keyOf(row) === key ? next : row));
+    for (const row of list) shelf.stored.learn(shelf.keyOf(row), row, asOf);
+    shelf.listedKeys.value = list.map(shelf.keyOf);
 }
 
 /**
- * Saves, and writes the row the server answered with back into the page.
+ * Saves once the entry's earlier saves are settled, and writes the row the
+ * server answered with back into the page.
  *
- * The next payload is built from the page's row: a locale save sends the
- * WHOLE `i18n` object, so a second edit assembled from a row the first save
- * never updated would send the first edit's absence — and the server would
- * take that as a deletion.
+ * `send` builds its payload from the stored row, and only when its turn comes:
+ * a locale save sends the WHOLE `i18n` object, so one assembled from a row an
+ * earlier save has yet to update would send that edit's absence — and the
+ * server would take that as a deletion.
  */
 function persist<Row extends { i18n?: CatalogEntryI18n }>(
     shelf: EntryShelf<Row>,
     key: string,
     sent: readonly SentField[],
-    request: Promise<Row>,
+    send: () => Promise<Row>,
 ): void {
     const outcome = unsaved.saving(shelf.kind, key, sent.map(fieldId));
-    request.then(
-        (saved) => {
+    shelf.stored.inTurn(key, async () => {
+        try {
+            const saved = await send();
             outcome.saved();
-            if (saved) putRow(shelf, key, saved);
-        },
-        async (err: unknown) => {
+            if (saved) shelf.stored.learn(key, saved, shelf.stored.now());
+        } catch (err) {
             outcome.failed(err);
-            const stored = await reread(shelf, key);
-            if (stored) {
-                outcome.arrived(sent.filter((field) => isStored(stored, field)).map(fieldId));
-            }
+            const row = await reread(shelf, key);
+            if (row) outcome.arrived(sent.filter((field) => isStored(row, field)).map(fieldId));
             // The banner went with the page, and nobody else would say it.
             if (left && outcome.stands()) {
                 notify('negative', notSaved([key]), { caption: errorText(err) });
             }
-        },
-    );
+        }
+    });
 }
 
 /**
@@ -613,12 +633,11 @@ async function reread<Row extends { i18n?: CatalogEntryI18n }>(
     shelf: EntryShelf<Row>,
     key: string,
 ): Promise<Row | undefined> {
-    const held = rowOf(shelf, key);
+    const asOf = shelf.stored.now();
     try {
-        const stored = (await shelf.read()).find((row) => shelf.keyOf(row) === key);
-        // A save answered in the meantime wrote a newer row than this list holds.
-        if (stored && rowOf(shelf, key) === held) putRow(shelf, key, stored);
-        return stored;
+        const row = (await shelf.read()).find((entry) => shelf.keyOf(entry) === key);
+        if (row) shelf.stored.learn(key, row, asOf);
+        return row;
     } catch {
         // Unread, the change counts as not saved, which is what the page says already.
         return undefined;
@@ -647,7 +666,7 @@ function onBaseUpdate<Row extends { i18n?: CatalogEntryI18n }>(
         const data = pendingBase.get(id);
         pendingBase.delete(id);
         if (!data) return;
-        persist(shelf, key, sentOf(data), shelf.setBase(key, data));
+        persist(shelf, key, sentOf(data), () => shelf.setBase(key, data));
     });
 }
 
@@ -668,16 +687,24 @@ function onLocaleUpdate<Row extends { i18n?: CatalogEntryI18n }>(
         const data = pendingLocale.get(id);
         pendingLocale.delete(id);
         if (!data) return;
-        const next: CatalogEntryI18n = { ...rowOf(shelf, key)?.i18n };
-        // SAFETY: `CatalogEntryI18nFields` holds only optional strings, and data read from
-        // the server carries no `undefined`; `withField` adds further strings.
-        const localeFields = { ...next[locale] } as Record<string, string>;
-        for (const [field, value] of Object.entries(data)) {
-            withField(localeFields, field, String(value ?? ''));
-        }
-        next[locale] = localeFields;
-        persist(shelf, key, sentOf(data), shelf.setI18n(key, next));
+        persist(shelf, key, sentOf(data), () =>
+            shelf.setI18n(key, withTranslation(shelf.stored.rowOf(key)?.i18n, locale, data)),
+        );
     });
+}
+
+function withTranslation(
+    held: CatalogEntryI18n | undefined,
+    locale: string,
+    changed: CatalogEntryI18nFields,
+): CatalogEntryI18n {
+    // SAFETY: `CatalogEntryI18nFields` holds only optional strings, and data read from
+    // the server carries no `undefined`; `withField` adds further strings.
+    const fields = { ...held?.[locale] } as Record<string, string>;
+    for (const [field, value] of Object.entries(changed)) {
+        withField(fields, field, String(value ?? ''));
+    }
+    return { ...held, [locale]: fields };
 }
 
 function onFeatureBase(key: string, patch: UpdateCatalogEntryBaseData): void {

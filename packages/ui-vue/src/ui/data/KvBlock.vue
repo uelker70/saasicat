@@ -32,6 +32,9 @@ defineProps<{
     text-transform: uppercase;
     letter-spacing: var(--sa-tracking-wider);
     font-weight: 700;
+    /* A German compound can be longer than the tile. Where its text carries a
+       soft hyphen, the word breaks there. */
+    overflow-wrap: anywhere;
 }
 .kv__value {
     font-size: var(--sa-text-lg);

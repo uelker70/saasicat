@@ -11,7 +11,7 @@ import { computed } from 'vue';
 import { formatCurrency } from '../../client/i18n/currency.js';
 import { formatMessage, formatShortDay } from '../../client/i18n/format.js';
 import { promoDayOf } from '../../client/promo-days.js';
-import { amountOf } from '../../client/promo-discount.js';
+import { amountOf, promoCountText } from '../../client/promo-discount.js';
 import type { PromoDetail } from '../../client/resources/promo-codes.resource.js';
 import { asSent, nameOfValue } from '../../client/value-names.js';
 import KvBlock from '../../ui/data/KvBlock.vue';
@@ -38,7 +38,7 @@ const { locale, intlLocale } = useSuperAdminI18n();
 const promoCodes = useSuperAdminPromoCodes();
 
 const facts = computed<Array<{ label: string; value: string }>>(() => {
-    const { form, list } = msg.value;
+    const { form, list, detail } = msg.value;
     const { code } = props;
     return [
         { label: form.valueTypeLabel, value: asSent(props.discountType) },
@@ -48,8 +48,7 @@ const facts = computed<Array<{ label: string; value: string }>>(() => {
         { label: form.validUntilLabel, value: dayText(code.validUntil) },
         {
             label: form.maxRedemptionsLabel,
-            value:
-                code.maxRedemptions === null ? common.value.unlimited : count(code.maxRedemptions),
+            value: code.maxRedemptions === null ? detail.unlimited : count(code.maxRedemptions),
         },
         { label: form.plansLabel, value: plansText.value },
         { label: form.billingCycleLabel, value: billingText.value },
@@ -75,17 +74,17 @@ const durationText = computed(() => {
 
 const plansText = computed(() => {
     const keys = props.code.appliesToPlans;
-    if (keys === null) return msg.value.form.previewAllPlans;
+    if (keys === null) return msg.value.detail.allPlans;
     if (!Array.isArray(keys)) return asSent(keys);
-    if (keys.length === 0) return msg.value.form.previewAllPlans;
+    if (keys.length === 0) return msg.value.detail.allPlans;
     return keys
         .map((key: unknown) => props.plans.find((plan) => plan.key === key)?.label ?? asSent(key))
         .join(', ');
 });
 
 const billingText = computed(() => {
-    const { both, monthly, yearly } = common.value;
-    if (props.code.appliesToBilling === null) return both;
+    const { monthly, yearly } = common.value;
+    if (props.code.appliesToBilling === null) return msg.value.form.billingCycleAny;
     const names: Record<BillingCycle, string> = { MONTHLY: monthly, YEARLY: yearly };
     return nameOfValue(names, asSent(props.code.appliesToBilling));
 });
@@ -97,7 +96,7 @@ function dayText(value: unknown): string {
 }
 
 function count(value: unknown): string {
-    return amountOf(value)?.toLocaleString(intlLocale.value) ?? asSent(value);
+    return promoCountText(value, intlLocale.value);
 }
 
 function amount(value: unknown): string {

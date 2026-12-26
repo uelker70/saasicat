@@ -106,6 +106,23 @@ describe('the list of promo codes', () => {
         expect(cells[2]).toEqual(expect.arrayContaining(['FREE_MONTHS', '2']));
     });
 
+    test.each([
+        ['de', { redemptionsCount: 1200, maxRedemptions: 5000 }, '1.200 / 5.000'],
+        ['en', { redemptionsCount: 1200, maxRedemptions: 5000 }, '1,200 / 5,000'],
+        ['de', { redemptionsCount: 999, maxRedemptions: 1000 }, '999 / 1.000'],
+        ['de', { redemptionsCount: 0, maxRedemptions: null }, '0 / ∞'],
+        ['de', { redemptionsCount: '1200', maxRedemptions: '5000' }, '1.200 / 5.000'],
+        [
+            'de',
+            { redemptionsCount: 1200, heldCount: 1000, maxRedemptions: 5000 },
+            '1.200 + 1.000 reserviert / 5.000',
+        ],
+    ] as const)('%s: counts the redemptions of %j as "%s"', async (locale, code, text) => {
+        const wrapper = await listOf(locale, code);
+
+        expect(wrapper.findAll('tbody td').map((cell) => plain(cell.text()))).toContain(text);
+    });
+
     test('offers its filter by name, an application’s own status included', async () => {
         const wrapper = await mountIn(
             'de',
@@ -260,9 +277,9 @@ describe('the page of one promo code', () => {
             'Once',
             '—',
             '—',
-            'unlimited',
-            'all plans',
-            'Both',
+            'Unlimited',
+            'All plans',
+            'No restriction',
             '—',
             'No',
             'No',
@@ -289,19 +306,29 @@ describe('the page of one promo code', () => {
             'Abrechnungszeiträume: 1',
         ],
         [{ durationType: 'FOREVER' }, 'Laufzeit des Rabatts', 'FOREVER'],
-        [{ maxRedemptions: '100' }, 'Max. Einlösungen', '100'],
-        [{ maxRedemptions: 999 }, 'Max. Einlösungen', '999'],
-        [{ maxRedemptions: 1000 }, 'Max. Einlösungen', '1.000'],
-        [{ maxRedemptions: 0 }, 'Max. Einlösungen', '0'],
-        [{ maxRedemptions: 'plenty' }, 'Max. Einlösungen', 'plenty'],
-        [{ appliesToPlans: null }, 'Anwendbar auf Pläne', 'alle Pläne'],
-        [{ appliesToPlans: 'PRO' }, 'Anwendbar auf Pläne', 'PRO'],
-        [{ appliesToBilling: 'MONTHLY' }, 'Nur für Abrechnungs-Zyklus', 'Monatlich'],
-        [{ appliesToBilling: 'QUARTERLY' }, 'Nur für Abrechnungs-Zyklus', 'QUARTERLY'],
-        [{ minimumPlanAmountGross: 0 }, 'Mindest-Plan-Betrag (€ brutto)', '0 €'],
-        [{ minimumPlanAmountGross: '' }, 'Mindest-Plan-Betrag (€ brutto)', '—'],
+        [{ maxRedemptions: '100' }, 'Höchstzahl der Einlösungen', '100'],
+        [{ maxRedemptions: 999 }, 'Höchstzahl der Einlösungen', '999'],
+        [{ maxRedemptions: 1000 }, 'Höchstzahl der Einlösungen', '1.000'],
+        [{ maxRedemptions: 0 }, 'Höchstzahl der Einlösungen', '0'],
+        [{ maxRedemptions: 'plenty' }, 'Höchstzahl der Einlösungen', 'plenty'],
+        [{ appliesToPlans: null }, 'Gilt für diese Pläne', 'Alle Pläne'],
+        [{ appliesToPlans: 'PRO' }, 'Gilt für diese Pläne', 'PRO'],
+        [{ maxRedemptions: null }, 'Höchstzahl der Einlösungen', 'Unbegrenzt'],
+        [
+            { appliesToBilling: null },
+            'Nur bei diesem Abrechnungs\u00ADrhythmus',
+            'Keine Einschränkung',
+        ],
+        [{ appliesToBilling: 'MONTHLY' }, 'Nur bei diesem Abrechnungs\u00ADrhythmus', 'Monatlich'],
+        [
+            { appliesToBilling: 'QUARTERLY' },
+            'Nur bei diesem Abrechnungs\u00ADrhythmus',
+            'QUARTERLY',
+        ],
+        [{ minimumPlanAmountGross: 0 }, 'Mindestpreis des Plans (€ brutto)', '0 €'],
+        [{ minimumPlanAmountGross: '' }, 'Mindestpreis des Plans (€ brutto)', '—'],
         [{ firstTimeCustomersOnly: 'staff' }, 'Nur Neukunden', 'staff'],
-        [{ revenueDeductionAccount: 8736 }, 'Erlös-Minderungs-Konto (Buchhaltung)', '8736'],
+        [{ revenueDeductionAccount: 8736 }, 'Konto für Erlösminderungen (Buchhaltung)', '8736'],
         [{ validUntil: 'open end' }, 'Gültig bis', 'open end'],
     ])('reads %j under "%s" as "%s"', async (promo, label, text) => {
         expect(factsOf(await detailOf('de', promo))[label]).toBe(text);
@@ -318,6 +345,15 @@ describe('the page of one promo code', () => {
             maxRedemptions: 100,
             durationValue: 6,
         });
+    });
+
+    test('says in the dialog how often it was redeemed, as the list writes it', async () => {
+        const wrapper = await detailOf('de', { redemptionsCount: 1200 });
+
+        const dialog = wrapper.findComponent({ name: 'PromoCodeEditDialog' });
+        expect(dialog.findComponent({ name: 'AdminDialog' }).props('subtitle')).toBe(
+            'Code SPRING · Bisher eingelöst: 1.200',
+        );
     });
 
     test('names each figure of its use', async () => {

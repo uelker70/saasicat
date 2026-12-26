@@ -7,29 +7,29 @@ export const tenantsMessages = defineMessages(
         tenant: 'Mandant',
         plan: 'Plan',
         list: {
-            searchPlaceholder: 'Slug oder Name …',
-            allStatuses: 'Alle Aktiv-Status',
+            searchPlaceholder: 'Kurzname oder Name …',
+            allStatuses: 'Alle Zustände',
             allPlans: 'Alle Pläne',
             columnUsage: 'Verbrauch',
             columnCreatedAt: 'Angelegt',
-            suspended: 'Suspendiert',
+            suspended: 'Gesperrt',
             readOnly: 'Nur lesen',
             beingDeleted: 'Wird gelöscht',
             empty: 'Keine Mandanten mit diesen Filtern.',
         },
         detail: {
             backToList: 'Mandanten-Liste',
-            slug: 'Slug',
+            slug: 'Kurzname',
             masterData: 'Stammdaten',
             pilot: 'Pilot',
-            trialEnd: 'Trial-Ende',
-            pilotEnd: 'Pilot-Ende',
+            trialEnd: 'Ende der Testphase',
+            pilotEnd: 'Ende der Pilotphase',
             vatId: 'USt-IdNr.',
             usage: 'Verbrauch',
-            users: 'User',
+            users: 'Benutzer',
             userEmail: 'E-Mail',
             userRole: 'Rolle',
-            userLastLogin: 'Letzter Login',
+            userLastLogin: 'Letzte Anmeldung',
             access: 'Zugang',
             accessOpen: 'Nicht eingeschränkt.',
             accessSince: 'seit {day}',
@@ -81,7 +81,7 @@ export const tenantsMessages = defineMessages(
                         'Ein Vertrag des Mandanten läuft über das Ende seines Abonnements hinaus.',
                     pilot: 'Das Abonnement des Mandanten ist ein Pilot.',
                     'pilot-unknown':
-                        'Ob das Abonnement des Mandanten ein Pilot ist, ist nicht bekannt; das Server-Log nennt den Grund.',
+                        'Ob das Abonnement des Mandanten ein Pilot ist, ist nicht bekannt. Den Grund nennt das Protokoll des Servers.',
                     suspended: 'Der Mandant ist gesperrt.',
                     'commercial-record-lost':
                         'Speicher „{store}“ hat Teile des kaufmännischen Datensatzes mitgenommen ({lost}). Kein weiterer Speicher löscht, bis der Betreiber die Löschung fortsetzt: „tenants resume-deletion {tenantId}“ in der Kommandozeile der Anwendung zeigt, was fehlt.',
@@ -110,8 +110,9 @@ export const tenantsMessages = defineMessages(
                     'stores-changed':
                         'Die Anwendung meldet andere Speicher als beim Beginn der Löschung. Das löst sich nicht von selbst: Die Löscherliste der Anwendung muss wieder dieselben Speicher nennen.',
                     'tenant-id-invalid':
-                        'Die Mandanten-ID darf keinem Speicher übergeben werden; das Server-Log nennt den Grund.',
-                    unknown: 'Der Fehler nannte keinen Code; das Server-Log nennt ihn.',
+                        'Mit dieser Kennung des Mandanten darf kein Speicher löschen. Den Grund nennt das Protokoll des Servers.',
+                    unknown:
+                        'Der Fehler nannte keinen Code. Einzelheiten nennt das Protokoll des Servers.',
                 },
                 parts: {
                     subscriber: 'Vertragspartner',
@@ -161,7 +162,7 @@ export const tenantsMessages = defineMessages(
                         'Bleibt im Protokoll der Löschung stehen. Bitte keine Person nennen.',
                     reasonLength: '{count} von {max} Zeichen',
                     typedName: 'Zur Bestätigung den Namen des Mandanten eingeben: {name}',
-                    mfa: 'Mandanten „{name}“ löschen. TOTP-Code eingeben.',
+                    mfa: 'Mandanten „{name}“ löschen. Bitte den Code aus der Authenticator-App eingeben.',
                     begun: 'Die Löschung des Mandanten „{name}“ hat begonnen. Der nächste Lauf löscht seine Daten.',
                 },
             },
@@ -169,14 +170,15 @@ export const tenantsMessages = defineMessages(
         actions: {
             confirmTitle: 'Aktion bestätigen',
             leadAction: 'Aktion',
-            leadForTenant: 'für Tenant',
-            typedSlugHint: 'Bestätige durch Eintippen des Slugs',
-            slugMismatch: 'Muss exakt „{slug}“ sein',
+            leadForTenant: 'für Mandant',
+            typedSlugHint: 'Zur Bestätigung den Kurznamen eingeben',
+            slugMismatch: 'Bitte genau „{slug}“ eingeben',
             extendUntilLabel: 'Verlängern bis (Datum)',
             dateFutureError: 'Bitte ein Datum in der Zukunft wählen.',
-            reasonLabel: 'Grund (Pflicht fürs Protokoll, mindestens 5 Zeichen)',
+            reasonLabel: 'Grund (steht im Protokoll, mindestens 5 Zeichen)',
             reasonError: 'Bitte einen Grund mit mindestens 5 Zeichen angeben.',
-            mfaDescription: '{action} — Tenant „{tenant}". TOTP-Code aus Authenticator eingeben.',
+            mfaDescription:
+                '{action}, Mandant „{tenant}“. Bitte den Code aus der Authenticator-App eingeben.',
             successNotify: '{action}: erfolgreich.',
             // Before a suspension is lifted, where a deletion of the tenant is to
             // come, has begun or could not be read.
@@ -218,9 +220,6 @@ export const tenantsMessages = defineMessages(
             noticeBody:
                 'Ohne Vertrag wird nichts berechnet. Ein Vertrag entsteht, wenn der Vertragspartner einen Planwechsel oder ein Zusatzpaket bestätigt oder wenn die Anwendung ihn schreibt.',
             onlyThese: 'Nur diese anzeigen',
-        },
-        draft: {
-            planModules: '{count} Basis-Module',
         },
     },
     {
@@ -374,7 +373,7 @@ export const tenantsMessages = defineMessages(
                     reasonHint: 'Stays in the record of the deletion. Please name no person.',
                     reasonLength: '{count} of {max} characters',
                     typedName: "To confirm, type the tenant's name: {name}",
-                    mfa: 'Delete tenant “{name}”. Enter the TOTP code.',
+                    mfa: 'Delete tenant “{name}”. Enter the code from the authenticator app.',
                     begun: 'The deletion of tenant “{name}” has begun. The next run erases its data.',
                 },
             },
@@ -390,7 +389,7 @@ export const tenantsMessages = defineMessages(
             reasonLabel: 'Reason (required for the audit log, at least 5 characters)',
             reasonError: 'Please enter a reason with at least 5 characters.',
             mfaDescription:
-                '{action} — tenant “{tenant}”. Enter the TOTP code from your authenticator.',
+                '{action} — tenant “{tenant}”. Enter the code from the authenticator app.',
             successNotify: '{action}: succeeded.',
             reactivateWithDeletion: {
                 onItsDay:
@@ -428,9 +427,6 @@ export const tenantsMessages = defineMessages(
             noticeBody:
                 'Without a contract nothing is charged. One is written when the subscriber confirms a plan change or an add-on, or when the application writes it.',
             onlyThese: 'Show only these',
-        },
-        draft: {
-            planModules: '{count} base modules',
         },
     },
 );

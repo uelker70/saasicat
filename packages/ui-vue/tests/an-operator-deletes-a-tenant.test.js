@@ -740,7 +740,7 @@ describe('deleting the tenant', () => {
 
         assert.deepEqual(begun, BEGUN);
         assert.deepEqual(calls.slice(1), [
-            ['mfa', 'Delete tenant “Wien”. Enter the TOTP code.'],
+            ['mfa', 'Delete tenant “Wien”. Enter the code from the authenticator app.'],
             ['delete', 'wien', CONFIRMATION, '123456'],
         ]);
         assert.deepEqual(notices, [

@@ -1,4 +1,5 @@
-// What a promo code takes off, as a page writes it: `20 %` or `15 €`.
+// What a promo code takes off and how often it was used, as a page writes it:
+// `20 %`, `15 €`, `1.200`.
 
 import type { PromoCodeValueType } from '@saasicat/core';
 
@@ -29,6 +30,11 @@ export function amountOf(value: unknown): number | null {
     if (typeof value !== 'number' && (typeof value !== 'string' || !value.trim())) return null;
     const amount = Number(value);
     return Number.isFinite(amount) ? amount : null;
+}
+
+/** How many, as the interface's language writes a number; one that is none reads as it was sent. */
+export function promoCountText(value: unknown, intlLocale: string): string {
+    return amountOf(value)?.toLocaleString(intlLocale) ?? asSent(value);
 }
 
 /**

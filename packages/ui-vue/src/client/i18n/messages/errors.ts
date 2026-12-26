@@ -6,8 +6,8 @@
 // `PLAN_MISMATCH`, which the sentence would otherwise repeat; the ones another
 // page already names are taken from there (`errorWordingOf`). The rest is
 // for when the failing side said nothing itself; each of those keys answers
-// one question — "what went wrong" — so none of them names an action;
-// `common.errorLoadFailed` and its siblings do that.
+// one question — "what went wrong" — so none of them says what was being done;
+// the heading beside it does, `common.errorLoadFailed` where a page read.
 //
 // `adminErrorMessage()` reaches exactly one of these per error: a code's
 // sentence where the refusal carries every value it names, and a key below

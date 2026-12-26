@@ -1,5 +1,5 @@
 {
-    "require-safety-comment-for-type-assertion": 971,
+    "require-safety-comment-for-type-assertion": 970,
     "no-chained-type-assertions": 113,
     "no-widen-then-assert": 0,
     "no-reflect-get": 1,

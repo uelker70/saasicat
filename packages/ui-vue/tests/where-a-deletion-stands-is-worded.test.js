@@ -365,7 +365,7 @@ describe('every reason that holds a deletion, with what it names', () => {
         ]);
         assert.deepEqual(tenantDeletionWording(deletionOf(held), DE, WRITE).reasons, [
             'Das Abonnement des Mandanten ist ein Pilot. Sobald es keiner mehr ist, löscht der nächste Lauf den Mandanten ohne weitere Erinnerung, sofern nichts anderes die Löschung anhält.',
-            'Ob das Abonnement des Mandanten ein Pilot ist, ist nicht bekannt; das Server-Log nennt den Grund. Sobald feststeht, dass es keiner ist, löscht der nächste Lauf den Mandanten ohne weitere Erinnerung, sofern nichts anderes die Löschung anhält.',
+            'Ob das Abonnement des Mandanten ein Pilot ist, ist nicht bekannt. Den Grund nennt das Protokoll des Servers. Sobald feststeht, dass es keiner ist, löscht der nächste Lauf den Mandanten ohne weitere Erinnerung, sofern nichts anderes die Löschung anhält.',
             'Der Mandant ist gesperrt. Sobald die Sperre aufgehoben ist, löscht der nächste Lauf den Mandanten ohne weitere Erinnerung, sofern nichts anderes die Löschung anhält.',
         ]);
     });
@@ -384,7 +384,7 @@ describe('every reason that holds a deletion, with what it names', () => {
         ]);
         assert.deepEqual(tenantDeletionWording(deletionOf(status), DE, WRITE).reasons, [
             'Das Abonnement des Mandanten ist ein Pilot.',
-            'Ob das Abonnement des Mandanten ein Pilot ist, ist nicht bekannt; das Server-Log nennt den Grund.',
+            'Ob das Abonnement des Mandanten ein Pilot ist, ist nicht bekannt. Den Grund nennt das Protokoll des Servers.',
             'Der Mandant ist gesperrt.',
         ]);
     });

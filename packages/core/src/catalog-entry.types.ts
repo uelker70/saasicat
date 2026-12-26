@@ -191,8 +191,8 @@ export interface FeatureCatalogEntryRow {
 
 /**
  * SuperAdmin projection of a code-declared quota (`@DefinesQuota`).
- * Carries the review status as well as deploy relevance: a hard quota
- * without `usageProvider` is not deployable (Preflight).
+ * Carries the review status and which class counts the usage; a quota without
+ * one is shown as such, and nothing refuses it.
  */
 export interface QuotaCatalogEntryRow {
     id: string;
@@ -208,7 +208,8 @@ export interface QuotaCatalogEntryRow {
     /**
      * Class that declares the quota via `@DefinesQuota` (= UsageProvider).
      * `null` = the quota is referenced (`@EnforceQuota`) but provided by no
-     * class — deploy-blocking when `enforcementMode: 'hard'`.
+     * class. The preflight at the start does not check for it: it reads the
+     * versions of plans and add-ons, not who counts.
      */
     usageProvider: string | null;
     enforcementMode: QuotaEnforcementMode;

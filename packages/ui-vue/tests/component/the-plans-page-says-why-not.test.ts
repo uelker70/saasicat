@@ -194,7 +194,7 @@ describe('a 401 while the code is asked for', () => {
 
     test('that names the code says only that', async () => {
         const card = await askedAgain(refusal(401, { code: 'MFA_FAILED' }));
-        expect(card).toContain('TOTP code invalid.');
+        expect(card).toContain('The code is invalid.');
         expect(card).not.toContain('session');
         expect(card).not.toContain('MFA not set up');
     });

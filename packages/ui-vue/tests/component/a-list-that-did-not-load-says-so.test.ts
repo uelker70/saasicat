@@ -12,17 +12,22 @@ import { afterEach, describe, expect, test } from 'vitest';
 import type { Component, ComponentPublicInstance } from 'vue';
 
 import { AdminError } from '../../src/client/admin-error.js';
+import { SA_MESSAGES } from '../../src/client/i18n/index.js';
 import AuditPage from '../../src/pages/AuditPage.vue';
 import DiscoveryPage from '../../src/pages/DiscoveryPage.vue';
+import EmailHistoryPage from '../../src/pages/EmailHistoryPage.vue';
 import PilotsPage from '../../src/pages/PilotsPage.vue';
+import PlatformEmailPage from '../../src/pages/PlatformEmailPage.vue';
 import PromoCodeDetailPage from '../../src/pages/PromoCodeDetailPage.vue';
 import PromoCodesPage from '../../src/pages/PromoCodesPage.vue';
 import SubscriptionsPage from '../../src/pages/SubscriptionsPage.vue';
 import TenantDetailPage from '../../src/pages/TenantDetailPage.vue';
+import TenantsPage from '../../src/pages/TenantsPage.vue';
 import UsersPage from '../../src/pages/UsersPage.vue';
 import { mountWithQuasar } from '../../src/testing/mount-with-quasar.js';
 import AdminKpi from '../../src/ui/data/AdminKpi.vue';
 import AdminErrorBanner from '../../src/ui/feedback/AdminErrorBanner.vue';
+import { SUPER_ADMIN_NOTIFY_KEY } from '../../src/vue/ui-notify.js';
 import { settle } from './support/dialog-flow.js';
 import { provideStubResources, type ResourceStubs } from './support/stub-resources.js';
 
@@ -140,6 +145,57 @@ const LISTS: Record<string, PageCase> = {
             },
         ],
         shows: 'Meier GmbH',
+        empty: [],
+        says: NOTHING,
+    },
+    'the tenants': {
+        page: TenantsPage,
+        stubs: (list) => ({ tenants: { list } }),
+        filled: {
+            items: [{ id: 't-1', slug: 'meier', name: 'Meier GmbH', status: 'ACTIVE' }],
+            total: 1,
+        },
+        shows: 'Meier GmbH',
+        empty: { items: [], total: 0 },
+        says: SA_MESSAGES.en.tenants.list.empty,
+    },
+    'the mails the platform sent': {
+        page: EmailHistoryPage,
+        stubs: (list) => ({ emailHistory: { list } }),
+        filled: {
+            rows: [
+                {
+                    id: 'm-1',
+                    fromEmail: 'noreply@example.com',
+                    toEmail: 'meier@example.com',
+                    subject: 'Welcome',
+                    status: 'SENT',
+                    createdAt: '2026-03-01T10:00:00Z',
+                },
+            ],
+            total: 1,
+        },
+        shows: 'meier@example.com',
+        empty: { rows: [], total: 0 },
+        says: SA_MESSAGES.en.email.history.empty,
+    },
+    'the senders of the platform': {
+        page: PlatformEmailPage,
+        stubs: (list) => ({ platformEmail: { list } }),
+        filled: [
+            {
+                id: 'p-1',
+                name: 'Main',
+                smtpHost: 'smtp.example.com',
+                smtpPort: 587,
+                smtpUser: 'noreply',
+                encryption: 'TLS',
+                fromEmail: 'noreply@example.com',
+                isDefault: true,
+                active: true,
+            },
+        ],
+        shows: 'smtp.example.com',
         empty: [],
         says: NOTHING,
     },
@@ -327,20 +383,62 @@ describe.each(['the promo codes', 'the pilots', 'the users', 'the catalogue of f
     },
 );
 
-describe.each(['the audit trail', 'the promo codes', 'the pilots', 'the users'])(
-    '%s already on the screen',
-    (name) => {
-        test('stays there when only the refresh fails', async () => {
-            const { wrapper } = await open(LISTS[name], [LISTS[name].filled, SERVER_FAILED]);
+describe.each([
+    'the audit trail',
+    'the promo codes',
+    'the pilots',
+    'the users',
+    'the senders of the platform',
+])('%s already on the screen', (name) => {
+    test('stays there when only the refresh fails', async () => {
+        const { wrapper } = await open(LISTS[name], [LISTS[name].filled, SERVER_FAILED]);
 
-            await reloadOf(wrapper);
-            await settle();
+        await reloadOf(wrapper);
+        await settle();
 
-            expect(bannerOf(wrapper)).toContain(FAILED);
-            expect(wrapper.text()).toContain(LISTS[name].shows);
+        expect(bannerOf(wrapper)).toContain(FAILED);
+        expect(wrapper.text()).toContain(LISTS[name].shows);
+    });
+});
+
+describe('the one sender a platform has', () => {
+    const { page, stubs, filled, empty } = LISTS['the senders of the platform'];
+    const offersToAddOne = (wrapper: VueWrapper) =>
+        wrapper.findAll('button').some((button) => button.text().includes('Sender'));
+
+    test.each([
+        ['is offered to be set up where there is none', empty, true],
+        ['is not offered a second time', filled, false],
+        ['is not offered where nobody knows whether there is one', SERVER_FAILED, false],
+    ])('%s', async (_what, answer, offered) => {
+        const { wrapper } = await open({ page, stubs }, [answer]);
+
+        expect(offersToAddOne(wrapper)).toBe(offered);
+    });
+});
+
+test('a failure to read is said once, in the page and not beside it', async () => {
+    const said: string[] = [];
+    for (const name of ['the mails the platform sent', 'the senders of the platform']) {
+        const { page, stubs } = LISTS[name];
+        const wrapper = mountWithQuasar(page, {
+            global: {
+                provide: {
+                    ...provideStubResources(stubs(() => Promise.reject(SERVER_FAILED))),
+                    // SAFETY: an injection key is a symbol; Vue types it as its own interface.
+                    [SUPER_ADMIN_NOTIFY_KEY as symbol]: (_kind: string, text: string) => {
+                        said.push(text);
+                    },
+                },
+            },
         });
-    },
-);
+        mounted.push(wrapper);
+        await settle();
+        expect(bannerOf(wrapper)).toContain(FAILED);
+    }
+
+    expect(said).toEqual([]);
+});
 
 describe('a detail page reached under another address', () => {
     test.each([

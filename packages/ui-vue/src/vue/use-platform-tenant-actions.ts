@@ -42,7 +42,7 @@ export interface PlatformTenantActionsOptions<TRow extends TenantRowLike> {
     onSuccess: () => Promise<void> | void;
     /** Row-specific visibility. Default: `tenantActionVisible`, from the platform's state of the tenant. */
     visibleForRow?: (def: TenantActionDef, row: TRow) => boolean;
-    /** MFA dialog description. Default: `"{def.label} — Tenant „{row.name}". TOTP-Code aus Authenticator eingeben."`. */
+    /** MFA dialog description. Default: `tenants.actions.mfaDescription` of the catalogue, with the action and the tenant. */
     mfaDescription?: (def: TenantActionDef, row: TRow) => string;
     /** Manifest action → icon. Default: suspend→block, reactivate→play_arrow, grant→star, revoke→star_outline, impersonate→switch_account, export→download, otherwise→bolt. */
     iconForActionKey?: (actionKey: string) => string;

@@ -320,12 +320,17 @@ _Tested by:_
         - claims nothing about a setting the application does not send
         - reads %j under
         - hands the dialog a limit sent as text, so saving does not lift it
+        - says in the dialog how often it was redeemed, as the list writes it
         - names each figure of its use
         - says that there are no figures where the application sends %s
         - says by name how each redemption stands
     - a discount as text
         - %s of %s reads %s
         - follows the language
+- `packages/ui-vue/tests/component/a-sentence-of-several-texts-reads-as-one.test.ts`
+    - the catalogue of features
+        - says what to do with a feature that is to be reviewed again
+        - says what to do with a quota that is to be reviewed again
 - `packages/ui-vue/tests/component/a-sign-in-that-fails-says-why.test.ts`
     - refused for %s
     - failing with %s

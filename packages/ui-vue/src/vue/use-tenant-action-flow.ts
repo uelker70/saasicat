@@ -56,7 +56,7 @@ export interface TenantActionFlowProviders<TRow extends TenantDto = TenantDto> {
     }>;
     /**
      * App-specific MFA UI. Invoked when `def.requiresMfa`. Returns `null`
-     * when the user cancels. Otherwise the TOTP code that must be attached
+     * when the user cancels. Otherwise the code that must be attached
      * to the backend via the `X-Mfa-Code` header.
      */
     mfa?: (def: TenantActionDef, ctx: { row: TRow }) => Promise<string | null>;

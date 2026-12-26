@@ -3,7 +3,7 @@
         <AdminHero :title="resolvedTitle" :subtitle="msg.provider.subtitle">
             <template #actions>
                 <q-btn
-                    v-if="rows.length === 0"
+                    v-if="loaded?.length === 0"
                     unelevated
                     no-caps
                     color="primary"
@@ -16,9 +16,12 @@
         </AdminHero>
 
         <AdminBody>
+            <AdminErrorBanner :error="error" :title="common.errorLoadFailed" :retry="reload" />
+
             <AdminSection class="sa-pemail__card">
                 <AdminTable
-                    :rows="rows"
+                    v-if="loaded || !error"
+                    :rows="loaded ?? []"
                     :columns="columns"
                     :loading="loading"
                     storage-key="platform-email"
@@ -202,8 +205,10 @@ import { useResource } from '../vue/resource-registry.js';
 import type { ResourceOverride } from '../vue/resource-registry.js';
 import type { platformEmailResource } from '../client/resources/platform-email.resource.js';
 import AdminBanner from '../ui/feedback/AdminBanner.vue';
+import AdminErrorBanner from '../ui/feedback/AdminErrorBanner.vue';
 import AdminDialog from '../ui/overlay/AdminDialog.vue';
 import { computed, reactive, ref } from 'vue';
+import { useAsyncData } from '../vue/use-async-data.js';
 import { useMfaPrompt } from '../vue/use-mfa-prompt.js';
 import AdminRefreshBtn from '../ui/feedback/AdminRefreshBtn.vue';
 import AdminBody from '../ui/page/AdminBody.vue';
@@ -255,8 +260,15 @@ const nav = useSaMessages('nav');
 const errorText = useAdminErrorText();
 const common = useSaMessages('common');
 const shell = useSaMessages('shell');
-const rows = ref<PlatformEmailProvider[]>([]);
-const loading = ref(false);
+
+// `null` until the senders were read: none set up is something else than none read.
+const {
+    data: loaded,
+    pending: loading,
+    error,
+    refresh: reload,
+} = useAsyncData<PlatformEmailProvider[] | null>(() => providers.list(), { initial: null });
+defineExpose({ reload });
 
 const resolvedTitle = computed(() => props.title ?? nav.value.pages.platformEmail);
 
@@ -310,21 +322,6 @@ function emptyForm(): PlatformEmailWriteInput {
         active: true,
     };
 }
-
-async function reload(): Promise<void> {
-    loading.value = true;
-    try {
-        rows.value = await providers.list();
-    } catch (err) {
-        rows.value = [];
-        notify('negative', errorText(err));
-    } finally {
-        loading.value = false;
-    }
-}
-
-void reload();
-defineExpose({ reload });
 
 function openCreate(): void {
     editing.value = null;

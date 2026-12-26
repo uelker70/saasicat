@@ -119,7 +119,7 @@ describe('SettingsPage', () => {
     test('an installation that keeps no record is told so, and still sees its running values', async () => {
         const { wrapper } = mountPage({ ...VIEW, recorded: false, appliedAt: null, changes: [] });
         await settle();
-        expect(wrapper.text()).toMatch(/does not record|zeichnet nicht auf/);
+        expect(wrapper.text()).toMatch(/does not record|hält nicht fest/);
         expect(wrapper.text()).toContain('EUR');
     });
 

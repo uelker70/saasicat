@@ -4,7 +4,7 @@ import { defineMessages } from '../define.js';
 export const featureWithdrawalsMessages = defineMessages(
     {
         subtitle:
-            'Eine Funktion allen nehmen, die sie haben, wenn ein äußerer Grund sie wegnimmt — ein abgeschalteter Dienst, ein geändertes Gesetz.',
+            'Eine Funktion allen nehmen, die sie haben, weil ein äußerer Grund sie wegnimmt, etwa ein abgeschalteter Dienst oder ein geändertes Gesetz.',
         withdraw: 'Funktion zurückziehen',
         loadFailed: 'Die Rückzüge konnten nicht geladen werden.',
         empty: 'Noch keine Funktion zurückgezogen.',
@@ -28,11 +28,11 @@ export const featureWithdrawalsMessages = defineMessages(
         lift: 'Aufheben',
         dialog: {
             title: 'Funktion zurückziehen',
-            intro: 'Ab dem Datum gewährt die Plattform die Funktion niemandem mehr — gleich, welcher Plan, welches Zusatzpaket oder welcher Vertrag sie gewährt. Wer sie hat, wird sofort informiert.',
+            intro: 'Ab dem Datum gewährt die Plattform die Funktion niemandem mehr, gleich welcher Plan, welches Zusatzpaket oder welcher Vertrag sie enthält. Wer sie hat, wird sofort informiert.',
             feature: 'Funktion',
             effectiveFrom: 'Zurückgezogen ab',
             effectiveFromHint: 'Leer lassen, um sie sofort zurückzuziehen. Zeiten in {zone}.',
-            reason: 'Grund — so lesen ihn die Vertragspartner',
+            reason: 'Grund (die Vertragspartner lesen ihn so)',
             reachedTitle: 'Erreicht {count} Abonnements',
             nothingReached:
                 'Gerade hat niemand diese Funktion. Wer während des Rückzugs abschließt, sieht sie vorher als nicht verfügbar gekennzeichnet.',

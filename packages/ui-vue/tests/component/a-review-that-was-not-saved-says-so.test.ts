@@ -8,7 +8,7 @@
 
 import type { VueWrapper } from '@vue/test-utils';
 import { afterEach, describe, expect, test } from 'vitest';
-import type { ComponentPublicInstance } from 'vue';
+import { defineComponent, h, ref, type Component, type ComponentPublicInstance } from 'vue';
 
 import { AdminError } from '../../src/client/admin-error.js';
 import DiscoveryPage from '../../src/pages/DiscoveryPage.vue';
@@ -40,6 +40,8 @@ interface ServerState {
     heldList: Promise<void> | null;
     /** What the scan does, besides finding nothing new. */
     scan: () => Promise<void>;
+    /** Another operator gives an entry another name. */
+    rename: (key: string, label: string) => void;
     /** What was said outside the page. */
     said: Array<{ kind: string; text: string; caption?: string }>;
 }
@@ -86,6 +88,10 @@ function serverWith(kind: 'feature' | 'quota') {
         held: null,
         heldList: null,
         scan: async () => {},
+        rename: (key, label) => {
+            const entry = stored.get(key);
+            if (entry) stored.set(key, { ...entry, label });
+        },
         said: [],
     };
     const save = async (key: string, change: Partial<Row>) => {
@@ -139,11 +145,11 @@ function serverWith(kind: 'feature' | 'quota') {
     };
 }
 
-async function open(kind: 'feature' | 'quota' = 'feature') {
+async function open(kind: 'feature' | 'quota' = 'feature', shown: Component = DiscoveryPage) {
     const server = serverWith(kind);
-    const wrapper = mountWithQuasar(DiscoveryPage, {
+    const wrapper = mountWithQuasar(shown, {
         attachTo: document.body,
-        props: { activeLocales: ['de', 'en', 'fr'] },
+        props: { activeLocales: ['de', 'en', 'fr', 'es'] },
         global: {
             provide: {
                 ...provideStubResources({
@@ -168,6 +174,20 @@ async function open(kind: 'feature' | 'quota' = 'feature') {
         await settle();
     }
     return { wrapper, server: server.state };
+}
+
+/** An application the operator can leave the page in, and come back to it. */
+function appWithThePage() {
+    const onThePage = ref(true);
+    const goTo = async (page: boolean) => {
+        onThePage.value = page;
+        await settle();
+    };
+    return {
+        app: defineComponent(() => () => (onThePage.value ? h(DiscoveryPage) : null)),
+        leave: () => goTo(false),
+        comeBack: () => goTo(true),
+    };
 }
 
 const tabNamed = (wrapper: VueWrapper, name: string) =>
@@ -297,6 +317,166 @@ describe.each(['feature', 'quota'] as const)('a text of a %s', (kind) => {
     });
 });
 
+/** The translations the last save sent; the server keeps these and no others. */
+function textsSentLast(server: ServerState): Row['i18n'] {
+    const last = server.saves.at(-1) ?? '';
+    return JSON.parse(last.slice(last.indexOf(' ') + 1)).i18n;
+}
+
+describe.each(['feature', 'quota'] as const)(
+    'two changes to one %s in quick succession',
+    (kind) => {
+        test('both arrive where the second is due before the first is answered', async () => {
+            const { wrapper, server } = await open(kind);
+            await openTexts(wrapper, 'EXPORT');
+            const answer = held();
+            server.held = answer.until;
+
+            await textOf(wrapper, 'EN', 'Label').setValue('Export of data');
+            await passTheDebounce();
+            await textOf(wrapper, 'FR', 'Label').setValue('Exportation');
+            await passTheDebounce();
+            answer.release();
+            await settle();
+
+            expect(server.saves).toHaveLength(2);
+            expect(textsSentLast(server)).toEqual({
+                en: { label: 'Export of data' },
+                fr: { label: 'Exportation' },
+            });
+            expect(bannerOf(wrapper)).toBe('');
+        });
+
+        test('the second arrives where the first was refused, and only the first is named', async () => {
+            const { wrapper, server } = await open(kind);
+            await openTexts(wrapper, 'EXPORT');
+            const answer = held();
+            server.held = answer.until;
+            server.refuse = 1;
+
+            await textOf(wrapper, 'EN', 'Label').setValue('Refused');
+            await passTheDebounce();
+            await textOf(wrapper, 'FR', 'Label').setValue('Exportation');
+            await passTheDebounce();
+            answer.release();
+            await settle();
+
+            expect(textsSentLast(server)).toEqual({ fr: { label: 'Exportation' } });
+            expect(textOf(wrapper, 'EN', 'Label').element.value).toBe('');
+            expect(textOf(wrapper, 'FR', 'Label').element.value).toBe('Exportation');
+            expect(bannerOf(wrapper)).toContain('Not saved: EXPORT');
+        });
+
+        test('a text saved while the catalogue is read anew is still there for the next one', async () => {
+            const { wrapper, server } = await open(kind);
+            await openTexts(wrapper, 'EXPORT');
+            const list = held();
+            server.heldList = list.until;
+            await scanAgain(wrapper);
+
+            await textOf(wrapper, 'FR', 'Label').setValue('Exportation');
+            await passTheDebounce();
+            list.release();
+            await settle();
+            await textOf(wrapper, 'EN', 'Label').setValue('Export of data');
+            await passTheDebounce();
+
+            expect(textsSentLast(server)).toEqual({
+                en: { label: 'Export of data' },
+                fr: { label: 'Exportation' },
+            });
+        });
+
+        test('a list read after a text was saved is taken as it is', async () => {
+            const { wrapper, server } = await open(kind);
+            await openTexts(wrapper, 'EXPORT');
+            await textOf(wrapper, 'FR', 'Label').setValue('Exportation');
+            await passTheDebounce();
+            server.rename('EXPORT', 'Export, renamed elsewhere');
+
+            await scanAgain(wrapper);
+
+            expect(headOf(wrapper, 'EXPORT')?.text()).toContain('Export, renamed elsewhere');
+        });
+
+        test('a text the server took although its answer failed outlasts a list read before it', async () => {
+            const { wrapper, server } = await open(kind);
+            await openTexts(wrapper, 'EXPORT');
+            const listOfTheScan = held();
+            server.heldList = listOfTheScan.until;
+            await scanAgain(wrapper);
+            const readAgain = held();
+            server.heldList = readAgain.until;
+            server.refuse = 1;
+            server.storesWhatItRefuses = true;
+
+            await textOf(wrapper, 'EN', 'Label').setValue('Export of data');
+            await passTheDebounce();
+            listOfTheScan.release();
+            await settle();
+            readAgain.release();
+            await settle();
+
+            expect(textOf(wrapper, 'EN', 'Label').element.value).toBe('Export of data');
+            expect(bannerOf(wrapper)).toBe('');
+
+            await textOf(wrapper, 'FR', 'Label').setValue('Exportation');
+            await passTheDebounce();
+
+            expect(textsSentLast(server)).toEqual({
+                en: { label: 'Export of data' },
+                fr: { label: 'Exportation' },
+            });
+        });
+
+        test('all arrive where the operator left the page in between and came back', async () => {
+            const { app, leave, comeBack } = appWithThePage();
+            const { wrapper, server } = await open(kind, app);
+            await openTexts(wrapper, 'EXPORT');
+            const answer = held();
+            server.held = answer.until;
+            await textOf(wrapper, 'EN', 'Label').setValue('Export of data');
+            await passTheDebounce();
+            await textOf(wrapper, 'FR', 'Label').setValue('Exportation');
+            await passTheDebounce();
+
+            await leave();
+            await comeBack();
+            if (kind === 'quota') await tabNamed(wrapper, 'Quotas')?.trigger('click');
+            await settle();
+            await openTexts(wrapper, 'EXPORT');
+            await textOf(wrapper, 'ES', 'Label').setValue('Exportación');
+            await passTheDebounce();
+            answer.release();
+            await settle();
+
+            expect(textsSentLast(server)).toEqual({
+                en: { label: 'Export of data' },
+                fr: { label: 'Exportation' },
+                es: { label: 'Exportación' },
+            });
+            expect(textOf(wrapper, 'FR', 'Label').element.value).toBe('Exportation');
+        });
+    },
+);
+
+test('changes to two entries do not wait for each other', async () => {
+    const { wrapper, server } = await open();
+    const answer = held();
+    server.held = answer.until;
+    await openTexts(wrapper, 'EXPORT');
+    await textOf(wrapper, 'EN', 'Label').setValue('Export of data');
+    await passTheDebounce();
+
+    await openTexts(wrapper, 'IMPORT');
+    await textOf(wrapper, 'EN', 'Label').setValue('Import of data');
+    await passTheDebounce();
+
+    expect(server.saves.map((save) => save.split(' ')[0])).toEqual(['EXPORT', 'IMPORT']);
+    answer.release();
+    await settle();
+});
+
 describe('a decision on an entry', () => {
     const decide = async (wrapper: VueWrapper, key: string) => {
         // SAFETY: the page's own handler, named by the test that keeps the first edit too;
@@ -364,6 +544,21 @@ describe('a decision on an entry', () => {
         await decide(wrapper, 'EXPORT');
 
         expect(bannerOf(wrapper)).toBe('');
+        expect(approved(wrapper)).toEqual(['EXPORT']);
+    });
+
+    test('stands, where a text sent before it is answered only after it', async () => {
+        const { wrapper, server } = await open();
+        await openTexts(wrapper, 'EXPORT');
+        const answer = held();
+        server.held = answer.until;
+        await textOf(wrapper, 'EN', 'Label').setValue('Export of data');
+        await passTheDebounce();
+
+        await decide(wrapper, 'EXPORT');
+        answer.release();
+        await settle();
+
         expect(approved(wrapper)).toEqual(['EXPORT']);
     });
 

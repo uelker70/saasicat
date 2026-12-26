@@ -7,6 +7,8 @@
         </AdminHero>
 
         <AdminBody>
+            <AdminErrorBanner :error="error" :title="common.errorLoadFailed" :retry="reload" />
+
             <AdminSection>
                 <AdminFilters class="q-mb-lg">
                     <q-input
@@ -53,6 +55,7 @@
                 </AdminFilters>
 
                 <AdminTable
+                    v-if="!error"
                     server-side
                     :rows="rows"
                     :columns="columns"
@@ -222,6 +225,7 @@ import { useResource } from '../vue/resource-registry.js';
 import type { ResourceOverride } from '../vue/resource-registry.js';
 import type { emailHistoryResource } from '../client/resources/platform-email.resource.js';
 import AdminBanner from '../ui/feedback/AdminBanner.vue';
+import AdminErrorBanner from '../ui/feedback/AdminErrorBanner.vue';
 import AdminDialog from '../ui/overlay/AdminDialog.vue';
 import AdminStatusPill from '../ui/data/AdminStatusPill.vue';
 import type { PillTone } from '../vue/status.js';
@@ -286,6 +290,7 @@ const resolvedTitle = computed(() => props.title ?? nav.value.pages.platformEmai
 
 const rows = ref<EmailHistoryRow[]>([]);
 const loading = ref(false);
+const error = ref<unknown>(null);
 const filter = reactive<{
     search: string;
     status: EmailHistoryStatus | null;
@@ -348,6 +353,7 @@ let reloadSeq = 0;
 async function reload(): Promise<void> {
     const seq = ++reloadSeq;
     loading.value = true;
+    error.value = null;
     try {
         const result = await history.list({
             search: filter.search || undefined,
@@ -368,7 +374,7 @@ async function reload(): Promise<void> {
         if (seq !== reloadSeq) return;
         rows.value = [];
         pagination.value.rowsNumber = 0;
-        notify('negative', errorText(err));
+        error.value = err;
     } finally {
         if (seq === reloadSeq) loading.value = false;
     }

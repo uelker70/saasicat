@@ -152,7 +152,7 @@ import AdminPage from '../ui/page/AdminPage.vue';
 import AdminStatistics from '../ui/data/AdminStatistics.vue';
 import AdminStatusPill from '../ui/data/AdminStatusPill.vue';
 import { formatMessage, formatShortDay } from '../client/i18n/format.js';
-import { promoDiscountText } from '../client/promo-discount.js';
+import { promoCountText, promoDiscountText } from '../client/promo-discount.js';
 import { nameOfValue } from '../client/value-names.js';
 import { promoStatusTone } from '../vue/status.js';
 import { useAsyncData } from '../vue/use-async-data.js';
@@ -502,14 +502,12 @@ function visibleActions(row: PromoRow): PromoRowAction[] {
  * while it still reads ACTIVE, and this is where the operator sees why.
  */
 function redemptionsOf(row: PromoRow): string {
-    const max = row.maxRedemptions ?? '∞';
+    const count = (value: unknown) => promoCountText(value, intlLocale.value);
+    const redeemed = count(row.redemptionsCount);
+    const max = row.maxRedemptions == null ? '∞' : count(row.maxRedemptions);
     const held = row.heldCount ?? 0;
-    if (!(held > 0)) return `${row.redemptionsCount} / ${max}`;
-    return formatMessage(msg.value.list.redemptionsHeld, {
-        redeemed: row.redemptionsCount,
-        held,
-        max,
-    });
+    if (!(held > 0)) return `${redeemed} / ${max}`;
+    return formatMessage(msg.value.list.redemptionsHeld, { redeemed, held: count(held), max });
 }
 
 function statusName(status: string): string {

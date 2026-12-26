@@ -386,7 +386,7 @@ const durationOptions = computed<ReadonlyArray<{ k: PromoCodeDurationType; label
  * carried.
  */
 const billingCycleOptions = computed(() => [
-    { value: props.mode === 'create' ? undefined : null, label: common.value.both },
+    { value: props.mode === 'create' ? undefined : null, label: msg.value.form.billingCycleAny },
     { value: 'MONTHLY', label: common.value.monthly },
     { value: 'YEARLY', label: common.value.yearly },
 ]);
@@ -585,6 +585,8 @@ const advancedOpen = defineModel<boolean>('advancedOpen', { default: false });
  * restating it. */
 .pc-seg {
     display: flex;
+    /* On a phone the German labels do not fit side by side. */
+    flex-wrap: wrap;
     gap: var(--sa-space-2);
 }
 /* The duration options divide the row; the status options size to their label. */

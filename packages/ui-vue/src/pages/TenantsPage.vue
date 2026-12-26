@@ -3,7 +3,7 @@
         <AdminHero :title="nav.pages.tenants" :subtitle="options?.subtitle" />
 
         <AdminBody>
-            <AdminErrorBanner :error="error" />
+            <AdminErrorBanner :error="error" :title="common.errorLoadFailed" :retry="list.reload" />
             <AdminErrorBanner
                 :error="withoutContract.error.value"
                 :title="msg.withoutContract.loadFailed"
@@ -48,6 +48,7 @@
                 </AdminFilters>
 
                 <AdminTable
+                    v-if="!error"
                     server-side
                     :rows="rows"
                     :columns="tenantColumns"
@@ -175,7 +176,6 @@
 
 <script setup lang="ts">
 import AdminTable from '../ui/data/AdminTable.vue';
-import { LIST_PAGE_SIZE_DEFAULT } from '../client/resources/list-resource.js';
 import { useResourceList } from '../vue/use-resource-list.js';
 import { useResource, type ResourceOverride } from '../vue/resource-registry.js';
 import type { tenantsResource } from '../client/resources/tenants.resource.js';
@@ -389,11 +389,9 @@ const {
     setPageSize,
 } = list;
 
-setPageSize(props.options?.pageSize ?? LIST_PAGE_SIZE_DEFAULT);
-
-// `TenantRow` is `TenantDto` widened with an index signature, because the table
-// addresses cells by column name and an app may render a field the DTO does not
-// declare. The resource answers with the DTO; this is where the two meet.
+// SAFETY: `TenantRow` is `TenantDto` widened with an index signature, because the
+// table addresses cells by column name and an app may render a field the DTO does
+// not declare. The resource answers with the DTO; this is where the two meet.
 const rows = computed<TenantRow[]>(() => items.value as TenantRow[]);
 
 // Which tenants of the page shown hold their subscriber back, and which use a
