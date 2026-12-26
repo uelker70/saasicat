@@ -99,10 +99,11 @@ import {
     useSuperAdminHttp,
     useSuperAdminLoginAdapter,
 } from '../vue/use-super-admin-context.js';
+import { toAdminError } from '../client/admin-error.js';
 import { getJson } from '../client/http-json.js';
 import { looksLikeEmail } from '../client/text-shape.js';
 import { isProductionBoot, resolveLoginBranding } from '../client/login-branding.js';
-import { useSaMessages } from '../vue/use-super-admin-i18n.js';
+import { useAdminErrorText, useSaMessages } from '../vue/use-super-admin-i18n.js';
 import LocaleSwitcher from '../ui/page/LocaleSwitcher.vue';
 import ThemeSwitcher from '../ui/page/ThemeSwitcher.vue';
 import SuperAdminSetupWizard from './SuperAdminSetupWizard.vue';
@@ -119,6 +120,9 @@ defineProps<Props>();
 
 const router = useRouter();
 const msg = useSaMessages('shell');
+// Nobody has a session to run out before signing in, so a `401` that names no
+// reason is a sign-in that failed.
+const errorText = useAdminErrorText(() => msg.value.login.errorFailed);
 const brand = useSuperAdminBrand();
 const endpoints = useSuperAdminEndpoints();
 const adapter = useSuperAdminLoginAdapter();
@@ -167,13 +171,24 @@ async function checkSetup(): Promise<void> {
     }
 }
 
-function describeError(
-    result: Extract<Awaited<ReturnType<typeof adapter.login>>, { ok: false }>,
-): string {
-    if (result.message) return result.message;
-    if (result.code === 'BAD_CREDENTIALS') return msg.value.login.errorBadCredentials;
-    if (result.code === 'NOT_SUPER_ADMIN') return msg.value.login.errorNotSuperAdmin;
-    return msg.value.login.errorFailed;
+/** The page's sentence for the two refusals every sign-in knows (`SuperAdminLoginResult`). */
+function sentenceOfCode(code: string | undefined): string | undefined {
+    if (code === 'BAD_CREDENTIALS') return msg.value.login.errorBadCredentials;
+    if (code === 'NOT_SUPER_ADMIN') return msg.value.login.errorNotSuperAdmin;
+    return undefined;
+}
+
+/**
+ * Why a sign-in that threw failed. What an error says that carries no answer of
+ * the server is for the log: a client writes `HTTP 500` or `Failed to fetch`
+ * there. An adapter that has something to tell the reader returns it as
+ * `message` (`SuperAdminLoginResult`).
+ */
+function failureText(err: unknown): string {
+    const { code, status, transportFailure } = toAdminError(err);
+    const worded = sentenceOfCode(code);
+    if (worded !== undefined) return worded;
+    return status > 0 || transportFailure ? errorText(err) : msg.value.login.errorFailed;
 }
 
 async function handleSubmit(): Promise<void> {
@@ -186,11 +201,10 @@ async function handleSubmit(): Promise<void> {
             await router.push(adapter.redirectAfterLogin ?? '/admin/dashboard');
             return;
         }
-        errorMessage.value = describeError(result);
-    } catch (err) {
-        const e = err as { response?: { data?: { message?: string; code?: string } } };
         errorMessage.value =
-            e.response?.data?.message ?? e.response?.data?.code ?? msg.value.login.errorFailed;
+            sentenceOfCode(result.code) ?? (result.message || msg.value.login.errorFailed);
+    } catch (err) {
+        errorMessage.value = failureText(err);
     } finally {
         loading.value = false;
     }

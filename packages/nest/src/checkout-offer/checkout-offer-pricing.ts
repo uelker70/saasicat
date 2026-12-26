@@ -22,8 +22,10 @@ import type {
     BundleRepository,
     BundleVersionRow,
     CatalogEntryRepository,
+    CheckoutOfferAddOnRefusal,
     CheckoutOfferLineItem,
     CheckoutOfferPriceBreakdown,
+    CheckoutOfferPromoCodeRefusal,
     CheckoutOfferPromoCodeSnapshot,
     CheckoutOfferPromotionSnapshot,
     CheckoutOfferRow,
@@ -727,13 +729,16 @@ function coveredInOffer(
 }
 
 /** The reason an offer names for an add-on that cannot run beside its plan. */
-const OFFER_MISFIT_REASON: Record<AddOnMisfit, string> = {
+const OFFER_MISFIT_REASON: Record<AddOnMisfit, CheckoutOfferAddOnRefusal> = {
     'not-allowed': 'incompatible_with_plan',
     'not-priced': 'not_priced',
     'longer-rhythm': 'cycle_exceeds_plan',
 };
 
-function bundleNotOffered(bundleVersionId: string, reason: string): UnprocessableEntityException {
+function bundleNotOffered(
+    bundleVersionId: string,
+    reason: CheckoutOfferAddOnRefusal,
+): UnprocessableEntityException {
     return new UnprocessableEntityException({
         code: CONTRACT_ERROR_CODES.CHECKOUT_OFFER_BUNDLE_NOT_OFFERED,
         message: `Bundle version '${bundleVersionId}' cannot be added to this offer (${reason}).`,
@@ -752,7 +757,7 @@ function refusesThePromoCode(error: unknown): boolean {
     );
 }
 
-function promoCodeNotAccepted(reason: string): UnprocessableEntityException {
+function promoCodeNotAccepted(reason: CheckoutOfferPromoCodeRefusal): UnprocessableEntityException {
     return new UnprocessableEntityException({
         code: CONTRACT_ERROR_CODES.CHECKOUT_OFFER_PROMO_CODE_NOT_ACCEPTED,
         message: `The promo code cannot be applied to this offer (${reason}).`,

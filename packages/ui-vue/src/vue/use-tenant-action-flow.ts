@@ -16,7 +16,7 @@ import type { AdminManifest, TenantActionDef, TenantDto } from '@saasicat/core';
 import { ActionRegistry } from '../client/action-registry.js';
 import { formatMessage } from '../client/i18n/format.js';
 import { useSuperAdminActions } from './use-super-admin-context.js';
-import { useSaMessages } from './use-super-admin-i18n.js';
+import { useAdminErrorText, useSaMessages } from './use-super-admin-i18n.js';
 
 /**
  * Input the app-side handler receives. `mfaCode` is populated when
@@ -128,6 +128,11 @@ export function useTenantActionFlow<TRow extends TenantDto = TenantDto>(
 ): UseTenantActionFlowResult<TRow> {
     const handlers = useSuperAdminActions();
     const msg = useSaMessages('tenants');
+    const shell = useSaMessages('shell');
+    const errorText = useAdminErrorText();
+    // The code went with the request, so a `401` that names no reason may have
+    // refused it as well as the session.
+    const errorTextBehindMfa = useAdminErrorText(() => shell.value.mfa.codeOrSession);
     const registry = computed<ActionRegistry | null>(() => {
         if (!manifest.value) return null;
         return new ActionRegistry(manifest.value, handlers);
@@ -155,7 +160,12 @@ export function useTenantActionFlow<TRow extends TenantDto = TenantDto>(
             .map((def) => ({
                 def,
                 invoke: (r: TRow) =>
-                    runFlow(def, r ?? row, reg, providers, msg.value.actions.successNotify),
+                    runFlow(def, r ?? row, reg, providers, {
+                        succeeded: formatMessage(msg.value.actions.successNotify, {
+                            action: def.label,
+                        }),
+                        errorText: def.requiresMfa ? errorTextBehindMfa : errorText,
+                    }),
             }));
     }
 
@@ -188,7 +198,7 @@ async function runFlow<TRow extends TenantDto>(
     row: TRow,
     registry: ActionRegistry,
     providers: TenantActionFlowProviders<TRow>,
-    successTemplate: string,
+    says: { succeeded: string; errorText: (err: unknown) => string },
 ): Promise<unknown> {
     let reason: string | null = null;
     let extras: Record<string, unknown> = {};
@@ -230,14 +240,11 @@ async function runFlow<TRow extends TenantDto>(
     try {
         const input: TenantActionInput<TRow> = { row, mfaCode, reason, extras };
         const result = await resolved.handler(input);
-        providers.notify?.('positive', formatMessage(successTemplate, { action: def.label }));
+        providers.notify?.('positive', says.succeeded);
         providers.onSuccess?.(def, { row });
         return result;
     } catch (err) {
-        const message =
-            (err as { response?: { data?: { message?: string } } })?.response?.data?.message ??
-            (err instanceof Error ? err.message : String(err));
-        providers.notify?.('negative', message);
+        providers.notify?.('negative', says.errorText(err));
         throw err;
     }
 }

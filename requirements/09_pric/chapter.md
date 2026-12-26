@@ -289,6 +289,7 @@ _Tested by:_
         - the answer to the earlier question landing last does not replace the latest
         - the answer to the earlier question landing first does not stand
         - a code refused outright is not asked about again, a restricted one is
+        - a refused code says why: in the page’s text for the reason, or in the catalogue’s
         - a code removed while its preview is out gives no discount when the answer lands
     - an add-on beside the plan a prospect has chosen
         - shows and sums the plan's price, not its own

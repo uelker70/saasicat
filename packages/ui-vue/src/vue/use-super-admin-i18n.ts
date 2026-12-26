@@ -30,7 +30,11 @@ import {
     type SaMessages,
     type SaMessagesOverrides,
 } from '../client/i18n/index.js';
-import { adminErrorMessage } from '../client/admin-error.js';
+import {
+    adminErrorMessage,
+    errorWordingOf,
+    isUnauthorizedWithoutCode,
+} from '../client/admin-error.js';
 import { defaultKvStore, type KvStore } from '../client/types.js';
 
 export interface SuperAdminI18n {
@@ -183,8 +187,21 @@ export function useSaMessages<K extends keyof SaMessages>(
  * How the administration words a failure: `adminErrorMessage` in the
  * interface's language, each day a refusal names written as the interface
  * writes days. One seam, so no page words a refusal without its days.
+ *
+ * A `401` that names no reason reads as a session that ran out. Where it can
+ * mean something else — a password or a second factor went with the request —
+ * `unauthorized` gives the sentence that is true there.
  */
-export function useAdminErrorText(): (err: unknown) => string {
+export function useAdminErrorText(unauthorized?: () => string): (err: unknown) => string {
     const { messages, intlLocale } = useSuperAdminI18n();
-    return (err) => adminErrorMessage(err, messages.value.errors, intlLocale.value);
+    return (err) => {
+        const wording = errorWordingOf(messages.value);
+        if (!unauthorized) return adminErrorMessage(err, wording, intlLocale.value);
+        if (isUnauthorizedWithoutCode(err)) return unauthorized();
+        return adminErrorMessage(
+            err,
+            { ...wording, unauthorized: unauthorized() },
+            intlLocale.value,
+        );
+    };
 }

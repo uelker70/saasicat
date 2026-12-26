@@ -71,12 +71,17 @@ export interface SuperAdminAuthGuardOptions {
  * platform LoginPage; the page renders an appropriate error message.
  *
  * `ok: true` → login succeeded, page redirects to `redirectAfterLogin`.
- * `ok: false` → page shows `message` or a translation derived from `code`.
+ * `ok: false` → page says why, in the interface's language where it knows the
+ * code.
  *
- * Known codes:
+ * Known codes, said in the page's own sentence whatever `message` holds:
  *   - `BAD_CREDENTIALS` — wrong email/password combination.
  *   - `NOT_SUPER_ADMIN` — account does not have the SuperAdmin role.
- *   - otherwise          — app-specific; `message` is displayed directly.
+ *
+ * Any other code is the app's, and `message` is displayed as it is — so word it
+ * in the interface's language. Without one the page says that signing in failed;
+ * a bare code is never shown. An adapter that throws is read for the server's
+ * answer; the text of an error without one is never shown either.
  */
 export type SuperAdminLoginResult =
     | { ok: true }

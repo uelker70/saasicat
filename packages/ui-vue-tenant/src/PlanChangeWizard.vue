@@ -360,7 +360,13 @@ import TenantDialog from './ui/TenantDialog.vue';
 import WithdrawnFeatureMark from './WithdrawnFeatureMark.vue';
 import './ui/tenant-ui.css';
 import { defaultQuotaValue } from './plan/quota-value.js';
-import { hookFailureMessage, issueSentence, refusalBlockersOf, refusalOf } from './refusal-of.js';
+import {
+    hookFailureMessage,
+    issueSentence,
+    refusalBlockersOf,
+    refusalOf,
+    withIssueNames,
+} from './refusal-of.js';
 import { useSteps, useSuperAdminI18n } from '@saasicat/ui-vue';
 import type {
     BillingCycleStr,
@@ -440,6 +446,15 @@ const emit = defineEmits<{
 }>();
 
 const { intlLocale } = useSuperAdminI18n();
+
+/** The strings a refusal is said with, which name what the wizard shows by the same names. */
+const refusalI18n = computed(() =>
+    withIssueNames(props.i18n, {
+        plan: (key) => props.plans.find((plan) => plan.id === key)?.name ?? key,
+        quota: props.quotaLabel,
+        feature: props.featureLabel,
+    }),
+);
 
 const model = computed({
     get: () => props.modelValue,
@@ -764,7 +779,7 @@ async function loadPreview(): Promise<void> {
         preview.value = null;
         previewError.value = hookFailureMessage(
             err,
-            props.i18n,
+            refusalI18n.value,
             props.formatDate,
             props.formatCurrency,
         );
@@ -822,7 +837,7 @@ async function submit() {
         }
         submitError.value = hookFailureMessage(
             err,
-            props.i18n,
+            refusalI18n.value,
             props.formatDate,
             props.formatCurrency,
         );
@@ -877,7 +892,7 @@ function issueKey(issue: PlanChangePreviewIssueShape, index: number): string {
 // them, with nowhere to say otherwise. Now both come out of one object, so
 // they cannot disagree.
 function issueText(issue: PlanChangePreviewIssueShape): string {
-    return issueSentence(issue, props.i18n, props.formatDate);
+    return issueSentence(issue, refusalI18n.value, props.formatDate);
 }
 </script>
 

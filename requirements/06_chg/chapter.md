@@ -264,6 +264,7 @@ _Tested by:_
         - refused because the plan changed, it shows the plan as it stands and says why
     - a change blocked at the moment it is made
         - lists each reason the refusal carries under why it was refused
+        - names the quota and the plan as the wizard shows them, whoever built its strings
         - does not show an earlier refusal’s reasons while the next attempt is under way
     - a refused change always says why
         - a body with no code and a list of messages is said as a sentence of the catalogue
@@ -309,6 +310,7 @@ _Tested by:_
         - refused because the plan changed, it shows the plan as it stands and says why
     - a change blocked at the moment it is made
         - lists each reason the refusal carries under why it was refused
+        - names the quota and the plan as the wizard shows them, whoever built its strings
         - does not show an earlier refusal’s reasons while the next attempt is under way
     - a refused change always says why
         - a body with no code and a list of messages is said as a sentence of the catalogue

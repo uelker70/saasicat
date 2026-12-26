@@ -20,12 +20,19 @@
 // the only place that decides between a code's sentence, `detail` and a
 // translated fallback.
 
-import { catalogueSentenceFor, writeDayParams, writeMoneyParams } from '@saasicat/core';
+import {
+    catalogueSentenceFor,
+    writeDayParams,
+    writeMoneyParams,
+    writeValueParams,
+    type RefusalValueNames,
+} from '@saasicat/core';
 
 import { attachCause } from './attach-cause.js';
 import { formatCurrency } from './i18n/currency.js';
 import { formatDay, formatMessage } from './i18n/format.js';
 import type { SaMessages } from './i18n/messages.js';
+import { promotionTypeNames } from './promotion-type-names.js';
 
 /**
  * Brand for cross-copy recognition.
@@ -550,7 +557,9 @@ export function toAdminError(err: unknown): AdminError {
  * Maps `status` to the key that describes what happened. `undefined` means the
  * status has no dedicated wording and falls through to the generic template.
  */
-function statusKey(status: number): Exclude<keyof SaMessages['errors'], 'codes'> | undefined {
+function statusKey(
+    status: number,
+): Exclude<keyof SaMessages['errors'], 'codes' | 'values'> | undefined {
     if (status === 400 || status === 422) return 'validation';
     if (status === 401) return 'unauthorized';
     if (status === 403) return 'forbidden';
@@ -559,6 +568,40 @@ function statusKey(status: number): Exclude<keyof SaMessages['errors'], 'codes'>
     if (status === 429) return 'rateLimited';
     if (status >= 500) return 'server';
     return undefined;
+}
+
+/** What `adminErrorMessage` words a failure with: the catalogue's `errors`, and names for more values. */
+export type ErrorWording = Omit<SaMessages['errors'], 'values'> & {
+    readonly values: RefusalValueNames;
+};
+
+/**
+ * How `messages` words a failure: its `errors`, with the states of a review and
+ * the types of a promotion called what the pages that show them call them. Read
+ * from the finished catalogue rather than kept beside it, so a page an
+ * application words itself, or in a language of its own, and the refusal shown
+ * on that page say the same word.
+ */
+export function errorWordingOf(messages: SaMessages): ErrorWording {
+    return {
+        ...messages.errors,
+        values: {
+            ...messages.errors.values,
+            discoveryStatus: messages.discovery.statusLabels,
+            promotionType: promotionTypeNames(messages.marketing.promotionsTab),
+        },
+    };
+}
+
+/**
+ * Whether `err` is a `401` without a code. It comes from a guard in front of
+ * the platform's, or through a filter that drops the code, and does not say
+ * what was refused: a session, a second factor or a password. A `message`
+ * beside it is the framework's `Unauthorized`.
+ */
+export function isUnauthorizedWithoutCode(err: unknown): boolean {
+    const { status, code } = toAdminError(err);
+    return status === 401 && code === undefined;
 }
 
 /**
@@ -583,7 +626,9 @@ function statusKey(status: number): Exclude<keyof SaMessages['errors'], 'codes'>
  * interface writes days, in `intlLocale` — the platform named the day, in the
  * installation's zone (`SC-ADM-048`). Each amount it names (`moneyParams`) is
  * written as the interface writes money, in the currency the refusal names
- * beside it (`SC-UI-033`).
+ * beside it (`SC-UI-033`). Each value that is a word of the platform's own, a
+ * billing cycle or the reason a promo code does not apply, is written by its
+ * name in `msgs.values`; `errorWordingOf` makes `msgs` from a whole catalogue.
  *
  * `useAsyncAction` and `AdminErrorBanner` call this for you, and a page that
  * reaches the platform through either should not need it. The pages that do
@@ -591,22 +636,29 @@ function statusKey(status: number): Exclude<keyof SaMessages['errors'], 'codes'>
  * copy of this function, and one decision reached from many places beats many
  * decisions.
  */
-export function adminErrorMessage(
-    err: unknown,
-    msgs: SaMessages['errors'],
-    intlLocale: string,
-): string {
+export function adminErrorMessage(err: unknown, msgs: ErrorWording, intlLocale: string): string {
     const error = toAdminError(err);
     const body = asRecord(error.body) ?? {};
     const params = asRecord(body.params);
     const written =
         params &&
         writeMoneyParams(
-            writeDayParams(params, body.dayParams, (day) => formatDay(day, intlLocale)),
+            writeDayParams(
+                writeValueParams(error.code, params, msgs.values),
+                body.dayParams,
+                (day) => formatDay(day, intlLocale),
+            ),
             body.moneyParams,
             (amount, currency) => formatCurrency(amount, intlLocale, currency),
         );
-    const worded = catalogueSentenceFor({ code: error.code, ...body, params: written }, msgs.codes);
+    const worded = catalogueSentenceFor(
+        {
+            code: error.code,
+            ...writeValueParams(error.code, body, msgs.values),
+            params: written,
+        },
+        msgs.codes,
+    );
     if (worded !== null) return worded;
     if (error.detail) return error.detail;
     if (error.emptyResponse) return msgs.emptyResponse;

@@ -325,6 +325,26 @@ describe('a promo code applied before the plan or rhythm changes', () => {
         }
     });
 
+    // @requirement SC-LANG-005 — Every string on a screen follows the language that was chosen
+    test('a refused code says why: in the page’s text for the reason, or in the catalogue’s', async () => {
+        const previewPromo = () =>
+            Promise.resolve({ valid: false as const, reason: 'PLAN_MISMATCH' as const });
+        for (const [promoReason, said] of [
+            [{ PLAN_MISMATCH: 'Only with Business.' }, 'Only with Business.'],
+            [{}, 'Code cannot be redeemed: the code does not apply to this plan'],
+        ] as const) {
+            const wrapper = mountConfigurator({
+                initialPlan: 'PRO',
+                initialCycle: 'MONTHLY',
+                previewPromo,
+                i18n: { ...I18N, promoReason },
+            });
+            await applyCode(wrapper, 'NOPE');
+            expect(wrapper.find('.sp-promo__msg').text()).toContain(said);
+            expect(wrapper.find('.sp-promo__msg').text()).not.toContain('PLAN_MISMATCH');
+        }
+    });
+
     test('a code removed while its preview is out gives no discount when the answer lands', async () => {
         const releases: Array<() => void> = [];
         const previewPromo = () =>
@@ -560,6 +580,29 @@ describe('a hook of the application that fails', () => {
         });
     }
 
+    test('names a plan and a feature as the configurator shows them', async () => {
+        const params = { planKey: 'PRO', allowedPlanKeys: 'BASIC', features: 'DMS' };
+        const orderRefusedFor = async (code: string) => {
+            const refused = answered(422, { code, message: 'Refused.', params });
+            const wrapper = mountConfigurator({
+                ...PRO,
+                featureLabel: (key: string) => (key === 'DMS' ? 'Documents' : key),
+                submit: vi.fn(() => Promise.reject(refused)),
+            });
+            await cta(wrapper).trigger('click');
+            await flushPromises();
+            return wrapper.find('.sp-onb__error').text();
+        };
+
+        const plan = await orderRefusedFor('BUNDLE_INCOMPATIBLE_WITH_PLAN');
+        expect(plan).toContain('Pro');
+        expect(plan).toContain('Basic');
+        expect(plan).not.toMatch(/PRO|BASIC/);
+        expect(await orderRefusedFor('BUNDLE_FEATURE_DEPENDENCY_UNSATISFIED')).toContain(
+            'Documents',
+        );
+    });
+
     // A store that writes the plan and the code at once refuses the order for the code.
     const codeRefused = (code: string, params: object) => ({
         code,
@@ -586,7 +629,7 @@ describe('a hook of the application that fails', () => {
         [
             'for a reason the page has no text for, is said as the catalogue words it',
             answered(400, codeRefused(NOT_REDEEMABLE, { reason: 'EXHAUSTED' })),
-            'Code cannot be redeemed: EXHAUSTED',
+            'Code cannot be redeemed: the code is used up',
         ],
         [
             'for something else that names such a reason, is said as the catalogue words that',

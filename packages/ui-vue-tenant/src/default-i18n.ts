@@ -5,7 +5,12 @@
 // picked from the active SuperAdmin locale via
 // `defaultTenantPlanSectionI18n()`.
 
-import { ERROR_MESSAGES_DE, ERROR_MESSAGES_EN } from '@saasicat/core';
+import {
+    ERROR_MESSAGES_DE,
+    ERROR_MESSAGES_EN,
+    REFUSAL_VALUE_NAMES_DE,
+    REFUSAL_VALUE_NAMES_EN,
+} from '@saasicat/core';
 import type { SaLocale } from '@saasicat/ui-vue';
 import type { AddOnCreditsI18n } from './plan/add-on-credits.js';
 import type { TaxNoteI18n } from './plan/tax-note.js';
@@ -1267,6 +1272,7 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
     returnConfirm: 'Kostenpflichtig abonnieren',
     returnConfirmInProgress: 'Wird abonniert …',
     issueMessages: ERROR_MESSAGES_DE,
+    issueValues: REFUSAL_VALUE_NAMES_DE,
 };
 
 /** English default strings — mirror of {@link DEFAULT_I18N_DE}. */
@@ -1779,6 +1785,7 @@ export const DEFAULT_I18N_EN: TenantPlanSectionI18n = {
     returnConfirm: 'Subscribe and pay',
     returnConfirmInProgress: 'Subscribing …',
     issueMessages: ERROR_MESSAGES_EN,
+    issueValues: REFUSAL_VALUE_NAMES_EN,
 };
 
 /** Default map for the given UI locale — fallback layer under the `i18n` prop. */
@@ -1984,6 +1991,8 @@ export function planChangeWizardI18n(i18n: TenantPlanSectionI18n): PlanChangeWiz
         taxNoteDetailsMissing: i18n.taxNoteDetailsMissing,
         taxNoteDueGross: i18n.taxNoteDueGross,
         issueMessages: i18n.issueMessages,
+        issueValues: i18n.issueValues,
+        issueNames: i18n.issueNames,
         billingDetailsTitle: i18n.billingDetailsTitle,
         billingAddressIncomplete: i18n.billingAddressIncomplete,
         billingDetailsTaxRefusal: i18n.billingDetailsTaxRefusal,

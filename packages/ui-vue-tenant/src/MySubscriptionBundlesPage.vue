@@ -249,7 +249,8 @@ import { useTenantSubscriptionBundles, type TenantSubscriptionBundle } from '@sa
 import { writeDay } from './day-as-instant.js';
 import { defaultTenantPlanSectionI18n, type TenantPlanSectionI18n } from './default-i18n.js';
 import { defaultQuotaValue } from './plan/quota-value.js';
-import { refusalMessage } from './refusal-of.js';
+import { refusalMessage, withIssueNames } from './refusal-of.js';
+import { provideTenantI18n } from './tenant-i18n.js';
 import BundleRetiredNotice from './tenant-plan-section/BundleRetiredNotice.vue';
 import FeatureWithdrawnNotices from './tenant-plan-section/FeatureWithdrawnNotices.vue';
 import VersionOfferCard from './tenant-plan-section/VersionOfferCard.vue';
@@ -345,10 +346,15 @@ const featureLabelOf = (key: string): string => props.featureLabel?.(key) ?? key
 const quotaValueOf = (key: string, value: number): string =>
     props.formatQuotaValue?.(key, value) ?? defaultQuotaValue(key, value, intlLocale.value);
 
-const effectiveI18n = computed<TenantPlanSectionI18n>(() => ({
-    ...defaultTenantPlanSectionI18n(locale.value),
-    ...props.i18n,
-}));
+const effectiveI18n = computed<TenantPlanSectionI18n>(() =>
+    withIssueNames(
+        { ...defaultTenantPlanSectionI18n(locale.value), ...props.i18n },
+        { quota: quotaLabelOf, feature: featureLabelOf },
+    ),
+);
+// The notices and the card of a newer version on this page say a refusal
+// themselves, in the words the page says its own.
+provideTenantI18n(effectiveI18n);
 
 const {
     bundles,

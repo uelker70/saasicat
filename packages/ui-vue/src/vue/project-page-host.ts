@@ -15,6 +15,7 @@ import {
     SUPER_ADMIN_MANIFEST_KEY,
     type ExtensionsMap,
 } from './super-admin-context.js';
+import { useSaMessages } from './use-super-admin-i18n.js';
 
 // `defineAsyncComponent` gets its own wrapper component per loader
 // function — without a cache, re-renders would recreate the same component
@@ -42,6 +43,7 @@ export const ProjectPageHost = defineComponent({
         const route = useRoute();
         const extensions = inject(SUPER_ADMIN_EXTENSIONS_KEY, {} as ExtensionsMap);
         const manifestAccessor = inject(SUPER_ADMIN_MANIFEST_KEY, null);
+        const msg = useSaMessages('shell');
 
         const matchingPage = computed<ProjectPageDef | null>(() => {
             const manifest: AdminManifest | null = manifestAccessor ? manifestAccessor() : null;
@@ -60,12 +62,14 @@ export const ProjectPageHost = defineComponent({
             const page = matchingPage.value;
             const cmp = resolvedComponent.value;
             if (page && cmp) return h(cmp);
-            // Misconfiguration diagnostics — developer-facing, therefore not
-            // part of the localized catalog.
+            // The heading is for the operator, in the interface's language. What
+            // is below it names what is missing to whoever wired the app, and
+            // stays out of the localized catalog.
             return h('div', { class: 'sa-project-page-host__missing', role: 'alert' }, [
-                h('h2', 'Page not available'),
+                h('h2', msg.value.projectPageMissing),
                 h(
                     'p',
+                    { lang: 'en' },
                     page
                         ? `componentKey "${page.componentKey}" is not registered in the extensions: map. Apps must register the component in createSuperAdminApp({ extensions }).`
                         : `No manifest definition for ${route.path}. Either the ProjectPage is missing from the manifest, or the capability is not active.`,

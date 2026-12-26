@@ -392,7 +392,7 @@ describe('ending at once while a feature is withdrawn', () => {
         await flushPromises();
 
         expect(dialogText()).toContain(
-            'EXPORT ist gerade nicht zurückgezogen. Deshalb kann nichts sofort beendet werden.',
+            'Datenexport ist gerade nicht zurückgezogen. Deshalb kann nichts sofort beendet werden.',
         );
         expect(dialogButtonNamed(i18n.endAtOnceConfirm)?.disabled).toBe(true);
         expect(server.asked).toEqual(['GET /billing/feature-withdrawals/fw-1/end']);

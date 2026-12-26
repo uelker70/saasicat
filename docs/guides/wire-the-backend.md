@@ -1803,11 +1803,18 @@ like a refusal: `code`, `message` in English, `params`, and `dayParams` where on
 every refusal's sentence names the add-on; put `bundleName` before one that does not:
 
 ```ts
-import { ERROR_MESSAGES_DE, resolveErrorMessage, writeDayParams } from '@saasicat/core';
+import {
+    ERROR_MESSAGES_DE,
+    REFUSAL_VALUE_NAMES_DE,
+    resolveErrorMessage,
+    writeDayParams,
+    writeValueParams,
+} from '@saasicat/core';
 import type { CalendarDay, OnboardingWarning } from '@saasicat/core';
 
 function sentenceOf(warning: OnboardingWarning, writeDay: (day: CalendarDay) => string): string {
-    const params = writeDayParams(warning.params, warning.dayParams, writeDay);
+    const named = writeValueParams(warning.code, warning.params, REFUSAL_VALUE_NAMES_DE);
+    const params = writeDayParams(named, warning.dayParams, writeDay);
     const said = resolveErrorMessage({ ...warning, params }, {}, ERROR_MESSAGES_DE);
     const { bundleName } = params;
     const names = typeof bundleName !== 'string' || said.includes(bundleName);
@@ -1816,10 +1823,11 @@ function sentenceOf(warning: OnboardingWarning, writeDay: (day: CalendarDay) => 
 ```
 
 `PROMO_CODE_NOT_REDEEMABLE` says why in `params.reason`, a value such as `EXPIRED`, and the shipped
-sentence repeats that value. A page that renders `OnboardingConfigurator` already has a text for
-each reason in its `i18n.promoReason`; say that one to the tenant. The configurator says it itself
-where a store that writes the plan and the code at once refuses the order for the code, so there is
-no answer with warnings to show.
+sentence repeats that value unless `writeValueParams` writes it in words first, as above. A page that
+renders `OnboardingConfigurator` may have a text of its own for a reason in `i18n.promoReason`; say
+that one to the tenant. The configurator says it itself beside the code, and where a store that
+writes the plan and the code at once refuses the order for the code, so there is no answer with
+warnings to show. A reason without a text there reads as the shipped sentence words it.
 
 ### An add-on a change or a booking comes to include
 

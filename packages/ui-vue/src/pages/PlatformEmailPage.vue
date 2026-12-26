@@ -162,8 +162,12 @@
                     dense
                     :label="msg.provider.fieldSubject"
                 />
-                <AdminBanner v-if="testResult" :tone="testResult.success ? 'positive' : 'negative'">
-                    {{ testResult.message }}
+                <AdminBanner
+                    v-if="testOutcome"
+                    :tone="testOutcome.sent ? 'positive' : 'negative'"
+                    :title="testOutcome.sent ? msg.provider.testSucceeded : msg.history.sendFailed"
+                >
+                    <template v-if="testOutcome.why" #default>{{ testOutcome.why }}</template>
                 </AdminBanner>
             </div>
             <template #footer>
@@ -215,7 +219,6 @@ import type {
     PlatformEmailProvider,
     PlatformEmailWriteInput,
     PlatformEmailTestInput,
-    PlatformEmailTestResult,
 } from '../internal/platform-email/platform-email.types';
 
 // Platform standard page: system/platform email sender. Like all standard
@@ -284,7 +287,11 @@ const form = reactive<PlatformEmailWriteInput>(emptyForm());
 const showTest = ref(false);
 const testTarget = ref<PlatformEmailProvider | null>(null);
 const testForm = reactive<PlatformEmailTestInput>({ toEmail: '', subject: '' });
-const testResult = ref<PlatformEmailTestResult | null>(null);
+/**
+ * How the test went, and why it failed: the mail server's own answer, or what
+ * the request was refused for.
+ */
+const testOutcome = ref<{ sent: boolean; why?: string } | null>(null);
 const testing = ref(false);
 
 // MFA loop analogous to UsersPage (promise-resolver pattern).
@@ -426,7 +433,7 @@ function openTest(row: PlatformEmailProvider): void {
     testTarget.value = row;
     testForm.toEmail = '';
     testForm.subject = '';
-    testResult.value = null;
+    testOutcome.value = null;
     showTest.value = true;
 }
 
@@ -434,14 +441,15 @@ async function onTest(): Promise<void> {
     const target = testTarget.value;
     if (!target) return;
     testing.value = true;
-    testResult.value = null;
+    testOutcome.value = null;
     try {
-        testResult.value = await providers.test(target.id, {
+        const { success, message } = await providers.test(target.id, {
             toEmail: testForm.toEmail,
             subject: testForm.subject || undefined,
         });
+        testOutcome.value = { sent: success, why: success ? undefined : message };
     } catch (err) {
-        testResult.value = { success: false, message: errorText(err) };
+        testOutcome.value = { sent: false, why: errorText(err) };
     } finally {
         testing.value = false;
     }

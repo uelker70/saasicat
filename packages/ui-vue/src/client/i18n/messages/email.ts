@@ -9,6 +9,7 @@ export const emailMessages = defineMessages(
         provider: {
             subtitle: 'Zentraler Absender für Registrierungs- und System-Mails dieser Plattform.',
             sendTestMail: 'Test-Mail senden',
+            testSucceeded: 'Test-E-Mail gesendet.',
             dialogCreateTitle: 'Absender anlegen',
             dialogEditTitle: 'Absender bearbeiten',
             fieldSmtpHost: 'SMTP-Host',
@@ -68,6 +69,7 @@ export const emailMessages = defineMessages(
         provider: {
             subtitle: 'Central sender for registration and system emails of this platform.',
             sendTestMail: 'Send test email',
+            testSucceeded: 'Test email sent.',
             dialogCreateTitle: 'Create sender',
             dialogEditTitle: 'Edit sender',
             fieldSmtpHost: 'SMTP host',

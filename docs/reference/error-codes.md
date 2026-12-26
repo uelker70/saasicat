@@ -13,6 +13,11 @@ A refusal says which of its values are days (`dayParams`) and which are
 amounts (`moneyParams`, in the currency `params.currency` names), so a
 screen writes them as it writes every other day and amount:
 `writeDayParams` and `writeMoneyParams` from `@saasicat/core` do it.
+A value that is a word of the platform, such as `MONTHLY` or the `reason`
+a promo code is refused for, is written by its name with
+`writeValueParams`; `REFUSAL_VALUE_NAMES_DE` and `REFUSAL_VALUE_NAMES_EN`
+are the names that ship, and the names of plans, quotas and features are
+yours to give.
 
 Generated from `@saasicat/core` — 403 codes. Do not edit by hand:
 `node scripts/gen-docs/index.mjs --write`.

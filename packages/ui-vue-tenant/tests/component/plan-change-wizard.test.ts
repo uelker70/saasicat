@@ -363,6 +363,30 @@ describe('a change blocked at the moment it is made', () => {
         ]);
     });
 
+    test('names the quota and the plan as the wizard shows them, whoever built its strings', async () => {
+        const named = { quotaLabel: (key: string) => (key === 'vehicles' ? 'Vehicles' : key) };
+        const onThePlan = {
+            code: 'BUNDLE_INCOMPATIBLE_WITH_PLAN',
+            message: 'Not on this plan.',
+            params: { planKey: 'pl-2', allowedPlanKeys: 'pl-1' },
+        };
+        const wrapper = openWizard({
+            ...named,
+            changePlan: () => Promise.reject(blocked([OVER, onThePlan])),
+        });
+        await reachConfirmation(wrapper);
+        confirmButton().click();
+        await flush();
+
+        const [quota, plan] = [...panel().querySelectorAll('.sp-wizard__error--spaced li')].map(
+            (li) => li.textContent,
+        );
+        expect(quota).toContain('(Vehicles)');
+        expect(plan).toContain('Pro');
+        expect(plan).toContain('Basic');
+        expect(plan).not.toContain('pl-');
+    });
+
     test('does not show an earlier refusal’s reasons while the next attempt is under way', async () => {
         let attempt = 0;
         const wrapper = openWizard({

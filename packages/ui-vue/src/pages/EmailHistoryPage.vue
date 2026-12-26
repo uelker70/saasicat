@@ -415,7 +415,8 @@ async function onResend(id: string): Promise<void> {
     );
     if (!ok) return;
     if (result && result.success === false) {
-        notify('negative', result.message ?? msg.value.history.sendFailed);
+        // The mail server's answer is a diagnosis in its own words, below ours.
+        notify('negative', msg.value.history.sendFailed, { caption: result.message });
     } else {
         notify('positive', msg.value.history.resendSuccess);
     }

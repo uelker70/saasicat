@@ -283,12 +283,32 @@ _Tested by:_
         - missing a value its sentence names, reads as the failing side said it, never with a hole
         - of a code named like an inherited property reads as the failing side said it
         - of a code the platform does not know reads as the failing side said it
+    - a refusal that names a word of the platform
+        - says a billing cycle in words (${locale})
+        - says a state as the page of the features says it (${locale})
+        - says the promotion type ${type} as the choice of it says it (${locale})
+        - says a state and a type in the words an application chose for the pages that show them
+        - says it in the words an application chose for itself
+        - repeats a word nobody named, and a key the administration knows by its key
+        - reads as the failing side said it where ${what}
 - `packages/ui-vue/tests/component/a-code-flag-follows-the-language.test.ts`
     - a code flag follows the language that was chosen
         - English reads English
         - German reads German
         - the flag a status raises follows it too
         - and so does the sentence for a feature with nothing behind it
+- `packages/ui-vue/tests/component/a-mail-that-was-not-sent-says-so.test.ts`
+    - names the failure, and the mail server’s answer below it
+    - names the failure alone where the mail server said nothing
+    - says that it was sent where it was
+    - that was sent says so, and nothing the server wrote
+    - that was not says so, with the mail server’s answer below
+    - that was refused before it was tried says why, in the page’s language
+- `packages/ui-vue/tests/component/a-page-nobody-set-up-says-so.test.ts`
+    - says so to the operator where %s
+- `packages/ui-vue/tests/component/a-sign-in-that-fails-says-why.test.ts`
+    - refused for %s
+    - failing with %s
 - `packages/ui-vue/tests/component/a-tenant-count-is-written-as-the-language-writes-it.test.ts`
     - in %s writes %s
 - `packages/ui-vue/tests/component/pilot-dialogs.test.ts`
@@ -377,12 +397,39 @@ _Tested by:_
         - version sale labels follow an app language
         - untranslated keys in those namespaces fall back, not blank
         - overrides reach the same namespaces
+- `packages/ui-vue/tests/use-tenant-action-flow.test.js`
+    - useTenantActionFlow — a handler that failed
+        - says ${what}, and hands the error on
+        - behind the second factor, says ${what}
+        - without a second factor, a 401 that names nothing is the session
 - `packages/ui-vue-tenant/tests/component/a-booking-states-what-it-commits-to.test.ts`
     - a reason the booking cannot be made reads in the chosen language
         - each of two reasons with one code, with its own values
         - and read again in another order, each still keeps its own
     - a reason against the plan of today reads as a sentence, not as data
         - naming the plan rather than the version, and the rhythm in words of its own
+- `packages/ui-vue-tenant/tests/component/a-refusal-names-what-the-page-shows.test.ts`
+    - a refusal the tenant reads
+        - names the plan, and each plan of a list
+        - names the quota
+        - names the features of a list, beside the values as well as among them
+        - names a billing cycle and a reason in the language of the page
+        - writes a day as a day beside the plan it names
+        - reads the same as a blocker, and where a hook of the application was refused
+        - reads the same in the wizard, whose strings are built from the section’s
+    - where nobody names a value
+        - a key stays the key, and a word of the code the word
+        - and a value the sentence needs and the refusal lacks leaves the server’s own
+    - the page the tenant is on brings the names it shows
+        - “Plan & usage”: the plan from the catalogue, the quota and the feature from the
+          application
+        - “My add-ons”: the quota and the feature from the application
+        - an application that names one of the three itself keeps the page’s other two
+        - “My add-ons”: what an application words itself also reads so on the cards of the page
+    - the dialog a locked tenant opens from the banner, above every page
+        - names the quota the chosen plan is too small for
+        - names the plan and the feature a refused preview is about
+        - names the quota where the subscription itself is refused, and why
 - `packages/ui-vue-tenant/tests/component/a-return-shows-the-feature-that-is-missing.test.ts`
     - in the dialog a locked tenant opens from the banner
         - speaks the language chosen
@@ -392,6 +439,9 @@ _Tested by:_
         - on confirming: the sentence, and the terms as they stand when asked again
         - the subscription that cannot be read, in the language of the reader
         - the add-ons that cannot be read
+- `packages/ui-vue-tenant/tests/component/the-configurator-sells-what-is-priced.test.ts`
+    - a promo code applied before the plan or rhythm changes
+        - a refused code says why: in the page’s text for the reason, or in the catalogue’s
 
 <!-- END proof -->
 
@@ -407,6 +457,31 @@ _Source:_ #243
 
 _Tested by:_
 
+- `packages/core/tests/a-refusal-names-its-values-in-words.test.js`
+    - a word of the platform in a refusal
+        - the billing cycle ${cycle} reads as a word in both languages
+        - a billing cycle is named in every refusal, also of a code of the application
+        - every rhythm a plan is billed in has a name
+        - ${code} says each ${kind} in ${language[0]} words
+        - a promo code reads the same before its first day as after its last
+    - what a value means depends on the refusal that names it
+        - from and to are states where a review is refused
+        - a type is the promotion’s where its value does not fit
+        - from stays a day where a change comes on one
+        - a reason and a field stay as they are where they are no word of the platform
+    - a key of the application
+        - is written by its name, one plan and several
+        - is written by its name, a quota
+        - is written by its name, the quota ${code} calls a dimension
+        - is written by its name, a plan two refusals call otherwise
+        - stays the id where a refusal names the row of a plan
+        - is written by its name in a list, sent as one or joined into a text
+        - stays where nobody names it
+    - a value without a name
+        - stays as it came: ${what}
+        - and one the refusal lacks is not invented
+        - a refusal whose code is ${String(code)} names only what means one thing everywhere
+        - and the refusal it was read from stays as it was
 - `packages/nest/tests/error-params-contract.test.js`
     - error params contract
         - the sources contain coded throw sites at all
@@ -437,6 +512,28 @@ _Tested by:_
         - a code the app left untranslated still reads, from the shipped text
         - a code nobody has a text for falls back to the message the backend sent
         - an address with gaps names the fields as the app's billing details do
+- `packages/ui-vue-tenant/tests/component/a-refusal-names-what-the-page-shows.test.ts`
+    - a refusal the tenant reads
+        - names the plan, and each plan of a list
+        - names the quota
+        - names the features of a list, beside the values as well as among them
+        - names a billing cycle and a reason in the language of the page
+        - writes a day as a day beside the plan it names
+        - reads the same as a blocker, and where a hook of the application was refused
+        - reads the same in the wizard, whose strings are built from the section’s
+    - where nobody names a value
+        - a key stays the key, and a word of the code the word
+        - and a value the sentence needs and the refusal lacks leaves the server’s own
+    - the page the tenant is on brings the names it shows
+        - “Plan & usage”: the plan from the catalogue, the quota and the feature from the
+          application
+        - “My add-ons”: the quota and the feature from the application
+        - an application that names one of the three itself keeps the page’s other two
+        - “My add-ons”: what an application words itself also reads so on the cards of the page
+    - the dialog a locked tenant opens from the banner, above every page
+        - names the quota the chosen plan is too small for
+        - names the plan and the feature a refused preview is about
+        - names the quota where the subscription itself is refused, and why
 - `packages/ui-vue-tenant/tests/component/message-parts.test.ts`
     - a message becomes parts
         - the substituted date is the emphasised one
@@ -520,6 +617,14 @@ _Tested by:_
 - `packages/nest/tests/version-publish.test.js`
     - PublishValidationError
         - has name + code
+- `packages/ui-vue/tests/component/a-sign-in-that-fails-says-why.test.ts`
+    - refused for %s
+    - failing with %s
+- `packages/ui-vue/tests/use-tenant-action-flow.test.js`
+    - useTenantActionFlow — a handler that failed
+        - says ${what}, and hands the error on
+        - behind the second factor, says ${what}
+        - without a second factor, a 401 that names nothing is the session
 - `tests/error-identity-across-entries.test.js`
     - AdminError across the CJS entries of @saasicat/ui-vue
         - the two entries really do hand out separate classes
@@ -708,6 +813,14 @@ _Tested by:_
         - writes the day the platform named as the interface writes days
         - and only the values it names as days
         - and leaves a refusal that names none as it came
+    - a refusal that names a word of the platform
+        - says a billing cycle in words (${locale})
+        - says a state as the page of the features says it (${locale})
+        - says the promotion type ${type} as the choice of it says it (${locale})
+        - says a state and a type in the words an application chose for the pages that show them
+        - says it in the words an application chose for itself
+        - repeats a word nobody named, and a key the administration knows by its key
+        - reads as the failing side said it where ${what}
     - a refusal that names an amount
         - writes the amount as the interface writes money, in the currency the refusal names
         - in the currency the refusal names, not the interface’s

@@ -146,7 +146,7 @@ const props = defineProps<{
      * amounts: the prices of the plans a tenant can subscribe to again.
      */
     formatCurrency: (amount: number) => string;
-    /** A quota's label in those plans. Default: its key. */
+    /** A quota's label in those plans, and where a plan is refused for it. Default: its key. */
     quotaLabel?: (key: string) => string;
     /** A quota's value in those plans. Default: unlimited as ∞, storage in GB, a count in the reader's locale. */
     formatQuotaValue?: (key: string, value: number) => string;

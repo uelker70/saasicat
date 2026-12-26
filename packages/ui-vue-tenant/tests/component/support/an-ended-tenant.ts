@@ -149,9 +149,13 @@ export const formatDate = (iso: string | Date) => new Date(iso).toLocaleDateStri
 export const formatCurrency = (amount: number) => `${amount.toFixed(2)} €`;
 
 /** The banner over `http`, in English unless another locale is chosen. */
-export async function mountBanner(http: HttpClient, locale: 'en' | 'de' = 'en') {
+export async function mountBanner(
+    http: HttpClient,
+    locale: 'en' | 'de' = 'en',
+    named: { quotaLabel?: (key: string) => string } = {},
+) {
     const wrapper = mount(TenantAccessBanner, {
-        props: { http, formatDate, formatCurrency },
+        props: { http, formatDate, formatCurrency, ...named },
         attachTo: document.body,
         global: {
             provide: {

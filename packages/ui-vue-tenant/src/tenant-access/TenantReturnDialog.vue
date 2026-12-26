@@ -167,7 +167,7 @@ import { defaultQuotaValue } from '../plan/quota-value.js';
 import PlanCycleToggle from '../plan/PlanCycleToggle.vue';
 import PlanGrid from '../plan/PlanGrid.vue';
 import TaxNote from '../plan/TaxNote.vue';
-import { issueSentence, refusalMessage } from '../refusal-of.js';
+import { issueSentence, refusalMessage, withIssueNames } from '../refusal-of.js';
 import { useTenantI18n } from '../tenant-i18n.js';
 import TenantPaymentMethodCard from '../TenantPaymentMethodCard.vue';
 import TenantButton from '../ui/TenantButton.vue';
@@ -247,7 +247,16 @@ const emit = defineEmits<{
     (e: 'returned', returned: SubscriptionReturnedShape): void;
 }>();
 
-const i18n = useTenantI18n();
+const provided = useTenantI18n();
+// `TenantAccessBanner` opens this dialog above the whole application, where no
+// view provides a catalogue with names in it, so the dialog brings its own.
+const i18n = computed(() =>
+    withIssueNames(provided.value, {
+        plan: planNameOf,
+        quota: quotaLabelOf,
+        feature: featureLabelOf,
+    }),
+);
 const { intlLocale } = useSuperAdminI18n();
 const returns = useTenantReturn({ http: props.http, apiPrefix: props.apiPrefix });
 const catalog = useTenantBillingCatalog({
@@ -286,7 +295,7 @@ const chosenPlanName = computed(() => chosenPlan.value?.name ?? terms.value?.pla
 const withdrawnInPlan = computed(() =>
     (chosenPlan.value?.features ?? [])
         .filter((key) => withdrawn.of(key).length > 0)
-        .map((key) => ({ key, label: featureRegistry.value?.[key]?.label ?? key })),
+        .map((key) => ({ key, label: featureLabelOf(key) })),
 );
 const lines = computed(() => {
     const shown = terms.value;
@@ -320,6 +329,14 @@ const gridI18n = computed(() => ({
     priceOnRequest: i18n.value.wizardPriceOnRequest,
     notSoldInCycle: i18n.value.wizardNotSoldInCycle,
 }));
+
+function planNameOf(key: string): string {
+    return plans.value.find((entry) => entry.id === key)?.name ?? key;
+}
+
+function featureLabelOf(key: string): string {
+    return featureRegistry.value?.[key]?.label ?? key;
+}
 
 function quotaLabelOf(key: string): string {
     return props.quotaLabel?.(key) ?? key;

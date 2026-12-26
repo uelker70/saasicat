@@ -1,7 +1,7 @@
 import { AUTH_ERROR_CODES } from '@saasicat/core';
 import { ref, type Ref } from 'vue';
 
-import { toAdminError } from '../client/admin-error.js';
+import { isUnauthorizedWithoutCode, toAdminError } from '../client/admin-error.js';
 import { useSaMessages } from './use-super-admin-i18n.js';
 
 /** The status a route answers with when it refuses the code: wrong, expired, or missing. */
@@ -20,13 +20,12 @@ const NO_CODE_HELPS: ReadonlySet<string> = new Set([
 /**
  * What a refusal says about the code: that it was refused, that it `may` have
  * been, or `null` where another code changes nothing. A `401` without a code of
- * its own comes from a guard in front of the platform's, or through a filter
- * that drops it, and an ended session answers the same way.
+ * its own leaves it open, since an ended session answers the same way.
  */
 function refusalOfTheCode(err: unknown): 'it was' | 'it may have been' | null {
+    if (isUnauthorizedWithoutCode(err)) return 'it may have been';
     const { status, code } = toAdminError(err);
-    if (status !== CODE_REFUSED) return null;
-    if (code === undefined) return 'it may have been';
+    if (status !== CODE_REFUSED || code === undefined) return null;
     return NO_CODE_HELPS.has(code) ? null : 'it was';
 }
 

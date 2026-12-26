@@ -28,6 +28,7 @@ export const shellMessages = defineMessages(
             lead: 'Das Plattform-Manifest konnte nicht geladen werden. Ohne Manifest sind Sidebar, Capabilities und Action-Buttons nicht zuverlässig — die UI würde sonst falsche oder unerreichbare Buttons rendern. Der Router hat dich deshalb hierher geschickt (fail-closed).',
             detailLabel: 'Detail:',
         },
+        projectPageMissing: 'Diese Seite ist nicht eingerichtet.',
         login: {
             signIn: 'Anmelden',
             passwordRequired: 'Passwort ist Pflicht',
@@ -109,6 +110,7 @@ export const shellMessages = defineMessages(
             lead: 'The platform manifest could not be loaded. Without the manifest, sidebar, capabilities and action buttons are not reliable — the UI would render wrong or unreachable buttons. That is why the router sent you here (fail-closed).',
             detailLabel: 'Detail:',
         },
+        projectPageMissing: 'This page is not set up.',
         login: {
             signIn: 'Sign in',
             passwordRequired: 'Password is required',

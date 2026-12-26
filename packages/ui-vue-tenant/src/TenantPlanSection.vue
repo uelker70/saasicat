@@ -318,7 +318,13 @@ import {
     type BundleStanding,
     type VersionOfferWithDays,
 } from '@saasicat/core';
-import { issueSentence, refusalBlockersOf, refusalMessage, refusalOf } from './refusal-of.js';
+import {
+    issueSentence,
+    refusalBlockersOf,
+    refusalMessage,
+    refusalOf,
+    withIssueNames,
+} from './refusal-of.js';
 import FeatureWithdrawnNotices from './tenant-plan-section/FeatureWithdrawnNotices.vue';
 import VersionOfferCard from './tenant-plan-section/VersionOfferCard.vue';
 import VersionRetiredCard from './tenant-plan-section/VersionRetiredCard.vue';
@@ -464,10 +470,12 @@ const blockingError = computed(
     () => (usage.value ? null : billing.error.value) ?? catalog.error.value,
 );
 
-const effectiveI18n = computed<TenantPlanSectionI18n>(() => ({
-    ...defaultTenantPlanSectionI18n(locale.value),
-    ...props.i18n,
-}));
+const effectiveI18n = computed<TenantPlanSectionI18n>(() =>
+    withIssueNames(
+        { ...defaultTenantPlanSectionI18n(locale.value), ...props.i18n },
+        { plan: planNameOf, quota: quotaLabelResolved, feature: featureLabelResolved },
+    ),
+);
 
 // One provider for the whole section. Six children read the catalog and used to
 // receive it as a prop from here; the fourth pass-through of one object is the

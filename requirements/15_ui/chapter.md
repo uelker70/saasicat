@@ -416,6 +416,14 @@ _Tested by:_
         - writes the day the platform named as the interface writes days
         - and only the values it names as days
         - and leaves a refusal that names none as it came
+    - a refusal that names a word of the platform
+        - says a billing cycle in words (${locale})
+        - says a state as the page of the features says it (${locale})
+        - says the promotion type ${type} as the choice of it says it (${locale})
+        - says a state and a type in the words an application chose for the pages that show them
+        - says it in the words an application chose for itself
+        - repeats a word nobody named, and a key the administration knows by its key
+        - reads as the failing side said it where ${what}
     - a refusal that names an amount
         - writes the amount as the interface writes money, in the currency the refusal names
         - in the currency the refusal names, not the interface’s
@@ -597,6 +605,14 @@ _Tested by:_
         - writes the day the platform named as the interface writes days
         - and only the values it names as days
         - and leaves a refusal that names none as it came
+    - a refusal that names a word of the platform
+        - says a billing cycle in words (${locale})
+        - says a state as the page of the features says it (${locale})
+        - says the promotion type ${type} as the choice of it says it (${locale})
+        - says a state and a type in the words an application chose for the pages that show them
+        - says it in the words an application chose for itself
+        - repeats a word nobody named, and a key the administration knows by its key
+        - reads as the failing side said it where ${what}
     - a refusal that names an amount
         - writes the amount as the interface writes money, in the currency the refusal names
         - in the currency the refusal names, not the interface’s
@@ -657,6 +673,7 @@ _Tested by:_
 - `packages/ui-vue-tenant/tests/component/the-configurator-sells-what-is-priced.test.ts`
     - a hook of the application that fails
         - ${name} — for the order and for the code
+        - names a plan and a feature as the configurator shows them
         - an order refused for its code, ${name}
 
 <!-- END proof -->
@@ -823,6 +840,10 @@ _Tested by:_
         - availableActions is row-independent — Reactivate stays visible despite a sample row with
           isActive=true
         - availableActions statically filters disabled capabilities + orphan handlers
+    - useTenantActionFlow — a handler that failed
+        - says ${what}, and hands the error on
+        - behind the second factor, says ${what}
+        - without a second factor, a 401 that names nothing is the session
     - useTenantActionFlow — provider drift
         - throws when an action requires MFA but no mfa provider is set
         - throws when an action requires confirm but no confirm provider is set

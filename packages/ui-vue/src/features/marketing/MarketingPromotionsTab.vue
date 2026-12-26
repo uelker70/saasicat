@@ -370,6 +370,7 @@ import {
 } from '@saasicat/core';
 import AdminAccordion from '../../ui/page/AdminAccordion.vue';
 import { formatMessage } from '../../client/i18n/format.js';
+import { promotionTypeNames } from '../../client/promotion-type-names.js';
 import { useInstallationDays } from '../../vue/use-installation-days.js';
 import { useSaMessages, useSuperAdminI18n } from '../../vue/use-super-admin-i18n.js';
 
@@ -424,12 +425,11 @@ function toggleExpanded(id: string): void {
     expandedId.value = expandedId.value === id ? null : id;
 }
 
-const typeOptions = computed<Array<{ id: PromotionType; label: string }>>(() => [
-    { id: 'percent', label: msg.value.promotionsTab.typePercent },
-    { id: 'amount', label: msg.value.promotionsTab.typeAmount },
-    { id: 'intro', label: msg.value.promotionsTab.typeIntro },
-    { id: 'freeMonths', label: msg.value.promotionsTab.typeFreeMonths },
-]);
+const PROMOTION_TYPES: readonly PromotionType[] = ['percent', 'amount', 'intro', 'freeMonths'];
+const typeOptions = computed<Array<{ id: PromotionType; label: string }>>(() => {
+    const names = promotionTypeNames(msg.value.promotionsTab);
+    return PROMOTION_TYPES.map((id) => ({ id, label: names[id] }));
+});
 const cycleOptions = computed<Array<{ id: PromotionBillingCycle; label: string }>>(() => [
     { id: 'monthly', label: common.value.monthly },
     { id: 'yearly', label: common.value.yearly },

@@ -24,8 +24,11 @@ import {
     ManifestLoadError,
     ManifestLoader,
     SA_MESSAGES,
+    SUPER_ADMIN_I18N_KEY,
     adminErrorMessage,
+    createSuperAdminI18n,
     defaultHttpClient,
+    errorWordingOf,
     getJson,
     isAdminError,
     isEmptyResponse,
@@ -37,6 +40,7 @@ import {
     useBundleVersions,
     useBundles,
     useCatalogEntries,
+    useAdminErrorText,
     useDiscovery,
     useMarketingProjections,
     usePlanVersions,
@@ -456,6 +460,97 @@ describe('a refusal that names a day', () => {
         const older = { code: CLOSED.code, message: CLOSED.message, params: CLOSED.params };
         assert.match(adminErrorMessage(refusal(older), DE, 'de-DE'), /am 2026-07-01 geschlossen/);
     });
+});
+
+// @requirement SC-LANG-005 — Every string on a screen follows the language that was chosen
+describe('a refusal that names a word of the platform', () => {
+    const refusal = (code, message, params) =>
+        new AdminError({ status: 422, code, body: { code, message, params }, detail: message });
+    const NOT_PRICED = [
+        'BUNDLE_VERSION_NOT_PRICED_FOR_PLAN',
+        'no monthly price resolves',
+        { planKey: 'PRO', billingCycle: 'MONTHLY' },
+    ];
+    const NOT_ALLOWED = [
+        'DISCOVERY_STATUS_TRANSITION_INVALID',
+        "Transition 'pending' → 'outdated' is not allowed",
+        { from: 'pending', to: 'outdated' },
+    ];
+
+    for (const locale of ['de', 'en']) {
+        const { errors, discovery, marketing } = SA_MESSAGES[locale];
+        const wording = errorWordingOf(SA_MESSAGES[locale]);
+
+        test(`says a billing cycle in words (${locale})`, () => {
+            const said = adminErrorMessage(refusal(...NOT_PRICED), errors, locale);
+            assert.ok(said.includes(`(${errors.values.billingCycle.MONTHLY})`), said);
+            assert.ok(!said.includes('MONTHLY'), said);
+        });
+
+        test(`says a state as the page of the features says it (${locale})`, () => {
+            const said = adminErrorMessage(refusal(...NOT_ALLOWED), wording, locale);
+            assert.ok(said.includes(`'${discovery.statusLabels.pending}'`), said);
+            assert.ok(said.includes(`'${discovery.statusLabels.outdated}'`), said);
+        });
+
+        for (const [type, label] of [
+            ['percent', marketing.promotionsTab.typePercent],
+            ['amount', marketing.promotionsTab.typeAmount],
+            ['intro', marketing.promotionsTab.typeIntro],
+            ['freeMonths', marketing.promotionsTab.typeFreeMonths],
+        ]) {
+            test(`says the promotion type ${type} as the choice of it says it (${locale})`, () => {
+                const refused = refusal('PROMOTION_VALUE_INVALID', 'not one its type takes', {
+                    type,
+                });
+                const said = adminErrorMessage(refused, wording, locale);
+                assert.ok(said.includes(`'${label}'`), said);
+            });
+        }
+    }
+
+    test('says a state and a type in the words an application chose for the pages that show them', () => {
+        const overrides = {
+            de: {
+                discovery: { statusLabels: { pending: 'Offen', outdated: 'Veraltet' } },
+                marketing: { promotionsTab: { typeFreeMonths: 'Monate geschenkt' } },
+            },
+        };
+        const app = createApp({ render: () => null });
+        const i18n = createSuperAdminI18n({ locale: 'de', persist: false, overrides });
+        app.provide(SUPER_ADMIN_I18N_KEY, i18n);
+        const errorText = app.runWithContext(() => useAdminErrorText());
+
+        assert.match(errorText(refusal(...NOT_ALLOWED)), /'Offen' → 'Veraltet'/);
+        const refused = refusal('PROMOTION_VALUE_INVALID', 'no', { type: 'freeMonths' });
+        assert.match(errorText(refused), /'Monate geschenkt'/);
+    });
+
+    test('says it in the words an application chose for itself', () => {
+        const errors = {
+            ...EN,
+            values: { ...EN.values, billingCycle: { MONTHLY: 'every month', YEARLY: 'yearly' } },
+        };
+        assert.match(adminErrorMessage(refusal(...NOT_PRICED), errors, 'en'), /\(every month\)/);
+    });
+
+    test('repeats a word nobody named, and a key the administration knows by its key', () => {
+        const [code, message] = NOT_PRICED;
+        const weekly = refusal(code, message, { planKey: 'PRO', billingCycle: 'WEEKLY' });
+        const said = adminErrorMessage(weekly, EN, 'en');
+        assert.match(said, /“PRO”/);
+        assert.match(said, /\(WEEKLY\)/);
+    });
+
+    for (const [what, params] of [
+        ['the value is missing', { planKey: 'PRO' }],
+        ['the refusal carries no values', undefined],
+    ]) {
+        test(`reads as the failing side said it where ${what}`, () => {
+            const [code, message] = NOT_PRICED;
+            assert.equal(adminErrorMessage(refusal(code, message, params), EN, 'en'), message);
+        });
+    }
 });
 
 // @requirement SC-UI-033 — Every amount a refusal names is written in its currency, as the page writes money

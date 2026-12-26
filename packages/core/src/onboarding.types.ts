@@ -114,7 +114,8 @@ export interface OnboardingSelectionResponse {
 /**
  * One thing onboarding did not do, as a page says it in the reader's language:
  * `resolveErrorMessage` with a catalogue builds the sentence from `code` and
- * `params`, after `writeDayParams` wrote the days `dayParams` names.
+ * `params`, after `writeValueParams` named the values that are words of the
+ * platform's own and `writeDayParams` wrote the days `dayParams` names.
  *
  * A booking refused carries its refusal's own code and values, and the add-on
  * it is about beside them — `bundleVersionId` and `bundleName`, for the page to
