@@ -151,13 +151,13 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
     // ── billing ──
     BUNDLE_ALREADY_SUBSCRIBED: 'Dieses Add-on ist für dieses Abonnement bereits gebucht.',
     BUNDLE_INCOMPATIBLE_WITH_PLAN:
-        'Dieses Bundle kann im Plan {planKey} nicht gebucht werden. Buchbar ist es in: {allowedPlanKeys}.',
+        'Dieses Zusatzpaket lässt sich zum Paket {planKey} nicht buchen. Buchbar ist es zu: {allowedPlanKeys}.',
     BUNDLE_NOT_SELF_SERVICE:
         'Dieses Add-on wird nur über einen Sondervertrag freigeschaltet. Bitte wenden Sie sich an die Vertragsverwaltung.',
     BUNDLE_CYCLE_EXCEEDS_PLAN:
-        'Ein jährlich abgerechnetes Bundle passt nicht zu einem monatlich abgerechneten Plan: es wäre an jedem Tag gebunden, an dem der Plan enden kann.',
+        'Ein jährlich abgerechnetes Zusatzpaket passt nicht zu einem monatlich abgerechneten Paket: Es liefe noch, wenn das Paket schon enden kann.',
     BUNDLE_NOT_PRICED_FOR_THIS_PLAN:
-        'Für dieses Bundle ist im Plan {planKey} in diesem Abrechnungsrhythmus kein Preis hinterlegt, es kann hier deshalb nicht gebucht werden.',
+        'Für das Paket {planKey} hat dieses Zusatzpaket in diesem Abrechnungsrhythmus keinen Preis. Es kann hier deshalb nicht gebucht werden.',
     BUNDLE_ALREADY_COVERED:
         'Alle Funktionen von {bundleName} sind schon in {coveredBy} enthalten. Mit der Buchung würden Sie sie doppelt bezahlen.',
     BUNDLE_CANNOT_RUN_ON_UPCOMING_PLAN:

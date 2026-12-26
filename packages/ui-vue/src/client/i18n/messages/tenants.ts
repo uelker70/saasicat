@@ -42,6 +42,71 @@ export const tenantsMessages = defineMessages(
             accessDeletesOn: 'Daten werden am {day} gelöscht',
             accessExportDownload: 'Export heruntergeladen am {day} von {by}',
             accessExportNone: 'Der Export wurde noch nicht heruntergeladen.',
+            // A change of the plan that is due and was not made, above everything
+            // else on the page. What no contract means for what is charged is said
+            // by `withoutContract.noticeBody`.
+            changesNotMade: {
+                loadFailed: 'Ob ein Planwechsel aussteht, konnte nicht geladen werden.',
+                title: {
+                    'scheduled-change': 'Planwechsel zum {day} nicht ausgeführt',
+                    'retirement-move':
+                        'Umstellung auf die neue Planversion zum {day} nicht ausgeführt',
+                },
+                charging: {
+                    nothing:
+                        'Seitdem wird nichts berechnet. Sobald der Wechsel ausgeführt ist, wird das Ausstehende zum neuen Preis berechnet.',
+                    'not-the-plan':
+                        'Seitdem wird der Plan nicht berechnet. Sobald die Umstellung ausgeführt ist, wird das Ausstehende zum Preis der neuen Version berechnet.',
+                    'old-price': 'Berechnet wird weiter der bisherige Plan.',
+                    never: 'Das Abonnement ist beendet, und die Umstellung wird nicht mehr ausgeführt. Der Plan wurde von diesem Tag bis zum Ende nicht berechnet.',
+                    'never-charged':
+                        'Für diesen Mandanten galt noch nie ein Vertrag, deshalb wurde ihm nie etwas berechnet. Den ersten Vertrag schreibt dieser Wechsel, sobald er ausgeführt ist.',
+                },
+                reasons: {
+                    'contract-refused':
+                        'Der Vertrag für den neuen Plan wurde abgelehnt: {refusal} Beheben Sie die Ursache im Katalog oder beim Mandanten.',
+                    'subscription-moved':
+                        'Das Abonnement wurde während des Versuchs mehrfach geändert.',
+                    'add-ons-not-ended':
+                        'Zusatzpakete, die der neue Plan schon enthält, konnten nicht beendet werden. Den Fehler nennt das Protokoll.',
+                    'contract-not-written':
+                        'Der neue Vertrag konnte nicht gespeichert werden. Den Fehler nennt das Protokoll.',
+                    'query-disagrees':
+                        'Die Anwendung meldet einen anderen Wechsel, als am Abonnement vorgemerkt ist. Das löst sich nicht von selbst: Ihre Abfrage der fälligen Wechsel muss korrigiert werden.',
+                    failed: 'Bei der Ausführung ist ein Fehler aufgetreten. Ihn nennt das Protokoll.',
+                    'no-party': 'Der Mandant hat keinen Vertragspartner. Legen Sie ihn an.',
+                    'identity-incomplete':
+                        'Die Anschrift des Vertragspartners ist unvollständig. Ergänzen Sie sie.',
+                    'tax-not-supported':
+                        'Für diesen Vertragspartner lässt sich der Steuersatz nicht bestimmen. Prüfen Sie Land und USt-IdNr.',
+                    'replacement-not-bookable':
+                        'Die neue Planversion lässt sich nicht buchen. Prüfen Sie im Katalog, ob sie veröffentlicht ist und für diesen Abrechnungsrhythmus einen Preis hat.',
+                    'no-contract': 'Beim letzten Versuch galt kein Vertrag.',
+                    'not-recorded':
+                        'Es ist kein Versuch festgehalten. Prüfen Sie, ob der Lauf, der fällige Wechsel ausführt, eingerichtet ist und diesen Mandanten findet.',
+                    'log-not-read':
+                        'Diese Seite kann das Protokoll nicht lesen. Ist ein Versuch gescheitert, steht der Grund dort. Steht dort keiner, hat kein Lauf es versucht, etwa weil er nicht eingerichtet ist oder diesen Mandanten nicht findet.',
+                    'no-run':
+                        'Die Plattform führt in dieser Installation keine vorgemerkten Wechsel aus. Dafür muss die Anwendung ihr die fälligen Wechsel nennen und den Lauf starten; das wird im Code der Anwendung eingerichtet.',
+                },
+                // In place of the refusal's own sentence where it names the
+                // add-on it was for: that one says "this add-on" to whoever
+                // books it, and the operator has several before them.
+                refusedForAddOn: {
+                    BUNDLE_INCOMPATIBLE_WITH_PLAN:
+                        'Das Zusatzpaket „{bundleName}“ gibt es nicht zum Plan {planKey}. Buchbar ist es zu: {allowedPlanKeys}.',
+                    BUNDLE_NOT_PRICED_FOR_THIS_PLAN:
+                        'Das Zusatzpaket „{bundleName}“ wird {billingCycle} abgerechnet und hat dafür zum Plan {planKey} keinen Preis.',
+                    BUNDLE_CYCLE_EXCEEDS_PLAN:
+                        'Das Zusatzpaket „{bundleName}“ wird jährlich abgerechnet und passt nicht zu einem monatlich abgerechneten Plan: Es liefe noch, wenn der Plan schon enden kann.',
+                },
+                refusedForReasonInLog:
+                    'Der Vertrag für den neuen Plan wurde abgelehnt. Den Grund nennt das Protokoll.',
+                refusedForReasonOnServer:
+                    'Der Vertrag für den neuen Plan wurde abgelehnt. Den Grund nennt das Protokoll des Servers.',
+                recordedOn: 'Festgehalten am {day}',
+                nextRun: 'Der nächste Lauf versucht es erneut.',
+            },
             // Where the tenant's deletion stands, on its page and in its
             // subscriber's record alike (`SC-ADM-063`).
             deletion: {
@@ -84,7 +149,7 @@ export const tenantsMessages = defineMessages(
                         'Ob das Abonnement des Mandanten ein Pilot ist, ist nicht bekannt. Den Grund nennt das Protokoll des Servers.',
                     suspended: 'Der Mandant ist gesperrt.',
                     'plan-change-due':
-                        'Ein Planwechsel des Mandanten ist fällig und wurde nicht ausgeführt. Seit dem Tag, zu dem er vorgesehen war, wird nichts berechnet. Mit der Löschung ginge verloren, was der Vertragspartner seitdem schuldet. Warum der Wechsel scheitert, nennt das Protokoll. Steht dort nichts, nennt die Anwendung den Wechsel der Plattform nicht, und kein Lauf führt ihn aus.',
+                        'Ein Planwechsel ist fällig und wurde nicht ausgeführt. Was der Vertragspartner seitdem schuldet, ist noch nicht berechnet und ginge mit der Löschung verloren. Den Grund nennen der Hinweis auf der Seite des Mandanten und das Protokoll. Steht an beiden Stellen nichts, hat noch kein Lauf den Wechsel versucht, oder die Anwendung nennt ihn der Plattform nicht.',
                     'account-unreadable':
                         'Was der Vertragspartner noch schuldet, lässt sich nicht ermitteln. Mit der Löschung ginge es verloren, ohne dass jemand den Betrag kennt. Den Grund nennt das Protokoll des Servers.',
                     'commercial-record-lost':
@@ -273,6 +338,63 @@ export const tenantsMessages = defineMessages(
             accessDeletesOn: 'Data is deleted on {day}',
             accessExportDownload: 'Export downloaded on {day} by {by}',
             accessExportNone: 'The export has not been downloaded yet.',
+            changesNotMade: {
+                loadFailed: 'Whether a change of plan is outstanding could not be loaded.',
+                title: {
+                    'scheduled-change': 'Change of plan for {day} not made',
+                    'retirement-move': 'Move to the new plan version on {day} not made',
+                },
+                charging: {
+                    nothing:
+                        'Nothing has been charged since. Once the change is made, what is outstanding is charged at the new price.',
+                    'not-the-plan':
+                        'The plan has not been charged since. Once the move is made, what is outstanding is charged at the new version’s price.',
+                    'old-price': 'The previous plan is still being charged.',
+                    never: 'The subscription has ended, and the move will not be made any more. The plan was not charged from that day to the end.',
+                    'never-charged':
+                        'This tenant never had a contract, so it was never charged anything. This change writes the first one as soon as it is made.',
+                },
+                reasons: {
+                    'contract-refused':
+                        'The contract for the new plan was refused: {refusal} Remove the cause in the catalogue or at the tenant.',
+                    'subscription-moved':
+                        'The subscription was changed repeatedly during the attempt.',
+                    'add-ons-not-ended':
+                        'Add-ons the new plan already includes could not be ended. The audit log names the error.',
+                    'contract-not-written':
+                        'The new contract could not be saved. The audit log names the error.',
+                    'query-disagrees':
+                        'The application reports another change than the one scheduled on the subscription. This does not resolve itself: its query of due changes has to be corrected.',
+                    failed: 'An error occurred while making it. The audit log names it.',
+                    'no-party': 'The tenant has no subscriber. Add one.',
+                    'identity-incomplete': 'The subscriber’s address is incomplete. Complete it.',
+                    'tax-not-supported':
+                        'The tax rate cannot be determined for this subscriber. Check country and VAT number.',
+                    'replacement-not-bookable':
+                        'The new plan version cannot be booked. Check in the catalogue that it is published and priced for this billing period.',
+                    'no-contract': 'No contract was in force at the last attempt.',
+                    'not-recorded':
+                        'No attempt is on record. Check that the job which makes due changes is running and finds this tenant.',
+                    'log-not-read':
+                        'This page cannot read the audit log. If an attempt failed, the reason is there. If none is there, no run has tried, for instance because the job is not set up or does not find this tenant.',
+                    'no-run':
+                        'The platform makes no scheduled changes in this installation. For that, the application has to name it the changes that are due and start the job; this is set up in the application’s code.',
+                },
+                refusedForAddOn: {
+                    BUNDLE_INCOMPATIBLE_WITH_PLAN:
+                        'The add-on “{bundleName}” cannot be booked on the {planKey} plan. The plans that can book it: {allowedPlanKeys}.',
+                    BUNDLE_NOT_PRICED_FOR_THIS_PLAN:
+                        'The add-on “{bundleName}” has no {billingCycle} price for the {planKey} plan.',
+                    BUNDLE_CYCLE_EXCEEDS_PLAN:
+                        'The add-on “{bundleName}” is billed yearly and cannot run beside a monthly plan: it would still be committed on every day the plan could end.',
+                },
+                refusedForReasonInLog:
+                    'The contract for the new plan was refused. The audit log says why.',
+                refusedForReasonOnServer:
+                    'The contract for the new plan was refused. The server log says why.',
+                recordedOn: 'Recorded on {day}',
+                nextRun: 'The next run tries again.',
+            },
             deletion: {
                 title: 'Deletion',
                 loadFailed: 'The deletion could not be loaded.',
@@ -312,7 +434,7 @@ export const tenantsMessages = defineMessages(
                         "Whether the tenant's subscription is a pilot is not known; the server log says why.",
                     suspended: 'The tenant is suspended.',
                     'plan-change-due':
-                        "A change of the tenant's plan is due and was not made. Nothing has been charged since the day it was scheduled for. The deletion would lose what the subscriber owes from then on. The audit log says why the change fails. Where it says nothing, the application does not name the change to the platform, and no run makes it.",
+                        'A change of plan is due and was not made. What the subscriber has owed since then is not charged yet, and the deletion would lose it. The notice on the tenant’s page and the audit log say why. Where neither says anything, no run has tried it yet, or the application does not name the change to the platform.',
                     'account-unreadable':
                         'What the subscriber still owes cannot be worked out. The deletion would lose it without anybody knowing the amount. The server log says why.',
                     'commercial-record-lost':

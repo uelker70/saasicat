@@ -19,6 +19,8 @@
 // tenant's page reads only its own.
 
 import {
+    type AdminChangeNotMade,
+    type AdminChangesNotMade,
     type AdminSubscriberAttention,
     type AdminTenantDeletion,
     type AdminTenantDeletionBegun,
@@ -115,6 +117,21 @@ export const tenantsResource = defineResource('tenants', {
             `${tenantUrl(ctx, slug)}/subscriber`,
             'The subscriber returned no body',
         ),
+
+    /**
+     * Which changes of the tenant's plan are due and were not made, the one due
+     * longest first. Refused with `TENANT_NOT_FOUND` for a tenant the
+     * application does not have. Served only where the manifest announces
+     * `subscriptions.changesNotMade`.
+     */
+    changesNotMade: async (http, ctx, slug: string): Promise<readonly AdminChangeNotMade[]> => {
+        const answer = await requestJsonBody<AdminChangesNotMade>(
+            http,
+            `${tenantUrl(ctx, slug)}/changes-not-made`,
+            'The changes that were not made returned no body',
+        );
+        return answer.changesNotMade;
+    },
 
     /**
      * Where the tenant's deletion stands, and the record of it once begun;

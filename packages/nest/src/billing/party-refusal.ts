@@ -1,3 +1,5 @@
+import { SUBSCRIBER_ERROR_CODES, TAX_ERROR_CODES } from '@saasicat/core';
+
 import { identityGapsOf } from '../subscriber/subscriber-details.js';
 import { isTaxNotSupported } from '../tax/tax-treatments.js';
 
@@ -18,4 +20,18 @@ export function partyRefusalOf(error: unknown): {
     const missing = identityGapsOf(error);
     if (missing) return { reason: 'identity-incomplete', extra: { missing } };
     return { reason: 'no-party', extra: {} };
+}
+
+const BY_ITS_CODE: ReadonlyMap<string, PartyRefusal> = new Map([
+    [SUBSCRIBER_ERROR_CODES.SUBSCRIBER_REQUIRED, 'no-party'],
+    [SUBSCRIBER_ERROR_CODES.SUBSCRIBER_IDENTITY_INCOMPLETE, 'identity-incomplete'],
+    [TAX_ERROR_CODES.TAX_TREATMENT_NOT_SUPPORTED, 'tax-not-supported'],
+]);
+
+/**
+ * The same reason by the code of the refusal, for a run that recorded the code
+ * a contract was refused with; null where the code refuses something else.
+ */
+export function partyRefusalByCode(code: string): PartyRefusal | null {
+    return BY_ITS_CODE.get(code) ?? null;
 }

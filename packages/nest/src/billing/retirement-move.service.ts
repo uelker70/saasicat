@@ -49,6 +49,7 @@ import {
     installationZoneOf,
     type BillingCycle,
     type PlanCatalogSettings,
+    type RecordedChangeFailure,
     type RetirementMoveRun,
     type RlsBypassPort,
     type SubscriptionNoticeRepository,
@@ -61,7 +62,6 @@ import {
 import { AdminAuditService, platformJobActor } from '../admin/admin-audit.service.js';
 import { RLS_BYPASS_PORT_TOKEN } from '../admin/admin.tokens.js';
 import { readAcrossTenants } from '../admin/read-across-tenants.js';
-import { cancellationHasLanded } from '../entitlement/landed-cancellation.js';
 import { EntitlementService } from '../entitlement/entitlement.service.js';
 import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
 import { recordChargesAfter } from './charges/record-charges-after.js';
@@ -71,12 +71,12 @@ import { contractUnlessTrialOf, wouldWriteAFirstContract } from './freeze-contra
 import { isNoneToSucceed } from '../subscription-contract/subscription-contract.service.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN } from './plan-catalog.module.js';
 import { bindReplacement, bindRetiredAgain } from './retirement-binding.js';
-import { leavesTheVersionBy } from './retirement-reach.js';
 import {
+    RETIREMENT_MOVE_FAILED,
+    dueRetirementMovesOf,
     groupByRetiredVersion,
+    isMovableBy,
     retirementNoticesDue,
-    retirementsOfItsVersion,
-    toldRetirementNotices,
 } from './retirement-notices.js';
 import {
     SUBSCRIPTION_NOTICE_REPOSITORY_TOKEN,
@@ -187,7 +187,7 @@ export class RetirementMoveService {
                 const byId = new Map(onIt.map((row) => [row.subscription.id, row.subscription]));
                 for (const notice of notices) {
                     const sub = byId.get(notice.subscriptionId);
-                    if (!sub || !this.isMovable(sub, notice)) continue;
+                    if (!sub || !isMovableBy(sub, notice)) continue;
                     const outcome = await this.moveOrName(notice, now);
                     if (outcome === 'moved') moved += 1;
                     if (outcome === 'failed') failed += 1;
@@ -221,9 +221,7 @@ export class RetirementMoveService {
         if (read.status === 'TRIAL' || !read.id) return false;
         try {
             const records = await this.notices.listForSubscription(read.id);
-            const due = retirementsOfItsVersion(toldRetirementNotices(records), read).filter(
-                (notice) => new Date(notice.effectiveAt) <= now && this.isMovable(read, notice),
-            );
+            const due = dueRetirementMovesOf(records, read, now);
             if (due.length === 0) return false;
             for (const notice of due) {
                 if ((await this.moveOrName(notice, now)) === 'moved') return true;
@@ -237,16 +235,6 @@ export class RetirementMoveService {
             );
             return false;
         }
-    }
-
-    /**
-     * Whether the move is the platform's to make: not where the subscription
-     * has ended by its date, and not where a change of its own takes it off the
-     * version by then — that change is the subscriber's, and it comes first.
-     */
-    private isMovable(sub: SubscriptionUsageRecord, notice: VersionRetiredNotice): boolean {
-        const at = new Date(notice.effectiveAt);
-        return !cancellationHasLanded(sub, at) && !leavesTheVersionBy(sub, at);
     }
 
     /**
@@ -341,7 +329,7 @@ export class RetirementMoveService {
             !sub ||
             sub.id !== notice.subscriptionId ||
             sub.planVersion?.id !== notice.retired.planVersionId ||
-            !this.isMovable(sub, notice)
+            !isMovableBy(sub, notice)
         ) {
             throw new MoveNotMade(null);
         }
@@ -530,8 +518,8 @@ export class RetirementMoveService {
         // tries it again.
         if (!this.auditedFailures.has(key)) {
             this.auditedFailures.add(key);
-            const written = await this.auditMove(notice, 'PLAN_VERSION_RETIREMENT_MOVE_FAILED', {
-                reason,
+            const written = await this.auditMove(notice, RETIREMENT_MOVE_FAILED, {
+                reason: reason satisfies RecordedChangeFailure,
                 ...extra,
             });
             if (!written) this.auditedFailures.delete(key);

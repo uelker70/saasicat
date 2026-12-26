@@ -18,9 +18,11 @@ import { storeSecretsInPlainText } from '../../dist/index.js';
 import { SaaSiCatModule } from '../../dist/platform/index.js';
 import { FakeSubscriberShrinkRepository } from '../../dist/testing/index.js';
 import { THIS_INSTALLATION } from './installation-mark.js';
+import { ISSUER } from './invoice-run.js';
 import { FakeMaintenanceWindowPort } from './maintenance-windows.js';
 import { OPERATOR, TENANT } from './operator-deletion.js';
 import { storesNoting } from './tenant-deletion.js';
+import { planVersionReads } from './subscription-fixtures.js';
 import { anExport } from './tenant-data-export.js';
 import { noticeRecord, sendingPort } from './version-notices.js';
 
@@ -88,7 +90,21 @@ Reflect.decorate([Injectable()], HeaderAuthGuard);
  * application knowing `known`. `looked` keeps each look at a tenant and each
  * read of a deletion, with whether it was made across tenants.
  */
-function optionsOver(tenant, { known, looked, secrets, windows, adminResources, tenantBilling }) {
+function optionsOver(
+    tenant,
+    {
+        known,
+        looked,
+        secrets,
+        windows,
+        adminResources,
+        tenantBilling,
+        subscriptions,
+        auditQuery,
+        scheduledChangesAreMade,
+        contractsAreWritten,
+    },
+) {
     const frame = new AsyncLocalStorage();
     const noting = (what) => looked.push([what, frame.getStore() === 'bypass']);
     const { listAllOf } = tenant.holds;
@@ -104,6 +120,7 @@ function optionsOver(tenant, { known, looked, secrets, windows, adminResources, 
             currency: 'EUR',
             vatRate: 19,
             timeZone: 'Europe/Berlin',
+            issuer: ISSUER,
             tenantBilling: {
                 cancellationNoticeDays: { monthly: 0, yearly: 0 },
                 selfServiceBlockedPlans: { asTarget: [], asSource: [] },
@@ -127,6 +144,14 @@ function optionsOver(tenant, { known, looked, secrets, windows, adminResources, 
                     isEnabled: async (userId) => secrets.has(userId),
                 },
                 audit: { write: (entry) => tenant.audit.log(entry) },
+                ...(auditQuery && {
+                    auditQuery: {
+                        list(filter) {
+                            noting(`${filter.action} of ${filter.tenantId}`);
+                            return auditQuery.list(filter);
+                        },
+                    },
+                }),
                 rlsBypass: { runWithBypass: (work) => frame.run('bypass', work) },
                 transactionRunner: tenant.transactions,
                 maintenanceWindows: windows,
@@ -144,7 +169,10 @@ function optionsOver(tenant, { known, looked, secrets, windows, adminResources, 
             },
             tenantBilling: {
                 subscriptionUsagePort: {
-                    findForTenant: async () => null,
+                    async findForTenant(tenantId) {
+                        noting(`subscription of ${tenantId}`);
+                        return subscriptions.get(tenantId) ?? null;
+                    },
                     listCancelled: async () => [],
                     listByIds: (ids) => tenant.subscriptions.listByIds(ids),
                 },
@@ -168,6 +196,17 @@ function optionsOver(tenant, { known, looked, secrets, windows, adminResources, 
             ? {
                   authGuards: [],
                   notices: { port: sendingPort(), record: noticeRecord() },
+                  ...(scheduledChangesAreMade && {
+                      pendingPlanQueryPort: { findDuePendingPlanChanges: async () => [] },
+                  }),
+                  ...(contractsAreWritten && {
+                      contractFreeze: {
+                          sourcePort: {},
+                          subscriptionContractRepository: tenant.contracts,
+                          subscriberRepository: tenant.subscribers,
+                      },
+                      planRepository: planVersionReads(),
+                  }),
                   subscriptionEnds: {
                       export: anExport(),
                       deletion: {
@@ -196,19 +235,43 @@ function optionsOver(tenant, { known, looked, secrets, windows, adminResources, 
 /**
  * `tenant` (`anInstallation`) behind the administration's routes, listening
  * until `t` ends. `on` is one of `PLATFORMS`, `pipe` the options of the
- * application's `ValidationPipe`, none unless given.
+ * application's `ValidationPipe`, none unless given. `subscriptions` holds the
+ * subscription of a tenant by its id, and `auditQuery` reads the audit log back;
+ * without them no tenant has one, and the log is not read. A run makes the changes
+ * subscribers schedule where `scheduledChangesAreMade`, and the platform writes the
+ * contracts where `contractsAreWritten`; it reads them either way.
  */
 export async function administrationOver(
     t,
     tenant,
-    { on = PLATFORMS[0], pipe = null, adminResources = true, tenantBilling = true } = {},
+    {
+        on = PLATFORMS[0],
+        pipe = null,
+        adminResources = true,
+        tenantBilling = true,
+        subscriptions = new Map(),
+        auditQuery = null,
+        scheduledChangesAreMade = false,
+        contractsAreWritten = false,
+    } = {},
 ) {
     const known = new Map([TENANT, OTHER_TENANT].map((one) => [one.slug, { ...one }]));
     const looked = [];
     const secrets = new Map([[OPERATOR.userId, generateSecret()]]);
     const windows = new FakeMaintenanceWindowPort();
     const root = SaaSiCatModule.forRoot(
-        optionsOver(tenant, { known, looked, secrets, windows, adminResources, tenantBilling }),
+        optionsOver(tenant, {
+            known,
+            looked,
+            secrets,
+            windows,
+            adminResources,
+            tenantBilling,
+            subscriptions,
+            auditQuery,
+            scheduledChangesAreMade,
+            contractsAreWritten,
+        }),
     );
     const moduleRef = await Test.createTestingModule({ imports: [root] }).compile();
     const app = moduleRef.createNestApplication(on.adapter(), { logger: false });
@@ -228,8 +291,8 @@ export async function administrationOver(
         const text = await response.text();
         return { status: response.status, body: text === '' ? null : JSON.parse(text) };
     }
-    const read = async (path) =>
-        answerOf(await fetch(`${base}/admin/${path}`, { headers: PEOPLE.operator }));
+    const read = async (path, as = PEOPLE.operator) =>
+        answerOf(await fetch(`${base}/admin/${path}`, { headers: as }));
     /** Posts `body` as JSON, or `raw` as it is. */
     async function post(path, { as = PEOPLE.operator, code, body, raw } = {}) {
         const sent = raw ?? (body === undefined ? undefined : JSON.stringify(body));
@@ -253,6 +316,8 @@ export async function administrationOver(
         confirm: async ({ slug = TENANT.slug, code, ...sent } = {}) =>
             post(deletion(slug), { code: code ?? (await codeFrom()), ...sent }),
         read: () => read(deletion(TENANT.slug)),
+        changesNotMade: ({ slug = TENANT.slug, as } = {}) =>
+            read(`tenants/${slug}/changes-not-made`, as),
         readOfSubscriber: (id) => read(`subscribers/${id}/deletions`),
     };
 }

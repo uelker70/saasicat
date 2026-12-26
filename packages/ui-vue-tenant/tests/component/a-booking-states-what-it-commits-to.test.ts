@@ -279,8 +279,8 @@ describe('a reason against the plan of today reads as a sentence, not as data', 
 
         expect(listed()).toEqual(
             expect.arrayContaining([
-                'Dieses Bundle kann im Plan BASIC nicht gebucht werden. Buchbar ist es in: STANDARD, PRO.',
-                'Für dieses Bundle ist im Plan BASIC in diesem Abrechnungsrhythmus kein Preis hinterlegt, es kann hier deshalb nicht gebucht werden.',
+                'Dieses Zusatzpaket lässt sich zum Paket BASIC nicht buchen. Buchbar ist es zu: STANDARD, PRO.',
+                'Für das Paket BASIC hat dieses Zusatzpaket in diesem Abrechnungsrhythmus keinen Preis. Es kann hier deshalb nicht gebucht werden.',
             ]),
         );
         expect(text).not.toContain('f3d1c0de');

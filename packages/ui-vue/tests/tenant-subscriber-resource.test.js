@@ -1,5 +1,5 @@
-// The tenant's subscriber, what the lists mark and where the tenant's deletion
-// stands — requests of the tenants descriptor that have no twin in the admin
+// The tenant's subscriber, what the lists mark, which changes of its plan were
+// not made and where its deletion stands — requests of the tenants descriptor that have no twin in the admin
 // client.
 //
 // Pinned the way `subscriber-charges-resource.test.js` pins its request: the path
@@ -205,6 +205,51 @@ describe('a list of many tenants', () => {
             assert.equal(most, 1);
         });
     }
+});
+
+// @requirement SC-ADM-076 — The operator is shown a change of plan that is due and was not made
+describe('tenantsResource.changesNotMade', () => {
+    const CHANGE = {
+        kind: 'scheduled-change',
+        since: '2026-07-01T00:00:00.000Z',
+        charging: 'nothing',
+        reasons: [{ reason: 'no-party', recordedAt: null, code: null, params: null }],
+    };
+
+    test("asks which changes of the tenant's plan were not made, with its slug escaped", async () => {
+        const { http, calls } = answering(() => ({
+            status: 200,
+            body: { changesNotMade: [CHANGE] },
+        }));
+
+        const changes = await bindResource(tenantsResource, http, CTX).changesNotMade('a b');
+
+        assert.deepEqual(calls, [
+            { url: '/api/v1/admin/tenants/a%20b/changes-not-made', method: 'GET' },
+        ]);
+        assert.deepEqual(changes, [CHANGE]);
+    });
+
+    test('an unknown tenant is refused with its code, not answered as one with nothing due', async () => {
+        const { http } = answering(() => ({
+            status: 404,
+            body: { code: 'TENANT_NOT_FOUND', message: 'Tenant gone not found' },
+        }));
+
+        await assert.rejects(
+            () => bindResource(tenantsResource, http, CTX).changesNotMade('gone'),
+            (error) => error.status === 404 && error.code === 'TENANT_NOT_FOUND',
+        );
+    });
+
+    test('an answer with no body is an error', async () => {
+        const { http } = answering(() => ({ status: 204, body: undefined }));
+
+        await assert.rejects(
+            () => bindResource(tenantsResource, http, CTX).changesNotMade('northwind'),
+            /no body/,
+        );
+    });
 });
 
 // @requirement SC-ADM-063 — The operator sees where a tenant's deletion stands and what they may do about it

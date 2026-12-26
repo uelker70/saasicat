@@ -605,6 +605,37 @@ export function isUnauthorizedWithoutCode(err: unknown): boolean {
 }
 
 /**
+ * The sentence a refusal of the platform reads as in the interface's language
+ * (`SC-LANG-005`), or `null` where `code` is unknown or a value its sentence
+ * names is missing. `refused` is what came with the code: the body of an
+ * answer, or what the audit log keeps of a refusal nobody was there to read.
+ */
+export function refusalSentence(
+    code: string | undefined,
+    refused: unknown,
+    msgs: Pick<ErrorWording, 'values'> & {
+        readonly codes: Readonly<Partial<Record<string, string>>>;
+    },
+    intlLocale: string,
+): string | null {
+    const given = asRecord(refused) ?? {};
+    const params = asRecord(given.params);
+    const written =
+        params &&
+        writeMoneyParams(
+            writeDayParams(writeValueParams(code, params, msgs.values), given.dayParams, (day) =>
+                formatDay(day, intlLocale),
+            ),
+            given.moneyParams,
+            (amount, currency) => formatCurrency(amount, intlLocale, currency),
+        );
+    return catalogueSentenceFor(
+        { code, ...writeValueParams(code, given, msgs.values), params: written },
+        msgs.codes,
+    );
+}
+
+/**
  * Turns anything that was caught into text for a user.
  *
  * A refusal the platform knows by its code reads first, in the interface's
@@ -638,27 +669,7 @@ export function isUnauthorizedWithoutCode(err: unknown): boolean {
  */
 export function adminErrorMessage(err: unknown, msgs: ErrorWording, intlLocale: string): string {
     const error = toAdminError(err);
-    const body = asRecord(error.body) ?? {};
-    const params = asRecord(body.params);
-    const written =
-        params &&
-        writeMoneyParams(
-            writeDayParams(
-                writeValueParams(error.code, params, msgs.values),
-                body.dayParams,
-                (day) => formatDay(day, intlLocale),
-            ),
-            body.moneyParams,
-            (amount, currency) => formatCurrency(amount, intlLocale, currency),
-        );
-    const worded = catalogueSentenceFor(
-        {
-            code: error.code,
-            ...writeValueParams(error.code, body, msgs.values),
-            params: written,
-        },
-        msgs.codes,
-    );
+    const worded = refusalSentence(error.code, error.body, msgs, intlLocale);
     if (worded !== null) return worded;
     if (error.detail) return error.detail;
     if (error.emptyResponse) return msgs.emptyResponse;

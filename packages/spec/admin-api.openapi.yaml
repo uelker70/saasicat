@@ -1311,6 +1311,32 @@ paths:
                 '404':
                     description: No tenant with this slug (`TENANT_NOT_FOUND`)
 
+    /tenants/{slug}/changes-not-made:
+        parameters:
+            - $ref: '#/components/parameters/TenantSlug'
+        get:
+            tags: [tenants]
+            summary: Which changes of the tenant's plan are due and were not made
+            description: >-
+                The change its subscriber scheduled, and the move off a retired
+                version. Decided at the moment it is read, by the rules the runs
+                that make them decide by; the audit log only says why. A change
+                with a failed attempt on record is answered at once, one without
+                two days after it was due, since the run may still be to come. A
+                scheduled change without one is left out where a run makes such
+                changes, the platform writes the contracts and the tenant never
+                had one: an application may leave it lying until the tenant
+                concludes one. The manifest announces it as
+                `subscriptions.changesNotMade`.
+            responses:
+                '200':
+                    description: The changes, the one due longest first; empty where none is
+                    content:
+                        application/json:
+                            schema: { $ref: '#/components/schemas/AdminChangesNotMade' }
+                '404':
+                    description: No tenant with this slug (`TENANT_NOT_FOUND`)
+
     /tenants/{slug}/deletion:
         parameters:
             - $ref: '#/components/parameters/TenantSlug'
@@ -4463,6 +4489,94 @@ components:
                 invoices: { type: integer, minimum: 0 }
                 payments: { type: integer, minimum: 0 }
                 credits: { type: integer, minimum: 0 }
+
+        AdminChangeNotMadeReason:
+            type: object
+            description: Why a change that is due was not made.
+            required: [reason, recordedAt, code, params]
+            properties:
+                reason:
+                    type: string
+                    description: >-
+                        What a run recorded, or where none is on record:
+                        `not-recorded`, `log-not-read` where the installation
+                        hands over no way to read its audit log, and `no-run`
+                        where nothing makes scheduled changes. A contract
+                        refused for its party is named `no-party`,
+                        `identity-incomplete` or `tax-not-supported`.
+                    enum:
+                        - contract-refused
+                        - subscription-moved
+                        - add-ons-not-ended
+                        - contract-not-written
+                        - query-disagrees
+                        - failed
+                        - no-party
+                        - identity-incomplete
+                        - tax-not-supported
+                        - replacement-not-bookable
+                        - no-contract
+                        - not-recorded
+                        - log-not-read
+                        - no-run
+                recordedAt:
+                    type: string
+                    format: date-time
+                    nullable: true
+                    description: When a run recorded it; null for a reason none recorded.
+                code:
+                    type: string
+                    nullable: true
+                    description: The code the contract was refused with, where one was given.
+                params:
+                    type: object
+                    nullable: true
+                    additionalProperties: true
+                    description: >-
+                        The values that refusal named; `bundleName` where it was
+                        refused for an add-on that does not fit the plan.
+
+        AdminChangeNotMade:
+            type: object
+            description: A change of a tenant's plan that is due and was not made.
+            required: [kind, since, charging, reasons]
+            properties:
+                kind: { type: string, enum: [scheduled-change, retirement-move] }
+                since: { type: string, format: date-time, description: The moment it was due. }
+                charging:
+                    type: string
+                    nullable: true
+                    description: >-
+                        What that means for what is charged: `nothing` from its
+                        date until it is made, `not-the-plan` until the move is,
+                        `old-price` where the plan it leaves goes on being
+                        charged, `never` where the subscription ended and the
+                        plan stays uncharged to that end, `no-contract` where
+                        none is in force, `never-charged` where the tenant never
+                        had one. Null where nothing can be said about it, or
+                        where a move due beside it says what is charged.
+                    enum:
+                        - nothing
+                        - not-the-plan
+                        - old-price
+                        - never
+                        - no-contract
+                        - never-charged
+                        - null
+                reasons:
+                    type: array
+                    description: >-
+                        The reasons recorded since it was due, each once, the
+                        newest first; never empty.
+                    items: { $ref: '#/components/schemas/AdminChangeNotMadeReason' }
+
+        AdminChangesNotMade:
+            type: object
+            required: [changesNotMade]
+            properties:
+                changesNotMade:
+                    type: array
+                    items: { $ref: '#/components/schemas/AdminChangeNotMade' }
 
         AdminTenantDeletionFailure:
             type: object

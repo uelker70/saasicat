@@ -18,6 +18,7 @@ import type {
     AdminSubscriberShrink,
     AdminSubscriberInvoice,
     AdminSubscriberJoinPreview,
+    AdminChangeNotMade,
     AdminTenantDeletion,
     AdminTenantDeletionPreview,
     BundleRow,
@@ -1394,6 +1395,51 @@ const TAILSPIN_PREVIEW: AdminTenantDeletionPreview = {
             'Contract c-0003 of this tenant runs past the end of its subscription. End that contract first.',
         params: { contractId: 'c-0003' },
     },
+};
+
+/** The routes of a tenant whose page says which change of its plan was not made. */
+const tenantWithAChangeNotMadeRoutes = (
+    [id, slug, name]: readonly [string, string, string],
+    change: AdminChangeNotMade,
+): [string, unknown][] => [
+    [`/api/admin/tenants/${slug}`, tenantDetailOf(id, slug, name)],
+    [`/api/admin/tenants/${slug}/subscriber`, TENANT_SUBSCRIBER],
+    [`/api/admin/tenants/${slug}/changes-not-made`, { changesNotMade: [change] }],
+    [
+        `/api/admin/tenants/${slug}/deletion`,
+        {
+            deletion: {
+                tenantId: id,
+                status: {
+                    kind: 'halted',
+                    deletesOn: '2026-12-31',
+                    heldBy: [{ reason: 'plan-change-due' }],
+                },
+                record: null,
+            } satisfies AdminTenantDeletion,
+        },
+    ],
+];
+
+// A change of plan whose contract is refused at every run, and one no run ever
+// recorded an attempt of. Both hold the tenant's deletion, so the notice and the
+// reason of the deletion are read on one page.
+const CHANGE_REFUSED: AdminChangeNotMade = {
+    kind: 'scheduled-change',
+    since: '2026-10-27T23:00:00.000Z',
+    charging: 'nothing',
+    reasons: [
+        {
+            reason: 'contract-refused',
+            recordedAt: '2026-10-28T05:15:00.000Z',
+            code: 'BUNDLE_NOT_PRICED_FOR_THIS_PLAN',
+            params: { bundleName: 'Archive', billingCycle: 'MONTHLY', planKey: 'STARTER' },
+        },
+    ],
+};
+const CHANGE_WITHOUT_AN_ATTEMPT: AdminChangeNotMade = {
+    ...CHANGE_REFUSED,
+    reasons: [{ reason: 'not-recorded', recordedAt: null, code: null, params: null }],
 };
 
 /** The routes of a tenant whose page a case opens to delete it by hand. */
@@ -2985,6 +3031,12 @@ const ROUTES: ReadonlyArray<readonly [string, unknown]> = [
         ['t-0004', 'tailspin', 'Tailspin Toys'],
         TAILSPIN_DELETION,
         TAILSPIN_PREVIEW,
+    ),
+    // Two tenants with a change of plan that was not made: refused, and never tried.
+    ...tenantWithAChangeNotMadeRoutes(['t-0005', 'adatum', 'Adatum Corp'], CHANGE_REFUSED),
+    ...tenantWithAChangeNotMadeRoutes(
+        ['t-0006', 'proseware', 'Proseware Inc'],
+        CHANGE_WITHOUT_AN_ATTEMPT,
     ),
     ['/api/admin/subscribers', SUBSCRIBER_ROWS],
     ['/api/admin/subscribers/s-0001', SUBSCRIBER_RECORD],

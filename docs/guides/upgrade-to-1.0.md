@@ -8784,7 +8784,9 @@ Composed through `SaaSiCatModule.forRoot` with the shipped adapters, points 1 to
    ends before the change is made, the add-ons' last month is never charged.
 2. **Name a change in `findDuePendingPlanChanges` until it is made**, also after the subscription or
    its contract has ended. A query that drops ended subscriptions leaves their last period
-   uncharged. Hand over `pendingEffectiveAt` and `pendingChangeVersionId` with it.
+   uncharged. Where yours asks for a contract, see which one in step 3 of
+   [A tenant is not deleted while a change of its plan is due and not made](#a-tenant-is-not-deleted-while-a-change-of-its-plan-is-due-and-not-made).
+   Hand over `pendingEffectiveAt` and `pendingChangeVersionId` with it.
 3. **Look for open `SCHEDULED_PLAN_CHANGE_FAILED` entries** in the audit log. A tenant whose change
    stays due is charged nothing from its date on, add-ons included, until its cause is removed. The
    reason `query-disagrees` is new: your query describes the change otherwise than your
@@ -9125,10 +9127,41 @@ whose account was left behind. Where the account cannot be read at all, the dele
    ([A scheduled plan change comes due](wire-the-backend.md#a-scheduled-plan-change-comes-due)), or
    delete the tenant with your own hand. The wait does not end by itself.
 3. **Where you name the changes that are due yourself**, in `findDuePendingPlanChanges`, name a
-   change until it is made, also after the subscription ended. A filter on a contract in force today
-   leaves it out, because the contract ends with the subscription: ask for one in force at the date
-   of the change. A change you leave out is never made, and holds the deletion of a tenant that has
-   or had a contract for good; the audit log then has no entry of it.
+   change until it is made, also after the subscription ended. A change you leave out is never made,
+   and holds the deletion of a tenant that has or had a contract for good; the audit log then has no
+   entry of it. **The simplest is to name every change whose date has come**, except in a trial: what
+   a cancellation settled, the platform declines itself.
+
+    Where the platform writes your contracts (`contractFreeze`), a change you name of a tenant
+    **without a contract** writes its first one, a pilot's as well, and from then on the tenant is
+    charged. The contract begins on the date of the change. The account begins with the period that
+    runs as the change is made, or with the last one where the subscription has ended: periods between
+    the date and that one are not charged. If you do not want such a contract, leave the change out:
+    the platform does not hold the deletion of a tenant that never had a contract for it, and the
+    administration does not show it (`SC-ADM-076`). Which changes to name then goes by the
+    subscription:
+
+    | the subscription | name the change where                                   | because                                                             |
+    | ---------------- | ------------------------------------------------------- | ------------------------------------------------------------------- |
+    | runs             | the tenant has a contract in force today                | the change takes that contract's place                              |
+    | has ended        | the tenant has or had any contract, whatever its status | the contract ended with the subscription, so none is in force today |
+
+    What such a query easily gets wrong:
+
+    - **A subscription has ended** once `canceledEffectiveAt`, or `canceledAt` where that is empty,
+      is at or before `now`, or where it reads `CANCELED` with neither date set. `subscriptionHasEnded`
+      from `@saasicat/nest/entitlement` answers it. Do not go by `status` alone: an ordinary
+      cancellation leaves it as it was, so a subscription that is over may still read `ACTIVE`. Taken
+      for one that runs, it has no contract in force, its change is left out, and the deletion waits
+      without end.
+    - **Do not ask for a contract in force at the date of the change.** An add-on booked after that
+      date has replaced it, so it reads `superseded`, and the filter finds none.
+    - **A tenant whose contract has ended, or has not begun yet, while its subscription runs** is left
+      out by the first row, but it is not one that never had a contract: its page shows the change,
+      and once the subscription has ended, the second row names it. The run then writes it a
+      contract from the date of the change and charges that time. If you do not want that, conclude
+      a contract with it, or take the change off its subscription, before the end.
+
 4. **Where you implement `SubscriptionUsagePort` yourself**, answer `listByIds` with the whole
    record, as `findForTenant` does: `status`, `billingCycle`, the cancellation dates and the
    scheduled change (`pendingPlan`, `pendingBillingCycle`, `pendingEffectiveAt`) beside `isPilot`. A
@@ -9169,6 +9202,53 @@ whose account was left behind. Where the account cannot be read at all, the dele
 - **Requirement identifiers** you wrote down: `SC-PRIV-033` is new, and `SC-ADM-075` supersedes
   `SC-ADM-061`.
 - **No codemod step**: the migration, the cause of a change that waits and your own code are yours.
+
+### A change of plan that was not made shows on the tenant's page
+
+`TenantDetailPage` says above everything else when a scheduled change of plan, or the move off a
+retired plan version, was due and was not made: since when, what is not charged meanwhile, and why,
+with what the operator can do (`SC-ADM-076`). Until now the reason stood in the audit log alone. Where
+the platform writes your contracts (`contractFreeze`) and makes the scheduled changes, that of a
+tenant that never had a contract is shown only once a run tried it: you may leave it out of
+`findDuePendingPlanChanges` until the tenant concludes a contract, and nothing is wrong then. How
+it reads and when it waits for the run:
+[A scheduled plan change comes due](wire-the-backend.md#a-scheduled-plan-change-comes-due).
+
+**With `SaaSiCatModule`, its own manifest and a shipped persistence bundle there is nothing to do.**
+Otherwise:
+
+1. **Where you build the manifest yourself**, announce `subscriptions.changesNotMade`
+   (`CHANGES_NOT_MADE_CAPABILITY`) wherever you announce `deletions.read`. Without it the page shows
+   no notice; the section "Deletion" then still names the audit log as the place of the reason.
+2. **Where your persistence is your own**, provide an `AuditQueryPort` as `core.auditQuery`, or pass
+   it as `adapters.auditQuery`. The platform asks it for one tenant and one action at a time, so a port
+   that refuses anything else is enough. Without one the notice comes two days after the date and says
+   that the page cannot read the audit log. For a scheduled change of a tenant that never had a
+   contract it then does not come at all where the platform writes your contracts, even where an
+   attempt failed.
+3. **Where you have a tenant page of your own**, read `GET admin/tenants/:slug/changes-not-made`, or
+   use `useChangesNotMade` and `changeNotMadeWording` from `@saasicat/ui-vue`.
+4. **Where you mount `TenantDeletionAdminModule` by hand**, its `imports` bring
+   `ChangesNotMadeService` into scope as well, or it does not start: Nest cannot resolve it. The
+   `TenantBillingModule` you built exports it, and takes the port of step 2 as `auditQueryPort`.
+5. **Where you word the administration in a language of your own**, add
+   `tenants.detail.changesNotMade`, and read the reason `plan-change-due` in
+   `tenants.detail.deletion` again: it now names the notice beside the audit log.
+
+What reads differently without anything done:
+
+| before                                                                                                          | after                                                                               |
+| --------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `BUNDLE_INCOMPATIBLE_WITH_PLAN`, `BUNDLE_NOT_PRICED_FOR_THIS_PLAN`, `BUNDLE_CYCLE_EXCEEDS_PLAN`: their `params` | `+ bundleName`, the add-on the refusal is about                                     |
+| the sentences of these three codes                                                                              | say "add-on" where they said "bundle", in German "Zusatzpaket" and "Paket"          |
+| `SCHEDULED_PLAN_CHANGE_FAILED` for a second add-on that does not fit the plan, once the first is put right      | an entry of its own; before, only the first was recorded until the server restarted |
+
+- **Added:** in `@saasicat/core` `CHANGES_NOT_MADE_CAPABILITY`, `RECORDED_CHANGE_FAILURES` and the
+  types `AdminChangeNotMade`, `AdminChangeNotMadeReason` and `AdminChangesNotMade`; in
+  `@saasicat/nest` `ChangesNotMadeService` and `ADMIN_AUDIT_QUERY_PORT_TOKEN`, which is not the
+  token of the same port in `@saasicat/cli`; in `@saasicat/ui-vue` `changesNotMade` of
+  `tenantsResource`, `useChangesNotMade`, `changeNotMadeWording` and `refusalSentence`.
+- **No codemod step**: a capability, a port and the words of your own language are yours.
 
 ## What the codemod leaves to you
 

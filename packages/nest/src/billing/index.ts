@@ -192,6 +192,7 @@ export {
 export { BundleVersionNoticeService } from './bundle-version-notice.service.js';
 export { ContractsUnderRetirementService } from './contracts-under-retirement.service.js';
 export { SubscriptionsWithoutContractService } from './subscriptions-without-contract.service.js';
+export { ChangesNotMadeService } from './changes-not-made.service.js';
 export {
     SubscriptionsWithoutContractModule,
     type SubscriptionsWithoutContractModuleOptions,

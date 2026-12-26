@@ -420,6 +420,13 @@ _Tested by:_
     - SaaSiCatModule + tenantManifest
         - tenantManifest without defaultPlanId/resolver throws
         - tenantManifest + defaultPlanId registers controller + service
+- `packages/ui-vue/tests/a-change-not-made-is-worded.test.js`
+    - useChangesNotMade, on the tenant’s page
+        - where the manifest announces it, the changes are read for the tenant
+        - with ${label}, nothing is asked and nothing is shown
+        - an answer for the tenant left behind never shows under the next one
+        - a tenant the server does not know shows nothing, and no error
+        - ${why} is an error
 - `packages/ui-vue/tests/an-operator-cancels-an-invoice.test.js`
     - where cancelling is offered
         - ${what}: ${offered ? 'at an invoice that stands' : 'nowhere'}
@@ -3830,6 +3837,163 @@ _Tested by:_
         - the manifest announces it, and the operator is shown the one without a contract
         - a tenant is refused, for its own subscription too
         - once the application writes the contract, it is charged and shown no longer
+
+<!-- END proof -->
+
+### SC-ADM-076 — The operator is shown a change of plan that is due and was not made
+
+🟢 💰 While a scheduled change of plan is due and not made, the account charges nothing from its date
+on (`SC-PRIC-147`), and while the move of a retirement is, it does not charge the plan
+(`SC-PRIC-062`). The tenant's page in the administration says so above everything else: which of the
+two was not made and since what day, what that means for what is charged, and why, with what the
+operator can do. A refusal is told in the words of the refusal (`SC-LANG-005`), and no code is
+shown. One for an add-on that does not fit the new plan names that add-on, and one for the party to
+the contract says what is missing there.
+
+Whether it is due is judged at the moment of the question, by the rule the run decides by. A change
+that was made, settled by a cancellation or taken back is not shown. The reasons are those recorded
+since it was due, the newest first. A failed attempt on record is shown at once. Without one, the
+page waits two days, because the run may still be to come, and then says that no attempt is on
+record; where the application lets nothing make scheduled changes, it says that, and, while a
+contract is in force, that the previous plan is still being charged, unless the plan waits for the
+move of a retirement as well.
+
+A tenant that never had a contract was never charged, and where the platform writes the contracts, a
+scheduled change writes its first one. An application may leave that change lying until the tenant
+concludes a contract, and the deletion does not wait for it either (`SC-PRIV-033`). So where a run
+makes such changes and no attempt is on record, the page shows nothing of it. A failed attempt is
+shown, with the word that nothing was ever charged instead of that charging stopped.
+
+Where it stops: a reason is recorded once until the server restarts (`SC-CHG-037`), so where two
+reasons alternate the newest one shown need not be the last, and the page cannot tell whether the
+run still comes. Where the subscription ended before the move of a retirement was made, the page
+says that it will not be made and that the plan stays uncharged from its date to the end
+(`SC-CHG-042`), and says nothing where nothing stays uncharged; where a change of plan made first
+took the subscription off the retired version, the move is not shown any more, though that time
+stays uncharged. Where the installation hands over no way to read its audit log, the page says that
+it cannot read it, and that the reason is there if an attempt failed; of a tenant that never had a
+contract it then shows no scheduled change, even where an attempt failed. Where the platform writes
+no contracts, a change writes none either and there is no reason to leave one lying, so the change of
+every tenant is shown. The tenant is not told.
+
+It is offered only to the platform administrator (`SC-ADM-001`), and reads past the tenants'
+row-level policy the way the administration does (`SC-SEC-022`).
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-change-not-made-is-shown.test.js`
+    - a scheduled change that is due and not made
+        - is shown with the reason the run recorded, as the contract refused it
+        - is not shown once it was made, though its entry stays in the log
+        - without an attempt on record, due for ${what}: ${expected.length ? 'shown' : 'left to the
+          run'}
+        - ${what}: ${expected?.length ? 'shown' : 'not shown'}
+        - of a tenant without a subscription: nothing
+    - which entries of the audit log are the reason
+        - ${what} ${counts ? 'counts' : 'does not count'}
+        - the application’s query names ${what}: that is the reason, though the entry names another
+          change
+        - the log is asked for that tenant, that action and since that day alone
+        - a port of the application’s own that answers for another tenant as well tells nothing of
+          that one
+        - several: each once, the newest first, a refusal by its code
+        - refused for one add-on after the other: each of them, a second time not again
+        - a contract refused with ${code}: what is wrong with the party, as a move says it, without
+          its values
+        - a reason this version does not know is a failure, and the error an entry holds is in no
+          answer
+        - a contract refused without a code is told as refused, without one
+        - the installation hands over no way to read its log, ${what}
+    - what the runs write is what the page reads
+        - a contract refused: with its code and the values it named
+        - refused for one add-on and, once that is put right, for the next: both are recorded, each
+          once
+        - the application’s query ${what}: the page says that it disagrees
+        - a move whose tenant has no subscriber: by the retirement it belongs to
+    - what a scheduled change not made means for what is charged
+        - ${what}: ${expected}
+        - nothing makes scheduled changes here: said after two days, and never from the log
+        - the account says the same: from that day on nothing is charged, the add-on included
+    - a scheduled change nobody tried, by the contracts of its tenant
+        - ${what}, and ${state}: ${expected ? expected[0] : 'not shown'}
+        - a move due beside it is shown as ever, though the tenant never had a contract
+        - ${what}, its contracts are read ${expected.length ? 'once' : 'not at all'}
+    - the move of a retirement that is due and not made
+        - is shown with its reason, and says that the plan is not charged
+        - the account says the same: the plan waits, the add-on is charged
+        - is not shown where ${what}
+        - an application without notices has no move to show, and its changes are shown
+        - ${what}: ${expected.length ? expected[0] : 'not shown'}
+    - a move and a scheduled change that are both due
+        - ${what}: both are shown, the move first
+        - where nothing makes scheduled changes: ${what}
+- `packages/nest/tests/an-operator-reads-which-changes-were-not-made.test.js`
+    - who reads which changes of a tenant’s plan were not made
+        - ${on.name}: the operator, with the reason and without the error the log holds
+        - ${on.name}: ${who} is refused before anything is read
+        - each tenant is told of its own change and its own reason
+        - a tenant with nothing due answers an empty list, whatever another one has
+        - a tenant the application does not have is not found, and no subscription is read
+    - how it is read
+        - the tenant, its subscription and the log past the row-level policy of the tenants
+        - while the installation is locked for maintenance it answers
+    - where it is announced
+        - with the tenants and their billing, beside the route
+        - without ${without}, there is neither the announcement nor the route
+        - an application that hands over no way to read its log starts, and leaves the change to the
+          run first
+        - where the platform ${contracts}, a change nobody tried of a tenant that never had one is
+          ${told}
+        - an application that lets nothing make scheduled changes is told so, not that no attempt is
+          on record
+- `packages/ui-vue/tests/a-change-not-made-is-worded.test.js`
+    - every answer has its sentence
+        - ${language}: ${kind}, ${charging}: a title with its day and nothing left unsaid
+        - ${language}: ${reason} is told in words
+    - a contract that was refused
+        - ${code}: names the add-on it was refused for, and what is wrong with it
+        - an entry that does not name the add-on is told in the refusal’s own words
+        - any other refusal is told in its own words
+        - two refusals that read the same are one line, with the newest day
+        - ${what}: says where the reason stands, and shows no code
+    - nothing is said twice, and nothing that is not known
+        - without a contract, the sentence of the list says it, and the reason is not repeated
+        - without a contract, a log the page cannot read is still pointed at: it may hold why the
+          run wrote none
+        - a log the page cannot read is not said to hold a reason: no run may have tried
+        - a move no run makes any more names no attempt that is missing, and keeps the others
+        - a tenant never charged is not told that charging stopped, nor what is outstanding
+        - ${reasons.map(({ reason }) =&gt; reason).join(', ')}: ${tries ? 'the next run tries again'
+          : 'no run is promised'}
+        - a reason nobody recorded has no day
+    - useChangesNotMade, on the tenant’s page
+        - where the manifest announces it, the changes are read for the tenant
+        - with ${label}, nothing is asked and nothing is shown
+        - an answer for the tenant left behind never shows under the next one
+        - a tenant the server does not know shows nothing, and no error
+        - ${why} is an error
+- `packages/ui-vue/tests/component/tenant-detail-shows-a-change-not-made.test.ts`
+    - the tenant detail shows a change of plan that was not made
+        - first on the page, with its day in the installation’s zone, what is charged and why
+        - several reasons are a list, the newest first; one is none
+        - a move and a change are two notices, in the order they came
+        - where nothing is due there is no notice, and no place kept for one
+        - where the platform does not serve it, nothing is asked and nothing shown
+        - a read that fails says so beside the page, and asks again on retry
+        - the next tenant under the same page shows its own, not the one before
+- `packages/ui-vue/tests/tenant-subscriber-resource.test.js`
+    - tenantsResource.changesNotMade
+        - asks which changes of the tenant's plan were not made, with its slug escaped
+        - an unknown tenant is refused with its code, not answered as one with nothing due
+        - an answer with no body is an error
+- `examples/notesapp/tests/integration/a-deletion-waits-for-a-plan-change-that-is-due.integration.test.mjs`
+    - a tenant of the notes app whose plan change waits is due for deletion, on PostgreSQL
+        - the operator is shown that change with the reason the contract was refused for
+        - once the add-on has a price, the month is charged and the next run deletes it
 
 <!-- END proof -->
 

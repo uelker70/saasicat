@@ -42,6 +42,7 @@ export function platformOf(app) {
         charges: app.get(billing.SubscriberChargeService),
         subscriptions: app.get(billing.SUBSCRIPTION_WRITE_PORT_TOKEN),
         changes: app.get(billing.PendingPlanMaterializationService),
+        notMade: app.get(billing.ChangesNotMadeService),
         cancellations: app.get(billing.SubscriptionCancellationService),
         ends: app.get(billing.SubscriptionEndService),
         marks: app.get(billing.InstallationMarkService),

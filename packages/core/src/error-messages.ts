@@ -146,13 +146,13 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
     // ── billing ──
     BUNDLE_ALREADY_SUBSCRIBED: 'This add-on is already booked on this subscription.',
     BUNDLE_INCOMPATIBLE_WITH_PLAN:
-        'This bundle cannot be booked on the {planKey} plan. The plans that can book it: {allowedPlanKeys}.',
+        'This add-on cannot be booked on the {planKey} plan. The plans that can book it: {allowedPlanKeys}.',
     BUNDLE_NOT_SELF_SERVICE:
         'This add-on is only activated via a special contract. Please contact the contract manager.',
     BUNDLE_CYCLE_EXCEEDS_PLAN:
-        'A yearly bundle cannot run beside a monthly plan: it would still be committed on every day the plan could end.',
+        'A yearly add-on cannot run beside a monthly plan: it would still be committed on every day the plan could end.',
     BUNDLE_NOT_PRICED_FOR_THIS_PLAN:
-        'This bundle has no price for the {planKey} plan in this billing cycle, so it cannot be booked from here.',
+        'This add-on has no price for the {planKey} plan in this billing cycle, so it cannot be booked here.',
     BUNDLE_ALREADY_COVERED:
         'Every feature of {bundleName} is already included in {coveredBy}. Booking it would mean paying for them twice.',
     BUNDLE_CANNOT_RUN_ON_UPCOMING_PLAN:

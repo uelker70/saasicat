@@ -256,6 +256,7 @@ describe('reinstating a cancelled booking, which books it again', () => {
             () => reinstate({ planKey: 'BASIC' }),
             refusedWith('BUNDLE_INCOMPATIBLE_WITH_PLAN', {
                 bundleVersionId: REPORTS.id,
+                bundleName: REPORTS.label,
                 planKey: 'BASIC',
                 allowedPlanKeys: 'STANDARD',
             }),
@@ -339,6 +340,11 @@ describe('the preview of such a booking', () => {
             'BUNDLE_NOT_PRICED_FOR_THIS_PLAN',
             'BUNDLE_CYCLE_EXCEEDS_PLAN',
         ]);
+        assert.deepEqual(
+            preview.blockers.map(({ params }) => params.bundleName),
+            [LOCKED.label, LOCKED.label, LOCKED.label],
+            'each names the add-on, for a reader who did not just choose it',
+        );
     });
 });
 

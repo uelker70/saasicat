@@ -783,8 +783,8 @@ const COVERED_BY_THE_OLDER_COMPARISONS = {
     reconciliation: Object.keys(reconciliationResource.ops),
     plans: Object.keys(plansResource.ops),
     planVersions: Object.keys(planVersionsResource.ops),
-    // The tenant's subscriber, what the lists mark and where the
-    // tenant's deletion stands are platform-served with no admin-client twin,
+    // The tenant's subscriber, what the lists mark, which changes of its plan
+    // were not made and where its deletion stands are platform-served with no admin-client twin,
     // like the settings: their requests are pinned in
     // `tests/tenant-subscriber-resource.test.js`, and the operator's own
     // deletion of the tenant in `tests/an-operator-deletes-a-tenant.test.js`.
@@ -793,6 +793,7 @@ const COVERED_BY_THE_OLDER_COMPARISONS = {
         'subscriber',
         'subscriberAttention',
         'withoutContract',
+        'changesNotMade',
         'deletion',
         'previewDeletion',
         'deleteNow',

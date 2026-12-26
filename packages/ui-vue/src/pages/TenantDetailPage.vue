@@ -32,6 +32,14 @@
             <AdminErrorBanner :error="error" :title="common.errorLoadFailed" :retry="load" />
 
             <template v-if="data">
+                <!-- A change of the plan that is due and was not made, which nothing else says -->
+                <TenantChangesNotMade
+                    v-if="changesNotMade.available.value"
+                    :changes="changesNotMade.data.value"
+                    :error="changesNotMade.error.value"
+                    :retry="changesNotMade.reload"
+                />
+
                 <!-- Master data -->
                 <AdminSection
                     :title="labels.masterData"
@@ -167,6 +175,7 @@ import type {
 import { formatMessage } from '../client/i18n/format.js';
 import { nameOfValue } from '../client/value-names.js';
 import TenantAccessReasons from '../internal/tenant-detail/TenantAccessReasons.vue';
+import TenantChangesNotMade from '../internal/tenant-detail/TenantChangesNotMade.vue';
 import TenantDeletionDialog from '../internal/tenant-detail/TenantDeletionDialog.vue';
 import TenantDeletionState from '../internal/tenant-detail/TenantDeletionState.vue';
 import TenantMasterData from '../internal/tenant-detail/TenantMasterData.vue';
@@ -175,6 +184,7 @@ import TenantUsage from '../internal/tenant-detail/TenantUsage.vue';
 import TenantUsers from '../internal/tenant-detail/TenantUsers.vue';
 import MfaPromptDialog from '../ui/overlay/MfaPromptDialog.vue';
 import TenantActionConfirmDialog from '../features/tenant/TenantActionConfirmDialog.vue';
+import { useChangesNotMade } from '../vue/use-changes-not-made.js';
 import { useDeletionHoldRelease } from '../vue/use-deletion-hold-release.js';
 import { useInstallationDays } from '../vue/use-installation-days.js';
 import { useSaMessages } from '../vue/use-super-admin-i18n.js';
@@ -310,6 +320,7 @@ defineExpose({ reload: load });
 const shellManifest = useSuperAdminManifest();
 const servedBy = computed(() => props.options?.manifest ?? shellManifest);
 const subscriber = useTenantSubscriber(tenantSlug, servedBy, tenants);
+const changesNotMade = useChangesNotMade(tenantSlug, servedBy, tenants);
 const deletion = useTenantDeletion(tenantSlug, servedBy, tenants);
 const release = useDeletionHoldRelease(servedBy, tenants);
 

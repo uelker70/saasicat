@@ -10,7 +10,8 @@ import { optionsOf, type CompositionContext } from './context.js';
  * Whether the operator is offered where a tenant's deletion stands, and to
  * delete one with their own hand: the administration shows tenants and their
  * subscriptions are billed, which records every end and deletes on its day —
- * `tenantBilling.subscriptionEnds` is required wherever tenants are billed. The
+ * `tenantBilling.subscriptionEnds` is required wherever tenants are billed. Which
+ * changes of a tenant's plan were not made is served on the same condition. The
  * routes and the capabilities that announce them all ask this, so none can
  * exist without the others.
  */

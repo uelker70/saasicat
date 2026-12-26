@@ -1434,6 +1434,10 @@ _Tested by:_
         - a contract refused only once the charges are recorded: due, with its code
         - a store that fails at the ${place}: the entry names the subscription and the plan it stays
           on
+- `packages/nest/tests/a-change-not-made-is-shown.test.js`
+    - what the runs write is what the page reads
+        - refused for one add-on and, once that is put right, for the next: both are recorded, each
+          once
 - `packages/nest/tests/a-scheduled-change-comes-due-with-its-contract.test.js`
     - a scheduled change whose contract is written
         - is applied, and its contract records what was agreed when it was scheduled

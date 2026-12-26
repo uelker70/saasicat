@@ -1,5 +1,6 @@
 import type { Component } from 'vue';
 import {
+    CHANGES_NOT_MADE_CAPABILITY,
     INVOICE_PAYMENT_LINK_CAPABILITY,
     SUBSCRIBER_JOIN_CAPABILITY,
     TENANT_DELETE_NOW_CAPABILITY,
@@ -401,6 +402,20 @@ export const VISUAL_CASES: readonly VisualCase[] = [
         props: () => ({ slug: 'northwind' }),
         capabilities: { [TENANT_DELETION_CAPABILITY]: true },
     }),
+    // The same page above everything else: a change of the plan that is due and
+    // was not made, once with the reason its contract was refused for and once
+    // without an attempt on record. The deletion below waits for either.
+    ...(['adatum', 'proseware'] as const).map((slug) =>
+        visualCase({
+            id: `tenant-detail-change-${slug === 'adatum' ? 'refused' : 'never-tried'}`,
+            load: () => import('../../../src/pages/TenantDetailPage.vue'),
+            props: () => ({ slug }),
+            capabilities: {
+                [TENANT_DELETION_CAPABILITY]: true,
+                [CHANGES_NOT_MADE_CAPABILITY]: true,
+            },
+        }),
+    ),
     // The operator deletes a tenant by hand. Before its deletion day: every
     // fact the dialog states, with an export taken, and every kind of reason
     // but the day's own to choose from.

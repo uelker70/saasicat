@@ -82,6 +82,29 @@ describe('a tenant of the notes app whose plan change waits is due for deletion,
         ]);
     });
 
+    // @requirement SC-ADM-076 — The operator is shown a change of plan that is due and was not made
+    test('the operator is shown that change with the reason the contract was refused for', async () => {
+        const { label } = await prisma.bundle.findFirstOrThrow({
+            where: { versions: { some: { id: waiting.bundleVersionId } } },
+        });
+        const [change, ...more] = await platform.notMade.ofTenant(TENANT, FIRST_RUN);
+
+        assert.deepEqual(more, []);
+        assert.deepEqual(
+            [change.kind, change.since, change.charging],
+            ['scheduled-change', MOMENTS.changeDue.toISOString(), 'nothing'],
+        );
+        assert.deepEqual(
+            change.reasons.map(({ reason, code, params }) => [
+                reason,
+                code,
+                params.bundleName,
+                params.planKey,
+            ]),
+            [['contract-refused', 'BUNDLE_NOT_PRICED_FOR_THIS_PLAN', label, 'STARTER']],
+        );
+    });
+
     // @requirement SC-PRIV-033 — A tenant is not deleted while a change of its plan is due and not made
     test('on its day the run keeps it, says why, and keeps the hold it found first', async () => {
         const first = await platform.deletions.deleteDue(FIRST_RUN);
@@ -111,6 +134,7 @@ describe('a tenant of the notes app whose plan change waits is due for deletion,
         assert.ok(said[0].includes('SCHEDULED_PLAN_CHANGE_FAILED'), said[0]);
     });
 
+    // @requirement SC-ADM-076 — The operator is shown a change of plan that is due and was not made
     // @requirement SC-PRIC-147 — From its date a scheduled change costs its own price, whichever job is first
     // @requirement SC-PRIV-033 — A tenant is not deleted while a change of its plan is due and not made
     test('once the add-on has a price, the month is charged and the next run deletes it', async () => {
@@ -122,6 +146,11 @@ describe('a tenant of the notes app whose plan change waits is due for deletion,
 
         const row = await subscription();
         assert.deepEqual([row.plan, row.pendingPlan], ['STARTER', null]);
+        assert.deepEqual(
+            await platform.notMade.ofTenant(TENANT, CHANGE_RUN),
+            [],
+            'and the operator is shown nothing more, though the audit log keeps the refusal',
+        );
         const contracts = await prisma.subscriptionContract.findMany({
             where: { tenantId: TENANT },
             orderBy: { effectiveFrom: 'asc' },

@@ -376,9 +376,9 @@ describe('every reason that holds a deletion, with what it names', () => {
     // @requirement SC-PRIV-033 — A tenant is not deleted while a change of its plan is due and not made
     test('a change of plan that is due says what the deletion would lose, where to read why it fails, and what the next run does once it is made', () => {
         const LOSES_EN =
-            "A change of the tenant's plan is due and was not made. Nothing has been charged since the day it was scheduled for. The deletion would lose what the subscriber owes from then on. The audit log says why the change fails. Where it says nothing, the application does not name the change to the platform, and no run makes it.";
+            'A change of plan is due and was not made. What the subscriber has owed since then is not charged yet, and the deletion would lose it. The notice on the tenant’s page and the audit log say why. Where neither says anything, no run has tried it yet, or the application does not name the change to the platform.';
         const LOSES_DE =
-            'Ein Planwechsel des Mandanten ist fällig und wurde nicht ausgeführt. Seit dem Tag, zu dem er vorgesehen war, wird nichts berechnet. Mit der Löschung ginge verloren, was der Vertragspartner seitdem schuldet. Warum der Wechsel scheitert, nennt das Protokoll. Steht dort nichts, nennt die Anwendung den Wechsel der Plattform nicht, und kein Lauf führt ihn aus.';
+            'Ein Planwechsel ist fällig und wurde nicht ausgeführt. Was der Vertragspartner seitdem schuldet, ist noch nicht berechnet und ginge mit der Löschung verloren. Den Grund nennen der Hinweis auf der Seite des Mandanten und das Protokoll. Steht an beiden Stellen nichts, hat noch kein Lauf den Wechsel versucht, oder die Anwendung nennt ihn der Plattform nicht.';
         const held = deletionOf({ kind: 'halted', deletesOn: DAY, heldBy: [PLAN_CHANGE_DUE] });
         const forecast = deletionOf({
             kind: 'scheduled',

@@ -68,6 +68,7 @@ export * from './invoice-payment-link.js';
 export * from './invoice-standing.js';
 export * from './invoice-write-off.js';
 export * from './tenant-deletion-lines.js';
+export * from './change-not-made-lines.js';
 export * from './tenant-deletion-by-operator.js';
 export * from './deletion-hold-release.js';
 export * from './subscriber-shrink-lines.js';

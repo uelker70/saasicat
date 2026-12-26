@@ -113,6 +113,7 @@ export * from './vue/use-open-items.js';
 export * from './vue/use-contract-register.js';
 export * from './vue/use-cancellation-party.js';
 export * from './vue/use-tenant-subscriber.js';
+export * from './vue/use-changes-not-made.js';
 export * from './vue/use-tenant-deletion.js';
 export * from './vue/use-tenant-deletion-by-operator.js';
 export * from './vue/use-tenant-deletion-writers.js';

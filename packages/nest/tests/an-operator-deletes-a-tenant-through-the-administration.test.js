@@ -17,6 +17,7 @@ import { TENANT_DELETE_NOW_CAPABILITY, TENANT_DELETION_CAPABILITY } from '@saasi
 
 import { AdminResourcesService, MfaService } from '../dist/admin/index.js';
 import {
+    ChangesNotMadeService,
     SubscriberShrinkReadingService,
     SubscriptionEndCron,
     TenantDeletionAdminModule,
@@ -647,6 +648,7 @@ describe('mounted by hand', () => {
             [AdminResourcesService, {}],
             [TenantDeletionReadingService, {}],
             [SubscriberShrinkReadingService, {}],
+            [ChangesNotMadeService, {}],
             [RLS_BYPASS_PORT_TOKEN, {}],
         ]);
     const starting = (services, guards = []) =>
