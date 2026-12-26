@@ -82,6 +82,11 @@ export * from './strict-mode-hints.js';
 export * from './identity-accents.js';
 export * from './version-change-fields.js';
 export { looksLikeEmail, trimChar } from './text-shape.js';
-export { nameOfValue } from './value-names.js';
-export { promoDiscountText, type DiscountLanguage } from './promo-discount.js';
+export { asSent, nameOfValue } from './value-names.js';
+export {
+    amountOf,
+    promoCountText,
+    promoDiscountText,
+    type DiscountLanguage,
+} from './promo-discount.js';
 export { promotionTypeNames } from './promotion-type-names.js';
