@@ -1,5 +1,5 @@
 // useTenantSubscriptionBundles — Vue 3 composable for the tenant self-service
-// page "Meine Bundles" (P11.7.3). Talks to the platform endpoint
+// page "My add-ons". Talks to the platform endpoint
 // `/billing/subscription-bundles` (mounted by
 // `SubscriptionBundleModule.forRoot({ controller: {...} })`).
 
@@ -41,6 +41,12 @@ export type TenantSubscriptionBundle = SubscriptionBundleRecord &
         readonly retirement?: BundleVersionRetiredNoticeWithDays | null;
         readonly retirementSwitch?: BundleRetirementSwitchTerms | null;
         readonly offer?: BundleVersionOfferWithDays | null;
+        /**
+         * The add-on's name and key, from the version booked. The answers to a
+         * booking and to a cancellation come without them.
+         */
+        readonly label?: string | null;
+        readonly bundleKey?: string | null;
         /** The number of the version a switch scheduled for the end of its term moves it to. */
         readonly pendingVersion?: number | null;
     };
@@ -233,7 +239,12 @@ export function useTenantSubscriptionBundles(
                 new TenantSubscriptionBundlesApiError(0, null, 'cancel returned no body'),
             );
         }
-        const hydrated = rehydrateDates(result);
+        const listed = bundles.value.find((b) => b.id === subscriptionBundleId);
+        const hydrated: TenantSubscriptionBundle = {
+            ...rehydrateDates(result),
+            label: result.label ?? listed?.label,
+            bundleKey: result.bundleKey ?? listed?.bundleKey,
+        };
         bundles.value = bundles.value.map((b) => (b.id === subscriptionBundleId ? hydrated : b));
         return hydrated;
     }

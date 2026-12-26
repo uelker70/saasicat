@@ -803,7 +803,9 @@ _Tested by:_
         - reaches a boundary further away than one hop
         - and asks for no delay the platform would truncate
     - the page around the card
-        - shows an ended subscription as cancelled, whatever its status column says
+        - shows an ended subscription as ended, whatever its status column says
+        - does not call one ended that is cancelled and still runs
+        - nor one the server calls cancelled without saying when it ends
         - and a running one keeps its badge and its billing date
     - a cancellation that arrives after the page did
         - is measured from now, not from when the card was created
@@ -852,7 +854,9 @@ _Tested by:_
         - reaches a boundary further away than one hop
         - and asks for no delay the platform would truncate
     - the page around the card
-        - shows an ended subscription as cancelled, whatever its status column says
+        - shows an ended subscription as ended, whatever its status column says
+        - does not call one ended that is cancelled and still runs
+        - nor one the server calls cancelled without saying when it ends
         - and a running one keeps its badge and its billing date
     - a cancellation that arrives after the page did
         - is measured from now, not from when the card was created
@@ -1640,6 +1644,8 @@ _Tested by:_
     - ending at once while a feature is withdrawn
         - names what ends and what is credited before the click, and ends it on confirmation
         - ends one add-on by name, and says when nothing is credited
+        - calls an add-on the withdrawal lists no line for an add-on, never by the number of its
+          booking
         - keeps each plan line its own when the list is read again after an end
         - a refused question says why and offers no confirmation
     - the page of the tenant’s add-ons

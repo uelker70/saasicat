@@ -391,7 +391,7 @@ describe('a change says which add-ons it ends and what it credits for them', () 
         );
 
         expect(panel.querySelector('.sp-addon-credits li')?.textContent?.trim()).toBe(
-            'DMS ist in Business enthalten. Ihr Add-on endet mit diesem Wechsel, und 7,50 € des schon Bezahlten rechnen wir Ihnen an.',
+            'DMS ist in Business enthalten. Ihr Zusatzpaket endet mit diesem Wechsel, und 7,50 € des schon Bezahlten rechnen wir Ihnen an.',
         );
         const total = panel.querySelector('.sp-addon-credits__total')?.textContent ?? '';
         expect(total).toContain('Nach der Anrechnung heute zu zahlen');
@@ -658,7 +658,7 @@ describe('a change scheduled for later says which add-ons end on its day', () =>
         const { panel } = await atThePreview(DMS_ENDS_AT_THE_CHANGE, { locale: 'de' });
 
         expect(addOnsSaidIn(panel).lines).toEqual([
-            'DMS ist in Pro enthalten, deshalb endet Ihr Add-on am 2027-01-01, wenn der Wechsel wirksam wird.',
+            'DMS ist in Pro enthalten, deshalb endet Ihr Zusatzpaket am 2027-01-01, wenn der Wechsel wirksam wird.',
         ]);
     });
 

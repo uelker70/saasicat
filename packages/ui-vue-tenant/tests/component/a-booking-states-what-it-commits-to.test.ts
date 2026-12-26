@@ -75,6 +75,7 @@ function mountPreview<Preview extends PreviewMoments>(
     preview: Preview,
     locale?: 'de' | 'en',
     loading = false,
+    names: { planLabel?(key: string): string; bundleLabel?(key: string): string } = {},
 ) {
     // `as never` on the component collapses the options type along with it, so
     // the options are built separately and handed over as one value.
@@ -99,6 +100,7 @@ function mountPreview<Preview extends PreviewMoments>(
             formatCurrency: (n: number) => `€ ${n.toFixed(2)}`,
             formatDate: (iso: string) => iso.slice(0, 10),
             featureLabel: (key: string) => key,
+            ...names,
         },
     };
     const wrapper = mount(BundlePreviewDialog as never, options as never);
@@ -368,5 +370,40 @@ describe('what is confirmed stands directly above the confirmation, outside what
 
         expect(terms().getAttribute('aria-live')).toBe('polite');
         expect(terms().textContent?.trim()).toBe('');
+    });
+});
+
+// @requirement SC-LANG-005 — Every string on a screen follows the language that was chosen
+describe('a feature the tenant has already', () => {
+    const TWICE = {
+        ...BASE,
+        redundantFeatures: [
+            { featureKey: 'export', coveredBy: 'PLAN', coveredByKey: 'PRO' },
+            { featureKey: 'audit', coveredBy: 'BUNDLE', coveredByKey: 'COMPLIANCE' },
+        ],
+    };
+    const NAMES = {
+        planLabel: (key: string) => (key === 'PRO' ? 'Professional' : key),
+        // A name is text, also where it reads like a pattern of a replacement.
+        bundleLabel: (key: string) => (key === 'COMPLIANCE' ? 'Recht & $& Ordnung' : key),
+    };
+    const lines = () => listed().map((line) => line?.replace(/\s+/g, ' '));
+
+    test('is said to be in the plan or the add-on, by its name', async () => {
+        mountPreview(TWICE, 'de', false, NAMES);
+        await nextTick();
+        expect(lines()).toEqual([
+            'export — schon in Ihrem Paket „Professional“',
+            'audit — schon im Zusatzpaket „Recht & $& Ordnung“',
+        ]);
+    });
+
+    test('in English with English quotation marks, and by the key without a name', async () => {
+        mountPreview(TWICE, 'en');
+        await nextTick();
+        expect(lines()).toEqual([
+            'export — already in the plan “PRO”',
+            'audit — already in the add-on “COMPLIANCE”',
+        ]);
     });
 });

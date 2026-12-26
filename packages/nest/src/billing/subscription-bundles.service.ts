@@ -333,9 +333,9 @@ export class SubscriptionBundlesService {
         planCycle: BillingCycle,
     ): Promise<SubscriptionBundleView[]> {
         const records = await this.repo.listBySubscription(subscriptionId);
-        // Resolve label/key/price from the booked BundleVersion so the UI
-        // displays booked bundles without a catalog join (otherwise UUID fallback, because
-        // the catalog can exclude filtered/superseded versions).
+        // Label, key and price come from the booked BundleVersion: the catalogue
+        // leaves out filtered and superseded versions, and without a label the
+        // page can call the booking no more than an add-on.
         return Promise.all(
             records.map(async (r) => {
                 const [bv, pending] = await Promise.all([

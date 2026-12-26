@@ -41,7 +41,7 @@
             <p v-else-if="usage.pendingPlan" class="sp-plan-section__sub">
                 {{ i18n.pendingChange }}:
                 {{ i18n.changeFromTo }}
-                <strong>{{ usage.pendingPlan }}</strong>
+                <strong>{{ pendingPlanName ?? usage.pendingPlan }}</strong>
                 <template v-if="usage.pendingEffectiveAt">
                     — {{ i18n.changeEffectiveAt }}
                     {{ writeDay(formatDate, usage.pendingEffectiveDays?.from) }}
@@ -123,6 +123,8 @@ const mayChange = useMayChangeSubscription();
 const props = defineProps<{
     usage: UsageSnapshotShape;
     currentPlanName: string;
+    /** The name of the plan a change is scheduled to; its key without one. */
+    pendingPlanName?: string | null;
     statusTone: BadgeTone;
     statusLabel: string;
     cycleLabel: string;

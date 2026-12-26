@@ -9,7 +9,7 @@ import TenantPlanCardHeader from '../../src/tenant-plan-section/TenantPlanCardHe
 import TenantPlanSection from '../../src/TenantPlanSection.vue';
 import { defaultTenantPlanSectionI18n } from '../../src/default-i18n';
 import { DEFAULT_SA_LOCALE } from '@saasicat/ui-vue';
-import type { UsageSnapshotShape } from '@saasicat/ui-vue';
+import type { HttpClient, UsageSnapshotShape } from '@saasicat/ui-vue';
 
 // Three states, not two, and the middle one is the one that gets lost.
 //
@@ -262,12 +262,14 @@ function sectionUsage(overrides: Record<string, unknown>) {
     };
 }
 
+type SectionUsage = ReturnType<typeof sectionUsage>;
+
 /**
  * Answers the reads the section makes, and nothing else. `HttpClient` is a
  * function rather than an object — a fetch-shaped one — so this returns
  * responses, not payloads.
  */
-function stubHttp(usage: Record<string, unknown>) {
+function stubHttp(usage: SectionUsage, plans: unknown[]): HttpClient {
     const respond = (payload: unknown) => ({
         status: 200,
         headers: { get: () => 'application/json' },
@@ -279,18 +281,18 @@ function stubHttp(usage: Record<string, unknown>) {
         if (url.includes('/usage')) return respond(usage);
         // The catalog reads answer with bare arrays, not envelopes.
         if (url.includes('/subscription-bundles')) return respond([]);
-        if (url.includes('/plans')) return respond([]);
+        if (url.includes('/plans')) return respond(plans);
         if (url.includes('/bundles')) return respond([]);
         if (url.includes('/feature-registry')) return respond([]);
         return respond({});
     };
 }
 
-async function mountSection(usage: Record<string, unknown>) {
+async function mountSection(usage: SectionUsage, plans: unknown[] = []) {
     const wrapper = mount(TenantPlanSection, {
         attachTo: document.body,
         props: {
-            http: stubHttp(usage) as never,
+            http: stubHttp(usage, plans),
             formatCurrency: (value: number) => `€ ${value.toFixed(2)}`,
             formatDate: (value: string | Date) => String(value).slice(0, 10),
         },
@@ -305,17 +307,30 @@ async function mountSection(usage: Record<string, unknown>) {
 }
 
 describe('the page around the card', () => {
+    const badge = (wrapper: VueWrapper) => wrapper.find('.sp-plan-section__meta .sp-badge').text();
     const ended = sectionUsage({ canceledAt: iso(-90), canceledEffectiveAt: iso(-60) });
     const running = sectionUsage({});
 
-    test('shows an ended subscription as cancelled, whatever its status column says', async () => {
+    test('shows an ended subscription as ended, whatever its status column says', async () => {
         const wrapper = await mountSection(ended);
 
         // The row still reads ACTIVE — nothing transitions it — so a badge
         // driven by the status alone would say "Active" here.
         expect(ended.status).toBe('ACTIVE');
-        expect(wrapper.text()).toContain(i18n.statusCanceled);
+        expect(badge(wrapper)).toBe(i18n.statusEnded);
         expect(wrapper.text()).not.toContain(i18n.nextBillingDate);
+    });
+
+    test('does not call one ended that is cancelled and still runs', async () => {
+        const wrapper = await mountSection(
+            sectionUsage({ canceledAt: iso(-1), canceledEffectiveAt: iso(1) }),
+        );
+        expect(badge(wrapper)).toBe(i18n.statusActive);
+    });
+
+    test('nor one the server calls cancelled without saying when it ends', async () => {
+        const wrapper = await mountSection(sectionUsage({ status: 'CANCELED' }));
+        expect(badge(wrapper)).toBe(i18n.statusCanceled);
     });
 
     test('and a running one keeps its badge and its billing date', async () => {

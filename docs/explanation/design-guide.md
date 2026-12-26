@@ -111,7 +111,7 @@ it reads every `.vue` under `src` for a click that flips a value the same
 template renders a body on, and for a view that declares itself a disclosure
 control with a hand-written `aria-expanded` or a native `<details>`.
 
-Four surfaces are deliberately not `AdminAccordion`, and each says why in its
+Three surfaces are deliberately not `AdminAccordion`, and each says why in its
 own source rather than in a list here. A note names the finding it excuses —
 ``sa-disclosure-exempt(writes `aria-expanded`): …`` — so it covers that one
 surface and nothing else. A second, unexplained disclosure in the same file is
@@ -122,9 +122,6 @@ still a failure, and so is a note left behind after its surface was migrated:
   `1 / -1`, so a self-contained wrapper would stop the columns lining up. The
   header is also six cells carrying checkboxes and text inputs, which cannot sit
   inside a `<button>`.
-- **`PackageSnapshotPanel.vue`** — it lives in `@saasicat/ui-vue-tenant` now,
-  a different package for a different audience with no UI framework in it, and a
-  raw-JSON toggle at the foot of a card is not a row in a list.
 - **`auth/SuperAdminSetupWizard.vue`** — a native `<details>`, already
   keyboard-operable and already announced. The screen is a centred first-run
   card outside `AdminLayout`, and the body it opens is one line of text.
@@ -133,7 +130,7 @@ still a failure, and so is a note left behind after its surface was migrated:
   carry `aria-current` itself while the page shown is in its closed section,
   which the accordion keeps on its frame.
 
-The first two and the menu still take the half of the recipe that is not layout:
+The catalogue and the menu still take the half of the recipe that is not layout:
 a `<button>` that reports `aria-expanded` and names the element it controls.
 `role="region"` is the part they leave — the accordion's body is named by a
 trigger carrying the row's title, a bare chevron makes a poor name for a

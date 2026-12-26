@@ -330,8 +330,8 @@ const bookedRows = computed<BookedRow[]>(() =>
         return {
             id: b.id,
             bundleVersionId: b.bundleVersionId,
-            // Server label takes precedence; catalog join only as fallback; UUID as last resort.
-            label: b.label ?? cat?.label ?? b.bundleVersionId,
+            // The server's name first, then the catalogue's, which lists only what is on sale.
+            label: b.label ?? cat?.label ?? i18n.value.myBundlesAddBundleLabel,
             // The server resolves the price for the rhythm the booking is in,
             // including the plan's override. The catalogue join is the fallback
             // and has to pick the same rhythm — and for a booking from before

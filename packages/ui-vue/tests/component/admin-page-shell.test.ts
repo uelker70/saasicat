@@ -665,18 +665,15 @@ describe('page shell contract', () => {
         // A marker names the finding it excuses and subtracts exactly that:
         //
         //     // sa-disclosure-exempt(toggles `showRaw`, writes `aria-expanded`):
-        //     // a tenant-facing raw payload toggle, in a directory that is leaving
+        //     // a raw payload toggle at the foot of a card, which is no row of a list
         //
-        // It used to name nothing, and a file that carried one was simply not
-        // asked the question again. That is not what any of the four markers in
-        // this package were written to say. Three of them explain a surface
-        // whose findings are TWO of the strings below, and the fourth explains a
-        // second trigger on an accordion that is already the shared one — none
-        // of them argued that the file should stop being read. Under a silencer
-        // the difference is invisible: adding a `<div>` with a click handler to
-        // a marked file, the exact shape this rule exists for, kept the suite
-        // green, and so did reverting a marked surface to the hand-rolled
-        // disclosure the marker was written beside.
+        // One that named nothing would keep the whole file from being read, and
+        // no marker in this package says that: each explains the findings of one
+        // surface, or a second trigger on an accordion that is already the
+        // shared one. Under a silencer the difference is invisible: a `<div>`
+        // with a click handler added to a marked file, the exact shape this rule
+        // exists for, would keep the suite green, and so would reverting a
+        // marked surface to the hand-rolled disclosure the marker stands beside.
         //
         // Naming the finding also makes the stale half sharper. It used to ask
         // whether ANY disclosure was left in a marked file, so a marker survived
@@ -1091,9 +1088,9 @@ describe('page shell contract', () => {
          * unnoticed — the exempt files are the detector's fixtures. If a
          * surface is migrated its marker has to go, and if the detector stops
          * seeing a finding a marker is still written against, this says so.
-         * Per finding, not per file: three of the four marked files have two
-         * findings each, so a file-wide question was answered "yes, something
-         * here is still a disclosure" by whichever of them was left.
+         * Per finding, not per file: a marked file can have several, so a
+         * file-wide question would be answered "yes, something here is still a
+         * disclosure" by whichever of them was left.
          */
         const review = (
             name: string,
@@ -1299,7 +1296,7 @@ describe('page shell contract', () => {
         const PROBE = 'probe.vue';
         const marked = (findings: string, reason: string): string =>
             `<script setup lang="ts">\n// ${MARKER_WORD}(${findings}): ${reason}\n</script>`;
-        const WHY = 'a tenant-facing raw payload toggle, deliberately';
+        const WHY = 'a raw payload toggle, deliberately';
 
         // A marker subtracts the finding it names, and leaves the rest standing.
         // This is the whole change: under the file-level marker the second entry
@@ -1351,7 +1348,7 @@ describe('page shell contract', () => {
             ),
         ).toEqual({
             unexplained: [
-                'probe.vue: `// sa-disclosure-exempt: a tenant-facing raw payload toggle, deliberately` names no finding it excuses',
+                'probe.vue: `// sa-disclosure-exempt: a raw payload toggle, deliberately` names no finding it excuses',
                 'probe.vue: uses `<details>`',
             ],
             stale: [],

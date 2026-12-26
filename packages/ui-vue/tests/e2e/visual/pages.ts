@@ -756,6 +756,33 @@ export const VISUAL_CASES: readonly VisualCase[] = [
             formatCurrency: (n: number) => `€ ${n.toFixed(2)}`,
             formatDate: (iso: string) => iso.slice(0, 10),
             featureLabel: (key: string) => key,
+            planLabel: (key: string) => ({ PRO: 'Professional' })[key] ?? key,
+            bundleLabel: (key: string) => ({ COMPLIANCE: 'Compliance' })[key] ?? key,
+        }),
+    }),
+    // The package as it was concluded: named by the offer, by the application
+    // and not at all, with every price it can state.
+    visualCase({
+        id: 'tenant-package-snapshot',
+        load: () => import('@saasicat/ui-vue-tenant/PackageSnapshotPanel.vue'),
+        props: () => ({
+            snapshot: {
+                planKey: 'PRO',
+                billingCycle: 'YEARLY',
+                lineItems: [
+                    { kind: 'bundle', sourceVersionId: 'bv-1', titleSnapshot: 'Analytics' },
+                ],
+                bundleVersionIds: ['bv-1', 'bv-2', 'bv-3'],
+                priceMonthlyNet: 49,
+                priceYearlyNet: 490,
+                priceTotalNet: 441,
+                capturedAt: '2026-01-02T09:30:00.000Z',
+            },
+            capturedDays: { from: '2026-01-02', until: '2026-01-01' },
+            planName: (key: string) => ({ PRO: 'Professional' })[key] ?? key,
+            bundleName: (id: string) => ({ 'bv-2': 'Priority support' })[id],
+            formatCurrency: (n: number) => `€ ${n.toFixed(2)}`,
+            formatDate: (iso: string | Date) => String(iso).slice(0, 10),
         }),
     }),
     visualCase({

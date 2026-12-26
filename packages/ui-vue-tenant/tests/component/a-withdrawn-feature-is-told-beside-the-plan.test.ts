@@ -219,7 +219,7 @@ describe('a withdrawn feature, beside the plan', () => {
         expect(text).toContain('Datenexport steht seit dem 2026-07-01 nicht zur Verfügung');
         expect(text).toContain(`Grund: ${REASON}`);
         expect(text).toContain(
-            'Standard (Monatlich): Sie zahlen € 5.00 netto/Monat weniger, solange es fehlt.',
+            'Standard (Monatlich): Sie zahlen € 5.00 netto/Monat weniger, solange die Funktion fehlt.',
         );
         expect(text).toContain('Export plus (Jährlich): Der Preis bleibt unverändert.');
         expect(text).toContain(i18n.featureWithdrawnEndRight);
@@ -237,8 +237,8 @@ describe('a withdrawn feature, beside the plan', () => {
         await aSection(aServer({ withdrawals: [{ ...WITHDRAWAL, lines: [PLAN_LINE, yearly] }] }));
 
         expect(linesShown()).toEqual([
-            'Standard (Monatlich): Sie zahlen € 5.00 netto/Monat weniger, solange es fehlt.',
-            'Standard (Jährlich): Ab Ihrem Wechsel am 2026-08-01 zahlen Sie € 40.00 netto/Jahr weniger, solange es fehlt.',
+            'Standard (Monatlich): Sie zahlen € 5.00 netto/Monat weniger, solange die Funktion fehlt.',
+            'Standard (Jährlich): Ab Ihrem Wechsel am 2026-08-01 zahlen Sie € 40.00 netto/Jahr weniger, solange die Funktion fehlt.',
         ]);
     });
 
@@ -283,7 +283,7 @@ describe('a withdrawn feature, beside the plan', () => {
 
         const text = card()?.textContent ?? '';
         expect(text).toContain('Datenexport steht ab dem 2999-01-01 nicht mehr zur Verfügung');
-        expect(text).toContain('Ab dem 2999-03-01 steht es wieder zur Verfügung.');
+        expect(text).toContain('Ab dem 2999-03-01 steht die Funktion wieder zur Verfügung.');
         expect(text).toContain('Standard (Monatlich): Die Minderung endete mit Ihrem Wechsel.');
         expect(text).toContain(i18n.featureWithdrawnSpecialTerms);
         expect(text, 'nothing may end at once before the date').not.toContain(
@@ -355,6 +355,19 @@ describe('ending at once while a feature is withdrawn', () => {
         expect(document.body.textContent).toContain('Export plus ist beendet.');
     });
 
+    // @requirement SC-LANG-005 — Every string on a screen follows the language that was chosen
+    test('calls an add-on the withdrawal lists no line for an add-on, never by the number of its booking', async () => {
+        const wrapper = await aSection(
+            aServer({ withdrawals: [{ ...WITHDRAWAL, lines: [PLAN_LINE] }] }),
+        );
+
+        await buttonNamed(wrapper, 'Zusatzpaket sofort beenden')!.trigger('click');
+        await flushPromises();
+
+        expect(dialogText()).toContain('Zusatzpaket sofort beenden?');
+        expect(document.body.textContent).not.toContain('sb-1');
+    });
+
     // @requirement SC-SUB-043 — A withdrawal reaches the line a change scheduled before it brings a subscription to
     test('keeps each plan line its own when the list is read again after an end', async () => {
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -378,7 +391,7 @@ describe('ending at once while a feature is withdrawn', () => {
         expect(linesShown()).toEqual([
             'Export plus (Jährlich): Der Preis bleibt unverändert.',
             'Standard (Jährlich): Die Minderung endete mit Ihrem Wechsel.',
-            'Standard (Monatlich): Sie zahlen € 5.00 netto/Monat weniger, solange es fehlt.',
+            'Standard (Monatlich): Sie zahlen € 5.00 netto/Monat weniger, solange die Funktion fehlt.',
         ]);
         expect(warn.mock.calls.flat().join(' ')).not.toContain('Duplicate keys');
         warn.mockRestore();

@@ -48,7 +48,7 @@ const PAGES: Array<{ name: string; shown: string; open: (http: HttpClient) => Vu
     },
     {
         name: 'the page of the add-ons',
-        shown: 'bv-1',
+        shown: 'Seats',
         open: (http) =>
             mount(MySubscriptionBundlesPage, {
                 attachTo: document.body,

@@ -411,7 +411,7 @@ describe('what switching early does to the add-ons beside the plan, asked before
 
         expect(addOnsSaidIn(confirmation())).toEqual({
             lines: [
-                'Calendar ist in Standard enthalten. Ihr Add-on endet mit diesem Wechsel, und € 5.00 des schon Bezahlten rechnen wir Ihnen an.',
+                'Calendar ist in Standard enthalten. Ihr Zusatzpaket endet mit diesem Wechsel, und € 5.00 des schon Bezahlten rechnen wir Ihnen an.',
             ],
             total: SAID.toAccount('€ 5.00'),
         });
@@ -468,7 +468,7 @@ const ARCHIVE_RUNS_ON: Pick<VersionRetiredNotice, 'addOnsOverlapping'> = {
 
 const ON_THE_DATE = {
     dmsEnds:
-        'DMS ist in Professional enthalten, deshalb endet Ihr Add-on am 2027-02-01, wenn Ihr Abonnement auf die neue Version übergeht.',
+        'DMS ist in Professional enthalten, deshalb endet Ihr Zusatzpaket am 2027-02-01, wenn Ihr Abonnement auf die neue Version übergeht.',
     archiveRunsOn:
         'Archive ist gekündigt und läuft bis 2027-02-15; bis dahin bezahlen Sie seine Funktionen doppelt, einmal in Professional.',
 };

@@ -17,8 +17,6 @@ import type { TaxNoteI18n } from './plan/tax-note.js';
 import type { IssueSentenceI18n } from './refusal-of.js';
 
 export interface TenantPlanSectionI18n extends TaxNoteI18n, IssueSentenceI18n {
-    sectionTitle: string;
-    sectionSubtitle: string;
     loading: string;
     /**
      * Above what the page still shows, where reading it again failed. It says
@@ -37,6 +35,8 @@ export interface TenantPlanSectionI18n extends TaxNoteI18n, IssueSentenceI18n {
     statusTrial: string;
     statusPastDue: string;
     statusCanceled: string;
+    /** The badge of a subscription whose cancellation has taken effect. */
+    statusEnded: string;
     statusPendingSales: string;
     trialEndsAt: string;
     pilotEndsAt: string;
@@ -86,7 +86,6 @@ export interface TenantPlanSectionI18n extends TaxNoteI18n, IssueSentenceI18n {
     usageTitle: string;
     /** #18 — feature / scope-of-services matrix (included + locked). */
     featuresOverviewTitle: string;
-    featuresActive: string;
     featuresLocked: string;
     /** Beside a feature withdrawn now; `{date}` is when it was taken away. */
     featureWithdrawnBadge: string;
@@ -169,6 +168,7 @@ export interface TenantPlanSectionI18n extends TaxNoteI18n, IssueSentenceI18n {
     bundlePreviewProrationDays: string;
     bundlePreviewNextPeriod: string;
     bundlePreviewTrialNote: string;
+    /** Where no prorated amount is due today, whatever the reason. */
     bundlePreviewNoPrice: string;
     bundlePreviewMinimumTermLabel: string;
     bundlePreviewMinimumTermMonths: string;
@@ -177,9 +177,12 @@ export interface TenantPlanSectionI18n extends TaxNoteI18n, IssueSentenceI18n {
     bundlePreviewEndsWithPlanLabel: string;
     bundlePreviewEndsWithPlanNote: string;
     bundlePreviewRedundantTitle: string;
+    /** After a feature the tenant has already: `{name}` is the plan that includes it. */
     bundlePreviewRedundantCoveredByPlan: string;
+    /** The same, where `{name}` is the add-on that includes it. */
     bundlePreviewRedundantCoveredByBundle: string;
     bundlePreviewMissingRequiresTitle: string;
+    /** Above the reasons a booking or a cancellation cannot be made. */
     bundlePreviewBlockersTitle: string;
     bundlePreviewWarningsTitle: string;
     bundlePreviewEffectiveAt: string;
@@ -394,21 +397,28 @@ export interface TenantPlanSectionI18n extends TaxNoteI18n, IssueSentenceI18n {
     packageSnapshotTitle: string;
     packageSnapshotSubtitle: string;
     packageSnapshotCapturedAt: string;
-    packageSnapshotOfferRef: string;
-    packageSnapshotPlanLabel: string;
-    packageSnapshotPlanVersionLabel: string;
+    /** Beside the name of the plan concluded, which need not be the one running. */
+    packageSnapshotName: string;
     packageSnapshotCycleLabel: string;
     packageSnapshotBundlesLabel: string;
     packageSnapshotBundlesEmpty: string;
+    /**
+     * One line for the add-ons concluded whose names the page does not have:
+     * `{count}`. It does not know why: a newer version may be on sale, or the
+     * catalogue could not be read.
+     */
+    packageSnapshotBundlesUnknown: string;
     packageSnapshotPriceMonthly: string;
     packageSnapshotPriceYearly: string;
     packageSnapshotPriceTotal: string;
     packageSnapshotNone: string;
-    packageSnapshotShowRaw: string;
-    packageSnapshotHideRaw: string;
+    /** Below the plan in the price summary: how many features it includes, `{count}`. */
+    priceSummaryFeatures: string;
+    /** The same for a plan with exactly one. */
+    priceSummaryOneFeature: string;
     /** Inline error prefix (`Fehler: …`). */
     errorLabel: string;
-    /** Tenant self-service page "Meine Bundles" (MySubscriptionBundlesPage). */
+    /** Tenant self-service page "My add-ons" (MySubscriptionBundlesPage). */
     myBundlesTitle: string;
     myBundlesSubtitle: string;
     /** The empty list, where the reader may not book (`SC-ADM-026`). */
@@ -425,10 +435,10 @@ export interface TenantPlanSectionI18n extends TaxNoteI18n, IssueSentenceI18n {
     myBundlesStatusEnded: string;
     myBundlesAddBundleLabel: string;
     myBundlesAddSelectPlaceholder: string;
+    /** Behind an amount, which carries its currency where the application writes one. */
     myBundlesPricePerMonthShort: string;
+    /** How many add-ons do not go with the tenant's plan: `{count}` and `{plan}`. */
     myBundlesHiddenIncompatible: string;
-    myBundlesBundleVersionIdLabel: string;
-    myBundlesBundleVersionIdPlaceholder: string;
     myBundlesMinimumTermLabel: string;
     myBundlesMinimumTermPlaceholder: string;
     /** The payment method, shown to whoever holds the billing permission. */
@@ -770,12 +780,10 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
     taxNoteDetailsMissing:
         'Alle Beträge sind Nettobeträge. Welche Umsatzsteuer hinzukommt, steht fest, sobald Ihre Rechnungsangaben vollständig sind.',
     taxNoteDueGross: 'Heute fällig mit Umsatzsteuer: {gross}',
-    sectionTitle: 'Paket & Verbrauch',
-    sectionSubtitle: 'Aktuelles Paket, Verbrauch und Bundles.',
     loading: 'Lade …',
     wizardChangedByAdministration: 'Den Wechsel nimmt die Administration Ihres Kontos vor.',
     endAtOnceByAdministration: 'Das sofortige Ende nimmt die Administration Ihres Kontos vor.',
-    noSubscription: 'Keine Subscription für diesen Mandanten gefunden.',
+    noSubscription: 'Für Ihr Konto wurde kein Abonnement gefunden.',
     shownMayBeOutdated:
         'Was Sie hier sehen, ist möglicherweise nicht mehr aktuell. Bitte laden Sie die Seite neu.',
     requestFailed:
@@ -787,29 +795,31 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
     statusTrial: 'Testphase',
     statusPastDue: 'Zahlung überfällig',
     statusCanceled: 'Gekündigt',
-    statusPendingSales: 'Vertrieb-Klärung',
+    statusEnded: 'Beendet',
+    statusPendingSales: 'In Klärung mit dem Vertrieb',
     trialEndsAt: 'Testphase endet am',
-    pilotEndsAt: 'Pilot endet am',
+    pilotEndsAt: 'Pilotphase endet am',
     nextBillingDate: 'Nächste Abrechnung',
-    pendingChange: 'Ausstehender Plan-Wechsel',
+    pendingChange: 'Vorgemerkter Paketwechsel',
     changeFromTo: 'Wechsel zu',
     changeEffectiveAt: 'wirksam ab',
     changePlanButton: 'Paket wechseln',
     wizardDeferredLead: 'Sie profitieren erst ab {date} von {plan}.',
     wizardDeferredBody:
-        'Ihr laufender Jahresvertrag bleibt bis zum {lastDay} unverändert. Neue Funktionen und Kontingente stehen Ihnen bis dahin nicht zur Verfügung — der Wechsel wird erst nach Ablauf der Mindestlaufzeit wirksam.',
+        'Ihr laufender Jahresvertrag bleibt bis zum {lastDay} unverändert. Neue Funktionen und Kontingente stehen Ihnen bis dahin nicht zur Verfügung, denn der Wechsel wird erst nach Ablauf der Mindestlaufzeit wirksam.',
     wizardDeferredAlternative:
         'Wenn Sie sofort profitieren möchten, behalten Sie den Jahresvertrag: Der Wechsel wird dann heute wirksam und anteilig für das laufende Jahr abgerechnet.',
     wizardDeferredKeepYearly: 'Jahresvertrag behalten und sofort wechseln',
     wizardDeferredAcknowledge: 'Ich habe verstanden, dass der Wechsel erst am {date} wirksam wird.',
-    wizardDowngradeLead: 'Ab {date} stehen Ihnen {count} Funktion(en) nicht mehr zur Verfügung.',
+    wizardDowngradeLead:
+        'Ab {date} stehen Ihnen die folgenden Funktionen nicht mehr zur Verfügung (Anzahl: {count}).',
     wizardDowngradeLeadQuotasOnly: 'Ab {date} gelten die geringeren Kontingente von {plan}.',
     wizardDowngradeBody:
-        'Ihr aktueller Vertrag läuft unverändert bis zum {lastDay} — bis dahin ändert sich nichts. Ihre Daten bleiben erhalten und werden nicht gelöscht; ein späteres Upgrade schaltet sie wieder frei.',
+        'Bis zum {lastDay} läuft Ihr aktueller Vertrag unverändert weiter. Der Wechsel löscht keine Daten. In einem größeren Paket können Sie sie später wieder nutzen.',
     wizardDowngradeAcknowledge: 'Ich habe verstanden, was ab {date} entfällt.',
     wizardCycleChangeLead: 'Die Umstellung auf {cycle} wird erst zum {date} wirksam.',
     wizardCycleChangeBody:
-        'Bis zum {lastDay} bleibt alles unverändert — gleicher Plan, gleiche Kontingente, gleicher Preis. Ab dann gilt der neue Zahlungsrhythmus, und damit beginnt eine neue Mindestlaufzeit.',
+        'Bis zum {lastDay} bleibt alles unverändert: das Paket, die Kontingente und der Preis. Ab dann gilt der neue Abrechnungsrhythmus, und damit beginnt eine neue Mindestlaufzeit.',
     wizardCycleChangeAcknowledge:
         'Ich habe verstanden, dass die Umstellung erst am {date} wirksam wird.',
     cancelSubscriptionButton: 'Abonnement kündigen',
@@ -820,7 +830,7 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
     endedOn: 'Ihr Abonnement ist beendet seit dem',
     cancelConfirmTitle: 'Abonnement kündigen?',
     cancelConfirmBody:
-        'Ihr Abonnement läuft danach unverändert weiter bis zum {date} — Funktionen, Kontingente und Abrechnung bleiben bis dahin gleich.',
+        'Ihr Abonnement läuft danach bis zum {date} unverändert weiter. Funktionen, Kontingente und Abrechnung bleiben bis dahin gleich.',
     cancelConfirmLate:
         'Die Kündigungsfrist für die laufende Periode ist am {deadline} abgelaufen. Die Kündigung wird deshalb erst zum {date} wirksam.',
     cancelConfirmAction: 'Zum {date} kündigen',
@@ -830,7 +840,6 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
         'Danach können Sie Ihre Daten bis einschließlich {readOnlyUntil} nur noch lesen, nicht mehr ändern. Am {deletesOn} werden sie gelöscht.',
     usageTitle: 'Verbrauch',
     featuresOverviewTitle: 'Leistungsumfang',
-    featuresActive: 'Enthalten',
     featuresLocked: 'Nicht enthalten',
     featureWithdrawnBadge: 'Nicht verfügbar seit {date}',
     featureWithdrawnBadgeAhead: 'Ab {date} nicht verfügbar',
@@ -839,17 +848,18 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
     featureWithdrawnTitleAhead: '{feature} steht ab dem {date} nicht mehr zur Verfügung',
     featureWithdrawnReason: 'Grund: {reason}',
     featureWithdrawnLoadFailed:
-        'Ob ein Feature Ihres Abonnements zurückgezogen ist, konnte nicht gelesen werden.',
-    featureWithdrawnLifted: 'Ab dem {date} steht es wieder zur Verfügung.',
-    featureWithdrawnReduction: '{line}: Sie zahlen {amount} {unit} weniger, solange es fehlt.',
+        'Ob eine Funktion Ihres Abonnements zurzeit nicht verfügbar ist, konnte nicht gelesen werden.',
+    featureWithdrawnLifted: 'Ab dem {date} steht die Funktion wieder zur Verfügung.',
+    featureWithdrawnReduction:
+        '{line}: Sie zahlen {amount} {unit} weniger, solange die Funktion fehlt.',
     featureWithdrawnNoReduction: '{line}: Der Preis bleibt unverändert.',
     featureWithdrawnReductionEnded: '{line}: Die Minderung endete mit Ihrem Wechsel.',
     featureWithdrawnReductionFromChange:
-        '{line}: Ab Ihrem Wechsel am {date} zahlen Sie {amount} {unit} weniger, solange es fehlt.',
+        '{line}: Ab Ihrem Wechsel am {date} zahlen Sie {amount} {unit} weniger, solange die Funktion fehlt.',
     featureWithdrawnSpecialTerms:
-        'Sie haben dieses Feature über Sonderkonditionen. Eine Minderung vereinbart Ihr Anbieter direkt mit Ihnen.',
+        'Sie haben diese Funktion über Sonderkonditionen. Eine Minderung vereinbart Ihr Anbieter direkt mit Ihnen.',
     featureWithdrawnEndRight:
-        'Solange es fehlt, können Sie sofort und ohne Frist beenden. Die bereits bezahlte Zeit danach wird Ihnen gutgeschrieben.',
+        'Solange die Funktion fehlt, können Sie sofort und ohne Frist beenden. Die bereits bezahlte Zeit danach wird Ihnen gutgeschrieben.',
     featureWithdrawnEndSubscription: 'Abonnement sofort beenden',
     featureWithdrawnEndAddOn: '{addOn} sofort beenden',
     endAtOnceTitleSubscription: 'Abonnement sofort beenden?',
@@ -862,55 +872,55 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
     endAtOnceNoCredit: 'Für die Zeit danach wurde nichts berechnet; es gibt nichts gutzuschreiben.',
     endAtOnceConfirm: 'Sofort beenden',
     endAtOnceEndedAddOn: '{addOn} ist beendet.',
-    bundlesStoreTitle: 'Bundles',
-    bundlesBookedTitle: 'Gebuchte Bundles',
-    bundlesAvailableTitle: 'Verfügbare Bundles',
-    bundlesAvailableEmpty: 'Aktuell sind keine zusätzlichen Bundles verfügbar.',
+    bundlesStoreTitle: 'Zusatzpakete',
+    bundlesBookedTitle: 'Gebuchte Zusatzpakete',
+    bundlesAvailableTitle: 'Verfügbare Zusatzpakete',
+    bundlesAvailableEmpty: 'Zurzeit sind keine weiteren Zusatzpakete verfügbar.',
     bundlesPerMonth: 'netto/Monat',
     bundlesPerYear: 'netto/Jahr',
     bundleCycleLegend: 'Abrechnung der Zusatzpakete',
     bundleNotPricedForCycle: 'In diesem Rhythmus nicht erhältlich',
-    bundleBookAction: 'Bundle buchen',
+    bundleBookAction: 'Zusatzpaket buchen',
     bundleBookInProgress: 'Buchung läuft …',
     bundleCancelAction: 'Kündigen',
     bundleReactivateAction: 'Reaktivieren',
-    bundleReactivateConfirmTitle: 'Bundle reaktivieren',
+    bundleReactivateConfirmTitle: 'Zusatzpaket reaktivieren',
     bundleReactivateConfirmBody:
-        'Die Kündigung wird rückgängig gemacht. Das Bundle bleibt gebucht, läuft regulär weiter und wird wieder abgerechnet.',
+        'Die Kündigung wird rückgängig gemacht. Das Zusatzpaket bleibt gebucht, läuft weiter und wird wieder abgerechnet.',
     bundleCanceledAt: 'Gekündigt zum',
     bundleMinimumTermUntil: 'Mindestlaufzeit bis',
     bundleIncludesLabel: 'Enthält',
     bundleAlreadyBooked: 'Bereits gebucht',
     bundleCovered: 'Schon enthalten',
-    bundleCoveredBy: 'Alle Funktionen dieses Bundles sind schon in {coveredBy} enthalten.',
+    bundleCoveredBy: 'Alle Funktionen dieses Zusatzpakets sind schon in {coveredBy} enthalten.',
     bundleOverlapsWith:
         'Schon in {coveredBy} enthalten: {features}. Diese Funktionen würden Sie doppelt bezahlen.',
     bundleMissingRequires: 'Benötigt',
-    bundlePreviewAddTitle: 'Bundle buchen',
-    bundlePreviewCancelTitle: 'Bundle kündigen',
+    bundlePreviewAddTitle: 'Zusatzpaket buchen',
+    bundlePreviewCancelTitle: 'Zusatzpaket kündigen',
     bundlePreviewLoading: 'Vorschau wird berechnet …',
     bundlePreviewProrationTitle: 'Anteilige Abrechnung',
     bundlePreviewProratedNow: 'Heute anteilig fällig',
     bundlePreviewProrationDays: 'Tage',
-    bundlePreviewNextPeriod: 'Regulär ab nächster Periode',
+    bundlePreviewNextPeriod: 'Regulär ab dem nächsten Abrechnungszeitraum',
     bundlePreviewTrialNote:
-        'Während der Testphase fällt nichts an — die Abrechnung beginnt mit der ersten bezahlten Periode.',
-    bundlePreviewNoPrice: 'Für den aktuellen Abrechnungszyklus ist kein Listenpreis gepflegt.',
+        'Während der Testphase fällt nichts an. Die Abrechnung beginnt mit dem ersten bezahlten Zeitraum.',
+    bundlePreviewNoPrice: 'Heute wird nichts berechnet.',
     bundlePreviewMinimumTermLabel: 'Mindestlaufzeit',
     bundlePreviewMinimumTermMonths: 'Monate, bis',
     bundlePreviewMinimumTermNone: 'Keine Mindestlaufzeit',
-    bundlePreviewFirstPeriodLabel: 'Erste Abrechnungsperiode bis',
-    bundlePreviewEndsWithPlanLabel: 'Endet mit dem Tarif am',
+    bundlePreviewFirstPeriodLabel: 'Erster Abrechnungszeitraum bis',
+    bundlePreviewEndsWithPlanLabel: 'Endet mit Ihrem Paket am',
     bundlePreviewEndsWithPlanNote:
-        'Das Bundle läuft im Takt des Tarifs und endet mit ihm — ohne eigene Kündigung. Endet der Tarif vorzeitig, wird die angebrochene Periode nicht erstattet.',
-    bundlePreviewRedundantTitle: 'Bereits enthaltene Features (würden doppelt bezahlt)',
-    bundlePreviewRedundantCoveredByPlan: 'bereits im Plan',
-    bundlePreviewRedundantCoveredByBundle: 'bereits im Bundle',
-    bundlePreviewMissingRequiresTitle: 'Fehlende Voraussetzungen',
-    bundlePreviewBlockersTitle: 'Buchung nicht möglich',
+        'Das Zusatzpaket endet spätestens mit Ihrem Paket, ohne dass Sie es eigens kündigen. Endet Ihr Paket vorzeitig, wird der angebrochene Abrechnungszeitraum des Zusatzpakets nicht erstattet.',
+    bundlePreviewRedundantTitle: 'Schon enthaltene Funktionen, die Sie doppelt bezahlen würden',
+    bundlePreviewRedundantCoveredByPlan: 'schon in Ihrem Paket „{name}“',
+    bundlePreviewRedundantCoveredByBundle: 'schon im Zusatzpaket „{name}“',
+    bundlePreviewMissingRequiresTitle: 'Es fehlt',
+    bundlePreviewBlockersTitle: 'Das ist zurzeit nicht möglich',
     bundlePreviewWarningsTitle: 'Hinweise',
     bundlePreviewEffectiveAt: 'Kündigung wirksam zum',
-    bundlePreviewSavings: 'Ersparnis in der ersten Periode ab Wirksamkeit',
+    bundlePreviewSavings: 'Ersparnis im ersten Abrechnungszeitraum nach dem Ende',
     bundlePreviewConfirmAdd: 'Kostenpflichtig buchen',
     bundlePreviewConfirmCancel: 'Kündigung bestätigen',
     bundlePreviewInProgress: 'Wird ausgeführt …',
@@ -946,7 +956,7 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
     versionOfferConfirmMoreForMore:
         'Der Wechsel gilt sofort. Für den Rest der laufenden Periode wird die anteilige Differenz berechnet, wenn Ihr Abrechnungsrhythmus teurer wird; ab der nächsten Periode gilt der neue Preis.',
     versionOfferConfirmTakesAway:
-        'Der Wechsel gilt zum {date}. Ab dann enthält Ihr Paket, was die Spalte „Neue Version“ zeigt — was dort fehlt oder niedriger ist, entfällt. Bis dahin bleibt alles, wie es ist.',
+        'Der Wechsel gilt zum {date}. Ab dann enthält Ihr Paket, was in der Spalte „Neue Version“ steht. Was dort fehlt oder niedriger ist, entfällt. Bis dahin bleibt alles, wie es ist.',
     versionOfferConfirmAction: 'Wechsel bestätigen',
     versionOfferSwitchedNow: 'Sie nutzen jetzt Version {version}.',
     versionOfferSwitchScheduled: 'Der Wechsel zu Version {version} ist zum {date} vorgemerkt.',
@@ -996,7 +1006,7 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
     bundleOfferConfirmMoreForMore:
         'Der Wechsel gilt sofort. Für den Rest des laufenden Abrechnungszeitraums der Buchung wird die anteilige Differenz berechnet; ab dem nächsten gilt der neue Preis.',
     bundleOfferConfirmTakesAway:
-        'Der Wechsel gilt zum {date}. Ab dann enthält {bundle}, was die Spalte „Neue Version“ zeigt — was dort fehlt oder niedriger ist, entfällt. Bis dahin bleibt alles, wie es ist.',
+        'Der Wechsel gilt zum {date}. Ab dann enthält {bundle}, was in der Spalte „Neue Version“ steht. Was dort fehlt oder niedriger ist, entfällt. Bis dahin bleibt alles, wie es ist.',
     bundleOfferSwitchScheduled: '{bundle} wechselt zum {date} auf Version {version}.',
     wizardTitle: 'Paket wechseln',
     wizardClose: 'Schließen',
@@ -1009,7 +1019,7 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
     wizardNotSoldInCycle: 'In diesem Rhythmus nicht erhältlich',
     wizardStepChoose: 'Paket wählen',
     wizardStepChooseIntro:
-        'Wählen Sie Ihr Ziel-Paket und den Abrechnungszyklus. Im nächsten Schritt zeigen wir Verbrauchs-Check und Feature-Diff.',
+        'Wählen Sie das neue Paket und den Abrechnungsrhythmus. Im nächsten Schritt sehen Sie, ob Ihr Verbrauch hineinpasst und welche Funktionen hinzukommen oder wegfallen.',
     wizardStepPreview: 'Vorschau',
     wizardStepConfirm: 'Bestätigen',
     wizardNext: 'Weiter',
@@ -1018,21 +1028,21 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
     wizardEffectiveAtLabel: 'Wirksam ab',
     wizardEffectiveImmediate: 'Wirksam sofort',
     wizardProrationTitle: 'Anteilige Abrechnung',
-    wizardProrationLine: 'Mehrbetrag bis Periodenende:',
+    wizardProrationLine: 'Mehrbetrag bis zum Ende des Abrechnungszeitraums:',
     wizardProrationDays: 'Tage',
-    wizardNewPeriodLine: 'Neue Periode ab heute:',
-    wizardRemainderLine: 'Abzüglich des nicht genutzten Rests der laufenden Periode:',
+    wizardNewPeriodLine: 'Neuer Abrechnungszeitraum ab heute:',
+    wizardRemainderLine: 'Abzüglich des nicht genutzten Rests des laufenden Abrechnungszeitraums:',
     wizardEarlierContractCharged:
         'Rabatte und Preisminderungen aus Ihrem bisherigen Vertrag rechnen wir mit dem Wechsel ab: Wir berechnen {amount} netto nach, auf einer eigenen Rechnung.',
     wizardEarlierContractCredited:
         'Rabatte und Preisminderungen aus Ihrem bisherigen Vertrag rechnen wir mit dem Wechsel ab: Wir schreiben Ihnen {amount} netto gut, auf einer eigenen Rechnung.',
-    wizardLimitsTitle: 'Limit-Vergleich',
+    wizardLimitsTitle: 'Kontingente im Vergleich',
     wizardLimitsUsed: 'Verbrauch',
     wizardLimitsCurrent: 'Aktuell',
-    wizardLimitsTarget: 'Ziel',
+    wizardLimitsTarget: 'Neu',
     wizardFeaturesGained: 'Neu freigeschaltet',
-    wizardFeaturesLost: 'Wegfallende Features',
-    wizardBlockersTitle: 'Verhinderungs-Gründe',
+    wizardFeaturesLost: 'Wegfallende Funktionen',
+    wizardBlockersTitle: 'Was dem Wechsel entgegensteht',
     wizardConfirmImmediate: 'Der Wechsel wird sofort wirksam.',
     wizardConfirmScheduled: 'Der Wechsel wird wirksam zum',
     wizardConfirmAction: 'Wechsel bestätigen',
@@ -1040,25 +1050,25 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
     wizardConfirmPriceTitle: 'Preisübersicht',
     wizardConfirmProratedNow: 'Heute anteilig fällig',
     wizardConfirmDueNow: 'Heute fällig',
-    wizardConfirmRecurringNext: 'Regulär ab nächster Periode',
+    wizardConfirmRecurringNext: 'Regulär ab dem nächsten Abrechnungszeitraum',
     wizardConfirmRecurringFrom: 'Regulär fällig ab',
     wizardConfirmPerCycleMonthly: 'pro Monat',
     wizardConfirmPerCycleYearly: 'pro Jahr',
     wizardConfirmTrialNote: 'Während der Testphase fällt nichts an.',
     wizardConfirmRecurringTrialEnd: 'Regulär ab Ende der Testphase',
-    wizardChangeTypeUpgrade: 'Upgrade',
-    wizardChangeTypeDowngrade: 'Downgrade',
-    wizardChangeTypeCycle: 'Zyklus-Wechsel',
+    wizardChangeTypeUpgrade: 'Größeres Paket',
+    wizardChangeTypeDowngrade: 'Kleineres Paket',
+    wizardChangeTypeCycle: 'Anderer Abrechnungsrhythmus',
     wizardChangeTypeNoop: 'Keine Änderung',
     wizardSubscriptionChanged:
         'Ihr Abonnement hat sich inzwischen geändert, deshalb wurde nichts gewechselt. Wir haben die Vorschau neu berechnet; bitte prüfen Sie sie, bevor Sie bestätigen.',
     addOnEnds:
-        '{bundleName} ist in {coveredBy} enthalten. Ihr Add-on endet mit diesem Wechsel, und {amount} des schon Bezahlten rechnen wir Ihnen an.',
+        '{bundleName} ist in {coveredBy} enthalten. Ihr Zusatzpaket endet mit diesem Wechsel, und {amount} des schon Bezahlten rechnen wir Ihnen an.',
     addOnEndsNothingToCredit: ERROR_MESSAGES_DE.ADD_ON_ENDS_WITH_CHANGE_NOTHING_TO_CREDIT,
     addOnEndsWhenChangeTakesEffect:
-        '{bundleName} ist in {coveredBy} enthalten, deshalb endet Ihr Add-on am {date}, wenn der Wechsel wirksam wird.',
+        '{bundleName} ist in {coveredBy} enthalten, deshalb endet Ihr Zusatzpaket am {date}, wenn der Wechsel wirksam wird.',
     addOnEndsAtRetirement:
-        '{bundleName} ist in {coveredBy} enthalten, deshalb endet Ihr Add-on am {date}, wenn Ihr Abonnement auf die neue Version übergeht.',
+        '{bundleName} ist in {coveredBy} enthalten, deshalb endet Ihr Zusatzpaket am {date}, wenn Ihr Abonnement auf die neue Version übergeht.',
     addOnOverlaps: ERROR_MESSAGES_DE.ADD_ON_OVERLAPS_UNTIL,
     addOnDueAfterCredit: 'Nach der Anrechnung heute zu zahlen',
     addOnCreditedToAccount:
@@ -1069,46 +1079,45 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
         '{coveredBy} enthält alle Funktionen von {bundleName}, deshalb endet {bundleName}, sobald Sie bestätigen.',
     subscriptionChangedBeforeConfirming:
         'Ihr Abonnement hat sich inzwischen geändert, deshalb wurde nichts übernommen. Wir haben neu berechnet, was Ihre Bestätigung bewirkt; bitte prüfen Sie es, bevor Sie bestätigen.',
-    packageSnapshotTitle: 'Gebuchtes Paket (Snapshot)',
+    packageSnapshotTitle: 'Ihr Paket bei Vertragsabschluss',
     packageSnapshotSubtitle:
-        'Schreibgeschützte Kopie des Pakets, wie es beim Abschluss vermarktet wurde.',
-    packageSnapshotCapturedAt: 'Erfasst am',
-    packageSnapshotOfferRef: 'Angebots-Referenz',
-    packageSnapshotPlanLabel: 'Plan',
-    packageSnapshotPlanVersionLabel: 'Plan-Version',
-    packageSnapshotCycleLabel: 'Abrechnungszyklus',
-    packageSnapshotBundlesLabel: 'Enthaltene Bundles',
-    packageSnapshotBundlesEmpty: 'Keine Bundles im Paket.',
+        'So war das Paket angeboten, als Sie es abgeschlossen haben. Spätere Änderungen stehen hier nicht.',
+    packageSnapshotCapturedAt: 'Festgehalten am',
+    packageSnapshotName: 'Abgeschlossenes Paket',
+    packageSnapshotCycleLabel: 'Abrechnungsrhythmus',
+    packageSnapshotBundlesLabel: 'Enthaltene Zusatzpakete',
+    packageSnapshotBundlesEmpty: 'Keine Zusatzpakete enthalten.',
+    packageSnapshotBundlesUnknown: 'Name nicht verfügbar: {count}',
     packageSnapshotPriceMonthly: 'Preis monatlich',
     packageSnapshotPriceYearly: 'Preis jährlich',
     packageSnapshotPriceTotal: 'Gesamtpreis',
-    packageSnapshotNone: 'Diese Subscription wurde nicht über ein Webseiten-Angebot abgeschlossen.',
-    packageSnapshotShowRaw: 'Rohdaten anzeigen',
-    packageSnapshotHideRaw: 'Rohdaten ausblenden',
+    packageSnapshotNone:
+        'Dieses Abonnement wurde nicht über ein Angebot auf der Website abgeschlossen.',
+    priceSummaryFeatures: '{count} Funktionen',
+    priceSummaryOneFeature: '1 Funktion',
     errorLabel: 'Fehler',
-    myBundlesTitle: 'Meine Bundles',
+    myBundlesTitle: 'Meine Zusatzpakete',
     myBundlesSubtitle:
-        'Eigenständig gebuchte Add-On-Pakete zu Ihrem Plan. Mindestlaufzeit + Kündigungs- Termin pro Bundle.',
-    myBundlesEmpty: 'Sie haben noch kein Bundle gebucht.',
-    myBundlesEmptyPrefix: 'Sie haben noch kein Bundle gebucht. Über',
-    myBundlesEmptySuffix: 'können Sie Ihr Paket um zusätzliche Features & Quotas erweitern.',
+        'Zusatzpakete, die Sie zu Ihrem Paket gebucht haben, mit Mindestlaufzeit und Kündigungstermin.',
+    myBundlesEmpty: 'Sie haben noch kein Zusatzpaket gebucht.',
+    myBundlesEmptyPrefix: 'Sie haben noch kein Zusatzpaket gebucht. Über',
+    myBundlesEmptySuffix: 'können Sie Ihr Paket um Funktionen und Kontingente erweitern.',
     myBundlesBookedSince: 'Gebucht seit',
     myBundlesCanceledAt: 'Gekündigt am',
     myBundlesRunsUntil: 'läuft bis',
-    myBundlesCancelInProgress: 'Kündige …',
-    myBundlesBookInProgress: 'Buche …',
+    myBundlesCancelInProgress: 'Wird gekündigt …',
+    myBundlesBookInProgress: 'Wird gebucht …',
     myBundlesCancelConfirm:
-        'Bundle wirklich kündigen? Die Kündigung wird zum nächstmöglichen Termin wirksam.',
-    myBundlesStatusCanceledPending: 'Kündigung wirksam ab …',
+        'Möchten Sie dieses Zusatzpaket wirklich kündigen? Die Kündigung wird zum nächstmöglichen Termin wirksam.',
+    myBundlesStatusCanceledPending: 'Gekündigt',
     myBundlesStatusEnded: 'Beendet',
-    myBundlesAddBundleLabel: 'Bundle',
-    myBundlesAddSelectPlaceholder: '— bitte wählen —',
-    myBundlesPricePerMonthShort: '€ / Mo',
-    myBundlesHiddenIncompatible: 'weitere Bundle(s) ausgeblendet — nicht kompatibel mit Plan',
-    myBundlesBundleVersionIdLabel: 'BundleVersion-ID',
-    myBundlesBundleVersionIdPlaceholder: 'UUID der gewünschten Bundle-Version',
-    myBundlesMinimumTermLabel: 'Mindestlaufzeit (Monate, optional)',
-    myBundlesMinimumTermPlaceholder: 'Default: 12',
+    myBundlesAddBundleLabel: 'Zusatzpaket',
+    myBundlesAddSelectPlaceholder: 'Bitte wählen',
+    myBundlesPricePerMonthShort: 'im Monat',
+    myBundlesHiddenIncompatible:
+        'Nicht zu Ihrem Paket {plan} buchbar und deshalb nicht angezeigt: {count}',
+    myBundlesMinimumTermLabel: 'Mindestlaufzeit in Monaten (freiwillig)',
+    myBundlesMinimumTermPlaceholder: 'leer: Vorgabe Ihres Anbieters',
     paymentMethodTitle: 'Zahlungsmethode',
     paymentMethodNone: 'Noch keine Zahlungsmethode hinterlegt.',
     paymentMethodCard: '{brand} mit Endziffern {last4}, gültig bis {expiry}',
@@ -1118,7 +1127,7 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
     paymentMethodAdd: 'Zahlungsmethode hinterlegen',
     paymentMethodChange: 'Zahlungsmethode ändern',
     paymentMethodGatewayNote:
-        'Karte oder IBAN geben Sie im Formular des Zahlungsanbieters ein. Hier wird nur ein Verweis darauf gespeichert.',
+        'Karte oder IBAN geben Sie im Formular des Zahlungsanbieters ein. Hier speichern wir nie die vollständige Nummer, sondern nur einen Verweis darauf und die Angaben, an denen Sie das Zahlungsmittel wiedererkennen, zum Beispiel die letzten vier Ziffern.',
     paymentMethodReplaceWait:
         'Eine neue Karte wird für Fälliges sofort belastet, eine neue Lastschrift frühestens am {date}, nach der Vorlaufzeit ab ihrer Ankündigung.',
     paymentMethodLoadFailed: 'Die Zahlungsmethode konnte nicht geladen werden.',
@@ -1132,7 +1141,7 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
     billingDetailsBusinessTrue: 'Unternehmen',
     billingDetailsBusinessFalse: 'Verbraucher',
     billingDetailsHeldBack:
-        'Ein neuer Vertrag – etwa für einen Planwechsel – ist so noch nicht möglich.',
+        'So ist noch kein neuer Vertrag möglich, zum Beispiel für einen Paketwechsel.',
     billingDetailsMissing: 'Bitte ergänzen Sie: {fields}.',
     billingAddressIncomplete:
         'Ihre Rechnungsadresse ist noch nicht vollständig. Bitte ergänzen Sie unter „{section}“: {fields}.',
@@ -1245,12 +1254,12 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
     accessKeepLine: '{label}: {count}',
     returnAction: 'Wieder abonnieren',
     returnIntro:
-        'Wählen Sie einen Plan und einen Abrechnungsrhythmus. Das neue Abonnement gilt zu den heutigen Preisen und Bedingungen.',
-    returnPlansLoadFailed: 'Die Pläne konnten nicht geladen werden.',
-    returnNoPlans: 'Hier lässt sich derzeit kein Plan abonnieren.',
+        'Wählen Sie ein Paket und einen Abrechnungsrhythmus. Das neue Abonnement gilt zu den heutigen Preisen und Bedingungen.',
+    returnPlansLoadFailed: 'Die Pakete konnten nicht geladen werden.',
+    returnNoPlans: 'Hier lässt sich derzeit kein Paket abonnieren.',
     returnPriceNet: '{net} {unit}',
     returnPriceWithTax: 'Mit Umsatzsteuer: {gross} {per}',
-    returnWithdrawnFeatures: 'Eingeschränkte Verfügbarkeit in diesem Plan:',
+    returnWithdrawnFeatures: 'Eingeschränkte Verfügbarkeit in diesem Paket:',
     returnSetOff:
         'Abzüglich des nicht genutzten Rests Ihres bisherigen Abonnements bis einschließlich {end} ({days} von {total} Tagen): {amount}',
     returnSetOffCoversAll:
@@ -1291,12 +1300,10 @@ export const DEFAULT_I18N_EN: TenantPlanSectionI18n = {
     taxNoteDetailsMissing:
         'All amounts are net. Which VAT is added is settled once your billing details are complete.',
     taxNoteDueGross: 'Due today including VAT: {gross}',
-    sectionTitle: 'Plan & usage',
-    sectionSubtitle: 'Current plan, usage and bundles.',
     loading: 'Loading …',
     wizardChangedByAdministration: "The change is made by your account's administration.",
     endAtOnceByAdministration: "Ending at once is done by your account's administration.",
-    noSubscription: 'No subscription found for this tenant.',
+    noSubscription: 'No subscription was found for your account.',
     shownMayBeOutdated: 'What you see here may no longer be up to date. Please reload the page.',
     requestFailed: 'That did not work. Please reload the page and try again.',
     activePlan: 'Current plan',
@@ -1306,6 +1313,7 @@ export const DEFAULT_I18N_EN: TenantPlanSectionI18n = {
     statusTrial: 'Trial',
     statusPastDue: 'Payment overdue',
     statusCanceled: 'Canceled',
+    statusEnded: 'Ended',
     statusPendingSales: 'Sales review',
     trialEndsAt: 'Trial ends on',
     pilotEndsAt: 'Pilot ends on',
@@ -1324,7 +1332,7 @@ export const DEFAULT_I18N_EN: TenantPlanSectionI18n = {
     wizardDowngradeLead: 'From {date} you no longer have {count} feature(s).',
     wizardDowngradeLeadQuotasOnly: 'From {date} the smaller quotas of {plan} apply.',
     wizardDowngradeBody:
-        'Your current contract runs unchanged until {lastDay} — nothing changes before then. Your data is kept and never deleted; upgrading again unlocks it.',
+        'Your current contract runs unchanged until {lastDay}. The change deletes no data; a larger plan makes it usable again.',
     wizardDowngradeAcknowledge: 'I understand what falls away on {date}.',
     wizardCycleChangeLead: 'Switching to {cycle} takes effect on {date}, not before.',
     wizardCycleChangeBody:
@@ -1348,7 +1356,6 @@ export const DEFAULT_I18N_EN: TenantPlanSectionI18n = {
         'After that you can still read your data until the end of {readOnlyUntil}, but no longer change it. On {deletesOn} it is deleted.',
     usageTitle: 'Usage',
     featuresOverviewTitle: 'Features',
-    featuresActive: 'Included',
     featuresLocked: 'Not included',
     featureWithdrawnBadge: 'Not available since {date}',
     featureWithdrawnBadgeAhead: 'Not available from {date}',
@@ -1381,32 +1388,32 @@ export const DEFAULT_I18N_EN: TenantPlanSectionI18n = {
         'Nothing was charged for the time after that, so there is nothing to credit.',
     endAtOnceConfirm: 'End now',
     endAtOnceEndedAddOn: '{addOn} has ended.',
-    bundlesStoreTitle: 'Bundles',
-    bundlesBookedTitle: 'Booked bundles',
-    bundlesAvailableTitle: 'Available bundles',
-    bundlesAvailableEmpty: 'There are currently no additional bundles available.',
+    bundlesStoreTitle: 'Add-ons',
+    bundlesBookedTitle: 'Booked add-ons',
+    bundlesAvailableTitle: 'Available add-ons',
+    bundlesAvailableEmpty: 'There are currently no further add-ons available.',
     bundlesPerMonth: 'net/month',
     bundlesPerYear: 'net/year',
     bundleCycleLegend: 'Billing for add-ons',
     bundleNotPricedForCycle: 'Not available in this rhythm',
-    bundleBookAction: 'Book bundle',
+    bundleBookAction: 'Book add-on',
     bundleBookInProgress: 'Booking …',
     bundleCancelAction: 'Cancel',
     bundleReactivateAction: 'Reactivate',
-    bundleReactivateConfirmTitle: 'Reactivate bundle',
+    bundleReactivateConfirmTitle: 'Reactivate add-on',
     bundleReactivateConfirmBody:
-        'The cancellation will be reverted. The bundle stays booked, continues to run normally and will be billed again.',
+        'The cancellation will be reverted. The add-on stays booked, continues to run normally and will be billed again.',
     bundleCanceledAt: 'Canceled, runs until',
     bundleMinimumTermUntil: 'Minimum term until',
     bundleIncludesLabel: 'Includes',
     bundleAlreadyBooked: 'Already booked',
     bundleCovered: 'Already included',
-    bundleCoveredBy: 'Every feature of this bundle is already included in {coveredBy}.',
+    bundleCoveredBy: 'Every feature of this add-on is already included in {coveredBy}.',
     bundleOverlapsWith:
         'Already included in {coveredBy}: {features}. You would pay for these features twice.',
     bundleMissingRequires: 'Requires',
-    bundlePreviewAddTitle: 'Book bundle',
-    bundlePreviewCancelTitle: 'Cancel bundle',
+    bundlePreviewAddTitle: 'Book add-on',
+    bundlePreviewCancelTitle: 'Cancel add-on',
     bundlePreviewLoading: 'Calculating preview …',
     bundlePreviewProrationTitle: 'Prorated billing',
     bundlePreviewProratedNow: 'Prorated amount due today',
@@ -1414,19 +1421,19 @@ export const DEFAULT_I18N_EN: TenantPlanSectionI18n = {
     bundlePreviewNextPeriod: 'Regular price from the next period',
     bundlePreviewTrialNote:
         'Nothing is charged during the trial — billing starts with the first paid period.',
-    bundlePreviewNoPrice: 'No list price is configured for the current billing cycle.',
+    bundlePreviewNoPrice: 'Nothing is charged today.',
     bundlePreviewMinimumTermLabel: 'Minimum term',
     bundlePreviewMinimumTermMonths: 'months, until',
     bundlePreviewMinimumTermNone: 'No minimum term',
     bundlePreviewFirstPeriodLabel: 'First billing period until',
     bundlePreviewEndsWithPlanLabel: 'Ends with the plan on',
     bundlePreviewEndsWithPlanNote:
-        'The bundle runs in step with the plan and ends with it — no separate cancellation. If the plan ends early, the period it is in is not refunded.',
+        'The add-on runs in step with the plan and ends with it, without a cancellation of its own. If the plan ends early, the period the add-on is in is not refunded.',
     bundlePreviewRedundantTitle: 'Features already included (would be paid for twice)',
-    bundlePreviewRedundantCoveredByPlan: 'already in the plan',
-    bundlePreviewRedundantCoveredByBundle: 'already in bundle',
+    bundlePreviewRedundantCoveredByPlan: 'already in the plan “{name}”',
+    bundlePreviewRedundantCoveredByBundle: 'already in the add-on “{name}”',
     bundlePreviewMissingRequiresTitle: 'Missing prerequisites',
-    bundlePreviewBlockersTitle: 'Booking not possible',
+    bundlePreviewBlockersTitle: 'Not possible at the moment',
     bundlePreviewWarningsTitle: 'Notes',
     bundlePreviewEffectiveAt: 'Cancellation takes effect at the end of',
     bundlePreviewSavings: 'Savings in the first period once effective',
@@ -1527,7 +1534,7 @@ export const DEFAULT_I18N_EN: TenantPlanSectionI18n = {
     wizardNotSoldInCycle: 'Not available in this rhythm',
     wizardStepChoose: 'Choose plan',
     wizardStepChooseIntro:
-        'Choose your target plan and the billing cycle. In the next step we show the usage check and the feature diff.',
+        'Choose the new plan and the billing cycle. The next step shows whether your usage fits and which features you gain or lose.',
     wizardStepPreview: 'Preview',
     wizardStepConfirm: 'Confirm',
     wizardNext: 'Next',
@@ -1544,13 +1551,13 @@ export const DEFAULT_I18N_EN: TenantPlanSectionI18n = {
         'With the change we settle the discounts and price reductions of your current contract: we charge {amount} net more, on an invoice of its own.',
     wizardEarlierContractCredited:
         'With the change we settle the discounts and price reductions of your current contract: we credit you {amount} net, on an invoice of its own.',
-    wizardLimitsTitle: 'Limit comparison',
+    wizardLimitsTitle: 'Quotas compared',
     wizardLimitsUsed: 'Usage',
     wizardLimitsCurrent: 'Current',
-    wizardLimitsTarget: 'Target',
+    wizardLimitsTarget: 'New',
     wizardFeaturesGained: 'Newly unlocked',
     wizardFeaturesLost: 'Features you lose',
-    wizardBlockersTitle: 'Blockers',
+    wizardBlockersTitle: 'What stands in the way',
     wizardConfirmImmediate: 'The change takes effect immediately.',
     wizardConfirmScheduled: 'The change takes effect on',
     wizardConfirmAction: 'Confirm change',
@@ -1587,28 +1594,27 @@ export const DEFAULT_I18N_EN: TenantPlanSectionI18n = {
         '{coveredBy} includes every feature of {bundleName}, so {bundleName} ends once you confirm.',
     subscriptionChangedBeforeConfirming:
         'Your subscription changed in the meantime, so nothing was done. We have worked out again what confirming does; please check it before you confirm.',
-    packageSnapshotTitle: 'Booked plan (snapshot)',
+    packageSnapshotTitle: 'Your plan as you concluded it',
     packageSnapshotSubtitle:
-        'Read-only copy of the plan as it was marketed at the time of purchase.',
-    packageSnapshotCapturedAt: 'Captured on',
-    packageSnapshotOfferRef: 'Offer reference',
-    packageSnapshotPlanLabel: 'Plan',
-    packageSnapshotPlanVersionLabel: 'Plan version',
+        'The plan as it was offered when you concluded it. Later changes are not shown here.',
+    packageSnapshotCapturedAt: 'Recorded on',
+    packageSnapshotName: 'Plan concluded',
     packageSnapshotCycleLabel: 'Billing cycle',
-    packageSnapshotBundlesLabel: 'Included bundles',
-    packageSnapshotBundlesEmpty: 'No bundles in the plan.',
+    packageSnapshotBundlesLabel: 'Included add-ons',
+    packageSnapshotBundlesEmpty: 'No add-ons included.',
+    packageSnapshotBundlesUnknown: 'Name not available: {count}',
     packageSnapshotPriceMonthly: 'Monthly price',
     packageSnapshotPriceYearly: 'Yearly price',
     packageSnapshotPriceTotal: 'Total price',
     packageSnapshotNone: 'This subscription was not created through a website offer.',
-    packageSnapshotShowRaw: 'Show raw data',
-    packageSnapshotHideRaw: 'Hide raw data',
+    priceSummaryFeatures: '{count} features',
+    priceSummaryOneFeature: '1 feature',
     errorLabel: 'Error',
-    myBundlesTitle: 'My bundles',
+    myBundlesTitle: 'My add-ons',
     myBundlesSubtitle:
-        'Add-on packages booked independently on top of your plan. Minimum term + cancellation date per bundle.',
-    myBundlesEmpty: 'You have not booked a bundle yet.',
-    myBundlesEmptyPrefix: 'You have not booked a bundle yet. Use',
+        'Add-ons you booked on top of your plan, each with its minimum term and cancellation date.',
+    myBundlesEmpty: 'You have not booked an add-on yet.',
+    myBundlesEmptyPrefix: 'You have not booked an add-on yet. Use',
     myBundlesEmptySuffix: 'to extend your plan with additional features & quotas.',
     myBundlesBookedSince: 'Booked since',
     myBundlesCanceledAt: 'Canceled on',
@@ -1616,17 +1622,16 @@ export const DEFAULT_I18N_EN: TenantPlanSectionI18n = {
     myBundlesCancelInProgress: 'Canceling …',
     myBundlesBookInProgress: 'Booking …',
     myBundlesCancelConfirm:
-        'Really cancel this bundle? The cancellation takes effect on the next possible date.',
-    myBundlesStatusCanceledPending: 'Cancellation effective as of …',
+        'Really cancel this add-on? The cancellation takes effect on the next possible date.',
+    myBundlesStatusCanceledPending: 'Canceled',
     myBundlesStatusEnded: 'Ended',
-    myBundlesAddBundleLabel: 'Bundle',
+    myBundlesAddBundleLabel: 'Add-on',
     myBundlesAddSelectPlaceholder: '— please select —',
-    myBundlesPricePerMonthShort: '€ / mo',
-    myBundlesHiddenIncompatible: 'more bundle(s) hidden — not compatible with plan',
-    myBundlesBundleVersionIdLabel: 'BundleVersion ID',
-    myBundlesBundleVersionIdPlaceholder: 'UUID of the desired bundle version',
+    myBundlesPricePerMonthShort: '/ mo',
+    myBundlesHiddenIncompatible:
+        'Not available with your plan {plan} and therefore not shown: {count}',
     myBundlesMinimumTermLabel: 'Minimum term (months, optional)',
-    myBundlesMinimumTermPlaceholder: 'Default: 12',
+    myBundlesMinimumTermPlaceholder: "empty: your provider's default",
     paymentMethodTitle: 'Payment method',
     paymentMethodNone: 'No payment method yet.',
     paymentMethodCard: '{brand} ending in {last4}, valid until {expiry}',
@@ -1636,7 +1641,7 @@ export const DEFAULT_I18N_EN: TenantPlanSectionI18n = {
     paymentMethodAdd: 'Add payment method',
     paymentMethodChange: 'Change payment method',
     paymentMethodGatewayNote:
-        "You enter the card or IBAN in the payment provider's form. Only a reference to it is kept here.",
+        "You enter the card or IBAN in the payment provider's form. We never keep the full number here, only a reference to it and the details you recognise the payment method by, such as its last four digits.",
     paymentMethodReplaceWait:
         'A new card is charged at once for what is due; a new direct debit no earlier than {date}, the notice period after it is announced.',
     paymentMethodLoadFailed: 'The payment method could not be loaded.',

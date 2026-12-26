@@ -56,12 +56,7 @@
                     <li v-for="hint in addPreview.redundantFeatures" :key="hint.featureKey">
                         {{ featureLabel(hint.featureKey) }}
                         <WithdrawnFeatureMark :feature-key="hint.featureKey" /> —
-                        {{
-                            hint.coveredBy === 'PLAN'
-                                ? i18n.bundlePreviewRedundantCoveredByPlan
-                                : i18n.bundlePreviewRedundantCoveredByBundle
-                        }}
-                        „{{ hint.coveredByKey }}"
+                        {{ coveredByText(hint) }}
                     </li>
                 </ul>
             </section>
@@ -213,6 +208,7 @@ import TenantButton from '../ui/TenantButton.vue';
 import TenantDialog from '../ui/TenantDialog.vue';
 import WithdrawnFeatureMark from '../WithdrawnFeatureMark.vue';
 import { writeDay } from '../day-as-instant.js';
+import { messageText } from '../message-parts.js';
 import { issueSentence } from '../refusal-of.js';
 import '../ui/tenant-ui.css';
 import type {
@@ -220,6 +216,7 @@ import type {
     BundleCancelPreviewShape,
     BundlePreviewIssueShape,
     BundlePreviewShape,
+    RedundantFeatureHintShape,
 } from '@saasicat/ui-vue';
 
 // BundlePreviewDialog (#37/#61) — preview BEFORE bundle add/cancel in the
@@ -250,6 +247,9 @@ const props = defineProps<{
     formatCurrency: (n: number) => string;
     formatDate: (iso: string) => string;
     featureLabel: (key: string) => string;
+    /** The names of a plan and of an add-on by their keys; the keys without them. */
+    planLabel?: (key: string) => string;
+    bundleLabel?: (key: string) => string;
 }>();
 
 const emit = defineEmits<{
@@ -292,6 +292,18 @@ const cycleUnit = computed(() =>
         ? i18n.value.wizardConfirmPerCycleYearly
         : i18n.value.wizardConfirmPerCycleMonthly,
 );
+
+/** What includes a feature already, by its name. */
+function coveredByText({ coveredBy, coveredByKey }: RedundantFeatureHintShape): string {
+    const byPlan = coveredBy === 'PLAN';
+    const name = (byPlan ? props.planLabel : props.bundleLabel)?.(coveredByKey) ?? coveredByKey;
+    return messageText(
+        byPlan
+            ? i18n.value.bundlePreviewRedundantCoveredByPlan
+            : i18n.value.bundlePreviewRedundantCoveredByBundle,
+        { name },
+    );
+}
 
 function close() {
     emit('update:modelValue', false);

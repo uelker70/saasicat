@@ -443,6 +443,9 @@ _Tested by:_
         - version sale labels follow an app language
         - untranslated keys in those namespaces fall back, not blank
         - overrides reach the same namespaces
+- `packages/ui-vue/tests/use-subscription-draft.test.js`
+    - useSubscriptionDraft — the line of the plan
+        - counts what the plan includes and leaves the words to the page
 - `packages/ui-vue/tests/use-tenant-action-flow.test.js`
     - useTenantActionFlow — a handler that failed
         - says ${what}, and hands the error on
@@ -454,6 +457,9 @@ _Tested by:_
         - and read again in another order, each still keeps its own
     - a reason against the plan of today reads as a sentence, not as data
         - naming the plan rather than the version, and the rhythm in words of its own
+    - a feature the tenant has already
+        - is said to be in the plan or the add-on, by its name
+        - in English with English quotation marks, and by the key without a name
 - `packages/ui-vue-tenant/tests/component/a-refusal-names-what-the-page-shows.test.ts`
     - a refusal the tenant reads
         - names the plan, and each plan of a list
@@ -476,6 +482,10 @@ _Tested by:_
         - names the quota the chosen plan is too small for
         - names the plan and the feature a refused preview is about
         - names the quota where the subscription itself is refused, and why
+- `packages/ui-vue-tenant/tests/component/a-refused-cancellation-of-an-add-on-says-why.test.ts`
+    - an add-on the tenant cancels
+        - is said to be refused, with the reason, and is read again as it stands
+        - is said to have failed where the server names no reason, and can be tried again
 - `packages/ui-vue-tenant/tests/component/a-return-shows-the-feature-that-is-missing.test.ts`
     - in the dialog a locked tenant opens from the banner
         - speaks the language chosen
@@ -485,9 +495,41 @@ _Tested by:_
         - on confirming: the sentence, and the terms as they stand when asked again
         - the subscription that cannot be read, in the language of the reader
         - the add-ons that cannot be read
+- `packages/ui-vue-tenant/tests/component/a-withdrawn-feature-is-told-beside-the-plan.test.ts`
+    - ending at once while a feature is withdrawn
+        - calls an add-on the withdrawal lists no line for an add-on, never by the number of its
+          booking
+- `packages/ui-vue-tenant/tests/component/the-add-ons-dialog-names-no-number.test.ts`
+    - an add-on that does not fit the plan
+        - is counted in a sentence that names the plan
+        - is counted beside the empty dialog too
+        - is told in English with the plan’s key where the application gives no name
+        - is offered where the application does not say which plan the tenant is on
+    - an add-on is called by its name
+        - and is an add-on where nobody names it, never its key or the number of its version
+    - the price in the list to choose from
+        - is written as %s writes %d
+        - is written with the currency the application writes, and no other
+        - is left out where the add-on has none a month
+- `packages/ui-vue-tenant/tests/component/the-concluded-package-reads-in-names.test.ts`
+    - the plan concluded
+        - is not there where the subscription was concluded without an offer
+    - the add-ons concluded with it
+        - are said to be none where there were none, and not mentioned where the snapshot does not
+          say
+        - are counted in one line where nobody the page asks knows their names
+    - an offer kept as a whole
+        - says the rhythm however the snapshot spells it
 - `packages/ui-vue-tenant/tests/component/the-configurator-sells-what-is-priced.test.ts`
     - a promo code applied before the plan or rhythm changes
         - a refused code says why: in the page’s text for the reason, or in the catalogue’s
+    - how much the plan includes, below it in the summary
+        - is a sentence of the page’s language (%s, %j)
+        - and nothing where the plan names no features
+- `packages/ui-vue-tenant/tests/component/the-plan-section-calls-things-by-their-names.test.ts`
+    - a booking neither the server nor the catalogue names
+        - is an add-on in the store, not the number of its version
+        - is an add-on in the note that its version was switched
 
 <!-- END proof -->
 
@@ -911,6 +953,10 @@ _Tested by:_
         - an AdminError carries it at `status`
         - an axios rejection carries it at `response.status`
         - anything else has none
+- `packages/ui-vue-tenant/tests/component/a-refused-cancellation-of-an-add-on-says-why.test.ts`
+    - an add-on the tenant cancels
+        - is said to be refused, with the reason, and is read again as it stands
+        - is said to have failed where the server names no reason, and can be tried again
 
 <!-- END proof -->
 

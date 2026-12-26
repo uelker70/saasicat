@@ -47,8 +47,8 @@ export interface PriceLineItem {
     label: string;
     /** Raw catalog value in the selected cycle unit. */
     net: number;
-    /** Optional: additional text. */
-    sublabel?: string;
+    /** How many features the line includes, for the page to put into words. */
+    featureCount?: number;
 }
 
 export interface DraftPricing {
@@ -259,7 +259,7 @@ export function useSubscriptionDraft(options: UseSubscriptionDraftOptions): Subs
                               key: `plan:${planObj.id}`,
                               label: planObj.name,
                               net: planNet,
-                              sublabel: `${planObj.features.length} Basis-Module`,
+                              featureCount: planObj.features.length,
                           }
                         : null,
                 bundles: bundleItems,

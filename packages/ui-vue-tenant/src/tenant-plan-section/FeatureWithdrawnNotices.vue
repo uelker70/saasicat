@@ -205,7 +205,7 @@ function addOnName(withdrawal: TenantFeatureWithdrawal, subscriptionBundleId: st
     const line = withdrawal.lines.find(
         (item) => item.subscriptionBundleId === subscriptionBundleId,
     );
-    return line?.label ?? subscriptionBundleId;
+    return line?.label ?? i18n.value.myBundlesAddBundleLabel;
 }
 
 // ── Ending at once ───────────────────────────────────────────────────────────

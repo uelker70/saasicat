@@ -892,6 +892,9 @@ _Tested by:_
         - the price, the first period and the term of a booking
         - the day a cancellation lands and what it saves
         - while what is asked is loading, no terms — and the region is there to announce them
+    - a feature the tenant has already
+        - is said to be in the plan or the add-on, by its name
+        - in English with English quotation marks, and by the key without a name
 
 <!-- END proof -->
 

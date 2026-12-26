@@ -837,6 +837,9 @@ _Tested by:_
         - superseded by a newer one, neither writes what it read nor raises its failure
         - never keeps what was loaded for another subject
         - does not keep what was loaded before a watched source changed
+- `packages/ui-vue-tenant/tests/component/the-add-ons-dialog-names-no-number.test.ts`
+    - the dialog of a tenant with no add-on to book, which asks for nothing
+        - says so where %s
 
 <!-- END proof -->
 
@@ -3291,6 +3294,8 @@ _Tested by:_
         - selectedPlan is null before selection
         - setPlan removes bundles incompatible with the new plan
         - setPlan keeps universally compatible bundles
+    - useSubscriptionDraft — the line of the plan
+        - counts what the plan includes and leaves the words to the page
     - useSubscriptionDraft — cycle toggle
         - Monthly uses monthlyNet, Yearly uses yearlyNet
         - yearSavings = 12*monthly − yearly

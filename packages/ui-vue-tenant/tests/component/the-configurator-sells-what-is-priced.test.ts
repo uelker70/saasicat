@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
+import { computed } from 'vue';
 
 import OnboardingConfigurator from '../../src/OnboardingConfigurator.vue';
+import { DEFAULT_I18N_EN, defaultTenantPlanSectionI18n } from '../../src/default-i18n.js';
+import { TENANT_I18N_KEY } from '../../src/tenant-i18n.js';
 import { dayAsInstant } from '../../src/day-as-instant.js';
 import { createSuperAdminI18n, type CatalogPlan } from '@saasicat/ui-vue';
 import type {
@@ -145,8 +148,12 @@ afterEach(() => {
     for (const wrapper of mounted.splice(0)) wrapper.unmount();
 });
 
-function mountConfigurator(props: Record<string, unknown> = {}) {
+function mountConfigurator(
+    props: Partial<InstanceType<typeof OnboardingConfigurator>['$props']> = {},
+    catalogue = DEFAULT_I18N_EN,
+) {
     const wrapper = mount(OnboardingConfigurator, {
+        global: { provide: { [TENANT_I18N_KEY]: computed(() => catalogue) } },
         props: {
             plans: PLANS,
             availableBundles: [BUNDLE],
@@ -202,7 +209,7 @@ describe('a plan without a price for the chosen rhythm', () => {
     test('is not sent when the summary emits without its button', async () => {
         // A page replacing the summary's call-to-action slot emits `submit`
         // without the button's disabled state.
-        const submit = vi.fn(async () => ({}));
+        const submit = vi.fn();
         const wrapper = mountConfigurator({ initialPlan: 'BASIC', initialCycle: 'YEARLY', submit });
         wrapper.findComponent({ name: 'PriceSummary' }).vm.$emit('submit');
         await flushPromises();
@@ -548,7 +555,7 @@ describe('a withdrawn feature beside an add-on', () => {
 
 // @requirement SC-UI-006 — What a person is shown after a failure is what the failing side said
 describe('a hook of the application that fails', () => {
-    const PRO = { initialPlan: 'PRO', initialCycle: 'MONTHLY' };
+    const PRO = { initialPlan: 'PRO', initialCycle: 'MONTHLY' } as const;
     const UNWORDED = 'That did not work. Please reload the page and try again.';
     const answered = (status: number, body?: unknown) =>
         Object.assign(new Error(`POST /onboarding → HTTP ${status}`), { status, body });
@@ -653,4 +660,30 @@ describe('a hook of the application that fails', () => {
             expect(wrapper.find('.sp-onb__error').text()).toBe(said);
         });
     }
+});
+
+// @requirement SC-LANG-005 — Every string on a screen follows the language that was chosen
+describe('how much the plan includes, below it in the summary', () => {
+    const summaryLine = (features: string[], locale: 'de' | 'en') => {
+        const plan = { ...PLANS[0], features } satisfies CatalogPlan;
+        const wrapper = mountConfigurator(
+            { plans: [plan], initialPlan: 'BASIC', initialCycle: 'MONTHLY' },
+            defaultTenantPlanSectionI18n(locale),
+        );
+        const line = wrapper.find('.sp-summary__line small');
+        return line.exists() ? line.text() : null;
+    };
+
+    test.each([
+        ['de', ['A'], '1 Funktion'],
+        ['de', ['A', 'B'], '2 Funktionen'],
+        ['en', ['A'], '1 feature'],
+        ['en', ['A', 'B', 'C'], '3 features'],
+    ] as const)('is a sentence of the page’s language (%s, %j)', (locale, features, said) => {
+        expect(summaryLine([...features], locale)).toBe(said);
+    });
+
+    test('and nothing where the plan names no features', () => {
+        expect(summaryLine([], 'de')).toBeNull();
+    });
 });

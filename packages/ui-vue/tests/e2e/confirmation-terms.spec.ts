@@ -61,8 +61,8 @@ const CONFIRMATIONS: readonly Confirmation[] = [
     {
         name: 'booking an add-on',
         caseId: 'tenant-booking-preview',
-        beginsWith: 'Book bundle',
-        before: ['Features already included (would be paid for twice)', 'COMPLIANCE'],
+        beginsWith: 'Book add-on',
+        before: ['Features already included (would be paid for twice)', 'Compliance'],
         terms: ['€ 10.42', '€ 19.00', '2026-01-31', '2026-04-14', '2026-06-30', '19 % VAT'],
     },
     {
