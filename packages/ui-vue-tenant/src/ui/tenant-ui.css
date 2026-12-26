@@ -59,6 +59,17 @@
     color: var(--sa-color-info-fg);
 }
 
+/* ── Divider ─────────────────────────────────────────────────────────────
+ * The line between two parts of one card. A browser gives a rule automatic
+ * side margins, and in the column a card lays its parts out in those shrink
+ * it to a dot, so the margin is taken away here.
+ */
+.sp-divider {
+    margin: 0;
+    border: 0;
+    border-top: 1px solid var(--sa-color-border);
+}
+
 /* ── Spinner ─────────────────────────────────────────────────────────────
  * A ring, not a component. Every call site puts a sentence beside it, so the
  * ring is decoration and carries `aria-hidden` at each of them.
