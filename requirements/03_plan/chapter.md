@@ -294,6 +294,18 @@ _Tested by:_
         - updatePlanDraft allows published-but-future version (latest, 0 subs)
         - updatePlanDraft blocks published-but-future version with subscription
         - updatePlanDraft blocks published version that is not latest-in-chain
+        - the window of a version that is published and not on sale yet › is not moved ${what}, and
+          nothing is stored
+        - the window of a version that is published and not on sale yet › takes an end after its
+          first day
+        - the window of a version that is published and not on sale yet › is sent back as it stands
+          with another price
+        - the window of a version that is published and not on sale yet › that an earlier write left
+          with a gap keeps neither a price nor the right day from being stored
+        - the window of a version that is published and not on sale yet › of a first version moves
+          freely, since nothing ends the day before it
+        - the window of a version that is published and not on sale yet › of a draft is judged when
+          it is published, not before
         - listPlanVersions annotates isLatestInChain + subscriptionCount on the latest version
         - updatePlanDraft fail-closed without SubscriptionRepository
 
@@ -584,6 +596,20 @@ _Source:_ `docs/reference/error-codes.md`
 
 _Tested by:_
 
+- `packages/nest/tests/plan-versions-service.test.js`
+    - PlanVersionsService — published-but-future editing (Pack 2c)
+        - the window of a version that is published and not on sale yet › is not moved ${what}, and
+          nothing is stored
+        - the window of a version that is published and not on sale yet › takes an end after its
+          first day
+        - the window of a version that is published and not on sale yet › is sent back as it stands
+          with another price
+        - the window of a version that is published and not on sale yet › that an earlier write left
+          with a gap keeps neither a price nor the right day from being stored
+        - the window of a version that is published and not on sale yet › of a first version moves
+          freely, since nothing ends the day before it
+        - the window of a version that is published and not on sale yet › of a draft is judged when
+          it is published, not before
 - `packages/nest/tests/validity-window.test.js`
     - the window a version is published with
         - the publish call wins over the draft for the start
@@ -696,6 +722,18 @@ _Tested by:_
         - updatePlanDraft allows published-but-future version (latest, 0 subs)
         - updatePlanDraft blocks published-but-future version with subscription
         - updatePlanDraft blocks published version that is not latest-in-chain
+        - the window of a version that is published and not on sale yet › is not moved ${what}, and
+          nothing is stored
+        - the window of a version that is published and not on sale yet › takes an end after its
+          first day
+        - the window of a version that is published and not on sale yet › is sent back as it stands
+          with another price
+        - the window of a version that is published and not on sale yet › that an earlier write left
+          with a gap keeps neither a price nor the right day from being stored
+        - the window of a version that is published and not on sale yet › of a first version moves
+          freely, since nothing ends the day before it
+        - the window of a version that is published and not on sale yet › of a draft is judged when
+          it is published, not before
         - listPlanVersions annotates isLatestInChain + subscriptionCount on the latest version
         - updatePlanDraft fail-closed without SubscriptionRepository
 - `packages/nest/tests/public-marketing-catalog-bundles.test.js`

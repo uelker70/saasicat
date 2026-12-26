@@ -3314,6 +3314,9 @@ _Tested by:_
         - stores what was reviewed before it publishes
         - does not publish without a change note: %s
         - of one published and not on sale yet only saves it
+        - of one published and not on sale yet › stores another price where the plan has %s
+        - of one published and not on sale yet › is not saved without a change note
+        - of one published and not on sale yet › is not asked about a gap that an earlier write left
         - says that a draft was published meanwhile, and publishes it no second time
         - of a new version, while somebody else publishes one › stops before the version nobody has
           seen beside theirs is sold

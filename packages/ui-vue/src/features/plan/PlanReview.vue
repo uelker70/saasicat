@@ -29,8 +29,8 @@
                     color="primary"
                     :icon="isPublished ? undefined : 'bolt'"
                     :label="mainLabel"
-                    :disable="!canPublish || publishing || saving"
-                    :title="canPublish ? undefined : blockedText"
+                    :disable="!passesChecks || publishing || saving"
+                    :title="passesChecks ? undefined : blockedText"
                     @click="onMain"
                 />
             </template>
@@ -437,19 +437,28 @@ interface Check {
     ok: boolean;
 }
 
+/**
+ * What stands between the version and its sale. One that is published already is
+ * only saved, and a plan may be sold without a quota or a feature of its own:
+ * the server lets it, so a price or a note can be put right there.
+ */
 const checks = computed<Check[]>(() => [
     { id: 'key', label: msg.value.review.checkPlanKey, ok: Boolean(props.plan.planKey) },
     { id: 'label', label: msg.value.review.checkDisplayName, ok: Boolean(props.plan.label) },
-    {
-        id: 'quota',
-        label: msg.value.review.checkQuota,
-        ok: quotaList.value.length > 0,
-    },
-    {
-        id: 'feature',
-        label: msg.value.review.checkFeature,
-        ok: featureList.value.length > 0,
-    },
+    ...(isPublished.value
+        ? []
+        : [
+              {
+                  id: 'quota',
+                  label: msg.value.review.checkQuota,
+                  ok: quotaList.value.length > 0,
+              },
+              {
+                  id: 'feature',
+                  label: msg.value.review.checkFeature,
+                  ok: featureList.value.length > 0,
+              },
+          ]),
     {
         id: 'validFrom',
         label: msg.value.review.checkValidFrom,
@@ -471,10 +480,10 @@ const checks = computed<Check[]>(() => [
     },
 ]);
 
-const canPublish = computed(() => checks.value.every((c) => c.ok));
+const passesChecks = computed(() => checks.value.every((c) => c.ok));
 
 function onMain(): void {
-    if (!canPublish.value || props.publishing || props.saving) return;
+    if (!passesChecks.value || props.publishing || props.saving) return;
     if (isPublished.value) {
         emit('saveAndExit');
         return;

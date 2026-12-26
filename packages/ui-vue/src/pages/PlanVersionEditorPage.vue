@@ -49,9 +49,9 @@ const predecessor = computed<PredecessorVersion | null>(() => {
     const form = wizard.editing.value?.initialForm;
     const latest = form ? predecessorOf(area.versions.value, form) : null;
     if (!latest) return null;
-    // Projected, not passed whole: the editor needs six fields to check that a
-    // draft starts after its predecessor, and handing it a full row would let a
-    // later field rename compile while the check silently read `undefined`.
+    // Projected, not passed whole: the editor checks that a version starts after
+    // its predecessor, and handing it a full row would let a later field rename
+    // compile while the check silently read `undefined`.
     return {
         version: latest.version,
         features: [...latest.features],
@@ -59,6 +59,7 @@ const predecessor = computed<PredecessorVersion | null>(() => {
         monthlyNet: storedPrice(latest.monthlyNet) ?? '',
         yearlyNet: storedPrice(latest.yearlyNet) ?? '',
         validFrom: latest.validFrom,
+        validUntil: latest.validUntil,
         endsAt: latest.endsAt ?? null,
     };
 });

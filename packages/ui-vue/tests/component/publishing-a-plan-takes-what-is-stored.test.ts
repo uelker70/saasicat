@@ -262,6 +262,68 @@ describe('the review of a version', () => {
         expect(app.at()).toBe('/admin/plans');
     });
 
+    describe('of one published and not on sale yet', () => {
+        const ENDED = { ...FOLLOWED, validUntil: '2098-12-31' };
+        const edit = async (...held: StoredVersion[]) => {
+            const app = keep(await openThePlan(versions(...held)));
+            await press(app, 'Edit the version, it is not on sale yet');
+            const page = app.wrapper.element.parentElement;
+            if (!page) throw new Error('the application is not mounted');
+            return { app, page };
+        };
+
+        // A plan may be sold on its add-ons alone, and its price still be wrong.
+        test.each([
+            ['no quota', { quotas: {} }],
+            ['no feature', { features: [] }],
+            ['neither', { quotas: {}, features: [] }],
+        ])('stores another price where the plan has %s', async (_what, without) => {
+            const { app, page } = await edit(ENDED, { ...UPCOMING, ...without });
+            await typeAt(field(page, 'Monthly price'), '1,500.00');
+            expect(pageText(app)).not.toContain('At least one');
+            await press(app, 'Next');
+            expect(pageText(app)).not.toContain('At least one');
+            await press(app, 'Save');
+
+            expect(app.sent.map(({ write, body }) => [write, body.monthlyNet])).toEqual([
+                ['PATCH /catalog/plan-versions/v-2', '1500.00'],
+            ]);
+        });
+
+        test('is not saved without a change note', async () => {
+            const { app, page } = await edit(ENDED, { ...UPCOMING, changeNote: '' });
+            await press(app, 'Next');
+
+            expect(app.at()).toBe('/admin/plans/version/edit');
+            expect(field(page, 'Change note').getAttribute('aria-invalid')).toBe('true');
+            expect(app.written).toEqual([]);
+        });
+
+        // @requirement SC-PLAN-012 — There is no gap and no overlap between two versions of a plan
+        test.each(['2099-01-02', '2098-12-31'])(
+            'does not move to %s, away from the last day of the one before',
+            async (day) => {
+                const { app, page } = await edit(ENDED, UPCOMING);
+                await typeAt(field(page, 'Valid from'), day);
+                await press(app, 'Next').catch(() => {});
+
+                expect(app.at()).toBe('/admin/plans/version/edit');
+                expect(field(page, 'Valid from').closest('.sa-field')?.textContent).toContain(
+                    'has to start the day after',
+                );
+                expect(app.written).toEqual([]);
+            },
+        );
+
+        test('is not asked about a gap that an earlier write left', async () => {
+            const { app } = await edit(ENDED, { ...UPCOMING, validFrom: '2099-02-01' });
+            await press(app, 'Next');
+            await press(app, 'Save');
+
+            expect(app.sent[0]?.body.validFrom).toBe('2099-02-01');
+        });
+    });
+
     test('says that a draft was published meanwhile, and publishes it no second time', async () => {
         const app = keep(await openThePlan(versions(FIRST, draft())));
         await openTheReview(app);

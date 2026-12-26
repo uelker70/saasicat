@@ -191,6 +191,7 @@ const emit = defineEmits<{
 const msg = useSaMessages('planEditor');
 const days = useInstallationDays();
 const common = useSaMessages('common');
+const errors = useSaMessages('errors');
 const { locale, intlLocale } = useSuperAdminI18n();
 
 const form = reactive<DraftForm>(cloneForm(props.initialForm));
@@ -440,6 +441,14 @@ const yearlySavingsLabel = computed(() => {
 
 // ── Validation ──────────────────────────────────────────────────────
 
+// Publishing a version gave the one before its last day, so a version that is
+// published and only not on sale yet starts the day after it and on no other:
+// the server refuses the gap. `null` where nothing fixes the day.
+const fixedValidFrom = computed<string | null>(() => {
+    const last = props.published ? props.predecessorVersion?.validUntil : null;
+    return last ? addDaysToDay(storedDayOf(last), 1) : null;
+});
+
 // `validFrom` must be strictly after the predecessor version's `validFrom` —
 // otherwise the version timeline is wrong.
 // ISO date strings (YYYY-MM-DD) are lexicographically comparable.
@@ -453,6 +462,15 @@ const validFromError = computed<string | null>(() => {
             draftDay: formatStoredDay(draftDay, intlLocale.value),
             version: prev.version,
             prevDay: formatStoredDay(prevDay, intlLocale.value),
+        });
+    }
+    // A day that stands there from before is not what is being changed.
+    const isMoved = draftDay !== storedDayOf(baseline.validFrom ?? '');
+    if (fixedValidFrom.value !== null && isMoved && draftDay !== fixedValidFrom.value) {
+        return formatMessage(errors.value.codes.PLAN_VERSION_VALID_FROM_NOT_GAPLESS, {
+            previousValidUntil: formatStoredDay(prev.validUntil ?? '', intlLocale.value),
+            requiredValidFrom: formatStoredDay(fixedValidFrom.value, intlLocale.value),
+            received: formatStoredDay(draftDay, intlLocale.value),
         });
     }
     return null;
@@ -472,7 +490,9 @@ const minValidFrom = computed<string | undefined>(() => {
 // permitted day (successor) or today in the installation (initial version).
 // This keeps validFrom from ever being NULL — no new legacy-data gap (an
 // invisible plan in the catalog) arises.
-const defaultValidFrom = computed<string>(() => minValidFrom.value ?? days.today());
+const defaultValidFrom = computed<string>(
+    () => fixedValidFrom.value ?? minValidFrom.value ?? days.today(),
+);
 
 // Clearing the date field falls back to the default instead of emitting NULL.
 function onValidFromInput(value: string | null): void {
@@ -487,7 +507,7 @@ const problems = useVersionDraftProblems({
 });
 
 const lastDayOfPredecessor = computed<string | null>(() => {
-    const last = lastDayOfSale(props.predecessorVersion, form.validFrom);
+    const last = lastDayOfSale(props.predecessorVersion, fixedValidFrom.value ?? form.validFrom);
     return last && formatStoredDay(last, intlLocale.value);
 });
 
@@ -514,11 +534,16 @@ const checklist = computed<ChecklistItem[]>(() => {
             label: texts.checklistValidFromOrder,
             ok: validFromError.value === null,
         },
-        {
-            id: 'min-feature',
-            label: texts.checklistMinFeature,
-            ok: form.features.length > 0,
-        },
+        // Asked for before a version is published, not of one that is only saved.
+        ...(props.published
+            ? []
+            : [
+                  {
+                      id: 'min-feature',
+                      label: texts.checklistMinFeature,
+                      ok: form.features.length > 0,
+                  },
+              ]),
     ];
 });
 

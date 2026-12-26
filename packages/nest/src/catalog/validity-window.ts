@@ -119,6 +119,35 @@ export function resolveValidityWindow(
     return { validFrom, validUntil };
 }
 
+/**
+ * Refuses to move the window of a version that is published and not on sale yet
+ * out of its succession: publishing it has given the version before its last
+ * day, so another start would leave a gap or an overlap.
+ *
+ * A window that is sent as it stands is not judged. Whoever corrects a price is
+ * not asked about days an earlier write put there.
+ */
+export function refuseMovedWindow(
+    stored: ValidityWindowInput,
+    sent: ValidityWindowInput,
+    previous: PreviousWindow | null,
+    codes: ValidityWindowCodes,
+): void {
+    const next: ValidityWindowInput = {
+        validFrom: sent.validFrom === undefined ? stored.validFrom : sent.validFrom,
+        validUntil: sent.validUntil === undefined ? stored.validUntil : sent.validUntil,
+    };
+    const isMoved =
+        !isSameMoment(next.validFrom, stored.validFrom) ||
+        !isSameMoment(next.validUntil, stored.validUntil);
+    if (isMoved) resolveValidityWindow(next, next, previous, codes);
+}
+
+function isSameMoment(a: string | null | undefined, b: string | null | undefined): boolean {
+    if (!a || !b) return !a && !b;
+    return new Date(a).getTime() === new Date(b).getTime();
+}
+
 /** Rules 3 and 4: where a version may start, given the one it succeeds. */
 export function refuseOutOfSuccession(
     validFrom: Date,

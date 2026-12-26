@@ -28,6 +28,8 @@ export interface PredecessorVersion {
     yearlyNet: string;
     /** "Valid from" of the predecessor version — the draft must start strictly after it. */
     validFrom: string | null;
+    /** Its last day, where it has one: publishing the version after it sets the day before that. */
+    validUntil: string | null;
     /** The end set for its sale, where there is one. */
     endsAt: string | null;
 }

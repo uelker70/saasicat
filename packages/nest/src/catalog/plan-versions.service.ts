@@ -35,7 +35,11 @@ import {
 } from '@saasicat/core';
 
 import { classifyPlanDiff } from '../billing/version-diff.js';
-import { PLAN_VERSION_WINDOW_CODES, resolveValidityWindow } from './validity-window.js';
+import {
+    PLAN_VERSION_WINDOW_CODES,
+    refuseMovedWindow,
+    resolveValidityWindow,
+} from './validity-window.js';
 import { DISCOVERY_SNAPSHOT_TOKEN } from '../discovery/discovery.tokens.js';
 import { DiscoveryScanner } from '../discovery/discovery.scanner.js';
 import {
@@ -297,9 +301,28 @@ export class PlanVersionsService {
         };
         const warnings = await this.runStrictCheck(merged);
         this.gateOrPass(warnings);
+        if (existing.publishedAt !== null) {
+            refuseMovedWindow(
+                existing,
+                data,
+                await this.findPreviousVersion(existing),
+                PLAN_VERSION_WINDOW_CODES,
+            );
+        }
 
         const planVersion = await this.repo.updatePlanVersionDraft!(versionId, data);
         return { planVersion, warnings };
+    }
+
+    /** The version `version` succeeded when it was published, or `null` for the first one. */
+    private async findPreviousVersion(version: PlanVersionRow): Promise<PlanVersionRow | null> {
+        const versions = await this.repo.listVersions!(version.planId);
+        return versions
+            .filter((other) => other.publishedAt !== null && other.version < version.version)
+            .reduce<PlanVersionRow | null>(
+                (latest, other) => (latest && latest.version > other.version ? latest : other),
+                null,
+            );
     }
 
     async publishPlanVersion(
