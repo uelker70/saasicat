@@ -1493,6 +1493,10 @@ declared only after the row's window was over. It stays as well where a plan cha
 the end and is not made yet: the run that makes it writes the last period and charges the months
 itself (`SC-PRIC-149`).
 
+**Hand both functions the moment your job runs as `now`, not the start of the day.** An end that took
+effect between the two has not come yet at the start of the day. The subscription is then given a
+whole new period and minimum term, past its end.
+
 Roll the window in the subscription's own row, in a statement or a short transaction of its own. A
 tenant that cancels in the same second then cancels what it is charged for: its cancellation is
 written under the lock on that row, and decided again where the window moved — the page that showed

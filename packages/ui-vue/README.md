@@ -124,6 +124,9 @@ createSuperAdminApp({
 });
 ```
 
+`options.caption` is a second line, such as the reason a mail was not sent; show it too. A password
+the server generated never comes through here: the page shows it in a dialog of its own.
+
 ### Confirm port
 
 A second seam, `UiConfirm` (`SUPER_ADMIN_CONFIRM_KEY`), works the same way:
@@ -153,8 +156,8 @@ only blanks; `isWrittenAnswer()` is that rule. Keep the confirming button
 disabled until one is written, as the Quasar default does: a page that receives
 a blank answer anyway sends nothing and tells the operator a reason is needed.
 
-Dialogs that collect a form, and the one that displays a generated one-time
-password, are not confirmations and stay as they are.
+Dialogs that collect a form, and the one that shows a password the server
+generated, are not confirmations and stay as they are.
 
 ## The operator's billing pages
 

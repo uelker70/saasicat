@@ -168,6 +168,22 @@ soon as it offers the export, and pressing the button says the export did not ar
 />
 ```
 
+`MySubscriptionBundlesPage` is a page of its own for the add-ons a tenant booked. It books only what
+you hand it as `availableBundles`, the add-ons of `GET public/marketing-catalog`; without them it says
+that there is nothing to book. The prices are written by your `formatCurrency`, and
+`current-plan-name` is what the page calls the plan an add-on does not go with:
+
+```vue
+<MySubscriptionBundlesPage
+    billing-endpoint="/api"
+    :http="http"
+    :available-bundles="catalogue.bundles"
+    :current-plan-key="planKey"
+    :current-plan-name="planName"
+    :format-currency="formatCurrency"
+/>
+```
+
 Import the platform theme once in your app so these components pick up the
 design tokens:
 

@@ -4,6 +4,23 @@ names the menu had and has are quoted, and only what is quoted may be German. --
 
 # Migrating to 1.0
 
+## Before every update
+
+This holds for every version, whatever it changes:
+
+1. **Update a test installation first**, and look at what your operators and your tenants use.
+2. **Back up the database** before you update the installation your tenants work in.
+3. **Restore that backup only until something has been billed again.** If the new version fails right
+   away, restore the backup and start the version you had.
+4. **After that, stay on the new version** and put the fault right there.
+
+The reason for the last two: a backup loses everything that happened since it was made, such as
+charges, invoices, payments and cancellations. Going back without the backup is no way out either,
+because an older version does not read everything a newer one wrote. Where a section below says more
+about going back, that holds as well.
+
+## Run the codemod
+
 1.0 is the one deliberate break in SaaSiCat's history: phase 4 cut the UI surface to one name
 per thing, and phase 5 renamed what had two spellings. Everything below is mechanical, and one
 command does almost all of it. Run it from your project, with `@saasicat/cli` installed there: the
@@ -9075,6 +9092,10 @@ such as "MyApp Cockpit", stays. The line under the name is empty until the boot 
 fails. A caller of `resolveLoginBranding` of its own passes the word as `tag`; without one, `tag`
 is empty.
 
+**Where a page of yours reads `useSuperAdminBrand().tag`**, it is `undefined` now unless you set
+`brand.tag`; it was "SuperAdmin". Take `useSaMessages('shell')` and its `header.brandTag` in its
+place. No compiler finds this, since `tag` was optional before.
+
 **The administration behind it follows the same word.** Under the name in the menu, beside the
 version, stood "SuperAdmin" as well, and so did it after the name in the title of a page the menu
 does not name, such as one tenant's. Both read the word of the catalogue in the operator's language
@@ -9215,6 +9236,8 @@ whose account was left behind. Where the account cannot be read at all, the dele
 
 - **Requirement identifiers** you wrote down: `SC-PRIV-033` is new, and `SC-ADM-075` supersedes
   `SC-ADM-061`.
+- **Added:** in `@saasicat/core` `deletionDayIsWithheld`, whether a tenant is told no deletion day;
+  in `@saasicat/ui-vue` the type `ReleasedDeletionHold`.
 - **No codemod step**: the migration, the cause of a change that waits and your own code are yours.
 
 ### A change of plan that was not made shows on the tenant's page
@@ -9318,6 +9341,255 @@ own description, one marked hidden included.
   `SC-MKT-038` is new.
 - **Added:** `translatedText` in `@saasicat/core`, what a catalogue entry says in a language.
 - **No codemod step**: which of your texts are meant for the public is yours to say.
+
+### The texts of the administration are worded anew
+
+**Check steps 1 and 2 in every application.** Promotions written in several languages are what your
+prospects see, and every application has a login adapter. Each of the other steps begins with whom it
+is for.
+
+**What looks different without anything done:**
+
+- **Every day** is written as the operator's language writes days, and whoever did something is
+  named: by their address, as "Platform", or with "(command line)" behind the address. The details of
+  an entry in the audit log still show the whole tag, such as `web:owner@example.com:app`.
+- **Words stand where raw values stood**: the state and the kind of a promo code, the state of a
+  subscription, a role. The page of a promo code lists its settings and its statistics.
+- **A list that did not load says so**, with the reason and a button to try again.
+- **A password the server generated opens in a dialog** and stays until the operator confirms having
+  it, for a new pilot and for a reset. The page cannot be left before that.
+- **The strips "Live operation" and "locked out" stand in the header**, where they can be seen. The
+  header is taller while one is shown. They stood hidden behind it.
+- **The pricing page** writes its prices in the currency of your settings, its preview shows a
+  promotion's texts as the public catalogue answers them, and a promotion is deleted in a dialog.
+- **The invoice register** writes a month out, "July 2026". The value sent stays `2026-07`.
+
+**What you may have to do:**
+
+1. **If your promotions are written in several languages**, read them once. Each missing text is now
+   taken from the German by itself: the badge and the fine print in the public catalogue, the badge
+   in a checkout offer, which carries no fine print. A promotion with an English badge and no
+   English fine print shows the German fine print to English prospects. The German texts used to
+   stand in only where nothing was entered for the language.
+2. **If your login adapter words its own refusals**, look at the codes. For `BAD_CREDENTIALS` and
+   `NOT_SUPER_ADMIN` the page says its own sentence, whatever `message` holds. Where the adapter
+   throws what the server answered, the page says the platform's sentence for the server's code, not
+   its English message. The text of the error itself is not shown: to say a sentence of yours, return
+   it as `message`, with a code of your own or none
+   ([What the sign-in page says](build-the-admin-frontend.md#what-the-sign-in-page-says)).
+3. **If you pass `notify`**, your port no longer receives a generated password; it came as the
+   `caption` of a notification. If a mail is sent again and fails, what the mail server answered is
+   the `caption`, and `message` is the sentence of the page.
+4. **If your pilot route sends an email with the password**, override
+   `pilots.createDialog.sectionAdminSub`: the form says that none is sent
+   ([The pilot routes are yours](build-the-admin-frontend.md#the-pilot-routes-are-yours)).
+5. **If you mount `PromoCodeDetailPage` yourself**, pass `editPlans` in its `options`: without it the
+   plans of a code stand there by their keys. `redemptionsColumns` take the place of the platform's
+   columns, so leave them out, or write the state of a redemption with `nameOfValue` and
+   `promos.redemptionStatus`.
+6. **If your promo codes carry fields of your own**, `PromoCodeDetailPage` no longer prints them as
+   JSON. Fill its slots, `config` with `{ promo }` and `stats` with `{ stats }`.
+7. **If you read `userEmail` of the audit entries** and your application writes actors in a form of
+   its own, such as `import:nightly`, it is `null` for those. It held a piece of that text. Read
+   `actorTag`, which is as you wrote it.
+8. **If you call `promoMomentOf`**, pass the language as a third argument: `intlLocale` of
+   `useSuperAdminI18n()`. It writes the moment as that language does, not as `YYYY-MM-DD HH:mm:ss`.
+9. **If you build a `SuperAdminI18n` yourself**, add `messagesFor(locale)`, or take
+   `createSuperAdminI18n()`, which has it.
+10. **If your `i18n.overrides` or `additionalLocales` name a message that is gone**, move the text or
+    delete the entry. The compiler names the key; where nothing compiles it, it is ignored.
+11. **If you build the whole catalogue**, add the new messages. An added language needs none: what you
+    leave out reads in the language it is based on.
+
+| gone from `SaMessages` (`@saasicat/ui-vue`)                                                                      | instead                                                            |
+| ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `common.apply`, `notes`, `copied`, `hide`, `archived`, `published`, `required`, `optional`, `perYear`            | nothing: no page shows them                                        |
+| `users.errorAction`, `email.errorAction`, `promos.list.actionFailed`, `pilots.list.actionFailed`                 | nothing: the page says the reason                                  |
+| `audit.filterButton`, `tenants.draft`, `maintenance.form.lockTitle`, `lockSubtitle`, `maintenance.open.lockedAt` | nothing: no page shows them                                        |
+| `users.resetPassword.otpMessage`, `otpAcknowledge`                                                               | `common.issuedPassword.handOver`, `acknowledge`, without the value |
+| `pilots.list.createdPasswordCaption`                                                                             | `pilots.list.createdPasswordTitle`, without the value              |
+| `pilots.createDialog.invitationHint`                                                                             | nothing: no email is sent                                          |
+| `marketing.promotionsTab.badgePlaceholder`, `fineprintPlaceholder`                                               | `badgeLabel`, `fineprintLabel` there                               |
+| `marketing.promotionsTab.deleteConfirm`                                                                          | `deleteTitle`, `deleteMessage` there                               |
+
+| new in `SaMessages`, required in a catalogue you build whole                                                                          |
+| ------------------------------------------------------------------------------------------------------------------------------------- |
+| `errors.values`                                                                                                                       |
+| `common.copiedPassword`, `common.actor`, `common.issuedPassword`                                                                      |
+| `shell.header.brandTag`, `shell.projectPageMissing`                                                                                   |
+| `tenants.subscriptions.statuses`, `subscribers.contracts.noticeDaysOne`, `users.roles`                                                |
+| `promos.status`, `valueTypes`, `redemptionStatus`, `form.billingCycleAny`, `detail.unlimited`, `detail.allPlans`, `detail.statistics` |
+| `pilots.list.createdPasswordTitle`, `email.provider.testSucceeded`                                                                    |
+| `bundles.fields.descriptionHint`, `bundles.create.descriptionHint`, `bundles.create.summaryPlanCompatOne`                             |
+| `discovery.capabilityKinds`, `saveFailed`, `scanFailed`, `quota.enforcementModes`                                                     |
+| `marketing.toolbar.version`, `language`, `currency`, `marketing.cta.trialOne`, `marketing.preview.trialNoteOne`                       |
+| `marketing.promotionsTab.badgeLabel`, `fineprintLabel`, `emptyTextHint`, `deleteTitle`, `deleteMessage`                               |
+
+`tenants.detail.changesNotMade` and the two new reasons of `tenants.detail.deletion` are required as
+well; the sections about them are above.
+
+Some messages kept their key and say something else. Look at yours, if you override one of them:
+
+| the same key                                                                                                                 | what is different                                                                   |
+| ---------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `shell.header.productionWarning`                                                                                             | the whole text of the strip; "PRODUCTION" no longer stands in front of it           |
+| `marketing.promotionsTab.amountUnit`, `introPriceUnit`                                                                       | carry `{currency}`; "€" was fixed                                                   |
+| `marketing.promotionsTab.chipIntro`                                                                                          | `{price}` comes with its currency; a "€" of yours behind it stands there twice      |
+| `marketing.preview.promoBadgeFallback`                                                                                       | only the badge a new promotion begins with, no longer shown for one without a badge |
+| `marketing.cta.trial`, `marketing.preview.trialNote`, `bundles.create.summaryPlanCompat`, `subscribers.contracts.noticeDays` | said for several only; one has the key with `One` behind it                         |
+| `pilots.createDialog.sectionAdminSub`                                                                                        | says that no email is sent                                                          |
+
+Most other texts are worded anew under the key they had: see whether yours still says what the page
+does.
+
+**Added** in `@saasicat/ui-vue`:
+
+- `useActorName` and `actorName` name whoever did something, with the type `ActorNameWords`.
+- `nameOfValue` writes a value of the platform by its name, and `asSent` one that has none.
+- `promoDiscountText`, `promoCountText` and `amountOf` write what a promo code takes off and how often
+  it was used, with the type `DiscountLanguage`; `promotionTypeNames` names the kinds of promotion.
+- `formatMonth`, `currencySign`, `DEFAULT_CURRENCY` and `languageOf`, and `copySecret` of
+  `useCopyText()`.
+- `useAdminErrorText` takes a sentence for a `401` without a code, for a page where that does not mean
+  a session that ran out. `promoStatusTone` takes any text.
+
+**Added** in `@saasicat/core`:
+
+- `readActorTag` and `actorSourceOf` take an actor tag apart, with the types `ActorTagParts` and
+  `ActorSource`. `UNKNOWN_ACTOR` is the `email` of a request that named nobody.
+- `isDeletionActorRole` tells the role that a deletion leaves in place of a person.
+- `promotionTextsFor` and `PROMOTION_FALLBACK_LOCALE` are the rule of step 1.
+
+There is no codemod step: a message that is gone has no successor a program could name, and whether
+your words still fit is yours to say.
+
+### The tenant's pages call a plan and an add-on by their names
+
+The plan section, the add-ons page and the plan as it was concluded show the names of plans, add-ons,
+features and quotas where a key, the id of a version or raw data stood. A subscription that is over
+says "Ended". `TenantPlanSection`, `TenantBillingSection` and `TenantAccessBanner` need nothing from
+you, unless you word them yourself.
+
+1. **If you mount `MySubscriptionBundlesPage`, pass `availableBundles`.** Without it the page asked
+   the tenant to type the id of a version. It books nothing now and says that there is nothing to
+   book. Pass the name of the plan and your formatter for money too: without a formatter the prices
+   in the list have no currency.
+
+    ```vue
+    <MySubscriptionBundlesPage
+        billing-endpoint="/api"
+        :http="http"
+        :available-bundles="catalogue.bundles"
+        :current-plan-key="planKey"
+        :current-plan-name="planName"
+        :format-currency="formatCurrency"
+    />
+    ```
+
+    `catalogue` is what `GET public/marketing-catalog` answers. `bundleLabels` still names an add-on
+    your way; its `bundleKey` is optional and never shown.
+
+2. **If you mount `PackageSnapshotPanel` yourself**, take `checkoutOfferId` out. Pass two functions
+   for what the record itself does not name: `planName`, which answers a plan's key with its name,
+   and `bundleName`, which answers the id of an add-on's version with its name or `null`. An add-on
+   without a name is only counted.
+3. **If you show the prices of `useSubscriptionDraft` yourself**, take `featureCount` of a
+   `PriceLineItem` and word it. `sublabel` is gone; it was a German text in every language.
+4. **If you style `.msb-card-key`**, the class is `.msb-card-name`. The classes of the raw data,
+   `.sp-package-snapshot__raw`, `__raw-body` and `__caret`, are gone.
+5. **If you word these pages yourself**, go through the two tables. In the `i18n` prop you name only
+   what you want to change. Where you build the whole `TenantPlanSectionI18n`, the new messages are
+   required.
+
+| `TenantPlanSectionI18n` (`@saasicat/ui-vue-tenant`) |                                                                                                                                                                                                                                                                                                 |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| gone                                                | `sectionTitle`, `sectionSubtitle`, `featuresActive`, `myBundlesBundleVersionIdLabel`, `myBundlesBundleVersionIdPlaceholder`, `packageSnapshotShowRaw`, `packageSnapshotHideRaw`, `packageSnapshotOfferRef`, `packageSnapshotPlanLabel`, `packageSnapshotPlanVersionLabel`; none has a successor |
+| new                                                 | `statusEnded`, `packageSnapshotName`, `packageSnapshotBundlesUnknown` with `{count}`, `priceSummaryFeatures` with `{count}`, `priceSummaryOneFeature`, `bundlePreviewMinimumTermMonthsOne`, `returnNoticeOne` with `{days}`                                                                     |
+| new and optional                                    | `issueValues`, `issueNames`                                                                                                                                                                                                                                                                     |
+
+| the same key                                                                   | what is different                                                                        |
+| ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
+| `myBundlesHiddenIncompatible`                                                  | a whole sentence with `{count}` and `{plan}`; the number no longer stands in front of it |
+| `bundlePreviewRedundantCoveredByPlan`, `bundlePreviewRedundantCoveredByBundle` | carry `{name}`; one without it no longer says which plan or add-on                       |
+| `myBundlesPricePerMonthShort`                                                  | stands behind a formatted amount, so without "€"                                         |
+| `bundlePreviewBlockersTitle`                                                   | stands above what blocks a cancellation as well                                          |
+| `statusCanceled`                                                               | no longer said of a subscription that is over; that is `statusEnded`                     |
+| `activePlan`                                                                   | no longer stands in the plan as it was concluded; that is `packageSnapshotName`          |
+| `myBundlesAddBundleLabel`                                                      | also the name of an add-on nobody named                                                  |
+| `bundlePreviewMinimumTermMonths`, `returnNotice`                               | said for several only; one has the key with `One` behind it                              |
+
+`BundlePreviewDialog` takes `planLabel` and `bundleLabel`, functions that answer a key with its name.
+`TenantPlanCardHeader` takes `pendingPlanName`, a text. All three are optional, and the key stands
+there without them. The bookings of
+`useTenantSubscriptionBundles` carry `label` and `bundleKey`.
+
+There is no codemod step: what a page of yours hands over is yours to say.
+
+### A refusal is worded by the catalogue, its values too
+
+**The codes, the statuses and the values of every refusal are the same. Many English messages are
+not.** The server wrote many refusals in words of its own beside the catalogue's, and the two had
+drifted apart. It takes `message` from the catalogue now, and many of the catalogue's sentences are
+worded anew, in German too.
+
+1. **If a client, a log rule or a test compares a `message`**, compare the `code` (`SC-LANG-008`).
+2. **If you word the refusals yourself**, look at yours for three codes.
+   `CHECKOUT_OFFER_EXPIRED` and `CHECKOUT_OFFER_ALREADY_CONSUMED` no longer name `{action}`, and
+   `PROMOTION_NOT_FOUND` no longer names `{promotionId}`. The values are still sent, so a sentence of
+   yours that names them goes on working.
+3. **If you call `resolveErrorMessage`**, write the values by their names first. Without that your
+   sentence says `MONTHLY`, `PLAN_MISMATCH` or the key of a plan:
+
+    ```ts
+    import {
+        ERROR_MESSAGES_EN,
+        REFUSAL_VALUE_NAMES_EN,
+        resolveErrorMessage,
+        writeValueParams,
+        type RefusalValueNames,
+        type ResolvableErrorBody,
+    } from '@saasicat/core';
+
+    const names: RefusalValueNames = {
+        ...REFUSAL_VALUE_NAMES_EN,
+        plan: (key) => planNames[key] ?? key, // yours; `quota` and `feature` work the same way
+    };
+
+    export function sentenceFor(body: ResolvableErrorBody): string {
+        const params = body.params && writeValueParams(body.code, body.params, names);
+        const written = writeValueParams(body.code, body, names);
+        return resolveErrorMessage({ ...written, params }, {}, ERROR_MESSAGES_EN);
+    }
+    ```
+
+    Both calls are needed: some refusals carry their values beside `params`, as
+    `FEATURE_NOT_LICENSED` does its `featureKeys` and `LIMIT_EXCEEDED` its `dimension`. The German
+    names are `REFUSAL_VALUE_NAMES_DE`. A kind you leave out stays as it is sent.
+
+4. **If you call `adminErrorMessage`**, hand it `errorWordingOf(messages)` where you handed it
+   `messages.errors`. The old call compiles, and leaves the states of a review and the types of a
+   promotion as the code spells them. In a component, `useAdminErrorText()` does all of it:
+
+    ```ts
+    import { adminErrorMessage, errorWordingOf, useSuperAdminI18n } from '@saasicat/ui-vue';
+
+    const { messages, intlLocale } = useSuperAdminI18n();
+    const textOf = (err: unknown): string =>
+        adminErrorMessage(err, errorWordingOf(messages.value), intlLocale.value);
+    ```
+
+5. **If you name the codes of a validity window yourself** (`ValidityWindowCodes` and
+   `ScheduledWindowCodes` of `@saasicat/nest`), they are codes of the platform now, not any text.
+6. **If a script answers the command line**, wait for "One-time code from your authenticator app: ".
+   It asked "TOTP-Code: ".
+
+**Added** in `@saasicat/core`: `writeValueParams`, `REFUSAL_VALUE_NAMES_DE`, `REFUSAL_VALUE_NAMES_EN`
+and the types `RefusalValueKind`, `RefusalValueNames`, `CheckoutOfferAddOnRefusal` and
+`CheckoutOfferPromoCodeRefusal`; in `@saasicat/ui-vue`: `errorWordingOf`, `ErrorWording` and
+`isUnauthorizedWithoutCode`. `promoReason` of the texts you hand `OnboardingConfigurator` may name
+some reasons only; the catalogue says the others.
+
+There is no codemod step: whether you compare a text or word one is yours to find.
 
 ## What the codemod leaves to you
 
