@@ -8,6 +8,8 @@ import { join } from 'node:path';
 
 import { ERROR_MESSAGES_EN } from '@saasicat/core';
 
+import { codedErrorCalls, codedErrorCallsIn } from './helpers/coded-error-calls.js';
+
 // A code is the i18n contract: a consumer resolves a template by code and fills
 // its `{placeholders}` from the error body. That only works if every throw site
 // carrying a code actually supplies the values its template names — and if all
@@ -40,6 +42,18 @@ function block(text, from, open, close) {
         i += 1;
     }
     return text.slice(start, i);
+}
+
+/** Every refusal worded through `codedError(CODE, { … })`, with the keys it sends. */
+function codedErrorSites() {
+    return sourceFiles(SRC).flatMap((file) =>
+        codedErrorCalls(file).map(({ code, params, line }) => ({
+            code,
+            keys: params,
+            paramKeys: params,
+            where: `${file.slice(SRC.length)}:${line}`,
+        })),
+    );
 }
 
 /** Every `new *Exception({ code, … })` in the sources, with the keys it sends. */
@@ -82,15 +96,44 @@ function throwSites() {
     return sites;
 }
 
-const SITES = throwSites();
+const WRITTEN_OUT = throwSites();
+const THROUGH_CODED_ERROR = codedErrorSites();
+const SITES = [...WRITTEN_OUT, ...THROUGH_CODED_ERROR];
 const placeholders = (template) => [...template.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
+
+/**
+ * Values that only some places refusing with a code know, for whoever reads the
+ * answer: which tenant, since when, which contract. No sentence names them, or
+ * the places without them would fail the check of the placeholders.
+ */
+const KNOWN_ONLY_IN_PLACES = {
+    NO_SUBSCRIPTION: ['tenantId'],
+    SUBSCRIPTION_ENDED: ['canceledEffectiveAt'],
+    SUBSCRIPTION_CONTRACT_CHANGED: ['contractId', 'status'],
+};
 
 describe('error params contract', () => {
     test('the sources contain coded throw sites at all', () => {
-        assert.ok(
-            SITES.length > 50,
-            `only found ${SITES.length} coded throw sites — parser broken?`,
+        for (const [how, sites] of Object.entries({ WRITTEN_OUT, THROUGH_CODED_ERROR })) {
+            assert.ok(sites.length > 50, `only found ${sites.length} ${how} — parser broken?`);
+        }
+    });
+
+    test('a refusal worded through codedError is read with every value it carries', () => {
+        const read = (source) =>
+            codedErrorCallsIn(source).map(({ code, params }) => [code, [...params]]);
+
+        assert.deepEqual(read('throw new X(codedError(C.OTP_INVALID));'), [['OTP_INVALID', []]]);
+        assert.deepEqual(
+            read("const p = { a }; f(codedError(late ? C.X : 'Y', { ...p, b: 1 }, ['b']));"),
+            [
+                ['X', ['a', 'b']],
+                ['Y', ['a', 'b']],
+            ],
         );
+        assert.deepEqual(read('f(codedError(C.X, one ? { a, b } : { a, c }));'), [['X', ['a']]]);
+        // Handed in by a caller: nothing in this file says what it carries.
+        assert.deepEqual(read('function g(code, params) { f(codedError(code, params)); }'), []);
     });
 
     test('every throw site supplies the placeholders its message template names', () => {
@@ -113,7 +156,11 @@ describe('error params contract', () => {
     test('all throw sites for one code agree on their params key names', () => {
         const byCode = new Map();
         for (const site of SITES) {
-            const shape = [...site.paramKeys].sort().join(',');
+            const extra = KNOWN_ONLY_IN_PLACES[site.code] ?? [];
+            const shape = [...site.paramKeys]
+                .filter((name) => !extra.includes(name))
+                .sort()
+                .join(',');
             if (!byCode.has(site.code)) byCode.set(site.code, new Map());
             byCode.get(site.code).set(shape, site.where);
         }

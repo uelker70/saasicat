@@ -10,6 +10,8 @@ import assert from 'node:assert/strict';
 
 import { computed, ref, nextTick } from 'vue';
 
+import { ERROR_MESSAGES_DE, ERROR_MESSAGES_EN } from '@saasicat/core';
+
 import {
     DEFAULT_SA_LOCALE,
     SA_INTL_LOCALES,
@@ -227,7 +229,8 @@ describe('catalog completeness', () => {
     });
 
     test('placeholders match between German and English', () => {
-        const placeholders = (text) => (text.match(/\{(\w+)\}/g) ?? []).sort();
+        // Which values, not how often: one language repeats a name where the other says “it”.
+        const placeholders = (text) => [...new Set(text.match(/\{(\w+)\}/g))].sort();
         const walk = (de, en, prefix = '') => {
             for (const [key, value] of Object.entries(de)) {
                 const path = prefix ? `${prefix}.${key}` : key;
@@ -580,5 +583,19 @@ describe('helper modules reach app-supplied languages', () => {
             overrides: { de: { discovery: { statusLabels: { pending: 'Offen' } } } },
         });
         assert.equal(withOverride.messagesFor('de').discovery.statusLabels.pending, 'Offen');
+    });
+});
+
+describe('a page that words a refusal itself', () => {
+    test('says of a wrong code and a wrong token what the refusal says', () => {
+        for (const [locale, refusals] of [
+            ['de', ERROR_MESSAGES_DE],
+            ['en', ERROR_MESSAGES_EN],
+        ]) {
+            const { pilots, shell } = SA_MESSAGES[locale];
+            assert.equal(pilots.mfa.invalidCode, refusals.MFA_FAILED, locale);
+            assert.equal(shell.mfa.invalidCode, refusals.MFA_FAILED, locale);
+            assert.equal(shell.setup.errorInvalidToken, refusals.INVALID_SETUP_TOKEN, locale);
+        }
     });
 });

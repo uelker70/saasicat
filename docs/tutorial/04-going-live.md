@@ -57,7 +57,7 @@ You should see the discovery snapshot written, the manifest routes registered,
 and no warning. Then:
 
 - `GET /api/v1/admin/setup/status` answers `{ "needsSetup": false }`.
-- The admin panel logs in and asks for a TOTP code on the first write.
+- The admin panel logs in and asks for a one-time code on the first write.
 - `GET /public/catalog` answers with the plans your customers can buy.
 
 ## What to read next

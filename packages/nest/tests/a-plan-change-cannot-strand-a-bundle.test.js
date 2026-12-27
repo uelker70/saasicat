@@ -168,7 +168,7 @@ describe('moving to a shorter cycle with a longer add-on booked', () => {
         );
         assert.equal(
             resolveErrorMessage(blocker, {}, ERROR_MESSAGES_DE),
-            'Reports wird jährlich abgerechnet und läuft frühestens bis 2026-12-31; ein monatlich abgerechnetes Paket kann es nicht tragen. Ist es gekündigt, geht ein Wechsel durch, der am 2027-01-01 oder später wirksam wird — oder behalten Sie den jährlichen Rhythmus.',
+            'Reports wird jährlich abgerechnet und läuft frühestens bis 2026-12-31. Neben einem monatlich abgerechneten Paket ist das nicht möglich. Ist Reports gekündigt, können Sie zum 2027-01-01 oder später wechseln. Oder behalten Sie die jährliche Abrechnung.',
         );
         assert.deepEqual(blocker.dayParams, ['until', 'lastDay'], 'and says which values are days');
     });
@@ -577,6 +577,33 @@ describe('a plan change, and an add-on told it continues on another version', ()
 
         assert.deepEqual(continuationBlockers(dto), []);
         assert.equal(fitBlockers(dto)[0].params.until, '2027-01-01');
+    });
+
+    test('and never tells its holder to cancel it, which the cancel route would refuse', async () => {
+        const cancelled = {
+            canceledAt: new Date('2026-05-01T00:00:00.000Z'),
+            canceledEffectiveAt: new Date('2027-01-01T00:00:00.000Z'),
+        };
+        const onAnotherPlan = await preview('MONTHLY', [{ ...monthly, ...cancelled }], {
+            versions,
+            addOnsAhead: toldOnto('bv-reports-2'),
+        });
+        const inAnotherRhythm = await preview('MONTHLY', [{ ...YEARLY_BOOKING, ...cancelled }]);
+
+        const blockers = [...onAnotherPlan.blockers, ...inAnotherRhythm.blockers];
+        assert.deepEqual(blockers.map((b) => b.code).sort(), [
+            'BUNDLE_BOOKING_DOES_NOT_FIT_TARGET_PLAN',
+            'BUNDLE_BOOKING_OUTLASTS_TARGET_CYCLE',
+        ]);
+        for (const blocker of blockers) {
+            const german = resolveErrorMessage(blocker, {}, ERROR_MESSAGES_DE);
+            assert.match(
+                german,
+                /Ist \S+ gekündigt, können Sie zum 2027-01-01 oder später wechseln/,
+            );
+            assert.doesNotMatch(german, /Kündigen Sie/);
+            assert.doesNotMatch(blocker.message, /\bCancel\b/);
+        }
     });
 
     test('asks nothing of a retirement told for a version the booking is no longer on', async () => {

@@ -1,5 +1,6 @@
 import { PROMO_ERROR_CODES } from './error-codes.js';
-import { PersistenceRefusal } from './errors.js';
+import type { PersistenceRefusal } from './errors.js';
+import { refusal } from './refusal.js';
 
 /**
  * A code whose name is taken — by a live code, or by a deleted one, since a
@@ -8,10 +9,5 @@ import { PersistenceRefusal } from './errors.js';
  * that check.
  */
 export function promoCodeTaken(code: string): PersistenceRefusal {
-    return new PersistenceRefusal(
-        PROMO_ERROR_CODES.PROMO_CODE_ALREADY_EXISTS,
-        'moved',
-        `Promo code '${code}' is taken.`,
-        { promoCode: code },
-    );
+    return refusal(PROMO_ERROR_CODES.PROMO_CODE_ALREADY_EXISTS, 'moved', { promoCode: code });
 }

@@ -243,7 +243,7 @@ describe('a booking the platform will not reinstate', () => {
         });
 
         expect(wrapper.text()).toContain(
-            'Version 1 von SEATS wird stillgelegt, und diese Buchung endet, bevor sie umziehen würde. Ihr Paket und Ihre Add-ons enthalten schon alle Funktionen von Version 2, die sie ersetzt.',
+            'Version 1 von SEATS wird stillgelegt, und diese Buchung endet, bevor sie umziehen würde. Ihr Paket und Ihre Zusatzpakete enthalten schon alle Funktionen von Version 2, die sie ersetzt.',
         );
         expect(wrapper.text()).not.toContain('the server’s sentence');
     });
@@ -450,7 +450,7 @@ describe('the switch beside a retired add-on version', () => {
         await switchAndConfirm(wrapper as VueWrapper, DEFAULT_I18N_DE);
 
         expect(wrapper.text()).toContain(
-            'Alle Funktionen der neuen Version von Seats sind schon in Professional enthalten; mit dem Wechsel würden Sie sie doppelt bezahlen. Sie müssen nichts tun: Am 01.02.2027 wird das neu geprüft, und Seats endet dann, statt umzuziehen, sofern Ihr Paket und Ihre anderen Add-ons es weiterhin enthalten. Sie können es auch früher kündigen.',
+            'Alle Funktionen der neuen Version von Seats sind schon in Professional enthalten; mit dem Wechsel würden Sie sie doppelt bezahlen. Sie müssen nichts tun: Am 01.02.2027 wird das neu geprüft, und Seats endet dann, statt umzuziehen, sofern Ihr Paket und Ihre anderen Zusatzpakete es weiterhin enthalten. Sie können es auch früher kündigen.',
         );
         expect(notices(wrapper.element), 'the notice, as the server still lists it').toHaveLength(
             1,

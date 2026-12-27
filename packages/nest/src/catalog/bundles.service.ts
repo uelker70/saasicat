@@ -29,6 +29,7 @@ import {
     type BundleRow,
     type BundleVersionMutationResult,
     type BundleVersionRow,
+    type CatalogErrorCode,
     type PlanVersionRow,
     type CatalogEntryRepository,
     type CreateBundleData,
@@ -224,15 +225,14 @@ export class BundlesService {
             );
         }
         if (existing.publishedAt !== null) {
-            throw new UnprocessableEntityException({
-                code: CATALOG_ERROR_CODES.BUNDLE_VERSION_ALREADY_PUBLISHED,
-                message: `Add-on version '${versionId}' is already published and cannot be discarded.`,
-                params: { versionId },
-            });
+            throw new UnprocessableEntityException(
+                codedError(CATALOG_ERROR_CODES.BUNDLE_VERSION_ALREADY_PUBLISHED, { versionId }),
+            );
         }
         if (typeof this.repo.deleteDraft !== 'function') {
             throw new UnprocessableEntityException({
                 code: CATALOG_ERROR_CODES.BUNDLE_VERSION_DISCARD_NOT_IMPLEMENTED,
+                // Own words: names the method the adapter lacks.
                 message:
                     'Discard is not implemented in the current repository. ' +
                     'Implement BundleRepository.deleteDraft.',
@@ -365,14 +365,9 @@ export class BundlesService {
         const [annotated] = await this.annotateEditability([existing]);
         const { editable } = isVersionEditable(annotated);
         if (!editable) {
-            throw new UnprocessableEntityException({
-                code: CATALOG_ERROR_CODES.BUNDLE_VERSION_NOT_EDITABLE,
-                message:
-                    `Add-on version '${versionId}' is not editable. ` +
-                    'Only drafts and published versions are editable that are latest-in-chain, ' +
-                    'bind no subscription yet, and whose validFrom lies in the future.',
-                params: { versionId },
-            });
+            throw new UnprocessableEntityException(
+                codedError(CATALOG_ERROR_CODES.BUNDLE_VERSION_NOT_EDITABLE, { versionId }),
+            );
         }
 
         const merged = {
@@ -411,11 +406,9 @@ export class BundlesService {
             );
         }
         if (draft.publishedAt !== null) {
-            throw new UnprocessableEntityException({
-                code: CATALOG_ERROR_CODES.BUNDLE_VERSION_ALREADY_PUBLISHED,
-                message: `Add-on version '${versionId}' is already published`,
-                params: { versionId },
-            });
+            throw new UnprocessableEntityException(
+                codedError(CATALOG_ERROR_CODES.BUNDLE_VERSION_ALREADY_PUBLISHED, { versionId }),
+            );
         }
 
         const warnings = await this.runStrictCheck({
@@ -449,14 +442,9 @@ export class BundlesService {
             draft.yearlyNet != null ||
             (draft.pricingOverrides ?? []).some((o) => o.monthlyNet != null || o.yearlyNet != null);
         if (!hasAnyPrice) {
-            throw new UnprocessableEntityException({
-                code: CATALOG_ERROR_CODES.BUNDLE_VERSION_NO_PRICE,
-                message:
-                    'An add-on version cannot be published without a price: neither a base price ' +
-                    'nor any plan override resolves one, so a tenant booking it would be charged ' +
-                    'nothing for what they receive.',
-                params: { versionId },
-            });
+            throw new UnprocessableEntityException(
+                codedError(CATALOG_ERROR_CODES.BUNDLE_VERSION_NO_PRICE, { versionId }),
+            );
         }
 
         if (!publishMeta.allowZeroPrice) {
@@ -502,6 +490,7 @@ export class BundlesService {
         if (!diff.nonRegressive && !publishMeta.forceRegressive) {
             throw new UnprocessableEntityException({
                 code: CATALOG_ERROR_CODES.BUNDLE_VERSION_REGRESSION,
+                // Own words: names the field that confirms it, for whoever calls the API.
                 message:
                     'This add-on version is regressive (feature removed / quota lowered / price raised). ' +
                     'Publishing requires an explicit `forceRegressive: true` (UI confirmation dialog with MFA).',
@@ -580,15 +569,13 @@ export class BundlesService {
             if (!live) continue;
             for (const cycle of cyclesSoldFor(live)) {
                 if (resolveBundlePriceNet(draft, plan.planKey, cycle) !== null) continue;
-                throw new UnprocessableEntityException({
-                    code: CATALOG_ERROR_CODES.BUNDLE_VERSION_NOT_PRICED_FOR_PLAN,
-                    message:
-                        `This add-on is offered to plan '${plan.planKey}', which is sold ` +
-                        `${cycle.toLowerCase()}, and no ${cycle.toLowerCase()} price resolves ` +
-                        'for it — neither a base price nor a plan override. Price it, or take ' +
-                        'that plan out of its compatibility.',
-                    params: { versionId, planKey: plan.planKey, billingCycle: cycle },
-                });
+                throw new UnprocessableEntityException(
+                    codedError(CATALOG_ERROR_CODES.BUNDLE_VERSION_NOT_PRICED_FOR_PLAN, {
+                        versionId,
+                        planKey: plan.planKey,
+                        billingCycle: cycle,
+                    }),
+                );
             }
         }
     }
@@ -606,8 +593,7 @@ export class BundlesService {
         const hasHardBlockingWarning = blocking.some((w) => w.code === 'BUNDLE_PLAN_KEY_UNKNOWN');
         if (this.mode === 'blocking' || hasHardBlockingWarning) {
             throw new UnprocessableEntityException({
-                code: CATALOG_ERROR_CODES.STRICT_MODE_VIOLATIONS,
-                message: 'The strict-mode check found drift against the discovery snapshot.',
+                ...codedError(CATALOG_ERROR_CODES.STRICT_MODE_VIOLATIONS),
                 warnings,
             });
         }
@@ -632,12 +618,9 @@ export class BundlesService {
 
         if (!validFromInput) {
             if (existing.publishedAt !== null) {
-                throw new UnprocessableEntityException({
-                    code: CATALOG_ERROR_CODES.BUNDLE_VERSION_VALID_FROM_REQUIRED,
-                    message:
-                        'Published add-on versions must keep a validFrom. ' +
-                        'Set a new future date, or edit the draft before publishing.',
-                });
+                throw new UnprocessableEntityException(
+                    codedError(CATALOG_ERROR_CODES.BUNDLE_VERSION_VALID_FROM_REQUIRED),
+                );
             }
             return;
         }
@@ -674,7 +657,7 @@ export class BundlesService {
     private parseOptionalBundleDate(
         input: string | null | undefined,
         field: 'validFrom' | 'validUntil',
-        code: string,
+        code: CatalogErrorCode,
     ): Date | null {
         if (!input) return null;
         return this.parseRequiredBundleDate(input, field, code);
@@ -683,17 +666,13 @@ export class BundlesService {
     private parseRequiredBundleDate(
         input: string,
         field: 'validFrom' | 'validUntil',
-        code: string,
+        code: CatalogErrorCode,
     ): Date {
         const date = new Date(input);
         if (Number.isNaN(date.getTime())) {
-            throw new UnprocessableEntityException({
-                code,
-                message: `${field} '${input}' is not a valid date`,
-                // Keyed by the field name so these params match the publish
-                // path, where the same codes carry `validFrom` / `validUntil`.
-                params: { [field]: input },
-            });
+            // Keyed by the field name so these params match the publish path,
+            // where the same codes carry `validFrom` / `validUntil`.
+            throw new UnprocessableEntityException(codedError(code, { [field]: input }));
         }
         return date;
     }

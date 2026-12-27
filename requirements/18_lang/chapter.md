@@ -107,6 +107,8 @@ _Tested by:_
         - version sale labels follow an app language
         - untranslated keys in those namespaces fall back, not blank
         - overrides reach the same namespaces
+    - a page that words a refusal itself
+        - says of a wrong code and a wrong token what the refusal says
 - `packages/ui-vue-tenant/tests/component/tenant-i18n-provider.test.ts`
     - the tenant catalog reaches a child without a prop
         - an ancestor that provides is read by a grandchild
@@ -257,6 +259,8 @@ _Tested by:_
         - version sale labels follow an app language
         - untranslated keys in those namespaces fall back, not blank
         - overrides reach the same namespaces
+    - a page that words a refusal itself
+        - says of a wrong code and a wrong token what the refusal says
 
 <!-- END proof -->
 
@@ -271,6 +275,10 @@ _Source:_ release 0.18.0
 
 _Tested by:_
 
+- `packages/core/tests/a-refusal-reads-as-a-sentence.test.js`
+    - a month a refusal names
+        - ${code}: is handed to the page to write
+        - is one only where the refusal is about months
 - `packages/nest/tests/bundles-service.test.js`
     - BundlesService — Editability annotation (Pack 2c)
         - what updateBundleDraft refuses names its days as days
@@ -293,6 +301,8 @@ _Tested by:_
         - says a billing cycle in words (${locale})
         - says a state as the page of the features says it (${locale})
         - says the promotion type ${type} as the choice of it says it (${locale})
+        - says a month in words (${locale})
+        - and leaves what is no month as it came (${locale})
         - says a state and a type in the words an application chose for the pages that show them
         - says it in the words an application chose for itself
         - repeats a word nobody named, and a key the administration knows by its key
@@ -494,6 +504,8 @@ _Tested by:_
         - version sale labels follow an app language
         - untranslated keys in those namespaces fall back, not blank
         - overrides reach the same namespaces
+    - a page that words a refusal itself
+        - says of a wrong code and a wrong token what the refusal says
 - `packages/ui-vue/tests/promo-days-are-read-in-a-zone.test.js`
     - a promo code’s moment, read in a zone
         - says the zone it is read in, as the reader’s language writes a moment
@@ -629,9 +641,16 @@ _Tested by:_
         - and one the refusal lacks is not invented
         - a refusal whose code is ${String(code)} names only what means one thing everywhere
         - and the refusal it was read from stays as it was
+- `packages/core/tests/a-refusal-reads-as-a-sentence.test.js`
+    - every shipped sentence
+        - is not said with a hole where its values are missing (${language})
+        - carries a name as it was given, quotation marks and braces included (${language})
+        - sets a value off in German with German quotation marks
+        - calls the second factor’s code what the interface calls it
 - `packages/nest/tests/error-params-contract.test.js`
     - error params contract
         - the sources contain coded throw sites at all
+        - a refusal worded through codedError is read with every value it carries
         - every throw site supplies the placeholders its message template names
         - all throw sites for one code agree on their params key names
 - `packages/nest/tests/preview-issues-are-translatable.test.js`
@@ -756,6 +775,7 @@ _Tested by:_
 - `packages/nest/tests/error-params-contract.test.js`
     - error params contract
         - the sources contain coded throw sites at all
+        - a refusal worded through codedError is read with every value it carries
         - every throw site supplies the placeholders its message template names
         - all throw sites for one code agree on their params key names
 - `packages/nest/tests/feature-guard.test.js`
@@ -889,6 +909,9 @@ _Source:_ `docs/reference/error-codes.md` · `docs/reference/options.md`
 
 _Tested by:_
 
+- `packages/core/tests/a-refusal-reads-as-a-sentence.test.js`
+    - what a sentence promises and what it leaves out
+        - a promotion that is gone is named by no id, and the reader told what to do
 - `packages/core/tests/error-messages.test.js`
     - shipped error messages
         - the code map carries the one code declared in another file
@@ -964,12 +987,15 @@ _Tested by:_
         - says a billing cycle in words (${locale})
         - says a state as the page of the features says it (${locale})
         - says the promotion type ${type} as the choice of it says it (${locale})
+        - says a month in words (${locale})
+        - and leaves what is no month as it came (${locale})
         - says a state and a type in the words an application chose for the pages that show them
         - says it in the words an application chose for itself
         - repeats a word nobody named, and a key the administration knows by its key
         - reads as the failing side said it where ${what}
     - a refusal that names an amount
         - writes the amount as the interface writes money, in the currency the refusal names
+        - with the days and the name beside it, as either language writes them
         - in the currency the refusal names, not the interface’s
         - and only the values it names as amounts
         - and leaves an amount as it came where the refusal names no currency

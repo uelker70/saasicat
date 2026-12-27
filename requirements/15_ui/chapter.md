@@ -437,12 +437,15 @@ _Tested by:_
         - says a billing cycle in words (${locale})
         - says a state as the page of the features says it (${locale})
         - says the promotion type ${type} as the choice of it says it (${locale})
+        - says a month in words (${locale})
+        - and leaves what is no month as it came (${locale})
         - says a state and a type in the words an application chose for the pages that show them
         - says it in the words an application chose for itself
         - repeats a word nobody named, and a key the administration knows by its key
         - reads as the failing side said it where ${what}
     - a refusal that names an amount
         - writes the amount as the interface writes money, in the currency the refusal names
+        - with the days and the name beside it, as either language writes them
         - in the currency the refusal names, not the interface’s
         - and only the values it names as amounts
         - and leaves an amount as it came where the refusal names no currency
@@ -626,12 +629,15 @@ _Tested by:_
         - says a billing cycle in words (${locale})
         - says a state as the page of the features says it (${locale})
         - says the promotion type ${type} as the choice of it says it (${locale})
+        - says a month in words (${locale})
+        - and leaves what is no month as it came (${locale})
         - says a state and a type in the words an application chose for the pages that show them
         - says it in the words an application chose for itself
         - repeats a word nobody named, and a key the administration knows by its key
         - reads as the failing side said it where ${what}
     - a refusal that names an amount
         - writes the amount as the interface writes money, in the currency the refusal names
+        - with the days and the name beside it, as either language writes them
         - in the currency the refusal names, not the interface’s
         - and only the values it names as amounts
         - and leaves an amount as it came where the refusal names no currency
@@ -2536,6 +2542,7 @@ _Tested by:_
     - a refusal that names a day
         - writes it as the application writes days
         - names the last day it runs and the first day without it, in English as well
+        - sets the name of an add-on into the sentence as it was given, its quotation marks too
         - writes only the values it names as days
         - from a server that names none, leaves the values as they came
         - a blocker of a preview writes its days the same way
@@ -2901,6 +2908,7 @@ _Tested by:_
 - `packages/ui-vue/tests/admin-error.test.js`
     - a refusal that names an amount
         - writes the amount as the interface writes money, in the currency the refusal names
+        - with the days and the name beside it, as either language writes them
         - in the currency the refusal names, not the interface’s
         - and only the values it names as amounts
         - and leaves an amount as it came where the refusal names no currency

@@ -5696,7 +5696,7 @@ This mounts three public routes under `${apiBase}` (e.g. `/api/v1/admin`):
 | -------------------------- | ---------------------------------------------------------------------------------------------------- |
 | `GET …/setup/status`       | `{ needsSetup }` — the login page queries this on mount                                              |
 | `POST …/setup`             | creates the first SUPER_ADMIN + MFA enrollment → `{ userId, qrDataUrl, secret, generatedPassword? }` |
-| `POST …/setup/confirm-mfa` | verifies the TOTP code (token-protected)                                                             |
+| `POST …/setup/confirm-mfa` | verifies the one-time code (token-protected)                                                         |
 
 When authentication is registered as a global `APP_GUARD`, it must return
 early for `isSaaSiCatPublicRoute(reflector, context)`. SaaSiCat marks these

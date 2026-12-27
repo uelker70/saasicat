@@ -478,7 +478,7 @@ describe('taking it', () => {
             ERROR_MESSAGES_DE.PLAN_CHANGE_BLOCKED,
         );
         expect([...alert.querySelectorAll('li')].map((li) => li.textContent!.trim())).toEqual([
-            'Aktuelle Nutzung 6 überschreitet das Limit von 5 (vehicles), das Sie mit dem Paket Standard hätten. Bitte zuerst die Nutzung reduzieren.',
+            'Das Paket Standard reicht für Ihren jetzigen Verbrauch nicht: Sie nutzen 6, erlaubt sind dort 5 (vehicles). Bitte verringern Sie zuerst den Verbrauch.',
         ]);
     });
 
@@ -489,7 +489,7 @@ describe('taking it', () => {
                 status: 403,
                 body: {
                     code: 'TENANT_ADMIN_REQUIRED',
-                    message: 'This action requires the TENANT_ADMIN role.',
+                    message: 'Only an administrator of your account may do this.',
                 },
             },
         });

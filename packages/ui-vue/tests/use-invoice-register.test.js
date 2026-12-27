@@ -93,23 +93,23 @@ describe('useInvoiceRegister', () => {
         );
     });
 
-    for (const [why, from, until, code, params] of [
+    for (const [why, from, until, code, inWords] of [
         [
             'the second month before the first',
             '2026-09',
             '2026-07',
             INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_REGISTER_RANGE_REVERSED,
-            { from: '2026-09', until: '2026-07' },
+            { from: 'September 2026', until: 'July 2026' },
         ],
         [
             'more than a year',
             '2026-01',
             '2027-01',
             INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_REGISTER_RANGE_TOO_LONG,
-            { from: '2026-01', until: '2027-01', months: 13, max: 12 },
+            { from: 'January 2026', until: 'January 2027', months: 13, max: 12 },
         ],
     ]) {
-        test(`${why} is said in the platform’s words before anything is asked`, async () => {
+        test(`${why} is said in the platform’s words, its months in words, before anything is asked`, async () => {
             const { asked, invoices } = aRegister();
             const register = useInvoiceRegister(invoices);
             await settle();
@@ -120,7 +120,7 @@ describe('useInvoiceRegister', () => {
 
             assert.equal(
                 register.refusal.value,
-                catalogueSentenceFor({ code, params }, ERROR_MESSAGES_EN),
+                catalogueSentenceFor({ code, params: inWords }, ERROR_MESSAGES_EN),
             );
             assert.deepEqual([asked.list.length, asked.totals.length], [1, 1]);
             assert.deepEqual([register.rows.value, register.totals.value], [[], null]);

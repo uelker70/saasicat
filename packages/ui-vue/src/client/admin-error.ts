@@ -30,7 +30,7 @@ import {
 
 import { attachCause } from './attach-cause.js';
 import { formatCurrency } from './i18n/currency.js';
-import { formatDay, formatMessage } from './i18n/format.js';
+import { formatDay, formatMessage, formatMonth } from './i18n/format.js';
 import type { SaMessages } from './i18n/messages.js';
 import { promotionTypeNames } from './promotion-type-names.js';
 
@@ -620,17 +620,21 @@ export function refusalSentence(
 ): string | null {
     const given = asRecord(refused) ?? {};
     const params = asRecord(given.params);
+    const names: RefusalValueNames = {
+        month: (month) => formatMonth(month, intlLocale),
+        ...msgs.values,
+    };
     const written =
         params &&
         writeMoneyParams(
-            writeDayParams(writeValueParams(code, params, msgs.values), given.dayParams, (day) =>
+            writeDayParams(writeValueParams(code, params, names), given.dayParams, (day) =>
                 formatDay(day, intlLocale),
             ),
             given.moneyParams,
             (amount, currency) => formatCurrency(amount, intlLocale, currency),
         );
     return catalogueSentenceFor(
-        { code, ...writeValueParams(code, given, msgs.values), params: written },
+        { code, ...writeValueParams(code, given, names), params: written },
         msgs.codes,
     );
 }

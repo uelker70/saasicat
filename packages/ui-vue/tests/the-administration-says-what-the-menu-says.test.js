@@ -29,7 +29,6 @@ import { SA_LOCALES, SA_MESSAGES } from '../dist/index.js';
 
 const CODE_NAME = 'names a type, a method or a parameter of the API, spelled as the code spells it';
 const TENANT_READS = 'refuses or annotates a booking or a checkout; the tenant reads it';
-const SNAPSHOT = 'names the discovery snapshot, as the API and its documentation do';
 const VERB = 'the verb: to put several things together';
 
 /** Entries of the exceptions: every key kept for one reason. */
@@ -37,34 +36,9 @@ const keptBecause = (reason, keys) => Object.fromEntries(keys.map((key) => [key,
 const codes = (...names) => names.map((name) => `errors.codes.${name}`);
 
 const REFUSALS_THAT_SAY_BUNDLE = {
-    ...keptBecause(
-        CODE_NAME,
-        codes(
-            'SUBSCRIPTION_BUNDLE_NOT_CANCELLED',
-            'SUBSCRIPTION_BUNDLE_NOT_FOUND',
-            'BUNDLE_PREVIEW_ARGUMENT_AMBIGUOUS',
-        ),
-    ),
-    ...keptBecause(
-        TENANT_READS,
-        codes(
-            'BUNDLE_CANNOT_RUN_ON_UPCOMING_PLAN',
-            'BUNDLE_CANNOT_RUN_ON_UPCOMING_CYCLE',
-            'SUBSCRIPTION_BUNDLE_CANCELLATION_EFFECTIVE',
-            'REDUNDANT_FEATURES',
-            'BUNDLE_FEATURE_DEPENDENCY_UNSATISFIED',
-            'CHECKOUT_OFFER_BUNDLE_LINE_ITEMS_REQUIRED',
-            'CHECKOUT_OFFER_BUNDLE_VERSION_NOT_BOOKABLE',
-            'CHECKOUT_OFFER_FEATURE_DEPENDENCY_UNSATISFIED',
-            'CHECKOUT_OFFER_BUNDLE_NOT_OFFERED',
-        ),
-    ),
+    ...keptBecause(CODE_NAME, codes('BUNDLE_PREVIEW_ARGUMENT_AMBIGUOUS')),
+    ...keptBecause(TENANT_READS, codes('CHECKOUT_OFFER_BUNDLE_LINE_ITEMS_REQUIRED')),
 };
-
-const NAMES_THE_SNAPSHOT = keptBecause(
-    SNAPSHOT,
-    codes('QUOTA_NOT_IN_DISCOVERY_SNAPSHOT', 'DISCOVERY_NOT_INITIALIZED'),
-);
 
 /**
  * The retired names by language. `page` is the menu's entry whose name replaces
@@ -78,39 +52,10 @@ const RETIRED_NAMES = {
         {
             page: 'bundles',
             spellings: ['add on', 'addon'],
-            kept: keptBecause(
-                TENANT_READS,
-                codes(
-                    'BUNDLE_VERSION_NOT_PUBLISHED',
-                    'BUNDLE_VERSION_SUPERSEDED',
-                    'BUNDLE_VERSION_NOT_YET_ON_SALE',
-                    'BUNDLE_DELETED',
-                    'BUNDLE_ALREADY_SUBSCRIBED',
-                    'BUNDLE_NOT_SELF_SERVICE',
-                    'BUNDLE_RETIREMENT_REINSTATE_REPLACEMENT_COVERED',
-                    'BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED',
-                    'FEATURE_WITHDRAWAL_END_CONTRACT_NOT_WRITTEN',
-                    'ADD_ON_ENDS_WITH_CHANGE',
-                    'ADD_ON_ENDS_WITH_CHANGE_NOTHING_TO_CREDIT',
-                    'ONBOARDING_ADD_ON_RUNS_ON',
-                    'ONBOARDING_ADD_ONS_NOT_AVAILABLE',
-                    'ONBOARDING_ADD_ON_MOVED_MEANWHILE',
-                    'CHECKOUT_OFFER_CONTRACT_IN_FORCE',
-                    'CHECKOUT_OFFER_ADD_ON_BOOKED_IN_ANOTHER_VERSION',
-                ),
-            ),
+            kept: {},
         },
-        {
-            page: 'discovery',
-            spellings: ['feature'],
-            kept: {
-                ...keptBecause(
-                    TENANT_READS,
-                    codes('CHECKOUT_OFFER_FEATURE_DEPENDENCY_UNSATISFIED', 'FEATURE_NOT_LICENSED'),
-                ),
-            },
-        },
-        { page: 'discovery', spellings: ['discovery'], kept: NAMES_THE_SNAPSHOT },
+        { page: 'discovery', spellings: ['feature'], kept: {} },
+        { page: 'discovery', spellings: ['discovery'], kept: {} },
         {
             page: 'marketingCatalog',
             spellings: [
@@ -135,17 +80,10 @@ const RETIRED_NAMES = {
             spellings: ['bundle'],
             kept: {
                 ...REFUSALS_THAT_SAY_BUNDLE,
-                ...keptBecause(
-                    TENANT_READS,
-                    codes(
-                        'SUBSCRIPTION_BUNDLE_ALREADY_CANCELLED',
-                        'SUBSCRIPTION_BUNDLE_VERSION_MOVED',
-                    ),
-                ),
                 ...keptBecause(VERB, ['plans.page.subtitle']),
             },
         },
-        { page: 'discovery', spellings: ['discovery'], kept: NAMES_THE_SNAPSHOT },
+        { page: 'discovery', spellings: ['discovery'], kept: {} },
         {
             page: 'marketingCatalog',
             spellings: ['marketing catalog', 'public catalog'],

@@ -6,7 +6,7 @@
 // catalogue needs the same interpolation and must not depend on a UI package.
 // This stays as the name the UI code already imports.
 
-import { formatErrorMessage } from '@saasicat/core';
+import { formatErrorMessage, isCalendarMonth } from '@saasicat/core';
 
 export type MessageParams = Record<string, string | number>;
 
@@ -33,6 +33,19 @@ export function formatShortDay(day: string, intlLocale: string): string {
     return new Date(`${day}T00:00:00Z`).toLocaleDateString(intlLocale, {
         day: '2-digit',
         month: 'short',
+        year: 'numeric',
+        timeZone: 'UTC',
+    });
+}
+
+/**
+ * A calendar month (`YYYY-MM`) as a sentence names it, `July 2026`. A text that
+ * is no month stays as it is: a refusal may name what somebody typed.
+ */
+export function formatMonth(month: string, intlLocale: string): string {
+    if (!isCalendarMonth(month)) return month;
+    return new Date(`${month}-01T00:00:00Z`).toLocaleDateString(intlLocale, {
+        month: 'long',
         year: 'numeric',
         timeZone: 'UTC',
     });

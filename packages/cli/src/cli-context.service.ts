@@ -14,7 +14,12 @@ import * as os from 'node:os';
 import * as readline from 'node:readline';
 import { Inject, Injectable } from '@nestjs/common';
 import { AdminAuditService, MfaService } from '@saasicat/nest';
-import type { AdminActor, PlatformUserDto, UserPort } from '@saasicat/core';
+import {
+    ERROR_MESSAGES_EN,
+    type AdminActor,
+    type PlatformUserDto,
+    type UserPort,
+} from '@saasicat/core';
 import { CLI_CONTEXT_CONFIG_TOKEN, USER_PORT_TOKEN } from './cli.tokens.js';
 
 export interface CliContextConfig {
@@ -125,6 +130,7 @@ export class CliContextService {
         if (!enabled) {
             throw new CliError(
                 'MFA_NOT_SET_UP',
+                // Own words: names the command that sets it up.
                 "MFA is not configured. Run 'admin mfa-setup' first.",
                 3,
             );
@@ -133,7 +139,7 @@ export class CliContextService {
         const code = await this.prompt('TOTP-Code: ');
         const ok = await this.mfa.verify({ userId, code });
         if (!ok) {
-            throw new CliError('MFA_FAILED', 'Invalid TOTP code.', 3);
+            throw new CliError('MFA_FAILED', ERROR_MESSAGES_EN.MFA_FAILED, 3);
         }
     }
 

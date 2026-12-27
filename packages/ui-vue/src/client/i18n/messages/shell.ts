@@ -152,7 +152,7 @@ export const shellMessages = defineMessages(
             doneHint: 'Setup complete. Sign in now with the new account.',
             toLogin: 'Go to sign-in',
             errorSetupDisabled: 'Setup is disabled on the server (SETUP_TOKEN not set).',
-            errorInvalidToken: 'Setup token invalid.',
+            errorInvalidToken: 'The setup token is not valid.',
             errorAlreadyDone:
                 'There is a platform administrator already. The initial setup is complete.',
             errorInvalidEmail: 'Invalid email address.',
@@ -168,7 +168,7 @@ export const shellMessages = defineMessages(
             defaultDescription:
                 'This action is security-critical. Please enter the 6-digit code from the authenticator app.',
             codeLabel: 'Code from the app',
-            invalidCode: 'The code is invalid.',
+            invalidCode: 'The code is not valid.',
             codeOrSession:
                 'The code is wrong, or your session has expired. If a new code does not help, sign in again.',
         },

@@ -63,6 +63,7 @@ import {
     type VersionRetirementView,
     classifyVersionOffer,
     versionSale,
+    type PlatformErrorCode,
 } from '@saasicat/core';
 
 import { codedError } from '../errors/coded-error.js';
@@ -322,18 +323,13 @@ export class VersionRetirementService implements OnModuleInit, PlanVersionEnding
             endsOf,
         );
         if (stranded > 0) {
-            blockers.push({
-                code: BILLING_ERROR_CODES.RETIREMENT_REPLACEMENT_CANNOT_CARRY_BUNDLES,
-                message:
-                    `${stranded} of these subscriptions hold a bundle that cannot run on ` +
-                    `version ${replacement.version} of ${replacement.planId}, so they cannot ` +
-                    'continue on it.',
-                params: {
+            blockers.push(
+                codedError(BILLING_ERROR_CODES.RETIREMENT_REPLACEMENT_CANNOT_CARRY_BUNDLES, {
                     count: stranded,
                     planKey: replacement.planId,
                     version: replacement.version,
-                },
-            });
+                }),
+            );
         }
         const recent = reached.filter((row) => row.reachedRecently);
         if (recent.length > 0) {
@@ -432,14 +428,11 @@ export class VersionRetirementService implements OnModuleInit, PlanVersionEnding
             // transaction, so this announcement is not kept either.
             const alreadyReached = preview.reached.length - recorded;
             if (alreadyReached > 0) {
-                throw new ConflictException({
-                    code: BILLING_ERROR_CODES.RETIREMENT_WITHIN_TWELVE_MONTHS,
-                    message:
-                        `${alreadyReached} of these subscriptions were reached by another ` +
-                        'retirement of this version meanwhile. A subscription is reached at most ' +
-                        'once a year.',
-                    params: { count: alreadyReached },
-                });
+                throw new ConflictException(
+                    codedError(BILLING_ERROR_CODES.RETIREMENT_WITHIN_TWELVE_MONTHS, {
+                        count: alreadyReached,
+                    }),
+                );
             }
             return created;
         });
@@ -979,20 +972,8 @@ function refOf(side: RetirementSide): RetiredVersionRef {
     return { planVersionId: side.planVersionId, planKey: side.planKey, version: side.version };
 }
 
-function blocker(code: string, version: PlanVersionRow): RetirementBlocker {
-    const params = { planKey: version.planId, version: version.version };
-    const sentences: Record<string, string> = {
-        [BILLING_ERROR_CODES.RETIREMENT_VERSION_ON_SALE]:
-            `Version ${params.version} of ${params.planKey} is still on sale. End its sale ` +
-            'first, so nobody books it after the announcement.',
-        [BILLING_ERROR_CODES.RETIREMENT_REPLACEMENT_NOT_ON_SALE]:
-            `Version ${params.version} of ${params.planKey} is not on sale, so subscriptions ` +
-            'cannot continue on it.',
-        [BILLING_ERROR_CODES.RETIREMENT_NOTHING_AFFECTED]:
-            `No running subscription is on version ${params.version} of ${params.planKey}, so ` +
-            'there is nobody to tell.',
-    };
-    return { code, message: sentences[code] ?? code, params };
+function blocker(code: PlatformErrorCode, version: PlanVersionRow): RetirementBlocker {
+    return codedError(code, { planKey: version.planId, version: version.version });
 }
 
 function noticeOf(

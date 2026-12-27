@@ -243,7 +243,7 @@ export const pilotsMessages = defineMessages(
             mfaDescription: 'Edit pilot “{name}”.',
         },
         mfa: {
-            invalidCode: 'The code is invalid.',
+            invalidCode: 'The code is not valid.',
         },
     },
 );

@@ -338,6 +338,7 @@ _Tested by:_
     - preview returns DOWNGRADE STANDARD→STARTER with users blocker when usage too high
     - preview blocks ENTERPRISE as a self-service target
     - the self-service refusal names the plan and says what to do about it
+    - ${code}: says what the change does to the data, and promises nothing beyond it
     - from ${from} to ${to}, where LEGACY is no longer marketed: ${changeType}
     - preview NOOP when plan and cycle are identical
     - preview returns CYCLE_CHANGE on MONTHLY→YEARLY at the same plan
@@ -1198,6 +1199,7 @@ _Tested by:_
     - preview returns DOWNGRADE STANDARD→STARTER with users blocker when usage too high
     - preview blocks ENTERPRISE as a self-service target
     - the self-service refusal names the plan and says what to do about it
+    - ${code}: says what the change does to the data, and promises nothing beyond it
     - from ${from} to ${to}, where LEGACY is no longer marketed: ${changeType}
     - preview NOOP when plan and cycle are identical
     - preview returns CYCLE_CHANGE on MONTHLY→YEARLY at the same plan

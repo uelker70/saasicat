@@ -48,6 +48,8 @@ function dependencyWarnings(
             if (selected.has(required)) continue;
             warnings.push({
                 code,
+                // Own words: a hint on a draft names the one feature and what it
+                // needs; the refusal of a booking lists everything missing.
                 message: `Feature '${feature}' requires '${required}', which is missing from this selection. The tenant must cover that dependency some other way (for example through the plan) — otherwise the feature will not work.`,
                 field: `features[${index}]`,
                 value: required,

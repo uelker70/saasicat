@@ -33,6 +33,8 @@ export type RefusalValueKind =
     | 'discoveryStatus'
     /** The time of a maintenance window a request gave. */
     | 'maintenanceTime'
+    /** A calendar month, `YYYY-MM`, which a page writes as its reader writes months. */
+    | 'month'
     /** What a promotion gives: a percentage, an amount, a price to start with, months free. */
     | 'promotionType'
     /** Why a promo code does not apply. */
@@ -82,6 +84,8 @@ const KINDS_BY_CODE: {
     // Elsewhere a `planId` is the id of a row, which has no name to show.
     NO_ACTIVE_PLAN_VERSION: { planId: 'plan' },
     PROMO_PLAN_NOT_DISCOUNTABLE: { plan: 'plan' },
+    SUBSCRIPTION_INVOICE_REGISTER_RANGE_REVERSED: { from: 'month', until: 'month' },
+    SUBSCRIPTION_INVOICE_REGISTER_RANGE_TOO_LONG: { from: 'month', until: 'month' },
 };
 const KIND_BY_CODE_AND_NAME = new Map(
     Object.entries(KINDS_BY_CODE).map(([code, kinds]) => [code, new Map(Object.entries(kinds))]),

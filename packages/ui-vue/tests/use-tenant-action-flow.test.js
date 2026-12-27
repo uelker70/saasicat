@@ -373,7 +373,7 @@ describe('useTenantActionFlow — a handler that failed', () => {
     for (const [what, failure, sentence] of [
         [
             'the refused code where the server names it',
-            answered(401, { code: 'MFA_FAILED', message: 'Invalid TOTP code.' }),
+            answered(401, { code: 'MFA_FAILED', message: 'The code is not valid.' }),
             errors.codes.MFA_FAILED,
         ],
         [

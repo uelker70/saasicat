@@ -477,8 +477,11 @@ describe('a refusal that names a word of the platform', () => {
         { from: 'pending', to: 'outdated' },
     ];
 
+    const QUOTED = { de: (word) => `„${word}“`, en: (word) => `'${word}'` };
+
     for (const locale of ['de', 'en']) {
         const { errors, discovery, marketing } = SA_MESSAGES[locale];
+        const quoted = QUOTED[locale];
         const wording = errorWordingOf(SA_MESSAGES[locale]);
 
         test(`says a billing cycle in words (${locale})`, () => {
@@ -489,8 +492,8 @@ describe('a refusal that names a word of the platform', () => {
 
         test(`says a state as the page of the features says it (${locale})`, () => {
             const said = adminErrorMessage(refusal(...NOT_ALLOWED), wording, locale);
-            assert.ok(said.includes(`'${discovery.statusLabels.pending}'`), said);
-            assert.ok(said.includes(`'${discovery.statusLabels.outdated}'`), said);
+            assert.ok(said.includes(quoted(discovery.statusLabels.pending)), said);
+            assert.ok(said.includes(quoted(discovery.statusLabels.outdated)), said);
         });
 
         for (const [type, label] of [
@@ -504,9 +507,42 @@ describe('a refusal that names a word of the platform', () => {
                     type,
                 });
                 const said = adminErrorMessage(refused, wording, locale);
-                assert.ok(said.includes(`'${label}'`), said);
+                assert.ok(said.includes(quoted(label)), said);
             });
         }
+    }
+
+    for (const [locale, intlLocale, from, until] of [
+        ['de', 'de-DE', 'Januar 2026', 'März 2027'],
+        ['en', 'en-GB', 'January 2026', 'March 2027'],
+    ]) {
+        const { errors } = SA_MESSAGES[locale];
+        const tooLong = (params) =>
+            adminErrorMessage(
+                refusal('SUBSCRIPTION_INVOICE_REGISTER_RANGE_TOO_LONG', 'too long', {
+                    from: '2026-01',
+                    until: '2027-03',
+                    months: 15,
+                    max: 12,
+                    ...params,
+                }),
+                errors,
+                intlLocale,
+            );
+
+        test(`says a month in words (${locale})`, () => {
+            const said = tooLong({});
+            assert.ok(said.includes(from) && said.includes(until), said);
+            assert.ok(!said.includes('2026-01') && !said.includes('2027-03'), said);
+        });
+
+        test(`and leaves what is no month as it came (${locale})`, () => {
+            for (const typed of ['2026-13', '2026-7', '']) {
+                const said = tooLong({ from: typed });
+                assert.ok(said.includes(typed) && said.includes(until), said);
+                assert.ok(!said.includes('Invalid Date'), said);
+            }
+        });
     }
 
     test('says a state and a type in the words an application chose for the pages that show them', () => {
@@ -521,9 +557,9 @@ describe('a refusal that names a word of the platform', () => {
         app.provide(SUPER_ADMIN_I18N_KEY, i18n);
         const errorText = app.runWithContext(() => useAdminErrorText());
 
-        assert.match(errorText(refusal(...NOT_ALLOWED)), /'Offen' → 'Veraltet'/);
+        assert.match(errorText(refusal(...NOT_ALLOWED)), /„Offen“ nach „Veraltet“/);
         const refused = refusal('PROMOTION_VALUE_INVALID', 'no', { type: 'freeMonths' });
-        assert.match(errorText(refused), /'Monate geschenkt'/);
+        assert.match(errorText(refused), /„Monate geschenkt“/);
     });
 
     test('says it in the words an application chose for itself', () => {
@@ -577,6 +613,40 @@ describe('a refusal that names an amount', () => {
         assert.match(
             adminErrorMessage(refusal(WRITTEN_OFF), EN, 'en-GB'),
             /^Of invoice R-2026-00412, €59\.50 is written off \(20\/03\/2026\)\./,
+        );
+    });
+
+    test('with the days and the name beside it, as either language writes them', () => {
+        const tooHigh = {
+            code: 'FEATURE_WITHDRAWAL_REDUCTION_EXCEEDS_PRICE',
+            message: 'the server’s sentence',
+            params: { key: 'PRO', billingCycle: 'MONTHLY', price: 1234.5, currency: 'EUR' },
+            moneyParams: ['price'],
+        };
+        const runsOn = {
+            code: 'BUNDLE_BOOKING_OUTLASTS_TARGET_CYCLE',
+            message: 'the server’s sentence',
+            params: { bundleName: 'Archiv „Plus“', lastDay: '2026-11-30', until: '2026-12-01' },
+            dayParams: ['lastDay', 'until'],
+        };
+        const said = (body, sentences, intlLocale) =>
+            spaced(adminErrorMessage(refusal(body), sentences, intlLocale));
+
+        assert.equal(
+            said(tooHigh, DE, 'de-DE'),
+            'Die Minderung für PRO (monatlich abgerechnet) ist höher als der niedrigste Preis, den sie mindert: 1.234,50 €.',
+        );
+        assert.equal(
+            said(tooHigh, EN, 'en-GB'),
+            'The reduction for PRO billed monthly is more than the lowest price it reduces, €1,234.50.',
+        );
+        assert.match(
+            said(runsOn, DE, 'de-DE'),
+            /^Archiv „Plus“ wird jährlich abgerechnet und läuft frühestens bis 30\.11\.2026\. .* Ist Archiv „Plus“ gekündigt, können Sie zum 01\.12\.2026 oder später wechseln\./,
+        );
+        assert.match(
+            said(runsOn, EN, 'en-GB'),
+            /^Archiv „Plus“ is billed yearly and runs until 30\/11\/2026 .* on or after 01\/12\/2026 goes through/,
         );
     });
 

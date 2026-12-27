@@ -1,7 +1,13 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { ERROR_MESSAGES_DE, catalogueSentenceFor, writeDayParams } from '@saasicat/core';
+import {
+    ERROR_MESSAGES_DE,
+    ERROR_MESSAGES_EN,
+    catalogueSentenceFor,
+    formatErrorMessage,
+    writeDayParams,
+} from '@saasicat/core';
 
 import {
     BUNDLE_VERSION_WINDOW_CODES,
@@ -180,6 +186,32 @@ describe('the window a version is refused for', () => {
             PLAN_VERSION_WINDOW_CODES.validFromRequired,
             BUNDLE_VERSION_WINDOW_CODES.validFromRequired,
         );
+    });
+
+    test('every refusal is worded by the catalogue, for a plan as for an add-on', () => {
+        const ended = { validFrom: '2026-01-01', validUntil: '2026-03-31' };
+        const refused = [
+            ['validFromRequired', {}, null],
+            ['validFromInvalid', { validFrom: 'someday' }, null],
+            ['validFromNotAfterPrevious', { validFrom: '2025-12-31' }, ended],
+            ['validFromNotGapless', { validFrom: '2026-05-01' }, ended],
+            ['validUntilInvalid', { validFrom: '2026-01-01', validUntil: 'someday' }, null],
+            ['validUntilBeforeFrom', { validFrom: '2026-03-01', validUntil: '2026-02-28' }, null],
+        ];
+        for (const codes of [PLAN_VERSION_WINDOW_CODES, BUNDLE_VERSION_WINDOW_CODES]) {
+            for (const [rule, window, previous] of refused) {
+                assert.throws(
+                    () => resolveValidityWindow(window, {}, previous, codes),
+                    (err) => {
+                        const { code, message, params = {} } = err.getResponse();
+                        assert.equal(code, codes[rule]);
+                        assert.equal(message, formatErrorMessage(ERROR_MESSAGES_EN[code], params));
+                        assert.doesNotMatch(message, /[{}]/, 'every value is filled in');
+                        return true;
+                    },
+                );
+            }
+        }
     });
 
     test('the gapless refusal says which day it wanted', () => {

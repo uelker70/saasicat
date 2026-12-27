@@ -63,7 +63,7 @@ const discoveryWhere = (replacing) => ({
 /** What a booking of an add-on that needs `features`, held by nothing, is refused with. */
 const lacking = (features) => ({
     code: 'BUNDLE_FEATURE_DEPENDENCY_UNSATISFIED',
-    message: `The bundle requires [${features}] — present neither in the plan nor in the active bundles.`,
+    message: `This add-on needs features that neither your plan nor your other add-ons include: ${features}.`,
     params: { features },
 });
 const refusedFor = (features) => (error) => {

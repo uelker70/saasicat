@@ -1,5 +1,8 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+
+import { ERROR_MESSAGES_EN } from '@saasicat/core';
+
 import {
     AdminAuditService,
     MfaGuard,
@@ -32,7 +35,7 @@ describe('SuperAdminGuard', () => {
     test('rejects TENANT_ADMIN', () => {
         assert.throws(
             () => guard.canActivate(buildContext({ user: { role: 'TENANT_ADMIN' } })),
-            /Only the SUPER_ADMIN role is allowed/,
+            /Only administrators of the platform may do this/,
         );
     });
 
@@ -166,6 +169,35 @@ describe('MfaGuard — RequireMfa decorator + header check', () => {
                 }),
             ),
             'MFA_FAILED',
+        );
+    });
+
+    test('a refusal keeps its status and its reason, and says what the interface says', async () => {
+        for (const [code, opts, headers] of [
+            ['MFA_NOT_SET_UP', { enabled: false }, {}],
+            ['MFA_FAILED', { enabled: true, verifyResult: false }, { 'x-mfa-code': '000000' }],
+        ]) {
+            const guard = new MfaGuard(buildReflector(true), buildMfaService(opts));
+            await assert.rejects(
+                guard.canActivate(buildContext({ user: { id: 'u1' }, headers })),
+                (error) => {
+                    assert.equal(error.getStatus(), 401);
+                    assert.deepEqual(error.getResponse(), {
+                        code,
+                        reason: code,
+                        message: ERROR_MESSAGES_EN[code],
+                    });
+                    return true;
+                },
+            );
+        }
+    });
+
+    test('a request without a code names the header it goes in', async () => {
+        const guard = new MfaGuard(buildReflector(true), buildMfaService({ enabled: true }));
+        await assert.rejects(
+            guard.canActivate(buildContext({ user: { id: 'u1' } })),
+            /X-Mfa-Code header/,
         );
     });
 

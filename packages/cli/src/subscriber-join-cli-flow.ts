@@ -229,6 +229,7 @@ export class SubscriberJoinCliFlow {
         if (subscriber) return subscriber;
         throw new CliError(
             'SUBSCRIBER_NOT_FOUND',
+            // Own words: names the number that was typed; the catalogue names the id.
             `No subscriber has the customer number ${customerNumber}.`,
             EXIT_USER_ERROR,
         );

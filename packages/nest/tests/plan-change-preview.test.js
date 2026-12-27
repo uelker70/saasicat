@@ -249,15 +249,45 @@ test('the self-service refusal names the plan and says what to do about it', asy
 
     assert.equal(
         resolveErrorMessage(blocker, {}, ERROR_MESSAGES_EN),
-        'Enterprise is only activated via a special contract. Please contact the contract manager.',
+        'Enterprise is only available under a special contract. Please contact your provider.',
     );
     assert.equal(
         resolveErrorMessage(blocker, {}, ERROR_MESSAGES_DE),
-        'Enterprise wird nur über einen Sondervertrag freigeschaltet. Bitte wenden Sie sich an die Vertragsverwaltung.',
+        'Enterprise gibt es nur mit einem Sondervertrag. Bitte wenden Sie sich an Ihren Anbieter.',
     );
     // The catalogue name, not the key it is spelled from.
     assert.equal(blocker.params.planName, 'Enterprise');
 });
+
+// The warning stands on a screen in the words of the catalogue and in an API
+// answer in the message: neither promises what becomes of the data later on.
+for (const [features, code, lost] of [
+    [['CORE_IDENTITY', 'WHATSAPP'], 'FEATURE_LOST', 'one feature'],
+    [['CORE_IDENTITY', 'WHATSAPP', 'EXPORT'], 'FEATURES_LOST', '2 features'],
+]) {
+    test(`${code}: says what the change does to the data, and promises nothing beyond it`, async () => {
+        const quotas = { users: 8, members: 1000, storageGb: 10 };
+        const svc = new PlanChangePreviewService(
+            givenPlanCatalogSource(CATALOG),
+            entitlementsGranting({ plan: 'STANDARD', quotas, features }),
+            buildSubPort({ plan: 'STANDARD' }),
+            { snapshot: async () => ({ users: 1, members: 50, storageGb: 0.1 }) },
+            null,
+        );
+        const { warnings } = await svc.preview('t1', 'STARTER', 'MONTHLY', new Date('2026-05-15'));
+
+        assert.deepEqual(
+            warnings.filter((warning) => warning.code.startsWith('FEATURE')),
+            [
+                {
+                    code,
+                    message: `Switching means losing access to ${lost}. The change deletes no data; a larger plan makes it usable again.`,
+                    params: { count: features.length - 1 },
+                },
+            ],
+        );
+    });
+}
 
 // Plans not marketed stand above the marketed ones, in the catalogue's order
 // among themselves, so one of them can be reached from another at once.

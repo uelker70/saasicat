@@ -43,6 +43,7 @@ import type {
 import { DISCOVERY_SNAPSHOT_TOKEN } from '../discovery/discovery.tokens.js';
 import { DiscoveryScanner } from '../discovery/discovery.scanner.js';
 import { resolveDiscoverySnapshot } from '../core/discovery-snapshot-source.js';
+import { codedError } from '../errors/coded-error.js';
 import { featureApprovalSignature, quotaApprovalSignature } from './approval-signature.js';
 import type { CatalogServiceConfig } from './bundles.service.js';
 import {
@@ -234,11 +235,11 @@ export class CatalogEntriesService implements OnApplicationBootstrap {
             this.resolveReviewUpdate(existing, data.discoveryStatus, reviewedBy, (snapshot) => {
                 const discovered = snapshot.quotas.find((q) => q.quotaKey === quotaKey);
                 if (!discovered) {
-                    throw new UnprocessableEntityException({
-                        code: CATALOG_ERROR_CODES.QUOTA_NOT_IN_DISCOVERY_SNAPSHOT,
-                        message: `Quota '${quotaKey}' is not in the discovery snapshot — a quota that is not declared in code cannot be approved`,
-                        params: { quotaKey },
-                    });
+                    throw new UnprocessableEntityException(
+                        codedError(CATALOG_ERROR_CODES.QUOTA_NOT_IN_DISCOVERY_SNAPSHOT, {
+                            quotaKey,
+                        }),
+                    );
                 }
                 return quotaApprovalSignature(discovered);
             }),
@@ -264,11 +265,9 @@ export class CatalogEntriesService implements OnApplicationBootstrap {
         if (target === 'approved') {
             const snapshot = resolveDiscoverySnapshot(this.snapshot, this.scanner);
             if (!snapshot) {
-                throw new UnprocessableEntityException({
-                    code: CATALOG_ERROR_CODES.DISCOVERY_NOT_INITIALIZED,
-                    message:
-                        'Approval requires a discovery snapshot — discovery is not initialised',
-                });
+                throw new UnprocessableEntityException(
+                    codedError(CATALOG_ERROR_CODES.DISCOVERY_NOT_INITIALIZED),
+                );
             }
             return {
                 discoveryStatus: 'approved',

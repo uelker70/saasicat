@@ -773,6 +773,7 @@ _Tested by:_
         - an end with a time of day
         - an end on or before the start
         - the codes come from the caller, so a plan refuses as a plan
+        - every refusal is worded by the catalogue, for a plan as for an add-on
         - the gapless refusal says which day it wanted
 
 <!-- END proof -->
@@ -1000,9 +1001,9 @@ _Tested by:_
 
 ### SC-PLAN-021 — A plan that is not sold self-service says so and says who to ask
 
-🟢 A tenant meeting a negotiated plan is pointed at the contract manager rather than at a button that
-will not work. A plan may also be one that cannot be left by self-service, which is the same idea
-in the other direction.
+🟢 A tenant meeting a negotiated plan is pointed at the provider rather than at a button that will not
+work. A plan may also be one that cannot be left by self-service, which is the same idea in the
+other direction.
 
 _Source:_ `docs/reference/error-codes.md`
 

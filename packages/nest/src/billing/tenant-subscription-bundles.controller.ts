@@ -836,6 +836,7 @@ export function buildTenantSubscriptionBundlesController(
             if (!tenantId) {
                 throw new NotFoundException({
                     code: AUTH_ERROR_CODES.TENANT_CONTEXT_MISSING,
+                    // Own words: says which of the two the request lacks, for whoever wires the sign-in.
                     message: 'No tenant ID found on the request',
                 });
             }
@@ -868,8 +869,7 @@ export function buildTenantSubscriptionBundlesController(
             const sub = await this.requireSubscription(tenantId);
             if (cancellationHasLanded(sub, new Date())) {
                 throw new ConflictException({
-                    code: 'SUBSCRIPTION_ENDED',
-                    message: 'This subscription has ended. Bundles can no longer be booked for it.',
+                    ...codedError(BILLING_ERROR_CODES.SUBSCRIPTION_ENDED),
                     canceledEffectiveAt: sub.canceledEffectiveAt ?? sub.canceledAt ?? null,
                 });
             }

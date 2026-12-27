@@ -183,7 +183,7 @@ describe('a reason the booking cannot be made reads in the chosen language', () 
     /** The refusal for a plan the subscription is set to move to, with the English the backend sends. */
     const upcoming = (planKey: string, from: string) => ({
         code: 'BUNDLE_CANNOT_RUN_ON_UPCOMING_PLAN',
-        message: `This bundle cannot run on the ${planKey} plan, which the subscription moves to with effect from ${from}.`,
+        message: `This add-on cannot run on the ${planKey} plan, which the subscription moves to with effect from ${from}.`,
         params: { planKey, billingCycle: 'YEARLY', from },
     });
 
@@ -197,8 +197,8 @@ describe('a reason the booking cannot be made reads in the chosen language', () 
         await nextTick();
         expect(listed()).toEqual(
             expect.arrayContaining([
-                'Dieses Bundle kann nicht im Plan BASIC laufen, in den das Abonnement mit Wirkung ab 2027-01-01 wechselt.',
-                'Dieses Bundle kann nicht im Plan PRO laufen, in den das Abonnement mit Wirkung ab 2027-03-01 wechselt.',
+                'Ihr Abonnement wechselt am 2027-01-01 in das Paket BASIC. Dazu lässt sich dieses Zusatzpaket nicht buchen.',
+                'Ihr Abonnement wechselt am 2027-03-01 in das Paket PRO. Dazu lässt sich dieses Zusatzpaket nicht buchen.',
             ]),
         );
     });
@@ -243,8 +243,8 @@ describe('a reason the booking cannot be made reads in the chosen language', () 
         expect(duplicates).toEqual([]);
         expect(listed()).toEqual(
             expect.arrayContaining([
-                'This bundle cannot run on the PRO plan, which the subscription moves to with effect from 2027-03-01.',
-                'This bundle cannot run on the BASIC plan, which the subscription moves to with effect from 2027-01-01.',
+                'This add-on cannot run on the PRO plan, which the subscription moves to with effect from 2027-03-01.',
+                'This add-on cannot run on the BASIC plan, which the subscription moves to with effect from 2027-01-01.',
             ]),
         );
     });

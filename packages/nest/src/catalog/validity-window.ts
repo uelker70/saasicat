@@ -1,6 +1,14 @@
 import { UnprocessableEntityException } from '@nestjs/common';
 
-import { CATALOG_ERROR_CODES, pickedDayOf, startOfUtcDay, type CalendarDay } from '@saasicat/core';
+import {
+    CATALOG_ERROR_CODES,
+    pickedDayOf,
+    startOfUtcDay,
+    type CalendarDay,
+    type PlatformErrorCode,
+} from '@saasicat/core';
+
+import { codedError } from '../errors/coded-error.js';
 
 // When is a version of a catalog entity valid, and what makes a succession
 // sound?
@@ -45,17 +53,17 @@ export interface PreviousWindow {
 
 /** The five refusals, named per entity so the caller keeps its own codes. */
 export interface ValidityWindowCodes {
-    readonly validFromRequired: string;
-    readonly validFromInvalid: string;
-    readonly validFromNotAfterPrevious: string;
-    readonly validFromNotGapless: string;
-    readonly validUntilInvalid: string;
-    readonly validUntilBeforeFrom: string;
+    readonly validFromRequired: PlatformErrorCode;
+    readonly validFromInvalid: PlatformErrorCode;
+    readonly validFromNotAfterPrevious: PlatformErrorCode;
+    readonly validFromNotGapless: PlatformErrorCode;
+    readonly validUntilInvalid: PlatformErrorCode;
+    readonly validUntilBeforeFrom: PlatformErrorCode;
 }
 
 /** With the one a version meets only while it is published and not on sale yet. */
 export interface ScheduledWindowCodes extends ValidityWindowCodes {
-    readonly validFromNotFuture: string;
+    readonly validFromNotFuture: PlatformErrorCode;
 }
 
 export const PLAN_VERSION_WINDOW_CODES: ScheduledWindowCodes = {
@@ -94,19 +102,14 @@ export function resolveValidityWindow(
 ): { validFrom: Date; validUntil: Date | null } {
     const validFromInput = publishMeta.validFrom ?? draft.validFrom;
     if (!validFromInput) {
-        throw new UnprocessableEntityException({
-            code: codes.validFromRequired,
-            message: 'validFrom must be set when publishing (on the draft or the publish call)..',
-        });
+        throw new UnprocessableEntityException(codedError(codes.validFromRequired));
     }
 
     const validFrom = new Date(validFromInput);
     if (!isUtcDay(validFrom)) {
-        throw new UnprocessableEntityException({
-            code: codes.validFromInvalid,
-            message: `validFrom '${validFromInput}' is not a day (YYYY-MM-DD, the beginning of a UTC day)`,
-            params: { validFrom: validFromInput },
-        });
+        throw new UnprocessableEntityException(
+            codedError(codes.validFromInvalid, { validFrom: validFromInput }),
+        );
     }
 
     refuseOutOfSuccession(validFrom, previous, codes);
@@ -114,12 +117,10 @@ export function resolveValidityWindow(
     const validUntilInput =
         publishMeta.validUntil !== undefined ? publishMeta.validUntil : draft.validUntil;
     const validUntil = validUntilInput ? new Date(validUntilInput) : null;
-    if (validUntil && !isUtcDay(validUntil)) {
-        throw new UnprocessableEntityException({
-            code: codes.validUntilInvalid,
-            message: `validUntil '${validUntilInput}' is not a day (YYYY-MM-DD, the beginning of a UTC day)`,
-            params: { validUntil: validUntilInput },
-        });
+    if (validUntilInput && validUntil && !isUtcDay(validUntil)) {
+        throw new UnprocessableEntityException(
+            codedError(codes.validUntilInvalid, { validUntil: validUntilInput }),
+        );
     }
     refuseEndBeforeStart(validFrom, validUntil, codes);
 
@@ -159,12 +160,7 @@ export function refuseStartNotAhead(
     codes: Pick<ScheduledWindowCodes, 'validFromNotFuture'>,
 ): void {
     if (validFrom > now) return;
-    const day = pickedDayOf(validFrom);
-    throw namingDays(
-        codes.validFromNotFuture,
-        `validFrom (${day}) must lie in the future: the version is published and not on sale yet.`,
-        { validFrom: day },
-    );
+    throw namingDays(codes.validFromNotFuture, { validFrom: pickedDayOf(validFrom) });
 }
 
 function isSameMoment(a: string | null | undefined, b: string | null | undefined): boolean {
@@ -183,11 +179,7 @@ export function refuseOutOfSuccession(
     const previousFrom = new Date(previous.validFrom);
     if (validFrom <= previousFrom) {
         const previousValidFrom = pickedDayOf(previousFrom);
-        throw namingDays(
-            codes.validFromNotAfterPrevious,
-            `validFrom (${given}) must be strictly after the validFrom of the previous version (${previousValidFrom}).`,
-            { validFrom: given, previousValidFrom },
-        );
+        throw namingDays(codes.validFromNotAfterPrevious, { validFrom: given, previousValidFrom });
     }
 
     if (!previous.validUntil) return;
@@ -198,8 +190,6 @@ export function refuseOutOfSuccession(
     const requiredValidFrom = pickedDayOf(requiredStart);
     throw namingDays(
         codes.validFromNotGapless,
-        `The predecessor has validUntil=${previousValidUntil} — the successor must ` +
-            `start seamlessly on the next day (${requiredValidFrom}). Received: ${given}.`,
         { received: given, previousValidUntil, requiredValidFrom },
         { requiredValidFrom, previousValidUntil: previous.validUntil },
     );
@@ -213,24 +203,17 @@ export function refuseEndBeforeStart(
 ): void {
     if (!validUntil || validUntil > validFrom) return;
     const days = { validUntil: pickedDayOf(validUntil), validFrom: pickedDayOf(validFrom) };
-    throw namingDays(
-        codes.validUntilBeforeFrom,
-        `validUntil (${days.validUntil}) must be strictly after validFrom (${days.validFrom}).`,
-        days,
-    );
+    throw namingDays(codes.validUntilBeforeFrom, days);
 }
 
 /** A refusal whose values are days, said to be days, so that each reader's page writes them. */
-export function namingDays(
-    code: string,
-    message: string,
+function namingDays(
+    code: PlatformErrorCode,
     params: Readonly<Record<string, CalendarDay>>,
     besides: Readonly<Record<string, string>> = {},
 ): UnprocessableEntityException {
     return new UnprocessableEntityException({
-        code,
-        message,
-        params,
+        ...codedError(code, params),
         dayParams: Object.keys(params),
         ...besides,
     });

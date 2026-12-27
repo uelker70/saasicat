@@ -11,6 +11,7 @@ import type {
     EntitlementService,
     GrantsBesideThePlan,
 } from '../entitlement/entitlement.service.js';
+import { codedError } from '../errors/coded-error.js';
 import type { PlanBeside } from './add-on-fits-plan.js';
 import type { BundleBookingRefusal } from './bundle-version-not-on-sale.js';
 
@@ -89,13 +90,7 @@ export function missingDependenciesOf(
 export function dependencyRefusal(missing: readonly string[]): BundleBookingRefusal | null {
     if (missing.length === 0) return null;
     const features = missing.join(', ');
-    return {
-        code: BILLING_ERROR_CODES.BUNDLE_FEATURE_DEPENDENCY_UNSATISFIED,
-        message:
-            `The bundle requires [${features}] — present neither in the plan ` +
-            'nor in the active bundles.',
-        params: { features },
-    };
+    return codedError(BILLING_ERROR_CODES.BUNDLE_FEATURE_DEPENDENCY_UNSATISFIED, { features });
 }
 
 /**

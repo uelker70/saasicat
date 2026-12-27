@@ -78,10 +78,7 @@ export class SetupService {
             user = await this.users.createSuperAdmin({ email, password });
         } catch (err) {
             if (isPlatformUserExistsError(err)) {
-                throw new ConflictException({
-                    code: SETUP_ERROR_CODES.EMAIL_EXISTS,
-                    message: err.message,
-                });
+                throw new ConflictException(codedError(SETUP_ERROR_CODES.EMAIL_EXISTS));
             }
             throw err;
         }

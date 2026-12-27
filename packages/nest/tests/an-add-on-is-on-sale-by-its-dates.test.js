@@ -138,6 +138,30 @@ describe('a tenant booking an add-on', () => {
         await assert.rejects(() => book(JUNE), refusedWith('BUNDLE_VERSION_SUPERSEDED'));
     });
 
+    test('is told of a version off sale without a successor only that it is no longer sold', async () => {
+        const over = version({
+            id: 'bv-3',
+            validFrom: '2026-01-01T00:00:00.000Z',
+            validUntil: '2026-04-30T00:00:00.000Z',
+        });
+        for (const [gone, day] of [
+            [over, MAY],
+            [PREDECESSOR, JUNE],
+        ]) {
+            await assert.rejects(
+                () => bookingOf(gone).book(day),
+                (error) => {
+                    assert.deepEqual(error.getResponse(), {
+                        code: 'BUNDLE_VERSION_SUPERSEDED',
+                        message: 'This version of the add-on is no longer sold.',
+                        params: { bundleVersionId: gone.id },
+                    });
+                    return true;
+                },
+            );
+        }
+    });
+
     test('is refused a version superseded without a last day', async () => {
         const { book } = bookingOf(
             version({ id: 'bv-0', validFrom: null, supersededAt: '2026-05-10T00:00:00.000Z' }),

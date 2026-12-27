@@ -1,11 +1,12 @@
 // Default English texts for every error code, shipped so a consumer has
-// something readable without translating 128 strings first. 21 codes are
-// thrown with no message at all (`{ code: 'OTP_INVALID' }`), so for those this
-// is the only human-readable text that exists.
+// something readable without translating every code first.
 //
-// The templates are derived from the messages the backend actually sends, with
-// `${expr}` rewritten to the `{name}` placeholders `formatErrorMessage`
-// understands.
+// This is where a refusal is worded: `codedError()` and `refusal()` take the
+// `message` they send from here and fill the `{name}` placeholders with the
+// values beside it. A sentence written out in the server instead says why in
+// front of it (`// Own words: …`), and `a-refusal-is-worded-once.test` refuses
+// one that does not. The readers are tenants and operators, so the words are
+// the ones the pages use.
 //
 // `Record<PlatformErrorCode, string>` over a closed union is what keeps this
 // file and its German counterpart in step: a code with no text here is a
@@ -31,12 +32,13 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
     NOT_AUTHENTICATED: 'Not authenticated',
     NO_TENANT_ASSIGNED: 'No tenant assigned',
     TENANT_CONTEXT_MISSING: 'The request does not say which tenant or which user it is for.',
-    TENANT_ADMIN_REQUIRED: 'This action requires the TENANT_ADMIN role.',
+    TENANT_ADMIN_REQUIRED: 'Only an administrator of your account may do this.',
     BILLING_PERMISSION_REQUIRED: 'This part of the billing area requires the billing permission.',
-    SUPER_ADMIN_REQUIRED: 'Only the SUPER_ADMIN role is allowed',
-    MFA_NOT_SET_UP: 'Run the MFA setup via the CLI first.',
-    MFA_REQUIRED: 'TOTP code required in the X-Mfa-Code header.',
-    MFA_FAILED: 'Invalid TOTP code.',
+    SUPER_ADMIN_REQUIRED: 'Only administrators of the platform may do this.',
+    MFA_NOT_SET_UP:
+        "The second factor is not set up for this account yet. It is set up on the application's command line.",
+    MFA_REQUIRED: 'Please enter the code from the authenticator app.',
+    MFA_FAILED: 'The code is not valid.',
     AUTH_GUARDS_NOT_CONFIGURED: 'TenantBillingModule.forRoot.authGuards is not configured.',
     // ── catalog ──
     PLAN_HAS_DRAFTS:
@@ -85,7 +87,7 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
         'This add-on version ({versionId}) can no longer be changed. A draft can be, and so can the newest version while it is not on sale yet and no subscription runs on it.',
     BUNDLE_VERSION_NOT_PUBLISHED:
         'This version of the add-on is not published and cannot be booked.',
-    BUNDLE_VERSION_SUPERSEDED: 'This add-on has been superseded by a newer version.',
+    BUNDLE_VERSION_SUPERSEDED: 'This version of the add-on is no longer sold.',
     BUNDLE_VERSION_NOT_YET_ON_SALE:
         'This version of the add-on goes on sale on {validFrom} and cannot be booked before.',
     BUNDLE_DELETED: 'This add-on has been deleted from the catalogue and cannot be booked.',
@@ -122,23 +124,24 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
     BUNDLE_VERSION_NOT_FOUND: 'This version of the add-on was not found.',
     FEATURE_NOT_FOUND: "Feature '{featureKey}' not found",
     QUOTA_NOT_FOUND: "Quota '{quotaKey}' not found",
-    PROMOTION_NOT_FOUND: "Promotion '{promotionId}' not found",
+    PROMOTION_NOT_FOUND: 'This promotion no longer exists. Please reload the page.',
     PROMOTION_VALUE_INVALID:
-        "The value of a '{type}' promotion is not one its type takes: a percentage above 0 and at most 100, an amount above 0, an intro price of at least 0 for a whole number of months, or a whole number of free months.",
-    MARKETING_PROJECTION_NOT_FOUND: "MarketingProjection '{projectionId}' not found",
+        "The value of a promotion of type '{type}' is not one its type takes: a percentage above 0 and at most 100, an amount above 0, an introductory price of at least 0 for a whole number of months, or a whole number of free months.",
+    MARKETING_PROJECTION_NOT_FOUND:
+        'The details for the pricing page ({projectionId}) were not found.',
     PLAN_ALREADY_EXISTS: 'The key “{planKey}” already exists.',
     BUNDLE_ALREADY_EXISTS: "Add-on '{bundleKey}' already exists",
     MARKETING_PROJECTION_ALREADY_EXISTS:
-        'Marketing projection for {targetType}/{targetVersionId}/{locale} already exists — use PATCH to edit it',
+        'Details for the pricing page already exist here ({targetType}/{targetVersionId}/{locale}). Reload the page and change the existing ones.',
     PLAN_DRAFT_ALREADY_EXISTS:
         "Plan '{planKey}' already has a draft version v{draftVersion}; publish or discard it first",
     BUNDLE_DRAFT_ALREADY_EXISTS:
         "Add-on '{bundleKey}' already has a draft version v{draftVersion}; publish or discard it first",
     QUOTA_NOT_IN_DISCOVERY_SNAPSHOT:
-        "Quota '{quotaKey}' is not in the discovery snapshot — a quota that is not declared in code cannot be approved",
+        'The code names no quota “{quotaKey}”, so it cannot be approved.',
     DISCOVERY_STATUS_TRANSITION_INVALID: "Transition '{from}' → '{to}' is not allowed",
     DISCOVERY_NOT_INITIALIZED:
-        'Approval requires a discovery snapshot — discovery is not initialised',
+        'Approving is possible only once the features have been read from the code.',
     // ── catalogue import ──
     PLAN_CATALOG_UNREADABLE:
         'That file is not a plan catalog — it could not be read as one. Check that it is the YAML your app declares its plans in.',
@@ -148,7 +151,7 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
     BUNDLE_INCOMPATIBLE_WITH_PLAN:
         'This add-on cannot be booked on the {planKey} plan. The plans that can book it: {allowedPlanKeys}.',
     BUNDLE_NOT_SELF_SERVICE:
-        'This add-on is only activated via a special contract. Please contact the contract manager.',
+        'This add-on is only available under a special contract. Please contact your provider.',
     BUNDLE_CYCLE_EXCEEDS_PLAN:
         'A yearly add-on cannot run beside a monthly plan: it would still be committed on every day the plan could end.',
     BUNDLE_NOT_PRICED_FOR_THIS_PLAN:
@@ -156,28 +159,28 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
     BUNDLE_ALREADY_COVERED:
         'Every feature of {bundleName} is already included in {coveredBy}. Booking it would mean paying for them twice.',
     BUNDLE_CANNOT_RUN_ON_UPCOMING_PLAN:
-        'This bundle cannot run on the {planKey} plan, which the subscription moves to with effect from {from}.',
+        'This add-on cannot run on the {planKey} plan, which the subscription moves to with effect from {from}.',
     BUNDLE_CANNOT_RUN_ON_UPCOMING_CYCLE:
-        'A yearly bundle cannot run beside the monthly billing the subscription moves to with effect from {from}.',
+        'A yearly add-on cannot run beside the monthly billing the subscription moves to with effect from {from}.',
     BUNDLE_COVERED_ON_UPCOMING_PLAN:
         'From {from}, when the subscription changes, every feature of {bundleName} is included in {coveredBy}. Booking it would mean paying for them twice.',
-    SUBSCRIPTION_BUNDLE_ALREADY_CANCELLED: 'This bundle booking is already cancelled.',
+    SUBSCRIPTION_BUNDLE_ALREADY_CANCELLED: 'This add-on is already cancelled.',
     SUBSCRIPTION_BUNDLE_VERSION_MOVED:
-        'This bundle booking has moved to another version, or its version switch has changed, meanwhile, so it was not ended.',
+        'This add-on has moved to another version, or its version switch has changed, meanwhile, so it was not ended.',
     SUBSCRIPTION_BUNDLE_NOT_CANCELLED:
-        "SubscriptionBundle '{subscriptionBundleId}' is not cancelled.",
+        'This add-on is not cancelled (booking {subscriptionBundleId}).',
     SUBSCRIPTION_BUNDLE_CANCELLATION_EFFECTIVE:
-        'Cancellation already in effect — book the bundle again.',
+        'The cancellation is already in effect. Book the add-on again.',
     SUBSCRIPTION_NOT_FOUND: 'No subscription for tenant {tenantId}',
     SUBSCRIPTION_TENANT_MISMATCH: 'Subscription does not belong to the tenant',
-    SUBSCRIPTION_BUNDLE_NOT_FOUND: "SubscriptionBundle '{subscriptionBundleId}' not found",
+    SUBSCRIPTION_BUNDLE_NOT_FOUND: 'This add-on booking was not found ({subscriptionBundleId}).',
     TENANT_NOT_FOUND: 'Tenant {slug} not found',
     NO_ACTIVE_PLAN_VERSION: 'No version of plan {planId} is on sale as of {asOf}.',
     BOUND_PLAN_VERSION_UNREADABLE:
         'The plan version this subscription is bound to ({planVersionId}) cannot be read for plan "{planKey}", so no change can be quoted.',
     PLAN_NOT_IN_CATALOG: 'Plan "{planKey}" is not in the catalog',
     PLAN_NOT_SELF_SERVICE:
-        '{planName} is only activated via a special contract. Please contact the contract manager.',
+        '{planName} is only available under a special contract. Please contact your provider.',
     PLAN_NOT_SOLD_IN_CYCLE:
         '{planName} has no price for this billing rhythm and cannot be booked in it.',
     PLAN_CHANGE_BLOCKED: 'The plan change is blocked.',
@@ -303,13 +306,13 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
     TRIAL_CONTRACT_ENDED:
         'The contract of this subscription has ended since the trial did, and none runs now. The trial can be converted from the moment the contract ended, by naming it as the start of paid time (`from`).',
     PLAN_LOCKED:
-        'Active {planName} special contract — please contact the contract manager to change plans.',
+        'You have a special contract ({planName}). To change your plan, please contact your provider.',
     QUOTA_OVER_TARGET:
         'Current usage {used} exceeds the limit of {targetMax} ({quotaKey}) you would have on the {planName} plan. Please reduce usage first.',
     FEATURE_LOST:
-        'Switching means losing access to one feature. Existing data is retained and never deleted — upgrading again unlocks it.',
+        'Switching means losing access to one feature. The change deletes no data; a larger plan makes it usable again.',
     FEATURES_LOST:
-        'Switching means losing access to {count} features. Existing data is retained and never deleted — upgrading again unlocks it.',
+        'Switching means losing access to {count} features. The change deletes no data; a larger plan makes it usable again.',
     NO_CHANGE: 'Target plan and billing cycle already match the current state.',
     CANCELLATION_LOCKS_THE_CYCLE:
         'This subscription is cancelled, so its billing cycle cannot change. The plan can — keep the current cycle to change it today.',
@@ -336,11 +339,11 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
     BUNDLE_REPLACEMENT_DOES_NOT_FIT_TARGET_PLAN:
         '{bundleName} continues on version {version} from {from}, which cannot run on {planName}. Cancel it, and the change goes through — or choose another plan.',
     REDUNDANT_FEATURES:
-        'The plan or another booked bundle already includes {count} of the features in this bundle — booking it pays for them twice.',
+        'Your plan or another booked add-on already includes {count} of the features in this add-on. Booking it means paying for that twice.',
     MINIMUM_TERM_BINDS:
         'The minimum term extends beyond the end of the period — the cancellation only takes effect when the minimum term ends.',
     BUNDLE_FEATURE_DEPENDENCY_UNSATISFIED:
-        'The bundle requires [{features}] — present neither in the plan nor in the active bundles.',
+        'This add-on needs features that neither your plan nor your other add-ons include: {features}.',
     ONBOARDING_CREATE_FAILED: 'The account could not be created. Please try again.',
     ONBOARDING_PROMO_NOT_AVAILABLE:
         'Your plan is active, but the code {promoCode} was not redeemed: codes cannot be redeemed here at the moment.',
@@ -365,7 +368,7 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
     PROMO_CODE_ALREADY_EXISTS:
         'The code exists, or a deleted code carries it; a deleted code keeps its name.',
     PROMO_CODE_HAS_REDEMPTIONS:
-        'The code already has redemptions, or checkouts holding one — it cannot be soft-deleted. Pause it instead.',
+        'The code has already been redeemed, or a running checkout holds it, so it cannot be deleted. Pause it instead.',
     PROMO_CODE_NOT_REDEEMABLE: 'Code cannot be redeemed: {reason}',
     PROMO_CODE_FORMAT_INVALID:
         'The code may only contain upper-case letters, digits, "-" and "_" (4–32 characters).',
@@ -377,8 +380,8 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
     PROMO_PLAN_NOT_DISCOUNTABLE: '{plan}-Plan cannot be discounted.',
     PROMO_MIN_AMOUNT_NOT_POSITIVE: 'The minimum plan gross amount must be positive.',
     PROMO_WOULD_PRODUCE_ZERO_INVOICE:
-        'For absolute amounts the discount must stay below the lowest applicable plan price, or allowZeroInvoice must be enabled.',
-    PROMO_MAX_REDEMPTIONS_LOWERED: 'maxRedemptions cannot be lowered.',
+        'A discount given as an amount must stay below the lowest price of the chosen plans. Otherwise an invoice of 0 has to be allowed explicitly.',
+    PROMO_MAX_REDEMPTIONS_LOWERED: 'The maximum number of redemptions cannot be lowered.',
     // ── contract ──
     SUBSCRIPTION_CONTRACT_TAX_RATE_NOT_DECIDED:
         'The contract states {stated} % in {field}, and the tax adapter decides {decided} %.',
@@ -495,13 +498,13 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
     CHECKOUT_OFFER_BUNDLE_LINE_ITEMS_REQUIRED:
         'Every selected bundle version requires a frozen bundle line item.',
     CHECKOUT_OFFER_BUNDLE_VERSION_NOT_BOOKABLE:
-        'At least one bundle version from the checkout offer is no longer bookable.',
+        'At least one add-on from the offer can no longer be booked.',
     CHECKOUT_OFFER_FEATURE_DEPENDENCY_UNSATISFIED:
-        'The selected plan does not cover all feature dependencies: [{missingRequires}] are missing from the plan + selected bundles.',
+        'The chosen add-ons need features that neither the plan nor another chosen add-on includes: {missingRequires}.',
     CHECKOUT_OFFER_PLAN_NOT_OFFERED:
         "Plan '{planKey}' is not offered with a {billingCycle} price at the moment.",
     CHECKOUT_OFFER_BUNDLE_NOT_OFFERED:
-        "Bundle version '{bundleVersionId}' cannot be added to this offer ({reason}).",
+        'This add-on cannot be added to the offer (version {bundleVersionId}, reason: {reason}).',
     CHECKOUT_OFFER_PROMO_CODE_NOT_ACCEPTED:
         'The promo code cannot be applied to this offer ({reason}).',
     CHECKOUT_OFFER_PRICE_NOT_CURRENT:
@@ -524,10 +527,9 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
         'The line items of a subscription contract add up to {lines} for {field}, but the contract states {stated}.',
     SUBSCRIPTION_CONTRACT_DISCOUNT_NEGATIVE:
         'A subscription contract states a discount of {amount} at {field}; a discount takes money off and is never negative.',
-    CHECKOUT_OFFER_NOT_FOUND: "CheckoutOffer '{offerId}' not found",
-    CHECKOUT_OFFER_EXPIRED: "Checkout offer '{offerId}' has expired and cannot be {action}",
-    CHECKOUT_OFFER_ALREADY_CONSUMED:
-        "Checkout offer '{offerId}' has already been consumed and cannot be {action}",
+    CHECKOUT_OFFER_NOT_FOUND: "Offer '{offerId}' was not found.",
+    CHECKOUT_OFFER_EXPIRED: "Offer '{offerId}' has expired.",
+    CHECKOUT_OFFER_ALREADY_CONSUMED: "Offer '{offerId}' has already been accepted.",
     CHECKOUT_OFFER_NOT_CONSUMED:
         "CheckoutOffer '{offerId}' must be consumed before the contract is created",
     CHECKOUT_OFFER_CHANGED:

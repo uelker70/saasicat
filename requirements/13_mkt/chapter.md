@@ -372,9 +372,7 @@ _Tested by:_
         - consume blocks a bundle version that went off sale after the offer was made
         - consume blocks an add-on deleted after the offer was made
         - consume refuses an offer naming two versions of one add-on, for that reason
-        - update on a consumed offer throws Conflict
-        - update on an expired offer throws Conflict
-        - double consume throws Conflict
+        - an offer ${state} is refused, asked to be ${action}
         - getById throws for an unknown offer
 
 <!-- END proof -->
@@ -399,9 +397,7 @@ _Tested by:_
         - consume blocks a bundle version that went off sale after the offer was made
         - consume blocks an add-on deleted after the offer was made
         - consume refuses an offer naming two versions of one add-on, for that reason
-        - update on a consumed offer throws Conflict
-        - update on an expired offer throws Conflict
-        - double consume throws Conflict
+        - an offer ${state} is refused, asked to be ${action}
         - getById throws for an unknown offer
 
 <!-- END proof -->
@@ -463,9 +459,7 @@ _Tested by:_
         - consume blocks a bundle version that went off sale after the offer was made
         - consume blocks an add-on deleted after the offer was made
         - consume refuses an offer naming two versions of one add-on, for that reason
-        - update on a consumed offer throws Conflict
-        - update on an expired offer throws Conflict
-        - double consume throws Conflict
+        - an offer ${state} is refused, asked to be ${action}
         - getById throws for an unknown offer
 - `packages/nest/tests/entitlement-service.test.js`
     - EntitlementService — V3 ContractLineItems

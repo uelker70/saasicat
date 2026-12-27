@@ -56,12 +56,14 @@ import {
     type SubscriptionBundleRepository,
     type SubscriptionUsagePort,
     type SubscriptionUsageRecord,
+    type PlatformErrorCode,
 } from '@saasicat/core';
 
 import { BUNDLE_REPOSITORY_TOKEN } from '../catalog/catalog.tokens.js';
 import { EntitlementService } from '../entitlement/entitlement.service.js';
 import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
 import { cancellationLandsAt } from '../entitlement/landed-cancellation.js';
+import { codedError } from '../errors/coded-error.js';
 import { coverageOfAVersionMovedTo, holdersNamed, planNamed } from './add-on-covered.js';
 import { addOnMisfits, misfitRefusal } from './add-on-fits-plan.js';
 import { decidedAlike, subscriptionChanged, takeBackTheSwitch } from './booking-move-guards.js';
@@ -145,11 +147,11 @@ export class BundleRetirementSwitchService {
         // A booking of another subscription reads as not found, as a missing
         // one does, so a request learns nothing about bookings not its own.
         if (!booking || booking.subscriptionId !== sub.id) {
-            throw new NotFoundException({
-                code: BILLING_ERROR_CODES.SUBSCRIPTION_BUNDLE_NOT_FOUND,
-                message: `SubscriptionBundle '${subscriptionBundleId}' not found`,
-                params: { subscriptionBundleId },
-            });
+            throw new NotFoundException(
+                codedError(BILLING_ERROR_CODES.SUBSCRIPTION_BUNDLE_NOT_FOUND, {
+                    subscriptionBundleId,
+                }),
+            );
         }
         const decided = await this.decide(sub, booking, now);
         if ('refusal' in decided) throw decided.refusal;
@@ -251,18 +253,12 @@ export class BundleRetirementSwitchService {
             bookingOverBy(booking, cancellationLandsAt(sub), new Date(notice.effectiveAt))
         ) {
             return {
-                refusal: refused(
-                    BILLING_ERROR_CODES.RETIREMENT_SWITCH_NOT_PENDING,
-                    'No retirement of your version is waiting for its date, so there is nothing to switch to.',
-                ),
+                refusal: refused(BILLING_ERROR_CODES.RETIREMENT_SWITCH_NOT_PENDING),
             };
         }
         if (sub.status === 'TRIAL') {
             return {
-                refusal: refused(
-                    BILLING_ERROR_CODES.RETIREMENT_SWITCH_IN_TRIAL,
-                    'The switch opens when your trial ends.',
-                ),
+                refusal: refused(BILLING_ERROR_CODES.RETIREMENT_SWITCH_IN_TRIAL),
             };
         }
         const [retired, replacement] = await Promise.all([
@@ -369,29 +365,15 @@ function replacementCovered(
     date: string,
     addsToQuota: boolean,
 ): UnprocessableEntityException {
-    const paidTwice =
-        `Every feature of the new version of ${bundleName} is already included in ` +
-        `${coveredBy}, so switching to it would mean paying for them twice.`;
+    const code = addsToQuota
+        ? BILLING_ERROR_CODES.BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED_ADDS_QUOTA
+        : BILLING_ERROR_CODES.BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED;
     return new UnprocessableEntityException({
-        ...(addsToQuota
-            ? {
-                  code: BILLING_ERROR_CODES.BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED_ADDS_QUOTA,
-                  message:
-                      `${paidTwice} It still moves to the new version on ${date}, because it ` +
-                      `adds to your quotas: cancel ${bundleName} if you do not need them.`,
-              }
-            : {
-                  code: BILLING_ERROR_CODES.BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED,
-                  message:
-                      `${paidTwice} You need not do anything: on ${date} this is looked at ` +
-                      `again, and ${bundleName} ends then instead of moving where your plan and ` +
-                      'your other add-ons still include it. You can cancel it sooner.',
-              }),
-        params: { bundleName, coveredBy, date },
+        ...codedError(code, { bundleName, coveredBy, date }),
         dayParams: ['date'],
     });
 }
 
-function refused(code: string, message: string): UnprocessableEntityException {
-    return new UnprocessableEntityException({ code, message, params: {} });
+function refused(code: PlatformErrorCode): UnprocessableEntityException {
+    return new UnprocessableEntityException(codedError(code, {}));
 }

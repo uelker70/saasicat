@@ -52,6 +52,7 @@ import {
     PLAN_REPOSITORY_TOKEN,
     PROMOTION_REPOSITORY_TOKEN,
 } from '../catalog/catalog.tokens.js';
+import { codedError } from '../errors/coded-error.js';
 import { promoCodeDiscountNet } from '../promo/calculator.js';
 import { discountOnPlan, payableBasisOf } from '../promo/code-rules.js';
 import { sumToCents } from '@saasicat/core';
@@ -387,13 +388,11 @@ export class CheckoutOfferPricing {
         ]);
         const missingRequires = collectUnsatisfiedRequires([...selected], requiresIndex);
         if (missingRequires.length > 0) {
-            throw new UnprocessableEntityException({
-                code: CONTRACT_ERROR_CODES.CHECKOUT_OFFER_FEATURE_DEPENDENCY_UNSATISFIED,
-                message:
-                    'The selected plan does not cover all feature dependencies: ' +
-                    `[${missingRequires.join(', ')}] are missing from the plan + selected bundles.`,
-                missingRequires,
-            });
+            const { code, message } = codedError(
+                CONTRACT_ERROR_CODES.CHECKOUT_OFFER_FEATURE_DEPENDENCY_UNSATISFIED,
+                { missingRequires: missingRequires.join(', ') },
+            );
+            throw new UnprocessableEntityException({ code, message, missingRequires });
         }
     }
 
@@ -736,11 +735,12 @@ function bundleNotOffered(
     bundleVersionId: string,
     reason: CheckoutOfferAddOnRefusal,
 ): UnprocessableEntityException {
-    return new UnprocessableEntityException({
-        code: CONTRACT_ERROR_CODES.CHECKOUT_OFFER_BUNDLE_NOT_OFFERED,
-        message: `Bundle version '${bundleVersionId}' cannot be added to this offer (${reason}).`,
-        params: { bundleVersionId, reason },
-    });
+    return new UnprocessableEntityException(
+        codedError(CONTRACT_ERROR_CODES.CHECKOUT_OFFER_BUNDLE_NOT_OFFERED, {
+            bundleVersionId,
+            reason,
+        }),
+    );
 }
 
 function refusesThePromoCode(error: unknown): boolean {

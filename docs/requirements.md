@@ -1992,6 +1992,7 @@ _Tested by:_
         - an end with a time of day
         - an end on or before the start
         - the codes come from the caller, so a plan refuses as a plan
+        - every refusal is worded by the catalogue, for a plan as for an add-on
         - the gapless refusal says which day it wanted
 
 <!-- END proof -->
@@ -2219,9 +2220,9 @@ _Tested by:_
 
 ### SC-PLAN-021 — A plan that is not sold self-service says so and says who to ask
 
-🟢 A tenant meeting a negotiated plan is pointed at the contract manager rather than at a button that
-will not work. A plan may also be one that cannot be left by self-service, which is the same idea
-in the other direction.
+🟢 A tenant meeting a negotiated plan is pointed at the provider rather than at a button that will not
+work. A plan may also be one that cannot be left by self-service, which is the same idea in the
+other direction.
 
 _Source:_ `docs/reference/error-codes.md`
 
@@ -3381,6 +3382,7 @@ _Tested by:_
         - names the end of its period as well where the version it is on cannot run beside the plan
         - names the day it can end instead once the date has passed and the move is still to come
         - names the day a booking cancelled already ends, which cancelling again cannot move
+        - and never tells its holder to cancel it, which the cancel route would refuse
         - asks nothing of a retirement told for a version the booking is no longer on
     - the days a plan change blocked by an add-on names
         - are the last day the add-on runs and the first without it, in the installation’s zone
@@ -4996,6 +4998,7 @@ _Tested by:_
         - names the end of its period as well where the version it is on cannot run beside the plan
         - names the day it can end instead once the date has passed and the move is still to come
         - names the day a booking cancelled already ends, which cancelling again cannot move
+        - and never tells its holder to cancel it, which the cancel route would refuse
         - asks nothing of a retirement told for a version the booking is no longer on
     - the days a plan change blocked by an add-on names
         - are the last day the add-on runs and the first without it, in the installation’s zone
@@ -5177,6 +5180,7 @@ _Tested by:_
         - says the day it goes on sale is a day, for the page to write as it writes days
         - takes the successor from its first day
         - is refused the predecessor once its successor has taken over
+        - is told of a version off sale without a successor only that it is no longer sold
         - is refused a version superseded without a last day
         - is refused a draft
     - the preview of an add-on booking
@@ -5542,6 +5546,7 @@ _Tested by:_
         - names the end of its period as well where the version it is on cannot run beside the plan
         - names the day it can end instead once the date has passed and the move is still to come
         - names the day a booking cancelled already ends, which cancelling again cannot move
+        - and never tells its holder to cancel it, which the cancel route would refuse
         - asks nothing of a retirement told for a version the booking is no longer on
 - `packages/nest/tests/a-retirement-is-offered-where-it-is-wired.test.js`
     - where add-on versions are retired, every plan change asks about the replacements
@@ -10312,6 +10317,7 @@ _Tested by:_
     - preview returns DOWNGRADE STANDARD→STARTER with users blocker when usage too high
     - preview blocks ENTERPRISE as a self-service target
     - the self-service refusal names the plan and says what to do about it
+    - ${code}: says what the change does to the data, and promises nothing beyond it
     - from ${from} to ${to}, where LEGACY is no longer marketed: ${changeType}
     - preview NOOP when plan and cycle are identical
     - preview returns CYCLE_CHANGE on MONTHLY→YEARLY at the same plan
@@ -11172,6 +11178,7 @@ _Tested by:_
     - preview returns DOWNGRADE STANDARD→STARTER with users blocker when usage too high
     - preview blocks ENTERPRISE as a self-service target
     - the self-service refusal names the plan and says what to do about it
+    - ${code}: says what the change does to the data, and promises nothing beyond it
     - from ${from} to ${to}, where LEGACY is no longer marketed: ${changeType}
     - preview NOOP when plan and cycle are identical
     - preview returns CYCLE_CHANGE on MONTHLY→YEARLY at the same plan
@@ -14792,6 +14799,7 @@ _Tested by:_
     - preview returns DOWNGRADE STANDARD→STARTER with users blocker when usage too high
     - preview blocks ENTERPRISE as a self-service target
     - the self-service refusal names the plan and says what to do about it
+    - ${code}: says what the change does to the data, and promises nothing beyond it
     - from ${from} to ${to}, where LEGACY is no longer marketed: ${changeType}
     - preview NOOP when plan and cycle are identical
     - preview returns CYCLE_CHANGE on MONTHLY→YEARLY at the same plan
@@ -24923,9 +24931,7 @@ _Tested by:_
         - consume blocks a bundle version that went off sale after the offer was made
         - consume blocks an add-on deleted after the offer was made
         - consume refuses an offer naming two versions of one add-on, for that reason
-        - update on a consumed offer throws Conflict
-        - update on an expired offer throws Conflict
-        - double consume throws Conflict
+        - an offer ${state} is refused, asked to be ${action}
         - getById throws for an unknown offer
 
 <!-- END proof -->
@@ -24950,9 +24956,7 @@ _Tested by:_
         - consume blocks a bundle version that went off sale after the offer was made
         - consume blocks an add-on deleted after the offer was made
         - consume refuses an offer naming two versions of one add-on, for that reason
-        - update on a consumed offer throws Conflict
-        - update on an expired offer throws Conflict
-        - double consume throws Conflict
+        - an offer ${state} is refused, asked to be ${action}
         - getById throws for an unknown offer
 
 <!-- END proof -->
@@ -25014,9 +25018,7 @@ _Tested by:_
         - consume blocks a bundle version that went off sale after the offer was made
         - consume blocks an add-on deleted after the offer was made
         - consume refuses an offer naming two versions of one add-on, for that reason
-        - update on a consumed offer throws Conflict
-        - update on an expired offer throws Conflict
-        - double consume throws Conflict
+        - an offer ${state} is refused, asked to be ${action}
         - getById throws for an unknown offer
 - `packages/nest/tests/entitlement-service.test.js`
     - EntitlementService — V3 ContractLineItems
@@ -25884,6 +25886,8 @@ _Tested by:_
         - MFA_NOT_SET_UP when port enabled=false
         - MFA_REQUIRED when no X-Mfa-Code header
         - MFA_FAILED on invalid code
+        - a refusal keeps its status and its reason, and says what the interface says
+        - a request without a code names the header it goes in
         - accepts a valid code
         - bypass with SAAS_PLATFORM_SKIP_MFA=1 in non-prod
         - no bypass in production
@@ -29158,7 +29162,7 @@ _Tested by:_
           answered
         - showing the months it answered is no change of what is asked, and reads nothing again
         - months picked are read anew, page and totals, from the first page
-        - ${why} is said in the platform’s words before anything is asked
+        - ${why} is said in the platform’s words, its months in words, before anything is asked
         - ${JSON.stringify(typed)} is no month, and nothing is asked for it
         - back from refused months to the ones read before, reads them again
         - the next page is added after the last invoice read
@@ -31560,12 +31564,15 @@ _Tested by:_
         - says a billing cycle in words (${locale})
         - says a state as the page of the features says it (${locale})
         - says the promotion type ${type} as the choice of it says it (${locale})
+        - says a month in words (${locale})
+        - and leaves what is no month as it came (${locale})
         - says a state and a type in the words an application chose for the pages that show them
         - says it in the words an application chose for itself
         - repeats a word nobody named, and a key the administration knows by its key
         - reads as the failing side said it where ${what}
     - a refusal that names an amount
         - writes the amount as the interface writes money, in the currency the refusal names
+        - with the days and the name beside it, as either language writes them
         - in the currency the refusal names, not the interface’s
         - and only the values it names as amounts
         - and leaves an amount as it came where the refusal names no currency
@@ -31749,12 +31756,15 @@ _Tested by:_
         - says a billing cycle in words (${locale})
         - says a state as the page of the features says it (${locale})
         - says the promotion type ${type} as the choice of it says it (${locale})
+        - says a month in words (${locale})
+        - and leaves what is no month as it came (${locale})
         - says a state and a type in the words an application chose for the pages that show them
         - says it in the words an application chose for itself
         - repeats a word nobody named, and a key the administration knows by its key
         - reads as the failing side said it where ${what}
     - a refusal that names an amount
         - writes the amount as the interface writes money, in the currency the refusal names
+        - with the days and the name beside it, as either language writes them
         - in the currency the refusal names, not the interface’s
         - and only the values it names as amounts
         - and leaves an amount as it came where the refusal names no currency
@@ -33659,6 +33669,7 @@ _Tested by:_
     - a refusal that names a day
         - writes it as the application writes days
         - names the last day it runs and the first day without it, in English as well
+        - sets the name of an add-on into the sentence as it was given, its quotation marks too
         - writes only the values it names as days
         - from a server that names none, leaves the values as they came
         - a blocker of a preview writes its days the same way
@@ -34024,6 +34035,7 @@ _Tested by:_
 - `packages/ui-vue/tests/admin-error.test.js`
     - a refusal that names an amount
         - writes the amount as the interface writes money, in the currency the refusal names
+        - with the days and the name beside it, as either language writes them
         - in the currency the refusal names, not the interface’s
         - and only the values it names as amounts
         - and leaves an amount as it came where the refusal names no currency
@@ -36441,6 +36453,8 @@ _Tested by:_
         - version sale labels follow an app language
         - untranslated keys in those namespaces fall back, not blank
         - overrides reach the same namespaces
+    - a page that words a refusal itself
+        - says of a wrong code and a wrong token what the refusal says
 - `packages/ui-vue-tenant/tests/component/tenant-i18n-provider.test.ts`
     - the tenant catalog reaches a child without a prop
         - an ancestor that provides is read by a grandchild
@@ -36591,6 +36605,8 @@ _Tested by:_
         - version sale labels follow an app language
         - untranslated keys in those namespaces fall back, not blank
         - overrides reach the same namespaces
+    - a page that words a refusal itself
+        - says of a wrong code and a wrong token what the refusal says
 
 <!-- END proof -->
 
@@ -36605,6 +36621,10 @@ _Source:_ release 0.18.0
 
 _Tested by:_
 
+- `packages/core/tests/a-refusal-reads-as-a-sentence.test.js`
+    - a month a refusal names
+        - ${code}: is handed to the page to write
+        - is one only where the refusal is about months
 - `packages/nest/tests/bundles-service.test.js`
     - BundlesService — Editability annotation (Pack 2c)
         - what updateBundleDraft refuses names its days as days
@@ -36627,6 +36647,8 @@ _Tested by:_
         - says a billing cycle in words (${locale})
         - says a state as the page of the features says it (${locale})
         - says the promotion type ${type} as the choice of it says it (${locale})
+        - says a month in words (${locale})
+        - and leaves what is no month as it came (${locale})
         - says a state and a type in the words an application chose for the pages that show them
         - says it in the words an application chose for itself
         - repeats a word nobody named, and a key the administration knows by its key
@@ -36828,6 +36850,8 @@ _Tested by:_
         - version sale labels follow an app language
         - untranslated keys in those namespaces fall back, not blank
         - overrides reach the same namespaces
+    - a page that words a refusal itself
+        - says of a wrong code and a wrong token what the refusal says
 - `packages/ui-vue/tests/promo-days-are-read-in-a-zone.test.js`
     - a promo code’s moment, read in a zone
         - says the zone it is read in, as the reader’s language writes a moment
@@ -36963,9 +36987,16 @@ _Tested by:_
         - and one the refusal lacks is not invented
         - a refusal whose code is ${String(code)} names only what means one thing everywhere
         - and the refusal it was read from stays as it was
+- `packages/core/tests/a-refusal-reads-as-a-sentence.test.js`
+    - every shipped sentence
+        - is not said with a hole where its values are missing (${language})
+        - carries a name as it was given, quotation marks and braces included (${language})
+        - sets a value off in German with German quotation marks
+        - calls the second factor’s code what the interface calls it
 - `packages/nest/tests/error-params-contract.test.js`
     - error params contract
         - the sources contain coded throw sites at all
+        - a refusal worded through codedError is read with every value it carries
         - every throw site supplies the placeholders its message template names
         - all throw sites for one code agree on their params key names
 - `packages/nest/tests/preview-issues-are-translatable.test.js`
@@ -37090,6 +37121,7 @@ _Tested by:_
 - `packages/nest/tests/error-params-contract.test.js`
     - error params contract
         - the sources contain coded throw sites at all
+        - a refusal worded through codedError is read with every value it carries
         - every throw site supplies the placeholders its message template names
         - all throw sites for one code agree on their params key names
 - `packages/nest/tests/feature-guard.test.js`
@@ -37223,6 +37255,9 @@ _Source:_ `docs/reference/error-codes.md` · `docs/reference/options.md`
 
 _Tested by:_
 
+- `packages/core/tests/a-refusal-reads-as-a-sentence.test.js`
+    - what a sentence promises and what it leaves out
+        - a promotion that is gone is named by no id, and the reader told what to do
 - `packages/core/tests/error-messages.test.js`
     - shipped error messages
         - the code map carries the one code declared in another file
@@ -37298,12 +37333,15 @@ _Tested by:_
         - says a billing cycle in words (${locale})
         - says a state as the page of the features says it (${locale})
         - says the promotion type ${type} as the choice of it says it (${locale})
+        - says a month in words (${locale})
+        - and leaves what is no month as it came (${locale})
         - says a state and a type in the words an application chose for the pages that show them
         - says it in the words an application chose for itself
         - repeats a word nobody named, and a key the administration knows by its key
         - reads as the failing side said it where ${what}
     - a refusal that names an amount
         - writes the amount as the interface writes money, in the currency the refusal names
+        - with the days and the name beside it, as either language writes them
         - in the currency the refusal names, not the interface’s
         - and only the values it names as amounts
         - and leaves an amount as it came where the refusal names no currency
@@ -44789,6 +44827,13 @@ _Tested by:_
         - an exception holds for its own word only
         - an exception without its word is reported
         - a leaf that is not text fails instead of being passed over
+- `tests/a-refusal-is-worded-once.test.js`
+    - the English sentence of a refusal is written once
+        - the sources write sentences beside codes, in more than one package
+        - each is the catalogue’s, or says why it is its own
+        - a sentence that differs from the catalogue is found, however it is written
+        - the catalogue’s own sentence, and one that says why, are accepted
+        - what is no refusal of the platform’s is left alone
 - `tests/agent-worktrees-are-not-linted.test.js`
     - agent worktrees under .claude/ stay out of the repo-wide gates
         - git ignores them — this keeps `git status` clean and Prettier out

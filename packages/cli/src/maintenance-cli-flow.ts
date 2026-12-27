@@ -179,6 +179,7 @@ export class MaintenanceCliFlow {
         if (!open) {
             throw new CliError(
                 'MAINTENANCE_WINDOW_NOT_OPEN',
+                // Own words: no id was typed that the sentence could be about.
                 'No maintenance window is open.',
                 EXIT_USER_ERROR,
             );
@@ -202,6 +203,7 @@ function instantOf(value: string | undefined, flag: string): Date | undefined {
     if (!moment) {
         throw new CliError(
             'MAINTENANCE_TIME_INVALID',
+            // Own words: names the flag and what was typed after it.
             `${flag} takes a date and time with its zone, such as 2026-10-02T22:00+02:00 — got '${value}'.`,
             EXIT_USER_ERROR,
         );

@@ -672,6 +672,7 @@ _Tested by:_
         - names the end of its period as well where the version it is on cannot run beside the plan
         - names the day it can end instead once the date has passed and the move is still to come
         - names the day a booking cancelled already ends, which cancelling again cannot move
+        - and never tells its holder to cancel it, which the cancel route would refuse
         - asks nothing of a retirement told for a version the booking is no longer on
     - the days a plan change blocked by an add-on names
         - are the last day the add-on runs and the first without it, in the installation’s zone
@@ -2287,6 +2288,7 @@ _Tested by:_
         - names the end of its period as well where the version it is on cannot run beside the plan
         - names the day it can end instead once the date has passed and the move is still to come
         - names the day a booking cancelled already ends, which cancelling again cannot move
+        - and never tells its holder to cancel it, which the cancel route would refuse
         - asks nothing of a retirement told for a version the booking is no longer on
     - the days a plan change blocked by an add-on names
         - are the last day the add-on runs and the first without it, in the installation’s zone
@@ -2468,6 +2470,7 @@ _Tested by:_
         - says the day it goes on sale is a day, for the page to write as it writes days
         - takes the successor from its first day
         - is refused the predecessor once its successor has taken over
+        - is told of a version off sale without a successor only that it is no longer sold
         - is refused a version superseded without a last day
         - is refused a draft
     - the preview of an add-on booking
@@ -2833,6 +2836,7 @@ _Tested by:_
         - names the end of its period as well where the version it is on cannot run beside the plan
         - names the day it can end instead once the date has passed and the move is still to come
         - names the day a booking cancelled already ends, which cancelling again cannot move
+        - and never tells its holder to cancel it, which the cancel route would refuse
         - asks nothing of a retirement told for a version the booking is no longer on
 - `packages/nest/tests/a-retirement-is-offered-where-it-is-wired.test.js`
     - where add-on versions are retired, every plan change asks about the replacements

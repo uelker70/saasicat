@@ -141,6 +141,8 @@ _Tested by:_
         - MFA_NOT_SET_UP when port enabled=false
         - MFA_REQUIRED when no X-Mfa-Code header
         - MFA_FAILED on invalid code
+        - a refusal keeps its status and its reason, and says what the interface says
+        - a request without a code names the header it goes in
         - accepts a valid code
         - bypass with SAAS_PLATFORM_SKIP_MFA=1 in non-prod
         - no bypass in production
@@ -3415,7 +3417,7 @@ _Tested by:_
           answered
         - showing the months it answered is no change of what is asked, and reads nothing again
         - months picked are read anew, page and totals, from the first page
-        - ${why} is said in the platform’s words before anything is asked
+        - ${why} is said in the platform’s words, its months in words, before anything is asked
         - ${JSON.stringify(typed)} is no month, and nothing is asked for it
         - back from refused months to the ones read before, reads them again
         - the next page is added after the last invoice read

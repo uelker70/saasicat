@@ -31,6 +31,7 @@ import { PLAN_CATALOG_SOURCE_TOKEN } from '../billing/plan-catalog.module.js';
 import type { PlanCatalogSource } from '../billing/plan-catalog-source.js';
 import { getPlanPriceGross, getPlanPriceNet } from '../billing/plan-helpers.js';
 import { answeringRefusals } from '../errors/answering-refusals.js';
+import { codedError } from '../errors/coded-error.js';
 import {
     PROMO_CODE_HOLD_REPOSITORY_TOKEN,
     PROMO_CODE_REDEMPTION_REPOSITORY_TOKEN,
@@ -311,14 +312,12 @@ export class PromoCodesService {
 
         if (input.maxRedemptions != null && existing.maxRedemptions != null) {
             if (input.maxRedemptions < existing.maxRedemptions) {
-                throw new BadRequestException({
-                    code: PROMO_ERROR_CODES.PROMO_MAX_REDEMPTIONS_LOWERED,
-                    message: 'maxRedemptions cannot be lowered.',
-                    params: {
+                throw new BadRequestException(
+                    codedError(PROMO_ERROR_CODES.PROMO_MAX_REDEMPTIONS_LOWERED, {
                         current: existing.maxRedemptions,
                         requested: input.maxRedemptions,
-                    },
-                });
+                    }),
+                );
             }
         }
 
@@ -337,12 +336,13 @@ export class PromoCodesService {
         const redemptions = await this.redemptionRepo.countByPromoCode(id);
         const held = await this.liveHeldCount(id);
         if (redemptions > 0 || held > 0) {
-            throw new BadRequestException({
-                code: PROMO_ERROR_CODES.PROMO_CODE_HAS_REDEMPTIONS,
-                message:
-                    'The code already has redemptions, or checkouts holding one — it cannot be soft-deleted. Pause it instead.',
-                params: { promoCodeId: id, redemptions, held },
-            });
+            throw new BadRequestException(
+                codedError(PROMO_ERROR_CODES.PROMO_CODE_HAS_REDEMPTIONS, {
+                    promoCodeId: id,
+                    redemptions,
+                    held,
+                }),
+            );
         }
         if (!(await this.promoRepo.softDelete(id))) throw codeNotFound(id);
     }
@@ -553,6 +553,7 @@ export class PromoCodesService {
         }
         throw new ConflictException({
             code: CONTRACT_ERROR_CODES.CHECKOUT_OFFER_CHANGED,
+            // Own words: says which step met the change.
             message: `Checkout offer '${offerId}' changed while its promo code was being held. Load it again.`,
             params: { offerId },
         });

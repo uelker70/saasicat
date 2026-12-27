@@ -149,28 +149,63 @@ describe('CheckoutOfferService', () => {
         );
     });
 
-    test('update on a consumed offer throws Conflict', async () => {
-        const { service } = buildOfferService();
-        const offer = await service.create(select());
-        await service.consume(offer.id);
-        await assert.rejects(
-            () => service.update(offer.id, { locale: 'en' }),
-            /already been consumed/,
-        );
-    });
+    // The refusal carries what was asked of the offer beside its sentence, which
+    // says the same whatever that was.
+    const ASKED_OF_AN_OFFER = [
+        ['changed', (service, id) => service.update(id, { locale: 'en' })],
+        ['held', (service, id) => service.holdPromoCode(id, { until: new Date('2099-01-01') })],
+        ['consumed', (service, id) => service.consume(id)],
+    ];
+    const OVER = '2020-01-01T00:00:00.000Z';
+    const NO_LONGER_OPEN = [
+        [
+            'consumed',
+            async (service) => {
+                const offer = await service.create(select());
+                await service.consume(offer.id);
+                return offer.id;
+            },
+            'CHECKOUT_OFFER_ALREADY_CONSUMED',
+            (id) => `Offer '${id}' has already been accepted.`,
+            {},
+        ],
+        [
+            'past its last day',
+            async (service) => (await service.create(select({ validUntil: OVER }))).id,
+            'CHECKOUT_OFFER_EXPIRED',
+            (id) => `Offer '${id}' has expired.`,
+            { validUntil: OVER },
+        ],
+        [
+            'marked expired',
+            async (service, repo) => {
+                const offer = await service.create(select());
+                await repo.update(offer.id, { status: 'expired' });
+                return offer.id;
+            },
+            'CHECKOUT_OFFER_EXPIRED',
+            (id) => `Offer '${id}' has expired.`,
+            { validUntil: null },
+        ],
+    ];
+    for (const [state, madeSo, code, sentence, beside] of NO_LONGER_OPEN) {
+        for (const [action, ask] of ASKED_OF_AN_OFFER) {
+            test(`an offer ${state} is refused, asked to be ${action}`, async () => {
+                const { service, repo } = buildOfferService();
+                const id = await madeSo(service, repo);
 
-    test('update on an expired offer throws Conflict', async () => {
-        const { service } = buildOfferService();
-        const offer = await service.create(select({ validUntil: '2020-01-01T00:00:00.000Z' }));
-        await assert.rejects(() => service.update(offer.id, { locale: 'en' }), /has expired/);
-    });
-
-    test('double consume throws Conflict', async () => {
-        const { service } = buildOfferService();
-        const offer = await service.create(select());
-        await service.consume(offer.id);
-        await assert.rejects(() => service.consume(offer.id), /already been consumed/);
-    });
+                await assert.rejects(ask(service, id), (error) => {
+                    assert.equal(error.getStatus(), 409);
+                    assert.deepEqual(error.getResponse(), {
+                        code,
+                        message: sentence(id),
+                        params: { offerId: id, action, ...beside },
+                    });
+                    return true;
+                });
+            });
+        }
+    }
 
     test('getById throws for an unknown offer', async () => {
         const { service } = buildOfferService();

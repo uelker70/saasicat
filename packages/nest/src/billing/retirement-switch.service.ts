@@ -56,6 +56,7 @@ import {
     type SubscriptionUsageRecord,
     type TenantSubscriptionWritePort,
     type VersionRetiredNotice,
+    type PlatformErrorCode,
 } from '@saasicat/core';
 
 import { BUNDLE_REPOSITORY_TOKEN } from '../catalog/catalog.tokens.js';
@@ -63,6 +64,7 @@ import { answeringRefusals } from '../errors/answering-refusals.js';
 import { EntitlementService } from '../entitlement/entitlement.service.js';
 import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
 import { cancellationHasLanded, cancellationLandsAt } from '../entitlement/landed-cancellation.js';
+import { codedError } from '../errors/coded-error.js';
 import { recordChargesAfter } from './charges/record-charges-after.js';
 import { SubscriberChargeService } from './charges/subscriber-charge.service.js';
 import { CONTRACT_FREEZE_PORT_TOKEN, type ContractFreezePort } from './contract-freeze.tokens.js';
@@ -319,29 +321,19 @@ export class RetirementSwitchService {
             now,
         );
         if (!notice) {
-            throw refused(
-                BILLING_ERROR_CODES.RETIREMENT_SWITCH_NOT_PENDING,
-                'No retirement of your version is waiting for its date, so there is nothing to switch to.',
-            );
+            throw refused(BILLING_ERROR_CODES.RETIREMENT_SWITCH_NOT_PENDING);
         }
         if (notice.replacement.planVersionId !== planVersionId) {
             throw retirementChanged(notice, null);
         }
         if (sub.status === 'TRIAL') {
-            throw refused(
-                BILLING_ERROR_CODES.RETIREMENT_SWITCH_IN_TRIAL,
-                'The switch opens when your trial ends.',
-            );
+            throw refused(BILLING_ERROR_CODES.RETIREMENT_SWITCH_IN_TRIAL);
         }
         const terms = this.isOpen(sub, notice, now)
             ? retirementSwitchTerms(notice, sub.billingCycle)
             : null;
         if (!terms) {
-            throw refused(
-                BILLING_ERROR_CODES.RETIREMENT_SWITCH_NOT_OPEN,
-                'This subscription cannot switch now: a change is scheduled, it has ended, or its ' +
-                    'plan is held for a special contract.',
-            );
+            throw refused(BILLING_ERROR_CODES.RETIREMENT_SWITCH_NOT_OPEN);
         }
         // A switch moves the subscription onto the replacement's plan today, so
         // every add-on running today has to be able to run there (`SC-CHG-024`).
@@ -520,6 +512,6 @@ function retirementChanged(
     });
 }
 
-function refused(code: string, message: string): UnprocessableEntityException {
-    return new UnprocessableEntityException({ code, message, params: {} });
+function refused(code: PlatformErrorCode): UnprocessableEntityException {
+    return new UnprocessableEntityException(codedError(code, {}));
 }

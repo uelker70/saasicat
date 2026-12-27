@@ -389,6 +389,13 @@ _Tested by:_
         - an exception holds for its own word only
         - an exception without its word is reported
         - a leaf that is not text fails instead of being passed over
+- `tests/a-refusal-is-worded-once.test.js`
+    - the English sentence of a refusal is written once
+        - the sources write sentences beside codes, in more than one package
+        - each is the catalogue’s, or says why it is its own
+        - a sentence that differs from the catalogue is found, however it is written
+        - the catalogue’s own sentence, and one that says why, are accepted
+        - what is no refusal of the platform’s is left alone
 - `tests/agent-worktrees-are-not-linted.test.js`
     - agent worktrees under .claude/ stay out of the repo-wide gates
         - git ignores them — this keeps `git status` clean and Prettier out

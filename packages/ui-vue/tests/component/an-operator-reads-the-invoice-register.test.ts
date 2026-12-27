@@ -331,7 +331,7 @@ describe('the register of invoices', () => {
         await pick(wrapper, 'Until (month)', '2027-09');
         expect(calls.length).toBe(asked);
         expect(monthField(wrapper, 'Until (month)').text()).toContain(
-            'The register shows at most 12 months at a time, and 2026-07 to 2027-09 spans 15.',
+            'The register shows at most 12 months at a time, and July 2026 to September 2027 spans 15.',
         );
     });
 

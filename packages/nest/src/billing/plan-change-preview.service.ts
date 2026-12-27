@@ -22,6 +22,7 @@ import type {
     UsageSnapshotPort,
 } from '@saasicat/core';
 import { BILLING_ERROR_CODES, assertBillingCycle, installationZoneOf } from '@saasicat/core';
+import { codedError } from '../errors/coded-error.js';
 import { SubscriberService } from '../subscriber/subscriber.service.js';
 import { shownTaxPeriod, type TaxPeriod } from '../tax/tax-treatments.js';
 import { EntitlementService } from '../entitlement/entitlement.service.js';
@@ -585,26 +586,19 @@ export class PlanChangePreviewService {
         // and rejected on submit.
         const landsAt = ctx.canceledEffectiveAt ?? ctx.canceledAt;
         if (landsAt !== null && landsAt <= now) {
-            blockers.push({
-                code: BILLING_ERROR_CODES.SUBSCRIPTION_ENDED,
-                message: 'This subscription has ended. Its plan can no longer be changed.',
-            });
+            blockers.push(codedError(BILLING_ERROR_CODES.SUBSCRIPTION_ENDED));
         } else if (landsAt !== null && cycleDirection !== 'SAME') {
-            blockers.push({
-                code: BILLING_ERROR_CODES.CANCELLATION_LOCKS_THE_CYCLE,
-                message:
-                    'This subscription is cancelled, so its billing cycle cannot change. ' +
-                    'The plan can.',
-            });
+            blockers.push(codedError(BILLING_ERROR_CODES.CANCELLATION_LOCKS_THE_CYCLE));
         }
 
         const blockedSources = this.blockedPlans?.asSource ?? [];
         if (blockedSources.includes(sub.plan)) {
-            blockers.push({
-                code: BILLING_ERROR_CODES.PLAN_LOCKED,
-                message: `Active ${currentSnap.name} special contract — please contact the contract manager to change plans.`,
-                params: { planName: currentSnap.name, planKey: sub.plan },
-            });
+            blockers.push(
+                codedError(BILLING_ERROR_CODES.PLAN_LOCKED, {
+                    planName: currentSnap.name,
+                    planKey: sub.plan,
+                }),
+            );
         }
 
         // A change that keeps the version is sold in the rhythm that version
@@ -636,14 +630,14 @@ export class PlanChangePreviewService {
             // no language has formed yields "1 features" in English and
             // "1 Funktionen" in German. Which language inflects how is known
             // only to its own entry, so the singular gets an entry of its own.
-            warnings.push({
-                code:
+            warnings.push(
+                codedError(
                     featuresLost.length === 1
                         ? BILLING_ERROR_CODES.FEATURE_LOST
                         : BILLING_ERROR_CODES.FEATURES_LOST,
-                message: `Switching means losing access to ${featuresLost.length} feature${featuresLost.length === 1 ? '' : 's'}. Existing data is retained and never deleted — upgrading again unlocks it.`,
-                params: { count: featuresLost.length },
-            });
+                    { count: featuresLost.length },
+                ),
+            );
         }
 
         if (changeType === 'NOOP') {
@@ -659,15 +653,13 @@ export class PlanChangePreviewService {
         // commitment starting inside the one they are still paying for, and
         // saying so before they confirm is the whole point of a preview.
         if (planDirection === 'UP' && cycleDirection === 'SHORTER') {
-            warnings.push({
-                code: BILLING_ERROR_CODES.CYCLE_SHORTENS_AT_TERM_END,
-                message: `A ${targetCycle.toLowerCase()} ${targetSnap.name} cannot start inside the ${sub.billingCycle.toLowerCase()} term you are in. The upgrade takes effect when that term ends; to have it today, keep the ${sub.billingCycle.toLowerCase()} cycle.`,
-                params: {
+            warnings.push(
+                codedError(BILLING_ERROR_CODES.CYCLE_SHORTENS_AT_TERM_END, {
                     targetCycle: targetCycle.toLowerCase(),
                     currentCycle: sub.billingCycle.toLowerCase(),
                     planName: targetSnap.name,
-                },
-            });
+                }),
+            );
         }
 
         // Every add-on still booked when the change lands has to be able to
@@ -904,11 +896,12 @@ export class PlanChangePreviewService {
         const blockers: PlanChangePreviewIssue[] = [];
         if (isPlanNotSoldInCycle(soldAs, cycle)) blockers.push(planNotSoldInCycle(soldAs, cycle));
         if ((this.blockedPlans?.asTarget ?? []).includes(target.key)) {
-            blockers.push({
-                code: BILLING_ERROR_CODES.PLAN_NOT_SELF_SERVICE,
-                message: `${target.name} is only activated via a special contract. Please contact the contract manager.`,
-                params: { planName: target.name, planKey: target.key },
-            });
+            blockers.push(
+                codedError(BILLING_ERROR_CODES.PLAN_NOT_SELF_SERVICE, {
+                    planName: target.name,
+                    planKey: target.key,
+                }),
+            );
         }
         blockers.push(...quotaOverTargetBlockers(quotas, target.name));
         return blockers;

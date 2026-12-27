@@ -777,7 +777,7 @@ describe('the plan it comes back on is refused as a plan change to it would be',
                 assert.equal(error.getStatus(), 400);
                 assert.deepEqual(error.response, {
                     code: 'PLAN_CHANGE_BLOCKED',
-                    message: 'Plan change is blocked.',
+                    message: 'The plan change is blocked.',
                     blockers: [
                         {
                             code: 'QUOTA_OVER_TARGET',

@@ -10,17 +10,14 @@ import { UnprocessableEntityException } from '@nestjs/common';
 import { CATALOG_ERROR_CODES } from '@saasicat/core';
 import type { PromotionType } from '@saasicat/core';
 
+import { codedError } from '../errors/coded-error.js';
+
 /** Throws unless `value` is one a promotion of `type` takes. */
 export function assertPromotionValue(type: PromotionType, value: unknown): void {
     if (takesValue(type, value)) return;
-    throw new UnprocessableEntityException({
-        code: CATALOG_ERROR_CODES.PROMOTION_VALUE_INVALID,
-        message:
-            `The value of a '${type}' promotion is not one its type takes: a percentage above 0 ` +
-            'and at most 100, an amount above 0, an intro price of at least 0 for a whole number ' +
-            'of months, or a whole number of free months.',
-        params: { type },
-    });
+    throw new UnprocessableEntityException(
+        codedError(CATALOG_ERROR_CODES.PROMOTION_VALUE_INVALID, { type }),
+    );
 }
 
 function takesValue(type: PromotionType, value: unknown): boolean {

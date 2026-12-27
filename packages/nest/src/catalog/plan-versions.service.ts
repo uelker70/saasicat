@@ -156,6 +156,7 @@ export class PlanVersionsService {
         if (typeof this.repo.deletePlanVersionDraft !== 'function') {
             throw new UnprocessableEntityException({
                 code: CATALOG_ERROR_CODES.PLAN_VERSION_DISCARD_NOT_IMPLEMENTED,
+                // Own words: names the method the adapter lacks.
                 message:
                     'Discard is not implemented in the current repository. ' +
                     'Implement PlanRepository.deletePlanVersionDraft.',
@@ -445,20 +446,20 @@ export class PlanVersionsService {
             );
         }
         if (Number.isNaN(endsAt.getTime())) {
-            throw new UnprocessableEntityException({
-                code: CATALOG_ERROR_CODES.PLAN_TERMINATE_INVALID_DATE,
-                message: 'endsAt is not a valid date.',
-            });
+            throw new UnprocessableEntityException(
+                codedError(CATALOG_ERROR_CODES.PLAN_TERMINATE_INVALID_DATE),
+            );
         }
         if (endsAt.getTime() <= Date.now()) {
             // The end an operator picks is a day — the administration sends its
             // last second, 23:59:59 UTC — so it is named as that day, for the
-            // page to write as one. The diagnostic keeps the moment: a caller
-            // of the API may send any time, and an end earlier today is refused
-            // although its day is today.
+            // page to write as one.
             const endsOn = pickedDayOf(endsAt);
             throw new UnprocessableEntityException({
                 code: CATALOG_ERROR_CODES.PLAN_TERMINATE_DATE_NOT_FUTURE,
+                // Own words: keeps the moment. A caller of the API may send any
+                // time, and an end earlier today is refused although its day is
+                // today.
                 message: `endsAt (${endsAt.toISOString()}) must lie strictly in the future.`,
                 params: { endsAt: endsOn },
                 dayParams: ['endsAt'],
@@ -467,6 +468,7 @@ export class PlanVersionsService {
         if (typeof this.repo.terminate !== 'function') {
             throw new UnprocessableEntityException({
                 code: CATALOG_ERROR_CODES.PLAN_TERMINATE_NOT_IMPLEMENTED,
+                // Own words: names the method the adapter lacks.
                 message:
                     'Terminate is not implemented in the current repository. ' +
                     'Implement PlanRepository.terminate.',
@@ -495,8 +497,7 @@ export class PlanVersionsService {
         if (blockingStrictModeWarnings(warnings).length === 0) return;
         if (this.mode === 'blocking') {
             throw new UnprocessableEntityException({
-                code: CATALOG_ERROR_CODES.STRICT_MODE_VIOLATIONS,
-                message: 'The strict-mode check found drift against the discovery snapshot.',
+                ...codedError(CATALOG_ERROR_CODES.STRICT_MODE_VIOLATIONS),
                 warnings,
             });
         }

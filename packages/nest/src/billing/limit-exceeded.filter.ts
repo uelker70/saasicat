@@ -19,6 +19,7 @@
 import { type ArgumentsHost, Catch, HttpStatus, Logger } from '@nestjs/common';
 import { BaseExceptionFilter } from '@nestjs/core';
 import { BILLING_ERROR_CODES } from '@saasicat/core';
+import { codedError } from '../errors/coded-error.js';
 import { isLimitExceededError } from '../entitlement/limit-exceeded-error.js';
 
 interface ResponseLike {
@@ -41,11 +42,12 @@ export class LimitExceededFilter extends BaseExceptionFilter {
         }
 
         const ctx = host.switchToHttp();
+        const { dimension, used, max } = exception;
         const response = ctx.getResponse<ResponseLike>();
         const request = ctx.getRequest<RequestLike>();
 
         this.logger.warn(
-            `Limit ${exception.dimension} exceeded: ${exception.used}/${exception.max} on ${request.method ?? '?'} ${request.url ?? ''}`,
+            `Limit ${dimension} exceeded: ${used}/${max} on ${request.method ?? '?'} ${request.url ?? ''}`,
         );
 
         response.status(HttpStatus.PAYMENT_REQUIRED).send({
@@ -55,10 +57,11 @@ export class LimitExceededFilter extends BaseExceptionFilter {
             // Deprecated: superseded by `code`, kept until consumers have
             // migrated. Same value, only under the older field name.
             reason: BILLING_ERROR_CODES.LIMIT_EXCEEDED,
-            dimension: exception.dimension,
-            used: exception.used,
-            max: exception.max,
-            message: exception.message,
+            dimension,
+            used,
+            max,
+            message: codedError(BILLING_ERROR_CODES.LIMIT_EXCEEDED, { dimension, used, max })
+                .message,
         });
     }
 }

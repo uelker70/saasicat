@@ -12,6 +12,7 @@ import type {
     UpdatePromotionData,
 } from '@saasicat/core';
 
+import { codedError } from '../errors/coded-error.js';
 import { PROMOTION_REPOSITORY_TOKEN } from './catalog.tokens.js';
 import { assertPromotionValue } from './promotion-value.js';
 
@@ -29,11 +30,9 @@ export class PromotionsService {
     async getById(id: string): Promise<PromotionRow> {
         const row = await this.repo.findById(id);
         if (!row) {
-            throw new NotFoundException({
-                code: CATALOG_ERROR_CODES.PROMOTION_NOT_FOUND,
-                message: `Promotion '${id}' not found`,
-                params: { promotionId: id },
-            });
+            throw new NotFoundException(
+                codedError(CATALOG_ERROR_CODES.PROMOTION_NOT_FOUND, { promotionId: id }),
+            );
         }
         return row;
     }
@@ -46,11 +45,9 @@ export class PromotionsService {
     async update(id: string, data: UpdatePromotionData): Promise<PromotionRow> {
         const existing = await this.repo.findById(id);
         if (!existing) {
-            throw new NotFoundException({
-                code: CATALOG_ERROR_CODES.PROMOTION_NOT_FOUND,
-                message: `Promotion '${id}' not found`,
-                params: { promotionId: id },
-            });
+            throw new NotFoundException(
+                codedError(CATALOG_ERROR_CODES.PROMOTION_NOT_FOUND, { promotionId: id }),
+            );
         }
         // The pair as it will be stored: a change of type alone meets the value
         // already there, and a percentage of 150 is no more acceptable for having
@@ -66,11 +63,9 @@ export class PromotionsService {
     async delete(id: string): Promise<void> {
         const existing = await this.repo.findById(id);
         if (!existing) {
-            throw new NotFoundException({
-                code: CATALOG_ERROR_CODES.PROMOTION_NOT_FOUND,
-                message: `Promotion '${id}' not found`,
-                params: { promotionId: id },
-            });
+            throw new NotFoundException(
+                codedError(CATALOG_ERROR_CODES.PROMOTION_NOT_FOUND, { promotionId: id }),
+            );
         }
         await this.repo.delete(id);
     }
