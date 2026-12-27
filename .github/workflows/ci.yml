@@ -508,7 +508,7 @@ jobs:
               run: pnpm --filter "@saasicat/invoice-zugferd..." build
             - name: Download Mustang
               run: |
-                  curl -sfL -o mustang.jar \
+                  curl -sSfL --retry 5 --retry-all-errors --retry-delay 5 -o mustang.jar \
                       "https://repo1.maven.org/maven2/org/mustangproject/Mustang-CLI/${MUSTANG_VERSION}/Mustang-CLI-${MUSTANG_VERSION}.jar"
                   echo "${MUSTANG_SHA1}  mustang.jar" | sha1sum -c -
             - name: Render the sample invoices
