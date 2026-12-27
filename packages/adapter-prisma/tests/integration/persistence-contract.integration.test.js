@@ -318,6 +318,12 @@ function createHarness() {
                 `TRUNCATE TABLE ${PLATFORM_TABLES.join(', ')} RESTART IDENTITY CASCADE`,
             );
         },
+        async sessionsWaitingForALock() {
+            const [{ n }] = await prisma.$queryRaw`
+                SELECT count(*)::int AS n FROM pg_stat_activity
+                 WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+            return n;
+        },
     };
 }
 

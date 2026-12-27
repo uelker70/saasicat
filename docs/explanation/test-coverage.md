@@ -92,11 +92,13 @@ a missing part skip.
 ### `@saasicat/persistence-testing` at 74.30%
 
 This package _is_ the contract. Its uncovered lines are the assertions that only
-run when an adapter fails a case — the error paths of a test harness. The
-declaration check is the exception: whether a missing part fails is what the
-package promises, so `tests/fixtures/contract-with-gaps.js` runs the contract
-against in-memory harnesses with a part left out, declared, misnamed or not
-callable.
+run when an adapter fails a case — the error paths of a test harness. Two are
+the exception, because the package promises them. Whether a missing part fails:
+`tests/fixtures/contract-with-gaps.js` runs the contract against in-memory
+harnesses with a part left out, declared, misnamed or not callable. And whether
+a race is judged by its order rather than by the clock:
+`tests/fixtures/contract-on-a-slow-store.js` runs it against stores that are
+slow, that lack locks, and that lock their rows.
 
 ### `@saasicat/core` functions at 57.45%
 

@@ -1355,6 +1355,18 @@ _Tested by:_
     - standard adapters
         - SubscriptionPlanResolver only grants active subscriptions
         - QuotaProvidersUsageSnapshot reuses every quota counter
+- `packages/persistence-testing/tests/a-race-does-not-go-by-the-clock.test.js`
+    - a call that goes on beside a lock
+        - is found to go on where it is slow
+        - is failed where it lands only once the lock is let go, naming the limit
+    - a call that waits for a lock
+        - is found not to wait on a store without locks, where it arrives ${arrives}
+        - that fails is reported as the failure it is
+        - is found to wait on a store that locks its rows, however late it asks
+        - is found to wait where the harness cannot say so before the lock is let go
+        - ends the hold as soon as the harness says that it waits
+    - a call asked for once the first has written
+        - comes second, however late the first writes
 - `packages/persistence-testing/tests/gaps-are-declared.test.js`
     - a part the harness does not provide
         - the runs report counts at all

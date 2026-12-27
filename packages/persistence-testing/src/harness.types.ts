@@ -466,6 +466,19 @@ export interface PersistenceContractHarness {
     seed: ContractSeed;
     /** Empties the platform tables — runs before every scenario. */
     reset(): Promise<void>;
+    /**
+     * How many sessions of the database wait for a lock right now, on
+     * PostgreSQL the `wait_event_type = 'Lock'` rows of `pg_stat_activity`. A
+     * scenario that shows a call waiting then ends as soon as it does; without
+     * this member it holds the lock for two seconds to see that the call does
+     * not come through. Either way a call that lands later than that is not
+     * judged.
+     *
+     * Asked while the scenario holds its transactions, so it needs a
+     * connection beside theirs. Unanswered, it leaves the two seconds as they
+     * are.
+     */
+    sessionsWaitingForALock?(): Promise<number>;
     /** Teardown after the last scenario (close pools etc.). */
     close?(): Promise<void>;
 }
