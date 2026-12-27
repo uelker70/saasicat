@@ -7685,6 +7685,10 @@ Where it stops:
   charges all of it.
 - An installation that does not say which changes are due (`pendingPlanQueryPort`) makes none, and
   its account waits for none.
+- A tenant that never had a contract was charged nothing before. Where a change made late writes its
+  first contract, that contract begins on the date, and the account with the period that runs as the
+  change is made, or with the last one where the subscription has ended. The periods between the
+  date and that one are not charged.
 - A period from before the date that the renewal job skipped is charged as `SC-PRIC-149` says.
 - Before a change made at once, the account is brought up to that moment and waits for nothing: that
   is what the tenant owes on the plan they leave.
@@ -7739,6 +7743,9 @@ _Tested by:_
         - a change whose contract could not be written is charged once, when the next run makes it
         - a change not made, which stays due, charges nothing for the day it was to take effect
         - an installation that keeps no journal makes the change, and charges nothing
+    - a change made late for a tenant that never had a contract
+        - charges, made ${when}
+        - beside it, one that had a contract is charged each period since the date
     - where the platform keeps the account, the run of its scheduled changes reaches it
         - started through the platform module, it asks the journal for what came before the change
 - `packages/nest/tests/a-scheduled-change-takes-effect-when-it-was-scheduled-for.test.js`

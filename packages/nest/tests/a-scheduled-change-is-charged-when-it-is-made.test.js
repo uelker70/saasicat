@@ -156,6 +156,49 @@ describe('the run charges the change it makes', () => {
     });
 });
 
+// @requirement SC-PRIC-147 — From its date a scheduled change costs its own price, whichever job is first
+describe('a change made late for a tenant that never had a contract', () => {
+    const JANUARY_AT_99 = ['2027-01-01', 99];
+    const FEBRUARY_AT_99 = ['2027-02-01', 99];
+
+    for (const [when, setup, moment, periods] of [
+        ['two days late: the period from its date', {}, '2026-12-03', [DECEMBER_AT_99]],
+        ['on the last day of that period', {}, '2026-12-31', [DECEMBER_AT_99]],
+        ['on the first day of the next', {}, '2027-01-01', [JANUARY_AT_99]],
+        ['two months late: only the period running then', {}, '2027-02-05', [FEBRUARY_AT_99]],
+        [
+            'after the subscription ended: only its last period',
+            { canceledAt: utc('2027-01-10'), canceledEffectiveAt: utc('2027-02-01') },
+            '2027-02-05',
+            [JANUARY_AT_99],
+        ],
+    ]) {
+        test(`charges, made ${when}`, async (t) => {
+            const tenant = await dueForBusiness(t, { charged: false, subscription: setup });
+
+            assert.deepEqual(await tenant.run(utc(moment)), { applied: 1 });
+            await tenant.account.charge(utc(moment));
+
+            const [contract, ...others] = await tenant.account.contracts.list({ tenantId: 't1' });
+            assert.deepEqual([contract.effectiveFrom, others], [DECEMBER, []]);
+            assert.deepEqual(planPeriodsOf(tenant), periods);
+        });
+    }
+
+    test('beside it, one that had a contract is charged each period since the date', async (t) => {
+        const tenant = await dueForBusiness(t);
+
+        assert.deepEqual(await tenant.run(utc('2027-02-05')), { applied: 1 });
+
+        assert.deepEqual(planPeriodsOf(tenant), [
+            NOVEMBER_AT_49,
+            DECEMBER_AT_99,
+            JANUARY_AT_99,
+            FEBRUARY_AT_99,
+        ]);
+    });
+});
+
 // @requirement SC-PRIC-148 — A change that opens a billing window first charges what came before it
 describe('the run charges the window it ends before it moves it', () => {
     test('a window nobody charged is charged at its own price, beside the period the change opens', async (t) => {
