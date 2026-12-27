@@ -133,7 +133,7 @@ import type { AdminInvoiceRegisterRow } from '@saasicat/core';
 import type { RouteLocationRaw } from 'vue-router';
 
 import { formatCurrency } from '../client/i18n/currency.js';
-import { formatMessage } from '../client/i18n/format.js';
+import { formatDay, formatMessage } from '../client/i18n/format.js';
 import { invoiceDownloadLabelOf, invoiceStandingOf } from '../client/invoice-standing.js';
 import type { invoicesResource } from '../client/resources/invoices.resource.js';
 import type { subscribersResource } from '../client/resources/subscribers.resource.js';
@@ -188,7 +188,7 @@ const nav = useSaMessages('nav');
 const common = useSaMessages('common');
 const subscriberTexts = useSaMessages('subscribers');
 const texts = computed(() => subscriberTexts.value.payments);
-const { locale } = useSuperAdminI18n();
+const { locale, intlLocale } = useSuperAdminI18n();
 const notify = useSuperAdminNotify();
 const subscribers = useResource('subscribers', props.resources?.subscribers);
 const invoices = useResource('invoices', props.resources?.invoices);
@@ -236,7 +236,7 @@ const tableRows = computed(() =>
         return {
             id: invoice.id,
             number: invoice.number,
-            issued: invoice.issueDate,
+            issued: formatDay(invoice.issueDate, intlLocale.value),
             standing: invoiceStandingOf(invoice, texts.value),
             subscriberId: invoice.subscriber.id,
             subscriber: `${invoice.subscriber.customerNumber} · ${invoice.subscriber.legalName}`,

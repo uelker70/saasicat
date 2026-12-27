@@ -24,6 +24,7 @@
 import type { PlanVersionRow } from '@saasicat/core';
 import { formatMessage } from '../../../client/i18n/format.js';
 import AdminSection from '../../../ui/page/AdminSection.vue';
+import { useActorName } from '../../../vue/use-actor-name.js';
 import { useSaMessages, useSuperAdminI18n } from '../../../vue/use-super-admin-i18n.js';
 import type { AuditRow } from './plan-detail.types.js';
 
@@ -37,6 +38,7 @@ const props = defineProps<{
 
 const msg = useSaMessages('planDetail');
 const { intlLocale } = useSuperAdminI18n();
+const nameOf = useActorName();
 
 /** What the platform writes about a plan's version; an application names its own actions. */
 const ACTION_TEXTS: ReadonlyMap<string, 'actionPublish' | 'actionTerminate' | 'actionRetire'> =
@@ -66,7 +68,9 @@ function auditWho(a: AuditRow): string {
     if (a.user?.firstName || a.user?.lastName) {
         return `${a.user.firstName ?? ''} ${a.user.lastName ?? ''}`.trim();
     }
-    return a.user?.email ?? a.userEmail ?? msg.value.auditLog.system;
+    if (a.user?.email) return a.user.email;
+    if (a.actorTag) return nameOf(a.actorTag);
+    return a.userEmail ?? msg.value.auditLog.system;
 }
 
 function auditInitial(a: AuditRow): string {

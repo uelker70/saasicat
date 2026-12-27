@@ -10,6 +10,7 @@
                 <slot name="head-options?.actions">
                     <q-btn
                         v-if="options?.enableCreate"
+                        ref="createButton"
                         unelevated
                         no-caps
                         color="primary"
@@ -81,6 +82,13 @@
             @created="onCreated"
         />
 
+        <IssuedPasswordDialog
+            :issued="issuedPassword"
+            :title="msg.list.createdPasswordTitle"
+            @acknowledge="issuedPassword = null"
+            @hidden="returnFocus"
+        />
+
         <PilotEditDialog
             v-if="options?.enableEdit"
             v-model="showEdit"
@@ -107,7 +115,8 @@
 
 <script setup lang="ts">
 import AdminTable from '../ui/data/AdminTable.vue';
-import type { PilotRow } from '../internal/dialogs/types.js';
+import IssuedPasswordDialog from '../internal/dialogs/IssuedPasswordDialog.vue';
+import type { IssuedPassword, PilotRow } from '../internal/dialogs/types.js';
 import { useResource } from '../vue/resource-registry.js';
 import type { ResourceOverride } from '../vue/resource-registry.js';
 import type { pilotsResource } from '../client/resources/pilots.resource.js';
@@ -115,7 +124,7 @@ import type { plansResource } from '../client/resources/plans.resource.js';
 import type { tenantsResource } from '../client/resources/tenants.resource.js';
 import AdminBanner from '../ui/feedback/AdminBanner.vue';
 import AdminErrorBanner from '../ui/feedback/AdminErrorBanner.vue';
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, type ComponentPublicInstance } from 'vue';
 import { useMfaPrompt } from '../vue/use-mfa-prompt.js';
 import { useAsyncData } from '../vue/use-async-data.js';
 import { useDeletionHoldRelease } from '../vue/use-deletion-hold-release.js';
@@ -253,6 +262,9 @@ const loading = computed(() => list.pending.value || review.pending.value);
 const error = computed(() => list.error.value ?? review.error.value);
 
 const showCreate = ref(false);
+/** The password generated for a pilot just created, until the operator says they have it. */
+const issuedPassword = ref<IssuedPassword | null>(null);
+const createButton = ref<ComponentPublicInstance | null>(null);
 const showEdit = ref(false);
 const editRow = ref<PilotRow | null>(null);
 const bakedPlanOptions = ref<PilotPlanOption[]>([]);
@@ -468,15 +480,20 @@ function onUpdated(result: PilotEditResult): void {
     void reload();
 }
 
-function onCreated(result: PilotCreateResult): void {
-    notify('positive', formatMessage(msg.value.list.createdNotice, { slug: result.slug }), {
-        caption: result.initialPassword
-            ? formatMessage(msg.value.list.createdPasswordCaption, {
-                  password: result.initialPassword,
-              })
-            : undefined,
-        timeoutMs: 8000,
-    });
+/**
+ * The password's dialog opened from the form that sent the pilot, which is gone
+ * when it closes: focus is nowhere then, and the button that began it takes it.
+ */
+function returnFocus(): void {
+    const button: unknown = createButton.value?.$el;
+    if (document.activeElement === document.body && button instanceof HTMLElement) button.focus();
+}
+
+function onCreated(result: PilotCreateResult, adminEmail: string): void {
+    notify('positive', formatMessage(msg.value.list.createdNotice, { slug: result.slug }));
+    issuedPassword.value = result.initialPassword
+        ? { password: result.initialPassword, tenant: result.slug, email: adminEmail }
+        : null;
     void reload();
 }
 
@@ -518,9 +535,13 @@ async function onExtendClick(row: PilotRow): Promise<void> {
     });
     if (!ok || !until) return;
 
+    const written = formatShortDay(until, intlLocale.value);
     await runAction(
-        formatMessage(msg.value.list.extendMfaDescription, { slug: row.tenant.slug, until }),
-        formatMessage(msg.value.list.extendSuccess, { until }),
+        formatMessage(msg.value.list.extendMfaDescription, {
+            slug: row.tenant.slug,
+            until: written,
+        }),
+        formatMessage(msg.value.list.extendSuccess, { until: written }),
         !!props.options?.requireMfaForExtend,
         (code) => pilots.extend(row.tenant.slug, until, code),
     );

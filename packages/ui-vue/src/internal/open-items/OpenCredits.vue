@@ -64,6 +64,7 @@ import type { RouteLocationRaw } from 'vue-router';
 
 import { formatCurrency } from '../../client/i18n/currency.js';
 import { formatMessage } from '../../client/i18n/format.js';
+import { formatMomentDay } from '../../client/installation-day.js';
 import AdminTable from '../../ui/data/AdminTable.vue';
 import AdminEmptyState from '../../ui/feedback/AdminEmptyState.vue';
 import AdminErrorBanner from '../../ui/feedback/AdminErrorBanner.vue';
@@ -89,7 +90,7 @@ const props = defineProps<{
 const msg = useSaMessages('openItems');
 const subscriberTexts = useSaMessages('subscribers');
 const texts = computed(() => subscriberTexts.value.credits);
-const { locale } = useSuperAdminI18n();
+const { locale, intlLocale } = useSuperAdminI18n();
 const days = useInstallationDays();
 
 const chosen = ref<AdminOpenCredit | null>(null);
@@ -120,7 +121,7 @@ const rows = computed(() =>
                 customerNumber: credit.subscriber.customerNumber,
             }),
             origin: msg.value.origin[credit.origin],
-            created: days.ofMoment(credit.createdAt),
+            created: formatMomentDay(credit.createdAt, days.timeZone, intlLocale.value),
             amount: money(credit.amount),
             open: money(credit.open),
             credit,

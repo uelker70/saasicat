@@ -110,7 +110,7 @@ describe('SettingsPage', () => {
         await settle();
         expect(seen).toEqual(['c-1']);
         // The record, as the server answered it: who saw it, in place.
-        expect(wrapper.text()).toContain('web:ops@example.com:s-1');
+        expect(wrapper.text()).toContain('Seen by ops@example.com on');
         expect(
             wrapper.findAll('button').some((b) => /mark as seen|als gesehen/i.test(b.text())),
         ).toBe(false);

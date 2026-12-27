@@ -128,6 +128,7 @@ export * from './vue/use-platform-tenant-actions.js';
 export * from './vue/use-batch-columns.js';
 export * from './vue/use-row-reorder.js';
 export * from './vue/use-version-sale-text.js';
+export * from './vue/use-actor-name.js';
 export * from './vue/use-version-retirement.js';
 export * from './vue/use-bundle-version-retirement.js';
 export * from './vue/use-dialog.js';

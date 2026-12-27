@@ -1479,6 +1479,7 @@ _Tested by:_
 - `packages/ui-vue/tests/component/the-plans-page-says-what-is-true.test.ts`
     - the audit log of a plan
         - holds what happened to its versions, in words
+        - names who %s is
         - names the year of what happened, in %s
         - that cannot be read says so, instead of leaving the page without it
 - `packages/ui-vue/tests/the-audit-log-of-one-plan.test.js`

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { VISUAL_CASES } from './visual/pages.js';
+import { VISUAL_CASES, type VisualCase } from './visual/pages.js';
 import { COLLECT, openCase, reveal, visualReady } from './visual/collect.js';
 
 declare global {
@@ -204,6 +204,42 @@ const RECASED_CONTROLS = () =>
         .filter((el) => el.textContent?.trim() && getComputedStyle(el).textTransform !== 'none')
         .map((el) => el.textContent?.trim());
 
+/**
+ * The fields that show what is typed into them in other letters. A caption may
+ * be in capitals; what an operator types is read back off the field, and a
+ * password read back in capitals signs nobody in. Quasar draws a field as a
+ * `label`, which a rule for the captions beside it reaches too.
+ */
+const RECASED_FIELDS = () =>
+    [...document.querySelectorAll('.q-field input, .q-field textarea')]
+        .filter((el) => getComputedStyle(el).textTransform !== 'none')
+        .map((el) => el.getAttribute('aria-label') ?? el.getAttribute('placeholder') ?? el.tagName);
+
+/**
+ * The texts that show a day as the wire writes it, `2026-12-31`, where a reader
+ * of either language expects the day of theirs. What a program wrote stands in
+ * `code` or `pre` and is shown as it is.
+ */
+const WIRE_DAYS = () => {
+    const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const found: string[] = [];
+    while (texts.nextNode()) {
+        const says = texts.currentNode.textContent ?? '';
+        if (!/\d{4}-\d{2}-\d{2}/.test(says)) continue;
+        if (texts.currentNode.parentElement?.closest('code, pre, script, style')) continue;
+        found.push(says.trim());
+    }
+    return found;
+};
+
+/**
+ * Whether the case shows a component of the tenant's package: those write each
+ * day with the `formatDate` their application hands them, which here is the
+ * fixture's own and says nothing about the package.
+ */
+const writesDaysOfItsApplication = ({ load }: VisualCase) =>
+    String(load).includes('@saasicat/ui-vue-tenant');
+
 test.describe('the collector reads a page at rest', () => {
     // `marketing-catalog` failed twice on CI with three extra nodes in its
     // reading: the refresh button's spinner, mid-departure. It never failed
@@ -307,6 +343,18 @@ test.describe('design-token visual baselines', () => {
                 await page.evaluate(RECASED_CONTROLS),
                 `${visualCase.id} shows a button or a tab in capitals its label does not have`,
             ).toEqual([]);
+
+            expect(
+                await page.evaluate(RECASED_FIELDS),
+                `${visualCase.id} shows what is typed into a field in other letters`,
+            ).toEqual([]);
+
+            if (!writesDaysOfItsApplication(visualCase)) {
+                expect(
+                    await page.evaluate(WIRE_DAYS),
+                    `${visualCase.id} shows a day as the wire writes it`,
+                ).toEqual([]);
+            }
 
             const styles = await settledStyles(page);
 

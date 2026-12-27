@@ -277,7 +277,7 @@ describe('the register of invoices', () => {
         expect(tableOf(wrapper, 'Issued invoices').map((cells) => cells.slice(0, 8))).toEqual([
             [
                 'AHP-2026-000001',
-                '2026-10-02',
+                '10/02/2026',
                 'Cancelled by AHP-2026-000003',
                 'K-10001 · Northwind GmbH',
                 '€100',
@@ -287,7 +287,7 @@ describe('the register of invoices', () => {
             ],
             [
                 'AHP-2026-000002',
-                '2026-10-05',
+                '10/05/2026',
                 '',
                 'K-10002 · Fabrikam GmbH',
                 '€100',
@@ -297,7 +297,7 @@ describe('the register of invoices', () => {
             ],
             [
                 'AHP-2026-000003',
-                '2026-10-09',
+                '10/09/2026',
                 'Cancellation invoice for AHP-2026-000001',
                 'K-10001 · Northwind GmbH',
                 '-€100',

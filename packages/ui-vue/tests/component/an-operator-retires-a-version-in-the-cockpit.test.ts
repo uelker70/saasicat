@@ -218,6 +218,9 @@ describe('retiring a version in the plan cockpit', () => {
         await settle();
 
         expect(wrapper.text()).toContain('Retired → STANDARD v2');
+        expect(
+            wrapper.find('[title="Announced on 10/02/2026 by operator@example.com"]').exists(),
+        ).toBe(true);
     });
 
     // @requirement SC-ADM-048 — Every day the administration shows is a day of the installation

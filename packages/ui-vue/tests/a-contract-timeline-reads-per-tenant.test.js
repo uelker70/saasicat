@@ -300,6 +300,29 @@ describe('useCopyText', () => {
         assert.deepEqual(told, [['positive', '“c-2” copied']]);
     });
 
+    test('writes a password and says so without it, where the clipboard refuses likewise', async () => {
+        const written = [];
+        const told = [];
+        const notify = (...said) => told.push(said);
+        const taking = useCopyText({
+            notify,
+            clipboard: { writeText: async (text) => written.push(text) },
+        });
+        const refusing = useCopyText({
+            notify,
+            clipboard: { writeText: async (text) => Promise.reject(new Error(`not ${text}`)) },
+        });
+
+        await taking.copySecret('x0Ol1I');
+        await refusing.copySecret('x0Ol1I');
+
+        assert.deepEqual(written, ['x0Ol1I']);
+        assert.deepEqual(told, [
+            ['positive', 'Password copied'],
+            ['negative', 'Could not copy — the browser allows no access to the clipboard.'],
+        ]);
+    });
+
     test('a clipboard that refuses, or none at all, is said rather than thrown', async () => {
         const told = [];
         const notify = (kind) => told.push(kind);

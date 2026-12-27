@@ -46,9 +46,13 @@
                         <KvBlock
                             v-if="open.status === 'locked'"
                             :label="msg.open.lockedBy"
-                            :value="open.lockedBy ?? '—'"
+                            :value="nameOf(open.lockedBy)"
                         />
-                        <KvBlock v-else :label="msg.open.announcedBy" :value="open.createdBy" />
+                        <KvBlock
+                            v-else
+                            :label="msg.open.announcedBy"
+                            :value="nameOf(open.createdBy)"
+                        />
                         <KvBlock :label="msg.open.message" :value="open.message ?? '—'" />
                     </div>
 
@@ -169,6 +173,7 @@ import AdminHero from '../ui/page/AdminHero.vue';
 import AdminPage from '../ui/page/AdminPage.vue';
 import AdminSection from '../ui/page/AdminSection.vue';
 import { type ResourceOverride, useResource } from '../vue/resource-registry.js';
+import { useActorName } from '../vue/use-actor-name.js';
 import { useMaintenance } from '../vue/use-maintenance.js';
 import { useMfaPrompt } from '../vue/use-mfa-prompt.js';
 import type { PillTone } from '../vue/status.js';
@@ -201,6 +206,7 @@ const STATUS_TONE: Readonly<Record<MaintenanceWindowStatus, PillTone>> = {
 const msg = useSaMessages('maintenance');
 const nav = useSaMessages('nav');
 const { intlLocale } = useSuperAdminI18n();
+const nameOf = useActorName();
 const mfa = useMfaPrompt();
 const { overview, loading, error, open, reload, announce, reschedule, cancel, lock, unlock } =
     useMaintenance(
@@ -227,7 +233,7 @@ const recentRows = computed(() =>
         announcedFor: window.startsAt ? `${at(window.startsAt)} – ${at(window.endsAt)}` : '—',
         lockedAt: at(window.lockedAt),
         endedAt: at(window.endedAt),
-        by: window.createdBy,
+        by: nameOf(window.createdBy),
     })),
 );
 

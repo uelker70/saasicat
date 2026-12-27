@@ -14,6 +14,7 @@
 // record outlives the tenant, and a value nobody can read stops the run rather
 // than reaching the record as something it is not.
 
+import { actorSourceOf } from './actor-tag.js';
 import type { CalendarDay } from './zoned-day.js';
 
 /** The longest store name or category a deletion keeps. */
@@ -192,7 +193,8 @@ const DELETION_ACTOR_ROLES = ['tenant-admin', 'operator', 'run'] as const;
 /** The role a person acted in, which a row keeps once its tenant is deleted (`SC-PRIV-029`). */
 export type DeletionActorRole = (typeof DELETION_ACTOR_ROLES)[number];
 
-function isDeletionActorRole(value: string): value is DeletionActorRole {
+/** Whether a column naming who acted holds a role, as a deletion leaves it, and no tag. */
+export function isDeletionActorRole(value: string): value is DeletionActorRole {
     return DELETION_ACTOR_ROLES.some((role) => role === value);
 }
 
@@ -238,8 +240,9 @@ const ROLE_OF_COLUMN: Readonly<Record<ActorColumn, DeletionActorRole>> = {
  */
 export function actorRoleOf(tag: string, column: ActorColumn): DeletionActorRole {
     if (isDeletionActorRole(tag)) return tag;
-    if (tag.startsWith('job:')) return 'run';
-    if (tag.startsWith('cli:')) return 'operator';
+    const source = actorSourceOf(tag);
+    if (source === 'job') return 'run';
+    if (source === 'cli') return 'operator';
     return ROLE_OF_COLUMN[column];
 }
 

@@ -212,6 +212,7 @@ import AdminSection from '../../../ui/page/AdminSection.vue';
 import RetirementProgressPills from '../../retirement/RetirementProgressPills.vue';
 import type { PlanVersionRow, VersionRetirementView } from '@saasicat/core';
 import { formatMessage } from '../../../client/i18n/format.js';
+import { useActorName } from '../../../vue/use-actor-name.js';
 import { useInstallationDays } from '../../../vue/use-installation-days.js';
 import { useSaMessages } from '../../../vue/use-super-admin-i18n.js';
 import { useVersionSaleText } from '../../../vue/use-version-sale-text.js';
@@ -252,6 +253,7 @@ defineEmits<{
 
 const msg = useSaMessages('planDetail');
 const days = useInstallationDays();
+const nameOf = useActorName();
 const saleText = useVersionSaleText();
 
 const newDraftButtonLabel = computed(() =>
@@ -286,7 +288,7 @@ function retiredChip(record: VersionRetirementView): string {
 function retiredTitle(record: VersionRetirementView): string {
     return formatMessage(msg.value.versions.retiredTitle, {
         date: props.formatDate(days.ofMoment(String(record.announcedAt))),
-        by: record.announcedBy,
+        by: nameOf(record.announcedBy),
     });
 }
 

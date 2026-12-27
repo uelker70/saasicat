@@ -18,7 +18,7 @@ export const pilotsMessages = defineMessages(
             actionExtend: 'Verlängern',
             actionRevoke: 'Widerrufen',
             createdNotice: 'Pilot {slug} angelegt.',
-            createdPasswordCaption: 'Erstes Passwort: {password}',
+            createdPasswordTitle: 'Erstes Passwort erzeugt',
             updatedNotice: 'Pilot {slug} aktualisiert.',
             updatedChangedCaption: 'Geändert: {fields}',
             extendTitle: 'Pilot {slug} verlängern',
@@ -95,7 +95,8 @@ export const pilotsMessages = defineMessages(
             countryHint: 'zwei Buchstaben, z. B. DE',
             countryPlaceholder: 'DE',
             sectionAdmin: 'Erster Administrator',
-            sectionAdminSub: 'Erhält eine E-Mail mit der Einladung und dem ersten Passwort.',
+            sectionAdminSub:
+                'Meldet sich mit diesem Passwort an. Bitte selbst weitergeben, es geht keine E-Mail hinaus.',
             emailLabel: 'E-Mail',
             emailInvalid: 'Bitte eine gültige E-Mail-Adresse eingeben.',
             firstNameLabel: 'Vorname',
@@ -107,7 +108,6 @@ export const pilotsMessages = defineMessages(
             initialPasswordPlaceholder: '•••••••• (wird erzeugt)',
             sectionPilot: 'Pilotphase',
             sectionPilotSub: 'Plan, Laufzeit und interne Notiz',
-            invitationHint: 'Einladung geht an',
             mfaDescription: 'Pilot-Mandant „{name}“ mit Plan {plan} anlegen.',
         },
         editDialog: {
@@ -141,7 +141,7 @@ export const pilotsMessages = defineMessages(
             actionExtend: 'Extend',
             actionRevoke: 'Revoke',
             createdNotice: 'Pilot {slug} created.',
-            createdPasswordCaption: 'Initial password: {password}',
+            createdPasswordTitle: 'Initial password generated',
             updatedNotice: 'Pilot {slug} updated.',
             updatedChangedCaption: 'Changed: {fields}',
             extendTitle: 'Extend pilot {slug}',
@@ -215,7 +215,8 @@ export const pilotsMessages = defineMessages(
             countryHint: 'two letters, such as DE',
             countryPlaceholder: 'GB',
             sectionAdmin: 'Initial admin',
-            sectionAdminSub: 'Receives an invitation email containing the initial password.',
+            sectionAdminSub:
+                'Signs in with this password. Please pass it on yourself — no email is sent.',
             emailLabel: 'Email',
             emailInvalid: 'Please enter a valid email address.',
             firstNameLabel: 'First name',
@@ -227,7 +228,6 @@ export const pilotsMessages = defineMessages(
             initialPasswordPlaceholder: '•••••••• (generate automatically)',
             sectionPilot: 'Pilot configuration',
             sectionPilotSub: 'Plan assignment, duration and internal note',
-            invitationHint: 'Invitation will be sent to',
             mfaDescription: 'Create pilot tenant “{name}” — plan {plan}.',
         },
         editDialog: {

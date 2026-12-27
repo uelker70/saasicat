@@ -39,6 +39,9 @@ _Tested by:_
 - `packages/nest/tests/registration-service.test.js`
     - audit: start() logs REGISTRATION_STARTED + pendingId
     - audit: verifyOtp success → OTP_VERIFIED, wrong → OTP_VERIFY_FAILED
+- `packages/ui-vue/tests/component/the-audit-log-names-who-acted.test.ts`
+    - who acted, in the audit log
+        - is ${what}
 
 <!-- END proof -->
 
@@ -609,6 +612,7 @@ _Tested by:_
     - the subscriber's record shows its contracts
         - one timeline per tenant, the latest start first, each naming what it changed and where its
           confirmation stands
+        - writes the days of contracts and invoices in German as German does
         - marks the contracts in force on a day picked, and says so when none was
         - a contract superseded before it began says it was never in force, and is marked on no day
         - a contract ended as it began, its subscription over before it, says why it was never in

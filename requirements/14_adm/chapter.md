@@ -186,6 +186,27 @@ _Tested by:_
         - accepts re-setup with force=true without prompt
     - MfaSetupFlow.formatSetupResult
         - returns multi-line instructions with secret + URI
+- `packages/ui-vue/tests/component/a-password-is-shown-until-it-is-taken.test.ts`
+    - the password generated for the first administrator of a pilot
+        - stays in a dialog with whom it is for, ${requireMfa ? 'with' : 'without'} a second factor
+        - is asked to be handed over in German likewise
+        - is not dismissed by Escape, a click beside it, or a button to cancel
+        - is gone from the page once the operator confirms having it
+        - keeps the page it stands on, and lets go of it once confirmed
+        - is waited for on the page that asked for it
+        - holds nobody where the pilot was refused
+        - is no longer asked about by the browser once its page is gone
+        - gives focus back to the button that began it, the form being gone
+        - is left standing where the list fails to load again
+        - gives way to the next one, which is the only one left
+        - opens nothing where the operator chose one and the server answers ${what}
+        - is copied without a message that repeats it
+        - stays readable where the browser refuses the clipboard, and the refusal does not repeat it
+        - is promised no email the platform does not send
+    - the one-time password of a user
+        - stands in the same dialog, with the address it is for and a way to copy it
+        - is waited for on the page, and keeps it until it is confirmed
+        - is none where the application answers ${what}: the reset is reported
 
 <!-- END proof -->
 
@@ -546,6 +567,7 @@ _Tested by:_
     - the subscriber's record shows its contracts
         - one timeline per tenant, the latest start first, each naming what it changed and where its
           confirmation stands
+        - writes the days of contracts and invoices in German as German does
         - marks the contracts in force on a day picked, and says so when none was
         - a contract superseded before it began says it was never in force, and is marked on no day
         - a contract ended as it began, its subscription over before it, says why it was never in
@@ -1865,6 +1887,11 @@ _Tested by:_
         - says that nobody has taken the export yet where no download is recorded
         - names no deletion day while the end is not recorded yet
         - names neither a deletion day nor downloads beside the reasons of other kinds
+    - whoever took the export
+        - "${by}" reads as "${reads}" in ${locale}
+    - the days on a tenant’s page
+        - are written as ${locale} writes them, in ${timeZone}
+        - are a dash where there is none
     - two reasons of one kind that began at the same moment
         - stay two rows when the list is read again, each by its own reason
 
@@ -3219,11 +3246,13 @@ _Tested by:_
           before
     - useCopyText
         - writes the text and says it did
+        - writes a password and says so without it, where the clipboard refuses likewise
         - a clipboard that refuses, or none at all, is said rather than thrown
 - `packages/ui-vue/tests/component/subscriber-record-shows-the-contracts.test.ts`
     - the subscriber's record shows its contracts
         - one timeline per tenant, the latest start first, each naming what it changed and where its
           confirmation stands
+        - writes the days of contracts and invoices in German as German does
         - marks the contracts in force on a day picked, and says so when none was
         - a contract superseded before it began says it was never in force, and is marked on no day
         - a contract ended as it began, its subscription over before it, says why it was never in
@@ -3712,6 +3741,7 @@ _Tested by:_
         - reads the contracts in force today once, and says the day it read them on
         - lists each contract with its subscriber, its tenant, what it was concluded on, its term,
           its standing and its price
+        - writes its days in German as German does
         - leads into the subscriber’s record with the contract open, wherever the shell put the
           subscribers
         - a standing or a day picked asks for those, from the first page
@@ -4217,10 +4247,16 @@ _Tested by:_
 - `packages/ui-vue/tests/component/a-picked-day-is-that-day-in-every-zone.test.ts`
     - a pilot’s end, read west of Greenwich
         - is the day picked in the pilots list
+        - extended, is the day picked, as ${locale} writes it, and sent as it was picked
         - is the day the edit dialog opens on
     - a plan version’s days, counted east of Greenwich
         - a successor starts the day after its predecessor at the earliest
         - the predecessor ends the day before, also when the clocks go back between
+- `packages/ui-vue/tests/component/a-promotion-shows-its-days-as-the-reader-writes-them.test.ts`
+    - the days of a promotion
+        - are written as ${locale} writes them, in its row and on its bar
+        - stay the days a date field reads, once the row is open
+        - order the list by day, not by how a day is written
 - `packages/ui-vue/tests/component/an-operator-reads-the-open-items.test.ts`
     - the open items’ days
         - are the days of ${timeZone ?? 'UTC, where the manifest names no zone'}: ${day}
@@ -4234,6 +4270,13 @@ _Tested by:_
     - the subscriber's record shows its contracts
         - says when a contract was concluded and until when its minimum term runs as the
           installation’s days
+- `packages/ui-vue/tests/component/tenant-detail-shows-why-a-tenant-is-held-back.test.ts`
+    - the days on a tenant’s page
+        - are written as ${locale} writes them, in ${timeZone}
+        - are a dash where there is none
+- `packages/ui-vue/tests/component/the-price-page-says-how-recent-it-is.test.ts`
+    - the day of the latest entry on the price page
+        - reads as ${locale} writes it, whichever entry comes first
 - `packages/ui-vue/tests/installation-day.test.js`
     - the installation’s zone
         - is the one the manifest names, and UTC where it names none

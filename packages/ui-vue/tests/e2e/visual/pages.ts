@@ -374,6 +374,34 @@ export const VISUAL_CASES: readonly VisualCase[] = [
         load: () => import('../../../src/ui/overlay/MfaPromptDialog.vue'),
         props: () => ({ modelValue: true }),
     }),
+    // A password the server generated, as the pilots' and the users' pages hand
+    // it over: whom it is for, the password and the button that copies it.
+    visualCase({
+        id: 'issued-password',
+        kind: 'overlay',
+        load: () => import('../../../src/internal/dialogs/IssuedPasswordDialog.vue'),
+        props: () => ({
+            title: 'Initial password generated',
+            issued: {
+                password: 'x0Ol1I-qB7_kZ9',
+                tenant: 'northwind',
+                email: 'owner@northwind.example',
+            },
+        }),
+    }),
+    // The form a pilot is created with. A password typed here is read off this
+    // form and nowhere else, so its fields show letters as they are typed.
+    visualCase({
+        id: 'pilot-create',
+        kind: 'overlay',
+        load: () => import('../../../src/internal/dialogs/PilotCreateDialog.vue'),
+        props: () => ({
+            modelValue: true,
+            planOptions: [{ value: 'PRO', label: 'Pro' }],
+            requireMfa: false,
+            submit: async () => ({ slug: 'northwind' }),
+        }),
+    }),
     visualCase({
         id: 'promo-codes',
         load: () => import('../../../src/pages/PromoCodesPage.vue'),

@@ -30,6 +30,15 @@ export interface PilotCopy {
     notePlaceholder?: string;
 }
 
+/** A password the server generated, and whom it is for: held only until it is handed over. */
+export interface IssuedPassword {
+    password: string;
+    /** The tenant's slug, where the password belongs to a new tenant. */
+    tenant?: string;
+    /** The address it signs in with. */
+    email?: string;
+}
+
 export type PromoCodeValueType = 'PERCENT' | 'ABSOLUTE';
 export type PromoCodeDurationType = 'ONCE' | 'MONTHS' | 'BILLING_CYCLES';
 

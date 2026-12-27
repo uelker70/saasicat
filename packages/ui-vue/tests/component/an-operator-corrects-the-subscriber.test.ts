@@ -382,7 +382,7 @@ describe('the operator corrects the subscriber in its record', () => {
                 'Identity corrected',
                 'Name: Wien Gmbh → Wien GmbH',
                 'Legal form spelt as registered',
-                'web:anna@ops.example:admin',
+                'anna@ops.example',
             ],
             ['VAT ID checked', 'ATU12345678: invalid (VIES) · counts', '—', '—'],
         ]);

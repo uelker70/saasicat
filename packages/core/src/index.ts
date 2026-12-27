@@ -4,6 +4,7 @@
 export * from './active-plan-version-query.js';
 export * from './bundle-draft-defaults.js';
 export * from './admin-manifest.types.js';
+export * from './actor-tag.js';
 export * from './audit-event.types.js';
 export * from './bundle.types.js';
 export * from './catalog-entry.types.js';

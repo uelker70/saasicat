@@ -84,6 +84,8 @@ export interface Write {
 }
 
 export interface PricePageOptions {
+    /** The language of the administration; English by default. */
+    locale?: 'de' | 'en';
     entries?: MarketingProjectionRow[];
     /** The published versions of `PLAN`; one by default. */
     versions?: Partial<PlanVersionRow>[];
@@ -163,7 +165,7 @@ export function mountPricePage(options: PricePageOptions = {}) {
         props: { availableLocales: ['en', 'fr'] },
         global: {
             provide: {
-                [SUPER_ADMIN_I18N_KEY]: createSuperAdminI18n({ locale: 'en' }),
+                [SUPER_ADMIN_I18N_KEY]: createSuperAdminI18n({ locale: options.locale ?? 'en' }),
                 [SUPER_ADMIN_ENDPOINTS_KEY]: {
                     apiBase: '/api/admin',
                     publicBootEndpoint: '/api/public/boot',

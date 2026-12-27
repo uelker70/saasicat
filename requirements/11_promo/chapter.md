@@ -874,7 +874,7 @@ _Tested by:_
         - is the day itself where the server sends a day, west of UTC and far east of it
         - is nothing where there is no instant, or none that is a date
     - a promo code’s moment, read in a zone
-        - says the zone it is read in
+        - says the zone it is read in, as the reader’s language writes a moment
         - is nothing where there is no instant
     - the zone promo days are read in
         - is UTC where the application names none

@@ -31,8 +31,6 @@ export const usersMessages = defineMessages(
             dialogTitle: 'Passwort für „{email}“ zurücksetzen',
             mfaDescription: 'Passwort für „{email}“ zurücksetzen. Grund: {reason}',
             otpTitle: 'Einmal-Passwort erzeugt',
-            otpMessage: 'Bitte auf sicherem Weg weitergeben: {password}',
-            otpAcknowledge: 'Verstanden',
             success: 'Zurücksetzen des Passworts ausgelöst.',
         },
         deactivate: {
@@ -70,8 +68,6 @@ export const usersMessages = defineMessages(
             dialogTitle: 'Reset password for “{email}”',
             mfaDescription: 'Reset password for “{email}” — {reason}.',
             otpTitle: 'One-time password generated',
-            otpMessage: 'Please transmit securely: {password}',
-            otpAcknowledge: 'Understood',
             success: 'Password reset triggered.',
         },
         deactivate: {

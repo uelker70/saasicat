@@ -180,7 +180,7 @@ const confirmationState = computed(() => {
     const { confirmation } = props.contract;
     if (confirmedByItsSuccessor.value) return msg.value.contracts.confirmedByItsSuccessor;
     const label = msg.value.contracts.states[confirmation.state];
-    if (confirmation.state !== 'sent') return label;
+    if (confirmation.state !== 'sent' || !confirmation.deliveredAt) return label;
     return formatMessage(label, {
         date: props.formatDate(days.ofMoment(confirmation.deliveredAt)),
         address: confirmation.deliveredTo ?? '',

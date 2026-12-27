@@ -2698,6 +2698,7 @@ _Tested by:_
 - `packages/ui-vue/tests/component/the-plans-page-says-what-is-true.test.ts`
     - the audit log of a plan
         - holds what happened to its versions, in words
+        - names who %s is
         - names the year of what happened, in %s
         - that cannot be read says so, instead of leaving the page without it
 - `packages/ui-vue/tests/the-audit-log-of-one-plan.test.js`
@@ -13532,6 +13533,8 @@ _Tested by:_
         - says that nobody has taken the export yet where no download is recorded
         - names no deletion day while the end is not recorded yet
         - names neither a deletion day nor downloads beside the reasons of other kinds
+    - whoever took the export
+        - "${by}" reads as "${reads}" in ${locale}
 - `packages/ui-vue-tenant/tests/component/a-held-back-tenant-reads-why.test.ts`
     - the banner of a tenant whose subscription ended
         - tells a user who is not its administrator the last day it can read and the day its data is
@@ -24030,7 +24033,7 @@ _Tested by:_
         - is the day itself where the server sends a day, west of UTC and far east of it
         - is nothing where there is no instant, or none that is a date
     - a promo code’s moment, read in a zone
-        - says the zone it is read in
+        - says the zone it is read in, as the reader’s language writes a moment
         - is nothing where there is no instant
     - the zone promo days are read in
         - is UTC where the application names none
@@ -25926,6 +25929,27 @@ _Tested by:_
         - accepts re-setup with force=true without prompt
     - MfaSetupFlow.formatSetupResult
         - returns multi-line instructions with secret + URI
+- `packages/ui-vue/tests/component/a-password-is-shown-until-it-is-taken.test.ts`
+    - the password generated for the first administrator of a pilot
+        - stays in a dialog with whom it is for, ${requireMfa ? 'with' : 'without'} a second factor
+        - is asked to be handed over in German likewise
+        - is not dismissed by Escape, a click beside it, or a button to cancel
+        - is gone from the page once the operator confirms having it
+        - keeps the page it stands on, and lets go of it once confirmed
+        - is waited for on the page that asked for it
+        - holds nobody where the pilot was refused
+        - is no longer asked about by the browser once its page is gone
+        - gives focus back to the button that began it, the form being gone
+        - is left standing where the list fails to load again
+        - gives way to the next one, which is the only one left
+        - opens nothing where the operator chose one and the server answers ${what}
+        - is copied without a message that repeats it
+        - stays readable where the browser refuses the clipboard, and the refusal does not repeat it
+        - is promised no email the platform does not send
+    - the one-time password of a user
+        - stands in the same dialog, with the address it is for and a way to copy it
+        - is waited for on the page, and keeps it until it is confirmed
+        - is none where the application answers ${what}: the reset is reported
 
 <!-- END proof -->
 
@@ -26286,6 +26310,7 @@ _Tested by:_
     - the subscriber's record shows its contracts
         - one timeline per tenant, the latest start first, each naming what it changed and where its
           confirmation stands
+        - writes the days of contracts and invoices in German as German does
         - marks the contracts in force on a day picked, and says so when none was
         - a contract superseded before it began says it was never in force, and is marked on no day
         - a contract ended as it began, its subscription over before it, says why it was never in
@@ -27605,6 +27630,11 @@ _Tested by:_
         - says that nobody has taken the export yet where no download is recorded
         - names no deletion day while the end is not recorded yet
         - names neither a deletion day nor downloads beside the reasons of other kinds
+    - whoever took the export
+        - "${by}" reads as "${reads}" in ${locale}
+    - the days on a tenant’s page
+        - are written as ${locale} writes them, in ${timeZone}
+        - are a dash where there is none
     - two reasons of one kind that began at the same moment
         - stay two rows when the list is read again, each by its own reason
 
@@ -28959,11 +28989,13 @@ _Tested by:_
           before
     - useCopyText
         - writes the text and says it did
+        - writes a password and says so without it, where the clipboard refuses likewise
         - a clipboard that refuses, or none at all, is said rather than thrown
 - `packages/ui-vue/tests/component/subscriber-record-shows-the-contracts.test.ts`
     - the subscriber's record shows its contracts
         - one timeline per tenant, the latest start first, each naming what it changed and where its
           confirmation stands
+        - writes the days of contracts and invoices in German as German does
         - marks the contracts in force on a day picked, and says so when none was
         - a contract superseded before it began says it was never in force, and is marked on no day
         - a contract ended as it began, its subscription over before it, says why it was never in
@@ -29452,6 +29484,7 @@ _Tested by:_
         - reads the contracts in force today once, and says the day it read them on
         - lists each contract with its subscriber, its tenant, what it was concluded on, its term,
           its standing and its price
+        - writes its days in German as German does
         - leads into the subscriber’s record with the contract open, wherever the shell put the
           subscribers
         - a standing or a day picked asks for those, from the first page
@@ -29957,10 +29990,16 @@ _Tested by:_
 - `packages/ui-vue/tests/component/a-picked-day-is-that-day-in-every-zone.test.ts`
     - a pilot’s end, read west of Greenwich
         - is the day picked in the pilots list
+        - extended, is the day picked, as ${locale} writes it, and sent as it was picked
         - is the day the edit dialog opens on
     - a plan version’s days, counted east of Greenwich
         - a successor starts the day after its predecessor at the earliest
         - the predecessor ends the day before, also when the clocks go back between
+- `packages/ui-vue/tests/component/a-promotion-shows-its-days-as-the-reader-writes-them.test.ts`
+    - the days of a promotion
+        - are written as ${locale} writes them, in its row and on its bar
+        - stay the days a date field reads, once the row is open
+        - order the list by day, not by how a day is written
 - `packages/ui-vue/tests/component/an-operator-reads-the-open-items.test.ts`
     - the open items’ days
         - are the days of ${timeZone ?? 'UTC, where the manifest names no zone'}: ${day}
@@ -29974,6 +30013,13 @@ _Tested by:_
     - the subscriber's record shows its contracts
         - says when a contract was concluded and until when its minimum term runs as the
           installation’s days
+- `packages/ui-vue/tests/component/tenant-detail-shows-why-a-tenant-is-held-back.test.ts`
+    - the days on a tenant’s page
+        - are written as ${locale} writes them, in ${timeZone}
+        - are a dash where there is none
+- `packages/ui-vue/tests/component/the-price-page-says-how-recent-it-is.test.ts`
+    - the day of the latest entry on the price page
+        - reads as ${locale} writes it, whichever entry comes first
 - `packages/ui-vue/tests/installation-day.test.js`
     - the installation’s zone
         - is the one the manifest names, and UTC where it names none
@@ -36055,6 +36101,9 @@ _Source:_ #133 · `docs/explanation/design-guide.md`
 
 _Tested by:_
 
+- `packages/ui-vue/tests/component/a-password-is-shown-until-it-is-taken.test.ts`
+    - the password generated for the first administrator of a pilot
+        - gives focus back to the button that began it, the form being gone
 - `packages/ui-vue/tests/component/an-operator-sends-a-payment-link.test.ts`
     - a payment link sent from the subscriber’s record
         - is announced with its last day, listed, and focus is back at its button
@@ -36592,6 +36641,11 @@ _Tested by:_
     - a discount as text
         - %s of %s reads %s
         - follows the language
+- `packages/ui-vue/tests/component/a-promotion-shows-its-days-as-the-reader-writes-them.test.ts`
+    - the days of a promotion
+        - are written as ${locale} writes them, in its row and on its bar
+        - stay the days a date field reads, once the row is open
+        - order the list by day, not by how a day is written
 - `packages/ui-vue/tests/component/a-sentence-of-several-texts-reads-as-one.test.ts`
     - the catalogue of features
         - in %s says what it lists
@@ -36620,6 +36674,9 @@ _Tested by:_
         - is the word of the page where the installation does not answer
 - `packages/ui-vue/tests/component/a-tenant-count-is-written-as-the-language-writes-it.test.ts`
     - in %s writes %s
+- `packages/ui-vue/tests/component/an-operator-reads-the-contract-register.test.ts`
+    - the contract register
+        - writes its days in German as German does
 - `packages/ui-vue/tests/component/pilot-dialogs.test.ts`
     - a pilot dialog shows what the route answered
         - creating › a refused address reads as the catalogue sentence, and the prompt closes
@@ -36631,6 +36688,16 @@ _Tested by:_
         - creating › without a second factor, the refusal reads the same
         - editing › a refused code keeps the prompt open and says so; the next code saves
         - editing › a failure of the route closes the prompt and reads as the status sentence
+- `packages/ui-vue/tests/component/subscriber-record-shows-the-contracts.test.ts`
+    - the subscriber's record shows its contracts
+        - writes the days of contracts and invoices in German as German does
+- `packages/ui-vue/tests/component/tenant-detail-shows-why-a-tenant-is-held-back.test.ts`
+    - the days on a tenant’s page
+        - are written as ${locale} writes them, in ${timeZone}
+        - are a dash where there is none
+- `packages/ui-vue/tests/component/the-price-page-says-how-recent-it-is.test.ts`
+    - the day of the latest entry on the price page
+        - reads as ${locale} writes it, whichever entry comes first
 - `packages/ui-vue/tests/component/the-scan-banner-speaks-the-language-of-the-page.test.ts`
     - the banner of the last scan
         - in %s, says %s
@@ -36706,6 +36773,9 @@ _Tested by:_
         - version sale labels follow an app language
         - untranslated keys in those namespaces fall back, not blank
         - overrides reach the same namespaces
+- `packages/ui-vue/tests/promo-days-are-read-in-a-zone.test.js`
+    - a promo code’s moment, read in a zone
+        - says the zone it is read in, as the reader’s language writes a moment
 - `packages/ui-vue/tests/use-subscription-draft.test.js`
     - useSubscriptionDraft — the line of the plan
         - counts what the plan includes and leaves the words to the page
@@ -36714,6 +36784,11 @@ _Tested by:_
         - says ${what}, and hands the error on
         - behind the second factor, says ${what}
         - without a second factor, a 401 that names nothing is the session
+- `packages/ui-vue/tests/who-did-something-is-named.test.js`
+    - the name of whoever did something
+        - "${tag}" is ${name}
+    - the same on a page
+        - is written in ${locale}, with a dash for nobody
 - `packages/ui-vue-tenant/tests/component/a-booking-states-what-it-commits-to.test.ts`
     - a reason the booking cannot be made reads in the chosen language
         - each of two reasons with one code, with its own values
@@ -40260,6 +40335,9 @@ _Tested by:_
 - `packages/nest/tests/registration-service.test.js`
     - audit: start() logs REGISTRATION_STARTED + pendingId
     - audit: verifyOtp success → OTP_VERIFIED, wrong → OTP_VERIFY_FAILED
+- `packages/ui-vue/tests/component/the-audit-log-names-who-acted.test.ts`
+    - who acted, in the audit log
+        - is ${what}
 
 <!-- END proof -->
 
@@ -40830,6 +40908,7 @@ _Tested by:_
     - the subscriber's record shows its contracts
         - one timeline per tenant, the latest start first, each naming what it changed and where its
           confirmation stands
+        - writes the days of contracts and invoices in German as German does
         - marks the contracts in force on a day picked, and says so when none was
         - a contract superseded before it began says it was never in force, and is marked on no day
         - a contract ended as it began, its subscription over before it, says why it was never in
@@ -43073,6 +43152,7 @@ _Tested by:_
         - write without changes defaults to {}
     - PrismaAuditQueryAdapter
         - maps wildcard actorTag, pagination and row → AuditEntry
+        - an entry tagged ${actorTag} names ${userEmail ?? 'no address'}
     - AsyncLocalRlsBypassAdapter
         - isBypassActive only inside runWithBypass
     - PrismaTransactionRunner
@@ -43430,6 +43510,7 @@ _Tested by:_
         - write without changes defaults to {}
     - PrismaAuditQueryAdapter
         - maps wildcard actorTag, pagination and row → AuditEntry
+        - an entry tagged ${actorTag} names ${userEmail ?? 'no address'}
     - AsyncLocalRlsBypassAdapter
         - isBypassActive only inside runWithBypass
     - PrismaTransactionRunner

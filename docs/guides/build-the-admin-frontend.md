@@ -795,6 +795,14 @@ city and country are given; otherwise they are optional (`SC-SPEC-010`). Each in
 platform would refuse the value the route passes on: the name at the legal name's bound, the VAT
 number at a tax identifier's (`subscriberIdentityMaxLengthOf`, `SC-SUB-050`).
 
+It answers `PilotCreateResult`: the tenant's `slug`, and `initialPassword` where the operator left
+the field empty and the server generated the password. The page shows that password once, in a
+dialog that stays until the operator confirms it (`SC-ADM-008`), and nothing shows it again. Answer
+without `initialPassword` where the operator chose the password: the dialog then does not open. The
+form tells the operator to pass the password on, because the platform sends no email; an application
+whose route sends one says so by overriding `pilots.createDialog.sectionAdminSub` in both languages
+([UI language](#ui-language-i18n)).
+
 The route creates the pilot's subscriber with that address. Ask
 `SubscriberService.assessNewSubscriber` before the transaction that creates it, and give
 `createForTenant` what it answers

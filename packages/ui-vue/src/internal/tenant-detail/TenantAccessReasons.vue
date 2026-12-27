@@ -37,7 +37,11 @@ import type {
 } from '@saasicat/core';
 import type { RouteLocationRaw } from 'vue-router';
 
-import { formatMessage } from '../../client/i18n/format.js';
+import { formatDay, formatMessage } from '../../client/i18n/format.js';
+import { formatMomentDay } from '../../client/installation-day.js';
+import { useActorName } from '../../vue/use-actor-name.js';
+import { useInstallationDays } from '../../vue/use-installation-days.js';
+import { useSuperAdminI18n } from '../../vue/use-super-admin-i18n.js';
 import type { TenantAccessLabels } from './types.js';
 
 // Every reason a tenant is held back for, the oldest first, as the operator
@@ -46,16 +50,22 @@ import type { TenantAccessLabels } from './types.js';
 // its number, linked to the record that lists it. An ended subscription names
 // the day the tenant's data is deleted on and every download of its export,
 // with its day and who took it, or that nobody has yet (`SC-CANC-037`). Pure
-// presentation: the page resolves the labels and writes the days.
+// presentation: the page resolves the labels.
 
 const props = defineProps<{
     reasons: readonly AdminTenantAccessReason[];
     labels: TenantAccessLabels;
-    /** A moment, as the installation's day the page writes. */
-    dayOf: (iso: string) => string;
     /** Where a subscriber's record answers. */
     recordRoute: (subscriberId: string) => RouteLocationRaw;
 }>();
+
+const { intlLocale } = useSuperAdminI18n();
+const days = useInstallationDays();
+const nameOf = useActorName();
+
+function dayOf(iso: string): string {
+    return formatMomentDay(iso, days.timeZone, intlLocale.value);
+}
 
 function whatOf(reason: AdminTenantAccessReason): string {
     if (reason.kind === 'suspended') return props.labels.suspended;
@@ -65,7 +75,7 @@ function whatOf(reason: AdminTenantAccessReason): string {
 }
 
 function sinceOf(reason: AdminTenantAccessReason): string {
-    return formatMessage(props.labels.since, { day: props.dayOf(reason.since) });
+    return formatMessage(props.labels.since, { day: dayOf(reason.since) });
 }
 
 function noteOf(note: string): string {
@@ -73,15 +83,13 @@ function noteOf(note: string): string {
 }
 
 function deletesOnOf(day: CalendarDay): string {
-    return formatMessage(props.labels.deletesOn, { day });
+    return formatMessage(props.labels.deletesOn, { day: formatDay(day, intlLocale.value) });
 }
 
-// Who took it is shown as the audit log tags them, as every other record of
-// who did something is on these pages.
 function downloadOf(download: AdminTenantExportDownload): string {
     return formatMessage(props.labels.exportDownload, {
-        day: props.dayOf(download.at),
-        by: download.by,
+        day: dayOf(download.at),
+        by: nameOf(download.by),
     });
 }
 </script>

@@ -329,6 +329,11 @@ _Tested by:_
     - a discount as text
         - %s of %s reads %s
         - follows the language
+- `packages/ui-vue/tests/component/a-promotion-shows-its-days-as-the-reader-writes-them.test.ts`
+    - the days of a promotion
+        - are written as ${locale} writes them, in its row and on its bar
+        - stay the days a date field reads, once the row is open
+        - order the list by day, not by how a day is written
 - `packages/ui-vue/tests/component/a-sentence-of-several-texts-reads-as-one.test.ts`
     - the catalogue of features
         - in %s says what it lists
@@ -357,6 +362,9 @@ _Tested by:_
         - is the word of the page where the installation does not answer
 - `packages/ui-vue/tests/component/a-tenant-count-is-written-as-the-language-writes-it.test.ts`
     - in %s writes %s
+- `packages/ui-vue/tests/component/an-operator-reads-the-contract-register.test.ts`
+    - the contract register
+        - writes its days in German as German does
 - `packages/ui-vue/tests/component/pilot-dialogs.test.ts`
     - a pilot dialog shows what the route answered
         - creating › a refused address reads as the catalogue sentence, and the prompt closes
@@ -368,6 +376,16 @@ _Tested by:_
         - creating › without a second factor, the refusal reads the same
         - editing › a refused code keeps the prompt open and says so; the next code saves
         - editing › a failure of the route closes the prompt and reads as the status sentence
+- `packages/ui-vue/tests/component/subscriber-record-shows-the-contracts.test.ts`
+    - the subscriber's record shows its contracts
+        - writes the days of contracts and invoices in German as German does
+- `packages/ui-vue/tests/component/tenant-detail-shows-why-a-tenant-is-held-back.test.ts`
+    - the days on a tenant’s page
+        - are written as ${locale} writes them, in ${timeZone}
+        - are a dash where there is none
+- `packages/ui-vue/tests/component/the-price-page-says-how-recent-it-is.test.ts`
+    - the day of the latest entry on the price page
+        - reads as ${locale} writes it, whichever entry comes first
 - `packages/ui-vue/tests/component/the-scan-banner-speaks-the-language-of-the-page.test.ts`
     - the banner of the last scan
         - in %s, says %s
@@ -443,6 +461,9 @@ _Tested by:_
         - version sale labels follow an app language
         - untranslated keys in those namespaces fall back, not blank
         - overrides reach the same namespaces
+- `packages/ui-vue/tests/promo-days-are-read-in-a-zone.test.js`
+    - a promo code’s moment, read in a zone
+        - says the zone it is read in, as the reader’s language writes a moment
 - `packages/ui-vue/tests/use-subscription-draft.test.js`
     - useSubscriptionDraft — the line of the plan
         - counts what the plan includes and leaves the words to the page
@@ -451,6 +472,11 @@ _Tested by:_
         - says ${what}, and hands the error on
         - behind the second factor, says ${what}
         - without a second factor, a 401 that names nothing is the session
+- `packages/ui-vue/tests/who-did-something-is-named.test.js`
+    - the name of whoever did something
+        - "${tag}" is ${name}
+    - the same on a page
+        - is written in ${locale}, with a dash for nobody
 - `packages/ui-vue-tenant/tests/component/a-booking-states-what-it-commits-to.test.ts`
     - a reason the booking cannot be made reads in the chosen language
         - each of two reasons with one code, with its own values

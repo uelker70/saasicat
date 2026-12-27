@@ -67,6 +67,7 @@ import type {
     InvoiceCollectionRecord,
     InvoiceRegisterPage,
     InvoiceRegisterRange,
+    AuditActor,
     IssuedInvoiceAmounts,
     OwingInvoicePage,
     InvoicePaymentPageRecord,
@@ -4527,6 +4528,33 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 ['t1'],
                 "a tenant's entries are found by it, and no other tenant's",
             );
+        });
+
+        test('an entry names the address of who acted, also one with a colon in it', async (t) => {
+            const { adapter } = harness;
+            if (!adapter.audit || !adapter.auditQuery) {
+                missing(t, 'audit');
+                return;
+            }
+            const admin = { userId: 'admin-1' };
+            const actors: AuditActor[] = [
+                { ...admin, email: 'ops@example.com', source: 'cli', context: 'host1' },
+                { ...admin, email: '"ops:night"@example.com', source: 'web', context: 'sess1' },
+                { userId: null, email: 'platform', source: 'job', context: 'renewals' },
+            ];
+            for (const actor of actors) {
+                await adapter.audit.write({
+                    actor,
+                    entity: 'Tenant',
+                    entityId: actor.context,
+                    action: 'TENANT_SUSPEND',
+                });
+            }
+
+            for (const { email, context } of actors) {
+                const [entry] = await adapter.auditQuery.list({ entityId: context });
+                assert.equal(entry?.userEmail, email);
+            }
         });
 
         // @requirement SC-AUD-018

@@ -321,7 +321,7 @@ describe('a pilot dialog shows what the route answered', () => {
 
             await enterCode(wrapper);
             expect(codes).toEqual(['000000', CODE]);
-            expect(wrapper.emitted('created')).toEqual([[created]]);
+            expect(wrapper.emitted('created')).toEqual([[created, 'owner@schulz.example']]);
             expect(prompt(wrapper).modelValue).toBe(false);
         });
 

@@ -22,6 +22,7 @@ export const commonMessages = defineMessages(
         reset: 'Zurücksetzen',
         copy: 'Kopieren',
         copiedText: '„{text}“ kopiert',
+        copiedPassword: 'Passwort kopiert',
         copyFailed:
             'Kopieren nicht möglich. Der Browser erlaubt keinen Zugriff auf die Zwischenablage.',
         show: 'Anzeigen',
@@ -71,6 +72,19 @@ export const commonMessages = defineMessages(
         unlimited: 'unbegrenzt',
         both: 'Beide',
         noChanges: 'Keine Änderungen',
+        // Who did something, as every page names them (`useActorName`).
+        actor: {
+            commandLine: '{email} (Kommandozeile)',
+            platform: 'Plattform',
+        },
+        // A password the server generated, shown once (`IssuedPasswordDialog`).
+        issuedPassword: {
+            handOver: 'Bitte auf sicherem Weg weitergeben.',
+            shownOnce: 'Nach dem Bestätigen wird das Passwort nicht mehr angezeigt.',
+            tenant: 'Mandant',
+            email: 'E-Mail',
+            acknowledge: 'Verstanden',
+        },
         paginator: {
             label: 'Seitennavigation',
             rowsPerPage: 'Zeilen pro Seite',
@@ -126,6 +140,7 @@ export const commonMessages = defineMessages(
         reset: 'Reset',
         copy: 'Copy',
         copiedText: '“{text}” copied',
+        copiedPassword: 'Password copied',
         copyFailed: 'Could not copy — the browser allows no access to the clipboard.',
         show: 'Show',
         open: 'Open',
@@ -174,6 +189,17 @@ export const commonMessages = defineMessages(
         unlimited: 'unlimited',
         both: 'Both',
         noChanges: 'No changes',
+        actor: {
+            commandLine: '{email} (command line)',
+            platform: 'Platform',
+        },
+        issuedPassword: {
+            handOver: 'Please pass it on securely.',
+            shownOnce: 'Once you confirm, the password will not be shown again.',
+            tenant: 'Tenant',
+            email: 'Email',
+            acknowledge: 'Understood',
+        },
         paginator: {
             label: 'Pagination',
             rowsPerPage: 'Rows per page',

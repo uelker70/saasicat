@@ -1119,13 +1119,13 @@ const AUDIT_ROWS = [
     {
         id: 'a-1',
         action: 'TENANT_SUSPENDED',
-        // `entity` and `user`, not `entityType` and `actorEmail`. The table has
-        // an Entity column and derives its Actor column from
-        // `user.email ?? userEmail`, so the other spellings render a blank cell
-        // and an em dash.
+        // `entity` and `actorTag`, not `entityType` and `actorEmail`. The table
+        // has an Entity column and reads its Actor column from the tag, so the
+        // other spellings render a blank cell and an em dash.
         entity: 'Tenant',
         entityId: 't-0001',
-        user: { email: 'admin@fixture.test' },
+        userEmail: 'admin@fixture.test',
+        actorTag: 'web:admin@fixture.test:session-1',
         changes: { isActive: { from: true, to: false } },
         createdAt: '2026-01-10T08:30:00.000Z',
     },

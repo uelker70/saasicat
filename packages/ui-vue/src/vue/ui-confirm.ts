@@ -14,10 +14,10 @@
 // pilot is extended to. A port returning a bare boolean would leave those three
 // on a direct Quasar call, which is the thing this port exists to remove.
 //
-// One dialog in the pages is deliberately NOT modelled here: `UsersPage` shows
-// a generated one-time password with a single acknowledge button. It asks
-// nothing, and giving it a cancel button would let an operator dismiss a
-// password that cannot be retrieved again.
+// One dialog in the pages is deliberately NOT modelled here: a password the
+// server generated (`IssuedPasswordDialog`), for a new pilot or a user's reset,
+// with a single acknowledge button. It asks nothing, and giving it a cancel
+// button would let an operator dismiss a password that cannot be retrieved again.
 
 import type { InjectionKey } from 'vue';
 

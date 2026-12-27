@@ -245,7 +245,7 @@ describe('the detail page', () => {
         expect(await redemptionIn('Europe/Berlin')).toEqual([
             '29. März 2026',
             '25. Okt. 2026',
-            '2026-10-05 17:44:35 GMT+2',
+            '05.10.2026, 17:44:35 MESZ',
         ]);
     });
 
@@ -253,7 +253,7 @@ describe('the detail page', () => {
         expect(await redemptionIn(null)).toEqual([
             '28. März 2026',
             '25. Okt. 2026',
-            '2026-10-05 15:44:35 UTC',
+            '05.10.2026, 15:44:35 UTC',
         ]);
     });
 

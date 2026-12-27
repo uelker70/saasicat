@@ -1,7 +1,10 @@
 // AuditEvent — format of an AuditLog entry.
 // Schema source: @saasicat/spec/schemas/audit-event.schema.json
 
-/** Format: 'web:<email>:<sessionId>' or 'cli:<email>:<host>'. */
+/**
+ * Format: 'web:<email>:<sessionId>', 'cli:<email>:<host>', or
+ * 'job:platform:<job>' for a platform job. `readActorTag` takes it apart.
+ */
 export type ActorTag = string;
 
 export interface AuditEntry {

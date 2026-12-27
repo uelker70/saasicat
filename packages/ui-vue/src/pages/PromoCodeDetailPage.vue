@@ -325,7 +325,8 @@ const defaultColumns = computed<QTableColumn[]>(() => [
     {
         name: 'redeemedAt',
         label: msg.value.detail.columnRedeemedAt,
-        field: (r: RedemptionCells) => promoMomentOf(r.redeemedAt, promoCodes.timeZone),
+        field: (r: RedemptionCells) =>
+            promoMomentOf(r.redeemedAt, promoCodes.timeZone, intlLocale.value),
         align: 'left',
     },
 ]);

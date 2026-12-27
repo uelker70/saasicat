@@ -862,6 +862,7 @@ _Tested by:_
         - write without changes defaults to {}
     - PrismaAuditQueryAdapter
         - maps wildcard actorTag, pagination and row → AuditEntry
+        - an entry tagged ${actorTag} names ${userEmail ?? 'no address'}
     - AsyncLocalRlsBypassAdapter
         - isBypassActive only inside runWithBypass
     - PrismaTransactionRunner
@@ -1219,6 +1220,7 @@ _Tested by:_
         - write without changes defaults to {}
     - PrismaAuditQueryAdapter
         - maps wildcard actorTag, pagination and row → AuditEntry
+        - an entry tagged ${actorTag} names ${userEmail ?? 'no address'}
     - AsyncLocalRlsBypassAdapter
         - isBypassActive only inside runWithBypass
     - PrismaTransactionRunner

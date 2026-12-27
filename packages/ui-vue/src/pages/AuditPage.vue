@@ -97,6 +97,7 @@ import AdminHero from '../ui/page/AdminHero.vue';
 import AdminSection from '../ui/page/AdminSection.vue';
 import AdminPage from '../ui/page/AdminPage.vue';
 import { formatMessage } from '../client/i18n/format.js';
+import { useActorName } from '../vue/use-actor-name.js';
 import { useAsyncData } from '../vue/use-async-data.js';
 import { useSaMessages, useSuperAdminI18n } from '../vue/use-super-admin-i18n.js';
 
@@ -113,6 +114,8 @@ export interface AuditRow {
     changes: Record<string, unknown> | null;
     user?: { email: string; firstName?: string; lastName?: string } | null;
     userEmail?: string | null;
+    /** Who acted, and through what: `<source>:<email>:<context>`. */
+    actorTag?: string | null;
 }
 
 const props = defineProps<{
@@ -133,6 +136,7 @@ const msg = useSaMessages('audit');
 const nav = useSaMessages('nav');
 const common = useSaMessages('common');
 const { intlLocale } = useSuperAdminI18n();
+const nameOf = useActorName();
 
 const filter = reactive({ actor: '', action: '', entity: '', since: '' });
 const detailOpen = ref(false);
@@ -145,7 +149,7 @@ const tableRows = computed(() => (loaded.value ?? []).map((row) => ({ ...row }))
 const detailSubtitle = computed(() => {
     const row = detail.value;
     if (!row) return undefined;
-    return `${formatTs(row.createdAt)} · ${msg.value.detailActorPrefix} ${actorEmail(row)}`;
+    return `${formatTs(row.createdAt)} · ${msg.value.detailActorPrefix} ${row.actorTag ?? actorOf(row)}`;
 });
 
 const columns = computed(() => [
@@ -159,7 +163,7 @@ const columns = computed(() => [
     {
         name: 'actor',
         label: msg.value.columns.actor,
-        field: actorEmail,
+        field: actorOf,
         align: 'left' as const,
     },
     { name: 'action', label: msg.value.columns.action, field: 'action', align: 'left' as const },
@@ -196,8 +200,12 @@ function openDetail(row: AuditRow) {
     detailOpen.value = true;
 }
 
-function actorEmail(r: AuditRow): string {
-    return r.user?.email ?? r.userEmail ?? '—';
+/**
+ * Who acted, as every page names them; the entry's details say through what as
+ * well, by the whole tag. An application's own route may answer without one.
+ */
+function actorOf(r: AuditRow): string {
+    return nameOf(r.actorTag ?? r.user?.email ?? r.userEmail);
 }
 
 function formatTs(iso: string | null | undefined): string {

@@ -19,7 +19,12 @@
                 </AdminStatistics>
             </AdminSection>
 
-            <AdminSection :title="common.results" class="sa-users__card">
+            <AdminSection
+                ref="usersSection"
+                :title="common.results"
+                class="sa-users__card"
+                tabindex="-1"
+            >
                 <AdminFilters class="q-mb-lg">
                     <q-input
                         v-model="filter.q"
@@ -83,26 +88,12 @@
              slot, which is instantiated once per rendered row: a password reset
              opened as many stacked overlays as there were users, each with its
              own focus trap. -->
-        <AdminDialog
-            :model-value="otpMessage !== null"
+        <IssuedPasswordDialog
+            :issued="issuedPassword"
             :title="msg.resetPassword.otpTitle"
-            size="sm"
-            persistent
-            @update:model-value="otpMessage = null"
-        >
-            <p class="sa-dialog__message">{{ otpMessage }}</p>
-            <template #footer>
-                <div class="sa-dialog__actions">
-                    <q-btn
-                        unelevated
-                        color="primary"
-                        no-caps
-                        :label="msg.resetPassword.otpAcknowledge"
-                        @click="otpMessage = null"
-                    />
-                </div>
-            </template>
-        </AdminDialog>
+            @acknowledge="issuedPassword = null"
+            @hidden="returnFocus"
+        />
 
         <MfaPromptDialog
             v-if="needsMfaDialog"
@@ -121,14 +112,16 @@ import AdminTable from '../ui/data/AdminTable.vue';
 import { useResource } from '../vue/resource-registry.js';
 import type { ResourceOverride } from '../vue/resource-registry.js';
 import type { usersResource } from '../client/resources/users.resource.js';
-import { computed, reactive, ref } from 'vue';
+import { computed, reactive, ref, type ComponentPublicInstance } from 'vue';
 import { useAsyncData } from '../vue/use-async-data.js';
 import AdminErrorBanner from '../ui/feedback/AdminErrorBanner.vue';
 import { useMfaPrompt } from '../vue/use-mfa-prompt.js';
 import { useSuperAdminNotify } from '../quasar/notify.js';
 import { useSuperAdminConfirm } from '../quasar/confirm.js';
 import { isWrittenAnswer, type UiConfirmTone } from '../vue/ui-confirm.js';
-import AdminDialog from '../ui/overlay/AdminDialog.vue';
+import IssuedPasswordDialog from '../internal/dialogs/IssuedPasswordDialog.vue';
+import { useStayWhile } from '../internal/dialogs/stay-while.js';
+import type { IssuedPassword } from '../internal/dialogs/types.js';
 import AdminBody from '../ui/page/AdminBody.vue';
 import AdminFilters from '../ui/page/AdminFilters.vue';
 import AdminHero from '../ui/page/AdminHero.vue';
@@ -227,7 +220,8 @@ const users = useResource('users', props.resources);
 // asks a question, and this dialog asks nothing — it shows a value the operator
 // gets exactly one chance to read. A cancel button, or a backdrop that closes
 // it, would throw that value away.
-const otpMessage = ref<string | null>(null);
+/** The password a reset answered with, until the operator says they have it. */
+const issuedPassword = ref<IssuedPassword | null>(null);
 const msg = useSaMessages('users');
 const nav = useSaMessages('nav');
 const errorText = useAdminErrorText();
@@ -440,6 +434,36 @@ async function askForReason(
     return reason;
 }
 
+// The answer may carry the password, and a page gone by then takes no answer.
+const resetting = ref(false);
+useStayWhile(() => resetting.value);
+
+async function resetPassword(row: UserRow, reason: string, code: string): Promise<unknown> {
+    resetting.value = true;
+    try {
+        return await users.resetPassword(row.id, reason, code);
+    } finally {
+        resetting.value = false;
+    }
+}
+
+const usersSection = ref<ComponentPublicInstance | null>(null);
+
+/**
+ * The password's dialog opened from another that asked for the reason or the
+ * code, and is gone when it closes: focus is nowhere then, and the users take it.
+ */
+function returnFocus(): void {
+    const section: unknown = usersSection.value?.$el;
+    if (document.activeElement === document.body && section instanceof HTMLElement) section.focus();
+}
+
+/** The password the application answered a reset with; `null` where it answered none. */
+function oneTimePasswordOf(answer: unknown): string | null {
+    if (!answer || typeof answer !== 'object' || !('oneTimePassword' in answer)) return null;
+    return typeof answer.oneTimePassword === 'string' ? answer.oneTimePassword || null : null;
+}
+
 async function onResetPasswordClick(row: UserRow): Promise<void> {
     const reason = await askForReason(
         formatMessage(msg.value.resetPassword.dialogTitle, { email: row.email }),
@@ -452,18 +476,12 @@ async function onResetPasswordClick(row: UserRow): Promise<void> {
             reason: reason.trim(),
         }),
         !!props.options?.requireMfaForResetPassword,
-        (code) => users.resetPassword(row.id, reason, code),
+        (code) => resetPassword(row, reason, code),
         (data) => {
-            // The server can optionally return `oneTimePassword` — then
-            // show the OTP dialog. Backends without OTP return
-            // void → Notify only.
-            if (data && typeof data === 'object' && 'oneTimePassword' in data) {
-                otpMessage.value = formatMessage(msg.value.resetPassword.otpMessage, {
-                    password: String(data.oneTimePassword),
-                });
-            } else {
-                notify('positive', msg.value.resetPassword.success);
-            }
+            // An application that sends the password itself answers without one.
+            const password = oneTimePasswordOf(data);
+            if (password) issuedPassword.value = { password, email: row.email };
+            else notify('positive', msg.value.resetPassword.success);
             void reload();
         },
     );

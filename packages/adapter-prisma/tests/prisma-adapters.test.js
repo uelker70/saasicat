@@ -425,6 +425,26 @@ describe('PrismaAuditQueryAdapter', () => {
         assert.equal(entries[0].userEmail, 'ops@example.com');
         assert.equal(entries[0].createdAt, '2026-01-02T03:04:05.000Z');
     });
+
+    for (const [actorTag, userEmail] of [
+        ['web:"ops:night"@example.com:s1', '"ops:night"@example.com'],
+        ['job:platform:renewals', 'platform'],
+        ['import:ops@example.com:nightly', null],
+        ['support desk', null],
+        [null, null],
+    ]) {
+        test(`an entry tagged ${actorTag} names ${userEmail ?? 'no address'}`, async () => {
+            const p = fakePrisma();
+            p.state.auditLogFindManyResult = [
+                { id: 'a1', actorTag, createdAt: new Date('2026-01-02T03:04:05.000Z') },
+            ];
+
+            const [entry] = await new PrismaAuditQueryAdapter(p).list({});
+
+            assert.equal(entry.userEmail, userEmail);
+            assert.equal(entry.actorTag, actorTag);
+        });
+    }
 });
 
 describe('AsyncLocalRlsBypassAdapter', () => {

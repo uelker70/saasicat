@@ -12,7 +12,7 @@
 // says so with `userIdResolver`, as one whose identity provider's subject is
 // not the id its users table keys the second factor by does.
 
-import type { AdminActor } from '@saasicat/core';
+import { UNKNOWN_ACTOR, type AdminActor } from '@saasicat/core';
 
 import type {
     AuditContextResolver,
@@ -21,9 +21,6 @@ import type {
 } from '../billing/tenant-billing.tokens.js';
 
 const SESSION_HEADER = 'x-session-id';
-
-/** The actor an audit record names where the request names nobody. */
-const NOBODY = 'unknown';
 
 /** The resolvers an application binds to name the user behind a request. */
 export interface RequestActorResolvers {
@@ -99,7 +96,7 @@ export function requestContextOf(
  * The actor behind a request, for the audit log: the user, their e-mail and
  * where the request came from, each through `resolvers` — and `fallbackContext`
  * where nothing names a context. A request that names no user or no e-mail is
- * recorded as `unknown` rather than as an address nobody has.
+ * recorded as `UNKNOWN_ACTOR` rather than as an address nobody has.
  */
 export function actorFromRequest(
     request: unknown,
@@ -107,8 +104,8 @@ export function actorFromRequest(
     fallbackContext: string,
 ): AdminActor {
     return {
-        userId: requestUserIdOf(request, resolvers.userId) ?? NOBODY,
-        email: requestUserEmailOf(request, resolvers.email) ?? NOBODY,
+        userId: requestUserIdOf(request, resolvers.userId) ?? UNKNOWN_ACTOR,
+        email: requestUserEmailOf(request, resolvers.email) ?? UNKNOWN_ACTOR,
         source: 'web',
         context: requestContextOf(request, resolvers.context) ?? fallbackContext,
     };

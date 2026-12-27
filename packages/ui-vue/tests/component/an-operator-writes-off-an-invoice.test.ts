@@ -218,8 +218,8 @@ describe('the invoices in the record of a former customer', () => {
 
         expect(invoiceRows(wrapper)).toEqual([
             ['R-2026-00412', '€39', 'Overdue: €39 of €59', true],
-            ['R-2026-00411', '€0', `€59 written off on 2026-12-10: ${REASON}`, false],
-            ['R-2026-00410', '-€20', `€59 written off on 2026-12-10: ${REASON}`, false],
+            ['R-2026-00411', '€0', `€59 written off on 12/10/2026: ${REASON}`, false],
+            ['R-2026-00410', '-€20', `€59 written off on 12/10/2026: ${REASON}`, false],
         ]);
     });
 
@@ -240,14 +240,14 @@ describe('the invoices in the record of a former customer', () => {
             },
         });
 
-        expect(invoiceRows(wrapper)[0]?.[2]).toContain('€59 written off on 2026-12-22');
+        expect(invoiceRows(wrapper)[0]?.[2]).toContain('€59 written off on 12/22/2026');
         expect(
             wrapper
                 .findAll('ul[aria-label="Entries of invoice R-2026-00412"] li')
                 .map((entry) => entry.text()),
         ).toEqual([
-            `€39 written off on 2026-12-10: ${REASON}`,
-            '€20 written off on 2026-12-22: The bank took the 20.00 back.',
+            `€39 written off on 12/10/2026: ${REASON}`,
+            '€20 written off on 12/22/2026: The bank took the 20.00 back.',
         ]);
     });
 
@@ -427,7 +427,7 @@ describe('an invoice written off from the subscriber’s record', () => {
             expect(shown).toContain('This invoice cannot be written off now');
             expect(confirmButton().disabled).toBe(true);
             expect(invoiceRows(wrapper)).toEqual([
-                ['R-2026-00412', '€0', 'Paid on 2026-12-22', false],
+                ['R-2026-00412', '€0', 'Paid on 12/22/2026', false],
             ]);
             expect(calls.filter(([asked]) => asked === 'payments')).toHaveLength(2);
             expect(calls.filter(([asked]) => asked === 'write-off')).toHaveLength(1);

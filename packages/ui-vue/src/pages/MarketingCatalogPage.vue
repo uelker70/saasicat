@@ -169,8 +169,8 @@ import {
     useSaMessages,
     useSuperAdminI18n,
 } from '../vue/use-super-admin-i18n.js';
-import { formatMessage } from '../client/i18n/format.js';
-import { formatStoredDay } from '../client/installation-day.js';
+import { formatDay, formatMessage } from '../client/i18n/format.js';
+import { formatMomentDay, formatStoredDay } from '../client/installation-day.js';
 import { versionOnSaleOrNext } from '../client/version-sale.js';
 import MarketingPromotionsTab from '../features/marketing/MarketingPromotionsTab.vue';
 import { useSuperAdminNotify } from '../quasar/notify.js';
@@ -601,9 +601,11 @@ const adminRows = computed<MarketingRow[]>(() =>
 const visibleRows = computed<MarketingRow[]>(() => adminRows.value.filter((r) => r.m.visible));
 
 const catalogVersion = computed<string>(() => {
-    const stamps = projectionsApi.projections.value.map((p) => p.updatedAt);
-    if (stamps.length === 0) return days.today();
-    return days.ofMoment(stamps.sort().slice(-1)[0]);
+    const stamps = projectionsApi.projections.value.map((p) => p.updatedAt).sort();
+    const latest = stamps[stamps.length - 1];
+    return latest
+        ? formatMomentDay(latest, days.timeZone, intlLocale.value)
+        : formatDay(days.today(), intlLocale.value);
 });
 
 // Decorative browser chrome above the preview. The application names itself

@@ -50,6 +50,7 @@ export * from './settings-view.js';
 export * from './maintenance-times.js';
 export * from './promo-days.js';
 export * from './installation-day.js';
+export * from './actor-name.js';
 export * from './pilot-subscriber-address.js';
 export * from './keep-line-label.js';
 export * from './maintenance-refusal.js';

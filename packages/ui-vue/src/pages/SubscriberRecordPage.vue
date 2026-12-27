@@ -183,6 +183,7 @@ import { useSubscriberPayments } from '../vue/use-subscriber-payments.js';
 import { useSubscriberRecord } from '../vue/use-subscriber-record.js';
 import { useSubscriberShrink } from '../vue/use-subscriber-shrink.js';
 import { useSuperAdminManifest } from '../vue/use-super-admin-context.js';
+import { useActorName } from '../vue/use-actor-name.js';
 import { useInstallationDays } from '../vue/use-installation-days.js';
 import { useSaMessages, useSuperAdminI18n } from '../vue/use-super-admin-i18n.js';
 
@@ -322,6 +323,7 @@ watch(subscriberId, () => {
 
 const { intlLocale } = useSuperAdminI18n();
 const days = useInstallationDays();
+const nameOf = useActorName();
 
 /** The subscriber this record was joined into, as the banner names it; `null` where it was not. */
 const joinedInto = computed(() => {
@@ -332,7 +334,7 @@ const joinedInto = computed(() => {
         text: formatMessage(msg.value.join.joinedInto, {
             ...note,
             date: formatDay(days.ofMoment(note.joinedAt), intlLocale.value),
-            by: note.joinedBy,
+            by: nameOf(note.joinedBy),
         }),
         openLabel: formatMessage(msg.value.join.openInto, { customerNumber: note.customerNumber }),
     };
@@ -366,12 +368,11 @@ const heading = computed(() => {
 });
 
 /**
- * A calendar day as the record writes one, `YYYY-MM-DD`, the way the tenant's
- * page writes it; which day a moment is, each section asks the installation's
- * days for.
+ * A calendar day as the record writes one, a dash for none; which day a moment
+ * is, each section asks the installation's days for.
  */
 function formatDate(value: string | null | undefined): string {
-    return value || '—';
+    return value ? formatDay(value, intlLocale.value) : '—';
 }
 
 /** The invoices section, which a contract's invoices lead to. */

@@ -235,6 +235,9 @@ describe('retiring an add-on version where the add-on is managed', () => {
 
         const banner = mountedPage.wrapper.element.querySelector('.bv-status-banner')!;
         expect(banner.textContent).toContain('Retired → v2');
+        expect(banner.querySelector('.bv-status-retired')?.getAttribute('title')).toBe(
+            'Announced on 10/02/2026 by operator@example.com',
+        );
         const parts = [...banner.querySelectorAll('.sa-retirement-progress')];
         expect(parts.map((part) => part.textContent?.trim())).toEqual([
             '1 overdue',

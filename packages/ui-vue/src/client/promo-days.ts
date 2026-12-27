@@ -43,22 +43,13 @@ export function promoDayZoneOf(named: string | undefined): string {
     return named;
 }
 
-/** The fields of `moment` in `timeZone`, by part. */
-function fieldsIn(moment: Date, timeZone: string, withTime: boolean): Record<string, string> {
+/** The year, month and day `moment` falls on in `timeZone`. */
+function fieldsIn(moment: Date, timeZone: string): Record<string, string> {
     const format = new Intl.DateTimeFormat('en-US', {
         timeZone,
         year: 'numeric',
         month: '2-digit',
         day: '2-digit',
-        ...(withTime
-            ? {
-                  hour: '2-digit',
-                  minute: '2-digit',
-                  second: '2-digit',
-                  hourCycle: 'h23',
-                  timeZoneName: 'short',
-              }
-            : {}),
     });
     return Object.fromEntries(format.formatToParts(moment).map((part) => [part.type, part.value]));
 }
@@ -78,21 +69,30 @@ export function promoDayOf(iso: string | null | undefined, timeZone: string): st
     if (iso && CALENDAR_DAY.test(iso)) return iso;
     const moment = momentOf(iso);
     if (!moment) return '';
-    const fields = fieldsIn(moment, timeZone, false);
+    const fields = fieldsIn(moment, timeZone);
     return `${fields.year}-${fields.month}-${fields.day}`;
 }
 
 /**
- * `YYYY-MM-DD HH:mm:ss` of `iso` in `timeZone`, and the zone it is read in, as
- * the runtime abbreviates it (`UTC`, `GMT+2`): a time without its zone reads as
+ * The day and the time of `iso` in `timeZone`, as the reader of `intlLocale`
+ * writes them, and the zone they are read in: a time without its zone reads as
  * the reader's own. Empty where there is none.
  */
-export function promoMomentOf(iso: string | null | undefined, timeZone: string): string {
+export function promoMomentOf(
+    iso: string | null | undefined,
+    timeZone: string,
+    intlLocale: string,
+): string {
     const moment = momentOf(iso);
     if (!moment) return '';
-    const fields = fieldsIn(moment, timeZone, true);
-    return (
-        `${fields.year}-${fields.month}-${fields.day} ` +
-        `${fields.hour}:${fields.minute}:${fields.second} ${fields.timeZoneName}`
-    );
+    return moment.toLocaleString(intlLocale, {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        timeZoneName: 'short',
+        timeZone,
+    });
 }

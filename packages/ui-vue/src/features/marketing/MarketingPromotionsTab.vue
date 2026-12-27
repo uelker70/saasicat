@@ -57,7 +57,7 @@
                         top: `${bar.top}px`,
                         background: bar.color,
                     }"
-                    :title="`${bar.label} · ${bar.from} → ${bar.to}`"
+                    :title="`${bar.label} · ${bar.period}`"
                     :aria-expanded="expandedId === bar.id"
                     @click="toggleExpanded(bar.id)"
                 >
@@ -95,7 +95,7 @@
                             </div>
                         </div>
                         <div class="mc-promo-row-when">
-                            {{ p.validFrom }} → {{ p.validTo }}
+                            {{ periodOf(p) }}
                             <span class="mc-promo-cycle">
                                 {{ cycleLabel(p.billingCycle) }}
                                 <template v-if="p.onlyLocales">
@@ -369,7 +369,7 @@ import {
     type UpdatePromotionData,
 } from '@saasicat/core';
 import AdminAccordion from '../../ui/page/AdminAccordion.vue';
-import { formatMessage } from '../../client/i18n/format.js';
+import { formatDay, formatMessage } from '../../client/i18n/format.js';
 import { promotionTypeNames } from '../../client/promotion-type-names.js';
 import { useInstallationDays } from '../../vue/use-installation-days.js';
 import { useSaMessages, useSuperAdminI18n } from '../../vue/use-super-admin-i18n.js';
@@ -481,6 +481,10 @@ function typeChip(p: PromotionRow): string {
     }
     return p.type;
 }
+/** The first and the last day it runs, as the reader writes a day. */
+function periodOf({ validFrom, validTo }: PromotionRow): string {
+    return `${formatDay(validFrom, intlLocale.value)} → ${formatDay(validTo, intlLocale.value)}`;
+}
 function cycleLabel(c: PromotionBillingCycle): string {
     if (c === 'both') return msg.value.promotionsTab.cycleBothShort;
     if (c === 'monthly') return msg.value.promotionsTab.cycleMonthlyShort;
@@ -551,8 +555,7 @@ const bars = computed(() => {
             label: p.internalLabel,
             color: p.color,
             status: statusOf(p),
-            from: p.validFrom,
-            to: p.validTo,
+            period: periodOf(p),
             left,
             width: Math.max(2, right - left),
             top: 8 + rowIdx * ROW_H,

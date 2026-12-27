@@ -54,8 +54,14 @@
                             :data="data"
                             :labels="labels"
                             :status="subscriptionStatus"
-                            :trial-end="days.lastBefore(data.subscription?.trialEndsAt)"
-                            :pilot-end="days.stored(data.subscription?.pilotEndsAt)"
+                            :trial-end="
+                                formatLastDayBefore(
+                                    data.subscription?.trialEndsAt,
+                                    days.timeZone,
+                                    intlLocale,
+                                )
+                            "
+                            :pilot-end="formatStoredDay(data.subscription?.pilotEndsAt, intlLocale)"
                             :yes="common.yes"
                             :no="common.no"
                         >
@@ -69,7 +75,6 @@
                     <TenantAccessReasons
                         :reasons="data.accessReasons"
                         :labels="accessLabels"
-                        :day-of="days.ofMoment"
                         :record-route="subscriberRecordRoute"
                     />
                 </AdminSection>
@@ -173,6 +178,11 @@ import type {
     TenantDto,
 } from '@saasicat/core';
 import { formatMessage } from '../client/i18n/format.js';
+import {
+    formatLastDayBefore,
+    formatMomentDay,
+    formatStoredDay,
+} from '../client/installation-day.js';
 import { nameOfValue } from '../client/value-names.js';
 import TenantAccessReasons from '../internal/tenant-detail/TenantAccessReasons.vue';
 import TenantChangesNotMade from '../internal/tenant-detail/TenantChangesNotMade.vue';
@@ -187,7 +197,7 @@ import TenantActionConfirmDialog from '../features/tenant/TenantActionConfirmDia
 import { useChangesNotMade } from '../vue/use-changes-not-made.js';
 import { useDeletionHoldRelease } from '../vue/use-deletion-hold-release.js';
 import { useInstallationDays } from '../vue/use-installation-days.js';
-import { useSaMessages } from '../vue/use-super-admin-i18n.js';
+import { useSaMessages, useSuperAdminI18n } from '../vue/use-super-admin-i18n.js';
 import { useSuperAdminManifest } from '../vue/use-super-admin-context.js';
 import { useTenantDeletion } from '../vue/use-tenant-deletion.js';
 import { useTenantDeletionByOperator } from '../vue/use-tenant-deletion-by-operator.js';
@@ -252,6 +262,7 @@ const props = defineProps<{
 const msg = useSaMessages('tenants');
 const userMsg = useSaMessages('users');
 const common = useSaMessages('common');
+const { intlLocale } = useSuperAdminI18n();
 const days = useInstallationDays();
 
 // Every label stays overridable via props — only the German literals moved
@@ -492,7 +503,11 @@ const defaultUserColumns = computed<QTableColumn[]>(() => [
         label: msg.value.detail.userLastLogin,
         field: (r: unknown) => {
             const v = (r as Record<string, unknown>).lastLoginAt;
-            return days.ofMoment(typeof v === 'string' ? v : null);
+            return formatMomentDay(
+                typeof v === 'string' ? v : null,
+                days.timeZone,
+                intlLocale.value,
+            );
         },
         align: 'left',
     },
