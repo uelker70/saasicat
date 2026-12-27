@@ -126,7 +126,7 @@ export const tenantsMessages = defineMessages(
                 due: 'Fällig seit {day}. Der nächste Lauf beginnt die Löschung.',
                 haltedDue: 'Fällig seit {day}, angehalten:',
                 haltedBegun: 'Begonnen am {moment}, angehalten:',
-                running: 'Läuft seit {moment}; {erased} von {total} Speichern gelöscht.',
+                running: 'Läuft seit {moment}. Gelöschte Speicher: {erased} von {total}.',
                 begunByOperator:
                     'Vom Betreiber begonnen am {moment}. Der nächste Lauf löscht die Daten des Mandanten.',
                 retrying:
@@ -412,7 +412,7 @@ export const tenantsMessages = defineMessages(
                 due: 'Due since {day}. The next run begins the deletion.',
                 haltedDue: 'Due since {day}, halted:',
                 haltedBegun: 'Begun on {moment}, halted:',
-                running: 'Under way since {moment}; {erased} of {total} stores erased.',
+                running: 'Under way since {moment}. Stores erased: {erased} of {total}.',
                 begunByOperator:
                     "Begun by the operator on {moment}. The next run erases the tenant's data.",
                 retrying:

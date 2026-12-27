@@ -84,9 +84,9 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
     PLAN_TERMINATE_BEFORE_RETIREMENT_MOVES:
         'Abonnements ziehen noch auf Version {version} von {planKey} um. Sie kann frühestens am {date} enden.',
     PLAN_TERMINATE_WHILE_MOVES_OVERDUE:
-        '{count} Abonnements sind über ihr Datum und ziehen noch auf Version {version} von {planKey} um. Sie kann erst enden, wenn sie umgezogen sind.',
+        'Abonnements, deren Umzug auf Version {version} von {planKey} überfällig ist: {count}. Diese Version kann erst enden, wenn alle umgezogen sind.',
     PLAN_TERMINATE_WHILE_NOTICES_UNDELIVERED:
-        '{count} Abonnements wissen noch nicht, dass sie auf Version {version} von {planKey} umziehen. Sie kann erst enden, wenn sie es erfahren haben.',
+        'Abonnements, die noch nicht wissen, dass sie auf Version {version} von {planKey} umziehen: {count}. Diese Version kann erst enden, wenn alle es erfahren haben.',
     BUNDLE_VERSION_ALREADY_PUBLISHED:
         'Diese Version des Zusatzpakets ({versionId}) ist schon veröffentlicht. Sie lässt sich weder noch einmal veröffentlichen noch verwerfen.',
     BUNDLE_VERSION_NOT_EDITABLE:
@@ -126,7 +126,7 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
     PLAN_VERSION_NOT_FOUND: 'Die Version „{versionId}“ des Plans wurde nicht gefunden.',
     BUNDLE_NOT_FOUND: 'Zusatzpaket „{bundleId}“ nicht gefunden',
     BUNDLE_DELETE_WHILE_RETIREMENT_MOVES_PENDING:
-        '{count} Buchungen ziehen noch auf eine Version von {bundleKey} um, wie eine Stilllegung es ihnen mitgeteilt hat. Das Zusatzpaket lässt sich löschen, sobald sie umgezogen sind.',
+        'Buchungen, die noch auf eine Version von {bundleKey} umziehen, wie eine Stilllegung es ihnen mitgeteilt hat: {count}. Das Zusatzpaket lässt sich löschen, sobald alle umgezogen sind.',
     BUNDLE_VERSION_NOT_FOUND: 'Diese Version des Zusatzpakets wurde nicht gefunden.',
     FEATURE_NOT_FOUND: 'Funktion „{featureKey}“ nicht gefunden',
     QUOTA_NOT_FOUND: 'Das Kontingent „{quotaKey}“ wurde nicht gefunden.',
@@ -216,16 +216,16 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
     RETIREMENT_REPLACEMENT_NOT_ON_SALE:
         'Version {version} von {planKey} wird nicht verkauft. Abonnements können nicht auf ihr weiterlaufen.',
     RETIREMENT_REPLACEMENT_NOT_SOLD_IN_RHYTHM:
-        '{count} dieser Abonnements werden in einem Rhythmus abgerechnet, für den Version {version} von {planKey} keinen Preis hat. Sie können nicht auf ihr weiterlaufen.',
+        'Abonnements, für deren Abrechnungsrhythmus Version {version} von {planKey} keinen Preis hat: {count}. Auf dieser Version können sie nicht weiterlaufen.',
     RETIREMENT_REPLACEMENT_CANNOT_CARRY_BUNDLES:
-        '{count} dieser Abonnements halten ein Zusatzpaket, das in Version {version} von {planKey} nicht laufen kann. Sie können nicht auf ihr weiterlaufen.',
+        'Abonnements mit einem Zusatzpaket, das in Version {version} von {planKey} nicht laufen kann: {count}. Auf dieser Version können sie nicht weiterlaufen.',
     RETIREMENT_REPLACEMENT_ENDS_ADD_ONS:
-        '{count} dieser Abonnements halten ein Zusatzpaket, das Version {version} von {planKey} ganz enthält; es endet am Datum.',
+        'Abonnements mit einem Zusatzpaket, das Version {version} von {planKey} ganz enthält: {count}. Ein solches Zusatzpaket endet am Tag des Wechsels.',
     RETIREMENT_REPLACEMENT_IS_RETIRED: 'Eine Version kann nicht ihr eigener Ersatz sein.',
     RETIREMENT_NOTHING_AFFECTED:
         'Kein laufendes Abonnement nutzt Version {version} von {planKey}. Es gibt niemanden zu benachrichtigen.',
     RETIREMENT_WITHIN_TWELVE_MONTHS:
-        '{count} dieser Abonnements waren in den letzten zwölf Monaten schon von einer Stilllegung betroffen. Ein Abonnement ist höchstens einmal im Jahr betroffen.',
+        'In den letzten zwölf Monaten schon von einer Stilllegung erreicht: {count}. Ein Abonnement wird höchstens einmal im Jahr erreicht.',
     RETIREMENT_PREVIEW_CHANGED:
         'Die Abonnements, die diese Stilllegung betrifft, haben sich seit der Anzeige geändert. Sehen Sie sie sich noch einmal an, bevor Sie sie ankündigen.',
     BUNDLE_RETIREMENT_VERSION_ON_SALE:
@@ -235,9 +235,9 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
     BUNDLE_RETIREMENT_REPLACEMENT_OF_ANOTHER_BUNDLE:
         'Der Ersatz ist eine Version von {replacementBundleKey}, nicht von {bundleKey}. Eine Buchung läuft auf einer Version ihres eigenen Zusatzpakets weiter.',
     BUNDLE_RETIREMENT_REPLACEMENT_CANNOT_RUN:
-        '{count} dieser Buchungen laufen neben einem Plan, neben dem Version {version} von {bundleKey} nicht laufen kann. Sie können nicht auf ihr weiterlaufen.',
+        'Buchungen neben einem Plan, neben dem Version {version} von {bundleKey} nicht laufen kann: {count}. Auf dieser Version können sie nicht weiterlaufen.',
     BUNDLE_RETIREMENT_REPLACEMENT_COVERED:
-        '{count} dieser Buchungen laufen neben einem Plan oder Zusatzpaketen, die alle Funktionen von Version {version} von {bundleKey} schon enthalten. Auf ihr würden sie sie doppelt bezahlen.',
+        'Buchungen neben einem Plan oder Zusatzpaketen, die alle Funktionen von Version {version} von {bundleKey} schon enthalten: {count}. Auf dieser Version würden sie diese Funktionen doppelt bezahlen.',
     BUNDLE_RETIREMENT_NOTHING_AFFECTED:
         'Keine laufende Buchung nutzt Version {version} von {bundleKey}. Es gibt niemanden zu benachrichtigen.',
     BUNDLE_RETIREMENT_REINSTATE_REFUSED:
@@ -318,7 +318,7 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
     PLAN_LOCKED:
         'Sie haben einen Sondervertrag ({planName}). Für einen Paketwechsel wenden Sie sich bitte an Ihren Anbieter.',
     QUOTA_OVER_TARGET:
-        'Das Paket {planName} reicht für Ihren jetzigen Verbrauch nicht: Sie nutzen {used}, erlaubt sind dort {targetMax} ({quotaKey}). Bitte verringern Sie zuerst den Verbrauch.',
+        'Das Paket {planName} reicht für Ihren jetzigen Verbrauch nicht: Sie nutzen {used}, das Limit liegt dort bei {targetMax} ({quotaKey}). Bitte verringern Sie zuerst den Verbrauch.',
     FEATURE_LOST:
         'Mit dem Wechsel verlieren Sie den Zugriff auf eine Funktion. Der Wechsel löscht keine Daten. In einem größeren Paket können Sie sie später wieder nutzen.',
     FEATURES_LOST:
@@ -371,7 +371,7 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
     BUNDLE_PREVIEW_ARGUMENT_AMBIGUOUS:
         'Genau eines von bundleVersionId (Vorschau fürs Buchen) oder subscriptionBundleId (Vorschau fürs Kündigen) muss angegeben sein.',
     SUBSCRIPTION_PK_MISSING:
-        'Der Adapter hat einen SubscriptionUsageRecord ohne id geliefert. Bitte den Primärschlüssel der Subscription durchreichen (siehe SubscriptionUsageRecord.id).',
+        'Der Adapter hat einen SubscriptionUsageRecord ohne id geliefert. Bitte den Primärschlüssel des Abonnements durchreichen (siehe SubscriptionUsageRecord.id).',
     LIMIT_EXCEEDED: 'Das Limit für {dimension} ist erreicht: {used} von {max}.',
     QUOTA_DIMENSION_UNKNOWN: 'Das Kontingent „{dimension}“ ist nicht bekannt.',
     // ── promo ──
@@ -510,7 +510,7 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
     CHECKOUT_OFFER_PLAN_LINE_ITEM_REQUIRED:
         'Ein Checkout-Angebot braucht eine eingefrorene Plan-Position.',
     CHECKOUT_OFFER_BUNDLE_LINE_ITEMS_REQUIRED:
-        'Jede gewählte Bundle-Version braucht eine eingefrorene Bundle-Position.',
+        'Jedes gewählte Zusatzpaket braucht eine eingefrorene Zusatzpaket-Position.',
     CHECKOUT_OFFER_BUNDLE_VERSION_NOT_BOOKABLE:
         'Mindestens ein Zusatzpaket aus dem Angebot ist nicht mehr buchbar.',
     CHECKOUT_OFFER_FEATURE_DEPENDENCY_UNSATISFIED:
@@ -551,10 +551,9 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
         'Das Angebot „{offerId}“ ist für einen ersten Vertrag gedacht, und dieser Mandant hat bereits einen. Ein laufendes Abonnement ändert sich über sein Paket und seine Zusatzpakete.',
     CHECKOUT_OFFER_ADD_ON_BOOKED_IN_ANOTHER_VERSION:
         'Das Angebot „{offerId}“ nennt Version {offeredVersion} des Zusatzpakets „{bundleKey}“, das dieser Mandant in Version {bookedVersion} gebucht hat (Buchung {subscriptionBundleId}). Die Version wechselt über das Angebot neben dem Zusatzpaket.',
-    SUBSCRIPTION_CONTRACT_NOT_FOUND: 'SubscriptionContract „{contractId}“ nicht gefunden',
+    SUBSCRIPTION_CONTRACT_NOT_FOUND: 'Abo-Vertrag „{contractId}“ nicht gefunden',
     NO_ACTIVE_SUBSCRIPTION_CONTRACT: 'Kein aktiver Abo-Vertrag für Mandant {tenantId}',
-    SUBSCRIPTION_CONTRACT_ALREADY_CLOSED:
-        'SubscriptionContract „{contractId}“ ist bereits geschlossen',
+    SUBSCRIPTION_CONTRACT_ALREADY_CLOSED: 'Abo-Vertrag „{contractId}“ ist bereits geschlossen',
     SUBSCRIPTION_CONTRACT_CHANGED:
         'Die Verträge von Mandant „{tenantId}“ haben sich geändert, während ein Nachfolger geschrieben oder ein Vertrag beendet wurde, oder einer beginnt nach dem Zeitpunkt, ab dem der Nachfolger gälte, sodass er neben einem anderen liefe. Es wurde nichts geschrieben.',
     SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED:

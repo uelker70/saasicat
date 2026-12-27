@@ -132,6 +132,24 @@ describe('the first period is named before it is agreed to', () => {
     });
 });
 
+describe('the minimum term says its length and its last day', () => {
+    test.each([
+        ['de', 1, '1 Monat, bis 2026-05-31'],
+        ['de', 12, '12 Monate, bis 2026-05-31'],
+        ['en', 1, '1 month, until 2026-05-31'],
+        ['en', 12, '12 months, until 2026-05-31'],
+    ] as const)('in %s, over %i', async (locale, minimumTermMonths, term) => {
+        const preview = {
+            ...BASE,
+            minimumTermMonths,
+            minimumTermEndsAt: '2026-05-31T22:00:00.000Z',
+        };
+        mountPreview(preview, locale);
+        await nextTick();
+        expect(panel()!.textContent?.replace(/\s+/g, ' ')).toContain(term);
+    });
+});
+
 describe('ending with the plan is stated, not left to be discovered', () => {
     test('a plan that is already ending names the day', async () => {
         mountPreview({ ...BASE, endsWithPlanAt: '2026-08-01T00:00:00.000Z' });

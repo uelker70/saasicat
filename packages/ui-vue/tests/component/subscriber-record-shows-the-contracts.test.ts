@@ -397,6 +397,14 @@ async function openContract(wrapper: Mounted, text: string): Promise<void> {
 
 const dossierIn = (wrapper: Mounted) => wrapper.find('.sa-contract-dossier');
 
+/** The open contract's facts: what stands below each label. */
+const factsIn = (wrapper: Mounted): Record<string, string> =>
+    Object.fromEntries(
+        dossierIn(wrapper)
+            .findAll('.kv')
+            .map((kv) => [kv.find('.kv__label').text(), kv.find('.kv__value').text()]),
+    );
+
 // @requirement SC-ADM-041 — The record shows every contract as it was concluded, and how one followed another
 describe("the subscriber's record shows its contracts", () => {
     test('one timeline per tenant, the latest start first, each naming what it changed and where its confirmation stands', async () => {
@@ -576,15 +584,27 @@ describe("the subscriber's record shows its contracts", () => {
 
         await openContract(wrapper, 'Plan upgraded');
 
-        const facts = Object.fromEntries(
-            dossierIn(wrapper)
-                .findAll('.kv')
-                .map((kv) => [kv.find('.kv__label').text(), kv.find('.kv__value').text()]),
-        );
+        const facts = factsIn(wrapper);
         expect([facts['Concluded on'], facts['Minimum term until']]).toEqual([
             '02/01/2026',
             '01/31/2027',
         ]);
+    });
+
+    test.each([
+        [0, '0 days'],
+        [1, '1 day'],
+        [14, '14 days'],
+    ])('names a notice period of %i as a length', async (cancellationNoticeDays, notice) => {
+        const agreed = { ...CONTRACTS.contracts[1]!, cancellationNoticeDays };
+        const { wrapper } = await mountPage({
+            contracts: { contracts: [agreed] },
+            dossier: async () => dossierOf(agreed),
+        });
+
+        await openContract(wrapper, 'Plan upgraded');
+
+        expect(factsIn(wrapper)['Notice period']).toBe(notice);
     });
 
     // @requirement SC-CHG-040 — A scheduled change counts from its date, and leaves the tenant in the period that runs

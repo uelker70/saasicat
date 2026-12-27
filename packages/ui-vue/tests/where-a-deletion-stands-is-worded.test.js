@@ -133,7 +133,7 @@ describe('where a deletion stands, by state', () => {
 
         assert.deepEqual(wording, {
             label: 'Under way',
-            lines: [`Under way since <${STARTED}>; 1 of 2 stores erased.`],
+            lines: [`Under way since <${STARTED}>. Stores erased: 1 of 2.`],
             reasons: [],
         });
     });
@@ -164,7 +164,7 @@ describe('where a deletion stands, by state', () => {
                 messages,
                 WRITE,
             ).lines;
-        const UNDER_WAY = `Under way since <${STARTED}>; 0 of 1 stores erased.`;
+        const UNDER_WAY = `Under way since <${STARTED}>. Stores erased: 0 of 1.`;
 
         test('and reached by no run yet: that the next run erases the data', () => {
             const record = { byOperator: BY_OPERATOR, stores: [storeOf(null)] };
@@ -217,7 +217,7 @@ describe('where a deletion stands, by state', () => {
         );
 
         assert.deepEqual(wording.lines, [
-            `Under way since <${STARTED}>; 0 of 2 stores erased.`,
+            `Under way since <${STARTED}>. Stores erased: 0 of 2.`,
             `Last, on <${FAILED}>: store “files”, step “Erasing”, code “timeout”.`,
             'The store did not answer in time.',
         ]);

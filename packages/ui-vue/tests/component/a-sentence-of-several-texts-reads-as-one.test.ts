@@ -135,8 +135,8 @@ describe('the catalogue of features', () => {
     });
 
     test.each([
-        ['de', 'aus 1 Bausteinen im Code'],
-        ['en', 'aggregated from 1 capabilities'],
+        ['de', 'aus Bausteinen im Code: 1'],
+        ['en', 'from capabilities in the code: 1'],
     ] as const)('in %s counts only the parts the code still has', async (locale, sentence) => {
         await open(locale);
 

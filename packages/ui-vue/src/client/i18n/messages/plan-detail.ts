@@ -1,4 +1,6 @@
 // translation-catalogue: the German half of this file is German on purpose.
+import { ERROR_MESSAGES_DE, ERROR_MESSAGES_EN } from '@saasicat/core';
+
 import { defineMessages } from '../define.js';
 
 export const planDetailMessages = defineMessages(
@@ -116,43 +118,42 @@ export const planDetailMessages = defineMessages(
             replacement: 'Ersatz: {planKey} v{version}',
             priceChange: '{from} → {to}',
             notSold: 'nicht angeboten',
-            otherChanges: 'Dazu {count} Änderungen an Funktionen oder Kontingenten.',
-            reachedTitle: 'Erreicht {count} Abonnements',
-            dateRow: '{count} wechseln am {date} — ohne Frist kündbar bis {lastDay}',
+            otherChanges: 'Weitere Änderungen an Funktionen oder Kontingenten: {count}.',
+            reachedTitle: 'Erreichte Abonnements: {count}',
+            dateRow: 'Wechsel am {date}: {count} — ohne Frist kündbar bis {lastDay}',
             skippedTitle: 'Nicht erreicht',
             skipped: {
                 ended: '{count} beendet',
                 cancelledBefore: '{count} gekündigt, die Kündigung wirkt vorher',
-                changesBefore: '{count} wechseln vorher Plan oder Version',
+                changesBefore:
+                    '{count} mit einem Wechsel von Plan oder Version, der vorher wirksam wird',
                 noTerm: '{count} ohne erkennbare Laufzeit',
                 alreadyTold:
                     '{count} schon durch eine frühere Stilllegung dieser Version benachrichtigt',
                 noContract:
                     '{count} ohne laufenden oder künftigen Vertrag — es gibt keinen Preis, der sich ändert',
             },
+            // The platform's own sentence for each: the preview says what the refusal of
+            // the announcement says.
             blockers: {
-                RETIREMENT_VERSION_ON_SALE:
-                    'v{version} von {planKey} ist noch im Verkauf. Beenden Sie zuerst den Verkauf, damit sie nach der Ankündigung niemand mehr bucht.',
+                RETIREMENT_VERSION_ON_SALE: ERROR_MESSAGES_DE.RETIREMENT_VERSION_ON_SALE,
                 RETIREMENT_REPLACEMENT_NOT_ON_SALE:
-                    'v{version} von {planKey} ist nicht im Verkauf, Abonnements können darauf nicht weiterlaufen.',
-                RETIREMENT_NOTHING_AFFECTED:
-                    'Kein laufendes Abonnement ist auf v{version} von {planKey} — es gibt niemanden zu benachrichtigen.',
+                    ERROR_MESSAGES_DE.RETIREMENT_REPLACEMENT_NOT_ON_SALE,
+                RETIREMENT_NOTHING_AFFECTED: ERROR_MESSAGES_DE.RETIREMENT_NOTHING_AFFECTED,
                 RETIREMENT_REPLACEMENT_NOT_SOLD_IN_RHYTHM:
-                    '{count} dieser Abonnements werden in einem Rhythmus abgerechnet, für den v{version} von {planKey} keinen Preis hat — sie können darauf nicht weiterlaufen.',
+                    ERROR_MESSAGES_DE.RETIREMENT_REPLACEMENT_NOT_SOLD_IN_RHYTHM,
                 RETIREMENT_REPLACEMENT_CANNOT_CARRY_BUNDLES:
-                    '{count} dieser Abonnements halten ein Zusatzpaket, das in v{version} von {planKey} nicht laufen kann — sie können darauf nicht weiterlaufen.',
-                RETIREMENT_WITHIN_TWELVE_MONTHS:
-                    '{count} dieser Abonnements wurden in den letzten zwölf Monaten schon von einer Stilllegung erreicht. Ein Abonnement wird höchstens einmal im Jahr erreicht.',
+                    ERROR_MESSAGES_DE.RETIREMENT_REPLACEMENT_CANNOT_CARRY_BUNDLES,
+                RETIREMENT_WITHIN_TWELVE_MONTHS: ERROR_MESSAGES_DE.RETIREMENT_WITHIN_TWELVE_MONTHS,
             },
             warnings: {
-                RETIREMENT_REPLACEMENT_ENDS_ADD_ONS:
-                    '{count} dieser Abonnements halten ein Zusatzpaket, das v{version} von {planKey} ganz enthält. Es endet am Tag ihres Wechsels — geprüft wird an diesem Tag noch einmal. Sie können trotzdem ankündigen.',
+                RETIREMENT_REPLACEMENT_ENDS_ADD_ONS: `${ERROR_MESSAGES_DE.RETIREMENT_REPLACEMENT_ENDS_ADD_ONS} An diesem Tag wird das noch einmal geprüft. Sie können trotzdem ankündigen.`,
             },
             announce: 'Ankündigen',
             mfa: 'v{version} von {planKey} für laufende Abonnements stilllegen.',
             previewChanged:
                 'Die erreichten Abonnements haben sich geändert. Bitte die aktualisierte Vorschau prüfen und erneut ankündigen.',
-            done: 'Angekündigt. {told} Abonnements benachrichtigt, {failed} werden beim nächsten Lauf erneut versucht.',
+            done: 'Angekündigt. Benachrichtigte Abonnements: {told}. Beim nächsten Lauf erneut versucht: {failed}.',
         },
     },
     {
@@ -268,42 +269,38 @@ export const planDetailMessages = defineMessages(
             replacement: 'Replacement: {planKey} v{version}',
             priceChange: '{from} → {to}',
             notSold: 'not sold',
-            otherChanges: 'Plus {count} changes to features or quotas.',
-            reachedTitle: 'Reaches {count} subscriptions',
-            dateRow: '{count} move on {date} — may cancel without notice until {lastDay}',
+            otherChanges: 'Other changes to features or quotas: {count}.',
+            reachedTitle: 'Subscriptions reached: {count}',
+            dateRow: 'Moving on {date}: {count} — may cancel without notice until {lastDay}',
             skippedTitle: 'Not reached',
             skipped: {
                 ended: '{count} ended',
                 cancelledBefore: '{count} cancelled, landing before then',
-                changesBefore: '{count} move to another plan or version before then',
+                changesBefore: '{count} moving to another plan or version before then',
                 noTerm: '{count} without a term to count from',
                 alreadyTold: '{count} already told by an earlier retirement of this version',
                 noContract:
                     '{count} without a contract in force or ahead — there is no price to change',
             },
             blockers: {
-                RETIREMENT_VERSION_ON_SALE:
-                    'v{version} of {planKey} is still on sale. End its sale first, so nobody books it after the announcement.',
+                RETIREMENT_VERSION_ON_SALE: ERROR_MESSAGES_EN.RETIREMENT_VERSION_ON_SALE,
                 RETIREMENT_REPLACEMENT_NOT_ON_SALE:
-                    'v{version} of {planKey} is not on sale, so subscriptions cannot continue on it.',
-                RETIREMENT_NOTHING_AFFECTED:
-                    'No running subscription is on v{version} of {planKey}, so there is nobody to tell.',
+                    ERROR_MESSAGES_EN.RETIREMENT_REPLACEMENT_NOT_ON_SALE,
+                RETIREMENT_NOTHING_AFFECTED: ERROR_MESSAGES_EN.RETIREMENT_NOTHING_AFFECTED,
                 RETIREMENT_REPLACEMENT_NOT_SOLD_IN_RHYTHM:
-                    '{count} of these subscriptions are billed in a rhythm v{version} of {planKey} has no price for, so they cannot continue on it.',
+                    ERROR_MESSAGES_EN.RETIREMENT_REPLACEMENT_NOT_SOLD_IN_RHYTHM,
                 RETIREMENT_REPLACEMENT_CANNOT_CARRY_BUNDLES:
-                    '{count} of these subscriptions hold an add-on that cannot run on v{version} of {planKey}, so they cannot continue on it.',
-                RETIREMENT_WITHIN_TWELVE_MONTHS:
-                    '{count} of these subscriptions were reached by a retirement within the last twelve months. A subscription is reached at most once a year.',
+                    ERROR_MESSAGES_EN.RETIREMENT_REPLACEMENT_CANNOT_CARRY_BUNDLES,
+                RETIREMENT_WITHIN_TWELVE_MONTHS: ERROR_MESSAGES_EN.RETIREMENT_WITHIN_TWELVE_MONTHS,
             },
             warnings: {
-                RETIREMENT_REPLACEMENT_ENDS_ADD_ONS:
-                    '{count} of these subscriptions hold an add-on that v{version} of {planKey} includes whole. It ends on the day they move — checked again on that day. You can announce all the same.',
+                RETIREMENT_REPLACEMENT_ENDS_ADD_ONS: `${ERROR_MESSAGES_EN.RETIREMENT_REPLACEMENT_ENDS_ADD_ONS} This is checked again on that day. You can announce all the same.`,
             },
             announce: 'Announce',
             mfa: 'Retire v{version} of {planKey} for running subscriptions.',
             previewChanged:
                 'The subscriptions it reaches have changed. Check the updated preview and announce again.',
-            done: 'Announced. {told} subscriptions told, {failed} to be tried again by the next run.',
+            done: 'Announced. Subscriptions told: {told}. To be tried again by the next run: {failed}.',
         },
     },
 );

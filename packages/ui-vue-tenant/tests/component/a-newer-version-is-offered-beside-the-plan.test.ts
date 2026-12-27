@@ -478,7 +478,7 @@ describe('taking it', () => {
             ERROR_MESSAGES_DE.PLAN_CHANGE_BLOCKED,
         );
         expect([...alert.querySelectorAll('li')].map((li) => li.textContent!.trim())).toEqual([
-            'Das Paket Standard reicht für Ihren jetzigen Verbrauch nicht: Sie nutzen 6, erlaubt sind dort 5 (vehicles). Bitte verringern Sie zuerst den Verbrauch.',
+            'Das Paket Standard reicht für Ihren jetzigen Verbrauch nicht: Sie nutzen 6, das Limit liegt dort bei 5 (vehicles). Bitte verringern Sie zuerst den Verbrauch.',
         ]);
     });
 

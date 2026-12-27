@@ -119,8 +119,8 @@ const FRENCH: TenantPlanSectionI18n = {
 describe('the blocker is read in the language the app chose', () => {
     test('the shipped German catalogue renders the German sentence', async () => {
         expect(await blockerLines(DEFAULT_I18N_DE)).toEqual([
-            'Das Paket Basic reicht für Ihren jetzigen Verbrauch nicht: Sie nutzen 11, erlaubt sind ' +
-                'dort 5 (vehicles). Bitte verringern Sie zuerst den Verbrauch.',
+            'Das Paket Basic reicht für Ihren jetzigen Verbrauch nicht: Sie nutzen 11, das Limit ' +
+                'liegt dort bei 5 (vehicles). Bitte verringern Sie zuerst den Verbrauch.',
         ]);
     });
 

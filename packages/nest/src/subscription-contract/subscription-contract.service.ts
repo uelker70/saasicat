@@ -1166,8 +1166,7 @@ function lineItemKindPriority(kind: ContractLineItemRecord['kind']): number {
 
 function contractAlreadyClosed(contractId: string, status: unknown): ConflictException {
     return new ConflictException({
-        code: CONTRACT_ERROR_CODES.SUBSCRIPTION_CONTRACT_ALREADY_CLOSED,
-        message: `SubscriptionContract '${contractId}' is already closed`,
+        ...codedError(CONTRACT_ERROR_CODES.SUBSCRIPTION_CONTRACT_ALREADY_CLOSED, { contractId }),
         params: { contractId, status },
     });
 }
@@ -1203,11 +1202,9 @@ function isClosedMeanwhile(error: unknown): boolean {
 
 /** A contract that does not exist, or is not the caller's: the same answer for both. */
 function contractNotFound(contractId: string): NotFoundException {
-    return new NotFoundException({
-        code: CONTRACT_ERROR_CODES.SUBSCRIPTION_CONTRACT_NOT_FOUND,
-        message: `SubscriptionContract '${contractId}' not found`,
-        params: { contractId },
-    });
+    return new NotFoundException(
+        codedError(CONTRACT_ERROR_CODES.SUBSCRIPTION_CONTRACT_NOT_FOUND, { contractId }),
+    );
 }
 
 /** The price snapshot a contract records, from an offer's breakdown at the rate concluded. */

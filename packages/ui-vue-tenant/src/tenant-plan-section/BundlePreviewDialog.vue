@@ -132,7 +132,11 @@
                             "
                         >
                             {{ addPreview.minimumTermMonths }}
-                            {{ i18n.bundlePreviewMinimumTermMonths }}
+                            {{
+                                addPreview.minimumTermMonths === 1
+                                    ? i18n.bundlePreviewMinimumTermMonthsOne
+                                    : i18n.bundlePreviewMinimumTermMonths
+                            }}
                             {{ writeDay(formatDate, addPreview.minimumTermEndsDays.until) }}
                         </span>
                         <span v-else>{{ i18n.bundlePreviewMinimumTermNone }}</span>

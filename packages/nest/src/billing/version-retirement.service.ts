@@ -301,18 +301,13 @@ export class VersionRetirementService implements OnModuleInit, PlanVersionEnding
         const replacementSide = versionSideOf(replacement, replacementPlan);
         const unsold = reached.filter((row) => priceIn(replacementSide, row.billingCycle) === null);
         if (unsold.length > 0) {
-            blockers.push({
-                code: BILLING_ERROR_CODES.RETIREMENT_REPLACEMENT_NOT_SOLD_IN_RHYTHM,
-                message:
-                    `${unsold.length} of these subscriptions are billed in a rhythm version ` +
-                    `${replacement.version} of ${replacement.planId} has no price for, so they ` +
-                    'cannot continue on it.',
-                params: {
+            blockers.push(
+                codedError(BILLING_ERROR_CODES.RETIREMENT_REPLACEMENT_NOT_SOLD_IN_RHYTHM, {
                     count: unsold.length,
                     planKey: replacement.planId,
                     version: replacement.version,
-                },
-            });
+                }),
+            );
         }
         // Continuing on a version means continuing beside its plan, with every
         // add-on still booked at the date; where one cannot run there, the
@@ -333,13 +328,11 @@ export class VersionRetirementService implements OnModuleInit, PlanVersionEnding
         }
         const recent = reached.filter((row) => row.reachedRecently);
         if (recent.length > 0) {
-            blockers.push({
-                code: BILLING_ERROR_CODES.RETIREMENT_WITHIN_TWELVE_MONTHS,
-                message:
-                    `${recent.length} of these subscriptions were reached by a retirement within ` +
-                    'the last twelve months. A subscription is reached at most once a year.',
-                params: { count: recent.length },
-            });
+            blockers.push(
+                codedError(BILLING_ERROR_CODES.RETIREMENT_WITHIN_TWELVE_MONTHS, {
+                    count: recent.length,
+                }),
+            );
         }
         return {
             retired: { planKey: retired.planId, ...versionSideOf(retired, retiredPlan) },
@@ -713,34 +706,24 @@ export class VersionRetirementService implements OnModuleInit, PlanVersionEnding
             // told, the date counts from then, and could lie past any end.
             const untold = stillToMove.filter((onRecord) => !onRecord.told);
             if (untold.length > 0) {
-                throw new UnprocessableEntityException({
-                    code: CATALOG_ERROR_CODES.PLAN_TERMINATE_WHILE_NOTICES_UNDELIVERED,
-                    message:
-                        `${untold.length} subscriptions have not yet been told that they move to ` +
-                        `version ${replacement.version} of ${replacement.planKey}, so it cannot ` +
-                        'end until they have been.',
-                    params: {
+                throw new UnprocessableEntityException(
+                    codedError(CATALOG_ERROR_CODES.PLAN_TERMINATE_WHILE_NOTICES_UNDELIVERED, {
                         count: untold.length,
                         version: replacement.version,
                         planKey: replacement.planKey,
-                    },
-                });
+                    }),
+                );
             }
             const toMove = stillToMove.map((onRecord) => onRecord.notice);
             const overdue = toMove.filter((notice) => new Date(notice.effectiveAt) <= now);
             if (overdue.length > 0) {
-                throw new UnprocessableEntityException({
-                    code: CATALOG_ERROR_CODES.PLAN_TERMINATE_WHILE_MOVES_OVERDUE,
-                    message:
-                        `${overdue.length} subscriptions are past their date and still to be ` +
-                        `moved to version ${replacement.version} of ${replacement.planKey}, so ` +
-                        'it cannot end until they have moved.',
-                    params: {
+                throw new UnprocessableEntityException(
+                    codedError(CATALOG_ERROR_CODES.PLAN_TERMINATE_WHILE_MOVES_OVERDUE, {
                         count: overdue.length,
                         version: replacement.version,
                         planKey: replacement.planKey,
-                    },
-                });
+                    }),
+                );
             }
             const last = Math.max(...toMove.map((n) => new Date(n.effectiveAt).getTime()));
             const earliest = new Date(startOfUtcDay(last) + DAY_MS);
@@ -1008,14 +991,11 @@ function addOnsEndingWarning(
     const count = reached.filter((row) => row.addOnsEnding.length > 0).length;
     if (count === 0) return [];
     return [
-        {
-            code: BILLING_ERROR_CODES.RETIREMENT_REPLACEMENT_ENDS_ADD_ONS,
-            message:
-                `${count} of these subscriptions hold an add-on that version ` +
-                `${replacement.version} of ${replacement.planId} includes whole; it ends on ` +
-                'the date.',
-            params: { count, planKey: replacement.planId, version: replacement.version },
-        },
+        codedError(BILLING_ERROR_CODES.RETIREMENT_REPLACEMENT_ENDS_ADD_ONS, {
+            count,
+            planKey: replacement.planId,
+            version: replacement.version,
+        }),
     ];
 }
 

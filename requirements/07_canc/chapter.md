@@ -2124,6 +2124,7 @@ _Tested by:_
         - where the preview names no deletion day, since only the platform holds it, says nothing of
           a deletion it was never told and says so when it confirms
         - in German, the deletion it lifts on the day told, and nothing of one where no day was told
+        - in %s, a notice of %i days
         - with an invoice still unpaid, the banner stays for it alone
         - refused because the deletion day came after it was opened: says why with the day, and the
           state is read again

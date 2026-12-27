@@ -835,13 +835,12 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
             0,
         );
         if (stillToMove === 0) return;
-        throw new UnprocessableEntityException({
-            code: CATALOG_ERROR_CODES.BUNDLE_DELETE_WHILE_RETIREMENT_MOVES_PENDING,
-            message:
-                `${stillToMove} bookings still move onto a version of ${bundle.bundleKey}, as a ` +
-                'retirement told them. The add-on can be deleted once they have.',
-            params: { count: stillToMove, bundleKey: bundle.bundleKey },
-        });
+        throw new UnprocessableEntityException(
+            codedError(CATALOG_ERROR_CODES.BUNDLE_DELETE_WHILE_RETIREMENT_MOVES_PENDING, {
+                count: stillToMove,
+                bundleKey: bundle.bundleKey,
+            }),
+        );
     }
 
     private async computePreview(
@@ -915,18 +914,13 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
                 ),
         );
         if (cannotRun.length > 0) {
-            blockers.push({
-                code: BILLING_ERROR_CODES.BUNDLE_RETIREMENT_REPLACEMENT_CANNOT_RUN,
-                message:
-                    `${cannotRun.length} of these bookings run beside a plan that version ` +
-                    `${replacement.version} of ${replacement.bundleKey} cannot run beside, so ` +
-                    'they cannot continue on it.',
-                params: {
+            blockers.push(
+                codedError(BILLING_ERROR_CODES.BUNDLE_RETIREMENT_REPLACEMENT_CANNOT_RUN, {
                     count: cannotRun.length,
                     bundleKey: replacement.bundleKey,
                     version: replacement.version,
-                },
-            });
+                }),
+            );
         }
         // Continuing on it also means adding something: one the plan at the
         // date and the other add-ons that stay hold whole would be paid for
@@ -943,28 +937,21 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
                   )
                 : 0;
         if (heldWhole > 0) {
-            blockers.push({
-                code: BILLING_ERROR_CODES.BUNDLE_RETIREMENT_REPLACEMENT_COVERED,
-                message:
-                    `${heldWhole} of these bookings run beside a plan or add-ons that already ` +
-                    `include every feature of version ${replacement.version} of ` +
-                    `${replacement.bundleKey}, so they would pay for it twice on it.`,
-                params: {
+            blockers.push(
+                codedError(BILLING_ERROR_CODES.BUNDLE_RETIREMENT_REPLACEMENT_COVERED, {
                     count: heldWhole,
                     bundleKey: replacement.bundleKey,
                     version: replacement.version,
-                },
-            });
+                }),
+            );
         }
         const recent = reached.filter((row) => row.reachedRecently);
         if (recent.length > 0) {
-            blockers.push({
-                code: BILLING_ERROR_CODES.RETIREMENT_WITHIN_TWELVE_MONTHS,
-                message:
-                    `${recent.length} of these subscriptions were reached by a retirement within ` +
-                    'the last twelve months. A subscription is reached at most once a year.',
-                params: { count: recent.length },
-            });
+            blockers.push(
+                codedError(BILLING_ERROR_CODES.RETIREMENT_WITHIN_TWELVE_MONTHS, {
+                    count: recent.length,
+                }),
+            );
         }
         return {
             preview: {

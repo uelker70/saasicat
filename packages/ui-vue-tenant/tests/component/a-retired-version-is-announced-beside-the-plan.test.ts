@@ -216,7 +216,7 @@ describe('a retired version, beside the plan', () => {
         );
         expect(rows[0]).toEqual([i18n.versionOfferPriceMonthly, '€ 49.00', '€ 59.00']);
         expect(text).toContain(
-            'Bis einschließlich 2027-01-31 können Sie ohne Kündigungsfrist zum Ende Ihrer laufenden Periode kündigen.',
+            'Bis einschließlich 2027-01-31 können Sie ohne Kündigungsfrist zum Ende Ihres laufenden Abrechnungszeitraums kündigen.',
         );
     });
 
@@ -285,7 +285,7 @@ describe('the switch to the replacement, before the date', () => {
         await confirmingTheSwitch({ priceNet: 45, held: null });
 
         expect(dialogText()).toContain(
-            'Ab Ihrer nächsten Periode am 2026-11-01 zahlen Sie € 45.00 netto/Monat.',
+            'Ab Ihrem nächsten Abrechnungszeitraum am 2026-11-01 zahlen Sie € 45.00 netto/Monat.',
         );
     });
 
@@ -331,7 +331,7 @@ describe('the switch to the replacement, before the date', () => {
             ERROR_MESSAGES_DE.PLAN_CHANGE_BLOCKED,
         );
         expect([...alert.querySelectorAll('li')].map((li) => li.textContent!.trim())).toEqual([
-            'Das Paket Standard reicht für Ihren jetzigen Verbrauch nicht: Sie nutzen 6, erlaubt sind dort 5 (users). Bitte verringern Sie zuerst den Verbrauch.',
+            'Das Paket Standard reicht für Ihren jetzigen Verbrauch nicht: Sie nutzen 6, das Limit liegt dort bei 5 (users). Bitte verringern Sie zuerst den Verbrauch.',
         ]);
     });
 });

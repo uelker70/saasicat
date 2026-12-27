@@ -180,6 +180,7 @@ import { versionOnSaleOrNext } from '../client/version-sale.js';
 import MarketingPromotionsTab from '../features/marketing/MarketingPromotionsTab.vue';
 import { useSuperAdminNotify } from '../quasar/notify.js';
 import { usePromotionDeletion } from '../internal/marketing-catalog-page/use-promotion-deletion.js';
+import { trialCtaText } from '../internal/marketing-catalog-page/trial-words.js';
 import { useMarketingEntryEdits } from '../internal/marketing-catalog-page/use-marketing-entry-edits.js';
 import MarketingCatalogAdmin from '../internal/marketing-catalog-page/MarketingCatalogAdmin.vue';
 import MarketingCatalogHeader from '../internal/marketing-catalog-page/MarketingCatalogHeader.vue';
@@ -678,7 +679,7 @@ function promoColorOf(row: MarketingRow): string {
 // ─── CTA ───
 function autoCtaText(row: MarketingRow): string {
     if (!row.liveVersion) return msg.value.cta.contact;
-    if (row.m.trialEnabled) return formatMessage(msg.value.cta.trial, { days: row.m.trialDays });
+    if (row.m.trialEnabled) return trialCtaText(msg.value.cta, row.m.trialDays);
     return msg.value.cta.choosePlan;
 }
 function ctaText(row: MarketingRow): string {

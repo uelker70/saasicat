@@ -3588,6 +3588,8 @@ _Tested by:_
     - the first period is named before it is agreed to
         - the date the first period runs to is on the screen
         - a booking with no period to align to says nothing rather than nothing-as-a-date
+    - the minimum term says its length and its last day
+        - in %s, over %i
     - ending with the plan is stated, not left to be discovered
         - a plan that is already ending names the day
         - a plan that runs on shows no end date
@@ -14160,6 +14162,7 @@ _Tested by:_
         - where the preview names no deletion day, since only the platform holds it, says nothing of
           a deletion it was never told and says so when it confirms
         - in German, the deletion it lifts on the day told, and nothing of one where no day was told
+        - in %s, a notice of %i days
         - with an invoice still unpaid, the banner stays for it alone
         - refused because the deletion day came after it was opened: says why with the day, and the
           state is read again
@@ -26386,6 +26389,7 @@ _Tested by:_
         - brings the contract into view where it shows only on a later read
         - says when a contract was concluded and until when its minimum term runs as the
           installation’s days
+        - names a notice period of %i as a length
         - names the day the plan’s price holds from on its line, in the installation’s zone, and on
           no other
         - opens a contract into what it froze: its lines with where each came from, its invoices and
@@ -29073,6 +29077,7 @@ _Tested by:_
         - brings the contract into view where it shows only on a later read
         - says when a contract was concluded and until when its minimum term runs as the
           installation’s days
+        - names a notice period of %i as a length
         - names the day the plan’s price holds from on its line, in the installation’s zone, and on
           no other
         - opens a contract into what it froze: its lines with where each came from, its invoices and
@@ -29189,6 +29194,7 @@ _Tested by:_
     - the register of invoices
         - reads the platform’s current month once, and shows the months it answered
         - adds up each month per treatment and rate, and the whole span beneath
+        - names the months in words of the interface’s language
         - lists each invoice with how it stands, its subscriber and amounts, and whether its
           document is archived
         - leads into a subscriber’s record wherever the shell put the subscribers
@@ -41073,6 +41079,7 @@ _Tested by:_
         - brings the contract into view where it shows only on a later read
         - says when a contract was concluded and until when its minimum term runs as the
           installation’s days
+        - names a notice period of %i as a length
         - names the day the plan’s price holds from on its line, in the installation’s zone, and on
           no other
         - opens a contract into what it froze: its lines with where each came from, its invoices and
@@ -44868,21 +44875,22 @@ _Source:_ ADR 0008 · #217
 
 _Tested by:_
 
+- `packages/ui-vue/tests/an-operator-retires-a-version.test.js`
+    - what stands in the way of a retirement is said once
+        - ${locale}: the dialog of ${retired} says it as the platform does
 - `packages/ui-vue/tests/the-administration-says-what-the-menu-says.test.js`
-    - the chapters in plain words
-        - every built-in language has its builders’ words, and every chapter is there
-        - ${locale}: none says a builder’s word
-        - finds “${text}”
-        - leaves “${text}”
-        - an exception is kept while its sentence needs it, and reported afterwards
     - the sentences of the administration
         - every built-in language has its retired names
-        - ${locale}: no sentence says a name the menu has retired
+        - ${locale}: no sentence says a retired name
         - ${locale}: every exception still covers a sentence
+        - German finds “${text}”
+        - German leaves “${text}”
     - what the check finds
         - “${text}”
         - not “${text}”
         - it names the key, the sentence and the menu’s word
+        - it names the word to say where the menu has none
+        - an entry with ${what} fails
         - an exception holds for its own word only
         - an exception without its word is reported
         - a leaf that is not text fails instead of being passed over

@@ -625,6 +625,7 @@ _Tested by:_
         - brings the contract into view where it shows only on a later read
         - says when a contract was concluded and until when its minimum term runs as the
           installation’s days
+        - names a notice period of %i as a length
         - names the day the plan’s price holds from on its line, in the installation’s zone, and on
           no other
         - opens a contract into what it froze: its lines with where each came from, its invoices and

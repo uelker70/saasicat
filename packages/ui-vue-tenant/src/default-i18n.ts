@@ -171,6 +171,8 @@ export interface TenantPlanSectionI18n extends TaxNoteI18n, IssueSentenceI18n {
     /** Where no prorated amount is due today, whatever the reason. */
     bundlePreviewNoPrice: string;
     bundlePreviewMinimumTermLabel: string;
+    /** Stands behind a single month, `bundlePreviewMinimumTermMonths` behind several. */
+    bundlePreviewMinimumTermMonthsOne: string;
     bundlePreviewMinimumTermMonths: string;
     bundlePreviewMinimumTermNone: string;
     bundlePreviewFirstPeriodLabel: string;
@@ -735,6 +737,8 @@ export interface TenantPlanSectionI18n extends TaxNoteI18n, IssueSentenceI18n {
     returnPeriod: string;
     /** The days of notice a cancellation of the new subscription is owed: `{days}`. */
     returnNotice: string;
+    /** As `returnNotice`, where it is a single day. */
+    returnNoticeOne: string;
     /** As `returnNotice`, where none are owed. */
     returnNoNotice: string;
     /** The deletion the new subscription lifts, on `{deletesOn}`. */
@@ -832,7 +836,7 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
     cancelConfirmBody:
         'Ihr Abonnement läuft danach bis zum {date} unverändert weiter. Funktionen, Kontingente und Abrechnung bleiben bis dahin gleich.',
     cancelConfirmLate:
-        'Die Kündigungsfrist für die laufende Periode ist am {deadline} abgelaufen. Die Kündigung wird deshalb erst zum {date} wirksam.',
+        'Die Kündigungsfrist für den laufenden Abrechnungszeitraum ist am {deadline} abgelaufen. Die Kündigung wird deshalb erst zum {date} wirksam.',
     cancelConfirmAction: 'Zum {date} kündigen',
     cancelConfirmRetirement:
         'Weil Version {version} Ihres Pakets eingestellt wird, gilt bis einschließlich {date} keine Kündigungsfrist.',
@@ -907,6 +911,7 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
         'Während der Testphase fällt nichts an. Die Abrechnung beginnt mit dem ersten bezahlten Zeitraum.',
     bundlePreviewNoPrice: 'Heute wird nichts berechnet.',
     bundlePreviewMinimumTermLabel: 'Mindestlaufzeit',
+    bundlePreviewMinimumTermMonthsOne: 'Monat, bis',
     bundlePreviewMinimumTermMonths: 'Monate, bis',
     bundlePreviewMinimumTermNone: 'Keine Mindestlaufzeit',
     bundlePreviewFirstPeriodLabel: 'Erster Abrechnungszeitraum bis',
@@ -935,7 +940,7 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
     versionOfferLeadImprovement:
         'Diese Version bietet mehr und kostet nicht mehr. Ein Wechsel gilt sofort, kostet nichts, und Ihre Laufzeit bleibt.',
     versionOfferLeadMoreForMore:
-        'Diese Version bietet mehr und kostet mehr. Ein Wechsel gilt sofort; für den Rest der laufenden Periode wird die anteilige Differenz berechnet, wenn Ihr Abrechnungsrhythmus teurer wird.',
+        'Diese Version bietet mehr und kostet mehr. Ein Wechsel gilt sofort; für den Rest des laufenden Abrechnungszeitraums wird die anteilige Differenz berechnet, wenn Ihr Abrechnungsrhythmus teurer wird.',
     versionOfferLeadTakesAway:
         'Diese Version enthält weniger als Ihre jetzige. Ein Wechsel gilt erst zum Ende Ihrer Laufzeit; bis dahin bleibt alles, wie es ist.',
     versionOfferNoAction:
@@ -954,7 +959,7 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
     versionOfferTakeAction: 'Zu Version {version} wechseln',
     versionOfferConfirmTitle: 'Zu Version {version} wechseln?',
     versionOfferConfirmMoreForMore:
-        'Der Wechsel gilt sofort. Für den Rest der laufenden Periode wird die anteilige Differenz berechnet, wenn Ihr Abrechnungsrhythmus teurer wird; ab der nächsten Periode gilt der neue Preis.',
+        'Der Wechsel gilt sofort. Für den Rest des laufenden Abrechnungszeitraums wird die anteilige Differenz berechnet, wenn Ihr Abrechnungsrhythmus teurer wird; ab dem nächsten Abrechnungszeitraum gilt der neue Preis.',
     versionOfferConfirmTakesAway:
         'Der Wechsel gilt zum {date}. Ab dann enthält Ihr Paket, was in der Spalte „Neue Version“ steht. Was dort fehlt oder niedriger ist, entfällt. Bis dahin bleibt alles, wie es ist.',
     versionOfferConfirmAction: 'Wechsel bestätigen',
@@ -967,7 +972,7 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
     versionRetiredCaption: 'Ihre Version und die, auf der Ihr Abonnement weiterläuft',
     versionRetiredColumnReplacement: 'Ab {date} (Version {version})',
     versionRetiredCancel:
-        'Bis einschließlich {date} können Sie ohne Kündigungsfrist zum Ende Ihrer laufenden Periode kündigen.',
+        'Bis einschließlich {date} können Sie ohne Kündigungsfrist zum Ende Ihres laufenden Abrechnungszeitraums kündigen.',
     versionRetiredNoAction:
         'Wenn Sie nichts tun, läuft Ihr Abonnement ab dann auf der neuen Version weiter.',
     versionRetiredSwitch: 'Jetzt wechseln',
@@ -975,7 +980,7 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
     versionRetiredSwitchHeld:
         'Ihr Abonnement läuft ab sofort auf {plan} (Version {version}). Bis einschließlich {day} zahlen Sie weiter {held}, ab {date} {price}.',
     versionRetiredSwitchNextPeriod:
-        'Ihr Abonnement läuft ab sofort auf {plan} (Version {version}). Ab Ihrer nächsten Periode am {date} zahlen Sie {price}.',
+        'Ihr Abonnement läuft ab sofort auf {plan} (Version {version}). Ab Ihrem nächsten Abrechnungszeitraum am {date} zahlen Sie {price}.',
     versionRetiredSwitchCancelLapses:
         'Mit dem Wechsel entfällt die Kündigung ohne Frist. Ihre Laufzeit bleibt, wie sie ist.',
     versionRetiredSwitchConfirm: 'Wechsel bestätigen',
@@ -1272,6 +1277,7 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
         'Auf einer eigenen Rechnung schreiben wir Ihnen {amount} netto aus Ihrem bisherigen Abonnement gut.',
     returnPeriod: 'Beginnt am {start}; der erste Zeitraum läuft bis einschließlich {end}.',
     returnNotice: 'Kündbar zum Ende eines Zeitraums mit einer Frist von {days} Tagen.',
+    returnNoticeOne: 'Kündbar zum Ende eines Zeitraums mit einer Frist von {days} Tag.',
     returnNoNotice: 'Kündbar zum Ende jedes Zeitraums.',
     returnDeletionLifted: 'Ihre Daten werden dann nicht mehr am {deletesOn} gelöscht.',
     returnOpensAtOnce: 'Das Konto lässt sich sofort wieder ändern.',
@@ -1329,7 +1335,7 @@ export const DEFAULT_I18N_EN: TenantPlanSectionI18n = {
         'To benefit immediately, keep the yearly cycle: the change then takes effect today and is billed pro rata for the running year.',
     wizardDeferredKeepYearly: 'Keep yearly and switch today',
     wizardDeferredAcknowledge: 'I understand that the change takes effect on {date}.',
-    wizardDowngradeLead: 'From {date} you no longer have {count} feature(s).',
+    wizardDowngradeLead: 'From {date} you no longer have the following features (count: {count}).',
     wizardDowngradeLeadQuotasOnly: 'From {date} the smaller quotas of {plan} apply.',
     wizardDowngradeBody:
         'Your current contract runs unchanged until {lastDay}. The change deletes no data; a larger plan makes it usable again.',
@@ -1423,6 +1429,7 @@ export const DEFAULT_I18N_EN: TenantPlanSectionI18n = {
         'Nothing is charged during the trial — billing starts with the first paid period.',
     bundlePreviewNoPrice: 'Nothing is charged today.',
     bundlePreviewMinimumTermLabel: 'Minimum term',
+    bundlePreviewMinimumTermMonthsOne: 'month, until',
     bundlePreviewMinimumTermMonths: 'months, until',
     bundlePreviewMinimumTermNone: 'No minimum term',
     bundlePreviewFirstPeriodLabel: 'First billing period until',
@@ -1782,6 +1789,7 @@ export const DEFAULT_I18N_EN: TenantPlanSectionI18n = {
         'On an invoice of its own we credit you {amount} net from your previous subscription.',
     returnPeriod: 'Starts on {start}; the first period runs to the end of {end}.',
     returnNotice: "Can be cancelled to the end of a period with {days} days' notice.",
+    returnNoticeOne: "Can be cancelled to the end of a period with {days} day's notice.",
     returnNoNotice: 'Can be cancelled to the end of any period.',
     returnDeletionLifted: 'Your data is then no longer deleted on {deletesOn}.',
     returnOpensAtOnce: 'The account can be changed again at once.',

@@ -108,7 +108,7 @@ export const commonMessages = defineMessages(
         // every retirement surface says it (`retirementProgressParts`).
         retirementProgress: {
             moved: '{count} umgezogen',
-            waiting: '{count} warten auf ihr Datum',
+            waiting: '{count} noch nicht fällig',
             overdue: '{count} überfällig',
             ended: '{count} beendet',
             notTold: '{count} nicht zugestellt',
@@ -219,7 +219,7 @@ export const commonMessages = defineMessages(
         },
         retirementProgress: {
             moved: '{count} moved',
-            waiting: '{count} waiting for their date',
+            waiting: '{count} not due yet',
             overdue: '{count} overdue',
             ended: '{count} ended',
             notTold: '{count} not told',

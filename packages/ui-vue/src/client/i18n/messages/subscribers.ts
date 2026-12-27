@@ -449,6 +449,7 @@ export const subscribersMessages = defineMessages(
             confirmation: 'Bestätigung',
             noTerms: 'keine',
             noticeDays: '{days} Tage',
+            noticeDaysOne: '{days} Tag',
             statuses: {
                 active: 'In Kraft',
                 scheduled: 'Geplant',
@@ -1129,6 +1130,7 @@ export const subscribersMessages = defineMessages(
             confirmation: 'Confirmation',
             noTerms: 'none',
             noticeDays: '{days} days',
+            noticeDaysOne: '{days} day',
             statuses: {
                 active: 'In force',
                 scheduled: 'Scheduled',

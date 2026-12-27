@@ -877,6 +877,8 @@ _Tested by:_
     - the first period is named before it is agreed to
         - the date the first period runs to is on the screen
         - a booking with no period to align to says nothing rather than nothing-as-a-date
+    - the minimum term says its length and its last day
+        - in %s, over %i
     - ending with the plan is stated, not left to be discovered
         - a plan that is already ending names the day
         - a plan that runs on shows no end date

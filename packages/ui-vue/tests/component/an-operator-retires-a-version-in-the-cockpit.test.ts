@@ -100,7 +100,7 @@ const withWarnings = (warnings: Notice[], blockers: Notice[] = []): Preview => (
 const ADD_ONS_END: Notice = {
     code: 'RETIREMENT_REPLACEMENT_ENDS_ADD_ONS',
     message:
-        '3 of these subscriptions hold an add-on that version 2 of STANDARD includes whole; it ends on the date.',
+        'Subscriptions with an add-on that version 2 of STANDARD includes whole: 3. Such an add-on ends on the day of the move.',
     params: { count: 3, planKey: 'STANDARD', version: 2 },
 };
 
@@ -278,11 +278,7 @@ describe('retiring a version in the plan cockpit', () => {
         await settle();
 
         const parts = wrapper.findAll('.sa-retirement-progress');
-        expect(parts.map((part) => part.text())).toEqual([
-            '1 overdue',
-            '1 waiting for their date',
-            '3 moved',
-        ]);
+        expect(parts.map((part) => part.text())).toEqual(['1 overdue', '1 not due yet', '3 moved']);
         expect(parts[0]!.classes()).toContain('sa-retirement-progress--attention');
         expect(parts[1]!.classes()).not.toContain('sa-retirement-progress--attention');
     });
@@ -311,10 +307,7 @@ describe('retiring a version in the plan cockpit', () => {
         await settle();
 
         const parts = wrapper.findAll('.sa-retirement-progress');
-        expect(parts.map((part) => part.text())).toEqual([
-            '2 not told',
-            '1 waiting for their date',
-        ]);
+        expect(parts.map((part) => part.text())).toEqual(['2 not told', '1 not due yet']);
         expect(parts[0]!.classes()).toContain('sa-retirement-progress--attention');
         expect(parts[1]!.classes()).not.toContain('sa-retirement-progress--attention');
     });
@@ -383,10 +376,7 @@ describe('retiring a version in the plan cockpit', () => {
         await settle();
 
         const parts = wrapper.findAll('.sa-retirement-progress');
-        expect(parts.map((part) => part.text())).toEqual([
-            '2 waiting for their date',
-            '2 reminded',
-        ]);
+        expect(parts.map((part) => part.text())).toEqual(['2 not due yet', '2 reminded']);
         expect(parts[1]!.classes()).not.toContain('sa-retirement-progress--attention');
     });
 
@@ -418,8 +408,10 @@ describe('retiring a version in the plan cockpit', () => {
         const text = document.body.textContent ?? '';
         expect(text).toContain('Replacement: STANDARD v2');
         expect(text).toMatch(/Monthly\s*€49 → €59/);
-        expect(text).toContain('Reaches 2 subscriptions');
-        expect(text).toContain('2 move on 02/01/2027 — may cancel without notice until 01/31/2027');
+        expect(text).toContain('Subscriptions reached: 2');
+        expect(text).toContain(
+            'Moving on 02/01/2027: 2 — may cancel without notice until 01/31/2027',
+        );
         expect(text).toContain('1 ended');
         expect(announced).toEqual([]);
     });
@@ -438,7 +430,7 @@ describe('retiring a version in the plan cockpit', () => {
         await settle();
 
         expect(document.body.textContent).toContain(
-            '1 of these subscriptions were reached by a retirement within the last twelve months',
+            'Already reached by a retirement within the last twelve months: 1. A subscription is reached at most once a year.',
         );
         expect(dialogButton('Announce').disabled).toBe(true);
     });
@@ -454,7 +446,7 @@ describe('retiring a version in the plan cockpit', () => {
         expect(announced).toEqual([
             ['pv-1', { replacementPlanVersionId: 'pv-2', subscriptionIds: ['s-1', 's-2'] }, '1'],
         ]);
-        expect(document.body.textContent).toContain('Announced. 2 subscriptions told');
+        expect(document.body.textContent).toContain('Announced. Subscriptions told: 2.');
     });
 });
 
@@ -482,7 +474,7 @@ describe('a retirement whose replacement includes an add-on some subscriptions h
         expect(banners()).toEqual([
             {
                 tone: 'sa-banner--warning',
-                text: '3 of these subscriptions hold an add-on that v2 of STANDARD includes whole. It ends on the day they move — checked again on that day. You can announce all the same.',
+                text: 'Subscriptions with an add-on that version 2 of STANDARD includes whole: 3. Such an add-on ends on the day of the move. This is checked again on that day. You can announce all the same.',
             },
         ]);
         expect(dialogButton('Announce').disabled).toBe(false);
@@ -499,7 +491,7 @@ describe('a retirement whose replacement includes an add-on some subscriptions h
         expect(banners()).toEqual([
             {
                 tone: 'sa-banner--warning',
-                text: '3 dieser Abonnements halten ein Zusatzpaket, das v2 von STANDARD ganz enthält. Es endet am Tag ihres Wechsels — geprüft wird an diesem Tag noch einmal. Sie können trotzdem ankündigen.',
+                text: 'Abonnements mit einem Zusatzpaket, das Version 2 von STANDARD ganz enthält: 3. Ein solches Zusatzpaket endet am Tag des Wechsels. An diesem Tag wird das noch einmal geprüft. Sie können trotzdem ankündigen.',
             },
         ]);
     });

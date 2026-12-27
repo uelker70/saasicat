@@ -582,6 +582,7 @@ _Tested by:_
         - brings the contract into view where it shows only on a later read
         - says when a contract was concluded and until when its minimum term runs as the
           installation’s days
+        - names a notice period of %i as a length
         - names the day the plan’s price holds from on its line, in the installation’s zone, and on
           no other
         - opens a contract into what it froze: its lines with where each came from, its invoices and
@@ -3269,6 +3270,7 @@ _Tested by:_
         - brings the contract into view where it shows only on a later read
         - says when a contract was concluded and until when its minimum term runs as the
           installation’s days
+        - names a notice period of %i as a length
         - names the day the plan’s price holds from on its line, in the installation’s zone, and on
           no other
         - opens a contract into what it froze: its lines with where each came from, its invoices and
@@ -3385,6 +3387,7 @@ _Tested by:_
     - the register of invoices
         - reads the platform’s current month once, and shows the months it answered
         - adds up each month per treatment and rate, and the whole span beneath
+        - names the months in words of the interface’s language
         - lists each invoice with how it stands, its subscriber and amounts, and whether its
           document is archived
         - leads into a subscriber’s record wherever the shell put the subscribers

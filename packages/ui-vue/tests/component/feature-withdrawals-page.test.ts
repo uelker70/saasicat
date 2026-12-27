@@ -94,7 +94,7 @@ describe('FeatureWithdrawalsPage', () => {
         expect(text).toContain('Data export (EXPORT)');
         expect(text).toContain('The export service has been switched off.');
         expect(text).toMatch(
-            /3 subscriptions, 2 told, 1 ended at once|3 Abonnements, 2 informiert, 1 sofort beendet/,
+            /Subscriptions: 3 · told: 2 · ended at once: 1|Abonnements: 3 · informiert: 2 · sofort beendet: 1/,
         );
         expect(text).toMatch(/Withdrawn|Zurückgezogen/);
         expect(text).toMatch(/Lifted|Aufgehoben/);
@@ -216,12 +216,12 @@ describe('withdrawing in the dialog', () => {
     test('says whom it reaches, who holds it only by special terms, and who ends before', async () => {
         await mountWithdrawDialog(previewOf());
         const text = document.body.textContent ?? '';
-        expect(text).toMatch(/Reaches 2 subscriptions|Erreicht 2 Abonnements/);
+        expect(text).toMatch(/Subscriptions reached: 2|Erreichte Abonnements: 2/);
         expect(text).toMatch(
-            /1 of them hold the feature through special terms only|1 davon haben das Feature nur über Sonderkonditionen/,
+            /with the feature through special terms only: 1\.|mit der Funktion nur über Sonderkonditionen: 1\./,
         );
         expect(text).toMatch(
-            /1 subscriptions end before the date|1 Abonnements enden vor dem Datum/,
+            /end before the date and are not told: 1\.|vor dem Datum enden und nicht informiert werden: 1\./,
         );
     });
 
@@ -229,7 +229,7 @@ describe('withdrawing in the dialog', () => {
         const flow = await mountWithdrawDialog(previewOf());
         const text = document.body.textContent ?? '';
         expect(text).toMatch(/Pro \(PRO\), (Monthly|Monatlich)/);
-        expect(text).toMatch(/2 lines, lowest price|2 Zeilen, niedrigster Preis/);
+        expect(text).toMatch(/Lines: 2 · lowest price|Zeilen: 2 · niedrigster Preis/);
         expect(withdrawButton()?.hasAttribute('disabled')).toBe(false);
 
         flow.setAmount(featureWithdrawalTargetKeyOf(PRO as never), 50);

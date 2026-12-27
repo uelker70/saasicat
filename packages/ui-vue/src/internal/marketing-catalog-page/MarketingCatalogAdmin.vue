@@ -487,6 +487,7 @@ import { useRowReorder } from '../../vue/use-row-reorder.js';
 import { useSaMessages } from '../../vue/use-super-admin-i18n.js';
 import { useVersionSaleText } from '../../vue/use-version-sale-text.js';
 import MarketingEntryField from './MarketingEntryField.vue';
+import { trialCtaText } from './trial-words.js';
 import type {
     FeatureSuggestion,
     MarketingFieldEdits,
@@ -683,7 +684,7 @@ function moveBy(index: number, direction: -1 | 1): void {
 
 /** Hint below the trial toggle — shows the auto CTA text for the set trial days. */
 function trialCtaHint(row: MarketingRow): string {
-    const cta = formatMessage(msg.value.cta.trial, { days: row.m.trialDays });
+    const cta = trialCtaText(msg.value.cta, row.m.trialDays);
     return formatMessage(msg.value.admin.ctaAutoHint, { cta });
 }
 </script>

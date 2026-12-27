@@ -78,9 +78,9 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
     PLAN_TERMINATE_BEFORE_RETIREMENT_MOVES:
         'Subscriptions still move to version {version} of {planKey}, so it can end on {date} at the earliest.',
     PLAN_TERMINATE_WHILE_MOVES_OVERDUE:
-        '{count} subscriptions are past their date and still to be moved to version {version} of {planKey}, so it cannot end until they have moved.',
+        'Subscriptions whose move to version {version} of {planKey} is overdue: {count}. This version cannot end until all of them have moved.',
     PLAN_TERMINATE_WHILE_NOTICES_UNDELIVERED:
-        '{count} subscriptions have not yet been told that they move to version {version} of {planKey}, so it cannot end until they have been.',
+        'Subscriptions not yet told that they move to version {version} of {planKey}: {count}. This version cannot end until all of them have been told.',
     BUNDLE_VERSION_ALREADY_PUBLISHED:
         'This add-on version ({versionId}) is already published. It can neither be published again nor discarded.',
     BUNDLE_VERSION_NOT_EDITABLE:
@@ -120,7 +120,7 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
     PLAN_VERSION_NOT_FOUND: 'Version “{versionId}” of the plan was not found.',
     BUNDLE_NOT_FOUND: "Add-on '{bundleId}' not found",
     BUNDLE_DELETE_WHILE_RETIREMENT_MOVES_PENDING:
-        '{count} bookings still move onto a version of {bundleKey}, as a retirement told them. The add-on can be deleted once they have.',
+        'Bookings still to move onto a version of {bundleKey}, as a retirement told them: {count}. The add-on can be deleted once all of them have moved.',
     BUNDLE_VERSION_NOT_FOUND: 'This version of the add-on was not found.',
     FEATURE_NOT_FOUND: "Feature '{featureKey}' not found",
     QUOTA_NOT_FOUND: "Quota '{quotaKey}' not found",
@@ -207,16 +207,16 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
     RETIREMENT_REPLACEMENT_NOT_ON_SALE:
         'Version {version} of {planKey} is not on sale, so subscriptions cannot continue on it.',
     RETIREMENT_REPLACEMENT_NOT_SOLD_IN_RHYTHM:
-        '{count} of these subscriptions are billed in a rhythm version {version} of {planKey} has no price for, so they cannot continue on it.',
+        'Subscriptions billed in a rhythm that version {version} of {planKey} has no price for: {count}. They cannot continue on this version.',
     RETIREMENT_REPLACEMENT_CANNOT_CARRY_BUNDLES:
-        '{count} of these subscriptions hold an add-on that cannot run on version {version} of {planKey}, so they cannot continue on it.',
+        'Subscriptions with an add-on that cannot run on version {version} of {planKey}: {count}. They cannot continue on this version.',
     RETIREMENT_REPLACEMENT_ENDS_ADD_ONS:
-        '{count} of these subscriptions hold an add-on that version {version} of {planKey} includes whole; it ends on the date.',
+        'Subscriptions with an add-on that version {version} of {planKey} includes whole: {count}. Such an add-on ends on the day of the move.',
     RETIREMENT_REPLACEMENT_IS_RETIRED: 'A version cannot be its own replacement.',
     RETIREMENT_NOTHING_AFFECTED:
         'No running subscription is on version {version} of {planKey}, so there is nobody to tell.',
     RETIREMENT_WITHIN_TWELVE_MONTHS:
-        '{count} of these subscriptions were reached by a retirement within the last twelve months. A subscription is reached at most once a year.',
+        'Already reached by a retirement within the last twelve months: {count}. A subscription is reached at most once a year.',
     RETIREMENT_PREVIEW_CHANGED:
         'The subscriptions this retirement reaches changed since they were shown. Look at them again before announcing it.',
     BUNDLE_RETIREMENT_VERSION_ON_SALE:
@@ -226,9 +226,9 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
     BUNDLE_RETIREMENT_REPLACEMENT_OF_ANOTHER_BUNDLE:
         'The replacement is a version of {replacementBundleKey}, not of {bundleKey}. A booking continues on a version of its own add-on.',
     BUNDLE_RETIREMENT_REPLACEMENT_CANNOT_RUN:
-        '{count} of these bookings run beside a plan that version {version} of {bundleKey} cannot run beside, so they cannot continue on it.',
+        'Bookings beside a plan that version {version} of {bundleKey} cannot run beside: {count}. They cannot continue on this version.',
     BUNDLE_RETIREMENT_REPLACEMENT_COVERED:
-        '{count} of these bookings run beside a plan or add-ons that already include every feature of version {version} of {bundleKey}, so they would pay for it twice on it.',
+        'Bookings beside a plan or add-ons that already include every feature of version {version} of {bundleKey}: {count}. On this version they would pay for those features twice.',
     BUNDLE_RETIREMENT_NOTHING_AFFECTED:
         'No running booking is on version {version} of {bundleKey}, so there is nobody to tell.',
     BUNDLE_RETIREMENT_REINSTATE_REFUSED:
@@ -496,7 +496,7 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
         'A checkout offer can yield only one contract, and only once its line items are frozen.',
     CHECKOUT_OFFER_PLAN_LINE_ITEM_REQUIRED: 'A checkout offer requires a frozen plan line item.',
     CHECKOUT_OFFER_BUNDLE_LINE_ITEMS_REQUIRED:
-        'Every selected bundle version requires a frozen bundle line item.',
+        'Every selected add-on requires a frozen add-on line item.',
     CHECKOUT_OFFER_BUNDLE_VERSION_NOT_BOOKABLE:
         'At least one add-on from the offer can no longer be booked.',
     CHECKOUT_OFFER_FEATURE_DEPENDENCY_UNSATISFIED:
@@ -538,9 +538,9 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
         "Checkout offer '{offerId}' concludes a first contract, and this tenant already has one. A running subscription changes through its plan and its add-ons.",
     CHECKOUT_OFFER_ADD_ON_BOOKED_IN_ANOTHER_VERSION:
         "Checkout offer '{offerId}' names version {offeredVersion} of add-on '{bundleKey}', which this tenant has booked in version {bookedVersion} (booking {subscriptionBundleId}). Its version changes through the offer beside the add-on.",
-    SUBSCRIPTION_CONTRACT_NOT_FOUND: "SubscriptionContract '{contractId}' not found",
+    SUBSCRIPTION_CONTRACT_NOT_FOUND: "Subscription contract '{contractId}' not found",
     NO_ACTIVE_SUBSCRIPTION_CONTRACT: 'No active subscription contract for tenant {tenantId}',
-    SUBSCRIPTION_CONTRACT_ALREADY_CLOSED: "SubscriptionContract '{contractId}' is already closed",
+    SUBSCRIPTION_CONTRACT_ALREADY_CLOSED: "Subscription contract '{contractId}' is already closed",
     SUBSCRIPTION_CONTRACT_CHANGED:
         "The contracts of tenant '{tenantId}' changed while a successor was being written or a contract was being ended, or one begins after the moment the successor would take effect, so it would run beside another. Nothing was written.",
     SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED:

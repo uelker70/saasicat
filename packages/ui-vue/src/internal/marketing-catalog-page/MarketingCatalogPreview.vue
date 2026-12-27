@@ -123,7 +123,7 @@
                         v-if="showTrialNote(row) && !promoOf(row)"
                         class="sa-marketing-card-trialnote"
                     >
-                        {{ formatMessage(msg.preview.trialNote, { days: row.m.trialDays }) }}
+                        {{ trialNoteText(msg.preview, row.m.trialDays) }}
                     </div>
                     <div v-if="promoTextsOf(row).fineprint" class="sa-marketing-card-fineprint">
                         {{ promoTextsOf(row).fineprint }}
@@ -161,6 +161,7 @@ import type {
 import { keepOneRecommended } from '@saasicat/core';
 import { formatMessage } from '../../client/i18n/format.js';
 import { useSaMessages } from '../../vue/use-super-admin-i18n.js';
+import { trialNoteText } from './trial-words.js';
 import type { MarketingRow } from './types.js';
 
 const props = defineProps<{

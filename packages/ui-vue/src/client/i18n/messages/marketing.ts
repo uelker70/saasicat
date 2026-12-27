@@ -32,6 +32,7 @@ export const marketingMessages = defineMessages(
         cta: {
             contact: 'Kontakt aufnehmen',
             trial: 'Jetzt {days} Tage testen',
+            trialOne: 'Jetzt {days} Tag testen',
             choosePlan: 'Plan wählen',
         },
         preview: {
@@ -46,6 +47,7 @@ export const marketingMessages = defineMessages(
             regularPrice: 'regulär',
             orYearly: 'oder {price} jährlich',
             trialNote: '{days} Tage kostenlos testen',
+            trialNoteOne: '{days} Tag kostenlos testen',
             promoBadgeFallback: 'Aktion',
             noTopFeatures: 'Noch keine Leistungen eingetragen.',
         },
@@ -173,6 +175,7 @@ export const marketingMessages = defineMessages(
         cta: {
             contact: 'Get in touch',
             trial: 'Start your {days}-day trial',
+            trialOne: 'Start your {days}-day trial',
             choosePlan: 'Choose plan',
         },
         preview: {
@@ -187,6 +190,7 @@ export const marketingMessages = defineMessages(
             regularPrice: 'regular',
             orYearly: 'or {price} yearly',
             trialNote: 'Try {days} days for free',
+            trialNoteOne: 'Try {days} day for free',
             promoBadgeFallback: 'Promotion',
             noTopFeatures: 'No top features maintained.',
         },
@@ -224,7 +228,7 @@ export const marketingMessages = defineMessages(
             ctaAutoHint: 'The CTA text is generated automatically (“{cta}”).',
             ctaOverrideLabel: 'Override CTA text (optional)',
             ctaOverrideHint: 'leave empty for the auto text',
-            topFeatureCount: '{count} entries',
+            topFeatureCount: 'Entries: {count}',
             featureLabelPlaceholder: 'e.g. Advanced reporting',
             featureStrongPlaceholder: 'Highlight, e.g. up to 100',
             moveUp: 'Move up',

@@ -241,7 +241,7 @@ describe('retiring an add-on version where the add-on is managed', () => {
         const parts = [...banner.querySelectorAll('.sa-retirement-progress')];
         expect(parts.map((part) => part.textContent?.trim())).toEqual([
             '1 overdue',
-            '2 waiting for their date',
+            '2 not due yet',
         ]);
         expect(parts[0]!.classList).toContain('sa-retirement-progress--attention');
         expect(parts[1]!.classList).not.toContain('sa-retirement-progress--attention');
@@ -271,9 +271,9 @@ describe('retiring an add-on version where the add-on is managed', () => {
         expect(text).toContain('Replacement: SEATS v2');
         expect(text).toMatch(/Monthly\s*€9 → €11/);
         expect(text).toContain('List prices. Where a plan sets a price of its own');
-        expect(text).toContain('Reaches 2 bookings');
+        expect(text).toContain('Bookings reached: 2');
         expect(text).toContain(
-            '2 move on 02/01/2027 — may cancel without the minimum term until 01/31/2027',
+            'Moving on 02/01/2027: 2 — may cancel without the minimum term until 01/31/2027',
         );
         expect(text).toContain('1 ended');
         expect(mountedPage.announced).toEqual([]);
@@ -313,7 +313,7 @@ describe('retiring an add-on version where the add-on is managed', () => {
         await settle();
 
         expect(document.body.textContent).toContain(
-            '1 of these bookings run beside a plan that v2 of SEATS cannot run beside',
+            'Bookings beside a plan that version 2 of SEATS cannot run beside: 1.',
         );
         expect(dialogButton('Announce').disabled).toBe(true);
     });
@@ -340,7 +340,7 @@ describe('retiring an add-on version where the add-on is managed', () => {
                 CODE,
             ],
         ]);
-        expect(document.body.textContent).toContain('Announced. 2 bookings told');
+        expect(document.body.textContent).toContain('Announced. Bookings told: 2.');
     });
 });
 
@@ -378,7 +378,7 @@ describe('an add-on retirement whose replacement the plan and add-ons beside it 
             'of which 1: the replacement does not fit',
             'of which 2: replacement already included',
             'of which 1: nobody reached yet',
-            '2 waiting for their date',
+            '2 not due yet',
         ]);
     });
 
@@ -413,7 +413,7 @@ describe('an add-on retirement whose replacement the plan and add-ons beside it 
         expect(progressPills(mountedPage)).toEqual([
             '1 not told',
             'of which 1: nobody reached yet',
-            '2 waiting for their date',
+            '2 not due yet',
         ]);
     });
 
@@ -446,7 +446,7 @@ describe('an add-on retirement whose replacement the plan and add-ons beside it 
         const text = await previewing([COVERED]);
 
         expect(text).toContain(
-            '2 of these bookings run beside a plan or add-ons that already include every feature of v2 of SEATS, so on it they would pay for those features twice.',
+            'Bookings beside a plan or add-ons that already include every feature of version 2 of SEATS: 2. On this version they would pay for those features twice.',
         );
         expect(text).not.toContain(COVERED.message);
         expect(dialogButton('Announce').disabled).toBe(true);
@@ -457,7 +457,7 @@ describe('an add-on retirement whose replacement the plan and add-ons beside it 
         const text = await previewing([COVERED], 'de');
 
         expect(text).toContain(
-            '2 dieser Buchungen laufen neben einem Plan oder Zusatzpaketen, die schon alle Funktionen von Version 2 von SEATS enthalten — darauf würden sie sie doppelt bezahlen.',
+            'Buchungen neben einem Plan oder Zusatzpaketen, die alle Funktionen von Version 2 von SEATS schon enthalten: 2. Auf dieser Version würden sie diese Funktionen doppelt bezahlen.',
         );
         expect(dialogButton('Ankündigen').disabled).toBe(true);
     });
@@ -467,9 +467,9 @@ describe('an add-on retirement whose replacement the plan and add-ons beside it 
         const text = await previewing([CANNOT_RUN, COVERED]);
 
         expect(text).toContain(
-            '1 of these bookings run beside a plan that v2 of SEATS cannot run beside',
+            'Bookings beside a plan that version 2 of SEATS cannot run beside: 1.',
         );
-        expect(text).toContain('2 of these bookings run beside a plan or add-ons that already');
+        expect(text).toContain('Bookings beside a plan or add-ons that already include every');
         expect(dialogButton('Announce').disabled).toBe(true);
     });
 });

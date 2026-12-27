@@ -251,7 +251,7 @@ export const promosMessages = defineMessages(
         },
         editDialog: {
             title: 'Edit promo code',
-            redemptionsSoFar: '{count} redemptions so far',
+            redemptionsSoFar: 'Redeemed so far: {count}',
         },
     },
 );

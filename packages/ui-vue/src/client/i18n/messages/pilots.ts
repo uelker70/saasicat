@@ -127,12 +127,13 @@ export const pilotsMessages = defineMessages(
         },
     },
     {
-        subtitleCount: '{count} pilot tenants in total.',
+        subtitleCount: 'Pilot tenants: {count}',
         createAction: 'Create pilot',
         list: {
             tileExpiring: 'Expiring soon',
             tileExpiringHint: '≤ 14 days',
-            reviewSoonBanner: '{count} pilot tenants end within the next 30 days — please review.',
+            reviewSoonBanner:
+                'Pilot tenants that end within the next 30 days: {count}. Please review.',
             columnSlug: 'Slug',
             columnPlan: 'Plan',
             columnNote: 'Note',

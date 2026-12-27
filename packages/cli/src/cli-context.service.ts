@@ -113,7 +113,7 @@ export class CliContextService {
     // ---------------------------------------------------------------------
 
     /**
-     * Prompts the user for a TOTP code and verifies it against the stored
+     * Prompts the user for a one-time code (TOTP) and verifies it against the stored
      * secret (via the platform `MfaService` → `MfaPort`).
      *
      * Bypass: `process.env[mfaSkipEnvVar] === '1'` AND `!isProductionEnvironment()`.
@@ -136,7 +136,7 @@ export class CliContextService {
             );
         }
 
-        const code = await this.prompt('TOTP-Code: ');
+        const code = await this.prompt('One-time code from your authenticator app: ');
         const ok = await this.mfa.verify({ userId, code });
         if (!ok) {
             throw new CliError('MFA_FAILED', ERROR_MESSAGES_EN.MFA_FAILED, 3);

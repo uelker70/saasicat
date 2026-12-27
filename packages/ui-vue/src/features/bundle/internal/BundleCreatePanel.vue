@@ -182,7 +182,12 @@
                         }}
                     </template>
                     <template v-if="form.planIds.length > 0">
-                        · <b>{{ form.planIds.length }}</b> {{ msg.create.summaryPlanCompat }}
+                        · <b>{{ form.planIds.length }}</b>
+                        {{
+                            form.planIds.length === 1
+                                ? msg.create.summaryPlanCompatOne
+                                : msg.create.summaryPlanCompat
+                        }}
                     </template>
                 </span>
             </span>

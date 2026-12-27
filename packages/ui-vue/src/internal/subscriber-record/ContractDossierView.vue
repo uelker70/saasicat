@@ -187,9 +187,11 @@ const confirmationState = computed(() => {
     });
 });
 
-const notice = computed(() =>
-    formatMessage(msg.value.contracts.noticeDays, { days: props.contract.cancellationNoticeDays }),
-);
+const notice = computed(() => {
+    const { noticeDays, noticeDaysOne } = msg.value.contracts;
+    const count = props.contract.cancellationNoticeDays;
+    return formatMessage(count === 1 ? noticeDaysOne : noticeDays, { days: count });
+});
 
 const totals = computed(() => {
     const data = read.value;

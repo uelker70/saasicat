@@ -40,7 +40,7 @@ export const discoveryMessages = defineMessages(
         },
         kpi: {
             featuresTotal: 'Funktionen gesamt',
-            featuresTotalSub: 'aus {count} Bausteinen im Code',
+            featuresTotalSub: 'aus Bausteinen im Code: {count}',
             approved: 'Freigegeben',
             approvedSub: 'für Pläne und Zusatzpakete verwendbar',
             pending: 'Ausstehend',
@@ -156,7 +156,7 @@ export const discoveryMessages = defineMessages(
         },
         kpi: {
             featuresTotal: 'Features total',
-            featuresTotalSub: 'aggregated from {count} capabilities',
+            featuresTotalSub: 'from capabilities in the code: {count}',
             approved: 'Approved',
             approvedSub: 'ready for planning',
             pending: 'Pending',

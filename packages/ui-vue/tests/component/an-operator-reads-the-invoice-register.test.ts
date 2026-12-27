@@ -11,7 +11,7 @@
 // @requirement SC-ADM-042 — An operator lists the invoices of chosen months, summed per tax treatment and rate
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { defineComponent } from 'vue';
+import { defineComponent, ref } from 'vue';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import {
     INVOICE_ERROR_CODES,
@@ -33,6 +33,7 @@ import {
 } from '../../src/vue/standard-page-routes.js';
 import { SUPER_ADMIN_MANIFEST_KEY } from '../../src/vue/super-admin-context.js';
 import { SUPER_ADMIN_NOTIFY_KEY } from '../../src/vue/ui-notify.js';
+import { createSuperAdminI18n, SUPER_ADMIN_I18N_KEY } from '../../src/vue/use-super-admin-i18n.js';
 import { dialog, enterTheCode, fieldOf, settle, typeInto } from './support/dialog-flow.js';
 import { provideStubResources } from './support/stub-resources.js';
 import { RECORD } from './support/subscriber-record.js';
@@ -111,7 +112,9 @@ async function mountRegister({
     rows = ROWS,
     standardPageRoute = standardPageRouteOf(undefined),
     exportRefusal = null,
+    locale = 'en',
 }: {
+    locale?: 'de' | 'en';
     capabilities?: Record<string, boolean>;
     rows?: AdminInvoiceRegisterRow[];
     standardPageRoute?: StandardPageRoute;
@@ -134,6 +137,8 @@ async function mountRegister({
     const manifestKey = SUPER_ADMIN_MANIFEST_KEY as symbol;
     // SAFETY: as above, for the notify port.
     const notifyKey = SUPER_ADMIN_NOTIFY_KEY as symbol;
+    // SAFETY: as above, for the interface's language.
+    const i18nKey = SUPER_ADMIN_I18N_KEY as symbol;
     const wrapper = mountWithQuasar(defineComponent({ template: '<router-view />' }), {
         attachTo: document.body,
         global: {
@@ -211,6 +216,7 @@ async function mountRegister({
                 [manifestKey]: () => manifest,
                 [notifyKey]: (kind: string, message: string) => notices.push([kind, message]),
                 [STANDARD_PAGE_ROUTES_KEY]: standardPageRoute,
+                [i18nKey]: createSuperAdminI18n({ locale: ref(locale) }),
             },
         },
     });
@@ -265,9 +271,18 @@ describe('the register of invoices', () => {
         await pick(wrapper, 'Until (month)', '2026-11');
 
         expect(tableOf(wrapper, 'Totals')).toEqual([
-            ['2026-10', '19 % VAT', '€100', '€19', '€119'],
-            ['2026-11', 'No invoice', '', '', ''],
-            ['Total 2026-10 to 2026-11', '19 % VAT', '€100', '€19', '€119'],
+            ['October 2026', '19 % VAT', '€100', '€19', '€119'],
+            ['November 2026', 'No invoice', '', '', ''],
+            ['Total October 2026 to November 2026', '19 % VAT', '€100', '€19', '€119'],
+        ]);
+    });
+
+    test('names the months in words of the interface’s language', async () => {
+        const { wrapper } = await mountRegister({ locale: 'de' });
+
+        expect(tableOf(wrapper, 'Summen').map(([month]) => month)).toEqual([
+            'Oktober 2026',
+            'Gesamt Oktober 2026 bis Oktober 2026',
         ]);
     });
 
@@ -518,7 +533,9 @@ describe('the invoices exported for a tax advisor', () => {
 
         await exportButton(wrapper).trigger('click');
         await settle();
-        expect(dialog().node?.textContent).toContain('The invoices of 2026-10 to 2026-10');
+        expect(dialog().node?.textContent).toContain(
+            'The invoices of October 2026 to October 2026',
+        );
         dialog().submit?.click();
         await settle();
 
