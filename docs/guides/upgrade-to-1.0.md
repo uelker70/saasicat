@@ -897,9 +897,10 @@ dbCatalog: { path: 'config/saas.yaml' },
 ```
 
 The platform reads the file itself. The settings come from it, the plans and the features come
-from the read sink, and a `plans:` block still in the file — the seed for `saasicat catalog
-import` — is not read on this path. `${NAME}` references resolve from `process.env` unless
-`dbCatalog` passes an `env` of its own, exactly as `loadPlanCatalogFromFile` does.
+from the read sink, and a `plans:` block still in the file is not read on this path;
+`PlanCatalogImporterModule` can bring it into the database. `${NAME}` references resolve from
+`process.env` unless `dbCatalog` passes an `env` of its own, exactly as `loadPlanCatalogFromFile`
+does.
 
 Why: forwarding by hand held "the file defines, nothing else does" by agreement rather than by
 construction. Nothing stopped an application typing a notice period straight into the block, and

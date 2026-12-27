@@ -29,8 +29,7 @@ dbCatalog: { path: 'config/saas.yaml' },
 ```
 
 - The settings come from the file, the plans and the features from the sink. A
-  `plans:` block still in the file — the seed for `saasicat catalog import` —
-  is not read on this path.
+  `plans:` block still in the file is not read on this path.
 - `${NAME}` references resolve from `process.env` unless `dbCatalog` passes an
   `env` of its own, as `loadPlanCatalogFromFile` does.
 - The record of the applied settings names the file on both paths now; the

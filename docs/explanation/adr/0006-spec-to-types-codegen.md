@@ -37,10 +37,10 @@ committed output does not match.
 
 ## Consequences
 
-- **Generation covers about 7% of the package** — 489 of 7,191 lines. The rest
-  of `@saasicat/core` is hand-written on purpose: port interfaces, error codes,
-  and 45 runtime exports that both sides need to agree on (`classifyPlanDiff`,
-  `applyPromo`, `resolveErrorMessage`). Those are not payloads.
+- **Generation covers a small part of the package.** The rest of
+  `@saasicat/core` is hand-written on purpose: port interfaces, error codes, and
+  the rules both sides need to agree on (`classifyPlanDiff`, `applyPromo`,
+  `resolveErrorMessage`). Those are not payloads.
 - A schema change is a contract change, and shows up as one in review: the diff
   contains both the schema and the regenerated file.
 - Generated files are never hand-edited. The drift gate rejects it, and the edit

@@ -44414,6 +44414,12 @@ _Tested by:_
         - the sweep finds the tutorials and their claims
         - every annotated block appears in the file it names
         - every saasicat command a tutorial gives exists
+    - a saasicat command this repository names exists
+        - the sweep reads the commands and finds the places that name them
+        - every command named in a page, a README, a changeset or a source exists
+        - a dispatcher in a shape the test cannot read fails instead of losing a command
+        - a command that does not exist is found, however it is written
+        - a command that exists, and a name that is no command, are left alone
 
 <!-- END proof -->
 
@@ -44686,6 +44692,12 @@ _Tested by:_
         - the sweep finds the tutorials and their claims
         - every annotated block appears in the file it names
         - every saasicat command a tutorial gives exists
+    - a saasicat command this repository names exists
+        - the sweep reads the commands and finds the places that name them
+        - every command named in a page, a README, a changeset or a source exists
+        - a dispatcher in a shape the test cannot read fails instead of losing a command
+        - a command that does not exist is found, however it is written
+        - a command that exists, and a name that is no command, are left alone
 
 <!-- END proof -->
 

@@ -9,7 +9,7 @@
 // renamed GmbH and its successor read identically — so the operator declares
 // which it is, and an undeclared change is refused rather than guessed at.
 //
-// Pure, and framework-free: the start asks this, `saasicat doctor` asks it
+// Pure, and framework-free: the start asks this, `<app> doctor` asks it
 // again before a deploy, and neither wants a database to answer it.
 
 import type { AppliedSettingsValues } from './applied-settings.types.js';

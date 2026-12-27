@@ -704,9 +704,15 @@ SaaSiCatModule.forRoot({
 The platform reads the settings — `app`, `currency`, `vatRate`,
 `tenantBilling`, `marketing`, `notifications` — from that file itself, and the
 plans and features from the read sink. A `plans:` block still in the file is
-not read on this path; it is the seed for `saasicat catalog import`. There is
-nothing in the option to type a setting into, which is the point: the file
-defines them by construction, not by everybody agreeing to forward them.
+not read on this path. `PlanCatalogImporterModule` (`@saasicat/nest/billing`),
+given the persistence's import sink and your guards, brings it into the
+database: `POST /admin/billing/plan-catalog/import` takes the file's text and
+creates what is not there yet: the features, and each plan with its first
+version, published. A plan without both a monthly and a yearly price gets no
+version, and the answer says so. A document with a `${NAME}` reference is
+refused. There is nothing in the option to type a setting into, which is the
+point: the file defines them by construction, not by everybody agreeing to
+forward them.
 
 A relative path is resolved against the directory the process was started in,
 not against the file the option is written in — so a service started from its

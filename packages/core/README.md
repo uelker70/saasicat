@@ -20,7 +20,7 @@ sync.
 ## What this is not
 
 Not a types-only package, despite what its predecessor's name promised. It
-carries 45 runtime exports — `classifyPlanDiff`, `applyPromo`,
+carries runtime exports — `classifyPlanDiff`, `applyPromo`,
 `resolveErrorMessage`, the error-code catalogues, the feature-requires rules —
 because backend and admin UI must reach the same verdict, and two
 implementations of the same rule reach two.

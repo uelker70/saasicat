@@ -479,7 +479,8 @@ export const DB_CATALOG_MEMBERS = ['path', 'env'] as const;
  *
  * The same file the quickstart path loads, read by the platform. A `plans:` or
  * `features:` block in it is not read on this path — the sink is their source —
- * so a file kept as the seed for `saasicat catalog import` still loads.
+ * so a file that still carries one, as the source of a catalogue import
+ * (`PlanCatalogImporterModule`), still loads.
  */
 export type DbCatalogOptions = Pick<LoadPlanCatalogOptions, (typeof DB_CATALOG_MEMBERS)[number]>;
 
