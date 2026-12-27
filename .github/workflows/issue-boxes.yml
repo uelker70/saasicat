@@ -1,0 +1,118 @@
+name: Issue Boxes
+
+# An issue closed as completed carries no open box. GitHub ticks nothing when a
+# pull request or a person closes an issue, so a finished issue would go on
+# reading as unfinished. This run opens it again and names what is left.
+# "Closed as not planned" and "duplicate" leave the boxes alone.
+#
+# Other repositories of the owner call this file, so the rule has one place:
+#
+#   on:
+#       issues:
+#           types: [closed]
+#   permissions:
+#       issues: write
+#   jobs:
+#       boxes:
+#           uses: uelker70/saasicat/.github/workflows/issue-boxes.yml@main
+#           with:
+#               runner: '"ubuntu-latest"'
+#               message: 'What the comment says above the list.'
+
+on:
+    issues:
+        types: [closed]
+    workflow_call:
+        inputs:
+            runner:
+                description: The value of `runs-on` as JSON.
+                type: string
+                default: '"ubuntu-latest"'
+            message:
+                description: What the comment says above the list of open boxes.
+                type: string
+                default: ''
+
+permissions:
+    issues: write
+
+concurrency:
+    group: issue-boxes-${{ github.event.issue.number }}
+    cancel-in-progress: false
+
+jobs:
+    boxes:
+        if: github.event.issue.state_reason == 'completed'
+        # `inputs` is empty when this repository's own issue starts the run.
+        runs-on: ${{ fromJSON(inputs.runner || '"ubuntu-latest"') }}
+        timeout-minutes: 5
+        steps:
+            - uses: actions/github-script@v9
+              env:
+                  MESSAGE: ${{ inputs.message }}
+              with:
+                  script: |
+                      const MAX_LISTED = 30;
+                      const MAX_CHARS = 200;
+                      const { owner, repo } = context.repo;
+                      const number = context.payload.issue.number;
+                      // Read now, not from the event: whoever closed it may have ticked
+                      // the boxes or opened it again since. Counted in the HTML GitHub
+                      // renders, where `- [ ]` inside a code block is no box.
+                      const { repository } = await github.graphql(
+                          `query ($owner: String!, $repo: String!, $number: Int!) {
+                              repository(owner: $owner, name: $repo) {
+                                  issue(number: $number) { state stateReason bodyHTML }
+                              }
+                          }`,
+                          { owner, repo, number },
+                      );
+                      const { state, stateReason, bodyHTML } = repository.issue;
+                      if (state !== 'CLOSED' || stateReason !== 'COMPLETED') return;
+
+                      const textOf = (html) =>
+                          html
+                              .split('<')
+                              .map((part, i) => (i === 0 ? part : part.slice(part.indexOf('>') + 1)))
+                              .join('')
+                              .replaceAll('&lt;', '<')
+                              .replaceAll('&gt;', '>')
+                              .replaceAll('&quot;', '"')
+                              .replaceAll('&#39;', "'")
+                              .replaceAll('&amp;', '&')
+                              // Quoted as code below, so that nobody is notified and no
+                              // issue is linked a second time.
+                              .replaceAll('`', '')
+                              .split(/\s+/)
+                              .filter(Boolean)
+                              .join(' ');
+                      const open = [];
+                      for (const item of bodyHTML.split('<li').slice(1)) {
+                          const from = item.indexOf('<input');
+                          const to = item.indexOf('>', from);
+                          const input = from < 0 ? '' : item.slice(from, to);
+                          if (!input.includes('task-list-item-checkbox') || input.includes(' checked')) continue;
+                          const rest = item.slice(to + 1);
+                          const ends = ['</li', '<ul', '<ol'].map((tag) => rest.indexOf(tag)).filter((at) => at >= 0);
+                          const text = textOf(rest.slice(0, Math.min(rest.length, ...ends)));
+                          open.push(text.length > MAX_CHARS ? `${text.slice(0, MAX_CHARS)} …` : text || '–');
+                      }
+                      if (!open.length) return;
+
+                      const message =
+                          process.env.MESSAGE ||
+                          'Opened again: this issue was closed as completed and still has open boxes. ' +
+                              'Tick what is done, with the pull request that did it. Strike through what is dropped, ' +
+                              'without its box and with the reason. Then close it again. ' +
+                              'Nothing left to do at all? Close it as not planned.';
+                      const listed = open.slice(0, MAX_LISTED).map((text) => `- \`${text}\``);
+                      if (open.length > listed.length) listed.push(`- … +${open.length - listed.length}`);
+                      // Opened first: if the comment fails, the run is red and the issue is
+                      // open; the other way round it would stay closed.
+                      await github.rest.issues.update({ owner, repo, issue_number: number, state: 'open' });
+                      await github.rest.issues.createComment({
+                          owner,
+                          repo,
+                          issue_number: number,
+                          body: `${message}\n\n${listed.join('\n')}`,
+                      });
