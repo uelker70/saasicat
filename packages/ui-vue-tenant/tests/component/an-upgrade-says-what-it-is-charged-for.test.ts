@@ -15,6 +15,7 @@ import {
     IMMEDIATE_UPGRADE,
     addOnEnding,
     endsWithChange,
+    openForDecember,
 } from './support/plan-change-previews.js';
 
 // An immediate upgrade is charged one of two ways, and the preview has to say
@@ -801,20 +802,22 @@ describe('the day an add-on ends on, as the lines write it', () => {
     });
 });
 
+/** Standard by the month to Business by the year, less 15 of 30 days of the 49 paid. */
+const INTO_A_YEAR: PlanChangePreviewShape = {
+    ...IMMEDIATE_UPGRADE,
+    cycleDirection: 'LONGER',
+    proration: IMMEDIATE_UPGRADE.proration && {
+        ...IMMEDIATE_UPGRADE.proration,
+        basis: 'newPeriod',
+        remainderNet: 24.5,
+        targetPriceNet: 990,
+        prorataDeltaNet: 965.5,
+    },
+    dueNet: 965.5,
+};
+
 // @requirement SC-PRIC-124 — A plan change names what it moves on the contract it leaves
 describe('what a change settles on the contract it leaves is said beside what it costs', () => {
-    const INTO_A_YEAR: PlanChangePreviewShape = {
-        ...IMMEDIATE_UPGRADE,
-        cycleDirection: 'LONGER',
-        proration: IMMEDIATE_UPGRADE.proration && {
-            ...IMMEDIATE_UPGRADE.proration,
-            basis: 'newPeriod',
-            remainderNet: 24.5,
-            targetPriceNet: 990,
-            prorataDeltaNet: 965.5,
-        },
-        dueNet: 965.5,
-    };
     const SETTLED: Array<[string, number, 'de' | undefined, string]> = [
         [
             'what is left of a code, in its favour',
@@ -867,6 +870,71 @@ describe('what a change settles on the contract it leaves is said beside what it
 
             const summary = await toConfirmation();
             expect(summary.textContent).not.toContain('discounts and price reductions');
+        });
+    }
+});
+
+// What nobody has charged yet of the time before the change is charged with it,
+// invoiced separately, and in no other amount shown. So the wizard names it
+// wherever the server does, in both rhythms: in the preview, and once more
+// above the confirmation. Other charges for the same days can be invoiced
+// already, so the sentence speaks of the amount alone.
+// @requirement SC-PRIC-148 — A change that opens a billing window first charges what came before it
+describe('an upgrade names what it still charges for the time before it', () => {
+    const DMS_ENDS: PlanChangePreviewShape = {
+        ...IMMEDIATE_UPGRADE,
+        addOnsEnding: [addOnEnding('DMS', 5.32)],
+        creditCurrency: 'EUR',
+        dueNet: 12.42,
+    };
+    const CASES: Array<[string, PlanChangePreviewShape, 'de' | undefined, string]> = [
+        [
+            'into a longer rhythm, the whole subscription',
+            { ...INTO_A_YEAR, openPeriods: openForDecember(49) },
+            undefined,
+            'We have not yet charged you € 49.00 net for 2026-12-01 to 2026-12-31. We do so with the change and invoice it separately.',
+        ],
+        [
+            'the same in German',
+            { ...INTO_A_YEAR, openPeriods: openForDecember(49) },
+            'de',
+            'Für die Zeit vom 2026-12-01 bis 2026-12-31 haben wir Ihnen 49,00 € netto noch nicht berechnet. Das holen wir mit dem Wechsel nach und stellen es gesondert in Rechnung.',
+        ],
+        [
+            'in the same rhythm, the add-on it ends',
+            { ...DMS_ENDS, openPeriods: openForDecember(15, ['DMS']) },
+            undefined,
+            'We have not yet charged you € 15.00 net for DMS from 2026-12-01 to 2026-12-31. We do so with the change and invoice it separately.',
+        ],
+        [
+            'two add-ons in German',
+            { ...DMS_ENDS, openPeriods: openForDecember(25, ['DMS', 'Kalender']) },
+            'de',
+            'Für DMS, Kalender haben wir Ihnen 25,00 € netto noch nicht berechnet, für die Zeit vom 2026-12-01 bis 2026-12-31. Das holen wir mit dem Wechsel nach und stellen es gesondert in Rechnung.',
+        ],
+    ];
+
+    for (const [name, preview, locale, sentence] of CASES) {
+        test(`${name}: in the preview and above the confirmation, once each`, async () => {
+            const { panel, toConfirmation } = await atThePreview(preview, { locale });
+            expect(timesSaid(panel.textContent ?? '', sentence)).toBe(1);
+
+            const summary = await toConfirmation();
+            expect(timesSaid(summary.textContent ?? '', sentence)).toBe(1);
+        });
+    }
+
+    const NOTHING: Array<[string, Partial<PlanChangePreviewShape>]> = [
+        ['a change that charges nothing of it', { openPeriods: null }],
+        ['a server that does not state it', {}],
+    ];
+    for (const [name, stated] of NOTHING) {
+        test(`${name}: nothing is said of it`, async () => {
+            const { panel, toConfirmation } = await atThePreview({ ...INTO_A_YEAR, ...stated });
+            expect(panel.textContent).not.toContain('not yet charged you');
+
+            const summary = await toConfirmation();
+            expect(summary.textContent).not.toContain('not yet charged you');
         });
     }
 });

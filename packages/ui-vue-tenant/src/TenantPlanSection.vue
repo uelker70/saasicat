@@ -308,6 +308,7 @@ import {
     type BundlePreviewShape,
     type PlanChangePreviewIssueShape,
     type SubscriptionBundleShape,
+    type VersionOfferShape,
 } from '@saasicat/ui-vue';
 import {
     useTenantBillingCatalog,
@@ -317,11 +318,7 @@ import {
 } from '@saasicat/ui-vue';
 import { useSuperAdminI18n } from '@saasicat/ui-vue';
 import type { HttpClient } from '@saasicat/ui-vue';
-import {
-    BILLING_ERROR_CODES,
-    type BundleStanding,
-    type VersionOfferWithDays,
-} from '@saasicat/core';
+import { BILLING_ERROR_CODES, type BundleStanding } from '@saasicat/core';
 import {
     issueSentence,
     refusalBlockersOf,
@@ -951,7 +948,7 @@ function featureLabelResolved(key: string): string {
 
 // ── The version offer (#357) ─────────────────────────────────────────────
 
-const versionOffer = ref<VersionOfferWithDays | null>(null);
+const versionOffer = ref<VersionOfferShape | null>(null);
 const takingOffer = ref(false);
 /** Why taking the offer was refused. Stays until the next attempt. */
 const offerError = ref<string | null>(null);
@@ -1042,7 +1039,7 @@ async function onTakeVersionOffer(planVersionId: string): Promise<void> {
         if (body?.code === 'VERSION_OFFER_CHANGED') {
             // SAFETY: `VERSION_OFFER_CHANGED` carries the offer as the platform's
             // `VersionOfferService` builds it, the days of `takesEffectAt` included.
-            versionOffer.value = (body.offer as VersionOfferWithDays | null | undefined) ?? null;
+            versionOffer.value = (body.offer as VersionOfferShape | null | undefined) ?? null;
         }
         offerError.value = refusalText(err);
         offerBlockers.value = refusalBlockersOf(err);

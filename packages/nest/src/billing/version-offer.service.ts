@@ -175,6 +175,10 @@ export class VersionOfferService {
         return {
             ...offer,
             ...addOnsViewOf(addOns),
+            // The version changes inside the period that runs and opens none,
+            // so taking the offer charges nothing of the time before it: what
+            // is still owed of that is the next run's to charge.
+            openPeriods: null,
             ...(await this.taxOfTaking(tenantId, sub, offer, addOns, now)),
         };
     }

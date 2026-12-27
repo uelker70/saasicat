@@ -1666,6 +1666,22 @@ _Source:_ #339 (decided 2026-12-25)
 
 _Tested by:_
 
+- `packages/nest/tests/a-change-names-what-is-still-charged-before-it.test.js`
+    - the preview of a change into a longer rhythm names what is charged for the time before it
+        - the month nobody charged: 49 for December, beside 964.71 for the change
+        - ${what} is in the amount, and with it the preview names all the change writes
+        - December is charged, and ${what}: only what is missing, from the 10th
+        - two months nobody charged: one amount for both, on an invoice each
+        - an account that holds nothing yet: the month the subscription is in
+        - the gross of the change stands beside it, since the month is on another invoice
+        - a credit still to come is taken off, and its days are not named: they were charged
+        - a credit alone is nothing to pay, and is not named
+    - nothing is named where the change charges nothing of the time before it
+        - December is charged already, and the change costs the same
+        - what
+        - a subscription that ${what} is refused the change
+        - a newer version of the plan, taken in the rhythm that runs
+        - an activation
 - `packages/nest/tests/a-change-that-opens-a-window-charges-what-came-before.test.js`
     - a month nobody charged is charged before a change opens a window of its own
         - ${what} into a year leaves the account as if the month had been charged in time
@@ -1703,6 +1719,14 @@ _Tested by:_
 - `packages/nest/tests/the-account-waits-for-a-change-that-is-due.test.js`
     - what the account charges while a scheduled change is due
         - asked for what came before a change made now, it charges the periods running then
+- `packages/ui-vue-tenant/tests/component/a-newer-version-is-offered-beside-the-plan.test.ts`
+    - what taking the offer still charges for the time before it
+        - names the add-on, its days and the amount, beside what it is credited
+        - says nothing where ${name}
+- `packages/ui-vue-tenant/tests/component/an-upgrade-says-what-it-is-charged-for.test.ts`
+    - an upgrade names what it still charges for the time before it
+        - ${name}: in the preview and above the confirmation, once each
+        - ${name}: nothing is said of it
 
 <!-- END proof -->
 

@@ -29,12 +29,12 @@ const justBefore = (at) => new Date(at.getTime() - 1);
 /** A year at 490 from 10 April; answers what of April it was quoted to set off. */
 async function movesToAYear(world) {
     const at = on('04-10');
-    const quoted = await world.account.service.restSetOffAt('t1', at);
+    const { restNet } = await world.account.service.accountBeforeAPeriodOpenedAt('t1', at);
     await world.run(justBefore(at));
     await world.opensAPeriod(at, YEAR_ENDS, [
         line('plan', 'BUSINESS', 490, { billingCycle: 'yearly', sourceVersionId: 'pv-business' }),
     ]);
-    return quoted;
+    return restNet;
 }
 
 // @requirement SC-PRIC-074 — A reduction for days the feature turned out not to miss is taken back

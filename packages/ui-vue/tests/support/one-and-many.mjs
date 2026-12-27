@@ -32,7 +32,7 @@
  */
 export const NEVER_A_COUNT = new Set(
     (
-        'adapter addOn amount asOf at attemptKey availableFrom billingCycle bookedVersion brand ' +
+        'adapter addOn addOns amount asOf at attemptKey availableFrom billingCycle bookedVersion brand ' +
         'bundle bundleKey bundleName caseId closedAt closedOn code concluded contractId coveredBy ' +
         'creditId currency customerNumber cycle date day deadline deletesOn delta detail ' +
         'dimension email end envVar feature featureKey featureKeys field from given gross id ' +

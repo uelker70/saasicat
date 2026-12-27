@@ -31,6 +31,7 @@
             :i18n="i18n"
             :ends-on="addOnsEndOn"
         />
+        <p v-if="chargedBefore" class="sp-version-offer__charged-before">{{ chargedBefore }}</p>
         <TaxNote :view="offer" :i18n="i18n" :format-currency="formatCurrency" />
         <ConfirmBlockers :blockers="blockers" :format-date="formatDate" />
         <p class="sp-version-offer__note">{{ i18n.versionOfferNoAction }}</p>
@@ -80,10 +81,10 @@
 // A newer version offered beside what the tenant has — of the plan, or of an
 // add-on booked: both versions side by side, the kind of offer, when a switch
 // would take effect, what taking a plan's offer does to the add-ons beside it
-// — at once, or on that day —, the tax taking it is charged at, what refuses
-// it, and the switch. What the card compares is read off the offer by
-// `version-offer-comparison`; taking it is the parent's, which owns the
-// request and says how it went.
+// — at once, or on that day — and still charges for the time before, the tax
+// taking it is charged at, what refuses it, and the switch. What the card
+// compares is read off the offer by `version-offer-comparison`; taking it is
+// the parent's, which owns the request and says how it went.
 
 import { computed, ref, useId } from 'vue';
 import type { BundleVersionOfferWithDays, QuotedTaxBlockersView } from '@saasicat/core';
@@ -96,6 +97,7 @@ import TenantDialog from '../ui/TenantDialog.vue';
 import AddOnCredits from '../plan/AddOnCredits.vue';
 import ConfirmBlockers from '../plan/ConfirmBlockers.vue';
 import TaxNote from '../plan/TaxNote.vue';
+import { openPeriodsSentence } from '../plan/open-periods.js';
 import VersionComparison from './VersionComparison.vue';
 import { offerAsksFirst, offerTone } from './version-offer-comparison.js';
 import { writeDay } from '../day-as-instant.js';
@@ -134,6 +136,13 @@ const addOnsOfTaking = computed(() => ('addOnsEnding' in props.offer ? props.off
  */
 const addOnsEndOn = computed(() =>
     props.offer.class === 'takes-something-away' ? props.offer.takesEffectDays?.from : undefined,
+);
+/** What taking it still charges for the time before; an add-on's offer states none. */
+const chargedBefore = computed(() =>
+    openPeriodsSentence('openPeriods' in props.offer ? props.offer.openPeriods : null, i18n.value, {
+        formatCurrency: props.formatCurrency,
+        formatDate: props.formatDate,
+    }),
 );
 const boundVersion = computed(() => String(props.offer.bound.version));
 const tone = computed(() => offerTone(props.offer.class));
@@ -237,7 +246,8 @@ function confirm(): void {
     color: var(--sa-color-fg-heading);
 }
 .sp-version-offer__lead,
-.sp-version-offer__effective {
+.sp-version-offer__effective,
+.sp-version-offer__charged-before {
     margin: 0;
     color: var(--sa-color-fg-body);
 }

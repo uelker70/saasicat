@@ -763,6 +763,7 @@ const TENANT_VERSION_OFFER_AS_DECIDED: VersionOfferTerms = {
     creditCurrency: null,
     dueNet: 0,
     creditToAccountNet: 0,
+    openPeriods: null,
     // Regular taxation at 19 %, decided for the tenant's subscriber, so the
     // card says the rate rather than that the amounts are net. Nothing is
     // charged when it is taken, so no gross is due.

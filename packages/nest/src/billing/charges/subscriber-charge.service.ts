@@ -4,6 +4,7 @@ import type {
     EndedAtOnceNotice,
     FeatureWithdrawalRepository,
     NewSubscriberCharge,
+    OpenPeriodsView,
     PlanCatalogSettings,
     SubscriberChargeRecord,
     SubscriberLedgerRepository,
@@ -57,6 +58,7 @@ import {
 } from './charge-derivation.js';
 import { comesOff, entryKeyOf, lineById } from './charge-entries.js';
 import { contractsAsPriced } from './contracts-as-priced.js';
+import { openPeriodsOf } from './open-periods.js';
 import { SUBSCRIBER_LEDGER_REPOSITORY_TOKEN } from './subscriber-charge.tokens.js';
 import {
     chargedPeriodRunningAt,
@@ -154,6 +156,14 @@ export interface ChargesOfAnOpening {
      * everything booked at that moment.
      */
     readonly earlierContractNet: number | null;
+}
+
+/** What a plan period opened at a moment finds of the account before it. */
+export interface AccountBeforeAnOpening {
+    /** What the period sets off of the one it opens inside, net; 0 where it opens inside none charged. */
+    readonly restNet: number;
+    /** What is charged for the periods before it once it opens; null where nothing is. */
+    readonly openPeriods: OpenPeriodsView<Date> | null;
 }
 
 /**
@@ -440,25 +450,31 @@ export class SubscriberChargeService {
     }
 
     /**
-     * What a plan period opened at `at` would set off of the one the
-     * subscription is in, worked out by the derivation that writes it and
-     * written nowhere (`SC-PRIC-116`): that period's unused rest from `at`, at
-     * what it still costs, net. A period begun before `at` and not charged
-     * yet counts as the change charges it first (`recordChargesBefore`). 0
-     * where `at` falls inside no period charged; null where nothing can be
-     * charged.
+     * What a plan period opened at `at` finds of the account, worked out by the
+     * derivation that writes it and written nowhere: what it sets off of the
+     * period the subscription is in (`SC-PRIC-116`), that period's unused rest
+     * from `at` at what it still costs, and what whoever opens it charges first
+     * for the periods begun before `at` (`recordChargesBefore`). Both from one
+     * read of the account, so the rest is the rest of what the other names.
+     * Null where nothing can be charged.
      */
-    async restSetOffAt(tenantId: string, at: Date): Promise<number | null> {
+    async accountBeforeAPeriodOpenedAt(
+        tenantId: string,
+        at: Date,
+    ): Promise<AccountBeforeAnOpening | null> {
         const account = await this.accountAsChargedBefore(tenantId, at);
         if (!account) return null;
-        const { input, entries } = account;
-        return (setOffOfAPeriodOpenedAt(input, entries, at)?.restCents ?? 0) / CENTS;
+        const { input, entries, notWritten } = account;
+        return {
+            restNet: (setOffOfAPeriodOpenedAt(input, entries, at)?.restCents ?? 0) / CENTS,
+            openPeriods: openPeriodsOf(notWritten),
+        };
     }
 
     /**
      * The plan period the tenant was charged for that still runs at `at` and of
-     * which a rest still costs something, read as `restSetOffAt` reads it;
-     * null where there is none. Read on `tx` where the caller holds one.
+     * which a rest still costs something, read as `accountBeforeAPeriodOpenedAt`
+     * reads it; null where there is none. Read on `tx` where the caller holds one.
      */
     async chargedPeriodAt(
         tenantId: string,
@@ -535,8 +551,8 @@ export class SubscriberChargeService {
     /**
      * The account just before a period opens at `at`: what is written, and
      * what a run would still charge of the periods begun before, which the
-     * change charges first (`recordChargesBefore`). Null where nothing can be
-     * charged.
+     * change charges first (`recordChargesBefore`) — in `entries` with the
+     * rest, and on its own in `notWritten`. Null where nothing can be charged.
      */
     private async accountAsChargedBefore(
         tenantId: string,
@@ -545,10 +561,12 @@ export class SubscriberChargeService {
     ): Promise<{
         input: ChargeDerivationInput;
         entries: (SubscriberChargeRecord | NewSubscriberCharge)[];
+        notWritten: NewSubscriberCharge[];
     } | null> {
         const input = await this.inputAsItStands(tenantId, justBefore(at), { tx });
         if (!input) return null;
-        return { input, entries: [...input.written, ...chargesNotWritten(input)] };
+        const notWritten = chargesNotWritten(input);
+        return { input, entries: [...input.written, ...notWritten], notWritten };
     }
 
     /**

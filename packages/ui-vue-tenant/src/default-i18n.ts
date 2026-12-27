@@ -381,6 +381,16 @@ export interface TenantPlanSectionI18n extends TaxNoteI18n, IssueSentenceI18n {
     /** Where the credits exceed the change: `{amount}` goes to the account. */
     addOnCreditedToAccount: string;
     /**
+     * What a change made now still charges for the time before it, beside its
+     * own price: `{from}`, `{lastDay}` and `{amount}`, net. For the whole
+     * subscription, as a change into a longer rhythm charges it. Other charges
+     * for the same days can be invoiced already, and the amount can take more
+     * than one invoice, so the sentence claims neither.
+     */
+    openPeriodsCharged: string;
+    /** As `openPeriodsCharged`, for the add-ons the change ends alone: `{addOns}` names them. */
+    openPeriodsOfAddOnsCharged: string;
+    /**
      * An add-on that ends once the reader confirms a booking or the undoing of
      * a cancellation, with what of its paid period is credited: `{bundleName}`,
      * `{coveredBy}` (what includes it) and `{amount}`. Said for both, so it
@@ -1078,6 +1088,10 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
     addOnDueAfterCredit: 'Nach der Anrechnung heute zu zahlen',
     addOnCreditedToAccount:
         'Nach der Anrechnung zahlen Sie heute nichts; {amount} werden Ihrem Konto gutgeschrieben.',
+    openPeriodsCharged:
+        'Für die Zeit vom {from} bis {lastDay} haben wir Ihnen {amount} netto noch nicht berechnet. Das holen wir mit dem Wechsel nach und stellen es gesondert in Rechnung.',
+    openPeriodsOfAddOnsCharged:
+        'Für {addOns} haben wir Ihnen {amount} netto noch nicht berechnet, für die Zeit vom {from} bis {lastDay}. Das holen wir mit dem Wechsel nach und stellen es gesondert in Rechnung.',
     addOnEndsOnConfirming:
         '{coveredBy} enthält alle Funktionen von {bundleName}. {bundleName} endet, sobald Sie bestätigen, und {amount} des schon Bezahlten rechnen wir Ihnen an.',
     addOnEndsOnConfirmingNothingToCredit:
@@ -1595,6 +1609,10 @@ export const DEFAULT_I18N_EN: TenantPlanSectionI18n = {
     addOnDueAfterCredit: 'Due today after the credit',
     addOnCreditedToAccount:
         'After the credit you pay nothing today; {amount} is credited to your account.',
+    openPeriodsCharged:
+        'We have not yet charged you {amount} net for {from} to {lastDay}. We do so with the change and invoice it separately.',
+    openPeriodsOfAddOnsCharged:
+        'We have not yet charged you {amount} net for {addOns} from {from} to {lastDay}. We do so with the change and invoice it separately.',
     addOnEndsOnConfirming:
         '{coveredBy} includes every feature of {bundleName}. {bundleName} ends once you confirm, and we credit you {amount} of what you paid for it.',
     addOnEndsOnConfirmingNothingToCredit:
@@ -1889,6 +1907,10 @@ export interface PlanChangeWizardI18n extends TaxNoteI18n, IssueSentenceI18n {
     addOnOverlaps: string;
     addOnDueAfterCredit: string;
     addOnCreditedToAccount: string;
+    /** See `TenantPlanSectionI18n.openPeriodsCharged`. */
+    openPeriodsCharged: string;
+    /** See `TenantPlanSectionI18n.openPeriodsOfAddOnsCharged`. */
+    openPeriodsOfAddOnsCharged: string;
     /** See `TenantPlanSectionI18n.issueMessages`. */
     issueMessages: Partial<Record<string, string>>;
 }
@@ -1999,6 +2021,8 @@ export function planChangeWizardI18n(i18n: TenantPlanSectionI18n): PlanChangeWiz
         addOnOverlaps: i18n.addOnOverlaps,
         addOnDueAfterCredit: i18n.addOnDueAfterCredit,
         addOnCreditedToAccount: i18n.addOnCreditedToAccount,
+        openPeriodsCharged: i18n.openPeriodsCharged,
+        openPeriodsOfAddOnsCharged: i18n.openPeriodsOfAddOnsCharged,
         taxNoteByKind: i18n.taxNoteByKind,
         taxNoteNet: i18n.taxNoteNet,
         taxNoteDetailsMissing: i18n.taxNoteDetailsMissing,

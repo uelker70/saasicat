@@ -9767,6 +9767,43 @@ cancellation or a change recorded before the update keeps its day.
 supersedes `SC-CANC-042`, `SC-BUN-103` supersedes `SC-BUN-073`, and `SC-PRIC-150` supersedes
 `SC-PRIC-149`: a month skipped before a cancellation that was declared late is charged as well.
 
+### A plan change names what it still charges for the time before it
+
+A change into a longer rhythm opens a billing period of its own. What nobody has charged yet for the
+time before is charged first, invoiced separately (`SC-PRIC-148`). The preview did not say so:
+where your renewal job had opened December and not charged it, a change from 49 a month to 990 a year
+on 16 December showed 964.71, and the tenant was invoiced 49.00 and 964.71. The amounts are the same
+now, and the page names the 49.00 before the tenant confirms:
+
+| the tenant reads       | before | now                                 |
+| ---------------------- | ------ | ----------------------------------- |
+| for the change         | 964.71 | 964.71                              |
+| for the time before it | –      | 49.00 for 1 December to 31 December |
+
+The preview of a plan change (`POST billing/plan/preview`) and the offer of a newer version
+(`GET billing/version-offer`) carry it as `openPeriods`: the amount in `net`, `from` and `until`
+with their days beside them, and `addOns`, the names of the add-ons where the amount is theirs alone,
+`null` where it is the whole subscription's. `openPeriods` itself is `null` where nothing is still
+charged. Taken in the rhythm the subscription is billed in, a newer version charges nothing of it.
+
+1. **If a page of yours shows a plan change or the offer of a newer version**, show `openPeriods`
+   beside `dueNet` where it is not `null`; it is in none of the other amounts. The last day it covers
+   is `untilDays.until`. The shipped pages show it. It can be a part of what those days cost, beside
+   charges the tenant has been invoiced for already, and can take more than one invoice.
+2. **If a page of yours keeps what `loadVersionOffer` answers**, type it `VersionOfferShape`
+   (`@saasicat/ui-vue`): `openPeriods` is optional there, for a server that does not state it, so the
+   answer no longer fits `VersionOfferWithDays`.
+3. **If your code builds a `VersionOfferTerms`, a `VersionOfferWithDays` or a `PlanChangePreviewDto`**,
+   a fixture or a stand-in included, set `openPeriods`: `null` where nothing is still charged.
+4. **If you write `TenantPlanSectionI18n` or the texts of `PlanChangeWizard` in full**, add
+   `openPeriodsCharged` with `{from}`, `{lastDay}` and `{amount}`, and `openPeriodsOfAddOnsCharged`
+   with `{addOns}` beside them. The compiler names both.
+5. **If you put a service of your own in the place of `SubscriberChargeService`**, give it
+   `accountBeforeAPeriodOpenedAt(tenantId, at)` in place of `restSetOffAt`. It answers the rest as
+   `restNet` and what is still charged as `openPeriods`, or `null` where nothing can be charged.
+
+There is no codemod step and no migration.
+
 ## What the codemod leaves to you
 
 1. **`FEATURE_UI_REGISTRY_TOKEN` imported from `@saasicat/nest`** — pick the entry you mean.

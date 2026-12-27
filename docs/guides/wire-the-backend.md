@@ -1978,7 +1978,13 @@ catalogue, then any add-on that holds the rest), `endsAt` and `creditNet` —, `
 `addOnsKeptForTheirQuota`, the credit's currency in `creditCurrency`, what is left to pay in
 `dueNet` and what goes to the account in `creditToAccountNet`. A page of your own shows `dueNet` as
 what is due today, and beside a plan change `earlierContractNet`, where it is not `null`, as what is
-invoiced with it. They stand on:
+invoiced with it. A plan change and a newer version also state `openPeriods`: where it is not
+`null`, the tenant still owes something nobody has charged yet for the time before the change, and
+the change does so first, on invoices separate from its own (`SC-PRIC-148`). Other charges for the
+same days can be invoiced already, so call it what is still to come rather than all those days cost.
+It is in none of the other amounts, so show its `net` beside `dueNet`, with the days it is for,
+`fromDays.from` to `untilDays.until`, and the names in `addOns`, where it stands for those add-ons
+alone. They stand on:
 
 | step                   | where the tenant reads it                                                                    |
 | ---------------------- | -------------------------------------------------------------------------------------------- |

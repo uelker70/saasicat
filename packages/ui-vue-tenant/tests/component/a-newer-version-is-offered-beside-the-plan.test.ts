@@ -6,7 +6,7 @@
 
 import { afterEach, describe, expect, test } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
-import type { CatalogPlan, HttpClient } from '@saasicat/ui-vue';
+import type { CatalogPlan, HttpClient, VersionOfferShape } from '@saasicat/ui-vue';
 import {
     ERROR_MESSAGES_DE,
     type VersionOfferTerms,
@@ -25,6 +25,7 @@ import {
     dmsEnds,
     ending,
 } from './support/add-ons-of-a-switch.js';
+import { openForDecember } from './support/plan-change-previews.js';
 import { answered } from './support/server-days.js';
 
 const CATALOGUE_STANDARD: CatalogPlan = {
@@ -63,6 +64,7 @@ function anOffer(
         takesEffectAt,
         // Taking it ends no add-on: none runs beside the plan.
         ...NO_ADD_ONS,
+        openPeriods: null,
     };
     return answered(offer, ['takesEffectAt']);
 }
@@ -126,7 +128,7 @@ type Answer = { status: number; body: unknown };
  * the change scheduled — and the offer read afterwards answers accordingly.
  */
 function aServer(options: {
-    offer: VersionOfferWithDays | null;
+    offer: VersionOfferShape | null;
     /** What the offer read answers instead of the offer, where it fails. */
     offerRead?: Answer;
     accept?: Answer;
@@ -676,4 +678,44 @@ describe('what taking an offer that takes something away does to the add-ons bes
             { planVersionId: 'pv-2', addOnsEnding: ['booking-dms'], class: 'takes-something-away' },
         ]);
     });
+});
+
+// An add-on the newer version includes can end before anybody charged it for
+// the month that runs. Taking the offer charges that first and invoices it
+// separately, so the card names it beside the credit.
+// @requirement SC-PRIC-148 — A change that opens a billing window first charges what came before it
+describe('what taking the offer still charges for the time before it', () => {
+    const saidOfIt = () =>
+        card()!.querySelector('.sp-version-offer__charged-before')?.textContent?.trim() ?? null;
+
+    test('names the add-on, its days and the amount, beside what it is credited', async () => {
+        await aSection(
+            aServer({
+                offer: {
+                    ...MORE_FOR_MORE,
+                    ...dmsEnds(4.5),
+                    openPeriods: openForDecember(15, ['DMS']),
+                },
+            }),
+        );
+
+        expect(addOnsSaidIn(card()).lines).toEqual([SAID.dmsEnds]);
+        expect(saidOfIt()).toBe(
+            'Für DMS haben wir Ihnen € 15.00 netto noch nicht berechnet, für die Zeit vom 2026-12-01 bis 2026-12-31. Das holen wir mit dem Wechsel nach und stellen es gesondert in Rechnung.',
+        );
+    });
+
+    const OF_AN_OLDER_SERVER: VersionOfferShape = { ...MORE_FOR_MORE };
+    delete OF_AN_OLDER_SERVER.openPeriods;
+    for (const [name, offer] of [
+        ['nothing is owed', MORE_FOR_MORE],
+        ['the server does not state it', OF_AN_OLDER_SERVER],
+    ] as const) {
+        test(`says nothing where ${name}`, async () => {
+            await aSection(aServer({ offer }));
+
+            expect(card()).not.toBeNull();
+            expect(saidOfIt()).toBeNull();
+        });
+    }
 });

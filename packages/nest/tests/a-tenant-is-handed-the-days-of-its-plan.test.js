@@ -82,13 +82,21 @@ const WRITES = {
 };
 
 /** The routes over t1's subscription, reading days in `settings`' zone. */
-function routeIn(settings, { subscription = subscriptionWith(), noticeDays, retirement } = {}) {
+function routeIn(
+    settings,
+    {
+        subscription = subscriptionWith(),
+        noticeDays,
+        retirement,
+        planPreview = DEFERRED_PREVIEW,
+    } = {},
+) {
     return tenantBillingRoutes({
         entitlements: {
             computeLimits: async () => ({ plan: 'STARTER', quotas: {}, features: new Set() }),
             invalidateTenant() {},
         },
-        planPreview: DEFERRED_PREVIEW,
+        planPreview,
         subscriptionUsage: { findForTenant: async () => subscription },
         usageSnapshot: { snapshot: async () => ({}) },
         subscriptionWrite: WRITES,
@@ -236,6 +244,33 @@ describe('the days of a change and of a cancellation', () => {
 
         assert.deepEqual(preview.effectiveDays, AROUND_MIDNIGHT);
         assert.equal(preview.projectedTrialEndsDays, null);
+    });
+
+    test('what is still charged for the time before a change names the days it covers', async () => {
+        const openPeriods = {
+            net: 49,
+            from: new Date('2030-10-31T23:00:00.000Z'),
+            until: MIDNIGHT_IN_BERLIN,
+            addOns: null,
+        };
+        const asked = { plan: 'PRO', billingCycle: 'YEARLY' };
+        const answering = (open) => ({
+            preview: async () => ({ ...(await DEFERRED_PREVIEW.preview()), openPeriods: open }),
+        });
+
+        const preview = await routeIn(BERLIN, {
+            planPreview: answering(openPeriods),
+        }).previewPlanChange(REQ, asked);
+        const owingNothing = await routeIn(BERLIN, {
+            planPreview: answering(null),
+        }).previewPlanChange(REQ, asked);
+
+        assert.deepEqual(preview.openPeriods, {
+            ...openPeriods,
+            fromDays: { until: '2030-10-31', from: '2030-11-01' },
+            untilDays: AROUND_MIDNIGHT,
+        });
+        assert.equal(owingNothing.openPeriods, null);
     });
 
     test('a scheduled change names the days of when it lands', async () => {

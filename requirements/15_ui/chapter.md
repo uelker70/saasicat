@@ -2472,6 +2472,7 @@ _Tested by:_
         - one that carries no moment it was captured at names none, and the read goes on
     - the days of a change and of a cancellation
         - a plan change’s preview names the days of when it would take effect
+        - what is still charged for the time before a change names the days it covers
         - a scheduled change names the days of when it lands
         - a cancellation declared names the days of when it was declared and when it lands
         - and a repeat names the days of the date it already had

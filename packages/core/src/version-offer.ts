@@ -8,6 +8,7 @@ import { classifyBundleVersionDiff, type BundleVersionFields } from './version-d
 import type { VersionChange } from './subscription.types.js';
 import type { WithDays } from './days-beside-moments.js';
 import type { AddOnsOfAChangeView } from './add-ons-a-change-ends.js';
+import type { OpenPeriodsWithDays } from './open-periods.js';
 import type { QuotedTaxBlockersView } from './quoted-tax.js';
 
 /**
@@ -80,7 +81,13 @@ export interface VersionOfferView {
  * `GET billing/version-offer` answers with it.
  */
 export interface VersionOfferTerms
-    extends VersionOfferView, AddOnsOfAChangeView, QuotedTaxBlockersView {}
+    extends VersionOfferView, AddOnsOfAChangeView, QuotedTaxBlockersView {
+    /**
+     * What taking the offer still charges for the time before it, on invoices
+     * of its own and not in `dueNet`; null where it charges nothing of it.
+     */
+    readonly openPeriods: OpenPeriodsWithDays | null;
+}
 
 /**
  * What taking an offer did: the version left and the one taken, and whether it

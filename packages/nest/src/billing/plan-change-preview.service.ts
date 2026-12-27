@@ -9,6 +9,7 @@ import {
 import type {
     BillingCycle,
     BundleRepository,
+    OpenPeriodsView,
     PlanCatalog,
     PlanCatalogSettings,
     PlanDef,
@@ -233,10 +234,20 @@ export interface PlanChangePreviewDto extends QuotedTaxView {
      * withdrawal took off the days it no longer reduces is owed again. It is
      * on that contract's own invoice and in neither `dueNet` nor
      * `creditToAccountNet`, which hold what the add-ons that end give back;
-     * the three together are everything the change asks. Null where nothing is
-     * moved there, for a change not made now, and where one stands refused.
+     * the three together with `openPeriods` are everything the change asks.
+     * Null where nothing is moved there, for a change not made now, and where
+     * one stands refused.
      */
     earlierContractNet: number | null;
+    /**
+     * What the change charges first for the time before it, since nobody has
+     * yet and no later run finds those periods again (`SC-PRIC-148`): on
+     * invoices of its own and in none of the three amounts above. Null where
+     * nothing is owed or no journal keeps the account, for a change that opens
+     * no period of its own, and where one stands refused — and for an
+     * activation (`appliedAt`), whose preview decides and is shown to nobody.
+     */
+    openPeriods: OpenPeriodsView<Date> | null;
 }
 
 /**
@@ -515,24 +526,31 @@ export class PlanChangePreviewService {
             .sort();
 
         const billed = { ...sub, billingCycle: sub.billingCycle };
-        const proration =
-            isImmediate && sub.status !== 'TRIAL'
-                ? this.computeProration(billed, now, cycleDirection, {
-                      currentPriceNet:
-                          (await planPricePaid(
-                              this.contracts,
-                              tenantId,
-                              sub.plan,
-                              sub.billingCycle,
-                              now,
-                          )) ??
-                          priceForCycle(currentSnap, sub.billingCycle) ??
-                          0,
-                      targetPriceNet: priceForCycle(targetSnap, targetCycle) ?? 0,
-                      remainderNet:
-                          cycleDirection === 'SAME' ? null : await this.restSetOffBy(tenantId, now),
-                  })
+        const isCharged = isImmediate && sub.status !== 'TRIAL';
+        // Only a period of its own sets anything off and is preceded by what
+        // is still owed: in the same rhythm the period that runs goes on.
+        const accountBefore =
+            isCharged && cycleDirection !== 'SAME'
+                ? await this.charges?.accountBeforeAPeriodOpenedAt(tenantId, now)
                 : null;
+        const proration = isCharged
+            ? this.computeProration(billed, now, cycleDirection, {
+                  currentPriceNet:
+                      (await planPricePaid(
+                          this.contracts,
+                          tenantId,
+                          sub.plan,
+                          sub.billingCycle,
+                          now,
+                      )) ??
+                      priceForCycle(currentSnap, sub.billingCycle) ??
+                      0,
+                  targetPriceNet: priceForCycle(targetSnap, targetCycle) ?? 0,
+                  // At what the period still costs, after its discounts
+                  // and what was taken back or credited of it.
+                  remainderNet: accountBefore?.restNet ?? null,
+              })
+            : null;
 
         const blockers: PlanChangePreviewIssue[] = [];
         const warnings: PlanChangePreviewIssue[] = [];
@@ -736,6 +754,11 @@ export class PlanChangePreviewService {
                   )
                 : null;
 
+        const openPeriods =
+            blockers.length === 0 && options.appliedAt === undefined
+                ? (accountBefore?.openPeriods ?? null)
+                : null;
+
         // Trial projection (app-specific) — only relevant during an active trial.
         const projectedTrialEndsAt =
             this.trialProjection && sub.status === 'TRIAL'
@@ -769,6 +792,7 @@ export class PlanChangePreviewService {
             dueNet: addOns.dueNet,
             creditToAccountNet: addOns.creditToAccountNet,
             earlierContractNet,
+            openPeriods,
             ...(tax && {
                 tax,
                 // One invoice: the change's own charge, with no credit beside
@@ -981,16 +1005,6 @@ export class PlanChangePreviewService {
         if (currentPlan === targetPlan && currentCycle === targetCycle) return 'NOOP';
         if (currentPlan === targetPlan) return 'CYCLE_CHANGE';
         return planDirectionOf(catalog, currentPlan, targetPlan) === 'UP' ? 'UPGRADE' : 'DOWNGRADE';
-    }
-
-    /**
-     * What a period of its own opened now sets off of the one the tenant is
-     * in, as the journal writes it — at what that period still costs, after
-     * its discounts and what was taken back or credited of it (`SC-PRIC-116`);
-     * null where no journal keeps the account.
-     */
-    private async restSetOffBy(tenantId: string, now: Date): Promise<number | null> {
-        return (await this.charges?.restSetOffAt(tenantId, now)) ?? null;
     }
 
     /**

@@ -22,6 +22,7 @@ import {
     type BundleVersionSwitchWithDays,
     type CalendarDay,
     type DaysAround,
+    type OpenPeriodsWithDays,
     type QuotedTaxBlockersView,
     type QuotedTaxView,
     type SubscriptionBundleDays,
@@ -256,13 +257,26 @@ export interface AddOnsOfAChangeShape {
 }
 
 /**
- * A newer version of the plan offered beside it, as `GET billing/version-offer`
- * answers: the offer, the tax taking it is charged at and what refuses it for
- * that tax. Both are left out by a server that does not state them.
+ * What a change made now still charges for the time before it, on invoices of
+ * its own: in neither `dueNet` nor `creditToAccountNet`. `null` where nothing
+ * is; left out by a server that does not state it.
  */
-export type VersionOfferShape = VersionOfferWithDays & QuotedTaxBlockersView;
+export interface ChargedBeforeAChangeShape {
+    openPeriods?: OpenPeriodsWithDays | null;
+}
 
-export interface PlanChangePreviewShape extends AddOnsOfAChangeShape, QuotedTaxView {
+/**
+ * A newer version of the plan offered beside it, as `GET billing/version-offer`
+ * answers: the offer, the tax taking it is charged at, what refuses it for
+ * that tax, and what taking it still charges for the time before. Those three
+ * are left out by a server that does not state them.
+ */
+export type VersionOfferShape = Omit<VersionOfferWithDays, 'openPeriods'> &
+    QuotedTaxBlockersView &
+    ChargedBeforeAChangeShape;
+
+export interface PlanChangePreviewShape
+    extends AddOnsOfAChangeShape, QuotedTaxView, ChargedBeforeAChangeShape {
     changeType: 'UPGRADE' | 'DOWNGRADE' | 'CYCLE_CHANGE' | 'NOOP';
     /**
      * The two answers `changeType` collapses into one.
@@ -330,7 +344,8 @@ export interface PlanChangePreviewShape extends AddOnsOfAChangeShape, QuotedTaxV
     /**
      * What the change moves on the contract it leaves, net and signed,
      * positive where the tenant owes it: on that contract's own invoice, and
-     * in neither `dueNet` nor `creditToAccountNet`. `null` where nothing is
+     * in neither `dueNet` nor `creditToAccountNet`; the three together with
+     * `openPeriods` are everything the change asks. `null` where nothing is
      * moved there; left out by a server that does not state it.
      */
     earlierContractNet?: number | null;

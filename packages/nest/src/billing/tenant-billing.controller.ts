@@ -155,6 +155,9 @@ interface RequestLike {
 /** The moments a plan-change preview answers with, each handed out with its days. */
 const PLAN_PREVIEW_MOMENTS = ['effectiveAt', 'projectedTrialEndsAt'] as const;
 
+/** The moments of what it says is still charged for the time before the change. */
+const OPEN_PERIODS_MOMENTS = ['from', 'until'] as const;
+
 /**
  * The version the subscription is bound to, as the account shows it. Without
  * its features: the record carries them so the server can judge an add-on
@@ -597,8 +600,10 @@ export class TenantBillingController {
      * days in the installation's zone, and whether `req` may make the change.
      */
     private previewHandedOut(req: RequestLike, preview: PlanChangePreviewDto) {
+        const { openPeriods } = preview;
         return {
             ...withDays(preview, PLAN_PREVIEW_MOMENTS, this.zone()),
+            openPeriods: openPeriods && withDays(openPeriods, OPEN_PERIODS_MOMENTS, this.zone()),
             mayChange: mayChangeWhatTheTenantPays(req),
         };
     }
