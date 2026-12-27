@@ -315,11 +315,11 @@ describe('what the operator reads before confirming', () => {
             uncharged: { due: [eur(49)], awaitingRenewal: [eur(54)] },
             en: [
                 'Not charged yet: 49 EUR net. The deletion loses this amount. It is only charged if billing runs successfully before the deletion.',
-                'The subscription or an add-on was not renewed up to its end. For the time that is missing, 54 EUR net is not charged yet, and the deletion loses it. It is only charged if the renewal catches up before the deletion.',
+                'The subscription or an add-on was not renewed up to its end. For the time that is missing, 54 EUR net is not charged yet. Deleting the tenant by hand loses this amount. The automatic deletion charges it first.',
             ],
             de: [
                 'Noch nicht berechnet: 49 EUR netto. Mit der Löschung geht dieser Betrag verloren. Er wird nur noch berechnet, wenn die Abrechnung vor der Löschung erfolgreich läuft.',
-                'Das Abonnement oder ein Zusatzpaket wurde nicht bis zum Ende verlängert. Für die fehlende Zeit sind 54 EUR netto noch nicht berechnet und gehen mit der Löschung verloren. Sie werden nur noch berechnet, wenn die Verlängerung vor der Löschung nachgeholt wird.',
+                'Das Abonnement oder ein Zusatzpaket wurde nicht bis zum Ende verlängert. Für die fehlende Zeit sind 54 EUR netto noch nicht berechnet. Mit einer Löschung von Hand geht dieser Betrag verloren. Die automatische Löschung berechnet ihn vorher.',
             ],
         },
         {

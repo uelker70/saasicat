@@ -1200,7 +1200,7 @@ Where it stops: a period the renewal job skipped stays uncharged
 
 - where the subscription or the add-on ended in the gap, and that end was declared only after the
   last period the job wrote was over, or, in an installation that makes no scheduled changes, a
-  plan change was due before it;
+  plan change was due before it that the end does not settle (`SC-CANC-043`);
 - of an add-on that ended before it had a period of its own;
 - where a change into another rhythm was made in the gap, or a plan change that ended the add-on.
 

@@ -1473,7 +1473,10 @@ Renew a subscription whose scheduled plan change is due and not made yet like an
 included. `recordDueCharges` charges nothing from the date of such a change on until the change is
 made, and everything before that date, also a period you have not renewed yet. So it does not matter
 which of your two jobs comes first: see
-[A scheduled plan change comes due](#a-scheduled-plan-change-comes-due).
+[A scheduled plan change comes due](#a-scheduled-plan-change-comes-due). One case is the exception:
+where your renewal is behind and the change is made before `recordDueCharges` ran while it was due,
+the periods you skipped of an add-on the change ends, or of a rhythm it leaves, are not charged
+(`SC-PRIC-149`).
 
 The windows to write are what `computeNextPeriod` answers for the subscription and
 `computeNextBundlePeriod` for each booking, both from `@saasicat/nest/billing`: the one period that
@@ -1486,13 +1489,15 @@ yourself must be one such period too: the account charges a window once, however
 Ask for every row whose `currentPeriodEnd` is over, the ended subscriptions and bookings included.
 Where an end took effect while your job did not run, the two functions answer once with the last
 period before it, which lets the account charge the months up to the end, and with `null` from then
-on. Pass the subscription's `canceledAt`, `canceledEffectiveAt` and `pendingEffectiveAt` to the
-first, and `canceledAt`, `pendingEffectiveAt` and `endsAt` in the plan's context to the second,
-beside the plan's window, `currentPeriodStart` and `currentPeriodEnd`, which every call needs. A
-row stays where it is, and the months are not charged, where a field is missing and where the end was
-declared only after the row's window was over. It stays as well where a plan change was due before
-the end and is not made yet: the run that makes it writes the last period and charges the months
-itself (`SC-PRIC-149`).
+on. Pass the subscription's `canceledAt`, `canceledEffectiveAt`, `pendingEffectiveAt` and
+`pendingBillingCycle` to the first, and `canceledAt`, `pendingEffectiveAt`, `pendingBillingCycle` and
+`endsAt` in the plan's context to the second, beside the plan's window, `currentPeriodStart` and
+`currentPeriodEnd`, which every call needs. A row stays where it is, and the months are not charged,
+where a field is missing and where the end was declared only after the row's window was over. It
+stays as well where a plan change was due before the end and is not made yet: the run that makes it
+writes the last period and charges the months itself (`SC-PRIC-149`). A change into the year that the
+end settles (`SC-CANC-043`) is never made, so the row moves on past it; `pendingBillingCycle` is what
+tells the two apart.
 
 **Hand both functions the moment your job runs as `now`, not the start of the day.** An end that took
 effect between the two has not come yet at the start of the day. The subscription is then given a
@@ -4491,7 +4496,8 @@ the region (`de` for `de-AT`), and otherwise `en`.
   holds, it brings the tenant's account up to date with
   `SubscriberChargeService.recordChargesBeforeErasing`, since the charges are derived from the
   subscription your erasers remove. That writes what `recordDueCharges` writes, and the periods your
-  renewal never opened as well. Where that fails, the deletion does not begin, the server log says
+  renewal never opened as well. What a contract still misses is not written after the end: an add-on
+  in no contract is not charged. Where that fails, the deletion does not begin, the server log says
   why, and the next run tries again. Where the account cannot even be read — a row of it holds a
   value this version does not know, or a store does not answer —, the platform holds the deletion
   for it (`account-unreadable`, counted as held): the tenant's page says so, and the operator may
@@ -4706,15 +4712,18 @@ contract running past the end (`409 TENANT_DELETION_CONTRACT_STILL_RUNNING`).
       run of your charging job that succeeds before the deletion still charges it.
     - `awaitingRenewal` is what comes on top once your renewal has caught up. `recordDueCharges`
       charges no period past the window of a row, so where your renewal stopped, `due` leaves out the
-      periods it has not opened. Renew the tenant's rows before the deletion, and they are charged
-      ([The subscriber's account](#the-subscribers-account)).
+      periods it has not opened. A deletion by hand loses them, unless you renew the tenant's rows
+      first ([The subscriber's account](#the-subscribers-account)). The automatic deletion charges
+      them before it begins.
     - `upToPlanChange` is `true` while a change of plan is due and not made. `due` is then what is
       open up to its date, the periods your renewal has not opened included, and `awaitingRenewal` is
       empty. The time after that date is lost as well, and the page says both.
-    - **What a contract misses can move both amounts.** `recordDueCharges` first writes what a
-      contract lacks and then charges by it; the preview writes nothing. So a run can charge more than
-      the preview names, where the contract of an add-on could not be written, or less, where the
-      reduction for a withdrawn feature could not.
+    - **What a contract misses can move both amounts.** While the subscription runs or a change of
+      its plan is due, `recordDueCharges` first writes what a contract lacks and then charges by it;
+      the preview writes nothing. So a run can charge more than the preview names, where the contract
+      of an add-on could not be written, or less, where the reduction for a withdrawn feature could
+      not. After the end nothing is written any more: an add-on in no contract is charged by no run,
+      and the preview does not name it.
 
     A run that charges one of them between the preview and the confirmation changes the preview, and
     the confirmation is refused.

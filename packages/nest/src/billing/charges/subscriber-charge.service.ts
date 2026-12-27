@@ -301,8 +301,8 @@ export class SubscriberChargeService {
      * periods it passes over because no renewal has opened them. Left to a
      * renewal, those would never be charged, since no row is left to renew.
      *
-     * What a contract misses is written by the first of the two, from the rows as
-     * they stand: from rows moved on, a contract would begin too late.
+     * What a contract misses stays uncharged, since none is written any more once
+     * the subscription has ended (`contractsNamingWhatRuns`).
      */
     async recordChargesBeforeErasing(
         tenantId: string,

@@ -27,6 +27,11 @@ deletion as `account-unreadable`, which the operator sees and may delete past.
 While a change is due, `SubscriberChargeService.recordDueCharges` charges every
 period before its date as well, whether your renewal opened it or not.
 
+**A change into the year that the end settles** is never made (`SC-CANC-043`), yet it
+kept `computeNextPeriod` and `computeNextBundlePeriod` from opening the last months
+before that end, so a renewal that came late charged none of them. Pass
+`pendingBillingCycle` beside `pendingEffectiveAt`, and both open them.
+
 **The operator** reads the reason on the tenant's page and with
 `tenants delete-now`, together with what deleting the tenant loses, and can
 delete it all the same (`SC-ADM-075`, which supersedes `SC-ADM-061`). A deletion by

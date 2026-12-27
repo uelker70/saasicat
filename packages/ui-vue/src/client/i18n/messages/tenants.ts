@@ -237,7 +237,7 @@ export const tenantsMessages = defineMessages(
                     // What the deletion takes along of the tenant's account: a warning
                     // for each currency, the time after a due change of plan left out,
                     // which the change's own reason speaks of. `notRenewed` is what
-                    // only a renewal that catches up makes a charge write.
+                    // the automatic deletion charges and one by hand does not.
                     uncharged: {
                         owed: 'Noch nicht berechnet: {amount} netto. Mit der Löschung geht dieser Betrag verloren. Er wird nur noch berechnet, wenn die Abrechnung vor der Löschung erfolgreich läuft.',
                         owedBeforeChange:
@@ -246,7 +246,7 @@ export const tenantsMessages = defineMessages(
                         creditBeforeChange:
                             'Für die Zeit vor dem fälligen Planwechsel sind {amount} netto noch nicht gutgeschrieben. Auch diese Gutschrift für den Vertragspartner geht mit der Löschung verloren. Sie wird nur noch erstellt, wenn die Abrechnung vor der Löschung erfolgreich läuft.',
                         notRenewed:
-                            'Das Abonnement oder ein Zusatzpaket wurde nicht bis zum Ende verlängert. Für die fehlende Zeit sind {amount} netto noch nicht berechnet und gehen mit der Löschung verloren. Sie werden nur noch berechnet, wenn die Verlängerung vor der Löschung nachgeholt wird.',
+                            'Das Abonnement oder ein Zusatzpaket wurde nicht bis zum Ende verlängert. Für die fehlende Zeit sind {amount} netto noch nicht berechnet. Mit einer Löschung von Hand geht dieser Betrag verloren. Die automatische Löschung berechnet ihn vorher.',
                     },
                     category: 'Art des Grundes',
                     categories: {
@@ -543,7 +543,7 @@ export const tenantsMessages = defineMessages(
                         creditBeforeChange:
                             'For the time before the change of plan that is due, {amount} net is not credited yet. The deletion loses this credit of the subscriber’s as well. It is only written if billing runs successfully before the deletion.',
                         notRenewed:
-                            'The subscription or an add-on was not renewed up to its end. For the time that is missing, {amount} net is not charged yet, and the deletion loses it. It is only charged if the renewal catches up before the deletion.',
+                            'The subscription or an add-on was not renewed up to its end. For the time that is missing, {amount} net is not charged yet. Deleting the tenant by hand loses this amount. The automatic deletion charges it first.',
                     },
                     category: 'Kind of reason',
                     categories: {

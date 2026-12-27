@@ -383,6 +383,21 @@ describe('the page of one promo code', () => {
     });
 
     test.each([
+        ['one decimal place', '240.5', '240,50'],
+        ['none', '1240', '1.240,00'],
+        ['a number', 240.5, '240,50'],
+    ])(
+        'writes a deduction with two decimal places where %s arrives',
+        async (_what, sent, shown) => {
+            const redemptions = { active: 1, total: 1, reversed: 0, expired: 0 };
+            const stats = { validations: 1, redemptions, held: 0, revenueDeductionGross: sent };
+            const wrapper = await detailOf('de', {}, { stats });
+
+            expect(factsOf(wrapper)).toHaveProperty('Erlösminderung brutto', shown);
+        },
+    );
+
+    test.each([
         ['no statistics', undefined],
         ['statistics of its own', { clicks: 12 }],
         ['a breakdown that is none', { redemptions: 9 }],

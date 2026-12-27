@@ -537,6 +537,7 @@ const next = computeNextBundlePeriod(
         endsAt: sub.canceledEffectiveAt ?? sub.canceledAt,
         canceledAt: sub.canceledAt,
         pendingEffectiveAt: sub.pendingEffectiveAt,
+        pendingBillingCycle: sub.pendingBillingCycle,
     },
     now,
 );
@@ -563,8 +564,8 @@ the booking's own declared cancellation, whichever comes first — and it is the
 `now`, so a job that has not run for three months catches up in a single write. The months in
 between are on no row: the subscriber's account charges each of them from where it left off. Offer
 it ended bookings too: where the end came while your job did not run, it answers once with the last
-period up to that end. `canceledAt` and `pendingEffectiveAt` of the plan are what it decides that
-from; without them such a booking stays where it is.
+period up to that end. `canceledAt`, `pendingEffectiveAt` and `pendingBillingCycle` of the plan are
+what it decides that from; without them such a booking stays where it is.
 
 **`addBundle` and `previewAddBundle` take an options object.** The second parameter was
 `minimumTermMonths?: number`; it is now `{ minimumTermMonths?, billingCycle? }`, because a third
@@ -9136,6 +9137,12 @@ all the same.
 renewal has not opened. Until now it passed over such a period, and once the change was made, one of
 an add-on that ended with it, or in the rhythm the change left, could not be charged any more.
 
+**A change the end settles keeps no month from being charged.** A change into the year that falls
+before the end of the subscription, whose first year would run past that end, is never made
+(`SC-CANC-043`), but it stays on the row. `computeNextPeriod` and `computeNextBundlePeriod` took it
+for one a run still makes, so a renewal that came after the end left the last months unopened, and
+nobody charged them. Both now open them, where you pass `pendingBillingCycle` (step 9).
+
 | before                                                          | after                                                                                                                        |
 | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | the deletion day of a tenant whose change of plan is due        | the run holds it, where you pass `tenantBilling.pendingPlanQueryPort`; without it nobody makes the change, and it is deleted |
@@ -9220,6 +9227,10 @@ an add-on that ended with it, or in the rhythm the change left, could not be cha
 8. **Where you build an `AdminTenantDeletionPreviewAllowed` yourself**, such as in a test, add
    `uncharged`; and where you call `tenantDeletionPreviewWording` of `@saasicat/ui-vue` yourself, hand
    it `money(amount, currency)` beside your writers of days. The compiler names both.
+9. **Where your renewal job calls `computeNextPeriod` and `computeNextBundlePeriod`**, pass
+   `pendingBillingCycle` beside `pendingEffectiveAt`: to the first with the subscription, to the
+   second in the plan's context. Without it both answer as before, and the last months before such an
+   end are charged only by the run that deletes the tenant.
 
 - **An older version does not read `plan-change-due`.** Once an end carries it, the deletion run of
   an older version fails for every tenant — its log says that a row of `subscription_ends` holds

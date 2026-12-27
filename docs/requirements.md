@@ -15813,7 +15813,7 @@ Where it stops: a period the renewal job skipped stays uncharged
 
 - where the subscription or the add-on ended in the gap, and that end was declared only after the
   last period the job wrote was over, or, in an installation that makes no scheduled changes, a
-  plan change was due before it;
+  plan change was due before it that the end does not settle (`SC-CANC-043`);
 - of an add-on that ended before it had a period of its own;
 - where a change into another rhythm was made in the gap, or a plan change that ended the add-on.
 
@@ -27299,7 +27299,8 @@ is open, and where the installation keeps no accounts, nothing is said.
 
 Where the application's renewal is behind, that charging passes over the periods it has not opened,
 though the deletion loses them too. What they come to is named as a second amount, taken from the
-same charges once the renewal has caught up, with the words that only then it is charged.
+same charges once the renewal has caught up, with the words that a deletion by hand loses it and the
+automatic one charges it first (`SC-PRIV-033`).
 
 While a change of the plan is due and not made, nothing is charged from its date on: the amount is
 what is open for the time before it, and is named so. It holds the periods no renewal opened, since
@@ -27309,9 +27310,11 @@ a sentence of its own. Where the account cannot be read, no amount is named; the
 nobody knows it.
 
 Where it stops: where a contract still misses something that the next charging writes first, that
-charging can come to more or less than the amounts named; in neither of them is a period no renewal
-opens any more, such as the time after a cancellation that was declared only once the period before
-it was over (`SC-PRIC-149`), since nothing would charge it without the deletion either.
+charging can come to more or less than the amounts named. It writes it only while the subscription
+runs or a change of its plan is due; after the end an add-on in no contract is lost without being
+named. In neither amount is a period no renewal opens any more, such as the time after a
+cancellation that was declared only once the period before it was over (`SC-PRIC-149`), since
+nothing would charge it without the deletion either.
 
 The amounts are part of what the operator confirms (`SC-UI-017`): where one of them is another by
 then, the confirmation is refused with the preview as it stands.
@@ -40285,12 +40288,15 @@ announced: a run finds the hold gone and deletes, with nobody deciding anything 
 Where it stops: a change that the end of the subscription settles, or that belongs to a trial, is
 not waited for, since it is never made; an installation without a run that makes scheduled changes
 holds nothing; a tenant that never had a contract is not held, since it was charged nothing; a
-retirement's move that is due and not made does not hold; an installation without a journal charges
-nothing; a period no renewal opens any more (`SC-PRIC-149`) is not charged by this run either; a
-charge that can be worked out and not be written keeps the deletion from beginning without being
-named on the page, only in the server log; and where the operator deletes the tenant, what is not
-charged by then is lost. The wait has no end of its own: a change that can never be made, or an
-account that can never be read, holds the tenant until the operator deletes it.
+retirement's move that is due and not made does not hold, and the periods from its date on are lost;
+an installation without a journal charges nothing; a period no renewal opens any more
+(`SC-PRIC-149`) is not charged by this run either; what a contract still misses at the end of the
+subscription is not written any more, so an add-on in no contract is not charged, and a withdrawn
+feature whose reduction is missing is charged in full; a charge that can be worked out and not be
+written keeps the deletion from beginning without being named on the page, only in the server log;
+and where the operator deletes the tenant, what is not charged by then is lost. The wait has no end
+of its own: a change that can never be made, or an account that can never be read, holds the tenant
+until the operator deletes it.
 
 _Source:_ #339 (decided 2026-12-26)
 

@@ -162,7 +162,7 @@ function unchargedLines({ uncharged, heldBy }: AdminTenantDeletionPreviewAllowed
         ...awaitingRenewal.map(
             ({ currency, amountNet }) =>
                 `Not renewed and so not charged yet: ${moneyInFixedForm(amountNet, currency)} ` +
-                'net. Deleting the tenant loses it, unless the renewal catches up before.',
+                'net. Deleting the tenant by hand loses it; the automatic deletion charges it first.',
         ),
     ];
 }

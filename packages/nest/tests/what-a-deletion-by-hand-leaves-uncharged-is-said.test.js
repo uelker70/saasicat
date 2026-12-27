@@ -12,9 +12,7 @@ import 'reflect-metadata';
 
 import { utc } from './helpers/charge-journal.js';
 import {
-    OCTOBER,
     RENEWAL_BEHIND,
-    SEPTEMBER,
     TENANT,
     amountsOf,
     anAccountNoRenewalCameTo,

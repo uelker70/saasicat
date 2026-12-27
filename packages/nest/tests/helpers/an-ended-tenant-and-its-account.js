@@ -162,6 +162,18 @@ export const RENEWAL_BEHIND = [
         awaitingRenewal: [eur(5)],
     },
     {
+        what: 'a change into the year was due before the end, which settles it: no run makes it',
+        prepare: ({ account }) => {
+            Object.assign(account.subscription, {
+                pendingPlan: 'STARTER',
+                pendingBillingCycle: 'YEARLY',
+                pendingEffectiveAt: utc('2026-10-01'),
+            });
+        },
+        open: [],
+        awaitingRenewal: [eur(49)],
+    },
+    {
         what: 'the end was declared once the month on the row was over: no renewal opens more',
         prepare: ({ account }) => {
             account.subscription.canceledAt = utc('2026-10-01');

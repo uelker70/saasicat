@@ -198,8 +198,9 @@ export interface TenantUncharged {
     readonly due: readonly TenantUnchargedAmount[];
     /**
      * What is open beyond that, per currency, for periods no renewal has opened:
-     * the subscription's row, or a booking's, still names an earlier one. A
-     * charge writes it only once the renewal has caught up. Empty where every
+     * the subscription's row, or a booking's, still names an earlier one. Two
+     * things charge it: a run of the charging once the renewal has caught up, and
+     * the run that deletes the tenant, before it begins. Empty where every
      * period is open, and while a change of plan is due: the time before it is
      * charged whether a renewal opened it or not, and is in `due`.
      */

@@ -208,8 +208,8 @@ describe('looking at a deletion before it is begun', () => {
             what: 'an amount is open for a period no renewal opened',
             open: { awaitingRenewal: eur(49) },
             says: [
-                'Not renewed and so not charged yet: 49.00 EUR net. Deleting the tenant loses it',
-                'unless the renewal catches up before',
+                'Not renewed and so not charged yet: 49.00 EUR net. Deleting the tenant by hand loses it',
+                'the automatic deletion charges it first',
             ],
         },
         {
@@ -224,7 +224,7 @@ describe('looking at a deletion before it is begun', () => {
         {
             what: 'an amount is open up to a change of its plan no hold names',
             open: { charges: eur(49.5), changeDueSince: new Date(0) },
-            prepare: ({ subscriptions }) => {
+            prepare: async ({ subscriptions }) => {
                 subscriptions.listByIds = async () => [];
             },
             says: [

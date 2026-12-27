@@ -1466,7 +1466,8 @@ is open, and where the installation keeps no accounts, nothing is said.
 
 Where the application's renewal is behind, that charging passes over the periods it has not opened,
 though the deletion loses them too. What they come to is named as a second amount, taken from the
-same charges once the renewal has caught up, with the words that only then it is charged.
+same charges once the renewal has caught up, with the words that a deletion by hand loses it and the
+automatic one charges it first (`SC-PRIV-033`).
 
 While a change of the plan is due and not made, nothing is charged from its date on: the amount is
 what is open for the time before it, and is named so. It holds the periods no renewal opened, since
@@ -1476,9 +1477,11 @@ a sentence of its own. Where the account cannot be read, no amount is named; the
 nobody knows it.
 
 Where it stops: where a contract still misses something that the next charging writes first, that
-charging can come to more or less than the amounts named; in neither of them is a period no renewal
-opens any more, such as the time after a cancellation that was declared only once the period before
-it was over (`SC-PRIC-149`), since nothing would charge it without the deletion either.
+charging can come to more or less than the amounts named. It writes it only while the subscription
+runs or a change of its plan is due; after the end an add-on in no contract is lost without being
+named. In neither amount is a period no renewal opens any more, such as the time after a
+cancellation that was declared only once the period before it was over (`SC-PRIC-149`), since
+nothing would charge it without the deletion either.
 
 The amounts are part of what the operator confirms (`SC-UI-017`): where one of them is another by
 then, the confirmation is refused with the preview as it stands.
