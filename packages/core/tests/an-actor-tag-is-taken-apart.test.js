@@ -27,6 +27,24 @@ describe('an actor tag taken apart', () => {
             { source: 'web', email: '"anna:ops"@ops.example', context: 's-1' },
         ],
         ['web:anna@ops.example:', { source: 'web', email: 'anna@ops.example', context: '' }],
+        // A session's id is the application's to choose, colons included.
+        [
+            'web:anna@ops.example:session:42',
+            { source: 'web', email: 'anna@ops.example', context: 'session:42' },
+        ],
+        [
+            'web:"anna:ops"@ops.example:session:42',
+            { source: 'web', email: '"anna:ops"@ops.example', context: 'session:42' },
+        ],
+        [
+            'web:unknown:eve@evil.example:1',
+            { source: 'web', email: 'unknown', context: 'eve@evil.example:1' },
+        ],
+        [
+            'web:anna@ops.example:"s:1"@x',
+            { source: 'web', email: 'anna@ops.example', context: '"s:1"@x' },
+        ],
+        ['web:"anna:s-1', { source: 'web', email: '"anna', context: 's-1' }],
     ]) {
         test(`${tag} names its source, its address and its context`, () => {
             assert.deepEqual(readActorTag(tag), parts);
@@ -52,6 +70,7 @@ describe('an actor tag taken apart', () => {
 
     test('a long value of colons is read in one pass', () => {
         const long = ':'.repeat(200_000);
-        assert.equal(readActorTag(`web${long}`)?.email.length, long.length - 2);
+        assert.equal(readActorTag(`web${long}`), null);
+        assert.equal(readActorTag(`web:"${long}`)?.context.length, long.length - 1);
     });
 });

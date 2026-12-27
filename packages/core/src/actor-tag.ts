@@ -29,16 +29,25 @@ export function actorSourceOf(tag: ActorTag): ActorSource | null {
 }
 
 /**
+ * Where the address `text` begins with ends: at its first colon, since only the
+ * quoted part of an address holds colons of its own. What follows may hold any,
+ * a session's id being the application's to choose.
+ */
+function endOfAddress(text: string): number {
+    const quoted = text.startsWith('"') ? text.indexOf('"@') : -1;
+    return text.indexOf(':', quoted + 1);
+}
+
+/**
  * The parts of `tag`; `null` for a value of another form, which an application
- * may have written. Read from its first and its last colon: the quoted part of
- * an address may hold colons of its own.
+ * may have written.
  */
 export function readActorTag(tag: ActorTag): ActorTagParts | null {
     const source = actorSourceOf(tag);
     if (source === null) return null;
-    const emailAt = source.length + 1;
-    const contextAt = tag.lastIndexOf(':');
-    const email = tag.slice(emailAt, contextAt);
+    const named = tag.slice(source.length + 1);
+    const end = endOfAddress(named);
+    const email = named.slice(0, Math.max(end, 0));
     if (email.trim() === '') return null;
-    return { source, email, context: tag.slice(contextAt + 1) };
+    return { source, email, context: named.slice(end + 1) };
 }
