@@ -219,7 +219,7 @@ describe("the tenant detail shows where the tenant's deletion stands", () => {
             deletion: RUNNING,
             label: 'Under way',
             tone: 'primary',
-            line: '1 of 2 stores erased.',
+            line: 'Stores erased: 1 of 2.',
         },
         {
             deletion: RETRYING,

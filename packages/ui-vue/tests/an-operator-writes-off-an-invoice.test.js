@@ -444,7 +444,7 @@ describe('writing off an invoice', () => {
 
         assert.deepEqual(written, WRITTEN);
         assert.deepEqual(calls, [
-            ['mfa', 'Write off invoice R-2026-00412. Enter the TOTP code.'],
+            ['mfa', 'Write off invoice R-2026-00412. Enter the code from the authenticator app.'],
             ['write-off', 'invoice-412', { reason: REASON, shownOwed: 39 }, '123456'],
         ]);
         assert.deepEqual(notices, [['positive', '€39 of invoice R-2026-00412 written off.']]);

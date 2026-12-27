@@ -57,7 +57,7 @@
                         top: `${bar.top}px`,
                         background: bar.color,
                     }"
-                    :title="`${bar.label} · ${bar.from} → ${bar.to}`"
+                    :title="`${bar.label} · ${bar.period}`"
                     :aria-expanded="expandedId === bar.id"
                     @click="toggleExpanded(bar.id)"
                 >
@@ -95,7 +95,7 @@
                             </div>
                         </div>
                         <div class="mc-promo-row-when">
-                            {{ p.validFrom }} → {{ p.validTo }}
+                            {{ periodOf(p) }}
                             <span class="mc-promo-cycle">
                                 {{ cycleLabel(p.billingCycle) }}
                                 <template v-if="p.onlyLocales">
@@ -153,7 +153,7 @@
                                     {{
                                         p.type === 'percent'
                                             ? msg.promotionsTab.percentUnit
-                                            : msg.promotionsTab.amountUnit
+                                            : amountUnit(msg.promotionsTab.amountUnit)
                                     }}
                                 </span>
                             </template>
@@ -181,7 +181,7 @@
                                     @update:model-value="patchIntro(p, 'price', toNumber($event))"
                                 />
                                 <span class="mc-promo-muted">
-                                    {{ msg.promotionsTab.introPriceUnit }}
+                                    {{ amountUnit(msg.promotionsTab.introPriceUnit) }}
                                 </span>
                             </template>
                             <template v-else>
@@ -306,17 +306,23 @@
                         </label>
                         <div v-for="l in activeLocales" :key="l" class="mc-promo-i18n-block">
                             <span class="mc-promo-i18n-code">{{ l.toUpperCase() }}</span>
+                            <span class="mc-promo-label">{{ msg.promotionsTab.badgeLabel }}</span>
                             <q-input
                                 outlined
                                 dense
-                                :placeholder="msg.promotionsTab.badgePlaceholder"
+                                :aria-label="`${msg.promotionsTab.badgeLabel} · ${l.toUpperCase()}`"
+                                :placeholder="hintOfAnEmptyText(l)"
                                 :model-value="p.i18n?.[l]?.badge || ''"
                                 @update:model-value="patchI18n(p, l, 'badge', String($event ?? ''))"
                             />
+                            <span class="mc-promo-label">
+                                {{ msg.promotionsTab.fineprintLabel }}
+                            </span>
                             <q-input
                                 outlined
                                 dense
-                                :placeholder="msg.promotionsTab.fineprintPlaceholder"
+                                :aria-label="`${msg.promotionsTab.fineprintLabel} · ${l.toUpperCase()}`"
+                                :placeholder="hintOfAnEmptyText(l)"
                                 :model-value="p.i18n?.[l]?.fineprint || ''"
                                 @update:model-value="
                                     patchI18n(p, l, 'fineprint', String($event ?? ''))
@@ -347,7 +353,8 @@
                             no-caps
                             color="negative"
                             :label="msg.promotionsTab.delete"
-                            @click="onRemove(p)"
+                            :loading="deletingIds.includes(p.id)"
+                            @click="remove(p)"
                         />
                     </div>
                 </div>
@@ -360,34 +367,48 @@
 import { computed, ref } from 'vue';
 import {
     addDaysToDay,
+    PROMOTION_FALLBACK_LOCALE,
     promoStatus,
     type CreatePromotionData,
     type PromotionBillingCycle,
+    type PromotionI18n,
     type PromotionRow,
     type PromotionStatus,
     type PromotionType,
     type UpdatePromotionData,
 } from '@saasicat/core';
 import AdminAccordion from '../../ui/page/AdminAccordion.vue';
-import { formatMessage } from '../../client/i18n/format.js';
+import { currencySign, formatCurrency } from '../../client/i18n/currency.js';
+import { formatDay, formatMessage } from '../../client/i18n/format.js';
+import { promotionTypeNames } from '../../client/promotion-type-names.js';
 import { useInstallationDays } from '../../vue/use-installation-days.js';
-import { useSaMessages, useSuperAdminI18n } from '../../vue/use-super-admin-i18n.js';
+import { useSuperAdminNotify } from '../../quasar/notify.js';
+import {
+    useAdminErrorText,
+    useSaMessages,
+    useSuperAdminI18n,
+} from '../../vue/use-super-admin-i18n.js';
 
 // Promotions tab of the Marketing Catalog. Standalone child
 // component — the MarketingCatalogPage wires `usePromotions` and passes the
 // list + CRUD callbacks through.
-
-const DEFAULT_LOCALE = 'de';
 
 const props = defineProps<{
     promotions: PromotionRow[];
     /** Plan list for the `appliesTo` selection. */
     plans: Array<{ key: string; label: string }>;
     activeLocales: string[];
+    /** Every language the catalogue may be written in, switched on or not. */
+    availableLocales: string[];
+    /** ISO 4217, as the prices of the page are written in. */
+    currency: string;
     busy?: boolean;
     create: (data: CreatePromotionData) => Promise<PromotionRow>;
     update: (id: string, data: UpdatePromotionData) => Promise<PromotionRow>;
-    remove: (id: string) => Promise<void>;
+    /** Asks first, and says so where the server refuses. */
+    remove: (promotion: PromotionRow) => Promise<void>;
+    /** The promotions the server is deleting right now. */
+    deletingIds: readonly string[];
 }>();
 
 const msg = useSaMessages('marketing');
@@ -395,7 +416,9 @@ const common = useSaMessages('common');
 const days = useInstallationDays();
 /** How long a new promotion runs unless the operator says otherwise. */
 const PROMOTION_DEFAULT_DAYS = 30;
-const { intlLocale } = useSuperAdminI18n();
+const { locale, intlLocale, messagesFor } = useSuperAdminI18n();
+const notify = useSuperAdminNotify();
+const errorText = useAdminErrorText();
 
 const busy = computed(() => props.busy ?? false);
 const expandedId = ref<string | null>(null);
@@ -424,12 +447,11 @@ function toggleExpanded(id: string): void {
     expandedId.value = expandedId.value === id ? null : id;
 }
 
-const typeOptions = computed<Array<{ id: PromotionType; label: string }>>(() => [
-    { id: 'percent', label: msg.value.promotionsTab.typePercent },
-    { id: 'amount', label: msg.value.promotionsTab.typeAmount },
-    { id: 'intro', label: msg.value.promotionsTab.typeIntro },
-    { id: 'freeMonths', label: msg.value.promotionsTab.typeFreeMonths },
-]);
+const PROMOTION_TYPES: readonly PromotionType[] = ['percent', 'amount', 'intro', 'freeMonths'];
+const typeOptions = computed<Array<{ id: PromotionType; label: string }>>(() => {
+    const names = promotionTypeNames(msg.value.promotionsTab);
+    return PROMOTION_TYPES.map((id) => ({ id, label: names[id] }));
+});
 const cycleOptions = computed<Array<{ id: PromotionBillingCycle; label: string }>>(() => [
     { id: 'monthly', label: common.value.monthly },
     { id: 'yearly', label: common.value.yearly },
@@ -467,12 +489,25 @@ const sortedPromotions = computed(() => {
     });
 });
 
+function amount(value: number): string {
+    return formatCurrency(value, locale.value, props.currency);
+}
+/** The words beside a field that takes an amount. */
+function amountUnit(text: string): string {
+    return formatMessage(text, { currency: currencySign(locale.value, props.currency) });
+}
+/** What prospects of `language` read where the field stays empty (`promotionTextsFor`). */
+function hintOfAnEmptyText(language: string): string | undefined {
+    return language === PROMOTION_FALLBACK_LOCALE
+        ? undefined
+        : msg.value.promotionsTab.emptyTextHint;
+}
 function typeChip(p: PromotionRow): string {
     if (p.type === 'percent' && typeof p.value === 'number') return `−${p.value}%`;
-    if (p.type === 'amount' && typeof p.value === 'number') return `−${p.value} €`;
+    if (p.type === 'amount' && typeof p.value === 'number') return `−${amount(p.value)}`;
     if (p.type === 'intro' && typeof p.value === 'object') {
         return formatMessage(msg.value.promotionsTab.chipIntro, {
-            price: p.value.price,
+            price: amount(p.value.price),
             months: p.value.months,
         });
     }
@@ -480,6 +515,10 @@ function typeChip(p: PromotionRow): string {
         return formatMessage(msg.value.promotionsTab.chipFreeMonths, { months: p.value });
     }
     return p.type;
+}
+/** The first and the last day it runs, as the reader writes a day. */
+function periodOf({ validFrom, validTo }: PromotionRow): string {
+    return `${formatDay(validFrom, intlLocale.value)} → ${formatDay(validTo, intlLocale.value)}`;
 }
 function cycleLabel(c: PromotionBillingCycle): string {
     if (c === 'both') return msg.value.promotionsTab.cycleBothShort;
@@ -551,8 +590,7 @@ const bars = computed(() => {
             label: p.internalLabel,
             color: p.color,
             status: statusOf(p),
-            from: p.validFrom,
-            to: p.validTo,
+            period: periodOf(p),
             left,
             width: Math.max(2, right - left),
             top: 8 + rowIdx * ROW_H,
@@ -617,29 +655,38 @@ function patchI18n(
     patch(p, { i18n });
 }
 
-async function onAdd(): Promise<void> {
-    const created = await props.create({
-        internalLabel: msg.value.promotionsTab.newPromotionLabel,
-        type: 'percent',
-        value: 10,
-        appliesTo: [],
-        billingCycle: 'both',
-        validFrom: days.today(),
-        validTo: addDaysToDay(days.today(), PROMOTION_DEFAULT_DAYS),
-        priority: 5,
-        color: IDENTITY_ACCENT_VALUES[0],
-        i18n: { [DEFAULT_LOCALE]: { badge: 'Aktion' } },
-    });
-    expandedId.value = created.id;
+/**
+ * Prospects read it, so each language gets its own word and not the operator's.
+ * Languages switched off get theirs too: one switched on later is read at once,
+ * and a badge missing there would be missing on the price page.
+ */
+function badgesOfANewPromotion(): PromotionI18n {
+    return Object.fromEntries(
+        props.availableLocales.map((language) => [
+            language,
+            { badge: messagesFor(language).marketing.preview.promoBadgeFallback },
+        ]),
+    );
 }
 
-async function onRemove(p: PromotionRow): Promise<void> {
-    const question = formatMessage(msg.value.promotionsTab.deleteConfirm, {
-        label: p.internalLabel,
-    });
-    if (!window.confirm(question)) return;
-    if (expandedId.value === p.id) expandedId.value = null;
-    await props.remove(p.id);
+async function onAdd(): Promise<void> {
+    try {
+        const created = await props.create({
+            internalLabel: msg.value.promotionsTab.newPromotionLabel,
+            type: 'percent',
+            value: 10,
+            appliesTo: [],
+            billingCycle: 'both',
+            validFrom: days.today(),
+            validTo: addDaysToDay(days.today(), PROMOTION_DEFAULT_DAYS),
+            priority: 5,
+            color: IDENTITY_ACCENT_VALUES[0],
+            i18n: badgesOfANewPromotion(),
+        });
+        expandedId.value = created.id;
+    } catch (err) {
+        notify('negative', errorText(err));
+    }
 }
 </script>
 
@@ -886,6 +933,7 @@ async function onRemove(p: PromotionRow): Promise<void> {
 .mc-promo-typeopt {
     border: 1px solid var(--sa-color-border-strong);
     background: var(--sa-color-bg-surface);
+    color: var(--sa-color-fg-body);
     border-radius: var(--sa-radius-badge);
     padding: var(--sa-space-2) var(--sa-space-3);
     font-size: var(--sa-text-sm);
@@ -907,6 +955,7 @@ async function onRemove(p: PromotionRow): Promise<void> {
     justify-content: space-between;
     border: 1px solid var(--sa-color-border-strong);
     background: var(--sa-color-bg-surface);
+    color: var(--sa-color-fg-body);
     border-radius: var(--sa-radius-badge);
     padding: var(--sa-space-2) var(--sa-space-3);
     font-size: var(--sa-text-sm);
@@ -917,7 +966,7 @@ async function onRemove(p: PromotionRow): Promise<void> {
     background: var(--sa-color-accent-surface-strong);
 }
 .mc-promo-planopt code {
-    color: var(--sa-color-fg-subtle);
+    color: var(--sa-color-fg-secondary);
     font-size: var(--sa-text-2xs);
 }
 .mc-promo-i18n-block {
@@ -962,5 +1011,32 @@ async function onRemove(p: PromotionRow): Promise<void> {
     padding: var(--sa-space-2) var(--sa-space-4);
     border-radius: var(--sa-radius-badge);
     cursor: pointer;
+}
+
+@media (max-width: 1023.98px) {
+    .mc-promo-head,
+    .mc-promo-valrow {
+        flex-wrap: wrap;
+    }
+    .mc-promo-editor-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media (max-width: 599.98px) {
+    .mc-promo-head-text {
+        flex-basis: 100%;
+    }
+    /* What a promotion is stands on the first line, when it runs below it. */
+    .mc-promo-row {
+        flex-wrap: wrap;
+    }
+    .mc-promo-row-main {
+        flex-basis: calc(100% - var(--sa-space-7));
+    }
+    .mc-promo-row-when {
+        flex: 1;
+        text-align: left;
+    }
 }
 </style>

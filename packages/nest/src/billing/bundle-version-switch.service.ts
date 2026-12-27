@@ -51,6 +51,7 @@ import {
 import { EntitlementService } from '../entitlement/entitlement.service.js';
 import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
 import { cancellationLandsAt } from '../entitlement/landed-cancellation.js';
+import { codedError } from '../errors/coded-error.js';
 import { decidedAlike, subscriptionChanged, takeBackTheSwitch } from './booking-move-guards.js';
 import { BundleRetirementMoveService } from './bundle-retirement-move.service.js';
 import { BundleVersionOfferService } from './bundle-version-offer.service.js';
@@ -250,11 +251,11 @@ export class BundleVersionSwitchService {
     ): Promise<SubscriptionBundleRecord> {
         const booking = await this.bookings.findById(subscriptionBundleId);
         if (!booking || booking.subscriptionId !== sub.id) {
-            throw new NotFoundException({
-                code: BILLING_ERROR_CODES.SUBSCRIPTION_BUNDLE_NOT_FOUND,
-                message: `SubscriptionBundle '${subscriptionBundleId}' not found`,
-                params: { subscriptionBundleId },
-            });
+            throw new NotFoundException(
+                codedError(BILLING_ERROR_CODES.SUBSCRIPTION_BUNDLE_NOT_FOUND, {
+                    subscriptionBundleId,
+                }),
+            );
         }
         return booking;
     }

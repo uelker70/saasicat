@@ -9,6 +9,7 @@
 
 import type { FactoryProvider } from '@nestjs/common';
 import {
+    CHANGES_NOT_MADE_CAPABILITY,
     INVOICE_CANCEL_CAPABILITY,
     INVOICE_PAYMENT_LINK_CAPABILITY,
     INVOICE_WRITE_OFF_CAPABILITY,
@@ -151,9 +152,11 @@ export function buildStandardManifestContribution(
     }
     if (served.subscriberJoins) capabilities[SUBSCRIBER_JOIN_CAPABILITY] = true;
     if (served.tenantDeletions) {
-        // One module serves the view and the operator's own deletion beside it.
+        // One module serves the view, the operator's own deletion beside it, and
+        // which changes of the tenant's plan are due and not made.
         capabilities[TENANT_DELETION_CAPABILITY] = true;
         capabilities[TENANT_DELETE_NOW_CAPABILITY] = true;
+        capabilities[CHANGES_NOT_MADE_CAPABILITY] = true;
     }
     if (served.versionRetirements) capabilities[VERSION_RETIREMENT_CAPABILITY] = true;
     if (served.bundleVersionRetirements) {

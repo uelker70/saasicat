@@ -18,6 +18,7 @@ import type {
     AdminSubscriberShrink,
     AdminSubscriberInvoice,
     AdminSubscriberJoinPreview,
+    AdminChangeNotMade,
     AdminTenantDeletion,
     AdminTenantDeletionPreview,
     BundleRow,
@@ -1118,13 +1119,13 @@ const AUDIT_ROWS = [
     {
         id: 'a-1',
         action: 'TENANT_SUSPENDED',
-        // `entity` and `user`, not `entityType` and `actorEmail`. The table has
-        // an Entity column and derives its Actor column from
-        // `user.email ?? userEmail`, so the other spellings render a blank cell
-        // and an em dash.
+        // `entity` and `actorTag`, not `entityType` and `actorEmail`. The table
+        // has an Entity column and reads its Actor column from the tag, so the
+        // other spellings render a blank cell and an em dash.
         entity: 'Tenant',
         entityId: 't-0001',
-        user: { email: 'admin@fixture.test' },
+        userEmail: 'admin@fixture.test',
+        actorTag: 'web:admin@fixture.test:session-1',
         changes: { isActive: { from: true, to: false } },
         createdAt: '2026-01-10T08:30:00.000Z',
     },
@@ -1187,17 +1188,39 @@ const PROMO_ROWS = [
 ];
 
 const PROMO_DETAIL = {
-    promo: PROMO_ROWS[0],
-    // Required. The page serialises this block, so leaving it out baselines an
-    // empty one — an invalid response recorded as if it were the design.
-    stats: {
-        redemptions: 12,
-        remaining: 88,
-        discountedNetTotal: '240.00',
-        firstRedeemedAt: '2026-01-08T10:00:00.000Z',
-        lastRedeemedAt: '2026-02-19T16:30:00.000Z',
+    // A tag and a link are typed without a space, and stand in tiles of a fixed width.
+    promo: {
+        ...PROMO_ROWS[0],
+        durationType: 'MONTHS',
+        durationValue: 3,
+        appliesToPlans: [],
+        appliesToBilling: null,
+        minimumPlanAmountGross: 49,
+        firstTimeCustomersOnly: true,
+        allowZeroInvoice: false,
+        revenueDeductionAccount: null,
+        campaignTag: 'SPRING_LAUNCH_2026_NEWSLETTER_EUROPE',
+        description:
+            'https://docs.fixture.test/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789',
     },
-    redemptions: [],
+    // What `GET promo-codes/:id` answers with; the page names these figures and no others.
+    stats: {
+        code: 'WELCOME20',
+        validations: 31,
+        redemptions: { active: 9, total: 12, reversed: 1, expired: 2 },
+        held: 1,
+        revenueDeductionGross: '240.00',
+    },
+    redemptions: [
+        {
+            id: 'r-1',
+            tenant: { slug: 'northwind' },
+            status: 'ACTIVE',
+            startsAt: '2026-01-08T00:00:00.000Z',
+            endsAt: null,
+            redeemedAt: '2026-01-08T10:00:00.000Z',
+        },
+    ],
 };
 
 const PILOT_ROWS = [
@@ -1297,6 +1320,8 @@ const CONTOSO_DELETION: { deletion: AdminTenantDeletion } = {
         record: null,
     },
 };
+const NOTHING_UNCHARGED = { due: [], awaitingRenewal: [], upToPlanChange: false };
+
 const CONTOSO_PREVIEW: AdminTenantDeletionPreview = {
     tenant: { id: 't-0002', slug: 'contoso', name: 'Contoso Ltd' },
     deletesOn: '2026-02-15',
@@ -1307,6 +1332,7 @@ const CONTOSO_PREVIEW: AdminTenantDeletionPreview = {
     exportBlockedBySuspension: false,
     downloads: [{ at: '2026-01-03T09:15:00.000Z', size: 48_213, by: 'tenant-admin' }],
     refusal: null,
+    uncharged: NOTHING_UNCHARGED,
     keep: [{ category: 'receipts', count: 412, labels: { en: 'Receipts', de: 'Belege' } }],
     categories: ['abuse', 'authority-order', 'tenant-request', 'other-legal'],
     digest: 'contoso-preview',
@@ -1336,6 +1362,7 @@ const FABRIKAM_PREVIEW: AdminTenantDeletionPreview = {
     exportBlockedBySuspension: false,
     downloads: [],
     refusal: null,
+    uncharged: NOTHING_UNCHARGED,
     keep: [],
     categories: ['due'],
     digest: 'fabrikam-preview',
@@ -1372,6 +1399,52 @@ const TAILSPIN_PREVIEW: AdminTenantDeletionPreview = {
             'Contract c-0003 of this tenant runs past the end of its subscription. End that contract first.',
         params: { contractId: 'c-0003' },
     },
+};
+
+/** The routes of a tenant whose page says which change of its plan was not made. */
+const tenantWithAChangeNotMadeRoutes = (
+    [id, slug, name]: readonly [string, string, string],
+    change: AdminChangeNotMade,
+): [string, unknown][] => [
+    [`/api/admin/tenants/${slug}`, tenantDetailOf(id, slug, name)],
+    [`/api/admin/tenants/${slug}/subscriber`, TENANT_SUBSCRIBER],
+    [`/api/admin/tenants/${slug}/changes-not-made`, { changesNotMade: [change] }],
+    [
+        `/api/admin/tenants/${slug}/deletion`,
+        {
+            deletion: {
+                tenantId: id,
+                status: {
+                    kind: 'halted',
+                    deletesOn: '2026-12-31',
+                    heldBy: [{ reason: 'plan-change-due' }],
+                },
+                record: null,
+            } satisfies AdminTenantDeletion,
+        },
+    ],
+];
+
+// A change of plan whose contract is refused at every run, and one no run ever
+// recorded an attempt of. Both hold the tenant's deletion, so the notice and the
+// reason of the deletion are read on one page.
+const CHANGE_REFUSED: AdminChangeNotMade = {
+    kind: 'scheduled-change',
+    since: '2026-10-27T23:00:00.000Z',
+    charging: 'nothing',
+    subscriptionEnded: true,
+    reasons: [
+        {
+            reason: 'contract-refused',
+            recordedAt: '2026-10-28T05:15:00.000Z',
+            code: 'BUNDLE_NOT_PRICED_FOR_THIS_PLAN',
+            params: { bundleName: 'Archive', billingCycle: 'MONTHLY', planKey: 'STARTER' },
+        },
+    ],
+};
+const CHANGE_WITHOUT_AN_ATTEMPT: AdminChangeNotMade = {
+    ...CHANGE_REFUSED,
+    reasons: [{ reason: 'not-recorded', recordedAt: null, code: null, params: null }],
 };
 
 /** The routes of a tenant whose page a case opens to delete it by hand. */
@@ -2963,6 +3036,12 @@ const ROUTES: ReadonlyArray<readonly [string, unknown]> = [
         ['t-0004', 'tailspin', 'Tailspin Toys'],
         TAILSPIN_DELETION,
         TAILSPIN_PREVIEW,
+    ),
+    // Two tenants with a change of plan that was not made: refused, and never tried.
+    ...tenantWithAChangeNotMadeRoutes(['t-0005', 'adatum', 'Adatum Corp'], CHANGE_REFUSED),
+    ...tenantWithAChangeNotMadeRoutes(
+        ['t-0006', 'proseware', 'Proseware Inc'],
+        CHANGE_WITHOUT_AN_ATTEMPT,
     ),
     ['/api/admin/subscribers', SUBSCRIBER_ROWS],
     ['/api/admin/subscribers/s-0001', SUBSCRIBER_RECORD],

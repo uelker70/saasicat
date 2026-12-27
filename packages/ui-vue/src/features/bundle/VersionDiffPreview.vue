@@ -34,10 +34,10 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { VersionChange } from '@saasicat/core';
-import { formatCurrency } from '../../client/i18n/currency.js';
 import { formatMessage } from '../../client/i18n/format.js';
 import type { KeyLabels } from '../../client/strict-mode-hints.js';
 import { quotaKeyOfField } from '../../client/version-change-fields.js';
+import { useInstallationCurrency } from '../../vue/use-installation-currency.js';
 import { useSaMessages, useSuperAdminI18n } from '../../vue/use-super-admin-i18n.js';
 
 // Renders what changed between two versions as one row per changed field, laid
@@ -56,7 +56,8 @@ const props = defineProps<{
 }>();
 
 const msg = useSaMessages('planVersions');
-const { locale, intlLocale } = useSuperAdminI18n();
+const { intlLocale } = useSuperAdminI18n();
+const currency = useInstallationCurrency();
 
 const defaultFieldLabels = computed<Record<string, string>>(() => ({
     'features.added': msg.value.diffFields.featuresAdded,
@@ -107,7 +108,7 @@ function formatValue(field: string, value: unknown): string {
         if (value.length === 0) return '–';
         return value.map((key) => props.valueLabels?.[String(key)] ?? String(key)).join(', ');
     }
-    if (PRICE_FIELDS.has(field)) return formatCurrency(String(value), locale.value);
+    if (PRICE_FIELDS.has(field)) return currency.money(String(value));
     if (typeof value === 'number') return value.toLocaleString(intlLocale.value);
     return String(value);
 }

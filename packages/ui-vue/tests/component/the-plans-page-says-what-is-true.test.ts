@@ -146,6 +146,17 @@ describe('the audit log of a plan', () => {
     });
 
     test.each([
+        ['cli:ada@example.test:deploy-runner', 'ada@example.test (command line)'],
+        ['web:"ada:ops"@example.test:s-1', '"ada:ops"@example.test'],
+        ['job:platform:retirement-moves', 'Platform'],
+    ])('names who %s is', async (actorTag, who) => {
+        const tagged = { ...entry(1, 'PlanVersion', 'v-1', 'PLAN_VERSION_RETIRE'), actorTag };
+        const app = keep(await openThePlan(holds([LIVE], { audit: [tagged] })));
+
+        expect(app.wrapper.find('.pd-audit-who').text()).toBe(who);
+    });
+
+    test.each([
         ['en' as const, 'Jun 01, 2025'],
         ['de' as const, '01. Juni 2025'],
     ])('names the year of what happened, in %s', async (locale, day) => {

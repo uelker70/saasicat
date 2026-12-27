@@ -38,6 +38,8 @@ _Tested by:_
         - every locale has a catalog, an Intl tag and a switcher label
         - isSaBuiltinLocale accepts shipped locales and rejects anything else
     - createSuperAdminI18n
+        - hands over the words of another language than the active one
+        - hands over the words of the language where a region has none of its own
         - defaults to the platform locale
         - switching the locale swaps the catalog and the Intl tag
         - the picked locale is written to storage
@@ -56,15 +58,17 @@ _Tested by:_
     - catalog completeness
         - English mirrors the German key structure exactly
         - no message is left empty in either locale
+        - no text names a currency of its own: an installation sells in the one of its settings
         - placeholders match between German and English
     - formatMessage
         - replaces named placeholders
         - leaves unknown placeholders verbatim
         - replaces every occurrence of the same placeholder
+    - a currency beside a field is written as its sign, or as its code where it has none
     - formatCurrency
         - German uses a decimal comma and dot grouping
         - English uses a decimal point and comma grouping
-        - defaults to the platform locale
+        - writes the currency it is given, in the language it is given
         - numeric strings are accepted
         - null, undefined and non-numeric input render as an em dash
         - zero is a real amount, not an empty value
@@ -104,6 +108,8 @@ _Tested by:_
         - version sale labels follow an app language
         - untranslated keys in those namespaces fall back, not blank
         - overrides reach the same namespaces
+    - a page that words a refusal itself
+        - says of a wrong code and a wrong token what the refusal says
 - `packages/ui-vue-tenant/tests/component/tenant-i18n-provider.test.ts`
     - the tenant catalog reaches a child without a prop
         - an ancestor that provides is read by a grandchild
@@ -185,6 +191,8 @@ _Tested by:_
         - every locale has a catalog, an Intl tag and a switcher label
         - isSaBuiltinLocale accepts shipped locales and rejects anything else
     - createSuperAdminI18n
+        - hands over the words of another language than the active one
+        - hands over the words of the language where a region has none of its own
         - defaults to the platform locale
         - switching the locale swaps the catalog and the Intl tag
         - the picked locale is written to storage
@@ -203,15 +211,17 @@ _Tested by:_
     - catalog completeness
         - English mirrors the German key structure exactly
         - no message is left empty in either locale
+        - no text names a currency of its own: an installation sells in the one of its settings
         - placeholders match between German and English
     - formatMessage
         - replaces named placeholders
         - leaves unknown placeholders verbatim
         - replaces every occurrence of the same placeholder
+    - a currency beside a field is written as its sign, or as its code where it has none
     - formatCurrency
         - German uses a decimal comma and dot grouping
         - English uses a decimal point and comma grouping
-        - defaults to the platform locale
+        - writes the currency it is given, in the language it is given
         - numeric strings are accepted
         - null, undefined and non-numeric input render as an em dash
         - zero is a real amount, not an empty value
@@ -251,6 +261,8 @@ _Tested by:_
         - version sale labels follow an app language
         - untranslated keys in those namespaces fall back, not blank
         - overrides reach the same namespaces
+    - a page that words a refusal itself
+        - says of a wrong code and a wrong token what the refusal says
 
 <!-- END proof -->
 
@@ -265,6 +277,10 @@ _Source:_ release 0.18.0
 
 _Tested by:_
 
+- `packages/core/tests/a-refusal-reads-as-a-sentence.test.js`
+    - a month a refusal names
+        - ${code}: is handed to the page to write
+        - is one only where the refusal is about months
 - `packages/nest/tests/bundles-service.test.js`
     - BundlesService — Editability annotation (Pack 2c)
         - what updateBundleDraft refuses names its days as days
@@ -283,14 +299,96 @@ _Tested by:_
         - missing a value its sentence names, reads as the failing side said it, never with a hole
         - of a code named like an inherited property reads as the failing side said it
         - of a code the platform does not know reads as the failing side said it
+    - a refusal that names a word of the platform
+        - says a billing cycle in words (${locale})
+        - says a state as the page of the features says it (${locale})
+        - says the promotion type ${type} as the choice of it says it (${locale})
+        - says a month in words (${locale})
+        - and leaves what is no month as it came (${locale})
+        - says a state and a type in the words an application chose for the pages that show them
+        - says it in the words an application chose for itself
+        - repeats a word nobody named, and a key the administration knows by its key
+        - reads as the failing side said it where ${what}
 - `packages/ui-vue/tests/component/a-code-flag-follows-the-language.test.ts`
     - a code flag follows the language that was chosen
         - English reads English
         - German reads German
+        - the kind of a capability follows it too, and an unknown one reads as it was sent
         - the flag a status raises follows it too
         - and so does the sentence for a feature with nothing behind it
+- `packages/ui-vue/tests/component/a-mail-that-was-not-sent-says-so.test.ts`
+    - names the failure, and the mail server’s answer below it
+    - names the failure alone where the mail server said nothing
+    - says that it was sent where it was
+    - that was sent says so, and nothing the server wrote
+    - that was not says so, with the mail server’s answer below
+    - that was refused before it was tried says why, in the page’s language
+- `packages/ui-vue/tests/component/a-page-nobody-set-up-says-so.test.ts`
+    - says so to the operator where %s
+- `packages/ui-vue/tests/component/a-promo-code-reads-in-words.test.ts`
+    - the list of promo codes
+        - %s: a code that is %s reads "%s" (%s)
+        - writes the discount in its unit and the kind beside it
+        - %s: counts the redemptions of %j as "%s"
+        - offers its filter by name, an application’s own status included
+        - says by name what a code became
+    - the page of one promo code
+        - says under its name what it takes off and where it stands
+        - leaves out of that line what the application does not send
+        - lists every setting under the label the dialog gives it
+        - reads a code without campaign, note, days or limits as one that has none
+        - claims nothing about a setting the application does not send
+        - reads %j under "%s" as "%s"
+        - hands the dialog a limit sent as text, so saving does not lift it
+        - says in the dialog how often it was redeemed, as the list writes it
+        - names each figure of its use
+        - says that there are no figures where the application sends %s
+        - says by name how each redemption stands
+    - a discount as text
+        - %s of %s reads %s
+        - follows the language
+- `packages/ui-vue/tests/component/a-promotion-is-created-and-deleted-on-the-price-page.test.ts`
+    - the badge a new promotion begins with
+        - stands in a language that is switched on later too
+        - says why where the server refuses the promotion
+    - the badge the preview shows
+        - is the one of the language shown
+- `packages/ui-vue/tests/component/a-promotion-shows-its-days-as-the-reader-writes-them.test.ts`
+    - the days of a promotion
+        - are written as ${locale} writes them, in its row and on its bar
+        - stay the days a date field reads, once the row is open
+        - order the list by day, not by how a day is written
+- `packages/ui-vue/tests/component/a-sentence-of-several-texts-reads-as-one.test.ts`
+    - the catalogue of features
+        - in %s says what it lists
+        - in %s says what a part without a feature lacks
+        - in %s counts only the parts the code still has
+        - says what to do with a feature that is to be reviewed again
+        - says what to do with a quota that is to be reviewed again
+        - in %s says who counts a quota: %s
+    - the initial setup
+        - in %s says which token it asks for
+    - an action on a tenant
+        - in %s says what it does to whom
+- `packages/ui-vue/tests/component/a-sign-in-that-fails-says-why.test.ts`
+    - refused for %s
+    - failing with %s
+- `packages/ui-vue/tests/component/a-status-and-a-role-read-in-words.test.ts`
+    - the subscriptions list says how each subscription stands
+    - a quota
+        - in %s that is %s reads "%s"
+        - that is %s says when nobody counts its usage
+    - what stands under the name on the sign-in page
+        - in %s is "%s" where the application names nothing
+        - is what the application names
+        - is the label of the running installation before either
+        - is left open until the installation answered, so no word is replaced
+        - is the word of the page where the installation does not answer
 - `packages/ui-vue/tests/component/a-tenant-count-is-written-as-the-language-writes-it.test.ts`
     - in %s writes %s
+- `packages/ui-vue/tests/component/an-operator-reads-the-contract-register.test.ts`
+    - the contract register
+        - writes its days in German as German does
 - `packages/ui-vue/tests/component/pilot-dialogs.test.ts`
     - a pilot dialog shows what the route answered
         - creating › a refused address reads as the catalogue sentence, and the prompt closes
@@ -302,6 +400,34 @@ _Tested by:_
         - creating › without a second factor, the refusal reads the same
         - editing › a refused code keeps the prompt open and says so; the next code saves
         - editing › a failure of the route closes the prompt and reads as the status sentence
+- `packages/ui-vue/tests/component/subscriber-record-shows-the-contracts.test.ts`
+    - the subscriber's record shows its contracts
+        - writes the days of contracts and invoices in German as German does
+- `packages/ui-vue/tests/component/tenant-detail-shows-why-a-tenant-is-held-back.test.ts`
+    - the days on a tenant’s page
+        - are written as ${locale} writes them, in ${timeZone}
+        - are a dash where there is none
+- `packages/ui-vue/tests/component/the-administration-names-itself-in-the-operators-language.test.ts`
+    - what stands under the name in the menu
+        - in %s is "%s" where the application names nothing
+        - changes with the language
+        - is the word of the catalogue where the layout stands alone
+        - is what the application names, in every language
+        - is the layout’s own before the application’s
+        - is the word of the catalogue where the application names an empty one, as on the sign-in
+          page
+    - the title of a page the menu does not name
+        - in %s with %o is "%s"
+    - the strip over a running installation
+        - in %s says its sentence and nothing else
+        - is not there elsewhere
+- `packages/ui-vue/tests/component/the-price-page-says-how-recent-it-is.test.ts`
+    - the day of the latest entry on the price page
+        - reads as ${locale} writes it, whichever entry comes first
+    - what the price page says it shows
+        - is named in words of %s
+        - is in the currency the installation names, its prices too
+        - is in euros where the page is mounted without a manifest
 - `packages/ui-vue/tests/component/the-scan-banner-speaks-the-language-of-the-page.test.ts`
     - the banner of the last scan
         - in %s, says %s
@@ -311,6 +437,8 @@ _Tested by:_
         - every locale has a catalog, an Intl tag and a switcher label
         - isSaBuiltinLocale accepts shipped locales and rejects anything else
     - createSuperAdminI18n
+        - hands over the words of another language than the active one
+        - hands over the words of the language where a region has none of its own
         - defaults to the platform locale
         - switching the locale swaps the catalog and the Intl tag
         - the picked locale is written to storage
@@ -329,15 +457,17 @@ _Tested by:_
     - catalog completeness
         - English mirrors the German key structure exactly
         - no message is left empty in either locale
+        - no text names a currency of its own: an installation sells in the one of its settings
         - placeholders match between German and English
     - formatMessage
         - replaces named placeholders
         - leaves unknown placeholders verbatim
         - replaces every occurrence of the same placeholder
+    - a currency beside a field is written as its sign, or as its code where it has none
     - formatCurrency
         - German uses a decimal comma and dot grouping
         - English uses a decimal point and comma grouping
-        - defaults to the platform locale
+        - writes the currency it is given, in the language it is given
         - numeric strings are accepted
         - null, undefined and non-numeric input render as an em dash
         - zero is a real amount, not an empty value
@@ -377,12 +507,59 @@ _Tested by:_
         - version sale labels follow an app language
         - untranslated keys in those namespaces fall back, not blank
         - overrides reach the same namespaces
+    - a page that words a refusal itself
+        - says of a wrong code and a wrong token what the refusal says
+- `packages/ui-vue/tests/promo-days-are-read-in-a-zone.test.js`
+    - a promo code’s moment, read in a zone
+        - says the zone it is read in, as the reader’s language writes a moment
+- `packages/ui-vue/tests/use-subscription-draft.test.js`
+    - useSubscriptionDraft — the line of the plan
+        - counts what the plan includes and leaves the words to the page
+- `packages/ui-vue/tests/use-tenant-action-flow.test.js`
+    - useTenantActionFlow — a handler that failed
+        - says ${what}, and hands the error on
+        - behind the second factor, says ${what}
+        - without a second factor, a 401 that names nothing is the session
+- `packages/ui-vue/tests/who-did-something-is-named.test.js`
+    - the name of whoever did something
+        - "${tag}" is ${name}
+    - the same on a page
+        - is written in ${locale}, with a dash for nobody
 - `packages/ui-vue-tenant/tests/component/a-booking-states-what-it-commits-to.test.ts`
     - a reason the booking cannot be made reads in the chosen language
         - each of two reasons with one code, with its own values
         - and read again in another order, each still keeps its own
     - a reason against the plan of today reads as a sentence, not as data
         - naming the plan rather than the version, and the rhythm in words of its own
+    - a feature the tenant has already
+        - is said to be in the plan or the add-on, by its name
+        - in English with English quotation marks, and by the key without a name
+- `packages/ui-vue-tenant/tests/component/a-refusal-names-what-the-page-shows.test.ts`
+    - a refusal the tenant reads
+        - names the plan, and each plan of a list
+        - names the quota
+        - names the features of a list, beside the values as well as among them
+        - names a billing cycle and a reason in the language of the page
+        - writes a day as a day beside the plan it names
+        - reads the same as a blocker, and where a hook of the application was refused
+        - reads the same in the wizard, whose strings are built from the section’s
+    - where nobody names a value
+        - a key stays the key, and a word of the code the word
+        - and a value the sentence needs and the refusal lacks leaves the server’s own
+    - the page the tenant is on brings the names it shows
+        - “Plan & usage”: the plan from the catalogue, the quota and the feature from the
+          application
+        - “My add-ons”: the quota and the feature from the application
+        - an application that names one of the three itself keeps the page’s other two
+        - “My add-ons”: what an application words itself also reads so on the cards of the page
+    - the dialog a locked tenant opens from the banner, above every page
+        - names the quota the chosen plan is too small for
+        - names the plan and the feature a refused preview is about
+        - names the quota where the subscription itself is refused, and why
+- `packages/ui-vue-tenant/tests/component/a-refused-cancellation-of-an-add-on-says-why.test.ts`
+    - an add-on the tenant cancels
+        - is said to be refused, with the reason, and is read again as it stands
+        - is said to have failed where the server names no reason, and can be tried again
 - `packages/ui-vue-tenant/tests/component/a-return-shows-the-feature-that-is-missing.test.ts`
     - in the dialog a locked tenant opens from the banner
         - speaks the language chosen
@@ -392,6 +569,41 @@ _Tested by:_
         - on confirming: the sentence, and the terms as they stand when asked again
         - the subscription that cannot be read, in the language of the reader
         - the add-ons that cannot be read
+- `packages/ui-vue-tenant/tests/component/a-withdrawn-feature-is-told-beside-the-plan.test.ts`
+    - ending at once while a feature is withdrawn
+        - calls an add-on the withdrawal lists no line for an add-on, never by the number of its
+          booking
+- `packages/ui-vue-tenant/tests/component/the-add-ons-dialog-names-no-number.test.ts`
+    - an add-on that does not fit the plan
+        - is counted in a sentence that names the plan
+        - is counted beside the empty dialog too
+        - is told in English with the plan’s key where the application gives no name
+        - is offered where the application does not say which plan the tenant is on
+    - an add-on is called by its name
+        - and is an add-on where nobody names it, never its key or the number of its version
+    - the price in the list to choose from
+        - is written as %s writes %d
+        - is written with the currency the application writes, and no other
+        - is left out where the add-on has none a month
+- `packages/ui-vue-tenant/tests/component/the-concluded-package-reads-in-names.test.ts`
+    - the plan concluded
+        - is not there where the subscription was concluded without an offer
+    - the add-ons concluded with it
+        - are said to be none where there were none, and not mentioned where the snapshot does not
+          say
+        - are counted in one line where nobody the page asks knows their names
+    - an offer kept as a whole
+        - says the rhythm however the snapshot spells it
+- `packages/ui-vue-tenant/tests/component/the-configurator-sells-what-is-priced.test.ts`
+    - a promo code applied before the plan or rhythm changes
+        - a refused code says why: in the page’s text for the reason, or in the catalogue’s
+    - how much the plan includes, below it in the summary
+        - is a sentence of the page’s language (%s, %j)
+        - and nothing where the plan names no features
+- `packages/ui-vue-tenant/tests/component/the-plan-section-calls-things-by-their-names.test.ts`
+    - a booking neither the server nor the catalogue names
+        - is an add-on in the store, not the number of its version
+        - is an add-on in the note that its version was switched
 
 <!-- END proof -->
 
@@ -407,9 +619,41 @@ _Source:_ #243
 
 _Tested by:_
 
+- `packages/core/tests/a-refusal-names-its-values-in-words.test.js`
+    - a word of the platform in a refusal
+        - the billing cycle ${cycle} reads as a word in both languages
+        - a billing cycle is named in every refusal, also of a code of the application
+        - every rhythm a plan is billed in has a name
+        - ${code} says each ${kind} in ${language[0]} words
+        - a promo code reads the same before its first day as after its last
+    - what a value means depends on the refusal that names it
+        - from and to are states where a review is refused
+        - a type is the promotion’s where its value does not fit
+        - from stays a day where a change comes on one
+        - a reason and a field stay as they are where they are no word of the platform
+    - a key of the application
+        - is written by its name, one plan and several
+        - is written by its name, a quota
+        - is written by its name, the quota ${code} calls a dimension
+        - is written by its name, a plan two refusals call otherwise
+        - stays the id where a refusal names the row of a plan
+        - is written by its name in a list, sent as one or joined into a text
+        - stays where nobody names it
+    - a value without a name
+        - stays as it came: ${what}
+        - and one the refusal lacks is not invented
+        - a refusal whose code is ${String(code)} names only what means one thing everywhere
+        - and the refusal it was read from stays as it was
+- `packages/core/tests/a-refusal-reads-as-a-sentence.test.js`
+    - every shipped sentence
+        - is not said with a hole where its values are missing (${language})
+        - carries a name as it was given, quotation marks and braces included (${language})
+        - sets a value off in German with German quotation marks
+        - calls the second factor’s code what the interface calls it
 - `packages/nest/tests/error-params-contract.test.js`
     - error params contract
         - the sources contain coded throw sites at all
+        - a refusal worded through codedError is read with every value it carries
         - every throw site supplies the placeholders its message template names
         - all throw sites for one code agree on their params key names
 - `packages/nest/tests/preview-issues-are-translatable.test.js`
@@ -437,6 +681,28 @@ _Tested by:_
         - a code the app left untranslated still reads, from the shipped text
         - a code nobody has a text for falls back to the message the backend sent
         - an address with gaps names the fields as the app's billing details do
+- `packages/ui-vue-tenant/tests/component/a-refusal-names-what-the-page-shows.test.ts`
+    - a refusal the tenant reads
+        - names the plan, and each plan of a list
+        - names the quota
+        - names the features of a list, beside the values as well as among them
+        - names a billing cycle and a reason in the language of the page
+        - writes a day as a day beside the plan it names
+        - reads the same as a blocker, and where a hook of the application was refused
+        - reads the same in the wizard, whose strings are built from the section’s
+    - where nobody names a value
+        - a key stays the key, and a word of the code the word
+        - and a value the sentence needs and the refusal lacks leaves the server’s own
+    - the page the tenant is on brings the names it shows
+        - “Plan & usage”: the plan from the catalogue, the quota and the feature from the
+          application
+        - “My add-ons”: the quota and the feature from the application
+        - an application that names one of the three itself keeps the page’s other two
+        - “My add-ons”: what an application words itself also reads so on the cards of the page
+    - the dialog a locked tenant opens from the banner, above every page
+        - names the quota the chosen plan is too small for
+        - names the plan and the feature a refused preview is about
+        - names the quota where the subscription itself is refused, and why
 - `packages/ui-vue-tenant/tests/component/message-parts.test.ts`
     - a message becomes parts
         - the substituted date is the emphasised one
@@ -487,6 +753,7 @@ _Tested by:_
         - the code map carries the one code declared in another file
         - ${locale} has a text for every error code
         - ${locale} has no text for an unknown code
+        - no text names a currency of its own: an installation sells in the one of its settings
         - every locale interpolates the same placeholders per code
     - formatErrorMessage
         - substitutes named values
@@ -512,6 +779,7 @@ _Tested by:_
 - `packages/nest/tests/error-params-contract.test.js`
     - error params contract
         - the sources contain coded throw sites at all
+        - a refusal worded through codedError is read with every value it carries
         - every throw site supplies the placeholders its message template names
         - all throw sites for one code agree on their params key names
 - `packages/nest/tests/feature-guard.test.js`
@@ -520,6 +788,14 @@ _Tested by:_
 - `packages/nest/tests/version-publish.test.js`
     - PublishValidationError
         - has name + code
+- `packages/ui-vue/tests/component/a-sign-in-that-fails-says-why.test.ts`
+    - refused for %s
+    - failing with %s
+- `packages/ui-vue/tests/use-tenant-action-flow.test.js`
+    - useTenantActionFlow — a handler that failed
+        - says ${what}, and hands the error on
+        - behind the second factor, says ${what}
+        - without a second factor, a 401 that names nothing is the session
 - `tests/error-identity-across-entries.test.js`
     - AdminError across the CJS entries of @saasicat/ui-vue
         - the two entries really do hand out separate classes
@@ -637,11 +913,15 @@ _Source:_ `docs/reference/error-codes.md` · `docs/reference/options.md`
 
 _Tested by:_
 
+- `packages/core/tests/a-refusal-reads-as-a-sentence.test.js`
+    - what a sentence promises and what it leaves out
+        - a promotion that is gone is named by no id, and the reader told what to do
 - `packages/core/tests/error-messages.test.js`
     - shipped error messages
         - the code map carries the one code declared in another file
         - ${locale} has a text for every error code
         - ${locale} has no text for an unknown code
+        - no text names a currency of its own: an installation sells in the one of its settings
         - every locale interpolates the same placeholders per code
     - formatErrorMessage
         - substitutes named values
@@ -708,8 +988,19 @@ _Tested by:_
         - writes the day the platform named as the interface writes days
         - and only the values it names as days
         - and leaves a refusal that names none as it came
+    - a refusal that names a word of the platform
+        - says a billing cycle in words (${locale})
+        - says a state as the page of the features says it (${locale})
+        - says the promotion type ${type} as the choice of it says it (${locale})
+        - says a month in words (${locale})
+        - and leaves what is no month as it came (${locale})
+        - says a state and a type in the words an application chose for the pages that show them
+        - says it in the words an application chose for itself
+        - repeats a word nobody named, and a key the administration knows by its key
+        - reads as the failing side said it where ${what}
     - a refusal that names an amount
         - writes the amount as the interface writes money, in the currency the refusal names
+        - with the days and the name beside it, as either language writes them
         - in the currency the refusal names, not the interface’s
         - and only the values it names as amounts
         - and leaves an amount as it came where the refusal names no currency
@@ -752,6 +1043,10 @@ _Tested by:_
         - an AdminError carries it at `status`
         - an axios rejection carries it at `response.status`
         - anything else has none
+- `packages/ui-vue-tenant/tests/component/a-refused-cancellation-of-an-add-on-says-why.test.ts`
+    - an add-on the tenant cancels
+        - is said to be refused, with the reason, and is read again as it stands
+        - is said to have failed where the server names no reason, and can be tried again
 
 <!-- END proof -->
 

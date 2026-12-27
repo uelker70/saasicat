@@ -59,6 +59,7 @@ import {
     type SubscriptionUsageRecord,
     type TransactionRunner,
     type VersionRetiredNotice,
+    type PlatformErrorCode,
 } from '@saasicat/core';
 
 import { codedError } from '../errors/coded-error.js';
@@ -353,14 +354,11 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
             // the transaction, so this announcement is not kept either.
             const alreadyReached = preview.reached.length - recorded;
             if (alreadyReached > 0) {
-                throw new ConflictException({
-                    code: BILLING_ERROR_CODES.RETIREMENT_WITHIN_TWELVE_MONTHS,
-                    message:
-                        `${alreadyReached} of these subscriptions were reached by another ` +
-                        'retirement of this version meanwhile. A subscription is reached at most ' +
-                        'once a year.',
-                    params: { count: alreadyReached },
-                });
+                throw new ConflictException(
+                    codedError(BILLING_ERROR_CODES.RETIREMENT_WITHIN_TWELVE_MONTHS, {
+                        count: alreadyReached,
+                    }),
+                );
             }
             return created;
         });
@@ -517,9 +515,6 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
             version: retired.version,
             replacementVersion: replacement.version,
         };
-        const sentence =
-            `Version ${retired.version} of ${retired.bundleKey} is being retired, and this ` +
-            'booking ends before it would move.';
         const instead = await this.whatCanBeBookedInstead(
             subscriptionId,
             replacement.bundleVersionId,
@@ -527,36 +522,28 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
             records,
         );
         if (instead === 'subscription-ends') {
-            return {
-                code: BILLING_ERROR_CODES.BUNDLE_RETIREMENT_REINSTATE_SUBSCRIPTION_ENDS,
-                message: `${sentence} Your subscription ends by then as well.`,
+            return codedError(
+                BILLING_ERROR_CODES.BUNDLE_RETIREMENT_REINSTATE_SUBSCRIPTION_ENDS,
                 params,
-            };
+            );
         }
         if (instead === 'nothing-fits') {
-            return {
-                code: BILLING_ERROR_CODES.BUNDLE_RETIREMENT_REINSTATE_REPLACEMENT_CANNOT_RUN,
-                message:
-                    `${sentence} Version ${replacement.version}, which replaces it, cannot run ` +
-                    'beside your plan, or beside one your subscription is set to move to.',
+            return codedError(
+                BILLING_ERROR_CODES.BUNDLE_RETIREMENT_REINSTATE_REPLACEMENT_CANNOT_RUN,
                 params,
-            };
+            );
         }
         if (instead === 'held-whole') {
-            return {
-                code: BILLING_ERROR_CODES.BUNDLE_RETIREMENT_REINSTATE_REPLACEMENT_COVERED,
-                message:
-                    `${sentence} Your plan and add-ons already include every feature of version ` +
-                    `${replacement.version}, which replaces it.`,
+            return codedError(
+                BILLING_ERROR_CODES.BUNDLE_RETIREMENT_REINSTATE_REPLACEMENT_COVERED,
                 params,
-            };
+            );
         }
         return {
-            code: BILLING_ERROR_CODES.BUNDLE_RETIREMENT_REINSTATE_REFUSED,
-            message:
-                `${sentence} Book version ${replacement.version} from ${bookableFrom}, when ` +
-                'this booking has ended.',
-            params: { ...params, bookableFrom },
+            ...codedError(BILLING_ERROR_CODES.BUNDLE_RETIREMENT_REINSTATE_REFUSED, {
+                ...params,
+                bookableFrom,
+            }),
             dayParams: ['bookableFrom'],
         };
     }
@@ -848,13 +835,12 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
             0,
         );
         if (stillToMove === 0) return;
-        throw new UnprocessableEntityException({
-            code: CATALOG_ERROR_CODES.BUNDLE_DELETE_WHILE_RETIREMENT_MOVES_PENDING,
-            message:
-                `${stillToMove} bookings still move onto a version of ${bundle.bundleKey}, as a ` +
-                'retirement told them. The add-on can be deleted once they have.',
-            params: { count: stillToMove, bundleKey: bundle.bundleKey },
-        });
+        throw new UnprocessableEntityException(
+            codedError(CATALOG_ERROR_CODES.BUNDLE_DELETE_WHILE_RETIREMENT_MOVES_PENDING, {
+                count: stillToMove,
+                bundleKey: bundle.bundleKey,
+            }),
+        );
     }
 
     private async computePreview(
@@ -928,18 +914,13 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
                 ),
         );
         if (cannotRun.length > 0) {
-            blockers.push({
-                code: BILLING_ERROR_CODES.BUNDLE_RETIREMENT_REPLACEMENT_CANNOT_RUN,
-                message:
-                    `${cannotRun.length} of these bookings run beside a plan that version ` +
-                    `${replacement.version} of ${replacement.bundleKey} cannot run beside, so ` +
-                    'they cannot continue on it.',
-                params: {
+            blockers.push(
+                codedError(BILLING_ERROR_CODES.BUNDLE_RETIREMENT_REPLACEMENT_CANNOT_RUN, {
                     count: cannotRun.length,
                     bundleKey: replacement.bundleKey,
                     version: replacement.version,
-                },
-            });
+                }),
+            );
         }
         // Continuing on it also means adding something: one the plan at the
         // date and the other add-ons that stay hold whole would be paid for
@@ -956,28 +937,21 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
                   )
                 : 0;
         if (heldWhole > 0) {
-            blockers.push({
-                code: BILLING_ERROR_CODES.BUNDLE_RETIREMENT_REPLACEMENT_COVERED,
-                message:
-                    `${heldWhole} of these bookings run beside a plan or add-ons that already ` +
-                    `include every feature of version ${replacement.version} of ` +
-                    `${replacement.bundleKey}, so they would pay for it twice on it.`,
-                params: {
+            blockers.push(
+                codedError(BILLING_ERROR_CODES.BUNDLE_RETIREMENT_REPLACEMENT_COVERED, {
                     count: heldWhole,
                     bundleKey: replacement.bundleKey,
                     version: replacement.version,
-                },
-            });
+                }),
+            );
         }
         const recent = reached.filter((row) => row.reachedRecently);
         if (recent.length > 0) {
-            blockers.push({
-                code: BILLING_ERROR_CODES.RETIREMENT_WITHIN_TWELVE_MONTHS,
-                message:
-                    `${recent.length} of these subscriptions were reached by a retirement within ` +
-                    'the last twelve months. A subscription is reached at most once a year.',
-                params: { count: recent.length },
-            });
+            blockers.push(
+                codedError(BILLING_ERROR_CODES.RETIREMENT_WITHIN_TWELVE_MONTHS, {
+                    count: recent.length,
+                }),
+            );
         }
         return {
             preview: {
@@ -1205,19 +1179,6 @@ function refOf(version: BundleVersionRow): RetiredBundleVersionRef {
     return { bundleVersionId: version.id, bundleKey: version.bundleKey, version: version.version };
 }
 
-function blocker(code: string, version: BundleVersionRow): RetirementBlocker {
-    const params = { bundleKey: version.bundleKey, version: version.version };
-    const sentences: Record<string, string> = {
-        [BILLING_ERROR_CODES.BUNDLE_RETIREMENT_VERSION_ON_SALE]:
-            `Version ${params.version} of ${params.bundleKey} is still on sale. Publish the ` +
-            'version that replaces it, and retire this one once its sale has ended, so nobody ' +
-            'books it after the announcement.',
-        [BILLING_ERROR_CODES.BUNDLE_RETIREMENT_REPLACEMENT_NOT_ON_SALE]:
-            `Version ${params.version} of ${params.bundleKey} is not on sale, so bookings ` +
-            'cannot continue on it.',
-        [BILLING_ERROR_CODES.BUNDLE_RETIREMENT_NOTHING_AFFECTED]:
-            `No running booking is on version ${params.version} of ${params.bundleKey}, so ` +
-            'there is nobody to tell.',
-    };
-    return { code, message: sentences[code] ?? code, params };
+function blocker(code: PlatformErrorCode, version: BundleVersionRow): RetirementBlocker {
+    return codedError(code, { bundleKey: version.bundleKey, version: version.version });
 }

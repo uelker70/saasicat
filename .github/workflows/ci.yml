@@ -125,6 +125,50 @@ jobs:
                   include-hidden-files: true
                   if-no-files-found: ignore
 
+    # The suites that need no database are two jobs, because the one of
+    # `@saasicat/nest` takes as long as all the others together: here it runs
+    # alone, and `build-and-test` runs the rest. The nest suite reaches nothing
+    # but `core` and `spec`, so nothing else is built.
+    #
+    # The ratchet is called directly, not through `pnpm run coverage`, which
+    # would first build every package this job left out.
+    nest-suite:
+        needs: tested-before
+        if: ${{ !cancelled() && needs.tested-before.outputs.tested != 'true' }}
+        runs-on: ubuntu-latest
+        steps:
+            - name: Checkout
+              uses: actions/checkout@v5
+            # pnpm from its own action, not from `corepack enable` — see the
+            # duplication job for why.
+            - name: Setup pnpm
+              uses: pnpm/action-setup@v6
+            - name: Setup Node
+              uses: actions/setup-node@v6
+              with:
+                  node-version: 24
+                  cache: pnpm
+            - name: Install dependencies
+              run: pnpm install --frozen-lockfile
+            - name: Build nest and its workspace dependencies
+              id: prepared
+              run: pnpm --filter "@saasicat/nest..." build
+            - name: Run the nest suite under the coverage ratchet
+              if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
+              run: node scripts/coverage-ratchet.mjs --only=nest
+            - name: Upload coverage report
+              if: always()
+              uses: actions/upload-artifact@v7
+              with:
+                  name: coverage-report-nest
+                  path: coverage-report.json
+                  if-no-files-found: warn
+
+    # Every suite without a database but the one of `@saasicat/nest`. It takes
+    # the rest by leaving out that one package, so a new package is tested here
+    # without being named.
+    # `tests/every-suite-runs-in-one-part-of-ci.test.js` holds that no suite is
+    # left out of both and none runs twice.
     build-and-test:
         needs: tested-before
         if: ${{ !cancelled() && needs.tested-before.outputs.tested != 'true' }}
@@ -154,7 +198,7 @@ jobs:
             # it fails only when coverage DROPS below coverage-baseline.json.
             - name: Run unit tests under the coverage ratchet
               if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
-              run: pnpm run coverage
+              run: pnpm run coverage --except=nest
             # Uploaded even when the step above fails — that is precisely when
             # someone needs the numbers to see WHICH package dropped and by how
             # much, without re-running the suite locally.
@@ -162,13 +206,18 @@ jobs:
               if: always()
               uses: actions/upload-artifact@v7
               with:
-                  name: coverage-report
+                  name: coverage-report-all-but-nest
                   path: coverage-report.json
                   if-no-files-found: warn
-            # The one suite the ratchet does not measure: the example's own.
+            # Two suites the ratchet does not measure, because it reads
+            # `packages/` alone: the example's own, and the one of the lint
+            # rules this repository writes for itself.
             - name: Run the example's tests
               if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
               run: pnpm --filter notesapp-example test
+            - name: Run the tests of the repository's own lint rules
+              if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
+              run: pnpm --filter eslint-plugin-saasicat test
             # SFC templates are invisible to the unit tests, which run against the
             # built dist/. This covers the decisions components make while rendering.
             - name: Run component tests
@@ -331,10 +380,52 @@ jobs:
               if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
               run: pnpm run test:repo
 
+    # What only a database can answer, in three parts that each have one of
+    # their own: every suite here rebuilds the schema it runs on, so two of them
+    # on one database would have to wait for each other. A part builds what its
+    # suites import and no more. All three run to their end whatever another one
+    # finds, so one run names everything that is red.
+    #
+    # - **An adapter each.** The persistence contract against PostgreSQL, run
+    #   once and under coverage: with a database the ratchet runs the adapter's
+    #   unit suite and every file under `tests/integration/`, one file at a time,
+    #   and fails on a red test before it compares a number. It is also the
+    #   ratchet's other half: without a database it measures these two packages
+    #   by the suites that exercise everything but the repository layer they
+    #   exist to provide. Both numbers are in coverage-baseline.json, and this is
+    #   the job that can check the second one.
+    # - **The migrations, and the notes app.** Nothing remembers which of the
+    #   shipped `.sql` files has run — the package has no migration ledger — so a
+    #   retried deploy or a restarted container applies them again, and that
+    #   second run is the subject of the first suite. The second one erases a
+    #   tenant of the notes app and takes one back: what a deletion takes is
+    #   decided by the `ON DELETE` of every foreign key on the reference
+    #   integration's schema, and the subscriber's commercial record has to be
+    #   there after it. A tenant that comes back has its end lifted, and the next
+    #   end of its subscription is recorded beside it under a partial unique
+    #   index of the shipped constraints, which only a database holds. The two
+    #   share the database, hence one after the other, and `--no-bail` runs the
+    #   second also after the first one failed.
     persistence-contract:
+        name: persistence-contract (${{ matrix.part }})
         needs: tested-before
         if: ${{ !cancelled() && needs.tested-before.outputs.tested != 'true' }}
         runs-on: ubuntu-latest
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - part: adapter-prisma
+                      builds: '@saasicat/adapter-prisma...'
+                      suites: node scripts/coverage-ratchet.mjs --only=adapter-prisma
+                    - part: adapter-drizzle
+                      builds: '@saasicat/adapter-drizzle...'
+                      suites: node scripts/coverage-ratchet.mjs --only=adapter-drizzle
+                    - part: migrations and notes app
+                      builds: notesapp-example...
+                      suites: >-
+                          pnpm --workspace-concurrency=1 --no-bail
+                          --filter @saasicat/spec --filter notesapp-example test:integration
         services:
             postgres:
                 image: postgres:16
@@ -343,7 +434,13 @@ jobs:
                     POSTGRES_DB: saasicat_test
                 ports:
                     - 5432:5432
+                # The data directory of the image is in memory: the suites build
+                # and drop the schema hundreds of times, and what that costs is
+                # writing it to disk. Locks, isolation and row-level security
+                # are the server's and do not change. What is given up is that
+                # the data outlives the server, and no suite restarts it.
                 options: >-
+                    --tmpfs /var/lib/postgresql/data
                     --health-cmd "pg_isready -U postgres"
                     --health-interval 5s
                     --health-timeout 5s
@@ -362,58 +459,14 @@ jobs:
                   cache: pnpm
             - name: Install dependencies
               run: pnpm install --frozen-lockfile
-            # The notes app with its dependencies too, for its eraser below.
-            - name: Build adapters, the notes app and their workspace dependencies
+            - name: Build what the suites import
               id: prepared
-              run: >
-                  pnpm --filter "@saasicat/adapter-prisma..." --filter "@saasicat/adapter-drizzle..."
-                  --filter "notesapp-example..." build
-            # Nothing remembers which of the shipped `.sql` files has run — this
-            # package has no migration ledger — so a retried deploy or a
-            # restarted container applies them again. That second run is the
-            # subject.
-            - name: Apply every shipped migration twice
+              run: pnpm --filter "${{ matrix.builds }}" build
+            - name: Run the suites against PostgreSQL
               if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
               env:
                   SAASICAT_TEST_DATABASE_URL: postgresql://postgres:test@localhost:5432/saasicat_test
-              run: pnpm --filter "@saasicat/spec" test:integration
-            # What a deletion takes is decided by the `ON DELETE` of every
-            # foreign key on the reference integration's schema: its eraser
-            # deletes a tenant's row, and the subscriber's commercial record has
-            # to be there after it. A tenant that comes back has its end
-            # lifted, and the next end of its subscription is recorded beside
-            # it under a partial unique index of the shipped constraints, which
-            # only a database holds.
-            - name: Erase a tenant of the notes app, and take one back, against PostgreSQL
-              if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
-              env:
-                  SAASICAT_TEST_DATABASE_URL: postgresql://postgres:test@localhost:5432/saasicat_test
-              run: pnpm --filter notesapp-example test:integration
-
-            # The persistence contract against PostgreSQL, for both adapters,
-            # run ONCE and under coverage: with a database the ratchet runs
-            # each adapter's unit suite and every file under
-            # `tests/integration/`, one file at a time, and fails on a red test
-            # before it compares a number — a plain run before it would repeat
-            # the same files and cost four minutes.
-            #
-            # It is also the ratchet's other half. The coverage step in
-            # `build-and-test` has no database, so for these two packages it
-            # measures the suites that exercise everything EXCEPT the repository
-            # layer they exist to provide — `adapter-drizzle` reads 60.33% there
-            # and 75.42% here. Both numbers are in coverage-baseline.json and
-            # both are checked; this is the job that can check the second one.
-            #
-            # `--only` because this job builds the adapters and what the notes
-            # app needs, not every package, and measuring a package whose
-            # `dist/` was never built describes a program nobody is running.
-            - name: Run the persistence contract against PostgreSQL, under coverage
-              if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
-              env:
-                  SAASICAT_TEST_DATABASE_URL: postgresql://postgres:test@localhost:5432/saasicat_test
-              run: >
-                  node scripts/coverage-ratchet.mjs
-                  --only=adapter-prisma,adapter-drizzle
+              run: ${{ matrix.suites }}
 
     # The default invoice renderer's output, judged by the format's own
     # validators rather than by SaaSiCat's checks (SC-PRIC-078): Mustang runs

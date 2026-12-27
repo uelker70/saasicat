@@ -208,7 +208,7 @@ describe('in the dialog a locked tenant opens from the banner', () => {
         await openAndChoose(wrapper, 'Wieder abonnieren');
 
         expect(textOf(said()?.querySelector('p'))).toBe(
-            'Eingeschränkte Verfügbarkeit in diesem Plan:',
+            'Eingeschränkte Verfügbarkeit in diesem Paket:',
         );
         expect(featuresSaid()).toEqual([
             ['Data export', 'Nicht verfügbar seit 1.7.2026', `Grund: ${REASON}`],

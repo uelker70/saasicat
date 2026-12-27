@@ -10,6 +10,8 @@ export interface AuditRow {
     changes: Record<string, unknown> | null;
     user?: { email: string; firstName?: string; lastName?: string } | null;
     userEmail?: string | null;
+    /** Who acted, and through what: `<source>:<email>:<context>`. */
+    actorTag?: string | null;
 }
 
 export interface DiscoveryQuota {

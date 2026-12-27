@@ -100,6 +100,7 @@ const ALLOWED: AdminTenantDeletionPreviewAllowed = {
     exportBlockedBySuspension: false,
     downloads: [{ at: '2026-11-03T10:00:00.000Z', size: 48_000_000, by: 'tenant-admin' }],
     refusal: null,
+    uncharged: { due: [], awaitingRenewal: [], upToPlanChange: false },
     keep: [],
     categories: ['abuse', 'authority-order', 'tenant-request', 'other-legal'],
     digest: DIGEST,
@@ -112,7 +113,13 @@ const HELD_PREVIEW: AdminTenantDeletionPreviewAllowed = {
 };
 
 function refusedOf(refusal: PlatformErrorBody): AdminTenantDeletionPreview {
-    const { keep: _keep, categories: _categories, digest: _digest, ...shown } = ALLOWED;
+    const {
+        uncharged: _uncharged,
+        keep: _keep,
+        categories: _categories,
+        digest: _digest,
+        ...shown
+    } = ALLOWED;
     return { ...shown, refusal };
 }
 
@@ -264,7 +271,7 @@ async function fillIn({ kind = 'Abuse', reason = 'Spam', name = 'Wien' } = {}): 
 }
 const typedBack = () => [chosen(), fieldOf('Reason').value, fieldOf(NAME).value];
 
-// @requirement SC-ADM-061 — The operator deletes a tenant held past its day with the safeguards of an early deletion
+// @requirement SC-ADM-075 — The operator deletes a tenant held past its day, guarded like an early deletion
 // @requirement SC-ADM-063 — The operator sees where a tenant's deletion stands and what they may do about it
 describe('the button at the tenant’s deletion', () => {
     test.each([
@@ -368,6 +375,29 @@ describe('what the dialog shows before it asks', () => {
             'Reason',
             'To confirm, type the tenant',
         ].map((part) => shown().indexOf(part));
+        expect(inOrder).not.toContain(-1);
+        expect(inOrder).toEqual(inOrder.toSorted((a, b) => a - b));
+    });
+
+    // @requirement SC-ADM-077 — Before a deletion by hand the operator reads how much is not charged yet
+    test('an amount that is not charged yet, in its own currency, before the questions', async () => {
+        const uncharged = {
+            due: [
+                { currency: 'CHF', amountNet: 49.5 },
+                { currency: 'EUR', amountNet: 9 },
+            ],
+            awaitingRenewal: [{ currency: 'CHF', amountNet: 20 }],
+            upToPlanChange: false,
+        };
+        const { open } = await mountPage({ previews: [{ ...ALLOWED, uncharged }] });
+        await open();
+
+        const inOrder = [
+            'Not charged yet: CHF 49.50 net. The deletion loses this amount.',
+            'Not charged yet: €9 net. The deletion loses this amount.',
+            'For the time that is missing, CHF 20 net is not charged yet',
+            'Kind of reason',
+        ].map((part) => shown().replaceAll('\u00a0', ' ').indexOf(part));
         expect(inOrder).not.toContain(-1);
         expect(inOrder).toEqual(inOrder.toSorted((a, b) => a - b));
     });
@@ -531,7 +561,7 @@ describe('what the operator gives', () => {
     });
 });
 
-// @requirement SC-ADM-061 — The operator deletes a tenant held past its day with the safeguards of an early deletion
+// @requirement SC-ADM-075 — The operator deletes a tenant held past its day, guarded like an early deletion
 // @requirement SC-ADM-020 — Six actions require a written reason, cancelling an invoice among them
 describe('confirming', () => {
     // @requirement SC-ADM-019 — Early deletion, cancelling an invoice and joining a subscriber need a second factor

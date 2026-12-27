@@ -160,7 +160,8 @@ interface TenantDeletionPreviewed {
     dayHasCome: boolean;
     /**
      * What holds the deletion, or would on its day, in the order the run asks;
-     * a pilot or a suspension among them refuses the operator nothing.
+     * a hold of the platform's own (`deletionHeldByThePlatform`) among them
+     * refuses the operator nothing.
      */
     heldBy: readonly TenantDeletionHeldBeforeBeginning[];
     /**
@@ -177,9 +178,51 @@ interface TenantDeletionPreviewed {
     downloads: AdminTenantDeletionDownload[];
 }
 
+/** What charges of a tenant's account that nobody has written yet come to in one currency, net. */
+export interface TenantUnchargedAmount {
+    /** ISO 4217. */
+    readonly currency: string;
+    /** Above `0` where the tenant still owes it, below where it is owed to the tenant; never `0`. */
+    readonly amountNet: number;
+}
+
+/**
+ * What a tenant's account comes to that nobody has charged yet. The contracts
+ * are read as they stand, though the next charging first writes what they lack,
+ * so what it charges can differ from both amounts: more where the contract of an
+ * add-on could not be written, less where the reduction for a withdrawn feature
+ * could not.
+ */
+export interface TenantUncharged {
+    /** What a charge of the account would write now, per currency; empty where nothing is open. */
+    readonly due: readonly TenantUnchargedAmount[];
+    /**
+     * What is open beyond that, per currency, for periods no renewal has opened:
+     * the subscription's row, or a booking's, still names an earlier one. Two
+     * things charge it: a run of the charging once the renewal has caught up, and
+     * the run that deletes the tenant, before it begins. Empty where every
+     * period is open, and while a change of plan is due: the time before it is
+     * charged whether a renewal opened it or not, and is in `due`.
+     */
+    readonly awaitingRenewal: readonly TenantUnchargedAmount[];
+    /**
+     * Whether a change of plan is due and not made. `due` is then what is open
+     * for the time before it, and does not hold what is owed from its date on:
+     * nothing is charged there until the change is made, so nobody can name it.
+     */
+    readonly upToPlanChange: boolean;
+}
+
 /** A preview of a deletion the operator can confirm. */
 export interface AdminTenantDeletionPreviewAllowed extends TenantDeletionPreviewed {
     refusal: null;
+    /**
+     * What is not charged yet: the deletion takes it along, since nothing is
+     * charged once the subscription is erased. Names nothing where the
+     * installation keeps no accounts; `null` where it cannot be worked out,
+     * which `heldBy` names as `account-unreadable`.
+     */
+    uncharged: TenantUncharged | null;
     /** What the tenant has to keep for obligations of its own, as the record will carry it. */
     keep: readonly TenantKeepLine[];
     /** The kinds of reason that can be given now. */

@@ -23,6 +23,7 @@ export function requireTenantUserId(req: unknown, resolvers: TenantAuditResolver
     if (!userId) {
         throw new NotFoundException({
             code: AUTH_ERROR_CODES.TENANT_CONTEXT_MISSING,
+            // Own words: says which of the two the request lacks, for whoever wires the sign-in.
             message: 'No user ID found on the request',
         });
     }

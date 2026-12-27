@@ -190,7 +190,7 @@ import {
     type InvoiceSubscriberDetail,
 } from '@saasicat/core';
 
-import { formatCurrency } from '../../client/i18n/currency.js';
+import { NO_AMOUNT, formatCurrency } from '../../client/i18n/currency.js';
 import { formatDay, formatMessage } from '../../client/i18n/format.js';
 import {
     emptyCancellationDraft,
@@ -273,8 +273,9 @@ function correct(detail: InvoiceSubscriberDetail, value: string | number | null)
     else draft.corrections[detail] = text;
 }
 
+/** An amount of the preview, in the currency of the invoice it is about. */
 const money = (amount: number) =>
-    formatCurrency(amount, locale.value, plan.value?.cancelled.currency);
+    plan.value ? formatCurrency(amount, locale.value, plan.value.cancelled.currency) : NO_AMOUNT;
 const day = (iso: string) => formatDay(iso, intlLocale.value);
 
 /** Each line of the cancelled invoice that moves, named as the invoice read names it. */

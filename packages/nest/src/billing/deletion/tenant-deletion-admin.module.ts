@@ -15,6 +15,7 @@ import {
 } from '@nestjs/common';
 import { IsOptional } from 'class-validator';
 import type {
+    AdminChangesNotMade,
     AdminSubscriberDeletions,
     AdminSubscriberShrink,
     AdminTenantDeletion,
@@ -29,6 +30,7 @@ import { EnforceMfa } from '../../admin/enforce-mfa.decorator.js';
 import { UseRouteGuards } from '../../admin/use-route-guards.decorator.js';
 import { WebAuditLogger } from '../../core/web-audit.js';
 import { AllowDuringMaintenance } from '../../maintenance/allow-during-maintenance.js';
+import { ChangesNotMadeService } from '../changes-not-made.service.js';
 import type { OperatorDeletionConfirmation } from './operator-deletion-confirmation.js';
 import { SubscriberShrinkReadingService } from './subscriber-shrink-reading.service.js';
 import { TenantDeletionReadingService } from './tenant-deletion-reading.service.js';
@@ -63,9 +65,10 @@ export interface TenantDeletionAdminModuleOptions {
     guards: Array<Type<CanActivate>>;
     /**
      * Must bring `AdminResourcesService`, `TenantDeletionReadingService`,
-     * `TenantOperatorDeletionService` and `SubscriberShrinkReadingService` into
-     * scope — the modules that already provide them, passed as the very objects
-     * the application imports, so that no adapter is built a second time. The
+     * `TenantOperatorDeletionService`, `SubscriberShrinkReadingService` and
+     * `ChangesNotMadeService` into scope — the modules that already provide
+     * them, passed as the very objects the application imports, so that no
+     * adapter is built a second time. The
      * `RlsBypassPort` and the second factor have to be visible too;
      * `SaaSiCatModule` provides them globally.
      */
@@ -86,6 +89,8 @@ function buildTenantDeletionAdminController(guards: Array<Type<CanActivate>>): T
             private readonly byOperator: TenantOperatorDeletionService,
             @Inject(SubscriberShrinkReadingService)
             private readonly shrinks: SubscriberShrinkReadingService,
+            @Inject(ChangesNotMadeService)
+            private readonly changes: ChangesNotMadeService,
             @Inject(WebAuditLogger)
             private readonly audit: WebAuditLogger,
             // Required rather than optional: a deletion is read across
@@ -150,6 +155,19 @@ function buildTenantDeletionAdminController(guards: Array<Type<CanActivate>>): T
             );
         }
 
+        /**
+         * Which changes of the tenant's plan are due and were not made
+         * (`SC-ADM-076`); empty where none is, and while a run may still be to
+         * come. Names no error a run met, which is the audit log's to hold.
+         */
+        @Get('tenants/:slug/changes-not-made')
+        changesNotMadeOf(@Param('slug') slug: string): Promise<AdminChangesNotMade> {
+            return this.rlsBypass.runWithBypass(async () => {
+                const tenant = await this.tenants.getTenantDetail(slug);
+                return { changesNotMade: await this.changes.ofTenant(tenant.id, new Date()) };
+            });
+        }
+
         /** Every deletion of the subscriber's tenants, also of those the application no longer has. */
         @Get('subscribers/:id/deletions')
         deletionsOf(@Param('id') id: string): Promise<AdminSubscriberDeletions> {
@@ -173,7 +191,8 @@ function buildTenantDeletionAdminController(guards: Array<Type<CanActivate>>): T
  * The operator's view of a tenant's deletion, on the tenant's page and in its
  * subscriber's record (`SC-ADM-063`), and of what the subscriber keeps after
  * it, with the deletion the operator begins with their own hand (`SC-ADM-020`).
- * Mounted where the platform shows the administration's tenants and records the
+ * Beside it, which changes of the tenant's plan are due and were not made
+ * (`SC-ADM-076`), which a deletion waits for. Mounted where the platform shows the administration's tenants and records the
  * ends of their subscriptions.
  */
 @Module({})

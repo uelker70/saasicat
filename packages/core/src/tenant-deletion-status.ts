@@ -17,6 +17,7 @@ import {
     commercialBaselineOf,
     commercialRecordLost,
     type CommercialRecordCounts,
+    PLATFORM_DELETION_HOLDS,
     type PlatformDeletionHold,
     type PlatformDeletionHoldReason,
     type TenantDeletionFailure,
@@ -69,6 +70,18 @@ export interface DeletionHoldInputs {
     readonly isPilot: boolean | null;
     /** Whether a suspension of the tenant is open (`SC-PRIV-030`). */
     readonly suspended: boolean;
+    /**
+     * Whether a change of the tenant's plan is due and not made, where a run
+     * makes such changes and the tenant has or had a contract to be charged
+     * under (`SC-PRIV-033`): until it is made, nothing is charged from its date
+     * on.
+     */
+    readonly planChangeDue: boolean;
+    /**
+     * Whether what the tenant still owes cannot be worked out from its account
+     * (`SC-PRIV-033`), so that the deletion would lose it unseen.
+     */
+    readonly accountUnreadable: boolean;
 }
 
 /** A reason a deletion does not go on, with what it names. */
@@ -89,6 +102,8 @@ export type TenantDeletionHaltReason =
     | { readonly reason: Extract<TenantDeletionHalt, 'pilot'> }
     | { readonly reason: Extract<TenantDeletionHalt, 'pilot-unknown'> }
     | { readonly reason: Extract<TenantDeletionHalt, 'suspended'> }
+    | { readonly reason: Extract<TenantDeletionHalt, 'plan-change-due'> }
+    | { readonly reason: Extract<TenantDeletionHalt, 'account-unreadable'> }
     | {
           readonly reason: Extract<TenantDeletionHalt, 'commercial-record-lost'>;
           /** The store after whose erasing the record was found short. */
@@ -132,25 +147,45 @@ export function deletionHeldByTheMark(
 
 /**
  * What the platform itself holds a deletion for that has not begun
- * (`SC-PRIV-030`); empty where nothing does. The run, the reminders, the
- * operator's page and the tenant's own view ask here, so that no tenant is told
- * a deletion day the run does not keep to.
+ * (`SC-PRIV-030`, `SC-PRIV-033`); empty where nothing does. The run and the
+ * operator's page ask here.
  */
 export function deletionHeldByThePlatform(
-    inputs: Pick<DeletionHoldInputs, 'isPilot' | 'suspended'>,
+    inputs: Pick<
+        DeletionHoldInputs,
+        'isPilot' | 'suspended' | 'planChangeDue' | 'accountUnreadable'
+    >,
 ): PlatformDeletionHoldReason[] {
     const reasons: PlatformDeletionHoldReason[] = [];
     if (inputs.isPilot === null) reasons.push('pilot-unknown');
     else if (inputs.isPilot) reasons.push('pilot');
     if (inputs.suspended) reasons.push('suspended');
+    if (inputs.planChangeDue) reasons.push('plan-change-due');
+    if (inputs.accountUnreadable) reasons.push('account-unreadable');
     return reasons;
 }
 
 /**
- * Whether the platform holds the deletion of a tenant with the reasons `holds`,
- * whose subscription that ended is a pilot as `isPilot` says. One that has begun
- * goes on whatever else holds the tenant. While it is held no deletion day is
- * told: it would be a day that does not come.
+ * Whether the deletion of a tenant is held for as long as somebody decides it
+ * is, so that it is told no day and sent no reminder: its subscription is a
+ * pilot, or may be one, or the operator suspended it. The day would not come.
+ *
+ * A change of plan that is due and not made, and an account that cannot be read
+ * (`SC-PRIV-033`), are not among them. A run finds either gone and deletes, with
+ * nobody deciding anything in between: a tenant whose day was withheld for it
+ * would be deleted without ever having been told one.
+ */
+export function deletionDayIsWithheld(
+    inputs: Pick<DeletionHoldInputs, 'isPilot' | 'suspended'>,
+): boolean {
+    return inputs.isPilot !== false || inputs.suspended;
+}
+
+/**
+ * Whether the deletion of a tenant with the reasons `holds`, whose subscription
+ * that ended is a pilot as `isPilot` says, is held so that its day is not told
+ * (`deletionDayIsWithheld`). One that has begun goes on whatever else holds the
+ * tenant.
  */
 export function platformHoldsDeletionOf(
     holds: readonly Pick<TenantAccessHold, 'kind' | 'liftedAt'>[],
@@ -159,7 +194,7 @@ export function platformHoldsDeletionOf(
     const open = holds.filter((hold) => hold.liftedAt === null);
     if (open.some((hold) => hold.kind === 'deleting')) return false;
     const suspended = open.some((hold) => hold.kind === 'suspended');
-    return deletionHeldByThePlatform({ isPilot, suspended }).length > 0;
+    return deletionDayIsWithheld({ isPilot, suspended });
 }
 
 /**
@@ -169,7 +204,7 @@ export function platformHoldsDeletionOf(
 export function isPlatformDeletionHold(
     reason: PlatformDeletionHoldReason,
 ): reason is PlatformDeletionHold {
-    return reason !== 'pilot-unknown';
+    return PLATFORM_DELETION_HOLDS.some((hold) => hold === reason);
 }
 
 /**

@@ -42,6 +42,7 @@ import {
 import { toEffectiveLimitsSnapshot } from '../entitlement/aggregation.js';
 import { EntitlementService } from '../entitlement/entitlement.service.js';
 import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
+import { codedError } from '../errors/coded-error.js';
 import { ComposedTenantAuthGuard } from './composed-tenant-auth.guard.js';
 import { TenantAdminGuard } from './tenant-admin.guard.js';
 import { mayChangeWhatTheTenantPays } from './tenant-roles.js';
@@ -613,12 +614,7 @@ export class TenantBillingController {
 
         const blockedTargets = this.blockedPlans?.asTarget ?? [];
         if (blockedTargets.includes(dto.plan)) {
-            throw new ForbiddenException({
-                code: BILLING_ERROR_CODES.PLAN_NOT_SELF_SERVICE,
-                // Says what the shipped catalogue says, so an app that has not
-                // translated this code and one that has do not refuse in two
-                // different sentences.
-                message: `${dto.plan} is only activated via a special contract. Please contact the contract manager.`,
+            throw new ForbiddenException(
                 // `planName` is the key here, and that is the best label this
                 // check has: it decides before any catalogue is read, from
                 // nothing but the key the request sent. The plan-change
@@ -626,8 +622,11 @@ export class TenantBillingController {
                 // which is the one a tenant recognises. Either way the
                 // template's `{planName}` resolves to a word rather than a
                 // brace — `error-params-contract.test.js` holds that.
-                params: { planName: dto.plan, planKey: dto.plan },
-            });
+                codedError(BILLING_ERROR_CODES.PLAN_NOT_SELF_SERVICE, {
+                    planName: dto.plan,
+                    planKey: dto.plan,
+                }),
+            );
         }
 
         // Decided before the lock on the subscription and written under it,
@@ -782,12 +781,13 @@ export class TenantBillingController {
         // Self-service block: ENTERPRISE etc. cannot be selected via onboarding
         const blockedTargets = this.blockedPlans?.asTarget ?? [];
         if (blockedTargets.includes(dto.plan)) {
-            throw new ForbiddenException({
-                code: BILLING_ERROR_CODES.PLAN_NOT_SELF_SERVICE,
-                message: `${dto.plan} is only activated via a special contract. Please contact the contract manager.`,
+            throw new ForbiddenException(
                 // The key as the label — see the note on the plan-change route.
-                params: { planName: dto.plan, planKey: dto.plan },
-            });
+                codedError(BILLING_ERROR_CODES.PLAN_NOT_SELF_SERVICE, {
+                    planName: dto.plan,
+                    planKey: dto.plan,
+                }),
+            );
         }
 
         // Decided before the lock on the subscription and written under it,
@@ -987,10 +987,7 @@ export class TenantBillingController {
             // refused; a pending one is legitimate and claims fine.
             expectedCanceledAt: sub.canceledAt ?? null,
         };
-        const changed = new ConflictException({
-            code: BILLING_ERROR_CODES.SUBSCRIPTION_CHANGED,
-            message: 'This subscription changed while onboarding was being applied. Reload it.',
-        });
+        const changed = new ConflictException(codedError(BILLING_ERROR_CODES.SUBSCRIPTION_CHANGED));
         if (!this.subscriptionWrite.applyOnboardingSelection) {
             const result = await answeringRefusals(
                 () =>
@@ -1058,11 +1055,9 @@ export class TenantBillingController {
                 `Onboarding of tenant ${tenantId} could not be written, and nothing of it is.`,
                 err instanceof Error ? err.stack : String(err),
             );
-            throw new BadRequestException({
-                code: BILLING_ERROR_CODES.ONBOARDING_CREATE_FAILED,
-                message: 'Onboarding creation failed',
-                params: {},
-            });
+            throw new BadRequestException(
+                codedError(BILLING_ERROR_CODES.ONBOARDING_CREATE_FAILED, {}),
+            );
         }
         // Outside the catch on purpose. A lost claim is not a failure of the
         // write — nothing was written, deliberately, because somebody
@@ -1149,6 +1144,7 @@ export class TenantBillingController {
         if (!tenantId) {
             throw new NotFoundException({
                 code: AUTH_ERROR_CODES.TENANT_CONTEXT_MISSING,
+                // Own words: says which of the two the request lacks, for whoever wires the sign-in.
                 message: 'No tenant ID found on the request',
             });
         }

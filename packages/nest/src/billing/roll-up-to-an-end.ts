@@ -1,3 +1,20 @@
+import type { BillingCycle } from '@saasicat/core';
+
+import { billingCalendarOf } from './billing-period.js';
+import { isSettledByItsCancellation } from './scheduled-change.js';
+
+/** A subscription with the plan change scheduled on it, as a roll up to an end reads both. */
+export interface ChangeBesideAnEnd {
+    readonly billingCycle: BillingCycle;
+    readonly billingTimeZone: string | null;
+    /** When the subscription ends, or null while it runs on. */
+    readonly endsAt: Date | null;
+    /** When a scheduled plan change is due, null for none; undefined where nobody said. */
+    readonly pendingEffectiveAt?: Date | null;
+    /** The rhythm that change lands in, null for one that names none; undefined where nobody said. */
+    readonly pendingBillingCycle?: string | null;
+}
+
 /** What a row says about an end that is over, for a roll that comes after it. */
 export interface EndToRollUpTo {
     /** When it took effect. */
@@ -6,8 +23,8 @@ export interface EndToRollUpTo {
     readonly declaredAt: Date | null | undefined;
     /** Where the window of the row ends, or null for a row without one. */
     readonly windowEnd: Date | null;
-    /** When a scheduled plan change is due, null for none; undefined where nobody said. */
-    readonly pendingEffectiveAt: Date | null | undefined;
+    /** The subscription, which can be another row's than the end: a booking ends on its own too. */
+    readonly subscription: ChangeBesideAnEnd;
 }
 
 /**
@@ -22,7 +39,9 @@ export interface EndToRollUpTo {
  * - No plan change was due before the end. The run that makes it opens the last
  *   period itself, also after the end, and charges those from its date at its
  *   price; rolled meanwhile, they would stand at the price it replaces wherever
- *   the account does not wait for that run.
+ *   the account does not wait for that run. A change the end of the subscription
+ *   settles (`isSettledByItsCancellation`) is no such change: no run makes it, so
+ *   nobody else would open the period.
  *
  * Where nobody says, it stays: a late job may charge less than one on time, and
  * never more.
@@ -36,10 +55,30 @@ export function momentToRollUpTo({
     endsAt,
     declaredAt,
     windowEnd,
-    pendingEffectiveAt,
+    subscription,
 }: EndToRollUpTo): Date | null {
     if (!declaredAt || windowEnd === null || declaredAt >= windowEnd) return null;
+    const { pendingEffectiveAt } = subscription;
     if (pendingEffectiveAt === undefined) return null;
-    if (pendingEffectiveAt !== null && pendingEffectiveAt < endsAt) return null;
+    const isDueFirst = pendingEffectiveAt !== null && pendingEffectiveAt < endsAt;
+    if (isDueFirst && !isSettled(subscription, pendingEffectiveAt)) return null;
     return new Date(endsAt.getTime() - 1);
+}
+
+/**
+ * Whether the end of `subscription` settles its change due on `dueAt`; not where
+ * the rhythm of that change is unsaid. The first year of the change is counted
+ * in the zone of the row, the only one a caller hands over. Where the
+ * installation's is another, the two can be apart by the hour the clocks change
+ * by, or by the last day of a February, and only an end between them is read
+ * differently here than by the run that makes the change.
+ */
+function isSettled(subscription: ChangeBesideAnEnd, dueAt: Date): boolean {
+    const { billingCycle, pendingBillingCycle, endsAt } = subscription;
+    if (pendingBillingCycle === undefined) return false;
+    return isSettledByItsCancellation(
+        { billingCycle, pendingBillingCycle, canceledAt: endsAt, canceledEffectiveAt: endsAt },
+        dueAt,
+        billingCalendarOf(subscription).timeZone,
+    );
 }

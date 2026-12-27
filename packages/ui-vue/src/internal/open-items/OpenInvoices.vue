@@ -64,7 +64,8 @@ import type { AdminOpenInvoice } from '@saasicat/core';
 import type { RouteLocationRaw } from 'vue-router';
 
 import { formatCurrency } from '../../client/i18n/currency.js';
-import { formatMessage } from '../../client/i18n/format.js';
+import { formatDay, formatMessage } from '../../client/i18n/format.js';
+import { formatMomentDay } from '../../client/installation-day.js';
 import AdminStatusPill from '../../ui/data/AdminStatusPill.vue';
 import AdminTable from '../../ui/data/AdminTable.vue';
 import AdminEmptyState from '../../ui/feedback/AdminEmptyState.vue';
@@ -91,7 +92,7 @@ const emit = defineEmits<{ (e: 'update:overdueOnly', value: boolean): void }>();
 
 const msg = useSaMessages('openItems');
 const common = useSaMessages('common');
-const { locale } = useSuperAdminI18n();
+const { locale, intlLocale } = useSuperAdminI18n();
 const days = useInstallationDays();
 
 /** How the invoice is paid, by the payment method it is collected with. */
@@ -111,7 +112,10 @@ function attemptOf(invoice: AdminOpenInvoice): string {
         return formatMessage(m.attemptFailed, { status, reason: m.failure[attempt.failureReason] });
     }
     return attempt.submittedAt
-        ? formatMessage(m.attemptOn, { status, day: days.ofMoment(attempt.submittedAt) })
+        ? formatMessage(m.attemptOn, {
+              status,
+              day: formatMomentDay(attempt.submittedAt, days.timeZone, intlLocale.value),
+          })
         : status;
 }
 
@@ -122,7 +126,7 @@ const rows = computed(() =>
             id: invoice.id,
             number: invoice.number,
             testOperation: invoice.testOperation,
-            due: invoice.dueDate,
+            due: formatDay(invoice.dueDate, intlLocale.value),
             daysOverdue: invoice.daysOverdue > 0 ? String(invoice.daysOverdue) : '—',
             subscriberId: invoice.subscriber.id,
             subscriber: `${invoice.subscriber.customerNumber} · ${invoice.subscriber.legalName}`,

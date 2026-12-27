@@ -92,6 +92,16 @@ promotion (`SC-MKT-030`). A plan the add-on cannot be had with has no entry. `mo
 depending on the plan, only while no plan is chosen. `addOnPriceBeside(bundle, planKey, cycle)` from
 `@saasicat/ui-vue` reads it that way, and `OnboardingConfigurator` and `PublicBundleGrid` show it.
 
+What such an add-on is called and what is said about it is `bundles[].label` and
+`bundles[].description`, in the language of `?lang=`. An operator writes both, with their
+translations, at the add-on; where your application writes a marketing entry for its version, that
+entry comes before them. A text missing in the language asked for is the one in the default
+language, each of the two apart from the other, and `description` is empty where nobody wrote one
+(`SC-MKT-038`). Whatever stands in that field is therefore public while a version offered publicly
+is on sale. Asked for another day with `?asOf=`, the catalogue leaves the operator's description and
+translations out for an add-on it does not show today. An offer, a contract and an invoice name the
+add-on in the default language.
+
 The gateway confirms the payment method through its callback to
 `POST /webhooks/payment/<account>`. The platform verifies it, claims it and activates the sign-up on
 **one transaction**: it opens it, claims the confirmation on it, and hands it to your orchestrator

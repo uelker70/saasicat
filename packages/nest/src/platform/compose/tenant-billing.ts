@@ -110,6 +110,8 @@ export function composeTenantBilling(ctx: CompositionContext): DynamicModule[] {
         // Whether a subscriber was joined, for the same reason: the module
         // that keeps the joins is a sibling import here.
         subscriberJoinRepository: subscriberJoinRepositoryOf(ctx),
+        // Why a change of plan was not made, for the operator.
+        auditQueryPort: ctx.adapters.auditQuery,
         subscriptionUsagePort: ctx.shared
             .subscriptionUsagePort as ProviderSpec<SubscriptionUsagePort>,
         usageSnapshotPort:

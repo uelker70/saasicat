@@ -197,6 +197,7 @@ export class InvoiceCancelCliFlow {
         if (!numbered) {
             throw new CliError(
                 'SUBSCRIPTION_INVOICE_NOT_FOUND',
+                // Own words: names the number that was typed; the catalogue names the id.
                 `No invoice is numbered ${number}.`,
                 EXIT_USER_ERROR,
             );

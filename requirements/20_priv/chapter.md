@@ -966,6 +966,8 @@ _Tested by:_
           ended with it
         - is halted where the tenant has no subscriber to keep the record with
         - names every reason that holds it, in the order the run asks them
+        - is due, not held, where the change of plan has no run that would make it
+        - is due, not held, where the tenant whose change of plan is due never had a contract
         - names its day all the same while the platform holds it, ${what}: due and held on it,
           forecast before it
         - is nothing to come where the reason holding the tenant was lifted, though its end stands
@@ -989,6 +991,10 @@ _Tested by:_
         - three reasons at once are three sentences, in the order the run asks them
         - a pilot, a suspension, and that a pilot cannot be told say from the day on what the next
           run does once they are gone
+        - a change of plan that is due says what the deletion would lose, where to read why it
+          fails, and what the next run does once it is made
+        - an account that cannot be read says that nobody would know what is lost, where to read
+          why, and what the next run does once it can be
         - before the day they are the forecast alone: no run deletes the tenant next
         - a contract beside the pilot says nothing of the next run, and each stays its own sentence
         - before its day, what would hold it is the forecast, said as one
@@ -1072,6 +1078,11 @@ _Tested by:_
     - the application's stores a tenant is erased from, which the ends cannot start without
         - wired, nothing is refused, and the run is there to be called
         - the run reads pilots from the subscriptions the application wired, and holds one
+        - a change of plan that is due holds the deletion where the application passes the port that
+          names due changes
+        - and holds none where it does not, since nobody would make it: the tenant’s account is
+          brought up to date and its deletion begins
+        - the page and the operator’s own deletion ask the wired account whether it can be read
         - the state a tenant reads and the operator’s page read pilots from them too, where ${who}
           delivers the export
         - a suspension is recorded in a transaction of the runner the deletion begins through;
@@ -1529,13 +1540,14 @@ _Tested by:_
     - an end read back from a store
         - says what held its deletion past the day, or that nothing did
 - `packages/core/tests/where-a-tenants-deletion-stands.test.js`
-    - the platform holds the deletion of a pilot and of a suspended tenant itself
+    - the platform itself holds the deletion of a pilot, of a suspended tenant and over a due change
         - ${name}: scheduled until its day, with what would hold it
         - ${name}: halted from the first moment of its day, and as long as that holds
         - ${name}: a deletion that has begun goes on
         - ${name}: the platform's own holds are named alone
-        - neither a pilot nor suspended, the platform holds nothing
-        - a pilot and a suspension are holds it found; that it cannot tell is none
+        - neither a pilot nor suspended, with no change due and an account to read, the platform
+          holds nothing
+        - each of them is a hold it found; what it cannot tell, a pilot or the account, is none
 - `packages/nest/tests/a-cancellation-announces-the-day-its-data-is-deleted.test.js`
     - a pilot that cancels
         - is told the day as every tenant is: by the account, the answer and the record
@@ -1564,6 +1576,7 @@ _Tested by:_
     - a hold that comes in while the run is at the tenant
         - ${what} from while the application answers what it keeps: nothing begins, and it is kept
           and said
+        - ${what} from while the application answers what it keeps: its account is not charged
         - a suspension recorded as the transaction that would begin it opens is read in it
         - a finding another instance kept meanwhile is the one the record carries
         - an end lifted meanwhile begins nothing
@@ -1587,6 +1600,8 @@ _Tested by:_
         - ${what}: none on its lead time's day, nothing on record, and the next run after it sends
           the one due
         - ${what} past a lead time, gone after the next: only the one due then is sent
+        - for a change of plan that is due and not made is reminded all the same: a run makes the
+          change, and the day comes
         - of one tenant alone holds up no reminder of another, the pilots read in one go
         - for one tenant the application cannot answer for, reminds the others, and the log says so
           without its message
@@ -1657,6 +1672,8 @@ _Tested by:_
     - while the platform holds the deletion
         - of ${what}: no user is told a day, on either read, and the operator still reads it
         - of none of them: the days, and that nothing holds it
+        - for a change of plan that is due and not made: the days all the same, since a run makes it
+          and the tenant is deleted then
         - that its subscription cannot be read is said once a day, with the code and not the message
         - the subscription is read once, and not at all where none ended
 - `packages/nest/tests/where-a-deletion-stands-is-read-naming-no-person.test.js`
@@ -1665,6 +1682,141 @@ _Tested by:_
     - the record of a subscriber
         - reads the pilots among its tenants in one go, and one that cannot be read holds that one
           alone
+
+<!-- END proof -->
+
+### SC-PRIV-033 — A tenant is not deleted while a change of its plan is due and not made
+
+🟢 💰 A subscriber chose a plan from 1 December, the change cannot be made, and the subscription ends.
+From that date on nothing is charged until the change is made (`SC-PRIC-147`), and once the tenant
+is deleted nothing can be charged any more. So the deletion waits from its day on, says so in the
+server log once a day, and keeps with the end from when a run first found the hold and by what
+(`SC-PRIV-029`). Before it begins the deletion of a tenant nothing holds, the run charges what the
+tenant still owes, the periods included that the application's renewal never opened; where that
+fails it does not begin, and the next run tries again. An account that cannot be read, so that
+nobody can tell what is owed, holds the deletion as well. The operator's page names either hold, and
+the operator may delete the tenant all the same (`SC-ADM-075`). The day and the reminders stay as
+announced: a run finds the hold gone and deletes, with nobody deciding anything in between.
+
+Where it stops: a change that the end of the subscription settles, or that belongs to a trial, is
+not waited for, since it is never made; an installation without a run that makes scheduled changes
+holds nothing; a tenant that never had a contract is not held, since it was charged nothing; a
+retirement's move that is due and not made does not hold, and the plan's periods from its date on
+are lost; an installation without a journal charges nothing; a period no renewal opens any more
+(`SC-PRIC-149`) is not charged by this run either; what a contract still misses at the end of the
+subscription is not written any more, so an add-on in no contract is not charged, and a withdrawn
+feature whose reduction is missing is charged in full; a charge that can be worked out and not be
+written keeps the deletion from beginning without being named on the page, only in the server log;
+and where the operator deletes the tenant, what is not charged by then is lost. The wait has no end
+of its own: a change that can never be made, or an account that can never be read, holds the tenant
+until the operator deletes it.
+
+_Source:_ #339 (decided 2026-12-26)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/cli/tests/tenants-delete-now-cli-flow.test.js`
+    - looking at a deletion before it is begun
+        - of a tenant whose change of plan is due and not made says what deleting it loses
+        - of a tenant whose account cannot be read says that nobody knows what is lost
+- `packages/core/tests/where-a-tenants-deletion-stands.test.js`
+    - the platform itself holds the deletion of a pilot, of a suspended tenant and over a due change
+        - ${name}: scheduled until its day, with what would hold it
+        - ${name}: halted from the first moment of its day, and as long as that holds
+        - ${name}: a deletion that has begun goes on
+        - ${name}: the platform's own holds are named alone
+        - neither a pilot nor suspended, with no change due and an account to read, the platform
+          holds nothing
+        - each of them is a hold it found; what it cannot tell, a pilot or the account, is none
+    - whether a tenant is told its deletion day
+        - ${name} is ${withheld ? 'told none' : 'told the day'}
+- `packages/nest/tests/a-deletion-waits-for-a-plan-change-that-is-due.test.js`
+    - a change of plan that is scheduled when the deletion day comes
+        - and ${what}: ${expected === HELD ? 'held' : 'deleted'}
+        - the log says since when, that the deletion would lose what is owed, and where to read why
+          it fails
+        - and the tenant never had a contract: nothing was ever charged, so it is deleted
+        - and its only contract was ended before the date of the change: it was charged once, so it
+          is held
+        - and another tenant’s is due: only that tenant is held
+        - and the tenant is a pilot: both are said in one line and kept, the pilot first
+        - and a contract runs past the end: both are said, and what is kept is the change
+    - what a tenant still owes when its deletion begins
+        - is charged first, once, and stays charged after the deletion
+        - and cannot be charged this once: nothing begins, the log says why, and the next run
+          charges and deletes
+        - is charged where the renewal is behind too — ${what}: ${JSON.stringify(owed)}
+        - of one tenant, not charged, holds up no other
+        - is asked for only of a tenant nothing holds, and only when its deletion begins
+        - ${what}: the deletion begins as on any day, and nothing is charged for it
+    - an account that cannot be read when the deletion day comes
+        - holds the deletion for as long as that lasts, said once a day with the way past it, and is
+          kept nowhere
+        - is what the page names, and the operator may delete the tenant past it
+        - is charged and the tenant deleted by the next run that can read it
+        - is asked by the page without charging anything
+- `packages/nest/tests/a-pilot-or-a-suspended-tenant-is-held-on-its-day.test.js`
+    - ${what} whose deletion day comes
+        - is not looked at before its day, and held from the first moment of it
+        - is said once a day, naming the tenant and nobody, and the first finding stays
+        - no longer held on its day, is deleted on it, and nothing says it was held
+        - no longer held after it, is deleted by the next run, and its record says what had held it
+          since when
+        - only from after its deletion began, has it go on and close
+    - a hold that comes in while the run is at the tenant
+        - ${what} from while the application answers what it keeps: nothing begins, and it is kept
+          and said
+        - ${what} from while the application answers what it keeps: its account is not charged
+        - a suspension recorded as the transaction that would begin it opens is read in it
+        - a finding another instance kept meanwhile is the one the record carries
+        - an end lifted meanwhile begins nothing
+- `packages/nest/tests/a-tenant-is-reminded-before-its-deletion.test.js`
+    - a deletion the platform holds
+        - for a change of plan that is due and not made is reminded all the same: a run makes the
+          change, and the day comes
+- `packages/nest/tests/subscription-ends-are-wired-where-tenants-are-served.test.js`
+    - the application's stores a tenant is erased from, which the ends cannot start without
+        - a change of plan that is due holds the deletion where the application passes the port that
+          names due changes
+        - and holds none where it does not, since nobody would make it: the tenant’s account is
+          brought up to date and its deletion begins
+        - the page and the operator’s own deletion ask the wired account whether it can be read
+- `packages/nest/tests/the-days-and-downloads-of-an-ended-subscription-are-shown.test.js`
+    - while the platform holds the deletion
+        - for a change of plan that is due and not made: the days all the same, since a run makes it
+          and the tenant is deleted then
+- `packages/nest/tests/what-a-deletion-by-hand-leaves-uncharged-is-said.test.js`
+    - what is not charged yet of a tenant the operator deletes by hand
+        - while a change of plan is due and not made: what is open up to its date, beside the hold
+        - where the account cannot be read, no amount is claimed: null beside the hold that says so
+    - what the renewal has not opened yet is said as well, with its amount
+        - before a change of plan that is due: with what is open, since a charge waits for no
+          renewal there
+    - an amount that ends at a change of plan says so, whatever holds the deletion
+        - ${what}: the hold does not name the change, the amount does
+        - a tenant that never had a contract is charged nothing before or after it
+    - the operator confirms the amount they were shown
+        - and with the same amount it begins, charging nothing first or afterwards
+- `packages/nest/tests/where-a-deletion-stands-is-read-naming-no-person.test.js`
+    - a deletion not begun, on the tenant page
+        - is due, not held, where the change of plan has no run that would make it
+        - is due, not held, where the tenant whose change of plan is due never had a contract
+- `packages/spec/tests/integration/a-migration-survives-a-second-run.integration.test.js`
+    - what held a deletion past its day is kept, and what the operator did with it
+        - checks that know no change of plan are widened by the constraints, and the migration run
+          again keeps them wide and the row as it was
+- `packages/ui-vue/tests/where-a-deletion-stands-is-worded.test.js`
+    - every reason that holds a deletion, with what it names
+        - a change of plan that is due says what the deletion would lose, where to read why it
+          fails, and what the next run does once it is made
+        - an account that cannot be read says that nobody would know what is lost, where to read
+          why, and what the next run does once it can be
+- `examples/notesapp/tests/integration/a-deletion-waits-for-a-plan-change-that-is-due.integration.test.mjs`
+    - a tenant of the notes app whose plan change waits is due for deletion, on PostgreSQL
+        - on its day the run keeps it, says why, and keeps the hold it found first
+        - once the add-on has a price, the month is charged and the next run deletes it
 
 <!-- END proof -->
 

@@ -41,7 +41,7 @@
                     ref="monthlyNetControl"
                     :model-value="form.monthlyNet"
                     :label="msg.basket.monthlyPrice"
-                    :unit="msg.basket.perMonthUnit"
+                    :unit="currency.named(msg.basket.perMonthUnit)"
                     :error="messageAt('monthlyNet')"
                     @update:model-value="emit('update:monthlyNet', $event ?? '')"
                     @left="emit('left', 'monthlyNet')"
@@ -50,7 +50,7 @@
                     ref="yearlyNetControl"
                     :model-value="form.yearlyNet"
                     :label="msg.basket.yearlyPrice"
-                    :unit="msg.basket.perYearUnit"
+                    :unit="currency.named(msg.basket.perYearUnit)"
                     :error="messageAt('yearlyNet')"
                     @update:model-value="emit('update:yearlyNet', $event ?? '')"
                     @left="emit('left', 'yearlyNet')"
@@ -189,6 +189,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { formatMessage } from '../../../client/i18n/format.js';
+import { useInstallationCurrency } from '../../../vue/use-installation-currency.js';
 import { useSaMessages } from '../../../vue/use-super-admin-i18n.js';
 import type { VersionDraftEntries } from '../../../client/version-draft-check.js';
 import EntryField from '../../version-draft/EntryField.vue';
@@ -231,6 +232,7 @@ const emit = defineEmits<{
 }>();
 
 const msg = useSaMessages('planEditor');
+const currency = useInstallationCurrency();
 
 const title = computed(() =>
     formatMessage(msg.value.basket.title, { version: props.form.version }),

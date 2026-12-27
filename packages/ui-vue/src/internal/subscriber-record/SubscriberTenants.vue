@@ -62,6 +62,7 @@ import { formatDay, formatMessage } from '../../client/i18n/format.js';
 import AdminStatusPill from '../../ui/data/AdminStatusPill.vue';
 import AdminBanner from '../../ui/feedback/AdminBanner.vue';
 import AdminSection from '../../ui/page/AdminSection.vue';
+import { useActorName } from '../../vue/use-actor-name.js';
 import { useInstallationDays } from '../../vue/use-installation-days.js';
 import { useSaMessages, useSuperAdminI18n } from '../../vue/use-super-admin-i18n.js';
 
@@ -87,6 +88,7 @@ const msg = useSaMessages('subscribers');
 const common = useSaMessages('common');
 const { intlLocale } = useSuperAdminI18n();
 const days = useInstallationDays();
+const nameOf = useActorName();
 
 const shown = computed(() => {
     const m = msg.value.record.tenants;
@@ -123,7 +125,7 @@ const joinedFrom = computed(() =>
         text: formatMessage(msg.value.join.joinedFrom, {
             ...note,
             date: formatDay(days.ofMoment(note.joinedAt), intlLocale.value),
-            by: note.joinedBy,
+            by: nameOf(note.joinedBy),
         }),
     })),
 );

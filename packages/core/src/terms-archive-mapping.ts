@@ -3,8 +3,9 @@
 // by both adapters.
 
 import { SETTINGS_ERROR_CODES } from './error-codes.js';
-import { PersistenceRefusal } from './errors.js';
+import type { PersistenceRefusal } from './errors.js';
 import { isInvoiceDocumentChecksum } from './invoice-document-mapping.js';
+import { refusal } from './refusal.js';
 import { TERMS_MEDIA_TYPE, type ArchivedTermsVersion } from './terms.types.js';
 
 const ARCHIVE = 'terms_versions';
@@ -75,10 +76,9 @@ export function termsVersionChanged(
     recorded: string,
     given: string,
 ): PersistenceRefusal {
-    return new PersistenceRefusal(
-        SETTINGS_ERROR_CODES.TERMS_VERSION_CHANGED,
-        'moved',
-        `Version '${version}' of the terms was archived with another file.`,
-        { version, recorded, given },
-    );
+    return refusal(SETTINGS_ERROR_CODES.TERMS_VERSION_CHANGED, 'moved', {
+        version,
+        recorded,
+        given,
+    });
 }

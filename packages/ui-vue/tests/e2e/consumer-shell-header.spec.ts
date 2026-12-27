@@ -1,6 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import type { MaintenanceOverview, MaintenanceWindowView } from '@saasicat/core';
+import { MAINTENANCE_CAPABILITY } from '@saasicat/core';
+
 import { settled, signIn } from './consumer-shell.js';
+import { FIXTURE_MANIFEST } from './visual/fixture-data.js';
 
 // Can an operator still reach the shell's controls on a phone?
 //
@@ -199,4 +203,135 @@ test.describe('the shell header keeps its controls reachable', () => {
         await page.locator('.sa-theme-switcher').click();
         await expect(page.locator('.q-menu')).toBeVisible();
     });
+});
+
+/**
+ * How a button an application adds to `parent` shows its label.
+ *
+ * `examples/notesapp` fills neither `#header-actions` nor `#drawer-footer`, so
+ * the button is put where they render, as the markup `q-btn` produces without
+ * `no-caps`. Which rules reach it depends on nothing else.
+ */
+async function labelOfAnAddedButton(page: Page, parent: string): Promise<string> {
+    const place = page.locator(parent);
+    await expect(place).toHaveCount(1);
+    return place.evaluate((el) => {
+        const button = document.createElement('button');
+        button.className = 'q-btn q-btn-item q-btn--flat';
+        const label = document.createElement('span');
+        label.className = 'q-btn__content';
+        label.textContent = 'Help';
+        button.append(label);
+        el.append(button);
+        const shown = getComputedStyle(label).textTransform;
+        button.remove();
+        return shown;
+    });
+}
+
+test('a button an application adds shows its label as it is written', async ({ page }) => {
+    // The sign-in page stands outside the shell and has a frame of its own.
+    await page.goto('/login');
+    expect(await labelOfAnAddedButton(page, '.sa-page')).toBe('none');
+
+    await signIn(page);
+    await page.goto('/admin/tenants');
+    await settled(page);
+    expect(await labelOfAnAddedButton(page, '.sa-admin-header .q-toolbar')).toBe('none');
+    expect(await labelOfAnAddedButton(page, '.sa-admin-drawer__stack')).toBe('none');
+});
+
+const LOCKED: MaintenanceWindowView = {
+    id: 'w-1',
+    status: 'locked',
+    startsAt: null,
+    endsAt: null,
+    message: null,
+    createdAt: '2026-03-15T09:00:00.000Z',
+    createdBy: 'operator',
+    lockedAt: '2026-03-15T09:00:00.000Z',
+    lockedBy: 'operator',
+    endedAt: null,
+    endedBy: null,
+    overrun: false,
+    lapsed: false,
+};
+
+/** The shell of a running installation whose tenants are locked out: both strips at once. */
+async function openWithBothStrips(page: Page): Promise<void> {
+    await signIn(page);
+    const answer = (body: object) => ({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(body),
+    });
+    await page.route('**/admin/manifest', (route) =>
+        route.fulfill(
+            answer({
+                ...FIXTURE_MANIFEST,
+                capabilities: { ...FIXTURE_MANIFEST.capabilities, [MAINTENANCE_CAPABILITY]: true },
+            }),
+        ),
+    );
+    const overview: MaintenanceOverview = {
+        open: LOCKED,
+        recent: [],
+        takesEffectWithinSeconds: 5,
+    };
+    await page.route('**/admin/maintenance', (route) => route.fulfill(answer(overview)));
+    await page.goto('/admin/tenants');
+    await page.waitForSelector('.sa-admin-layout .sa-banner');
+    // The example mounts the layout as a bare route record, so nothing passes it
+    // `is-production`; it is set where Vue keeps the props of the mounted layout.
+    await page.evaluate(() => {
+        interface Mounted {
+            props: { isProduction?: boolean };
+            parent: Mounted | null;
+        }
+        const root = document.querySelector<HTMLElement & { __vueParentComponent?: Mounted }>(
+            '.sa-admin-layout',
+        );
+        let mounted = root?.__vueParentComponent ?? null;
+        while (mounted && !('isProduction' in mounted.props)) mounted = mounted.parent;
+        if (mounted) mounted.props.isProduction = true;
+    });
+    await page.waitForSelector('.sa-admin-banner--prod');
+    await settled(page);
+}
+
+test.describe('what the shell says above every page can be read', () => {
+    for (const width of [360, 1440]) {
+        // @requirement SC-ADM-030 — While tenants are locked out, every page of the administration says so
+        test(`what the shell says stands clear of the header and the page, at ${width}px`, async ({
+            page,
+        }) => {
+            await page.setViewportSize({ width, height: 900 });
+            await openWithBothStrips(page);
+
+            const read = () =>
+                page.evaluate(() => {
+                    const strips = ['.sa-admin-banner--prod', '.sa-admin-layout .sa-banner'].map(
+                        (selector) => {
+                            const strip = document.querySelector(selector);
+                            if (!strip) return `${selector} is not there`;
+                            const box = strip.getBoundingClientRect();
+                            const top = document.elementFromPoint(
+                                box.left + box.width / 2,
+                                box.top + box.height / 2,
+                            );
+                            return strip.contains(top) ? 'read' : `${selector} is covered`;
+                        },
+                    );
+                    const edge = (selector: string, side: 'top' | 'bottom') =>
+                        document.querySelector(selector)?.getBoundingClientRect()[side] ?? NaN;
+                    return {
+                        strips,
+                        pageBelowHeader: edge('main h1', 'top') >= edge('.q-header', 'bottom'),
+                    };
+                });
+
+            // Quasar moves the page below the header once it has measured it.
+            await expect.poll(read).toEqual({ strips: ['read', 'read'], pageBelowHeader: true });
+        });
+    }
 });

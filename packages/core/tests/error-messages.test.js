@@ -69,6 +69,15 @@ describe('shipped error messages', () => {
         });
     }
 
+    test('no text names a currency of its own: an installation sells in the one of its settings', () => {
+        for (const [locale, catalogue] of Object.entries(SHIPPED_LOCALES)) {
+            const naming = Object.keys(catalogue).filter((code) =>
+                /\p{Sc}|\beuros?\b|\bEUR\b/iu.test(catalogue[code]),
+            );
+            assert.deepEqual(naming, [], locale);
+        }
+    });
+
     test('every locale interpolates the same placeholders per code', () => {
         const [reference, ...others] = Object.entries(SHIPPED_LOCALES);
         for (const [locale, catalogue] of others) {

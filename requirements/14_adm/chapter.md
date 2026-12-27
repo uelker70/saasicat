@@ -141,6 +141,8 @@ _Tested by:_
         - MFA_NOT_SET_UP when port enabled=false
         - MFA_REQUIRED when no X-Mfa-Code header
         - MFA_FAILED on invalid code
+        - a refusal keeps its status and its reason, and says what the interface says
+        - a request without a code names the header it goes in
         - accepts a valid code
         - bypass with SAAS_PLATFORM_SKIP_MFA=1 in non-prod
         - no bypass in production
@@ -186,6 +188,27 @@ _Tested by:_
         - accepts re-setup with force=true without prompt
     - MfaSetupFlow.formatSetupResult
         - returns multi-line instructions with secret + URI
+- `packages/ui-vue/tests/component/a-password-is-shown-until-it-is-taken.test.ts`
+    - the password generated for the first administrator of a pilot
+        - stays in a dialog with whom it is for, ${requireMfa ? 'with' : 'without'} a second factor
+        - is asked to be handed over in German likewise
+        - is not dismissed by Escape, a click beside it, or a button to cancel
+        - is gone from the page once the operator confirms having it
+        - keeps the page it stands on, and lets go of it once confirmed
+        - is waited for on the page that asked for it
+        - holds nobody where the pilot was refused
+        - is no longer asked about by the browser once its page is gone
+        - gives focus back to the button that began it, the form being gone
+        - is left standing where the list fails to load again
+        - gives way to the next one, which is the only one left
+        - opens nothing where the operator chose one and the server answers ${what}
+        - is copied without a message that repeats it
+        - stays readable where the browser refuses the clipboard, and the refusal does not repeat it
+        - is promised no email the platform does not send
+    - the one-time password of a user
+        - stands in the same dialog, with the address it is for and a way to copy it
+        - is waited for on the page, and keeps it until it is confirmed
+        - is none where the application answers ${what}: the reset is reported
 
 <!-- END proof -->
 
@@ -420,6 +443,13 @@ _Tested by:_
     - SaaSiCatModule + tenantManifest
         - tenantManifest without defaultPlanId/resolver throws
         - tenantManifest + defaultPlanId registers controller + service
+- `packages/ui-vue/tests/a-change-not-made-is-worded.test.js`
+    - useChangesNotMade, on the tenant’s page
+        - where the manifest announces it, the changes are read for the tenant
+        - with ${label}, nothing is asked and nothing is shown
+        - an answer for the tenant left behind never shows under the next one
+        - a tenant the server does not know shows nothing, and no error
+        - ${why} is an error
 - `packages/ui-vue/tests/an-operator-cancels-an-invoice.test.js`
     - where cancelling is offered
         - ${what}: ${offered ? 'at an invoice that stands' : 'nowhere'}
@@ -489,6 +519,7 @@ _Tested by:_
         - says so where the announcements could not be read
         - shows the replacement, its list prices, the dates and whom it misses before anything is
           sent
+        - writes the list prices in the currency the installation sells in
         - an add-on with no version on sale says so, and asks for no preview
         - a blocker is said in words, and nothing can be announced
         - announcing asks for the code, names the bookings shown, and says what was sent
@@ -519,8 +550,8 @@ _Tested by:_
     - says that the answer could not be read, and marks the tenant once it can
     - the notice of the subscription list
         - is not there where every subscription has its contract
-        - for %j says
-        - for %j says it in German:
+        - for %j says "%s"
+        - for %j says it in German: "%s"
         - its switch shows only those, and all again
         - says that the subscriptions could not be read rather than showing none
 - `packages/ui-vue/tests/component/maintenance-page-and-lock-banner.test.ts`
@@ -539,6 +570,7 @@ _Tested by:_
     - the subscriber's record shows its contracts
         - one timeline per tenant, the latest start first, each naming what it changed and where its
           confirmation stands
+        - writes the days of contracts and invoices in German as German does
         - marks the contracts in force on a day picked, and says so when none was
         - a contract superseded before it began says it was never in force, and is marked on no day
         - a contract ended as it began, its subscription over before it, says why it was never in
@@ -551,6 +583,7 @@ _Tested by:_
         - brings the contract into view where it shows only on a later read
         - says when a contract was concluded and until when its minimum term runs as the
           installation’s days
+        - names a notice period of %i as a length
         - names the day the plan’s price holds from on its line, in the installation’s zone, and on
           no other
         - opens a contract into what it froze: its lines with where each came from, its invoices and
@@ -1184,6 +1217,8 @@ _Tested by:_
         - past its day: that it has come, what holds it now, and since when and by what it was first
           held
         - past its day, where only whether it is a pilot is not known: no hold was found
+        - what is not charged yet, ${what}, is said before it is lost
+        - what is not charged yet comes before the export never taken
         - an export never taken is a warning, with the suspension that kept it
         - an export taken all the same names the suspension among the facts, and warns of nothing
         - an export never offered is said, and not as one the tenant did not take
@@ -1227,6 +1262,7 @@ _Tested by:_
     - what the dialog shows before it asks
         - while the preview is read it says so, and offers nothing to confirm
         - first what happens and what the tenant has not fetched, then the questions
+        - an amount that is not charged yet, in its own currency, before the questions
         - of a held tenant: what holds it, and that the day has come
         - a preview that cannot be read is said, and read again on request
         - a tenant that cannot be deleted by hand now: the sentence, and no form
@@ -1262,12 +1298,12 @@ _Tested by:_
 
 ### SC-ADM-061 — The operator deletes a tenant held past its day with the safeguards of an early deletion
 
-🟢 🔒 A tenant whose deletion day has come and that only the platform
-holds (`SC-PRIV-030`) — it is a pilot or suspended, or whether it is a pilot is not known — is
-deleted by the operator from its page or the command line, with the second factor, its name typed
-and the kind and text of a reason, confirmed against the announced day (`SC-ADM-019`, `SC-ADM-020`).
-That the deletion was due is a kind of reason of its own, taken from that day on and refused before
-it, where a deletion is for a legal reason. Any other hold — the installation's mark
+🔵 _(Superseded on 2026-12-26 by `SC-ADM-075`.)_ 🔒 A tenant whose deletion day has come and that only
+the platform holds (`SC-PRIV-030`) — it is a pilot or suspended, or whether it is a pilot is not
+known — is deleted by the operator from its page or the command line, with the second factor, its
+name typed and the kind and text of a reason, confirmed against the announced day (`SC-ADM-019`,
+`SC-ADM-020`). That the deletion was due is a kind of reason of its own, taken from that day on and
+refused before it, where a deletion is for a legal reason. Any other hold — the installation's mark
 (`SC-PRIV-021`), a missing subscriber, a contract running past the end (`SC-PRIV-026`) — refuses it
 with its own code: its cause is the operator's to resolve. A tenant that nothing holds is refused as
 well, because the next run deletes it. The deletion record says that the deletion was held, from
@@ -1275,6 +1311,25 @@ when and by what (`SC-PRIV-029`); where it was only not known whether the tenant
 was found, and the operator's reason stands alone.
 
 _Source:_ #339 (decided 2026-11-24 and 2026-11-25)
+
+### SC-ADM-075 — The operator deletes a tenant held past its day, guarded like an early deletion
+
+🟢 🔒 A tenant whose deletion day has come and that only the platform holds — it is a pilot or
+suspended, or whether it is a pilot is not known (`SC-PRIV-030`), or a change of its plan is due and
+not made or its account cannot be read (`SC-PRIV-033`) — is deleted by the operator from its page or
+the command line, with the second factor, its name typed and the kind and text of a reason,
+confirmed against the announced day (`SC-ADM-019`, `SC-ADM-020`). That the deletion was due is a
+kind of reason of its own, taken from that day on and refused before it, where a deletion is for a
+legal reason. Any other hold — the installation's mark (`SC-PRIV-021`), a missing subscriber, a
+contract running past the end (`SC-PRIV-026`) — refuses it with its own code: its cause is the
+operator's to resolve. A tenant that nothing holds is refused as well, because the next run deletes
+it. The deletion record says that the deletion was held, from when and by what (`SC-PRIV-029`);
+where it was only not known whether the tenant is a pilot, or what it owes, no hold was found, and
+the operator's reason stands alone. Where the change of its plan was not made, what is not charged
+since the date of that change is lost with the tenant, and where its account cannot be read,
+whatever it owes; the operator is told so before they confirm.
+
+_Source:_ #339 (decided 2026-11-24, 2026-11-25 and 2026-12-26)
 
 <!-- BEGIN proof -->
 
@@ -1300,6 +1355,9 @@ _Tested by:_
         - it is one of five kinds of reason
         - refused up to the last moment before the day, taken from its first
         - ${category} holds before the day and after it
+- `packages/nest/tests/a-deletion-waits-for-a-plan-change-that-is-due.test.js`
+    - an account that cannot be read when the deletion day comes
+        - is what the page names, and the operator may delete the tenant past it
 - `packages/nest/tests/an-operator-deletes-a-held-tenant-past-its-day.test.js`
     - what the operator is shown of a tenant held past its day
         - ${what}: can be deleted from the first moment of the day, as due or for a legal reason
@@ -1325,9 +1383,12 @@ _Tested by:_
         - ${what}: says once it began who let it go, due on which day, held by what, never the
           reason
         - before its day a pilot is brought forward, not released: nothing had held it yet
+        - before its day a tenant whose change of plan is due is brought forward for a legal reason
         - where it cannot be written, the deletion stands and the server log says which entry is
           missing
     - a pilot past its day that something else holds as well
+        - a change of plan that is due does not refuse it, and a contract running past the end does
+          all the same
         - ${what}: ${body.code}, and nothing is written
     - what held the tenant falls after the operator looked
         - ${what} ${moment.when}: nothing begins here, and the next run deletes it as its own
@@ -1385,9 +1446,81 @@ _Tested by:_
     - every reason that holds a deletion, with what it names
         - a pilot, a suspension, and that a pilot cannot be told say from the day on what the next
           run does once they are gone
+        - a change of plan that is due says what the deletion would lose, where to read why it
+          fails, and what the next run does once it is made
 - `examples/notesapp/tests/integration/an-operator-deletes-a-tenant-from-the-command-line.integration.test.mjs`
     - the operator of the notes app at its command line, on PostgreSQL
         - deletes a tenant before its day: shown first, then with the code, and never without it
+
+<!-- END proof -->
+
+### SC-ADM-077 — Before a deletion by hand the operator reads how much is not charged yet
+
+🟢 💰 The operator deletes a tenant without its account being charged first (`SC-PRIV-033`), and
+once its subscription is erased nothing can be charged from it any more. So the preview, on the
+tenant's page and at the command line, names what its account comes to at that moment and nobody has
+charged yet: one net sum for each currency, taken from the charges the next charging of that account
+would write. It says that the deletion loses that amount, and that it is only charged where the
+account is charged before the deletion. What is owed to the tenant is said as a credit. Where nothing
+is open, and where the installation keeps no accounts, nothing is said.
+
+Where the application's renewal is behind, that charging passes over the periods it has not opened,
+though the deletion loses them too. What they come to is named as a second amount, taken from the
+same charges once the renewal has caught up, with the words that a deletion by hand loses it and the
+automatic one charges it first (`SC-PRIV-033`).
+
+While a change of the plan is due and not made, nothing is charged from its date on: the amount is
+what is open for the time before it, and is named so. It holds the periods no renewal opened, since
+up to that date the charging does not wait for one. That more is lost is said beside it: by the
+hold, or, where it is not known whether the subscription is a pilot and so the hold is not named, in
+a sentence of its own. Where the account cannot be read, no amount is named; the hold says that
+nobody knows it.
+
+Where it stops: where a contract still misses something that the next charging writes first, that
+charging can come to more or less than the amounts named. It writes it only while the subscription
+runs or a change of its plan is due; after the end an add-on in no contract is lost without being
+named. In neither amount is a period no renewal opens any more, such as the time after a
+cancellation that was declared only once the period before it was over (`SC-PRIC-149`), since
+nothing would charge it without the deletion either, nor one of the plan from the date of a
+retirement's move that was not made (`SC-PRIV-033`).
+
+The amounts are part of what the operator confirms (`SC-UI-017`): where one of them is another by
+then, the confirmation is refused with the preview as it stands.
+
+_Source:_ #339 (decided 2026-12-27)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/cli/tests/tenants-delete-now-cli-flow.test.js`
+    - looking at a deletion before it is begun
+        - of a tenant of which nothing is open says nothing of it
+- `packages/nest/tests/what-a-deletion-by-hand-leaves-uncharged-is-said.test.js`
+    - what is not charged yet of a tenant the operator deletes by hand
+        - ${what}: ${JSON.stringify(open)}, which is what a charge then writes
+        - while a change of plan is due and not made: what is open up to its date, beside the hold
+        - where the account cannot be read, no amount is claimed: null beside the hold that says so
+        - where the installation keeps no accounts, nothing
+        - charges and credits that come to nothing in a currency say nothing of it
+        - is not in the preview of a tenant that cannot be deleted by hand: nothing is lost
+    - what the renewal has not opened yet is said as well, with its amount
+        - ${what}: ${JSON.stringify([open, awaitingRenewal])}, which is what the renewal then
+          charges
+        - before a change of plan that is due: with what is open, since a charge waits for no
+          renewal there
+    - an amount that ends at a change of plan says so, whatever holds the deletion
+        - ${what}: the hold does not name the change, the amount does
+        - a tenant that never had a contract is charged nothing before or after it
+    - the operator confirms the amount they were shown
+        - ${what}: refused with the preview as it stands, which then begins it
+        - and with the same amount it begins, charging nothing first or afterwards
+- `packages/ui-vue/tests/an-operator-deletes-a-tenant.test.js`
+    - what the operator reads before confirming
+        - what is not charged yet comes before the export never taken
+- `packages/ui-vue/tests/component/an-operator-deletes-a-tenant.test.ts`
+    - what the dialog shows before it asks
+        - an amount that is not charged yet, in its own currency, before the questions
 
 <!-- END proof -->
 
@@ -1831,6 +1964,11 @@ _Tested by:_
         - says that nobody has taken the export yet where no download is recorded
         - names no deletion day while the end is not recorded yet
         - names neither a deletion day nor downloads beside the reasons of other kinds
+    - whoever took the export
+        - "${by}" reads as "${reads}" in ${locale}
+    - the days on a tenant’s page
+        - are written as ${locale} writes them, in ${timeZone}
+        - are a dash where there is none
     - two reasons of one kind that began at the same moment
         - stay two rows when the list is read again, each by its own reason
 
@@ -1854,7 +1992,7 @@ scheduled, due, halted — with every reason that holds it and what each one nam
 retried after a failure, or done; the record also once the application no longer has the tenant
 (`SC-ADM-021`). A deletion halted by the installation's mark is the operator's preview
 (`SC-PRIV-021`). The record only shows. The tenant's page offers the operator's own deletion where
-they may make it (`SC-ADM-020`, `SC-ADM-061`), and says what is in the way where they may not; a
+they may make it (`SC-ADM-020`, `SC-ADM-075`), and says what is in the way where they may not; a
 deletion halted over a lost commercial record goes on only on the operator's word at the command
 line (`SC-PRIV-031`).
 
@@ -1918,6 +2056,8 @@ _Tested by:_
           ended with it
         - is halted where the tenant has no subscriber to keep the record with
         - names every reason that holds it, in the order the run asks them
+        - is due, not held, where the change of plan has no run that would make it
+        - is due, not held, where the tenant whose change of plan is due never had a contract
         - names its day all the same while the platform holds it, ${what}: due and held on it,
           forecast before it
         - is nothing to come where the reason holding the tenant was lifted, though its end stands
@@ -2019,6 +2159,10 @@ _Tested by:_
         - three reasons at once are three sentences, in the order the run asks them
         - a pilot, a suspension, and that a pilot cannot be told say from the day on what the next
           run does once they are gone
+        - a change of plan that is due says what the deletion would lose, where to read why it
+          fails, and what the next run does once it is made
+        - an account that cannot be read says that nobody would know what is lost, where to read
+          why, and what the next run does once it can be
         - before the day they are the forecast alone: no run deletes the tenant next
         - a contract beside the pilot says nothing of the next run, and each stays its own sentence
         - before its day, what would hold it is the forecast, said as one
@@ -2385,6 +2529,7 @@ _Tested by:_
         - read by the administrator, goes on to the confirmation
         - from a server that does not say, goes on as it did
     - the preview of an add-on's booking or cancellation
+        - of %s, read by the administrator, offers to confirm it
         - from a server that does not say, offers to confirm it as it did
 - `packages/ui-vue-tenant/tests/component/a-retired-add-on-version-is-announced-beside-the-add-on.test.ts`
     - the add-ons, read by a user who may not change the subscription
@@ -2602,6 +2747,8 @@ _Tested by:_
         - past the announced end it asks the operator to unlock
         - an announced window, or nothing, shows no strip
         - an installation that keeps no windows is not asked about them
+- `packages/ui-vue/tests/e2e/consumer-shell-header.spec.ts`
+    - what the shell says stands clear of the header and the page, at ${width}px
 - `packages/ui-vue/tests/use-maintenance.test.js`
     - the shell asking whether tenants are locked out
         - knows a lock at once, and asks again every interval
@@ -3178,11 +3325,13 @@ _Tested by:_
           before
     - useCopyText
         - writes the text and says it did
+        - writes a password and says so without it, where the clipboard refuses likewise
         - a clipboard that refuses, or none at all, is said rather than thrown
 - `packages/ui-vue/tests/component/subscriber-record-shows-the-contracts.test.ts`
     - the subscriber's record shows its contracts
         - one timeline per tenant, the latest start first, each naming what it changed and where its
           confirmation stands
+        - writes the days of contracts and invoices in German as German does
         - marks the contracts in force on a day picked, and says so when none was
         - a contract superseded before it began says it was never in force, and is marked on no day
         - a contract ended as it began, its subscription over before it, says why it was never in
@@ -3195,6 +3344,7 @@ _Tested by:_
         - brings the contract into view where it shows only on a later read
         - says when a contract was concluded and until when its minimum term runs as the
           installation’s days
+        - names a notice period of %i as a length
         - names the day the plan’s price holds from on its line, in the installation’s zone, and on
           no other
         - opens a contract into what it froze: its lines with where each came from, its invoices and
@@ -3311,6 +3461,7 @@ _Tested by:_
     - the register of invoices
         - reads the platform’s current month once, and shows the months it answered
         - adds up each month per treatment and rate, and the whole span beneath
+        - names the months in words of the interface’s language
         - lists each invoice with how it stands, its subscriber and amounts, and whether its
           document is archived
         - leads into a subscriber’s record wherever the shell put the subscribers
@@ -3343,7 +3494,7 @@ _Tested by:_
           answered
         - showing the months it answered is no change of what is asked, and reads nothing again
         - months picked are read anew, page and totals, from the first page
-        - ${why} is said in the platform’s words before anything is asked
+        - ${why} is said in the platform’s words, its months in words, before anything is asked
         - ${JSON.stringify(typed)} is no month, and nothing is asked for it
         - back from refused months to the ones read before, reads them again
         - the next page is added after the last invoice read
@@ -3671,6 +3822,7 @@ _Tested by:_
         - reads the contracts in force today once, and says the day it read them on
         - lists each contract with its subscriber, its tenant, what it was concluded on, its term,
           its standing and its price
+        - writes its days in German as German does
         - leads into the subscriber’s record with the contract open, wherever the shell put the
           subscribers
         - a standing or a day picked asks for those, from the first page
@@ -3773,8 +3925,8 @@ _Tested by:_
     - says that the answer could not be read, and marks the tenant once it can
     - the notice of the subscription list
         - is not there where every subscription has its contract
-        - for %j says
-        - for %j says it in German:
+        - for %j says "%s"
+        - for %j says it in German: "%s"
         - its switch shows only those, and all again
         - says that the subscriptions could not be read rather than showing none
 - `packages/ui-vue/tests/tenant-subscriber-resource.test.js`
@@ -3797,6 +3949,171 @@ _Tested by:_
         - the manifest announces it, and the operator is shown the one without a contract
         - a tenant is refused, for its own subscription too
         - once the application writes the contract, it is charged and shown no longer
+
+<!-- END proof -->
+
+### SC-ADM-076 — The operator is shown a change of plan that is due and was not made
+
+🟢 💰 While a scheduled change of plan is due and not made, the account charges nothing from its date
+on (`SC-PRIC-147`), and while the move of a retirement is, it does not charge the plan
+(`SC-PRIC-062`). The tenant's page in the administration says so above everything else: which of the
+two was not made and since what day, what that means for what is charged, and why, with what the
+operator can do. A refusal is told in the words of the refusal (`SC-LANG-005`), and no code is
+shown. One for an add-on that does not fit the new plan names that add-on, and one for the party to
+the contract says what is missing there.
+
+Whether it is due is judged at the moment of the question, by the rule the run decides by. A change
+that was made, settled by a cancellation or taken back is not shown. The reasons are those recorded
+since it was due, the newest first. A failed attempt on record is shown at once. Without one, the
+page waits two days, because the run may still be to come, and then says that no attempt is on
+record; where the application lets nothing make scheduled changes, it says that, and, while a
+contract is in force, that the previous plan is still being charged, unless the plan waits for the
+move of a retirement as well.
+
+A tenant that never had a contract was never charged, and where the platform writes the contracts, a
+scheduled change writes its first one. An application may leave that change lying until the tenant
+concludes a contract, and the deletion does not wait for it either (`SC-PRIV-033`). So where a run
+makes such changes and no attempt is on record, the page shows nothing of it. A failed attempt is
+shown, with the word that nothing was ever charged instead of that charging stopped.
+
+Where it stops: a reason is recorded once until the server restarts (`SC-CHG-037`), so where two
+reasons alternate the newest one shown need not be the last, and the page cannot tell whether the
+run still comes. Where the subscription ended before the move of a retirement was made, the page
+says that it will not be made and that the plan stays uncharged from its date to the end
+(`SC-CHG-042`), and says nothing where nothing stays uncharged; where a change of plan made first
+took the subscription off the retired version, the move is not shown any more, though that time
+stays uncharged. Where the installation hands over no way to read its audit log, the page says that
+it cannot read it, and that the reason is there if an attempt failed; of a tenant that never had a
+contract it then shows no scheduled change, even where an attempt failed. Where the platform writes
+no contracts, a change writes none either and there is no reason to leave one lying, so the change of
+every tenant is shown. The tenant is not told.
+
+It is offered only to the platform administrator (`SC-ADM-001`), and reads past the tenants'
+row-level policy the way the administration does (`SC-SEC-022`).
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-change-not-made-is-shown.test.js`
+    - a scheduled change that is due and not made
+        - is shown with the reason the run recorded, as the contract refused it
+        - is not shown once it was made, though its entry stays in the log
+        - without an attempt on record, due for ${what}: ${expected.length ? 'shown' : 'left to the
+          run'}
+        - ${what}: ${expected?.length ? 'shown' : 'not shown'}
+        - of a tenant without a subscription: nothing
+    - which entries of the audit log are the reason
+        - ${what} ${counts ? 'counts' : 'does not count'}
+        - the application’s query names ${what}: that is the reason, though the entry names another
+          change
+        - the log is asked for that tenant, that action and since that day alone
+        - a port of the application’s own that answers for another tenant as well tells nothing of
+          that one
+        - several: each once, the newest first, a refusal by its code
+        - refused for one add-on after the other: each of them, a second time not again
+        - a contract refused with ${code}: what is wrong with the party, as a move says it, without
+          its values
+        - a reason this version does not know is a failure, and the error an entry holds is in no
+          answer
+        - a contract refused without a code is told as refused, without one
+        - the installation hands over no way to read its log, ${what}
+    - what the runs write is what the page reads
+        - a contract refused: with its code and the values it named
+        - refused for one add-on and, once that is put right, for the next: both are recorded, each
+          once
+        - the application’s query ${what}: the page says that it disagrees
+        - a move whose tenant has no subscriber: by the retirement it belongs to
+    - what a scheduled change not made means for what is charged
+        - ${what}: ${expected}
+        - nothing makes scheduled changes here: said after two days, and never from the log
+        - the account says the same: from that day on nothing is charged, the add-on included
+    - a scheduled change nobody tried, by the contracts of its tenant
+        - ${what}, and ${state}: ${expected ? expected[0] : 'not shown'}
+        - a move due beside it is shown as ever, though the tenant never had a contract
+        - ${what}, its contracts are read ${expected.length ? 'once' : 'not at all'}
+    - the move of a retirement that is due and not made
+        - is shown with its reason, and says that the plan is not charged
+        - the account says the same: the plan waits, the add-on is charged
+        - is not shown where ${what}
+        - an application without notices has no move to show, and its changes are shown
+        - ${what}: ${expected.length ? expected[0] : 'not shown'}
+    - whether the subscription has ended is said with the change
+        - ${what}: ${subscriptionEnded}, for a scheduled change and a move alike
+    - a move and a scheduled change that are both due
+        - ${what}: both are shown, the move first
+        - where nothing makes scheduled changes: ${what}
+- `packages/nest/tests/an-operator-reads-which-changes-were-not-made.test.js`
+    - who reads which changes of a tenant’s plan were not made
+        - ${on.name}: the operator, with the reason and without the error the log holds
+        - ${on.name}: ${who} is refused before anything is read
+        - each tenant is told of its own change and its own reason
+        - a tenant with nothing due answers an empty list, whatever another one has
+        - a tenant the application does not have is not found, and no subscription is read
+    - how it is read
+        - the tenant, its subscription and the log past the row-level policy of the tenants
+        - while the installation is locked for maintenance it answers
+    - where it is announced
+        - with the tenants and their billing, beside the route
+        - without ${without}, there is neither the announcement nor the route
+        - an application that hands over no way to read its log starts, and leaves the change to the
+          run first
+        - where the platform ${contracts}, a change nobody tried of a tenant that never had one is
+          ${told}
+        - an application that lets nothing make scheduled changes is told so, not that no attempt is
+          on record
+- `packages/ui-vue/tests/a-change-not-made-is-worded.test.js`
+    - every answer has its sentence
+        - ${language}: ${kind}, ${charging}: a title with its day and nothing left unsaid
+        - ${language}: ${reason} is told in words
+    - a contract that was refused
+        - ${code}: names what it was refused for, and what still helps from the date on
+        - two add-ons refused for the same are two reasons, and what helps is said once
+        - a refusal of the catalogue beside one of the application: each has its own way out
+        - an entry that does not name the add-on is told in the refusal’s own words
+        - any other refusal is told in its own words, and sends nobody to the catalogue or the
+          tenant
+        - a move whose new version takes no bookings has the same way out, and none once no run
+          makes it
+        - two refusals that read the same are one line, with the newest day
+        - ${what}: says where the reason stands, and shows no code
+    - nothing is said twice, and nothing that is not known
+        - without a contract, the sentence of the list says it, and the reason is not repeated
+        - without a contract, a log the page cannot read is still pointed at: it may hold why the
+          run wrote none
+        - a log the page cannot read is not said to hold a reason: no run may have tried
+        - a move no run makes any more names no attempt that is missing, and keeps the others
+        - a tenant never charged is not told that charging stopped, nor what is outstanding
+        - ${reasons.map(({ reason }) =&gt; reason).join(', ')}: ${tries ? 'the next run tries again'
+          : 'no run is promised'}
+        - a reason nobody recorded has no day
+    - useChangesNotMade, on the tenant’s page
+        - where the manifest announces it, the changes are read for the tenant
+        - with ${label}, nothing is asked and nothing is shown
+        - an answer for the tenant left behind never shows under the next one
+        - a tenant the server does not know shows nothing, and no error
+        - ${why} is an error
+- `packages/ui-vue/tests/component/tenant-detail-shows-a-change-not-made.test.ts`
+    - the tenant detail shows a change of plan that was not made
+        - first on the page, with its day in the installation’s zone, what is charged and why
+        - several reasons are a list, the newest first; one is none
+        - what helps stands once, after two add-ons refused for the same
+        - a move and a change are two notices, in the order they came
+        - where nothing is due there is no notice, and no place kept for one
+        - where the platform does not serve it, nothing is asked and nothing shown
+        - a read that fails says so beside the page, and asks again on retry
+        - the next tenant under the same page shows its own, not the one before
+- `packages/ui-vue/tests/tenant-subscriber-resource.test.js`
+    - tenantsResource.changesNotMade
+        - asks which changes of the tenant's plan were not made, with its slug escaped
+        - an unknown tenant is refused with its code, not answered as one with nothing due
+        - an answer with no body is an error
+- `examples/notesapp/tests/integration/a-deletion-waits-for-a-plan-change-that-is-due.integration.test.mjs`
+    - a tenant of the notes app whose plan change waits is due for deletion, on PostgreSQL
+        - the operator is shown that change with the reason the contract was refused for
+        - once the add-on has a price, the month is charged and the next run deletes it
 
 <!-- END proof -->
 
@@ -4019,10 +4336,16 @@ _Tested by:_
 - `packages/ui-vue/tests/component/a-picked-day-is-that-day-in-every-zone.test.ts`
     - a pilot’s end, read west of Greenwich
         - is the day picked in the pilots list
+        - extended, is the day picked, as ${locale} writes it, and sent as it was picked
         - is the day the edit dialog opens on
     - a plan version’s days, counted east of Greenwich
         - a successor starts the day after its predecessor at the earliest
         - the predecessor ends the day before, also when the clocks go back between
+- `packages/ui-vue/tests/component/a-promotion-shows-its-days-as-the-reader-writes-them.test.ts`
+    - the days of a promotion
+        - are written as ${locale} writes them, in its row and on its bar
+        - stay the days a date field reads, once the row is open
+        - order the list by day, not by how a day is written
 - `packages/ui-vue/tests/component/an-operator-reads-the-open-items.test.ts`
     - the open items’ days
         - are the days of ${timeZone ?? 'UTC, where the manifest names no zone'}: ${day}
@@ -4036,6 +4359,17 @@ _Tested by:_
     - the subscriber's record shows its contracts
         - says when a contract was concluded and until when its minimum term runs as the
           installation’s days
+- `packages/ui-vue/tests/component/tenant-detail-shows-why-a-tenant-is-held-back.test.ts`
+    - the days on a tenant’s page
+        - are written as ${locale} writes them, in ${timeZone}
+        - are a dash where there is none
+- `packages/ui-vue/tests/component/the-price-page-says-how-recent-it-is.test.ts`
+    - the day of the latest entry on the price page
+        - reads as ${locale} writes it, whichever entry comes first
+    - what the price page says it shows
+        - is named in words of %s
+        - is in the currency the installation names, its prices too
+        - is in euros where the page is mounted without a manifest
 - `packages/ui-vue/tests/installation-day.test.js`
     - the installation’s zone
         - is the one the manifest names, and UTC where it names none

@@ -342,7 +342,7 @@ test('onboarding throws ForbiddenException for blocked self-service plans', asyn
     assert.equal(body.code, 'PLAN_NOT_SELF_SERVICE');
     assert.equal(
         body.message,
-        'ENTERPRISE is only activated via a special contract. Please contact the contract manager.',
+        'ENTERPRISE is only available under a special contract. Please contact your provider.',
     );
     assert.equal(body.params.planName, 'ENTERPRISE');
     assert.equal(body.params.planKey, 'ENTERPRISE');
@@ -360,7 +360,7 @@ test('onboarding throws BadRequestException when plan-change blockers are active
                 { user: { tenantId: 't1', sub: 'u1' } },
                 { plan: 'STARTER', billingCycle: 'MONTHLY' },
             ),
-        /Plan change during onboarding is blocked/,
+        /The plan change is blocked/,
     );
 });
 
@@ -726,7 +726,7 @@ test('atomic path: adapter error throws BadRequestException (no half-state)', as
                 { user: { tenantId: 't1', sub: 'u1' } },
                 { plan: 'SPORT', billingCycle: 'YEARLY' },
             ),
-        /Onboarding creation failed/,
+        /The account could not be created/,
     );
 });
 
@@ -1069,7 +1069,7 @@ describe('what onboarding answers of what it did not do', () => {
         assert.equal(answer.status, 400);
         assert.deepEqual(answer.body, {
             code: 'ONBOARDING_CREATE_FAILED',
-            message: 'Onboarding creation failed',
+            message: 'The account could not be created. Please try again.',
             params: {},
         });
         assert.ok(log.includes(RAW));

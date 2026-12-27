@@ -26,8 +26,8 @@
 // Nor is a tenant the deletion run holds, since it would be warned of a day
 // that does not come: one whose subscription is a pilot, or may be one because
 // the application does not answer for it, and one the operator has suspended
-// (`SC-PRIV-030`), asked through the function the run asks
-// (`deletionHeldByThePlatform`); and one with a contract running past the end
+// (`SC-PRIV-030`), asked through the function its own page asks
+// (`deletionDayIsWithheld`); and one with a contract running past the end
 // that decides it (`SC-PRIV-026`), whose contracts are read once a lead time is
 // due, as the deletion reads them, through `contractRunningPast`. Nothing is
 // recorded for it, so where the hold is lifted before the day, the next run
@@ -51,7 +51,7 @@ import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
     addDaysToDay,
     dayInZone,
-    deletionHeldByThePlatform,
+    deletionDayIsWithheld,
     deletionReminderDue,
     deletionReminderSubjectIn,
     deletionReminderSubjectOf,
@@ -213,7 +213,7 @@ export class DeletionReminderService {
      * they name: the ends a deletion still waits for. An end that another,
      * later one holding the same tenant overtook is reminded of nothing, since
      * its tenant is not deleted on its day (`decidingEnds`). Each is told
-     * whether the platform holds that deletion now, its subscriptions read
+     * whether that day is withheld from its tenant now, its subscriptions read
      * once for all.
      */
     private async awaitingDeletion(ends: SubscriptionEnd[]): Promise<AwaitedDeletion[]> {
@@ -228,11 +228,10 @@ export class DeletionReminderService {
         const suspended = tenantsSuspended(open);
         return awaited.map((end) => ({
             end,
-            held:
-                deletionHeldByThePlatform({
-                    isPilot: pilots.get(end.id) ?? null,
-                    suspended: suspended.has(end.tenantId),
-                }).length > 0,
+            held: deletionDayIsWithheld({
+                isPilot: pilots.get(end.id) ?? null,
+                suspended: suspended.has(end.tenantId),
+            }),
         }));
     }
 

@@ -371,24 +371,32 @@ _Source:_ ADR 0008 · #217
 
 _Tested by:_
 
+- `packages/ui-vue/tests/an-operator-retires-a-version.test.js`
+    - what stands in the way of a retirement is said once
+        - ${locale}: the dialog of ${retired} says it as the platform does
 - `packages/ui-vue/tests/the-administration-says-what-the-menu-says.test.js`
-    - the chapters in plain words
-        - every built-in language has its builders’ words, and every chapter is there
-        - ${locale}: none says a builder’s word
-        - finds “${text}”
-        - leaves “${text}”
-        - an exception is kept while its sentence needs it, and reported afterwards
     - the sentences of the administration
         - every built-in language has its retired names
-        - ${locale}: no sentence says a name the menu has retired
+        - ${locale}: no sentence says a retired name
         - ${locale}: every exception still covers a sentence
+        - German finds “${text}”
+        - German leaves “${text}”
     - what the check finds
         - “${text}”
         - not “${text}”
         - it names the key, the sentence and the menu’s word
+        - it names the word to say where the menu has none
+        - an entry with ${what} fails
         - an exception holds for its own word only
         - an exception without its word is reported
         - a leaf that is not text fails instead of being passed over
+- `tests/a-refusal-is-worded-once.test.js`
+    - the English sentence of a refusal is written once
+        - the sources write sentences beside codes, in more than one package
+        - each is the catalogue’s, or says why it is its own
+        - a sentence that differs from the catalogue is found, however it is written
+        - the catalogue’s own sentence, and one that says why, are accepted
+        - what is no refusal of the platform’s is left alone
 - `tests/agent-worktrees-are-not-linted.test.js`
     - agent worktrees under .claude/ stay out of the repo-wide gates
         - git ignores them — this keeps `git status` clean and Prettier out

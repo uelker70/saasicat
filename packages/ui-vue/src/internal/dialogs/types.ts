@@ -30,6 +30,15 @@ export interface PilotCopy {
     notePlaceholder?: string;
 }
 
+/** A password the server generated, and whom it is for: held only until it is handed over. */
+export interface IssuedPassword {
+    password: string;
+    /** The tenant's slug, where the password belongs to a new tenant. */
+    tenant?: string;
+    /** The address it signs in with. */
+    email?: string;
+}
+
 export type PromoCodeValueType = 'PERCENT' | 'ABSOLUTE';
 export type PromoCodeDurationType = 'ONCE' | 'MONTHS' | 'BILLING_CYCLES';
 
@@ -50,7 +59,7 @@ export interface PromoCodeCreatePayload {
     firstTimeCustomersOnly?: boolean;
     /** Minimum gross plan amount from which the code takes effect. */
     minimumPlanAmountGross?: number;
-    /** Allows €0 invoices (otherwise the discount is capped at 100% of the amount). */
+    /** Allows an invoice over nothing (otherwise the discount is capped at 100% of the amount). */
     allowZeroInvoice?: boolean;
     /** Ledger account for discount revenue reduction (app-specific). */
     revenueDeductionAccount?: string;

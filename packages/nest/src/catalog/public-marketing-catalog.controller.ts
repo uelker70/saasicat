@@ -29,7 +29,10 @@ export function buildPublicMarketingCatalogController(
          * `?asOf=YYYY-MM-DD` — preview of a future or past catalog variant.
          *   Default = today. Returns the PlanVersion whose `validFrom`/`validUntil`
          *   span `asOf` inclusively by day (the validUntil day still counts,
-         *   cf. buildActivePlanVersionWhere).
+         *   cf. buildActivePlanVersionWhere). The description and the
+         *   translations of an add-on are in it only while the catalogue of today
+         *   shows that add-on too; a marketing entry of the version is there for
+         *   any day.
          */
         @Get()
         getCatalog(
@@ -38,8 +41,7 @@ export function buildPublicMarketingCatalogController(
             @Query('asOf') asOfParam?: string,
         ) {
             const locale = lang || localeParam || 'de';
-            const asOf = parseAsOf(asOfParam);
-            return this.service.getCatalog(locale, currency, vatRate, asOf);
+            return this.service.getCatalog(locale, currency, vatRate, parseAsOf(asOfParam));
         }
     }
 
@@ -47,13 +49,12 @@ export function buildPublicMarketingCatalogController(
 }
 
 /**
- * Accepts an ISO date (`2026-06-30`) or ISO datetime; on an invalid value
- * or undefined we fall back to "now". Deliberately no 400, because `asOf`
- * is a preview convenience param — the default response (= today) is still
- * correct.
+ * Accepts an ISO date (`2026-06-30`) or ISO datetime. None, or an invalid one,
+ * is undefined: the catalogue of this moment. Deliberately no 400, because
+ * `asOf` is a preview convenience param — the default response is still correct.
  */
-function parseAsOf(raw: string | undefined): Date {
-    if (!raw) return new Date();
+function parseAsOf(raw: string | undefined): Date | undefined {
+    if (!raw) return undefined;
     const d = new Date(raw);
-    return Number.isNaN(d.getTime()) ? new Date() : d;
+    return Number.isNaN(d.getTime()) ? undefined : d;
 }

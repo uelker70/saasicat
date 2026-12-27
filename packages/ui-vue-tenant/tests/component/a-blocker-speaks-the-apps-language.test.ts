@@ -119,8 +119,8 @@ const FRENCH: TenantPlanSectionI18n = {
 describe('the blocker is read in the language the app chose', () => {
     test('the shipped German catalogue renders the German sentence', async () => {
         expect(await blockerLines(DEFAULT_I18N_DE)).toEqual([
-            'Aktuelle Nutzung 11 überschreitet das Limit von 5 (vehicles), das Sie mit dem Paket ' +
-                'Basic hätten. Bitte zuerst die Nutzung reduzieren.',
+            'Das Paket Basic reicht für Ihren jetzigen Verbrauch nicht: Sie nutzen 11, das Limit ' +
+                'liegt dort bei 5 (vehicles). Bitte verringern Sie zuerst den Verbrauch.',
         ]);
     });
 
@@ -147,7 +147,7 @@ describe('the blocker is read in the language the app chose', () => {
             { code: 'PLAN_NOT_SELF_SERVICE', message: 'ignored', params: { planName: 'Pro' } },
         ]);
         expect(lines[1]).toBe(
-            'Pro is only activated via a special contract. Please contact the contract manager.',
+            'Pro is only available under a special contract. Please contact your provider.',
         );
     });
 

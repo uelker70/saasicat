@@ -7,15 +7,12 @@
 // find too, whose deletion is as unknown.
 
 import { getCurrentScope, onScopeDispose, readonly, ref, type Ref } from 'vue';
-import {
-    TENANT_DELETION_CAPABILITY,
-    type AdminManifest,
-    type PlatformDeletionHold,
-} from '@saasicat/core';
+import { TENANT_DELETION_CAPABILITY, type AdminManifest } from '@saasicat/core';
 
 import {
     deletionHoldReleaseText,
     type DeletionHoldReleaseSentences,
+    type ReleasedDeletionHold,
 } from '../client/deletion-hold-release.js';
 import type { Bound } from '../client/resources/define-resource.js';
 import type { tenantsResource } from '../client/resources/tenants.resource.js';
@@ -37,7 +34,7 @@ export interface DeletionHoldRelease {
      */
     read: (
         slug: string,
-        released: PlatformDeletionHold,
+        released: ReleasedDeletionHold,
     ) => Promise<DeletionHoldReleaseNotice | null>;
 }
 
@@ -52,14 +49,14 @@ export function useDeletionHoldRelease(
     // The read that counts: the last one asked for.
     let latest = 0;
 
-    const sentences: Record<PlatformDeletionHold, () => DeletionHoldReleaseSentences> = {
+    const sentences: Record<ReleasedDeletionHold, () => DeletionHoldReleaseSentences> = {
         pilot: () => pilotWords.value.list.revokeWithDeletion,
         suspended: () => tenantWords.value.actions.reactivateWithDeletion,
     };
 
     async function sentenceFor(
         slug: string,
-        released: PlatformDeletionHold,
+        released: ReleasedDeletionHold,
     ): Promise<string | null> {
         if (manifest.value?.capabilities?.[TENANT_DELETION_CAPABILITY] !== true) return null;
         try {
@@ -76,7 +73,7 @@ export function useDeletionHoldRelease(
 
     async function read(
         slug: string,
-        released: PlatformDeletionHold,
+        released: ReleasedDeletionHold,
     ): Promise<DeletionHoldReleaseNotice | null> {
         const mine = ++latest;
         reading.value = true;

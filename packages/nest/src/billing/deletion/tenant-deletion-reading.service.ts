@@ -8,12 +8,13 @@
 // (`tenantDeletionStatusOf`), from what the run reads: the end that decides
 // the tenant's day (`decidingEnds`), the record once begun, the installation's
 // mark, the subscriber, a contract running past the end, and what the platform
-// holds itself, a pilot and a suspension (`SC-PRIV-030`). Before the day the
-// same reasons are the operator's forecast, so a contract is read wherever a
-// deletion has not begun. The operator reads the day whatever holds it; that
-// its users are told none then is the tenant's own view (`SC-CANC-037`). Where
-// whether a subscription is a pilot cannot be read, the page says so as the
-// reason that holds it, rather than failing.
+// holds itself: a pilot and a suspension (`SC-PRIV-030`), and a change of plan
+// that is due and not made (`SC-PRIV-033`). Before the day the same reasons are
+// the operator's forecast, so a contract is read wherever a deletion has not
+// begun. The operator reads the day whatever holds it; that its users are told
+// none then is the tenant's own view (`SC-CANC-037`). Where whether a
+// subscription is a pilot, or the tenant's account, cannot be read, the page
+// says so as the reason that holds it, rather than failing.
 //
 // The record names roles and numbers, never a person: whoever took the
 // export by the role they acted in (`actorRoleOf`), and whoever a reminder
@@ -58,22 +59,26 @@ import {
 } from '@saasicat/core';
 
 import { subscriberNotFound } from '../../subscriber/subscriber.service.js';
-import { contractRunningPast } from '../../subscription-contract/contract-runs-from.js';
+import { contractsBesideAnEnd } from '../../subscription-contract/contract-runs-from.js';
 import { SUBSCRIPTION_CONTRACT_REPOSITORY_TOKEN } from '../../subscription-contract/subscription-contract.tokens.js';
 import { referencesOf } from '../../tenant-access/hold-references.js';
 import { TENANT_ACCESS_HOLDS_TOKEN } from '../../tenant-access/tenant-access.tokens.js';
+import { SubscriberChargeService } from '../charges/subscriber-charge.service.js';
 import { decidingEnds } from '../deciding-end.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN } from '../plan-catalog.module.js';
 import {
+    PENDING_PLAN_QUERY_PORT_TOKEN,
     SUBSCRIPTION_END_PORT_TOKEN,
     SUBSCRIPTION_NOTICE_REPOSITORY_TOKEN,
     SUBSCRIPTION_USAGE_PORT_TOKEN,
     TENANT_DELETION_RECORD_PORT_TOKEN,
     TENANT_DELETION_SUBSCRIBERS_TOKEN,
+    type PendingPlanQueryPort,
 } from '../tenant-billing.tokens.js';
+import { AccountReader, type AccountsWorkedOut } from './account-of-an-ended-tenant.js';
 import { heldPastDayAsText } from './held-past-day-as-text.js';
 import { InstallationMarkService } from './installation-mark.service.js';
-import { PilotReader } from './pilots-among-ends.js';
+import { PilotReader, planChangeHolds, type PilotReading } from './pilots-among-ends.js';
 import { DELETION_CLAIM_LEASE_MS } from './tenant-deletion.service.js';
 
 /** The kind of notice a reminder of a deletion is kept as. */
@@ -88,13 +93,14 @@ interface RecordTrail {
 /** A deletion that has not begun: the end that decides it, and what the platform may hold it for. */
 interface DeletionToCome {
     readonly end: SubscriptionEnd;
-    readonly isPilot: boolean | null;
+    readonly pilot: PilotReading | undefined;
     readonly suspended: boolean;
 }
 
 @Injectable()
 export class TenantDeletionReadingService {
     private readonly pilots: PilotReader;
+    private readonly accounts: AccountReader;
 
     constructor(
         @Inject(TENANT_DELETION_RECORD_PORT_TOKEN)
@@ -130,8 +136,19 @@ export class TenantDeletionReadingService {
         @Optional()
         @Inject(SUBSCRIPTION_CONTRACT_REPOSITORY_TOKEN)
         private readonly contracts: Pick<SubscriptionContractRepository, 'list'> | null = null,
+        // Present where a run makes scheduled changes, which a due deletion then
+        // waits for.
+        @Optional()
+        @Inject(PENDING_PLAN_QUERY_PORT_TOKEN)
+        private readonly scheduledChanges: PendingPlanQueryPort | null = null,
+        // Absent where the installation keeps no account of its subscribers.
+        @Optional()
+        @Inject(SubscriberChargeService)
+        charges: AccountsWorkedOut | null = null,
     ) {
-        this.pilots = new PilotReader(subscriptions, new Logger(TenantDeletionReadingService.name));
+        const logger = new Logger(TenantDeletionReadingService.name);
+        this.pilots = new PilotReader(subscriptions, logger);
+        this.accounts = new AccountReader(charges, logger);
     }
 
     /**
@@ -144,7 +161,7 @@ export class TenantDeletionReadingService {
             const [deletion] = await this.begun([record], await this.marks.verdict(), now);
             return deletion ?? null;
         }
-        const [toCome] = await this.toComeOf([tenantId]);
+        const [toCome] = await this.toComeOf([tenantId], now);
         if (!toCome) return null;
         const hasSubscriber = (await this.subscribers.findByTenantId(tenantId)) !== null;
         return this.toCome(toCome, hasSubscriber, await this.marks.verdict(), now);
@@ -166,7 +183,7 @@ export class TenantDeletionReadingService {
         const live = (await this.subscribers.listTenantLinks(subscriberId))
             .filter((link) => link.unlinkedAt === null && !begun.has(link.tenantId))
             .map((link) => link.tenantId);
-        const toCome = live.length > 0 ? await this.toComeOf(live) : [];
+        const toCome = live.length > 0 ? await this.toComeOf(live, now) : [];
         if (records.length === 0 && toCome.length === 0) return { deletions: [] };
         const verdict = await this.marks.verdict();
         const deletions: AdminTenantDeletion[] = [];
@@ -180,31 +197,36 @@ export class TenantDeletionReadingService {
 
     /**
      * Of each of `tenantIds` whose deletion an end decides, that end as the run
-     * finds it, and whether its subscription is a pilot and the tenant
-     * suspended, the pilots read once for all.
+     * finds it, what its subscription says of a pilot and of a change of plan
+     * due at `now`, and whether the tenant is suspended, the subscriptions read
+     * once for all.
      */
-    private async toComeOf(tenantIds: readonly string[]): Promise<DeletionToCome[]> {
+    private async toComeOf(tenantIds: readonly string[], now: Date): Promise<DeletionToCome[]> {
         if (!this.holds) return [];
         const open = await this.holds.listOpenFor(tenantIds);
         const deciding = decidingEnds(open, await this.ends.listFor(referencesOf(open, 'ended')));
         const ends = [...deciding.values()].map(({ end }) => end);
-        const pilots = await this.pilots.among(ends);
+        const readings = await this.pilots.readingsOf(ends, {
+            now,
+            timeZone: installationZoneOf(this.settings),
+            areMadeByARun: this.scheduledChanges !== null,
+        });
         const suspended = tenantsSuspended(open);
         return ends.map((end) => ({
             end,
-            isPilot: pilots.get(end.id) ?? null,
+            pilot: readings.get(end.id),
             suspended: suspended.has(end.tenantId),
         }));
     }
 
     /** Where a deletion that has not begun stands: scheduled, due or held. */
     private async toCome(
-        { end, isPilot, suspended }: DeletionToCome,
+        { end, pilot, suspended }: DeletionToCome,
         hasSubscriber: boolean,
         verdict: InstallationMarkVerdict,
         now: Date,
     ): Promise<AdminTenantDeletion> {
-        const running = await contractRunningPast(this.contracts, end);
+        const { running, everContracted } = await contractsBesideAnEnd(this.contracts, end);
         const status = this.statusOf({
             end,
             record: null,
@@ -212,8 +234,10 @@ export class TenantDeletionReadingService {
                 verdict,
                 hasSubscriber,
                 contractRunsPastEnd: running !== null,
-                isPilot,
+                isPilot: pilot?.isPilot ?? null,
                 suspended,
+                planChangeDue: planChangeHolds(pilot, everContracted),
+                accountUnreadable: await this.accounts.isUnreadable(end.tenantId, now),
             },
             now,
         });
@@ -244,6 +268,8 @@ export class TenantDeletionReadingService {
                     contractRunsPastEnd: false,
                     isPilot: false,
                     suspended: false,
+                    planChangeDue: false,
+                    accountUnreadable: false,
                 },
                 now,
             });

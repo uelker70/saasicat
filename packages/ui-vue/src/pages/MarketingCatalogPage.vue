@@ -57,6 +57,7 @@
                     :active-promo-count="activePromoCount"
                     :catalog-version="catalogVersion"
                     :active-locale="activeLocale"
+                    :currency="currency.code"
                 />
             </AdminSection>
             <AdminSection>
@@ -68,10 +69,13 @@
                     :promotions="promotions"
                     :plans="promoPlanOptions"
                     :active-locales="activeLocaleSet"
+                    :available-locales="availableLocales"
+                    :currency="currency.code"
                     :busy="busy"
                     :create="promotionsApi.create"
                     :update="promotionsApi.update"
-                    :remove="promotionsApi.remove"
+                    :remove="promotionDeletion.remove"
+                    :deleting-ids="promotionDeletion.deletingIds.value"
                 />
 
                 <div
@@ -88,11 +92,10 @@
                     :preview-url="previewUrl"
                     :monthly-of="monthlyOf"
                     :yearly-of="yearlyOf"
-                    :format-euro="formatEuro"
+                    :format-price="formatPrice"
                     :promo-of="promoOf"
                     :promo-result-of="promoResultOf"
-                    :promo-badge-of="promoBadgeOf"
-                    :promo-fineprint-of="promoFineprintOf"
+                    :promo-texts-of="promoTextsOf"
                     :promo-color-of="promoColorOf"
                     :cta-text="ctaText"
                     :show-trial-note="showTrialNote"
@@ -148,10 +151,12 @@ import AdminSection from '../ui/page/AdminSection.vue';
 import {
     promoStatus,
     promotionOnPrice,
+    promotionTextsFor,
     type MarketingProjectionRow,
     type MarketingTopFeature,
     type PlanRow,
     type PlanVersionRow,
+    type PromotionI18nFields,
     type PromotionResult,
     type PromotionRow,
     roundToCents,
@@ -162,18 +167,20 @@ import { usePlanVersionReadings } from '../vue/use-plan-version-readings.js';
 import { useMarketingProjections } from '../vue/use-marketing-projections.js';
 import { usePromotions } from '../vue/use-promotions.js';
 import { useCatalogEntries } from '../vue/use-catalog-entries.js';
-import { formatCurrency } from '../client/i18n/currency.js';
+import { useInstallationCurrency } from '../vue/use-installation-currency.js';
 import { useInstallationDays } from '../vue/use-installation-days.js';
 import {
     useAdminErrorText,
     useSaMessages,
     useSuperAdminI18n,
 } from '../vue/use-super-admin-i18n.js';
-import { formatMessage } from '../client/i18n/format.js';
-import { formatStoredDay } from '../client/installation-day.js';
+import { formatDay, formatMessage } from '../client/i18n/format.js';
+import { formatMomentDay, formatStoredDay } from '../client/installation-day.js';
 import { versionOnSaleOrNext } from '../client/version-sale.js';
 import MarketingPromotionsTab from '../features/marketing/MarketingPromotionsTab.vue';
 import { useSuperAdminNotify } from '../quasar/notify.js';
+import { usePromotionDeletion } from '../internal/marketing-catalog-page/use-promotion-deletion.js';
+import { trialCtaText } from '../internal/marketing-catalog-page/trial-words.js';
 import { useMarketingEntryEdits } from '../internal/marketing-catalog-page/use-marketing-entry-edits.js';
 import MarketingCatalogAdmin from '../internal/marketing-catalog-page/MarketingCatalogAdmin.vue';
 import MarketingCatalogHeader from '../internal/marketing-catalog-page/MarketingCatalogHeader.vue';
@@ -212,7 +219,7 @@ const common = useSaMessages('common');
 const days = useInstallationDays();
 const errorText = useAdminErrorText();
 const notify = useSuperAdminNotify();
-const { locale, intlLocale } = useSuperAdminI18n();
+const { intlLocale } = useSuperAdminI18n();
 
 /**
  * What to put in the page banner for a caught failure: what the failing side
@@ -232,6 +239,8 @@ const availableLocales = computed<string[]>(() => {
     const pool = manifest?.project?.availableLocales;
     return pool && pool.length > 0 ? pool : ['de'];
 });
+
+const currency = useInstallationCurrency();
 
 const tab = ref<MarketingCatalogTab>('preview');
 const expandedKey = ref<string | null>(null);
@@ -320,6 +329,9 @@ const promotionsApi = usePromotions({
     adminEndpoint: apiBase,
     http: shellHttpClient,
 });
+
+// Here and not in the tab, which is unmounted when another one is opened.
+const promotionDeletion = usePromotionDeletion(promotionsApi.remove);
 
 // Catalog entries (features + quotas with i18n) — provides the translated
 // labels for the top-features editor.
@@ -601,9 +613,11 @@ const adminRows = computed<MarketingRow[]>(() =>
 const visibleRows = computed<MarketingRow[]>(() => adminRows.value.filter((r) => r.m.visible));
 
 const catalogVersion = computed<string>(() => {
-    const stamps = projectionsApi.projections.value.map((p) => p.updatedAt);
-    if (stamps.length === 0) return days.today();
-    return days.ofMoment(stamps.sort().slice(-1)[0]);
+    const stamps = projectionsApi.projections.value.map((p) => p.updatedAt).sort();
+    const latest = stamps[stamps.length - 1];
+    return latest
+        ? formatMomentDay(latest, days.timeZone, intlLocale.value)
+        : formatDay(days.today(), intlLocale.value);
 });
 
 // Decorative browser chrome above the preview. The application names itself
@@ -630,8 +644,8 @@ function monthlyOf(row: MarketingRow): number {
 function yearlyOf(row: MarketingRow): number {
     return row.liveVersion ? Number.parseFloat(row.liveVersion.yearlyNet) || 0 : 0;
 }
-function formatEuro(value: number): string {
-    return formatCurrency(roundToCents(value), locale.value);
+function formatPrice(value: number): string {
+    return currency.money(roundToCents(value));
 }
 
 // ─── Promo application in the preview ───
@@ -653,19 +667,9 @@ function promoOf(row: MarketingRow): PromotionRow | null {
 function promoResultOf(row: MarketingRow): PromotionResult | null {
     return promotionShownOn(row)?.result ?? null;
 }
-function promoBadgeOf(row: MarketingRow): string {
+function promoTextsOf(row: MarketingRow): Required<PromotionI18nFields> {
     const promo = promoOf(row);
-    if (!promo) return '';
-    return (
-        promo.i18n?.[activeLocale.value]?.badge ||
-        promo.i18n?.de?.badge ||
-        msg.value.preview.promoBadgeFallback
-    );
-}
-function promoFineprintOf(row: MarketingRow): string {
-    const promo = promoOf(row);
-    if (!promo) return '';
-    return promo.i18n?.[activeLocale.value]?.fineprint || promo.i18n?.de?.fineprint || '';
+    return promo ? promotionTextsFor(promo, activeLocale.value) : { badge: '', fineprint: '' };
 }
 function promoColorOf(row: MarketingRow): string {
     return promoOf(row)?.color ?? identityAccentAt(0);
@@ -674,7 +678,7 @@ function promoColorOf(row: MarketingRow): string {
 // ─── CTA ───
 function autoCtaText(row: MarketingRow): string {
     if (!row.liveVersion) return msg.value.cta.contact;
-    if (row.m.trialEnabled) return formatMessage(msg.value.cta.trial, { days: row.m.trialDays });
+    if (row.m.trialEnabled) return trialCtaText(msg.value.cta, row.m.trialDays);
     return msg.value.cta.choosePlan;
 }
 function ctaText(row: MarketingRow): string {
@@ -1004,8 +1008,8 @@ async function onLocaleChange(loc: string): Promise<void> {
 }
 .sa-marketing-meta {
     margin-left: auto;
-    /* Its own contents wrap too: `catalogVersion <code> · locale <code>` is
-     * wider than a phone on its own, so wrapping only the toolbar would move
+    /* Its own contents wrap too: the day, the language and the currency are
+     * wider than a phone on their own, so wrapping only the toolbar would move
      * the overflow one level down instead of removing it. */
     flex-wrap: wrap;
     font-size: var(--sa-text-sm);
@@ -1697,6 +1701,35 @@ async function onLocaleChange(loc: string): Promise<void> {
 @media (max-width: 1023.98px) {
     .sa-marketing-expand-grid {
         grid-template-columns: 1fr;
+    }
+
+    /* A plan takes two lines: its name, and its settings below it, each under
+     * its own name. Side by side the five columns are as wide as their longest
+     * word, which in German is wider than a phone. */
+    .sa-marketing-admin-grid {
+        grid-template-columns: 40px auto minmax(0, 136px) 1fr;
+    }
+    .sa-marketing-admin-thead {
+        display: none;
+    }
+    .sa-marketing-grip-cell {
+        grid-row: span 2;
+    }
+    .sa-marketing-admin-row > div:nth-child(2) {
+        grid-column: 2 / -1;
+        padding-bottom: var(--sa-space-2);
+        border-bottom: 0;
+    }
+    .sa-marketing-admin-row > .sa-marketing-admin-setting {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: var(--sa-space-2);
+        padding: 0 var(--sa-space-3) var(--sa-space-4);
+    }
+    .sa-marketing-admin-setting::before {
+        content: attr(data-label);
+        font-size: var(--sa-text-xs);
+        color: var(--sa-color-fg-secondary);
     }
 }
 

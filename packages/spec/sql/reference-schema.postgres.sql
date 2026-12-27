@@ -2297,7 +2297,8 @@ ALTER TABLE subscriber_tenant_deletions
     ADD CONSTRAINT subscriber_tenant_deletions_attempts_are_counted CHECK ("attempts" >= 0);
 
 -- What held a deletion past its day is when it was first found together with
--- by what, and only a hold the platform keeps itself: a pilot, a suspension.
+-- by what, and only a hold the platform keeps itself: a pilot, a suspension, a
+-- change of plan that is due and not made.
 -- The end keeps it until the deletion begins, and the deletion's record from
 -- then on. A list column written without a value is null or empty, and both
 -- name no hold.
@@ -2311,7 +2312,7 @@ ALTER TABLE subscription_ends
     DROP CONSTRAINT IF EXISTS subscription_ends_deletion_held_by_the_platform;
 ALTER TABLE subscription_ends
     ADD CONSTRAINT subscription_ends_deletion_held_by_the_platform
-    CHECK ("deletionHeldBy" <@ ARRAY['pilot', 'suspended']::TEXT[]);
+    CHECK ("deletionHeldBy" <@ ARRAY['pilot', 'suspended', 'plan-change-due']::TEXT[]);
 
 ALTER TABLE subscriber_tenant_deletions
     DROP CONSTRAINT IF EXISTS subscriber_tenant_deletions_held_is_whole;
@@ -2323,7 +2324,7 @@ ALTER TABLE subscriber_tenant_deletions
     DROP CONSTRAINT IF EXISTS subscriber_tenant_deletions_held_by_the_platform;
 ALTER TABLE subscriber_tenant_deletions
     ADD CONSTRAINT subscriber_tenant_deletions_held_by_the_platform
-    CHECK ("heldBy" <@ ARRAY['pilot', 'suspended']::TEXT[]);
+    CHECK ("heldBy" <@ ARRAY['pilot', 'suspended', 'plan-change-due']::TEXT[]);
 
 -- The operator's own deletion is a kind of reason, the reason and the moment it
 -- was confirmed, together or not at all. `char_length` counts characters of

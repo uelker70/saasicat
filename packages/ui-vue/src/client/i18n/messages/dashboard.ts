@@ -3,12 +3,12 @@ import { defineMessages } from '../define.js';
 
 export const dashboardMessages = defineMessages(
     {
-        emptyKpiCards: 'Keine KPI-Cards im Manifest deklariert.',
-        shortcutsTitle: 'Shortcuts',
-        deltaVsPreviousPeriod: '{delta} ggü. Vorperiode',
+        emptyKpiCards: 'Für das Dashboard sind keine Kennzahlen eingerichtet.',
+        shortcutsTitle: 'Schnellzugriff',
+        deltaVsPreviousPeriod: '{delta} gegenüber dem Zeitraum davor',
     },
     {
-        emptyKpiCards: 'No KPI cards declared in the manifest.',
+        emptyKpiCards: 'No key figures are set up for the dashboard.',
         shortcutsTitle: 'Shortcuts',
         deltaVsPreviousPeriod: '{delta} vs. previous period',
     },

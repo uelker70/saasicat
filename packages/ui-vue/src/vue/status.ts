@@ -38,9 +38,16 @@ export const PROMO_STATUS_TONE: Readonly<Record<PromoCodeStatus, PillTone>> = {
     EXHAUSTED: 'muted',
 };
 
-/** The tone a promo-code status renders in. */
-export function promoStatusTone(status: PromoCodeStatus): PillTone {
-    return PROMO_STATUS_TONE[status];
+function isPromoCodeStatus(status: string): status is PromoCodeStatus {
+    return Object.prototype.hasOwnProperty.call(PROMO_STATUS_TONE, status);
+}
+
+/**
+ * The tone a promo-code status renders in; neutral for one the platform does not
+ * know, which an application's own endpoint may send.
+ */
+export function promoStatusTone(status: string): PillTone {
+    return isPromoCodeStatus(status) ? PROMO_STATUS_TONE[status] : 'muted';
 }
 
 /**

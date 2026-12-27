@@ -149,6 +149,9 @@ _Source:_ #133 · `docs/explanation/design-guide.md`
 
 _Tested by:_
 
+- `packages/ui-vue/tests/component/a-password-is-shown-until-it-is-taken.test.ts`
+    - the password generated for the first administrator of a pilot
+        - gives focus back to the button that began it, the form being gone
 - `packages/ui-vue/tests/component/an-operator-sends-a-payment-link.test.ts`
     - a payment link sent from the subscriber’s record
         - is announced with its last day, listed, and focus is back at its button

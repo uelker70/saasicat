@@ -110,7 +110,7 @@ describe('SettingsPage', () => {
         await settle();
         expect(seen).toEqual(['c-1']);
         // The record, as the server answered it: who saw it, in place.
-        expect(wrapper.text()).toContain('web:ops@example.com:s-1');
+        expect(wrapper.text()).toContain('Seen by ops@example.com on');
         expect(
             wrapper.findAll('button').some((b) => /mark as seen|als gesehen/i.test(b.text())),
         ).toBe(false);
@@ -119,7 +119,7 @@ describe('SettingsPage', () => {
     test('an installation that keeps no record is told so, and still sees its running values', async () => {
         const { wrapper } = mountPage({ ...VIEW, recorded: false, appliedAt: null, changes: [] });
         await settle();
-        expect(wrapper.text()).toMatch(/does not record|zeichnet nicht auf/);
+        expect(wrapper.text()).toMatch(/does not record|hält nicht fest/);
         expect(wrapper.text()).toContain('EUR');
     });
 

@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { AUTH_ERROR_CODES } from '@saasicat/core';
 
+import { codedError } from '../errors/coded-error.js';
 import { holdsTenantAdminRole } from './tenant-roles.js';
 
 // TenantAdminGuard — verifies that the logged-in user has the `TENANT_ADMIN`
@@ -20,10 +21,7 @@ import { holdsTenantAdminRole } from './tenant-roles.js';
 export class TenantAdminGuard implements CanActivate {
     canActivate(context: ExecutionContext): boolean {
         if (!holdsTenantAdminRole(context)) {
-            throw new ForbiddenException({
-                code: AUTH_ERROR_CODES.TENANT_ADMIN_REQUIRED,
-                message: 'This action requires the TENANT_ADMIN role.',
-            });
+            throw new ForbiddenException(codedError(AUTH_ERROR_CODES.TENANT_ADMIN_REQUIRED));
         }
         return true;
     }

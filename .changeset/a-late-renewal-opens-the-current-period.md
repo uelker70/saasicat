@@ -18,7 +18,8 @@ once with the last period before the end instead of `null`, and the months up to
 it are charged as well: 118 instead of 59 where that plan and its add-on ended
 on 16 January. Only an end declared while the period on the row still ran is
 caught up. Where a plan change was due before the end and is not made yet, the
-run that makes it charges those months instead.
+run that makes it charges those months instead; one into the year that the end
+settles (`SC-CANC-043`) is never made and changes nothing here.
 
 For integrators:
 
@@ -26,9 +27,11 @@ For integrators:
   `currentPeriodStart` is the last boundary before the run and no longer the end
   of the window before; a job that ran on time writes what it wrote.
 - For subscriptions and add-ons that ended in a gap, let the renewal job visit
-  ended rows too, and pass `pendingEffectiveAt` to `computeNextPeriod`, and
-  `canceledAt` and `pendingEffectiveAt` in the plan's context to
-  `computeNextBundlePeriod`. Without them such a row stays where it is. The
+  ended rows too, and pass `pendingEffectiveAt` and `pendingBillingCycle` to
+  `computeNextPeriod`, and `canceledAt`, `pendingEffectiveAt` and
+  `pendingBillingCycle` in the plan's context to `computeNextBundlePeriod`.
+  Without `canceledAt` or `pendingEffectiveAt` such a row stays where it is,
+  without `pendingBillingCycle` only one beside a change into the year. The
   first run afterwards may charge months of subscriptions and add-ons that ended
   earlier and whose period still lies before their end: look at those rows
   before you deploy.

@@ -11,14 +11,19 @@ import {
     type SubscriptionNoticeKind,
     type SubscriptionNoticeRecord,
     type SubscriptionNoticeRepository,
+    type SubscriptionUsageRecord,
     type VersionRetiredNotice,
 } from '@saasicat/core';
 
+import { cancellationHasLanded } from '../entitlement/landed-cancellation.js';
 import type { RetiredBundleVersion, RetiredPlanVersion } from './charges/charge-derivation.js';
-import { RETIREMENT_REPEAT_MONTHS } from './retirement-reach.js';
+import { RETIREMENT_REPEAT_MONTHS, leavesTheVersionBy } from './retirement-reach.js';
 
 const KIND = 'version-retired';
 const BUNDLE_KIND = 'bundle-version-retired';
+
+/** The audit log's key for a move that was due and could not be made, with why. */
+export const RETIREMENT_MOVE_FAILED = 'PLAN_VERSION_RETIREMENT_MOVE_FAILED';
 
 /** A retirement notice on record, and whether it reached the subscriber. */
 export interface RetirementNoticeOnRecord {
@@ -53,6 +58,30 @@ export function retirementsOfItsVersion(
     return told.filter(
         (notice) =>
             notice.subscriptionId === subscription.id && notice.retired.planVersionId === bound,
+    );
+}
+
+/**
+ * Whether the move `notice` announced is the platform's to make: not where the
+ * subscription has ended by its date, and not where a change of its own takes it
+ * off the version by then — that change is the subscriber's, and it comes first.
+ */
+export function isMovableBy(sub: SubscriptionUsageRecord, notice: VersionRetiredNotice): boolean {
+    const at = new Date(notice.effectiveAt);
+    return !cancellationHasLanded(sub, at) && !leavesTheVersionBy(sub, at);
+}
+
+/**
+ * The moves of `sub` that are due at `now` and that a run is still to make, as
+ * the notices among `records` announced them.
+ */
+export function dueRetirementMovesOf(
+    records: readonly SubscriptionNoticeRecord[],
+    sub: SubscriptionUsageRecord,
+    now: Date,
+): VersionRetiredNotice[] {
+    return retirementsOfItsVersion(toldRetirementNotices(records), sub).filter(
+        (notice) => new Date(notice.effectiveAt) <= now && isMovableBy(sub, notice),
     );
 }
 

@@ -63,18 +63,25 @@ describe('a promo code’s day, read in a zone', () => {
 });
 
 describe('a promo code’s moment, read in a zone', () => {
-    test('says the zone it is read in', () => {
+    // @requirement SC-LANG-005 — Every string on a screen follows the language that was chosen
+    test('says the zone it is read in, as the reader’s language writes a moment', () => {
         assert.deepEqual(
             [
-                promoMomentOf('2026-10-05T15:44:35.000Z', 'Europe/Berlin'),
-                promoMomentOf('2026-10-05T15:44:35.000Z', 'UTC'),
+                promoMomentOf('2026-10-05T15:44:35.000Z', 'Europe/Berlin', 'de-DE'),
+                promoMomentOf('2026-10-05T15:44:35.000Z', 'UTC', 'de-DE'),
+                // A narrow no-break space stands before PM.
+                promoMomentOf('2026-10-05T15:44:35.000Z', 'UTC', 'en-US').replace(/\s/g, ' '),
             ],
-            ['2026-10-05 17:44:35 GMT+2', '2026-10-05 15:44:35 UTC'],
+            [
+                '05.10.2026, 17:44:35 MESZ',
+                '05.10.2026, 15:44:35 UTC',
+                '10/05/2026, 03:44:35 PM UTC',
+            ],
         );
     });
 
     test('is nothing where there is no instant', () => {
-        assert.equal(promoMomentOf(null, 'UTC'), '');
+        assert.equal(promoMomentOf(null, 'UTC', 'de-DE'), '');
     });
 });
 

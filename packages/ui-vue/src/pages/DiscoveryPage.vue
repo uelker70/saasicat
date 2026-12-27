@@ -16,12 +16,19 @@
                 :app-version="appVersion"
                 :scan-label="scanLabel"
             />
-            <AdminErrorBanner :error="error" />
+            <AdminErrorBanner
+                :error="loadError"
+                :title="common.errorLoadFailed"
+                :retry="loadOrScan"
+            />
+            <AdminErrorBanner :error="scanError" :title="msg.scanFailed" />
+            <AdminErrorBanner :error="unsaved.error.value" :title="unsavedTitle" />
 
             <AdminSection class="q-mt-lg">
                 <DiscoveryKpis
+                    :loaded="listed"
                     :features-count="features.length"
-                    :capabilities-count="capabilities.length"
+                    :capabilities-count="codeCapabilities.length"
                     :approved-count="approvedCount"
                     :pending-count="pendingCount"
                     :outdated-count="outdatedCount"
@@ -80,6 +87,7 @@
                                     :declared-at-by-key="declaredAtByKey"
                                     :active-locales="locales"
                                     :expanded="expandedFeature === f.featureKey"
+                                    :refused="unsaved.refusedOf('feature', f.featureKey)"
                                     @toggle="toggleFeature(f.featureKey)"
                                     @review="onFeatureReview"
                                     @feature-base="onFeatureBase"
@@ -88,7 +96,10 @@
                             </div>
                         </AdminSection>
 
-                        <div v-if="filteredFeatures.length === 0" class="sa-discovery__empty-row">
+                        <div
+                            v-if="listed && filteredFeatures.length === 0"
+                            class="sa-discovery__empty-row"
+                        >
                             {{ msg.noFeaturesMatchFilters }}
                         </div>
 
@@ -122,12 +133,16 @@
                                 :quota="q"
                                 :active-locales="locales"
                                 :expanded="expandedQuota === q.quotaKey"
+                                :refused="unsaved.refusedOf('quota', q.quotaKey)"
                                 @toggle="toggleQuota(q.quotaKey)"
                                 @review="onQuotaReview"
                                 @quota-base="onQuotaBase"
                                 @quota-locale="onQuotaLocale"
                             />
-                            <div v-if="quotas.length === 0" class="sa-discovery__empty-row">
+                            <div
+                                v-if="listed && quotas.length === 0"
+                                class="sa-discovery__empty-row"
+                            >
                                 {{ msg.noQuotasDeclared }}
                             </div>
                         </div>
@@ -139,7 +154,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, type ComputedRef, type Ref } from 'vue';
 import { useSuperAdminManifest } from '../vue/use-super-admin-context.js';
 import { useResource } from '../vue/resource-registry.js';
 import type { ResourceOverride } from '../vue/resource-registry.js';
@@ -168,8 +183,24 @@ import DiscoveryKpis from '../internal/discovery-page/DiscoveryKpis.vue';
 import DiscoveryMetaBanner from '../internal/discovery-page/DiscoveryMetaBanner.vue';
 import DiscoveryQuotaCard from '../internal/discovery-page/DiscoveryQuotaCard.vue';
 import { formatMessage } from '../client/i18n/format.js';
-import { useSaMessages, useSuperAdminI18n } from '../vue/use-super-admin-i18n.js';
+import { useSuperAdminNotify } from '../quasar/notify.js';
+import {
+    useAdminErrorText,
+    useSaMessages,
+    useSuperAdminI18n,
+} from '../vue/use-super-admin-i18n.js';
 import { statusLabel } from '../internal/discovery-page/discovery-ui.js';
+import {
+    useStoredCatalogue,
+    type StoredEntries,
+} from '../internal/discovery-page/stored-entries.js';
+import {
+    fieldId,
+    isStored,
+    useUnsavedEdits,
+    type EntryKind,
+    type SentField,
+} from '../internal/discovery-page/unsaved-edits.js';
 
 // Platform standard page: Discovery review, feature-centric (#20).
 // Two tabs (Features + Quotas); each entry is an expandable card with
@@ -209,21 +240,46 @@ const discoveryOps = useResource('discovery', props.resources?.discovery);
 
 const snapshot = ref<DiscoverySnapshot | null>(null);
 const capabilities = ref<CapabilityCatalogEntryRow[]>([]);
-const features = ref<FeatureCatalogEntryRow[]>([]);
-const quotas = ref<QuotaCatalogEntryRow[]>([]);
+const stored = useStoredCatalogue();
+const { listedKeys: listedFeatures, rows: features } = listedOf(stored.features);
+const { listedKeys: listedQuotas, rows: quotas } = listedOf(stored.quotas);
 const loading = ref(false);
-const error = ref<unknown>(null);
+const loadError = ref<unknown>(null);
+const scanError = ref<unknown>(null);
+/** Whether the lists were read: an empty catalogue is something else than one not read. */
+const listed = ref(false);
+const unsaved = useUnsavedEdits();
+/** Whether the operator went to another page; a save they set off here may still be running. */
+let left = false;
+
+/** The entries of the last list read, in its order, each as the server last said it. */
+function listedOf<Row>(entries: StoredEntries<Row>): {
+    listedKeys: Ref<string[]>;
+    rows: ComputedRef<Row[]>;
+} {
+    const listedKeys = ref<string[]>([]);
+    const rows = computed(() =>
+        listedKeys.value.flatMap((key) => {
+            const row = entries.rowOf(key);
+            return row ? [row] : [];
+        }),
+    );
+    return { listedKeys, rows };
+}
 
 /** The three catalog lists, in one round trip each. */
 async function loadEntries(): Promise<void> {
+    const featuresAsOf = stored.features.now();
+    const quotasAsOf = stored.quotas.now();
     const [caps, feats, qs] = await Promise.all([
         catalog.capabilities(),
         catalog.features(),
         catalog.quotas(),
     ]);
     capabilities.value = caps;
-    features.value = feats;
-    quotas.value = qs;
+    putList(featureShelf, feats, featuresAsOf);
+    putList(quotaShelf, qs, quotasAsOf);
+    listed.value = true;
 }
 
 /** The snapshot. A 304 means what we hold is still current. */
@@ -234,11 +290,12 @@ async function loadSnapshot(): Promise<void> {
 
 async function reload(): Promise<void> {
     loading.value = true;
-    error.value = null;
+    loadError.value = null;
+    scanError.value = null;
     try {
         await Promise.all([loadEntries(), loadSnapshot()]);
     } catch (err) {
-        error.value = err;
+        loadError.value = err;
     } finally {
         loading.value = false;
     }
@@ -247,10 +304,10 @@ async function reload(): Promise<void> {
 const activeTab = ref<'features' | 'quotas'>('features');
 
 const featuresTabLabel = computed(() =>
-    formatMessage(msg.value.tabFeatures, { count: features.value.length }),
+    formatMessage(msg.value.tabFeatures, { count: listed.value ? features.value.length : '—' }),
 );
 const quotasTabLabel = computed(() =>
-    formatMessage(msg.value.tabQuotas, { count: quotas.value.length }),
+    formatMessage(msg.value.tabQuotas, { count: listed.value ? quotas.value.length : '—' }),
 );
 // `clearable` emits null, not '' — see Quasar's use-field clearValue().
 const featureQuery = ref<string | null>('');
@@ -260,7 +317,14 @@ const expandedQuota = ref<string | null>(null);
 
 const msg = useSaMessages('discovery');
 const nav = useSaMessages('nav');
+const common = useSaMessages('common');
 const { intlLocale } = useSuperAdminI18n();
+const notify = useSuperAdminNotify();
+const errorText = useAdminErrorText();
+
+const notSaved = (entries: readonly string[]) =>
+    formatMessage(msg.value.saveFailed, { entries: entries.join(', ') });
+const unsavedTitle = computed(() => notSaved(unsaved.entries.value));
 
 const statusFilterOptions = computed<Array<{ label: string; value: DiscoveryStatus | 'all' }>>(
     () => [
@@ -360,9 +424,11 @@ const ownersByFeature = computed<Map<string, string[]>>(() => {
     return map;
 });
 
-const orphanCaps = computed(() =>
-    capabilities.value.filter((c) => !c.featureKey && c.codeStatus !== 'retired'),
+/** What the code declares today; the catalogue keeps a capability that left it as `retired`. */
+const codeCapabilities = computed(() =>
+    capabilities.value.filter((c) => c.codeStatus !== 'retired'),
 );
+const orphanCaps = computed(() => codeCapabilities.value.filter((c) => !c.featureKey));
 
 const approvedCount = computed(
     () => features.value.filter((f) => f.discoveryStatus === 'approved').length,
@@ -428,7 +494,9 @@ function toggleQuota(key: string): void {
  */
 async function onRunDiscovery(): Promise<void> {
     loading.value = true;
-    error.value = null;
+    scanError.value = null;
+    // A save that fails while the scan runs may be younger than the list it reads.
+    const forgetUnsaved = unsaved.asTheyStand();
     try {
         const scanned = await discoveryOps.rescan();
         if (scanned.snapshot) {
@@ -436,18 +504,62 @@ async function onRunDiscovery(): Promise<void> {
             await catalog.syncDiscovery(scanned.snapshot);
         }
         await loadEntries();
+        loadError.value = null;
+        forgetUnsaved();
     } catch (err) {
-        error.value = err;
+        scanError.value = err;
     } finally {
         loading.value = false;
     }
 }
 
+/** One of the two lists the operator edits, with the requests that write to it. */
+interface EntryShelf<Row extends { i18n?: CatalogEntryI18n }> {
+    kind: EntryKind;
+    listedKeys: Ref<string[]>;
+    stored: StoredEntries<Row>;
+    keyOf: (row: Row) => string;
+    read: () => Promise<Row[]>;
+    review: (key: string, target: DiscoveryStatus) => Promise<Row>;
+    setBase: (key: string, data: UpdateCatalogEntryBaseData) => Promise<Row>;
+    setI18n: (key: string, i18n: CatalogEntryI18n) => Promise<Row>;
+}
+
+const featureShelf: EntryShelf<FeatureCatalogEntryRow> = {
+    kind: 'feature',
+    listedKeys: listedFeatures,
+    stored: stored.features,
+    keyOf: (row) => row.featureKey,
+    read: () => catalog.features(),
+    review: (key, target) => catalog.reviewFeature(key, { discoveryStatus: target }),
+    setBase: (key, data) => catalog.setFeatureBase(key, data),
+    setI18n: (key, i18n) => catalog.setFeatureI18n(key, i18n),
+};
+const quotaShelf: EntryShelf<QuotaCatalogEntryRow> = {
+    kind: 'quota',
+    listedKeys: listedQuotas,
+    stored: stored.quotas,
+    keyOf: (row) => row.quotaKey,
+    read: () => catalog.quotas(),
+    review: (key, target) => catalog.reviewQuota(key, { discoveryStatus: target }),
+    setBase: (key, data) => catalog.setQuotaBase(key, data),
+    setI18n: (key, i18n) => catalog.setQuotaI18n(key, i18n),
+};
+
+function onReview<Row extends { i18n?: CatalogEntryI18n }>(
+    shelf: EntryShelf<Row>,
+    key: string,
+    target: DiscoveryStatus,
+): void {
+    const sent = [{ field: 'discoveryStatus', locale: null, value: target }];
+    unsaved.edited(shelf.kind, key, sent.map(fieldId));
+    persist(shelf, key, sent, () => shelf.review(key, target));
+}
 function onFeatureReview(key: string, target: DiscoveryStatus): void {
-    persist('feature', key, catalog.reviewFeature(key, { discoveryStatus: target }));
+    onReview(featureShelf, key, target);
 }
 function onQuotaReview(key: string, target: DiscoveryStatus): void {
-    persist('quota', key, catalog.reviewQuota(key, { discoveryStatus: target }));
+    onReview(quotaShelf, key, target);
 }
 
 // Persistence is debounced — the editor fires on every keystroke. Patches
@@ -470,32 +582,66 @@ function debounced(id: string, fn: () => void): void {
 const pendingBase = new Map<string, UpdateCatalogEntryBaseData>();
 const pendingLocale = new Map<string, CatalogEntryI18nFields>();
 
-/** Settle the persistence promise so no error stays unhandled. */
+function putList<Row extends { i18n?: CatalogEntryI18n }>(
+    shelf: EntryShelf<Row>,
+    list: Row[],
+    asOf: number,
+): void {
+    for (const row of list) shelf.stored.learn(shelf.keyOf(row), row, asOf);
+    shelf.listedKeys.value = list.map(shelf.keyOf);
+}
+
 /**
- * Saves, and writes the row the server answered with back into the page.
+ * Saves once the entry's earlier saves are settled, and writes the row the
+ * server answered with back into the page.
  *
- * The next payload is built from the page's row: a locale save sends the
- * WHOLE `i18n` object, so a second edit assembled from a row the first save
- * never updated would send the first edit's absence — and the server would
- * take that as a deletion.
+ * `send` builds its payload from the stored row, and only when its turn comes:
+ * a locale save sends the WHOLE `i18n` object, so one assembled from a row an
+ * earlier save has yet to update would send that edit's absence — and the
+ * server would take that as a deletion.
  */
-function persist(kind: 'feature' | 'quota', key: string, p: Promise<unknown>): void {
-    p.then(
-        (saved) => {
-            if (!saved || typeof saved !== 'object') return;
-            const rows = kind === 'feature' ? features.value : quotas.value;
-            const idKey = kind === 'feature' ? 'featureKey' : 'quotaKey';
-            const index = (rows as Array<Record<string, unknown>>).findIndex(
-                (r) => r[idKey] === key,
-            );
-            if (index >= 0) (rows as unknown[])[index] = saved;
-        },
-        (err) => {
-            // Auth renewal/redirect is handled by the HTTP client; here just log
-            // so a failed save stays visible.
-            console.error('Failed to save catalog entry', err);
-        },
-    );
+function persist<Row extends { i18n?: CatalogEntryI18n }>(
+    shelf: EntryShelf<Row>,
+    key: string,
+    sent: readonly SentField[],
+    send: () => Promise<Row>,
+): void {
+    const outcome = unsaved.saving(shelf.kind, key, sent.map(fieldId));
+    shelf.stored.inTurn(key, async () => {
+        try {
+            const saved = await send();
+            outcome.saved();
+            if (saved) shelf.stored.learn(key, saved, shelf.stored.now());
+        } catch (err) {
+            outcome.failed(err);
+            const row = await reread(shelf, key);
+            if (row) outcome.arrived(sent.filter((field) => isStored(row, field)).map(fieldId));
+            // The banner went with the page, and nobody else would say it.
+            if (left && outcome.stands()) {
+                notify('negative', notSaved([key]), { caption: errorText(err) });
+            }
+        }
+    });
+}
+
+/**
+ * The row a failed save was about, as the server holds it: the server may have
+ * taken the change and failed on the way back. `undefined` where it cannot be
+ * read; the page then keeps the last row the server confirmed.
+ */
+async function reread<Row extends { i18n?: CatalogEntryI18n }>(
+    shelf: EntryShelf<Row>,
+    key: string,
+): Promise<Row | undefined> {
+    const asOf = shelf.stored.now();
+    try {
+        const row = (await shelf.read()).find((entry) => shelf.keyOf(entry) === key);
+        if (row) shelf.stored.learn(key, row, asOf);
+        return row;
+    } catch {
+        // Unread, the change counts as not saved, which is what the page says already.
+        return undefined;
+    }
 }
 
 /** Treats an empty field as deleted so the fallback to DE takes effect. */
@@ -504,88 +650,90 @@ function withField(target: Record<string, string>, field: string, value: string)
     else delete target[field];
 }
 
-function onBaseUpdate(
-    kind: 'feature' | 'quota',
+function onBaseUpdate<Row extends { i18n?: CatalogEntryI18n }>(
+    shelf: EntryShelf<Row>,
     key: string,
     patch: UpdateCatalogEntryBaseData,
 ): void {
-    const id = `${kind}-base:${key}`;
+    const id = `${shelf.kind}-base:${key}`;
     const acc = pendingBase.get(id) ?? {};
     Object.assign(acc, patch);
     pendingBase.set(id, acc);
+    const sentOf = (changed: UpdateCatalogEntryBaseData): SentField[] =>
+        Object.entries(changed).map(([field, value]) => ({ field, locale: null, value }));
+    unsaved.edited(shelf.kind, key, sentOf(patch).map(fieldId));
     debounced(id, () => {
         const data = pendingBase.get(id);
         pendingBase.delete(id);
         if (!data) return;
-        persist(
-            kind,
-            key,
-            kind === 'feature'
-                ? catalog.setFeatureBase(key, data)
-                : catalog.setQuotaBase(key, data),
-        );
+        persist(shelf, key, sentOf(data), () => shelf.setBase(key, data));
     });
 }
 
-function onLocaleUpdate(
-    kind: 'feature' | 'quota',
+function onLocaleUpdate<Row extends { i18n?: CatalogEntryI18n }>(
+    shelf: EntryShelf<Row>,
     key: string,
     locale: string,
     patch: CatalogEntryI18nFields,
 ): void {
-    const id = `${kind}-i18n:${key}|${locale}`;
+    const id = `${shelf.kind}-i18n:${key}|${locale}`;
     const acc = pendingLocale.get(id) ?? {};
     Object.assign(acc, patch);
     pendingLocale.set(id, acc);
+    const sentOf = (changed: CatalogEntryI18nFields): SentField[] =>
+        Object.entries(changed).map(([field, value]) => ({ field, locale, value }));
+    unsaved.edited(shelf.kind, key, sentOf(patch).map(fieldId));
     debounced(id, () => {
         const data = pendingLocale.get(id);
         pendingLocale.delete(id);
         if (!data) return;
-        const rows: Array<{ i18n?: CatalogEntryI18n }> =
-            kind === 'feature' ? features.value : quotas.value;
-        const idKey = kind === 'feature' ? 'featureKey' : 'quotaKey';
-        const row = (rows as Array<Record<string, unknown>>).find((r) => r[idKey] === key);
-        // SAFETY: `rows` carries `i18n?: CatalogEntryI18n`; only the lookup by key above
-        // widened the row to `Record<string, unknown>`.
-        const next: CatalogEntryI18n = { ...(row?.i18n as CatalogEntryI18n | undefined) };
-        // SAFETY: `CatalogEntryI18nFields` holds only optional strings, and data read from
-        // the server carries no `undefined`; `withField` adds further strings.
-        const localeFields = { ...next[locale] } as Record<string, string>;
-        for (const [field, value] of Object.entries(data)) {
-            withField(localeFields, field, String(value ?? ''));
-        }
-        next[locale] = localeFields;
-        persist(
-            kind,
-            key,
-            kind === 'feature'
-                ? catalog.setFeatureI18n(key, next)
-                : catalog.setQuotaI18n(key, next),
+        persist(shelf, key, sentOf(data), () =>
+            shelf.setI18n(key, withTranslation(shelf.stored.rowOf(key)?.i18n, locale, data)),
         );
     });
 }
 
-function onFeatureBase(key: string, patch: UpdateCatalogEntryBaseData): void {
-    onBaseUpdate('feature', key, patch);
-}
-function onQuotaBase(key: string, patch: UpdateCatalogEntryBaseData): void {
-    onBaseUpdate('quota', key, patch);
-}
-function onFeatureLocale(key: string, locale: string, patch: CatalogEntryI18nFields): void {
-    onLocaleUpdate('feature', key, locale, patch);
-}
-function onQuotaLocale(key: string, locale: string, patch: CatalogEntryI18nFields): void {
-    onLocaleUpdate('quota', key, locale, patch);
+function withTranslation(
+    held: CatalogEntryI18n | undefined,
+    locale: string,
+    changed: CatalogEntryI18nFields,
+): CatalogEntryI18n {
+    // SAFETY: `CatalogEntryI18nFields` holds only optional strings, and data read from
+    // the server carries no `undefined`; `withField` adds further strings.
+    const fields = { ...held?.[locale] } as Record<string, string>;
+    for (const [field, value] of Object.entries(changed)) {
+        withField(fields, field, String(value ?? ''));
+    }
+    return { ...held, [locale]: fields };
 }
 
-// A first visit to a project that was never scanned shows nothing at all, and
-// nothing on the page says why. One scan on that state is the difference
-// between an empty page and a page that explains itself.
-onMounted(async () => {
+function onFeatureBase(key: string, patch: UpdateCatalogEntryBaseData): void {
+    onBaseUpdate(featureShelf, key, patch);
+}
+function onQuotaBase(key: string, patch: UpdateCatalogEntryBaseData): void {
+    onBaseUpdate(quotaShelf, key, patch);
+}
+function onFeatureLocale(key: string, locale: string, patch: CatalogEntryI18nFields): void {
+    onLocaleUpdate(featureShelf, key, locale, patch);
+}
+function onQuotaLocale(key: string, locale: string, patch: CatalogEntryI18nFields): void {
+    onLocaleUpdate(quotaShelf, key, locale, patch);
+}
+
+/**
+ * Reads the page, and scans where there is nothing to read: a project that was
+ * never scanned shows an empty page, and nothing on it would say why.
+ */
+async function loadOrScan(): Promise<void> {
     await reload();
-    if (capabilities.value.length === 0 && !loading.value && error.value === null) {
+    if (capabilities.value.length === 0 && !loading.value && loadError.value === null) {
         await onRunDiscovery();
     }
+}
+
+onMounted(loadOrScan);
+onBeforeUnmount(() => {
+    left = true;
 });
 </script>
 

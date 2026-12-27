@@ -14,6 +14,7 @@
 // record outlives the tenant, and a value nobody can read stops the run rather
 // than reaching the record as something it is not.
 
+import { actorSourceOf } from './actor-tag.js';
 import type { CalendarDay } from './zoned-day.js';
 
 /** The longest store name or category a deletion keeps. */
@@ -192,7 +193,8 @@ const DELETION_ACTOR_ROLES = ['tenant-admin', 'operator', 'run'] as const;
 /** The role a person acted in, which a row keeps once its tenant is deleted (`SC-PRIV-029`). */
 export type DeletionActorRole = (typeof DELETION_ACTOR_ROLES)[number];
 
-function isDeletionActorRole(value: string): value is DeletionActorRole {
+/** Whether a column naming who acted holds a role, as a deletion leaves it, and no tag. */
+export function isDeletionActorRole(value: string): value is DeletionActorRole {
     return DELETION_ACTOR_ROLES.some((role) => role === value);
 }
 
@@ -238,8 +240,9 @@ const ROLE_OF_COLUMN: Readonly<Record<ActorColumn, DeletionActorRole>> = {
  */
 export function actorRoleOf(tag: string, column: ActorColumn): DeletionActorRole {
     if (isDeletionActorRole(tag)) return tag;
-    if (tag.startsWith('job:')) return 'run';
-    if (tag.startsWith('cli:')) return 'operator';
+    const source = actorSourceOf(tag);
+    if (source === 'job') return 'run';
+    if (source === 'cli') return 'operator';
     return ROLE_OF_COLUMN[column];
 }
 
@@ -278,21 +281,28 @@ export function commercialRecordLost(
 
 /**
  * The holds the platform keeps itself, without the application writing
- * anything for them: the tenant's subscription is a pilot, or a suspension
- * holds the tenant (`SC-PRIV-030`). In the order they are asked and named in.
+ * anything for them: the tenant's subscription is a pilot, a suspension holds
+ * the tenant (`SC-PRIV-030`), or a change of its plan is due and not made, so
+ * that what it used since the date of the change is not charged yet
+ * (`SC-PRIV-033`). In the order they are asked and named in.
  */
-export const PLATFORM_DELETION_HOLDS = ['pilot', 'suspended'] as const;
+export const PLATFORM_DELETION_HOLDS = ['pilot', 'suspended', 'plan-change-due'] as const;
 
 /** A hold the platform keeps itself. */
 export type PlatformDeletionHold = (typeof PLATFORM_DELETION_HOLDS)[number];
 
 /**
- * Why the platform holds a deletion: one of its holds, or `pilot-unknown`,
- * that whether the subscription is a pilot cannot be told. A deletion cannot
- * be taken back, so that holds it as a pilot does; but it finds no hold, so it
- * is never kept as what held a deletion (`TenantDeletionHeldPastDay`).
+ * What the platform cannot tell of a tenant and does not delete it without:
+ * whether its subscription is a pilot, and what it still owes. A deletion cannot
+ * be taken back, so either holds it as a hold does; but neither is a hold that
+ * was found, so neither is ever kept as what held a deletion
+ * (`TenantDeletionHeldPastDay`). In the order they are asked and named in.
  */
-export type PlatformDeletionHoldReason = PlatformDeletionHold | 'pilot-unknown';
+export const PLATFORM_DELETION_UNKNOWNS = ['pilot-unknown', 'account-unreadable'] as const;
+
+/** Why the platform holds a deletion: one of its holds, or something it cannot tell. */
+export type PlatformDeletionHoldReason =
+    PlatformDeletionHold | (typeof PLATFORM_DELETION_UNKNOWNS)[number];
 
 /**
  * Why a due deletion does not go on. Every run decides all but the last anew:
@@ -300,9 +310,10 @@ export type PlatformDeletionHoldReason = PlatformDeletionHold | 'pilot-unknown';
  * under way as well, and the others only before the deletion begins —
  * `tenant-id-invalid`, `no-subscriber`, `contract-runs-past-end`, a contract of
  * the tenant in force at its end or beginning after it (`SC-PRIV-026`), and
- * what the platform holds itself (`SC-PRIV-030`): `pilot`, `pilot-unknown` and
- * `suspended`. Only `commercial-record-lost` is the begun deletion's own: its
- * record keeps it halted until the operator acts.
+ * what the platform holds itself: `pilot`, `pilot-unknown` and `suspended`
+ * (`SC-PRIV-030`), and `plan-change-due` and `account-unreadable`
+ * (`SC-PRIV-033`). Only `commercial-record-lost` is the begun deletion's own:
+ * its record keeps it halted until the operator acts.
  */
 export const TENANT_DELETION_HALTS = [
     'installation-unmarked',
@@ -311,7 +322,7 @@ export const TENANT_DELETION_HALTS = [
     'no-subscriber',
     'contract-runs-past-end',
     ...PLATFORM_DELETION_HOLDS,
-    'pilot-unknown',
+    ...PLATFORM_DELETION_UNKNOWNS,
     'commercial-record-lost',
 ] as const;
 

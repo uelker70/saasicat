@@ -9,8 +9,9 @@ import type {
     ContractConfirmationStanding,
 } from './contract-confirmation.types.js';
 import { CONTRACT_ERROR_CODES } from './error-codes.js';
-import { PersistenceRefusal } from './errors.js';
+import type { PersistenceRefusal } from './errors.js';
 import { isInvoiceDocumentChecksum } from './invoice-document-mapping.js';
+import { refusal } from './refusal.js';
 
 const CONFIRMATIONS = 'contract_confirmations';
 const ARCHIVE = 'contract_confirmation_archive';
@@ -109,12 +110,11 @@ export function contractConfirmationChanged(
     recorded: string,
     rendered: string,
 ): PersistenceRefusal {
-    return new PersistenceRefusal(
-        CONTRACT_ERROR_CODES.CONTRACT_CONFIRMATION_CHANGED,
-        'moved',
-        `The confirmation rendered for contract '${contractId}' differs from the one recorded for it.`,
-        { contractId, recorded, rendered },
-    );
+    return refusal(CONTRACT_ERROR_CODES.CONTRACT_CONFIRMATION_CHANGED, 'moved', {
+        contractId,
+        recorded,
+        rendered,
+    });
 }
 
 /**

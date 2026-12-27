@@ -18,13 +18,18 @@
 //   - action-registry:      ActionRegistry, MissingHandlerError, ActionDefNotInManifestError
 //   - batch-column-fetcher: BatchColumnFetcher + BatchColumnDriftError
 //   - i18n:                 SaLocale, typed DE/EN catalogs, formatMessage
+//   - value-names:          nameOfValue — a value of the platform as the interface calls it
+//   - promo-discount:       promoDiscountText — what a promo code takes off, in its unit
+//   - promotion-type-names: promotionTypeNames — the kinds of promotion by name
 //   - price-input:          readPrice, writePrice — an amount typed in the interface's language
 //   - version-draft-check:  what a version's draft is missing before it is saved or published
 //   - strict-mode-hints:    what the check of a version found, in the operator's words
 //   - version:              ADMIN_UI_VERSION
+//   - pages-quasar-config:  what the Quasar inside the built pages is configured with
 //   - version-change-fields: quotaKeyOfField — reads a diff field path back
 
 export * from './brand-bridge.js';
+export * from './pages-quasar-config.js';
 export * from './version.js';
 export * from './types.js';
 export * from './http/index.js';
@@ -45,6 +50,7 @@ export * from './settings-view.js';
 export * from './maintenance-times.js';
 export * from './promo-days.js';
 export * from './installation-day.js';
+export * from './actor-name.js';
 export * from './pilot-subscriber-address.js';
 export * from './keep-line-label.js';
 export * from './maintenance-refusal.js';
@@ -65,6 +71,7 @@ export * from './invoice-payment-link.js';
 export * from './invoice-standing.js';
 export * from './invoice-write-off.js';
 export * from './tenant-deletion-lines.js';
+export * from './change-not-made-lines.js';
 export * from './tenant-deletion-by-operator.js';
 export * from './deletion-hold-release.js';
 export * from './subscriber-shrink-lines.js';
@@ -79,3 +86,11 @@ export * from './strict-mode-hints.js';
 export * from './identity-accents.js';
 export * from './version-change-fields.js';
 export { looksLikeEmail, trimChar } from './text-shape.js';
+export { asSent, nameOfValue } from './value-names.js';
+export {
+    amountOf,
+    promoCountText,
+    promoDiscountText,
+    type DiscountWriting,
+} from './promo-discount.js';
+export { promotionTypeNames } from './promotion-type-names.js';

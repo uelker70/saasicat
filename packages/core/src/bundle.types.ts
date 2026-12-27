@@ -58,6 +58,7 @@ export interface BundleRow {
     id: string;
     bundleKey: string;
     label: string;
+    /** Public: the pricing page shows it, and its translations, while a marketed version is on sale. */
     description: string | null;
     icon: string | null;
     sortOrder: number;

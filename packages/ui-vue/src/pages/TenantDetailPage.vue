@@ -28,8 +28,18 @@
             </template>
         </AdminHero>
 
-        <AdminBody :loading="loading" :empty="!data">
+        <AdminBody :loading="loading" :empty="!data && !error">
+            <AdminErrorBanner :error="error" :title="common.errorLoadFailed" :retry="load" />
+
             <template v-if="data">
+                <!-- A change of the plan that is due and was not made, which nothing else says -->
+                <TenantChangesNotMade
+                    v-if="changesNotMade.available.value"
+                    :changes="changesNotMade.data.value"
+                    :error="changesNotMade.error.value"
+                    :retry="changesNotMade.reload"
+                />
+
                 <!-- Master data -->
                 <AdminSection
                     :title="labels.masterData"
@@ -43,8 +53,15 @@
                         <TenantMasterData
                             :data="data"
                             :labels="labels"
-                            :trial-end="days.lastBefore(data.subscription?.trialEndsAt)"
-                            :pilot-end="days.stored(data.subscription?.pilotEndsAt)"
+                            :status="subscriptionStatus"
+                            :trial-end="
+                                formatLastDayBefore(
+                                    data.subscription?.trialEndsAt,
+                                    days.timeZone,
+                                    intlLocale,
+                                )
+                            "
+                            :pilot-end="formatStoredDay(data.subscription?.pilotEndsAt, intlLocale)"
                             :yes="common.yes"
                             :no="common.no"
                         >
@@ -58,7 +75,6 @@
                     <TenantAccessReasons
                         :reasons="data.accessReasons"
                         :labels="accessLabels"
-                        :day-of="days.ofMoment"
                         :record-route="subscriberRecordRoute"
                     />
                 </AdminSection>
@@ -135,8 +151,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
+import AdminErrorBanner from '../ui/feedback/AdminErrorBanner.vue';
 import AdminBody from '../ui/page/AdminBody.vue';
+import { useAsyncData } from '../vue/use-async-data.js';
 import { useMfaPrompt } from '../vue/use-mfa-prompt.js';
 import AdminHero from '../ui/page/AdminHero.vue';
 import AdminSection from '../ui/page/AdminSection.vue';
@@ -152,9 +170,22 @@ import type {
 } from '../internal/tenant-detail/types.js';
 import type { QTableColumn } from 'quasar';
 import { useSuperAdminNotify } from '../quasar/notify.js';
-import type { AdminManifest, TenantAccessState, TenantActionDef, TenantDto } from '@saasicat/core';
+import type {
+    AdminManifest,
+    SubscriptionStatus,
+    TenantAccessState,
+    TenantActionDef,
+    TenantDto,
+} from '@saasicat/core';
 import { formatMessage } from '../client/i18n/format.js';
+import {
+    formatLastDayBefore,
+    formatMomentDay,
+    formatStoredDay,
+} from '../client/installation-day.js';
+import { nameOfValue } from '../client/value-names.js';
 import TenantAccessReasons from '../internal/tenant-detail/TenantAccessReasons.vue';
+import TenantChangesNotMade from '../internal/tenant-detail/TenantChangesNotMade.vue';
 import TenantDeletionDialog from '../internal/tenant-detail/TenantDeletionDialog.vue';
 import TenantDeletionState from '../internal/tenant-detail/TenantDeletionState.vue';
 import TenantMasterData from '../internal/tenant-detail/TenantMasterData.vue';
@@ -163,9 +194,10 @@ import TenantUsage from '../internal/tenant-detail/TenantUsage.vue';
 import TenantUsers from '../internal/tenant-detail/TenantUsers.vue';
 import MfaPromptDialog from '../ui/overlay/MfaPromptDialog.vue';
 import TenantActionConfirmDialog from '../features/tenant/TenantActionConfirmDialog.vue';
+import { useChangesNotMade } from '../vue/use-changes-not-made.js';
 import { useDeletionHoldRelease } from '../vue/use-deletion-hold-release.js';
 import { useInstallationDays } from '../vue/use-installation-days.js';
-import { useSaMessages } from '../vue/use-super-admin-i18n.js';
+import { useSaMessages, useSuperAdminI18n } from '../vue/use-super-admin-i18n.js';
 import { useSuperAdminManifest } from '../vue/use-super-admin-context.js';
 import { useTenantDeletion } from '../vue/use-tenant-deletion.js';
 import { useTenantDeletionByOperator } from '../vue/use-tenant-deletion-by-operator.js';
@@ -228,7 +260,9 @@ const props = defineProps<{
 }>();
 
 const msg = useSaMessages('tenants');
+const userMsg = useSaMessages('users');
 const common = useSaMessages('common');
+const { intlLocale } = useSuperAdminI18n();
 const days = useInstallationDays();
 
 // Every label stays overridable via props — only the German literals moved
@@ -263,8 +297,6 @@ const accessLabels = computed<TenantAccessLabels>(() => ({
 }));
 
 const notify = useSuperAdminNotify();
-const data = ref<TenantDetailData | null>(null);
-const loading = ref(false);
 
 // The data layer, reached by name. The page used to take a pre-bound
 // `loadDetail` prop, which meant every consumer wrote a closure over the route
@@ -273,25 +305,22 @@ const tenants = useResource('tenants', props.resources);
 const route = useRoute();
 const tenantSlug = computed(() => props.slug ?? String(route.params.slug ?? ''));
 
-async function load(): Promise<void> {
-    if (!tenantSlug.value) {
-        data.value = null;
-        return;
-    }
-    loading.value = true;
-    try {
-        data.value = (await tenants.detail(tenantSlug.value)) as TenantDetailData | null;
-    } finally {
-        loading.value = false;
-    }
-}
+// Vue Router reuses this component between `tenants/:slug` URLs, so the slug is
+// the subject: the previous tenant left under the new URL is the one the hero's
+// actions would suspend or reactivate.
+const {
+    data,
+    pending: loading,
+    error,
+    refresh: load,
+} = useAsyncData<TenantDetailData | null>(
+    async () => (tenantSlug.value ? tenants.detail(tenantSlug.value) : null),
+    { initial: null, subject: tenantSlug },
+);
 
-onMounted(load);
-// Vue Router reuses this component between `tenants/:slug` URLs; loading on
-// mount alone leaves the previous tenant under the new URL, and the hero's
-// actions would suspend or reactivate that one.
-watch(tenantSlug, () => {
-    void load();
+const subscriptionStatus = computed(() => {
+    const status = data.value?.subscription?.status;
+    return status ? nameOfValue<SubscriptionStatus>(msg.value.subscriptions.statuses, status) : '—';
 });
 
 defineExpose({ reload: load });
@@ -302,6 +331,7 @@ defineExpose({ reload: load });
 const shellManifest = useSuperAdminManifest();
 const servedBy = computed(() => props.options?.manifest ?? shellManifest);
 const subscriber = useTenantSubscriber(tenantSlug, servedBy, tenants);
+const changesNotMade = useChangesNotMade(tenantSlug, servedBy, tenants);
 const deletion = useTenantDeletion(tenantSlug, servedBy, tenants);
 const release = useDeletionHoldRelease(servedBy, tenants);
 
@@ -455,7 +485,12 @@ const defaultUserColumns = computed<QTableColumn[]>(() => [
         },
         align: 'left',
     },
-    { name: 'role', label: msg.value.detail.userRole, field: 'role', align: 'left' },
+    {
+        name: 'role',
+        label: msg.value.detail.userRole,
+        field: (r: { role?: string }) => nameOfValue(userMsg.value.roles, r.role ?? ''),
+        align: 'left',
+    },
     {
         name: 'status',
         label: common.value.status,
@@ -468,7 +503,11 @@ const defaultUserColumns = computed<QTableColumn[]>(() => [
         label: msg.value.detail.userLastLogin,
         field: (r: unknown) => {
             const v = (r as Record<string, unknown>).lastLoginAt;
-            return days.ofMoment(typeof v === 'string' ? v : null);
+            return formatMomentDay(
+                typeof v === 'string' ? v : null,
+                days.timeZone,
+                intlLocale.value,
+            );
         },
         align: 'left',
     },

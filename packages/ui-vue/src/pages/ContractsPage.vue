@@ -87,11 +87,15 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { QTableColumn } from 'quasar';
-import { CONTRACT_REGISTER_STATES, type AdminRegisterContract } from '@saasicat/core';
+import {
+    CONTRACT_REGISTER_STATES,
+    type AdminRegisterContract,
+    type CalendarDay,
+} from '@saasicat/core';
 import type { RouteLocationRaw } from 'vue-router';
 
 import { formatCurrency } from '../client/i18n/currency.js';
-import { formatMessage } from '../client/i18n/format.js';
+import { formatDay, formatMessage } from '../client/i18n/format.js';
 import type { contractsResource } from '../client/resources/contracts.resource.js';
 import AdminStatusPill from '../ui/data/AdminStatusPill.vue';
 import AdminTable from '../ui/data/AdminTable.vue';
@@ -122,7 +126,7 @@ const msg = useSaMessages('contractRegister');
 const nav = useSaMessages('nav');
 const subscriberTexts = useSaMessages('subscribers');
 const common = useSaMessages('common');
-const { locale } = useSuperAdminI18n();
+const { locale, intlLocale } = useSuperAdminI18n();
 const register = useContractRegister(useResource('contracts', props.resources));
 const list = register.contracts;
 const standardPageRoute = useStandardPageRoute();
@@ -131,9 +135,12 @@ const stateOptions = computed(() =>
     CONTRACT_REGISTER_STATES.map((state) => ({ value: state, label: msg.value.states[state] })),
 );
 
-const sectionTitle = computed(() =>
-    formatMessage(msg.value.listTitle, { day: register.readOn.value ?? '—' }),
-);
+const written = (day: CalendarDay): string => formatDay(day, intlLocale.value);
+
+const sectionTitle = computed(() => {
+    const { readOn } = register;
+    return formatMessage(msg.value.listTitle, { day: readOn.value ? written(readOn.value) : '—' });
+});
 
 /** The subscriber's record with `contractId` open — beside its list, wherever the shell put that. */
 function contractRoute(subscriberId: string, contractId: string): RouteLocationRaw {
@@ -153,8 +160,9 @@ function tenantOf({ tenant }: AdminRegisterContract): string {
 function periodOf(contract: AdminRegisterContract): string {
     const m = subscriberTexts.value.contracts;
     if (contract.standing === 'never-in-force') return m.neverInForce;
-    if (contract.lastDay === null) return formatMessage(m.running, { from: contract.firstDay });
-    return formatMessage(m.period, { from: contract.firstDay, until: contract.lastDay });
+    const from = written(contract.firstDay);
+    if (contract.lastDay === null) return formatMessage(m.running, { from });
+    return formatMessage(m.period, { from, until: written(contract.lastDay) });
 }
 
 const rows = computed(() =>

@@ -672,6 +672,7 @@ _Tested by:_
         - names the end of its period as well where the version it is on cannot run beside the plan
         - names the day it can end instead once the date has passed and the move is still to come
         - names the day a booking cancelled already ends, which cancelling again cannot move
+        - and never tells its holder to cancel it, which the cancel route would refuse
         - asks nothing of a retirement told for a version the booking is no longer on
     - the days a plan change blocked by an add-on names
         - are the last day the add-on runs and the first without it, in the installation’s zone
@@ -876,6 +877,8 @@ _Tested by:_
     - the first period is named before it is agreed to
         - the date the first period runs to is on the screen
         - a booking with no period to align to says nothing rather than nothing-as-a-date
+    - the minimum term says its length and its last day
+        - in %s, over %i
     - ending with the plan is stated, not left to be discovered
         - a plan that is already ending names the day
         - a plan that runs on shows no end date
@@ -892,6 +895,9 @@ _Tested by:_
         - the price, the first period and the term of a booking
         - the day a cancellation lands and what it saves
         - while what is asked is loading, no terms — and the region is there to announce them
+    - a feature the tenant has already
+        - is said to be in the plan or the add-on, by its name
+        - in English with English quotation marks, and by the key without a name
 
 <!-- END proof -->
 
@@ -2284,6 +2290,7 @@ _Tested by:_
         - names the end of its period as well where the version it is on cannot run beside the plan
         - names the day it can end instead once the date has passed and the move is still to come
         - names the day a booking cancelled already ends, which cancelling again cannot move
+        - and never tells its holder to cancel it, which the cancel route would refuse
         - asks nothing of a retirement told for a version the booking is no longer on
     - the days a plan change blocked by an add-on names
         - are the last day the add-on runs and the first without it, in the installation’s zone
@@ -2465,6 +2472,7 @@ _Tested by:_
         - says the day it goes on sale is a day, for the page to write as it writes days
         - takes the successor from its first day
         - is refused the predecessor once its successor has taken over
+        - is told of a version off sale without a successor only that it is no longer sold
         - is refused a version superseded without a last day
         - is refused a draft
     - the preview of an add-on booking
@@ -2612,6 +2620,7 @@ _Tested by:_
         - says so where the announcements could not be read
         - shows the replacement, its list prices, the dates and whom it misses before anything is
           sent
+        - writes the list prices in the currency the installation sells in
         - an add-on with no version on sale says so, and asks for no preview
         - a blocker is said in words, and nothing can be announced
         - announcing asks for the code, names the bookings shown, and says what was sent
@@ -2830,6 +2839,7 @@ _Tested by:_
         - names the end of its period as well where the version it is on cannot run beside the plan
         - names the day it can end instead once the date has passed and the move is still to come
         - names the day a booking cancelled already ends, which cancelling again cannot move
+        - and never tells its holder to cancel it, which the cancel route would refuse
         - asks nothing of a retirement told for a version the booking is no longer on
 - `packages/nest/tests/a-retirement-is-offered-where-it-is-wired.test.js`
     - where add-on versions are retired, every plan change asks about the replacements

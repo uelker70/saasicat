@@ -310,7 +310,6 @@ describe('the package the subscription was concluded from', () => {
             global: { plugins: [inEnglish] },
             props: {
                 snapshot: { planId: 'PRO', capturedAt: AHEAD },
-                checkoutOfferId: 'offer-1',
                 capturedDays: DAYS,
                 formatDate,
                 formatCurrency: (value: number) => `€ ${value}`,
@@ -318,6 +317,6 @@ describe('the package the subscription was concluded from', () => {
         });
         mounted.push(wrapper);
 
-        showsOnly(wrapper.find('.sp-chip').text(), FROM, AHEAD);
+        showsOnly(wrapper.find('.sp-badge').text(), FROM, AHEAD);
     });
 });

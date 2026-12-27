@@ -207,7 +207,7 @@ describe('the open items', () => {
         expect(tableOf(wrapper, 'Open invoices').map((cells) => cells.slice(0, 8))).toEqual([
             [
                 'AHP-2026-000001',
-                '2026-10-15',
+                '10/15/2026',
                 '12',
                 'K-10001 · Northwind GmbH',
                 '€119',
@@ -217,7 +217,7 @@ describe('the open items', () => {
             ],
             [
                 'AHP-2026-000002',
-                '2026-11-03',
+                '11/03/2026',
                 '—',
                 'K-10002 · Fabrikam GmbH',
                 '€59.50',
@@ -289,7 +289,7 @@ describe('the open items', () => {
     test('list each open credit with its origin, and offer its payout only where the platform takes one', async () => {
         const paying = await mountOpenItems();
         expect(tableOf(paying.wrapper, 'Open credits').map((cells) => cells.slice(0, 5))).toEqual([
-            ['K-10002 · Fabrikam GmbH', 'A payment beyond its invoice', '2026-10-02', '€30', '€20'],
+            ['K-10002 · Fabrikam GmbH', 'A payment beyond its invoice', '10/02/2026', '€30', '€20'],
         ]);
         expect(
             paying.wrapper.find('button[aria-label="Record a payout to K-10002"]').exists(),
@@ -318,8 +318,8 @@ describe('the open items’ days', () => {
     ];
 
     for (const [timeZone, day] of [
-        ['Europe/Berlin', '2026-11-02'],
-        [undefined, '2026-11-01'],
+        ['Europe/Berlin', '11/02/2026'],
+        [undefined, '11/01/2026'],
     ] as const) {
         test(`are the days of ${timeZone ?? 'UTC, where the manifest names no zone'}: ${day}`, async () => {
             const { wrapper } = await mountOpenItems({

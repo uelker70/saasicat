@@ -39,7 +39,7 @@ const HELD_BY_THE_PILOT: AdminTenantDeletion = {
 const NEXT_RUN_EN =
     "Remove pilot status. The deletion has been due since 12/01/2026: once the pilot is revoked, the next run deletes the tenant's data for good, without another reminder.";
 const NEXT_RUN_DE =
-    'Pilot-Status entfernen. Die Löschung ist seit 01.12.2026 fällig: Nach dem Widerruf löscht der nächste Lauf die Daten des Mandanten endgültig, ohne weitere Erinnerung.';
+    'Der Mandant ist danach kein Pilot mehr. Die Löschung ist seit 01.12.2026 fällig: Nach dem Widerruf löscht der nächste Lauf die Daten des Mandanten endgültig, ohne weitere Erinnerung.';
 const AS_BEFORE = 'Remove pilot status. The subscription remains.';
 
 const mounted: { unmount: () => void }[] = [];

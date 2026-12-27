@@ -157,10 +157,10 @@ describe("the subscriber's record shows its credits", () => {
 
         expect(calls).toEqual([['credits', 's-1']]);
         expect(creditRows(wrapper).map((row) => row.slice(0, 5))).toEqual([
-            ['2026-02-01', 'Payment pi_1 for AHP-2026-000001', '€5', '€5', '€0'],
-            ['2026-02-02', 'Invoice AHP-2026-000002', '€40', '€7.50', '€32.50'],
+            ['02/01/2026', 'Payment pi_1 for AHP-2026-000001', '€5', '€5', '€0'],
+            ['02/02/2026', 'Invoice AHP-2026-000002', '€40', '€7.50', '€32.50'],
             [
-                '2026-02-03',
+                '02/03/2026',
                 'Cancellation of AHP-2026-000003: payment pi_2, not taken by its replacement',
                 '€12.16',
                 '€12.16',

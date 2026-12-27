@@ -65,7 +65,7 @@ const REFUSALS: ReadonlyArray<[string, Refusal | typeof NO_NETWORK, string]> = [
     [
         '401 MFA_NOT_SET_UP',
         refusal(401, { code: 'MFA_NOT_SET_UP' }),
-        'Run the MFA setup via the CLI first.',
+        "The second factor is not set up for this account yet. It is set up on the application's command line.",
     ],
     ['401 NOT_AUTHENTICATED', refusal(401, { code: 'NOT_AUTHENTICATED' }), 'Not authenticated'],
     ['403', refusal(403), 'You do not have permission for this action.'],
@@ -194,7 +194,7 @@ describe('a 401 while the code is asked for', () => {
 
     test('that names the code says only that', async () => {
         const card = await askedAgain(refusal(401, { code: 'MFA_FAILED' }));
-        expect(card).toContain('TOTP code invalid.');
+        expect(card).toContain('The code is not valid.');
         expect(card).not.toContain('session');
         expect(card).not.toContain('MFA not set up');
     });

@@ -22,8 +22,10 @@ import type {
     BundleRepository,
     BundleVersionRow,
     CatalogEntryRepository,
+    CheckoutOfferAddOnRefusal,
     CheckoutOfferLineItem,
     CheckoutOfferPriceBreakdown,
+    CheckoutOfferPromoCodeRefusal,
     CheckoutOfferPromoCodeSnapshot,
     CheckoutOfferPromotionSnapshot,
     CheckoutOfferRow,
@@ -39,6 +41,7 @@ import {
     buildFeatureRequiresIndex,
     collectUnsatisfiedRequires,
     promotionOnPrice,
+    promotionTextsFor,
 } from '@saasicat/core';
 
 import { resolveBundlePriceNet } from '../billing/bundle-price.js';
@@ -49,6 +52,7 @@ import {
     PLAN_REPOSITORY_TOKEN,
     PROMOTION_REPOSITORY_TOKEN,
 } from '../catalog/catalog.tokens.js';
+import { codedError } from '../errors/coded-error.js';
 import { promoCodeDiscountNet } from '../promo/calculator.js';
 import { discountOnPlan, payableBasisOf } from '../promo/code-rules.js';
 import { sumToCents } from '@saasicat/core';
@@ -64,9 +68,6 @@ import { versionOnSale } from '../billing/version-on-sale.js';
 import { TAX_TREATMENTS_TOKEN } from '../tax/tax.tokens.js';
 import { rateOfTheFile, type TaxTreatments } from '../tax/tax-treatments.js';
 import { effectiveNetOf } from './offer-money-at-rate.js';
-
-/** The language a promotion's texts fall back to, as the public catalogue reads them. */
-const DEFAULT_LOCALE = 'de';
 
 type Cycle = 'monthly' | 'yearly';
 
@@ -387,13 +388,11 @@ export class CheckoutOfferPricing {
         ]);
         const missingRequires = collectUnsatisfiedRequires([...selected], requiresIndex);
         if (missingRequires.length > 0) {
-            throw new UnprocessableEntityException({
-                code: CONTRACT_ERROR_CODES.CHECKOUT_OFFER_FEATURE_DEPENDENCY_UNSATISFIED,
-                message:
-                    'The selected plan does not cover all feature dependencies: ' +
-                    `[${missingRequires.join(', ')}] are missing from the plan + selected bundles.`,
-                missingRequires,
-            });
+            const { code, message } = codedError(
+                CONTRACT_ERROR_CODES.CHECKOUT_OFFER_FEATURE_DEPENDENCY_UNSATISFIED,
+                { missingRequires: missingRequires.join(', ') },
+            );
+            throw new UnprocessableEntityException({ code, message, missingRequires });
         }
     }
 
@@ -611,12 +610,11 @@ function promotionFor(
     const { promotion } = shown;
     const resolvedAmountNet = Math.max(0, sumToCents(priceNet, -shown.result.discounted));
     if (resolvedAmountNet <= 0) return null;
-    const texts = promotion.i18n?.[input.locale] ?? promotion.i18n?.[DEFAULT_LOCALE] ?? {};
     return {
         id: promotion.id,
         type: promotion.type,
         value: promotion.value,
-        label: texts.badge ?? '',
+        label: promotionTextsFor(promotion, input.locale).badge,
         resolvedAmountNet,
         appliesTo: [targetKey],
         billingCycle: promotion.billingCycle,
@@ -727,18 +725,22 @@ function coveredInOffer(
 }
 
 /** The reason an offer names for an add-on that cannot run beside its plan. */
-const OFFER_MISFIT_REASON: Record<AddOnMisfit, string> = {
+const OFFER_MISFIT_REASON: Record<AddOnMisfit, CheckoutOfferAddOnRefusal> = {
     'not-allowed': 'incompatible_with_plan',
     'not-priced': 'not_priced',
     'longer-rhythm': 'cycle_exceeds_plan',
 };
 
-function bundleNotOffered(bundleVersionId: string, reason: string): UnprocessableEntityException {
-    return new UnprocessableEntityException({
-        code: CONTRACT_ERROR_CODES.CHECKOUT_OFFER_BUNDLE_NOT_OFFERED,
-        message: `Bundle version '${bundleVersionId}' cannot be added to this offer (${reason}).`,
-        params: { bundleVersionId, reason },
-    });
+function bundleNotOffered(
+    bundleVersionId: string,
+    reason: CheckoutOfferAddOnRefusal,
+): UnprocessableEntityException {
+    return new UnprocessableEntityException(
+        codedError(CONTRACT_ERROR_CODES.CHECKOUT_OFFER_BUNDLE_NOT_OFFERED, {
+            bundleVersionId,
+            reason,
+        }),
+    );
 }
 
 function refusesThePromoCode(error: unknown): boolean {
@@ -752,7 +754,7 @@ function refusesThePromoCode(error: unknown): boolean {
     );
 }
 
-function promoCodeNotAccepted(reason: string): UnprocessableEntityException {
+function promoCodeNotAccepted(reason: CheckoutOfferPromoCodeRefusal): UnprocessableEntityException {
     return new UnprocessableEntityException({
         code: CONTRACT_ERROR_CODES.CHECKOUT_OFFER_PROMO_CODE_NOT_ACCEPTED,
         message: `The promo code cannot be applied to this offer (${reason}).`,

@@ -56,6 +56,14 @@ const KEEP = [
 ];
 
 /** A preview before the day, of a tenant that took its export, unless `overrides` say otherwise. */
+/** What is not charged yet: nothing, unless `given`. */
+const notCharged = (given = {}) => ({
+    due: [],
+    awaitingRenewal: [],
+    upToPlanChange: false,
+    ...given,
+});
+
 const previewOf = (overrides = {}) => ({
     tenant: { id: 't-1', slug: 'wien', name: 'Wien' },
     deletesOn: DAY,
@@ -66,6 +74,7 @@ const previewOf = (overrides = {}) => ({
     exportBlockedBySuspension: false,
     downloads: [{ at: '2026-11-03T10:00:00.000Z', size: 48_000_000, by: 'tenant-admin' }],
     refusal: null,
+    uncharged: notCharged(),
     keep: [],
     categories: LEGAL,
     digest: DIGEST,
@@ -96,7 +105,13 @@ const refusalOf = (code, params, dayParams) => ({
 
 /** A preview the operator cannot confirm, over `refusal`. */
 function refusedOf(refusal, overrides = {}) {
-    const { keep: _keep, categories: _categories, digest: _digest, ...shown } = previewOf();
+    const {
+        uncharged: _uncharged,
+        keep: _keep,
+        categories: _categories,
+        digest: _digest,
+        ...shown
+    } = previewOf();
     return { ...shown, refusal, ...overrides };
 }
 
@@ -107,7 +122,7 @@ const scheduled = (...wouldBeHeldBy) =>
     deletionOf({ kind: 'scheduled', deletesOn: DAY, wouldBeHeldBy });
 const halted = (...heldBy) => deletionOf({ kind: 'halted', deletesOn: DAY, heldBy });
 
-// @requirement SC-ADM-061 — The operator deletes a tenant held past its day with the safeguards of an early deletion
+// @requirement SC-ADM-075 — The operator deletes a tenant held past its day, guarded like an early deletion
 describe('where the deletion of a tenant is offered', () => {
     const BEGUN = { stores: [], resumptions: [] };
     for (const [what, deletion, offer] of [
@@ -151,6 +166,7 @@ const WRITE = {
     moment: (iso) => `<${iso}>`,
     size: (bytes) => `${bytes} B`,
     count: (value) => `#${value}`,
+    money: (amount, currency) => `${amount} ${currency}`,
 };
 
 const wordsIn = (locale) => ({
@@ -224,6 +240,114 @@ describe('what the operator reads before confirming', () => {
                 'What the tenant was told to keep itself',
             ],
         );
+    });
+
+    const PLAN_CHANGE_DUE = { reason: 'plan-change-due' };
+    const UNREADABLE = { reason: 'account-unreadable' };
+    const LOST_SINCE_THE_CHANGE = {
+        en: SA_MESSAGES.en.tenants.detail.deletion.reasons['plan-change-due'],
+        de: SA_MESSAGES.de.tenants.detail.deletion.reasons['plan-change-due'],
+    };
+    const eur = (amountNet) => ({ currency: 'EUR', amountNet });
+
+    // @requirement SC-ADM-077 — Before a deletion by hand the operator reads how much is not charged yet
+    for (const { what, uncharged, heldBy = [], en, de } of [
+        { what: 'nothing', uncharged: {}, en: [], de: [] },
+        {
+            what: 'an amount',
+            uncharged: { due: [eur(49.5)] },
+            en: [
+                'Not charged yet: 49.5 EUR net. The deletion loses this amount. It is only charged if billing runs successfully before the deletion.',
+            ],
+            de: [
+                'Noch nicht berechnet: 49.5 EUR netto. Mit der Löschung geht dieser Betrag verloren. Er wird nur noch berechnet, wenn die Abrechnung vor der Löschung erfolgreich läuft.',
+            ],
+        },
+        {
+            what: 'an amount in one currency and a credit in another',
+            uncharged: { due: [{ currency: 'CHF', amountNet: 9 }, eur(-24.5)] },
+            en: [
+                'Not charged yet: 9 CHF net. The deletion loses this amount. It is only charged if billing runs successfully before the deletion.',
+                'Not credited yet: 24.5 EUR net. The deletion loses this credit of the subscriber’s. It is only written if billing runs successfully before the deletion.',
+            ],
+            de: [
+                'Noch nicht berechnet: 9 CHF netto. Mit der Löschung geht dieser Betrag verloren. Er wird nur noch berechnet, wenn die Abrechnung vor der Löschung erfolgreich läuft.',
+                'Noch nicht gutgeschrieben: 24.5 EUR netto. Mit der Löschung geht diese Gutschrift für den Vertragspartner verloren. Sie wird nur noch erstellt, wenn die Abrechnung vor der Löschung erfolgreich läuft.',
+            ],
+        },
+        {
+            what: 'an amount up to a change of plan that is due, beside the hold',
+            uncharged: { due: [eur(49)], upToPlanChange: true },
+            heldBy: [PLAN_CHANGE_DUE],
+            en: [
+                'For the time before the change of plan that is due, 49 EUR net is not charged yet. The deletion loses this amount as well. It is only charged if billing runs successfully before the deletion.',
+            ],
+            de: [
+                'Für die Zeit vor dem fälligen Planwechsel sind 49 EUR netto noch nicht berechnet. Auch dieser Betrag geht mit der Löschung verloren. Er wird nur noch berechnet, wenn die Abrechnung vor der Löschung erfolgreich läuft.',
+            ],
+        },
+        {
+            what: 'a credit up to a change of plan that is due',
+            uncharged: { due: [eur(-3)], upToPlanChange: true },
+            heldBy: [PLAN_CHANGE_DUE],
+            en: [
+                'For the time before the change of plan that is due, 3 EUR net is not credited yet. The deletion loses this credit of the subscriber’s as well. It is only written if billing runs successfully before the deletion.',
+            ],
+            de: [
+                'Für die Zeit vor dem fälligen Planwechsel sind 3 EUR netto noch nicht gutgeschrieben. Auch diese Gutschrift für den Vertragspartner geht mit der Löschung verloren. Sie wird nur noch erstellt, wenn die Abrechnung vor der Löschung erfolgreich läuft.',
+            ],
+        },
+        {
+            what: 'an amount up to a change of plan no hold names, whether it is a pilot not being known',
+            uncharged: { due: [eur(49)], upToPlanChange: true },
+            heldBy: [{ reason: 'pilot-unknown' }],
+            en: [
+                LOST_SINCE_THE_CHANGE.en,
+                'For the time before the change of plan that is due, 49 EUR net is not charged yet. The deletion loses this amount as well. It is only charged if billing runs successfully before the deletion.',
+            ],
+            de: [
+                LOST_SINCE_THE_CHANGE.de,
+                'Für die Zeit vor dem fälligen Planwechsel sind 49 EUR netto noch nicht berechnet. Auch dieser Betrag geht mit der Löschung verloren. Er wird nur noch berechnet, wenn die Abrechnung vor der Löschung erfolgreich läuft.',
+            ],
+        },
+        {
+            what: 'an amount, and more for a period no renewal opened',
+            uncharged: { due: [eur(49)], awaitingRenewal: [eur(54)] },
+            en: [
+                'Not charged yet: 49 EUR net. The deletion loses this amount. It is only charged if billing runs successfully before the deletion.',
+                'The subscription or an add-on was not renewed up to its end. For the time that is missing, 54 EUR net is not charged yet. Deleting the tenant by hand loses this amount. The automatic deletion charges it first.',
+            ],
+            de: [
+                'Noch nicht berechnet: 49 EUR netto. Mit der Löschung geht dieser Betrag verloren. Er wird nur noch berechnet, wenn die Abrechnung vor der Löschung erfolgreich läuft.',
+                'Das Abonnement oder ein Zusatzpaket wurde nicht bis zum Ende verlängert. Für die fehlende Zeit sind 54 EUR netto noch nicht berechnet. Mit einer Löschung von Hand geht dieser Betrag verloren. Die automatische Löschung berechnet ihn vorher.',
+            ],
+        },
+        {
+            what: 'an amount nobody can work out: none is claimed, the hold says it',
+            uncharged: null,
+            heldBy: [UNREADABLE],
+            en: [],
+            de: [],
+        },
+    ]) {
+        test(`what is not charged yet, ${what}, is said before it is lost`, () => {
+            const preview = previewOf({
+                uncharged: uncharged && notCharged(uncharged),
+                heldBy,
+            });
+            assert.deepEqual(worded(preview, 'en').warnings, en);
+            assert.deepEqual(worded(preview, 'de').warnings, de);
+        });
+    }
+
+    // @requirement SC-ADM-077 — Before a deletion by hand the operator reads how much is not charged yet
+    test('what is not charged yet comes before the export never taken', () => {
+        const { warnings } = worded(
+            previewOf({ uncharged: notCharged({ due: [eur(1)] }), downloads: [] }),
+        );
+        assert.equal(warnings.length, 2);
+        assert.match(warnings[0], /^Not charged yet: 1 EUR net\./);
+        assert.equal(warnings[1], NEVER_TAKEN);
     });
 
     const NEVER_TAKEN =
@@ -729,7 +853,7 @@ describe('reading what the deletion would do', () => {
     });
 });
 
-// @requirement SC-ADM-061 — The operator deletes a tenant held past its day with the safeguards of an early deletion
+// @requirement SC-ADM-075 — The operator deletes a tenant held past its day, guarded like an early deletion
 // @requirement SC-ADM-020 — Six actions require a written reason, cancelling an invoice among them
 describe('deleting the tenant', () => {
     // @requirement SC-ADM-019 — Early deletion, cancelling an invoice and joining a subscriber need a second factor
@@ -740,7 +864,7 @@ describe('deleting the tenant', () => {
 
         assert.deepEqual(begun, BEGUN);
         assert.deepEqual(calls.slice(1), [
-            ['mfa', 'Delete tenant “Wien”. Enter the TOTP code.'],
+            ['mfa', 'Delete tenant “Wien”. Enter the code from the authenticator app.'],
             ['delete', 'wien', CONFIRMATION, '123456'],
         ]);
         assert.deepEqual(notices, [

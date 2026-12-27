@@ -7,6 +7,8 @@ import {
 
 import type { PlatformErrorBody, PlatformErrorCode } from '@saasicat/core';
 
+type RefusalValues = NonNullable<PlatformErrorBody['params']>;
+
 /**
  * Builds the body of a coded exception.
  *
@@ -24,7 +26,9 @@ import type { PlatformErrorBody, PlatformErrorCode } from '@saasicat/core';
  * the cent with its currency, `19.00 EUR`.
  *
  * Use it wherever there is no reason to word the message differently from the
- * catalogue:
+ * catalogue. Where there is one — the message names a method to implement, or
+ * a header a page never sees — the sentence is written out beside the code and
+ * the reason in front of it, `// Own words: …`; a test refuses it without:
  *
  *     throw new BadRequestException(codedError(REGISTRATION_ERROR_CODES.OTP_INVALID));
  *     throw new NotFoundException(codedError(BILLING_ERROR_CODES.TENANT_NOT_FOUND, { slug }));
@@ -32,7 +36,20 @@ import type { PlatformErrorBody, PlatformErrorCode } from '@saasicat/core';
  */
 export function codedError(
     code: PlatformErrorCode,
-    params?: Record<string, unknown>,
+): Omit<PlatformErrorBody, 'params' | 'moneyParams'>;
+export function codedError<Params extends RefusalValues>(
+    code: PlatformErrorCode,
+    params: Params,
+    moneyParams?: readonly string[],
+): Omit<PlatformErrorBody, 'params'> & { params: Params };
+export function codedError(
+    code: PlatformErrorCode,
+    params?: RefusalValues,
+    moneyParams?: readonly string[],
+): PlatformErrorBody;
+export function codedError(
+    code: PlatformErrorCode,
+    params?: RefusalValues,
     moneyParams?: readonly string[],
 ): PlatformErrorBody {
     const named =

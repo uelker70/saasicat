@@ -8,6 +8,8 @@ import { ref } from 'vue';
 
 import {
     AdminError,
+    SA_LOCALES,
+    SA_MESSAGES,
     blockerText,
     isRetirable,
     notToldReasonParts,
@@ -279,6 +281,29 @@ describe('how a preview reads', () => {
         );
         assert.equal(blockerText(blocker, {}), 'Version 1 of STANDARD is still on sale.');
     });
+});
+
+// @requirement SC-READ-008 — There is one way to do each thing, not two right answers
+describe('what stands in the way of a retirement is said once', () => {
+    const DIALOGS = { planDetail: 'a plan version', bundles: 'an add-on version' };
+
+    for (const locale of SA_LOCALES) {
+        for (const [chapter, retired] of Object.entries(DIALOGS)) {
+            test(`${locale}: the dialog of ${retired} says it as the platform does`, () => {
+                const { codes } = SA_MESSAGES[locale].errors;
+                const { blockers, warnings = {} } = SA_MESSAGES[locale][chapter].retireDialog;
+
+                assert.ok(Object.keys(blockers).length > 0);
+                for (const [code, sentence] of Object.entries(blockers)) {
+                    assert.equal(sentence, codes[code], code);
+                }
+                // A warning goes on to say that the announcement is open all the same.
+                for (const [code, sentence] of Object.entries(warnings)) {
+                    assert.ok(sentence.startsWith(`${codes[code]} `), `${code}: “${sentence}”`);
+                }
+            });
+        }
+    }
 });
 
 /**

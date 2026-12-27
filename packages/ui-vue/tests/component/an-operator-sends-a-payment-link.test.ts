@@ -263,8 +263,8 @@ describe('what the record lists beside an invoice', () => {
         });
 
         expect(listed(`Payment links of invoice ${NUMBER}`)).toEqual([
-            'Payment link of 2026-12-18, valid through 2027-01-01 Email not sent',
-            'Payment link of 2026-12-15, valid through 2026-12-29 Email sent',
+            'Payment link of 12/18/2026, valid through 01/01/2027 Email not sent',
+            'Payment link of 12/15/2026, valid through 12/29/2026 Email sent',
         ]);
         expect(listed(`Payment pages of invoice ${NUMBER}`)).toBeNull();
     });
@@ -302,12 +302,12 @@ describe('what the record lists beside an invoice', () => {
                 paymentMethodType: 'card',
                 resolvedAt: '2026-12-18T13:09:00.000Z',
             },
-            'Paid on 2026-12-18 (card)',
+            'Paid on 12/18/2026 (card)',
         ],
         [
             'paid by a method the platform does not know',
             { status: 'PAID', resolvedAt: '2026-12-18T13:09:00.000Z' },
-            'Paid on 2026-12-18',
+            'Paid on 12/18/2026',
         ],
         ['that ran out', { status: 'ENDED' }, 'Ended, no payment received'],
         [
@@ -317,7 +317,7 @@ describe('what the record lists beside an invoice', () => {
                 paymentMethodType: 'sepa_debit',
                 resolvedAt: '2026-12-22T09:00:00.000Z',
             },
-            'Payment failed on 2026-12-22 (direct debit)',
+            'Payment failed on 12/22/2026 (direct debit)',
         ],
     ] satisfies [string, Partial<AdminInvoicePaymentPage>, string][]) {
         // @requirement SC-A11Y-006 — Information is never carried by colour alone
@@ -327,7 +327,7 @@ describe('what the record lists beside an invoice', () => {
             });
 
             const [entry] = listed(`Payment pages of invoice ${NUMBER}`) ?? [];
-            expect(entry).toMatch(/^Payment page of \d{4}-\d\d-\d\d for €59 /);
+            expect(entry).toMatch(/^Payment page of \d\d\/\d\d\/\d{4} for €59 /);
             expect(entry?.endsWith(`€59 ${said}`), entry).toBe(true);
         });
     }
@@ -350,7 +350,7 @@ describe('what the record lists beside an invoice', () => {
         });
 
         expect(listed(`Payment pages of invoice ${NUMBER}`)?.[0]).toContain(
-            'Open through 2100-01-01',
+            'Open through 01/01/2100',
         );
     });
 
@@ -373,9 +373,9 @@ describe('what the record lists beside an invoice', () => {
         const label = `Payment links of invoice ${NUMBER}`;
 
         expect(listed(label)?.map((entry) => entry.slice(0, 26))).toEqual([
-            'Payment link of 2026-12-12',
-            'Payment link of 2026-12-11',
-            'Payment link of 2026-12-10',
+            'Payment link of 12/12/2026',
+            'Payment link of 12/11/2026',
+            'Payment link of 12/10/2026',
         ]);
 
         const all = wrapper.get<HTMLButtonElement>(
@@ -463,7 +463,7 @@ describe('a payment link sent from the subscriber’s record', () => {
         ]);
         expect([asked('payments'), asked('record')]).toEqual([2, 2]);
         expect(listed(`Payment links of invoice ${NUMBER}`)).toEqual([
-            'Payment link of 2026-12-18, valid through 2027-01-01 Email sent',
+            'Payment link of 12/18/2026, valid through 01/01/2027 Email sent',
         ]);
         expect(document.querySelector('.sa-dialog')).toBeNull();
         expect(document.querySelector('.mfa-card')).toBeNull();

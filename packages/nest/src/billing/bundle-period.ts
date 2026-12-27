@@ -389,6 +389,11 @@ export interface BundlePlanContext {
     canceledAt?: Date | null;
     pendingEffectiveAt?: Date | null;
     /**
+     * The rhythm that change lands in, or null where it names none, for the
+     * reason `PeriodRollInput` gives.
+     */
+    pendingBillingCycle?: string | null;
+    /**
      * The plan's own window: `currentPeriodStart` and `currentPeriodEnd` of its
      * subscription, both null while it has no paid period.
      *
@@ -466,7 +471,7 @@ export function computeNextBundlePeriod(
                   endsAt,
                   declaredAt: endsAt === ownEnd ? booking.canceledAt : plan.canceledAt,
                   windowEnd: booking.currentPeriodEnd,
-                  pendingEffectiveAt: plan.pendingEffectiveAt,
+                  subscription: plan,
               })
             : now;
     if (at === null) return null;

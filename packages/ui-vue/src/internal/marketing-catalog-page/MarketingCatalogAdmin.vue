@@ -153,15 +153,16 @@
                             />
                         </div>
                     </div>
-                    <div>
+                    <div class="sa-marketing-admin-setting" :data-label="msg.admin.colVisible">
                         <q-toggle
                             :model-value="row.m.visible"
+                            :aria-label="`${msg.admin.colVisible} · ${row.plan.label}`"
                             dense
                             :disable="!row.liveVersion || busy || unread"
                             @update:model-value="$emit('patch', row, { visible: $event })"
                         />
                     </div>
-                    <div>
+                    <div class="sa-marketing-admin-setting" :data-label="msg.admin.colBadge">
                         <MarketingEntryField
                             class="sa-marketing-field--badge"
                             :row="row"
@@ -172,9 +173,10 @@
                             :disable="!row.liveVersion || unread"
                         />
                     </div>
-                    <div>
+                    <div class="sa-marketing-admin-setting" :data-label="msg.admin.colHighlight">
                         <q-toggle
                             :model-value="row.m.highlight"
+                            :aria-label="`${msg.admin.colHighlight} · ${row.plan.label}`"
                             dense
                             :disable="!row.liveVersion || busy || unread"
                             @update:model-value="$emit('patch', row, { highlight: $event })"
@@ -485,6 +487,7 @@ import { useRowReorder } from '../../vue/use-row-reorder.js';
 import { useSaMessages } from '../../vue/use-super-admin-i18n.js';
 import { useVersionSaleText } from '../../vue/use-version-sale-text.js';
 import MarketingEntryField from './MarketingEntryField.vue';
+import { trialCtaText } from './trial-words.js';
 import type {
     FeatureSuggestion,
     MarketingFieldEdits,
@@ -681,7 +684,7 @@ function moveBy(index: number, direction: -1 | 1): void {
 
 /** Hint below the trial toggle — shows the auto CTA text for the set trial days. */
 function trialCtaHint(row: MarketingRow): string {
-    const cta = formatMessage(msg.value.cta.trial, { days: row.m.trialDays });
+    const cta = trialCtaText(msg.value.cta, row.m.trialDays);
     return formatMessage(msg.value.admin.ctaAutoHint, { cta });
 }
 </script>

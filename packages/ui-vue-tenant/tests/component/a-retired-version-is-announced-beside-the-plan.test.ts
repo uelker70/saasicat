@@ -216,7 +216,7 @@ describe('a retired version, beside the plan', () => {
         );
         expect(rows[0]).toEqual([i18n.versionOfferPriceMonthly, '€ 49.00', '€ 59.00']);
         expect(text).toContain(
-            'Bis einschließlich 2027-01-31 können Sie ohne Kündigungsfrist zum Ende Ihrer laufenden Periode kündigen.',
+            'Bis einschließlich 2027-01-31 können Sie ohne Kündigungsfrist zum Ende Ihres laufenden Abrechnungszeitraums kündigen.',
         );
     });
 
@@ -285,7 +285,7 @@ describe('the switch to the replacement, before the date', () => {
         await confirmingTheSwitch({ priceNet: 45, held: null });
 
         expect(dialogText()).toContain(
-            'Ab Ihrer nächsten Periode am 2026-11-01 zahlen Sie € 45.00 netto/Monat.',
+            'Ab Ihrem nächsten Abrechnungszeitraum am 2026-11-01 zahlen Sie € 45.00 netto/Monat.',
         );
     });
 
@@ -331,7 +331,7 @@ describe('the switch to the replacement, before the date', () => {
             ERROR_MESSAGES_DE.PLAN_CHANGE_BLOCKED,
         );
         expect([...alert.querySelectorAll('li')].map((li) => li.textContent!.trim())).toEqual([
-            'Aktuelle Nutzung 6 überschreitet das Limit von 5 (users), das Sie mit dem Paket Standard hätten. Bitte zuerst die Nutzung reduzieren.',
+            'Das Paket Standard reicht für Ihren jetzigen Verbrauch nicht: Sie nutzen 6, das Limit liegt dort bei 5 (users). Bitte verringern Sie zuerst den Verbrauch.',
         ]);
     });
 });
@@ -411,7 +411,7 @@ describe('what switching early does to the add-ons beside the plan, asked before
 
         expect(addOnsSaidIn(confirmation())).toEqual({
             lines: [
-                'Calendar ist in Standard enthalten. Ihr Add-on endet mit diesem Wechsel, und € 5.00 des schon Bezahlten rechnen wir Ihnen an.',
+                'Calendar ist in Standard enthalten. Ihr Zusatzpaket endet mit diesem Wechsel, und € 5.00 des schon Bezahlten rechnen wir Ihnen an.',
             ],
             total: SAID.toAccount('€ 5.00'),
         });
@@ -468,7 +468,7 @@ const ARCHIVE_RUNS_ON: Pick<VersionRetiredNotice, 'addOnsOverlapping'> = {
 
 const ON_THE_DATE = {
     dmsEnds:
-        'DMS ist in Professional enthalten, deshalb endet Ihr Add-on am 2027-02-01, wenn Ihr Abonnement auf die neue Version übergeht.',
+        'DMS ist in Professional enthalten, deshalb endet Ihr Zusatzpaket am 2027-02-01, wenn Ihr Abonnement auf die neue Version übergeht.',
     archiveRunsOn:
         'Archive ist gekündigt und läuft bis 2027-02-15; bis dahin bezahlen Sie seine Funktionen doppelt, einmal in Professional.',
 };

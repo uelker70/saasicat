@@ -333,11 +333,9 @@ export class CheckoutOfferService {
     async getById(id: string, tx?: TransactionContext): Promise<CheckoutOfferRow> {
         const row = await this.repo.findById(id, tx);
         if (!row) {
-            throw new NotFoundException({
-                code: CONTRACT_ERROR_CODES.CHECKOUT_OFFER_NOT_FOUND,
-                message: `CheckoutOffer '${id}' not found`,
-                params: { offerId: id },
-            });
+            throw new NotFoundException(
+                codedError(CONTRACT_ERROR_CODES.CHECKOUT_OFFER_NOT_FOUND, { offerId: id }),
+            );
         }
         return row;
     }
@@ -1253,9 +1251,7 @@ export class CheckoutOfferService {
         }
         if (violations.length > 0) {
             throw new UnprocessableEntityException({
-                code: CONTRACT_ERROR_CODES.CHECKOUT_OFFER_BUNDLE_VERSION_NOT_BOOKABLE,
-                message:
-                    'At least one bundle version from the checkout offer is no longer bookable.',
+                ...codedError(CONTRACT_ERROR_CODES.CHECKOUT_OFFER_BUNDLE_VERSION_NOT_BOOKABLE),
                 violations,
             });
         }
@@ -1263,25 +1259,21 @@ export class CheckoutOfferService {
 
     private assertOpen(existing: CheckoutOfferRow, action: 'changed' | 'consumed' | 'held'): void {
         if (existing.status === 'consumed') {
-            throw new ConflictException({
-                code: CONTRACT_ERROR_CODES.CHECKOUT_OFFER_ALREADY_CONSUMED,
-                message: `Checkout offer '${existing.id}' has already been consumed and cannot be ${action}`,
-                params: { offerId: existing.id, action },
-            });
+            throw new ConflictException(
+                codedError(CONTRACT_ERROR_CODES.CHECKOUT_OFFER_ALREADY_CONSUMED, {
+                    offerId: existing.id,
+                    action,
+                }),
+            );
         }
-        if (existing.status === 'expired') {
-            throw new ConflictException({
-                code: CONTRACT_ERROR_CODES.CHECKOUT_OFFER_EXPIRED,
-                message: `Checkout offer '${existing.id}' has expired and cannot be ${action}`,
-                params: { offerId: existing.id, action, validUntil: existing.validUntil ?? null },
-            });
-        }
-        if (this.isExpired(existing)) {
-            throw new ConflictException({
-                code: CONTRACT_ERROR_CODES.CHECKOUT_OFFER_EXPIRED,
-                message: `CheckoutOffer '${existing.id}' has expired and cannot be ${action}`,
-                params: { offerId: existing.id, action, validUntil: existing.validUntil ?? null },
-            });
+        if (existing.status === 'expired' || this.isExpired(existing)) {
+            throw new ConflictException(
+                codedError(CONTRACT_ERROR_CODES.CHECKOUT_OFFER_EXPIRED, {
+                    offerId: existing.id,
+                    action,
+                    validUntil: existing.validUntil ?? null,
+                }),
+            );
         }
     }
 
@@ -1403,6 +1395,7 @@ function laterOf(a: Date, b: Date): Date {
 function offerChanged(offerId: string, during = 'it was being concluded'): ConflictException {
     return new ConflictException({
         code: CONTRACT_ERROR_CODES.CHECKOUT_OFFER_CHANGED,
+        // Own words: says which step met the change.
         message: `Checkout offer '${offerId}' changed while ${during}. Load it again.`,
         params: { offerId },
     });

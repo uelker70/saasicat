@@ -17,11 +17,13 @@ export interface CopyTextPorts {
 export interface CopyText {
     /** Copies `text`, and tells the operator whether it worked; a failure is notified, not thrown. */
     copy(text: string): Promise<void>;
+    /** The same for a password, which no notification repeats. */
+    copySecret(password: string): Promise<void>;
 }
 
 export function useCopyText(ports: CopyTextPorts): CopyText {
     const common = useSaMessages('common');
-    async function copy(text: string): Promise<void> {
+    async function write(text: string, copied: () => string): Promise<void> {
         const clipboard =
             ports.clipboard === undefined
                 ? (globalThis.navigator?.clipboard ?? null)
@@ -35,7 +37,10 @@ export function useCopyText(ports: CopyTextPorts): CopyText {
             report(() => ports.notify('negative', common.value.copyFailed));
             return;
         }
-        report(() => ports.notify('positive', formatMessage(common.value.copiedText, { text })));
+        report(() => ports.notify('positive', copied()));
     }
-    return { copy };
+    return {
+        copy: (text) => write(text, () => formatMessage(common.value.copiedText, { text })),
+        copySecret: (password) => write(password, () => common.value.copiedPassword),
+    };
 }

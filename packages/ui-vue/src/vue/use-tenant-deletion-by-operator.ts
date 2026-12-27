@@ -1,5 +1,5 @@
 // The operator deletes a tenant with their own hand, from the tenant's page
-// (`SC-ADM-020`, `SC-ADM-061`): offered where the manifest announces it and
+// (`SC-ADM-020`, `SC-ADM-075`): offered where the manifest announces it and
 // core's rule allows it, opened on the server's preview, and confirmed behind
 // the second factor with the kind of reason, the reason and the tenant's name.
 //

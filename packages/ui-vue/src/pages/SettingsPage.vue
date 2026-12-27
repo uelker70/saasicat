@@ -99,6 +99,7 @@ import AdminHero from '../ui/page/AdminHero.vue';
 import AdminPage from '../ui/page/AdminPage.vue';
 import AdminSection from '../ui/page/AdminSection.vue';
 import { type ResourceOverride, useResource } from '../vue/resource-registry.js';
+import { useActorName } from '../vue/use-actor-name.js';
 import { useAppliedSettings } from '../vue/use-applied-settings.js';
 import { useSaMessages, useSuperAdminI18n } from '../vue/use-super-admin-i18n.js';
 import { useSuperAdminNotify } from '../quasar/notify.js';
@@ -124,6 +125,7 @@ const props = withDefaults(
 const msg = useSaMessages('settings');
 const nav = useSaMessages('nav');
 const { intlLocale } = useSuperAdminI18n();
+const nameOf = useActorName();
 // The data layer, reached by name — no endpoint to pass in.
 const { view, loading, error, acknowledging, reload, acknowledge } = useAppliedSettings(
     useResource('settings', props.resources),
@@ -163,7 +165,7 @@ const differenceColumns = computed(() => [
 
 function seenBy(change: SettingsChangeView): string {
     return formatMessage(msg.value.changes.acknowledgedBy, {
-        who: change.acknowledgedBy ?? '—',
+        who: nameOf(change.acknowledgedBy),
         when: formatDateTime(change.acknowledgedAt) ?? '—',
     });
 }

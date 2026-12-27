@@ -129,6 +129,7 @@ export class PlansService {
         if (typeof this.repo.hardDelete !== 'function') {
             throw new UnprocessableEntityException({
                 code: CATALOG_ERROR_CODES.PLAN_HARD_DELETE_NOT_IMPLEMENTED,
+                // Own words: names the method the adapter lacks.
                 message:
                     'Hard delete is not implemented in the current repository. ' +
                     'Implement PlanRepository.hardDelete.',

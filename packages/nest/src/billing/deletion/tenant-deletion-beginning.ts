@@ -1,6 +1,6 @@
 // The one transaction a tenant's deletion begins in, whoever begins it: the run
 // on its day (`SC-PRIV-022`), or the operator with their own hand, before the
-// day (`SC-ADM-020`) or past it where the platform held it (`SC-ADM-061`). It
+// day (`SC-ADM-020`) or past it where the platform held it (`SC-ADM-075`). It
 // writes the record and the `deleting` reason, which stops everybody of the
 // tenant, the operator acting as it included, from then on; erasing is the
 // run's alone, so that whatever stops a deletion under way finds one way to go

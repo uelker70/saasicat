@@ -1,8 +1,9 @@
 // TenantDeleteNowCliFlow — `<app> tenants delete-now`.
 //
 // Deletes a tenant with the operator's own hand: before its deletion day for a
-// legal reason, or after it where only the platform still holds it, as a pilot
-// or a suspended tenant (`SC-ADM-061`):
+// legal reason, or after it where only the platform still holds it: a pilot, a
+// suspended tenant, or one whose change of plan is due and not made
+// (`SC-ADM-075`):
 //
 //     <app> tenants delete-now weber                # shows what would be deleted
 //     <app> tenants delete-now weber --apply --preview <digest> \

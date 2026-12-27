@@ -54,6 +54,8 @@ describe('computeNextPeriod', () => {
             pendingEffectiveAt: null,
         };
         const roll = (overrides) => computeNextPeriod({ ...left, ...overrides }, NOW);
+        const DUE = new Date('2026-04-16');
+        const A_YEAR_BEFORE = new Date('2025-04-26');
 
         test('rolls to the period its last moment lies in, whole, and once', () => {
             const last = roll({});
@@ -93,6 +95,34 @@ describe('computeNextPeriod', () => {
                 'where the row does not say whether a plan change is scheduled',
                 { pendingEffectiveAt: undefined },
                 false,
+            ],
+            [
+                'beside a change into the year this end settles, which no run makes',
+                { pendingEffectiveAt: DUE, pendingBillingCycle: 'YEARLY' },
+                true,
+            ],
+            [
+                'beside a change in the same rhythm, which a run still makes',
+                { pendingEffectiveAt: DUE, pendingBillingCycle: 'MONTHLY' },
+                false,
+            ],
+            [
+                'beside a change that names no rhythm, which is one into the month',
+                { pendingEffectiveAt: DUE, pendingBillingCycle: null },
+                false,
+            ],
+            [
+                'beside a change into the year whose first year is over as the end lands',
+                { pendingEffectiveAt: A_YEAR_BEFORE, pendingBillingCycle: 'YEARLY' },
+                false,
+            ],
+            [
+                'beside one whose first year would end a millisecond after it',
+                {
+                    pendingEffectiveAt: new Date(A_YEAR_BEFORE.getTime() + 1),
+                    pendingBillingCycle: 'YEARLY',
+                },
+                true,
             ],
         ]) {
             test(`${what}: ${moves ? 'rolls' : 'stays'}`, () => {

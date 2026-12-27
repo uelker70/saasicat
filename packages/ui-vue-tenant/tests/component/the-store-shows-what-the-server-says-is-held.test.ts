@@ -118,7 +118,7 @@ describe('an add-on the server says is covered', () => {
         expect(offered(wrapper)).toBe(false);
         expect(badge(wrapper).text()).toBe('Already included');
         expect(reason(wrapper).text()).toBe(
-            'Every feature of this bundle is already included in PRO.',
+            'Every feature of this add-on is already included in PRO.',
         );
         expect(card(wrapper).classes()).toContain('sp-bundle-store__card--disabled');
     });
@@ -128,7 +128,7 @@ describe('an add-on the server says is covered', () => {
 
         expect(offered(wrapper)).toBe(false);
         expect(reason(wrapper).text()).toBe(
-            'Every feature of this bundle is already included in Archive.',
+            'Every feature of this add-on is already included in Archive.',
         );
     });
 
@@ -136,7 +136,7 @@ describe('an add-on the server says is covered', () => {
         const wrapper = storeShowing({ standing: { state: 'covered', coveredBy: 'PRO, Archive' } });
 
         expect(reason(wrapper).text()).toBe(
-            'Every feature of this bundle is already included in PRO, Archive.',
+            'Every feature of this add-on is already included in PRO, Archive.',
         );
     });
 
@@ -148,7 +148,7 @@ describe('an add-on the server says is covered', () => {
 
         expect(badge(wrapper).text()).toBe('Schon enthalten');
         expect(reason(wrapper).text()).toBe(
-            'Alle Funktionen dieses Bundles sind schon in PRO enthalten.',
+            'Alle Funktionen dieses Zusatzpakets sind schon in PRO enthalten.',
         );
     });
 
@@ -305,7 +305,7 @@ describe('the plan section', () => {
 
         expect(offered(wrapper)).toBe(false);
         expect(reason(wrapper).text()).toBe(
-            'Every feature of this bundle is already included in PRO.',
+            'Every feature of this add-on is already included in PRO.',
         );
     });
 

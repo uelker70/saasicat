@@ -34,14 +34,17 @@
             </button>
         </div>
         <div class="sa-marketing-meta">
-            <span>catalogVersion</span>
-            <code>{{ catalogVersion }}</code>
-            <span>·</span>
             <span
-                >locale <code>{{ activeLocale }}</code></span
+                >{{ msg.toolbar.version }} <code>{{ catalogVersion }}</code></span
             >
             <span>·</span>
-            <span>currency <code>EUR</code></span>
+            <span
+                >{{ msg.toolbar.language }} <code>{{ activeLocale }}</code></span
+            >
+            <span>·</span>
+            <span
+                >{{ msg.toolbar.currency }} <code>{{ currency }}</code></span
+            >
         </div>
     </div>
 </template>
@@ -55,6 +58,8 @@ defineProps<{
     activePromoCount: number;
     catalogVersion: string;
     activeLocale: string;
+    /** ISO 4217, as the prices of the page are written in. */
+    currency: string;
 }>();
 
 defineEmits<{

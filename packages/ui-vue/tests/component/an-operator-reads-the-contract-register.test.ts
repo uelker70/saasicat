@@ -11,7 +11,7 @@
 // @requirement SC-ADM-046 — The contract register reads where each contract stands on a day of the installation
 
 import { afterEach, describe, expect, test } from 'vitest';
-import { defineComponent } from 'vue';
+import { defineComponent, ref } from 'vue';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import type { AdminRegisterContract } from '@saasicat/core';
 
@@ -24,6 +24,7 @@ import {
     type StandardPageRoute,
 } from '../../src/vue/standard-page-routes.js';
 import { SUPER_ADMIN_MANIFEST_KEY } from '../../src/vue/super-admin-context.js';
+import { createSuperAdminI18n, SUPER_ADMIN_I18N_KEY } from '../../src/vue/use-super-admin-i18n.js';
 import { settle } from './support/dialog-flow.js';
 import { provideStubResources } from './support/stub-resources.js';
 
@@ -79,7 +80,9 @@ async function mountRegister({
     contracts = CONTRACTS,
     next = null,
     standardPageRoute = standardPageRouteOf(undefined),
+    locale = 'en',
 }: {
+    locale?: 'de' | 'en';
     contracts?: AdminRegisterContract[];
     next?: string | null;
     standardPageRoute?: StandardPageRoute;
@@ -101,6 +104,8 @@ async function mountRegister({
     // SAFETY: the key is the symbol the page injects its manifest under, typed
     // as Vue's injection key rather than as a symbol.
     const manifestKey = SUPER_ADMIN_MANIFEST_KEY as symbol;
+    // SAFETY: as above, for the language.
+    const i18nKey = SUPER_ADMIN_I18N_KEY as symbol;
     const wrapper = mountWithQuasar(defineComponent({ template: '<router-view />' }), {
         attachTo: document.body,
         global: {
@@ -121,6 +126,7 @@ async function mountRegister({
                     },
                 }),
                 [manifestKey]: () => manifest,
+                [i18nKey]: createSuperAdminI18n({ locale: ref(locale) }),
                 [STANDARD_PAGE_ROUTES_KEY]: standardPageRoute,
             },
         },
@@ -143,7 +149,7 @@ describe('the contract register', () => {
         const { wrapper, asked } = await mountRegister();
 
         expect(asked).toEqual([{ state: 'in-force' }]);
-        expect(wrapper.find('section h2').text()).toBe('As of 2026-02-17');
+        expect(wrapper.find('section h2').text()).toBe('As of 02/17/2026');
     });
 
     test('lists each contract with its subscriber, its tenant, what it was concluded on, its term, its standing and its price', async () => {
@@ -154,7 +160,7 @@ describe('the contract register', () => {
                 'K-10001 · Northwind GmbH',
                 'Northwind',
                 'Pro + SMS',
-                'from 2026-01-01, open-ended',
+                'from 01/01/2026, open-ended',
                 'In force',
                 '€119 gross, Monthly',
             ],
@@ -162,7 +168,7 @@ describe('the contract register', () => {
                 'K-10002 · Fabrikam GmbH',
                 'Tenant t-9, no longer in the application',
                 'no plan',
-                '2025-06-01 – 2025-12-31',
+                '06/01/2025 – 12/31/2025',
                 'Ended',
                 '€1,190 gross, Yearly',
             ],
@@ -174,6 +180,18 @@ describe('the contract register', () => {
                 'Never in force',
                 '€119 gross, Monthly',
             ],
+        ]);
+    });
+
+    // @requirement SC-LANG-005 — Every string on a screen follows the language that was chosen
+    test('writes its days in German as German does', async () => {
+        const { wrapper } = await mountRegister({ locale: 'de' });
+
+        expect(wrapper.find('section h2').text()).toBe('Stand am 17.02.2026');
+        expect(rowsOf(wrapper).map((cells) => cells[3])).toEqual([
+            'ab 01.01.2026, unbefristet',
+            '01.06.2025 – 31.12.2025',
+            'Nie in Kraft, vor Beginn abgelöst',
         ]);
     });
 

@@ -8,7 +8,7 @@ export const subscribersMessages = defineMessages(
     {
         list: {
             subtitle:
-                'Jeder Vertragspartner mit seiner Akte – auch wenn sein Mandant nicht mehr besteht.',
+                'Jeder Vertragspartner mit seiner Akte, auch wenn es seinen Mandanten nicht mehr gibt.',
             searchLabel: 'Suche',
             searchPlaceholder: 'Kundennummer, Name oder USt-IdNr. …',
             withoutLiveTenant: 'Nur ohne Mandant',
@@ -49,7 +49,7 @@ export const subscribersMessages = defineMessages(
             deletions: {
                 title: 'Löschungen',
                 subtitle:
-                    'Wo die Löschung jedes Mandanten steht und was über sie aufgezeichnet ist — Rollen und Anzahlen, keine Person.',
+                    'Wo die Löschung jedes Mandanten steht und was über sie aufgezeichnet ist: Rollen und Anzahlen, keine Person.',
                 none: 'Keine Löschung vorgesehen oder begonnen.',
                 loadFailed: 'Die Löschungen konnten nicht geladen werden.',
                 exportOffered: 'Export angeboten seit {moment}.',
@@ -93,8 +93,8 @@ export const subscribersMessages = defineMessages(
                 columnRecipients: 'Empfänger',
                 notDelivered: 'Nicht zugestellt',
                 reachedNobody: 'An niemanden',
-                downloads: 'Downloads des Exports',
-                downloadsNone: 'Kein Download.',
+                downloads: 'Heruntergeladene Exporte',
+                downloadsNone: 'Noch nicht heruntergeladen.',
                 columnAt: 'Am',
                 columnSize: 'Größe',
                 columnBy: 'Durch',
@@ -110,7 +110,7 @@ export const subscribersMessages = defineMessages(
             personalData: {
                 title: 'Personendaten nach der Löschung',
                 subtitle:
-                    'Was dieser Vertragspartner ohne Mandant noch hält, warum, und was wann vergessen wurde — Belegnummern, Beträge und Anzahlen.',
+                    'Was dieser Vertragspartner ohne Mandant noch hält, warum, und was wann vergessen wurde: Belegnummern, Beträge und Anzahlen.',
                 loadFailed: 'Der Stand der Personendaten konnte nicht geladen werden.',
                 state: {
                     'nothing-held': 'Nichts gehalten',
@@ -123,10 +123,10 @@ export const subscribersMessages = defineMessages(
                 nothingHeld:
                     'Weder Anschrift noch Rechnungs-E-Mail noch ein Zahlungsmittel sind hinterlegt; es gibt nichts zu vergessen.',
                 held: 'Anschrift, Rechnungs-E-Mail und Zahlungsmittel bleiben, solange noch etwas offen ist:',
-                due: 'Nichts ist mehr offen. Der nächste Lauf vergisst Anschrift, Rechnungs-E-Mail und Zahlungsmittel und löscht den Kunden beim Zahlungsdienst.',
+                due: 'Nichts ist mehr offen. Der nächste Lauf vergisst Anschrift, Rechnungs-E-Mail und Zahlungsmittel und löscht den Kunden beim Zahlungsanbieter.',
                 running: 'Das Vergessen hat am {moment} begonnen.',
                 customersLeft:
-                    'Beim Zahlungsdienst noch nicht als gelöscht bestätigte Kunden: {count}.',
+                    'Kunden, deren Löschung der Zahlungsanbieter noch nicht bestätigt hat: {count}',
                 lastFailure:
                     'Letzter Fehler am {moment}: {code}. Der nächste Lauf versucht es erneut.',
                 shrunk: 'Vergessen am {moment}.',
@@ -144,7 +144,7 @@ export const subscribersMessages = defineMessages(
                     'invoice-to-refund': 'Rechnung {number} ist noch zu erstatten.',
                     'credit-to-refund': 'Ein Guthaben von {amount} ist noch auszuzahlen.',
                     'refund-pending':
-                        'Eine Erstattung von {amount} ist beim Zahlungsdienst noch nicht abgeschlossen.',
+                        'Eine Erstattung von {amount} ist beim Zahlungsanbieter noch nicht abgeschlossen.',
                     'payment-reversible':
                         'Eine Zahlung kann noch zurückgebucht werden; der letzte Tag ihrer Frist ist der {day}.',
                 },
@@ -188,8 +188,8 @@ export const subscribersMessages = defineMessages(
                 activation: 'Aktivierung',
                 renewal: 'Verlängerung',
                 planChange: 'Planwechsel',
-                bundleBooking: 'Zusatzbuchung',
-                bundleChange: 'Zusatzwechsel',
+                bundleBooking: 'Zusatzpaket gebucht',
+                bundleChange: 'Zusatzpaket gewechselt',
                 credit: 'Gutschrift',
                 correction: 'Korrektur',
                 reductionTakenBack: 'Minderung zurückgenommen',
@@ -214,12 +214,12 @@ export const subscribersMessages = defineMessages(
                 'Storno von {invoiceNumber}: Zahlung {paymentRef}, von der Ersatzrechnung nicht übernommen',
             unknownInvoice: 'unbekannte Rechnung',
             payOut: 'Auszahlung erfassen',
-            mfaPayout: 'Auszahlung erfassen. TOTP-Code eingeben.',
+            mfaPayout: 'Auszahlung erfassen. Bitte den Code aus der Authenticator-App eingeben.',
             paidOut: 'Auszahlung erfasst.',
             dialog: {
                 title: 'Auszahlung erfassen',
                 subtitle:
-                    'Für ein Guthaben, das das Gateway nicht mehr erstatten kann. Erfasst wird eine Überweisung, die schon erfolgt ist, mit der Referenz auf dem Kontoauszug.',
+                    'Für ein Guthaben, das der Zahlungsanbieter nicht mehr erstatten kann. Erfasst wird eine Überweisung, die schon erfolgt ist, mit der Referenz auf dem Kontoauszug.',
                 amount: 'Betrag',
                 amountHint: 'Höchstens, was offen ist: {amount}.',
                 reference: 'Referenz',
@@ -295,14 +295,16 @@ export const subscribersMessages = defineMessages(
             },
             writeOff: 'Ausbuchen',
             writeOffInvoice: 'Rechnung {number} ausbuchen',
-            mfaWriteOff: 'Rechnung {number} ausbuchen. TOTP-Code eingeben.',
+            mfaWriteOff:
+                'Rechnung {number} ausbuchen. Bitte den Code aus der Authenticator-App eingeben.',
             writtenOff: '{amount} von Rechnung {number} ausgebucht.',
             cancel: 'Stornieren',
             cancelInvoice: 'Rechnung {number} stornieren',
             download: 'Herunterladen',
             downloadInvoice: 'Rechnung {number} herunterladen',
             downloadTestInvoice: 'Testrechnung {number} herunterladen',
-            mfaCancel: 'Rechnung {number} stornieren. TOTP-Code eingeben.',
+            mfaCancel:
+                'Rechnung {number} stornieren. Bitte den Code aus der Authenticator-App eingeben.',
             cancelled: 'Storniert durch {cancellation}, ersetzt durch {replacement}.',
             cancelledWithoutReplacement:
                 'Storniert durch {cancellation}. Nichts davon ist mehr geschuldet, es gibt keine Ersatzrechnung.',
@@ -352,10 +354,10 @@ export const subscribersMessages = defineMessages(
                 cleared: 'Die Ersatzrechnung nennt sie nicht mehr.',
                 preview: 'Vorschau anzeigen',
                 previewSubtitle:
-                    'Vom Server berechnet, wie die Stornierung schreibt. Noch ist nichts geschrieben.',
+                    'So würde die Stornierung geschrieben. Noch ist nichts geschrieben.',
                 cancellationInvoice: 'Stornorechnung',
                 replacement: 'Ersatzrechnung',
-                noReplacement: 'Keine – nichts von der Rechnung ist mehr geschuldet.',
+                noReplacement: 'Keine, weil von der Rechnung nichts mehr geschuldet ist.',
                 amounts: '{net} netto · {tax} USt · {gross} brutto',
                 tax: 'Steuer',
                 dates: 'Ausgestellt am {issued}, fällig am {due}',
@@ -369,7 +371,7 @@ export const subscribersMessages = defineMessages(
                 back: 'Angaben ändern',
                 submit: 'Stornieren',
                 previewChanged:
-                    'Seit der Vorschau hat sich etwas geändert, etwa ist eine Zahlung eingegangen. Die Vorschau zeigt jetzt, was die Stornierung schreibt – bitte erneut prüfen.',
+                    'Seit der Vorschau hat sich etwas geändert, etwa ist eine Zahlung eingegangen. Die Vorschau zeigt jetzt, was die Stornierung schreibt. Bitte erneut prüfen.',
             },
             paymentLinkDialog: {
                 title: 'Zahlungslink für Rechnung {number} senden',
@@ -418,7 +420,7 @@ export const subscribersMessages = defineMessages(
         contracts: {
             title: 'Verträge',
             subtitle:
-                'Jeder Vertrag des Kunden je Mandant, der späteste Beginn zuerst, so wie er eingefroren wurde – mit der Bestätigung, die er erhalten hat. Warum eine Bestätigung wartet, zeigt die Seite „Protokoll“.',
+                'Jeder Vertrag des Vertragspartners je Mandant, der späteste Beginn zuerst, so wie er beim Abschluss festgehalten wurde, mit der Bestätigung, die er erhalten hat. Warum eine Bestätigung wartet, zeigt die Seite „Protokoll“.',
             loadFailed: 'Die Verträge konnten nicht geladen werden.',
             empty: 'Kein Vertrag.',
             asOf: 'In Kraft am',
@@ -428,10 +430,10 @@ export const subscribersMessages = defineMessages(
             tenantUnknown: 'Mandant {tenantId}, in der Anwendung nicht mehr vorhanden',
             period: '{from} – {until}',
             running: 'ab {from}, unbefristet',
-            neverInForce: 'Nie in Kraft – vor Beginn abgelöst',
-            neverInForceEnded: 'Nie in Kraft – das Abonnement endete vor Beginn',
+            neverInForce: 'Nie in Kraft, vor Beginn abgelöst',
+            neverInForceEnded: 'Nie in Kraft, das Abonnement endete vor Beginn',
             confirmedByItsSuccessor:
-                'Keine eigene Bestätigung – bestätigt wird der Vertrag, der ihn vor Beginn ablöste',
+                'Keine eigene Bestätigung. Bestätigt wird der Vertrag, der ihn vor Beginn ablöste.',
             perPeriod: '{amount} brutto, {cycle}',
             changes: {
                 concluded: 'Abgeschlossen',
@@ -440,13 +442,14 @@ export const subscribersMessages = defineMessages(
                 planChanged: 'Plan gewechselt',
                 bundleAdded: 'Zusatzpaket {title} hinzugebucht',
                 bundleRemoved: 'Zusatzpaket {title} abgebucht',
-                frozenAnew: 'Neu eingefroren',
-                frozenAnewAtNewPrice: 'Neu eingefroren, zu neuem Preis',
+                frozenAnew: 'Neu festgehalten',
+                frozenAnewAtNewPrice: 'Neu festgehalten, zu neuem Preis',
                 cancelled: 'Gekündigt',
             },
             confirmation: 'Bestätigung',
             noTerms: 'keine',
             noticeDays: '{days} Tage',
+            noticeDaysOne: '{days} Tag',
             statuses: {
                 active: 'In Kraft',
                 scheduled: 'Geplant',
@@ -454,7 +457,7 @@ export const subscribersMessages = defineMessages(
                 superseded: 'Abgelöst',
             },
             states: {
-                'not-due': 'Vor den Bestätigungen geschlossen',
+                'not-due': 'Geschlossen, bevor es Bestätigungen gab',
                 'being-made': 'Wird erstellt',
                 'awaiting-mail': 'Archiviert, Versand ausstehend',
                 sent: 'Versandt am {date} an {address}',
@@ -470,7 +473,7 @@ export const subscribersMessages = defineMessages(
             downloadTestConfirmation: 'Test-Bestätigung des Vertrags vom {date} herunterladen',
             dossier: {
                 loadFailed: 'Der Vertrag konnte nicht geladen werden.',
-                frozen: 'So wie bei Abschluss eingefroren – nicht der heutige Katalog.',
+                frozen: 'So wie beim Abschluss festgehalten, nicht wie der Katalog heute ist.',
                 partiesMigrated:
                     'Die Vertragsparteien wurden bei der Umstellung übernommen, nicht am Tag des Abschlusses vereinbart.',
                 concluded: 'Geschlossen am',
@@ -483,8 +486,8 @@ export const subscribersMessages = defineMessages(
                 totalsOf:
                     'Zwischensumme {subtotal}, Rabatt {discount}, netto {net}, brutto {gross}',
                 linesTitle: 'Positionen',
-                filter: 'Funktionen und Quoten filtern',
-                noMatch: 'Keine Position mit einer Funktion oder einer Quote „{text}“.',
+                filter: 'Funktionen und Kontingente filtern',
+                noMatch: 'Keine Position mit einer Funktion oder einem Kontingent „{text}“.',
                 kinds: { plan: 'Plan', bundle: 'Zusatzpaket', discount: 'Rabatt' },
                 sources: {
                     'in-catalog': 'im Katalog',
@@ -498,7 +501,7 @@ export const subscribersMessages = defineMessages(
                 taxAt: '{rate} % USt. {amount}, brutto {gross}',
                 price: '{net} netto, {cycle}',
                 features: 'Funktionen',
-                quotas: 'Quoten',
+                quotas: 'Kontingente',
                 none: 'keine',
                 invoicesTitle: 'Rechnungen unter diesem Vertrag',
                 noInvoices: 'Keine Rechnung unter diesem Vertrag.',
@@ -506,14 +509,15 @@ export const subscribersMessages = defineMessages(
                 contractId: 'Vertrag',
                 offerId: 'Angebot',
                 planVersionId: 'Planversion',
-                bundleVersionId: 'Zusatzpaket-Version',
+                bundleVersionId: 'Version des Zusatzpakets',
                 copyId: '{label} {id} kopieren',
                 integrity: {
                     intact: 'Die archivierte Bestätigung stimmt mit ihrer Prüfsumme überein.',
                     mismatch:
                         'Die archivierte Bestätigung stimmt nicht mehr mit der Prüfsumme überein, die beim Erstellen festgehalten wurde. Sie wird nicht ausgegeben; die Seite „Protokoll“ nennt den Befund.',
                     waiting: 'Die Bestätigung ist noch nicht archiviert.',
-                    'not-due': 'Vor den Bestätigungen geschlossen – es gibt keine Bestätigung.',
+                    'not-due':
+                        'Der Vertrag wurde geschlossen, bevor es Bestätigungen gab. Deshalb gibt es keine.',
                 },
             },
         },
@@ -524,7 +528,7 @@ export const subscribersMessages = defineMessages(
             loadFailed: 'Der Vertragspartner konnte nicht geladen werden.',
             customerNumber: 'Kundennummer',
             legalName: 'Name laut Vertrag',
-            address: 'Rechnungsanschrift',
+            address: 'Rechnungs\u00ADanschrift',
             country: 'Land',
             invoiceEmail: 'Rechnungs-E-Mail',
             business: 'Handelt als',
@@ -540,14 +544,16 @@ export const subscribersMessages = defineMessages(
             notStated: 'nicht angegeben',
             heldBack: 'Der nächste Vertrag kann so nicht geschlossen werden.',
             missing: 'In der Rechnungsanschrift fehlt: {fields}.',
-            taxRefusal: 'Der Steueradapter behandelt diesen Fall nicht: {reason}',
+            taxRefusal: 'Die eingerichteten Steuerregeln decken diesen Fall nicht ab: {reason}',
             pillAddress: 'Anschrift unvollständig',
             pillTax: 'Steuerfall offen',
             correct: 'Identität korrigieren',
             changeBusiness: 'Geschäftsstatus ändern',
             checkVatId: 'USt-IdNr. prüfen',
-            mfaIdentity: 'Identität des Vertragspartners korrigieren. TOTP-Code eingeben.',
-            mfaBusiness: 'Geschäftsstatus des Vertragspartners ändern. TOTP-Code eingeben.',
+            mfaIdentity:
+                'Identität des Vertragspartners korrigieren. Bitte den Code aus der Authenticator-App eingeben.',
+            mfaBusiness:
+                'Geschäftsstatus des Vertragspartners ändern. Bitte den Code aus der Authenticator-App eingeben.',
             corrected: 'Korrektur gespeichert.',
             businessChanged: 'Geschäftsstatus gespeichert.',
             vatIdValid: 'USt-IdNr. ist gültig ({service}).',
@@ -562,7 +568,7 @@ export const subscribersMessages = defineMessages(
             identityDialog: {
                 title: 'Identität korrigieren',
                 subtitle:
-                    'Für Korrekturen derselben juristischen Person – Schreibfehler, falsche Steuernummer, Umfirmierung. Übernimmt eine andere Person, ist das ein neuer Vertrag.',
+                    'Für Korrekturen derselben juristischen Person: Schreibfehler, falsche Steuernummer, Umfirmierung. Übernimmt eine andere Person, ist das ein neuer Vertrag.',
                 vatIdHint:
                     'Eine neue USt-IdNr. wird direkt nach dem Speichern geprüft. Leer lassen, um sie zu entfernen.',
                 submit: 'Korrektur speichern',
@@ -662,9 +668,9 @@ export const subscribersMessages = defineMessages(
                     'Diese Rechnungen dieses Vertragspartners wurden bei einer früheren Zusammenführung ausgebucht gelassen; sie gehen unverändert mit über.',
             },
             previewChanged:
-                'Seit der Vorschau hat sich etwas geändert, etwa wurde eine Rechnung ausgebucht. Die Vorschau zeigt jetzt, was die Zusammenführung bewirkt – bitte erneut prüfen.',
+                'Seit der Vorschau hat sich etwas geändert, etwa wurde eine Rechnung ausgebucht. Die Vorschau zeigt jetzt, was die Zusammenführung bewirkt. Bitte erneut prüfen.',
             submit: 'Zusammenführen',
-            mfa: 'Vertragspartner zusammenführen. TOTP-Code eingeben.',
+            mfa: 'Vertragspartner zusammenführen. Bitte den Code aus der Authenticator-App eingeben.',
             joined: 'Zusammengeführt in {customerNumber}.',
             joinedInto:
                 'Zusammengeführt in {customerNumber} · {legalName} am {date}, von {by}: {reason}',
@@ -892,7 +898,7 @@ export const subscribersMessages = defineMessages(
                 'Cancellation of {invoiceNumber}: payment {paymentRef}, not taken by its replacement',
             unknownInvoice: 'unknown invoice',
             payOut: 'Record payout',
-            mfaPayout: 'Record a payout. Enter the TOTP code.',
+            mfaPayout: 'Record a payout. Enter the code from the authenticator app.',
             paidOut: 'Payout recorded.',
             dialog: {
                 title: 'Record payout',
@@ -972,14 +978,14 @@ export const subscribersMessages = defineMessages(
             },
             writeOff: 'Write off',
             writeOffInvoice: 'Write off invoice {number}',
-            mfaWriteOff: 'Write off invoice {number}. Enter the TOTP code.',
+            mfaWriteOff: 'Write off invoice {number}. Enter the code from the authenticator app.',
             writtenOff: '{amount} of invoice {number} written off.',
             cancel: 'Cancel',
             cancelInvoice: 'Cancel invoice {number}',
             download: 'Download',
             downloadInvoice: 'Download invoice {number}',
             downloadTestInvoice: 'Download test invoice {number}',
-            mfaCancel: 'Cancel invoice {number}. Enter the TOTP code.',
+            mfaCancel: 'Cancel invoice {number}. Enter the code from the authenticator app.',
             cancelled: 'Cancelled by {cancellation}, replaced by {replacement}.',
             cancelledWithoutReplacement:
                 'Cancelled by {cancellation}. Nothing of it is owed any more, so there is no replacement.',
@@ -1124,6 +1130,7 @@ export const subscribersMessages = defineMessages(
             confirmation: 'Confirmation',
             noTerms: 'none',
             noticeDays: '{days} days',
+            noticeDaysOne: '{days} day',
             statuses: {
                 active: 'In force',
                 scheduled: 'Scheduled',
@@ -1222,8 +1229,10 @@ export const subscribersMessages = defineMessages(
             correct: 'Correct identity',
             changeBusiness: 'Change business status',
             checkVatId: 'Check VAT ID',
-            mfaIdentity: "Correct the subscriber's identity. Enter the TOTP code.",
-            mfaBusiness: "Change the subscriber's business status. Enter the TOTP code.",
+            mfaIdentity:
+                "Correct the subscriber's identity. Enter the code from the authenticator app.",
+            mfaBusiness:
+                "Change the subscriber's business status. Enter the code from the authenticator app.",
             corrected: 'Correction saved.',
             businessChanged: 'Business status saved.',
             vatIdValid: 'VAT ID is valid ({service}).',
@@ -1340,7 +1349,7 @@ export const subscribersMessages = defineMessages(
             previewChanged:
                 'Something changed since the preview, such as an invoice written off. The preview now shows what the join does — please check it again.',
             submit: 'Join',
-            mfa: 'Join the subscribers. Enter the TOTP code.',
+            mfa: 'Join the subscribers. Enter the code from the authenticator app.',
             joined: 'Joined into {customerNumber}.',
             joinedInto: 'Joined into {customerNumber} · {legalName} on {date}, by {by}: {reason}',
             joinedIntoNote: 'This record stays as it is and takes no change.',

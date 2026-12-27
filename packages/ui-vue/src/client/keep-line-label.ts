@@ -6,6 +6,7 @@
 // Framework-free, so it is tested without a browser.
 
 import type { TenantKeepLine } from '@saasicat/core';
+import { languageOf } from './i18n/locale.js';
 
 /** The label `labels` holds for `locale` itself, or undefined. */
 function labelFor(labels: TenantKeepLine['labels'], locale: string): string | undefined {
@@ -18,6 +19,5 @@ function labelFor(labels: TenantKeepLine['labels'], locale: string): string | un
 
 /** The label of a line for a reader in `locale`: that locale's, its language's, or English. */
 export function keepLineLabel(labels: TenantKeepLine['labels'], locale: string): string {
-    const language = locale.split('-')[0] ?? locale;
-    return labelFor(labels, locale) ?? labelFor(labels, language) ?? labels.en;
+    return labelFor(labels, locale) ?? labelFor(labels, languageOf(locale)) ?? labels.en;
 }

@@ -3,7 +3,7 @@
         <AdminHero :title="resolvedTitle" :subtitle="msg.provider.subtitle">
             <template #actions>
                 <q-btn
-                    v-if="rows.length === 0"
+                    v-if="loaded?.length === 0"
                     unelevated
                     no-caps
                     color="primary"
@@ -16,9 +16,12 @@
         </AdminHero>
 
         <AdminBody>
+            <AdminErrorBanner :error="error" :title="common.errorLoadFailed" :retry="reload" />
+
             <AdminSection class="sa-pemail__card">
                 <AdminTable
-                    :rows="rows"
+                    v-if="loaded || !error"
+                    :rows="loaded ?? []"
                     :columns="columns"
                     :loading="loading"
                     storage-key="platform-email"
@@ -162,8 +165,12 @@
                     dense
                     :label="msg.provider.fieldSubject"
                 />
-                <AdminBanner v-if="testResult" :tone="testResult.success ? 'positive' : 'negative'">
-                    {{ testResult.message }}
+                <AdminBanner
+                    v-if="testOutcome"
+                    :tone="testOutcome.sent ? 'positive' : 'negative'"
+                    :title="testOutcome.sent ? msg.provider.testSucceeded : msg.history.sendFailed"
+                >
+                    <template v-if="testOutcome.why" #default>{{ testOutcome.why }}</template>
                 </AdminBanner>
             </div>
             <template #footer>
@@ -198,8 +205,10 @@ import { useResource } from '../vue/resource-registry.js';
 import type { ResourceOverride } from '../vue/resource-registry.js';
 import type { platformEmailResource } from '../client/resources/platform-email.resource.js';
 import AdminBanner from '../ui/feedback/AdminBanner.vue';
+import AdminErrorBanner from '../ui/feedback/AdminErrorBanner.vue';
 import AdminDialog from '../ui/overlay/AdminDialog.vue';
 import { computed, reactive, ref } from 'vue';
+import { useAsyncData } from '../vue/use-async-data.js';
 import { useMfaPrompt } from '../vue/use-mfa-prompt.js';
 import AdminRefreshBtn from '../ui/feedback/AdminRefreshBtn.vue';
 import AdminBody from '../ui/page/AdminBody.vue';
@@ -215,7 +224,6 @@ import type {
     PlatformEmailProvider,
     PlatformEmailWriteInput,
     PlatformEmailTestInput,
-    PlatformEmailTestResult,
 } from '../internal/platform-email/platform-email.types';
 
 // Platform standard page: system/platform email sender. Like all standard
@@ -252,8 +260,15 @@ const nav = useSaMessages('nav');
 const errorText = useAdminErrorText();
 const common = useSaMessages('common');
 const shell = useSaMessages('shell');
-const rows = ref<PlatformEmailProvider[]>([]);
-const loading = ref(false);
+
+// `null` until the senders were read: none set up is something else than none read.
+const {
+    data: loaded,
+    pending: loading,
+    error,
+    refresh: reload,
+} = useAsyncData<PlatformEmailProvider[] | null>(() => providers.list(), { initial: null });
+defineExpose({ reload });
 
 const resolvedTitle = computed(() => props.title ?? nav.value.pages.platformEmail);
 
@@ -284,7 +299,11 @@ const form = reactive<PlatformEmailWriteInput>(emptyForm());
 const showTest = ref(false);
 const testTarget = ref<PlatformEmailProvider | null>(null);
 const testForm = reactive<PlatformEmailTestInput>({ toEmail: '', subject: '' });
-const testResult = ref<PlatformEmailTestResult | null>(null);
+/**
+ * How the test went, and why it failed: the mail server's own answer, or what
+ * the request was refused for.
+ */
+const testOutcome = ref<{ sent: boolean; why?: string } | null>(null);
 const testing = ref(false);
 
 // MFA loop analogous to UsersPage (promise-resolver pattern).
@@ -303,21 +322,6 @@ function emptyForm(): PlatformEmailWriteInput {
         active: true,
     };
 }
-
-async function reload(): Promise<void> {
-    loading.value = true;
-    try {
-        rows.value = await providers.list();
-    } catch (err) {
-        rows.value = [];
-        notify('negative', errorText(err));
-    } finally {
-        loading.value = false;
-    }
-}
-
-void reload();
-defineExpose({ reload });
 
 function openCreate(): void {
     editing.value = null;
@@ -426,7 +430,7 @@ function openTest(row: PlatformEmailProvider): void {
     testTarget.value = row;
     testForm.toEmail = '';
     testForm.subject = '';
-    testResult.value = null;
+    testOutcome.value = null;
     showTest.value = true;
 }
 
@@ -434,14 +438,15 @@ async function onTest(): Promise<void> {
     const target = testTarget.value;
     if (!target) return;
     testing.value = true;
-    testResult.value = null;
+    testOutcome.value = null;
     try {
-        testResult.value = await providers.test(target.id, {
+        const { success, message } = await providers.test(target.id, {
             toEmail: testForm.toEmail,
             subject: testForm.subject || undefined,
         });
+        testOutcome.value = { sent: success, why: success ? undefined : message };
     } catch (err) {
-        testResult.value = { success: false, message: errorText(err) };
+        testOutcome.value = { sent: false, why: errorText(err) };
     } finally {
         testing.value = false;
     }

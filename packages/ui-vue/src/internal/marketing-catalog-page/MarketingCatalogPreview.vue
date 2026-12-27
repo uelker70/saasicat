@@ -47,13 +47,15 @@
                         'has-promo': !!promoOf(row),
                     }"
                 >
-                    <div
-                        v-if="promoOf(row)"
-                        class="sa-marketing-promo-ribbon"
-                        :style="{ background: promoColorOf(row) }"
-                    >
-                        {{ promoBadgeOf(row) }}
-                    </div>
+                    <template v-if="promoOf(row)">
+                        <div
+                            v-if="promoTextsOf(row).badge"
+                            class="sa-marketing-promo-ribbon"
+                            :style="{ background: promoColorOf(row) }"
+                        >
+                            {{ promoTextsOf(row).badge }}
+                        </div>
+                    </template>
                     <span v-else-if="row.m.badge" class="sa-marketing-card-badge">{{
                         row.m.badge
                     }}</span>
@@ -84,7 +86,7 @@
                         </template>
                         <template v-else-if="promoResultOf(row)">
                             <span class="sa-marketing-card-price-big">
-                                {{ formatEuro(promoResultOf(row)?.discounted ?? 0) }}
+                                {{ formatPrice(promoResultOf(row)?.discounted ?? 0) }}
                             </span>
                             <span class="sa-marketing-card-price-unit">{{
                                 msg.preview.perMonth
@@ -92,7 +94,7 @@
                         </template>
                         <template v-else>
                             <span class="sa-marketing-card-price-big">
-                                {{ formatEuro(monthlyOf(row)) }}
+                                {{ formatPrice(monthlyOf(row)) }}
                             </span>
                             <span class="sa-marketing-card-price-unit">{{
                                 msg.preview.perMonth
@@ -100,7 +102,7 @@
                         </template>
                     </div>
                     <div v-if="promoResultOf(row)" class="sa-marketing-card-price-strike">
-                        <s>{{ formatEuro(promoResultOf(row)?.original ?? 0) }}</s>
+                        <s>{{ formatPrice(promoResultOf(row)?.original ?? 0) }}</s>
                         <span class="sa-marketing-price-regular">{{
                             msg.preview.regularPrice
                         }}</span>
@@ -111,7 +113,7 @@
                     >
                         {{
                             formatMessage(msg.preview.orYearly, {
-                                price: formatEuro(yearlyOf(row)),
+                                price: formatPrice(yearlyOf(row)),
                             })
                         }}
                     </div>
@@ -121,10 +123,10 @@
                         v-if="showTrialNote(row) && !promoOf(row)"
                         class="sa-marketing-card-trialnote"
                     >
-                        {{ formatMessage(msg.preview.trialNote, { days: row.m.trialDays }) }}
+                        {{ trialNoteText(msg.preview, row.m.trialDays) }}
                     </div>
-                    <div v-if="promoFineprintOf(row)" class="sa-marketing-card-fineprint">
-                        {{ promoFineprintOf(row) }}
+                    <div v-if="promoTextsOf(row).fineprint" class="sa-marketing-card-fineprint">
+                        {{ promoTextsOf(row).fineprint }}
                     </div>
 
                     <div class="sa-marketing-card-includes">{{ msg.topFeatures }}</div>
@@ -150,10 +152,16 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
-import type { MarketingTopFeature, PromotionResult, PromotionRow } from '@saasicat/core';
+import type {
+    MarketingTopFeature,
+    PromotionI18nFields,
+    PromotionResult,
+    PromotionRow,
+} from '@saasicat/core';
 import { keepOneRecommended } from '@saasicat/core';
 import { formatMessage } from '../../client/i18n/format.js';
 import { useSaMessages } from '../../vue/use-super-admin-i18n.js';
+import { trialNoteText } from './trial-words.js';
 import type { MarketingRow } from './types.js';
 
 const props = defineProps<{
@@ -161,11 +169,10 @@ const props = defineProps<{
     previewUrl: string;
     monthlyOf: (row: MarketingRow) => number;
     yearlyOf: (row: MarketingRow) => number;
-    formatEuro: (value: number) => string;
+    formatPrice: (value: number) => string;
     promoOf: (row: MarketingRow) => PromotionRow | null;
     promoResultOf: (row: MarketingRow) => PromotionResult | null;
-    promoBadgeOf: (row: MarketingRow) => string;
-    promoFineprintOf: (row: MarketingRow) => string;
+    promoTextsOf: (row: MarketingRow) => Required<PromotionI18nFields>;
     promoColorOf: (row: MarketingRow) => string;
     ctaText: (row: MarketingRow) => string;
     showTrialNote: (row: MarketingRow) => boolean;

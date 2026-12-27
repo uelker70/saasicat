@@ -11,9 +11,7 @@
 //
 // A question asked any other way does not reach the port: a dialog a page
 // mounts itself — `AdminConfirmDialog`, for a question that carries markup or
-// a typed confirmation (design guide, "Which overlay?") — or a
-// `window.confirm()` still left in a page, which grepping it under `src/`
-// finds.
+// a typed confirmation (design guide, "Which overlay?").
 //
 // The injection default keeps a page working that is mounted without
 // `createSuperAdminApp()` — and it is only safe as a default because it still

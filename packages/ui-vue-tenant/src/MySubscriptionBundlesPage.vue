@@ -33,8 +33,8 @@
                 {{ refusalMessage(error, effectiveI18n, formatDate, formatAmount) }}
             </template>
         </div>
-        <div v-if="switchError" class="msb-error" role="alert">{{ switchError }}</div>
-        <p v-if="switchNote" class="msb-note" role="status">{{ switchNote }}</p>
+        <div v-if="changeError" class="msb-error" role="alert">{{ changeError }}</div>
+        <p v-if="changeNote" class="msb-note" role="status">{{ changeNote }}</p>
         <p v-if="!mayChangeSubscription" class="msb-note" role="note">
             {{ effectiveI18n.subscriptionChangesByAdministration }}
         </p>
@@ -67,7 +67,7 @@
                 <header class="msb-card-head">
                     <div>
                         <div class="msb-card-title">
-                            <span class="msb-card-key">{{ resolveBundleKey(b) }}</span>
+                            <span class="msb-card-name">{{ nameOfBooking(b) }}</span>
                             <span class="msb-chip" :class="`msb-chip--${statusOf(b)}`">
                                 {{ statusLabel(b) }}
                             </span>
@@ -104,7 +104,7 @@
                     v-if="b.retirement"
                     class="msb-retired"
                     :notice="b.retirement"
-                    :label="resolveBundleKey(b)"
+                    :label="nameOfBooking(b)"
                     :switch-terms="b.retirementSwitch ?? null"
                     :busy="switchingId === b.id"
                     :next-period-start-day="b.currentPeriodEndDays?.from ?? null"
@@ -121,7 +121,7 @@
                 >
                     {{
                         effectiveI18n.bundleOfferSwitchScheduled
-                            .replace('{bundle}', resolveBundleKey(b))
+                            .replace('{bundle}', nameOfBooking(b))
                             .replace('{version}', String(b.pendingVersion))
                             .replace(
                                 '{date}',
@@ -133,7 +133,7 @@
                     v-if="b.offer"
                     class="msb-offer"
                     :offer="b.offer"
-                    :bundle-label="resolveBundleKey(b)"
+                    :bundle-label="nameOfBooking(b)"
                     :busy="offeringId === b.id"
                     :format-currency="formatAmount"
                     :format-date="formatDate"
@@ -145,7 +145,7 @@
             </article>
         </div>
 
-        <!-- Add dialog: uses public catalog bundles when the wrapper provides them. -->
+        <!-- What the application hands over to book, or that there is nothing. -->
         <TenantDialog
             v-model="addOpen"
             :title="effectiveI18n.bundleBookAction"
@@ -153,7 +153,6 @@
             size="md"
         >
             <div class="msb-dialog-form">
-                <!-- Selection list via public catalog, otherwise fallback to direct UUID input. -->
                 <template v-if="bookable.length > 0">
                     <label class="msb-field">
                         <span class="msb-field-label">
@@ -168,60 +167,46 @@
                                 :key="b.bundleVersionId"
                                 :value="b.bundleVersionId"
                             >
-                                {{ b.label }} ({{ b.bundleKey }})
+                                {{ b.label }}
                                 <template v-if="b.monthlyNet !== null">
-                                    — {{ b.monthlyNet }}
+                                    — {{ formatAmount(b.monthlyNet) }}
                                     {{ effectiveI18n.myBundlesPricePerMonthShort }}
                                 </template>
                             </option>
                         </select>
-                        <span v-if="hiddenBecauseIncompatible > 0" class="msb-field-hint">
-                            {{ hiddenBecauseIncompatible }}
-                            {{ effectiveI18n.myBundlesHiddenIncompatible }}
-                            <code>{{ currentPlanKey }}</code
-                            >.
+                        <span v-if="hiddenText" class="msb-field-hint">{{ hiddenText }}</span>
+                    </label>
+                    <label class="msb-field">
+                        <span class="msb-field-label">
+                            {{ effectiveI18n.myBundlesMinimumTermLabel }}
                         </span>
+                        <input
+                            v-model.number="addForm.minimumTermMonths"
+                            type="number"
+                            min="0"
+                            max="120"
+                            class="msb-input"
+                            :placeholder="effectiveI18n.myBundlesMinimumTermPlaceholder"
+                        />
                     </label>
                 </template>
                 <template v-else>
-                    <label class="msb-field">
-                        <span class="msb-field-label">
-                            {{ effectiveI18n.myBundlesBundleVersionIdLabel }}
-                        </span>
-                        <input
-                            v-model="addForm.bundleVersionId"
-                            class="msb-input"
-                            :placeholder="effectiveI18n.myBundlesBundleVersionIdPlaceholder"
-                        />
-                        <!-- Integration hint for the embedding app, not for tenants. -->
-                        <span class="msb-field-hint">
-                            From the public marketing catalog. Pass
-                            <code>availableBundles</code>
-                            as a prop to get a dropdown here.
-                        </span>
-                    </label>
+                    <p class="msb-nothing">{{ effectiveI18n.bundlesAvailableEmpty }}</p>
+                    <p v-if="hiddenText" class="msb-nothing msb-field-hint">{{ hiddenText }}</p>
                 </template>
-                <label class="msb-field">
-                    <span class="msb-field-label">
-                        {{ effectiveI18n.myBundlesMinimumTermLabel }}
-                    </span>
-                    <input
-                        v-model.number="addForm.minimumTermMonths"
-                        type="number"
-                        min="0"
-                        max="120"
-                        class="msb-input"
-                        :placeholder="effectiveI18n.myBundlesMinimumTermPlaceholder"
-                    />
-                </label>
                 <div v-if="addError" class="msb-error">{{ addError }}</div>
             </div>
 
             <template #footer>
                 <TenantButton @click="closeAddDialog">
-                    {{ effectiveI18n.bundlePreviewClose }}
+                    {{
+                        bookable.length > 0
+                            ? effectiveI18n.bundlePreviewClose
+                            : effectiveI18n.wizardClose
+                    }}
                 </TenantButton>
                 <TenantButton
+                    v-if="bookable.length > 0"
                     variant="solid"
                     tone="accent"
                     :loading="adding"
@@ -248,8 +233,10 @@ import { useSuperAdminI18n } from '@saasicat/ui-vue';
 import { useTenantSubscriptionBundles, type TenantSubscriptionBundle } from '@saasicat/ui-vue';
 import { writeDay } from './day-as-instant.js';
 import { defaultTenantPlanSectionI18n, type TenantPlanSectionI18n } from './default-i18n.js';
+import { messageText } from './message-parts.js';
 import { defaultQuotaValue } from './plan/quota-value.js';
-import { refusalMessage } from './refusal-of.js';
+import { refusalMessage, withIssueNames } from './refusal-of.js';
+import { provideTenantI18n } from './tenant-i18n.js';
 import BundleRetiredNotice from './tenant-plan-section/BundleRetiredNotice.vue';
 import FeatureWithdrawnNotices from './tenant-plan-section/FeatureWithdrawnNotices.vue';
 import VersionOfferCard from './tenant-plan-section/VersionOfferCard.vue';
@@ -258,12 +245,11 @@ import TenantDialog from './ui/TenantDialog.vue';
 import { provideWithdrawnFeatures } from './withdrawn-features.js';
 import { provideMayChangeSubscription } from './may-change-subscription.js';
 
-// MySubscriptionBundlesPage — tenant self-service page "Meine Bundles".
+// MySubscriptionBundlesPage — tenant self-service page "My add-ons".
 // The hosting app embeds the page
 // via route and passes the `billingEndpoint` through. The composable calls
-// `/billing/subscription-bundles`. The bundle label resolution comes
-// from the consumer (optional via the `bundleLabels` prop) — otherwise we
-// show the `bundleVersionId`.
+// `/billing/subscription-bundles`, which names each booking; the app can name
+// an add-on itself (`bundleLabels`).
 
 interface BookableBundle {
     bundleKey: string;
@@ -286,15 +272,16 @@ const props = withDefaults(
          */
         http?: HttpClient;
         /**
-         * Mapping `bundleVersionId → BundleKey/Label` (the consumer can
-         * preload this from the public catalog). Without a mapping we show the
-         * bundleVersionId as a fallback.
+         * What the application calls an add-on, by the version booked. Without
+         * a `label` a booking goes by the name in `availableBundles`, then by
+         * the one the server lists it under. The key is never shown: it means
+         * nothing to a tenant.
          */
-        bundleLabels?: Record<string, { bundleKey: string; label?: string }>;
+        bundleLabels?: Record<string, { bundleKey?: string; label?: string }>;
         /**
          * Bookable bundles for the add dialog — come from the consumer via
-         * `PublicMarketingCatalogResponse.bundles`. Empty = the page shows the
-         * UUID fallback input.
+         * `PublicMarketingCatalogResponse.bundles`. Without one that can be
+         * booked the dialog says that there is none.
          */
         availableBundles?: BookableBundle[];
         /**
@@ -302,10 +289,12 @@ const props = withDefaults(
          * in the dropdown. If not set: no filtering.
          */
         currentPlanKey?: string | null;
+        /** What the application calls that plan; its key without it. */
+        currentPlanName?: string | null;
         /** i18n overrides — missing keys fall back to the active locale's map. */
         i18n?: Partial<TenantPlanSectionI18n>;
         /**
-         * The app's money formatter, for the prices a retirement notice compares.
+         * The app's money formatter, for every price this page shows.
          * Without one an amount is shown in the reader's locale with no currency,
          * which this page has no way to know.
          */
@@ -340,15 +329,22 @@ function formatAmount(n: number): string {
         n.toLocaleString(intlLocale.value, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
     );
 }
+const planNameOf = (key: string): string =>
+    (key === props.currentPlanKey && props.currentPlanName) || key;
 const quotaLabelOf = (key: string): string => props.quotaLabel?.(key) ?? key;
 const featureLabelOf = (key: string): string => props.featureLabel?.(key) ?? key;
 const quotaValueOf = (key: string, value: number): string =>
     props.formatQuotaValue?.(key, value) ?? defaultQuotaValue(key, value, intlLocale.value);
 
-const effectiveI18n = computed<TenantPlanSectionI18n>(() => ({
-    ...defaultTenantPlanSectionI18n(locale.value),
-    ...props.i18n,
-}));
+const effectiveI18n = computed<TenantPlanSectionI18n>(() =>
+    withIssueNames(
+        { ...defaultTenantPlanSectionI18n(locale.value), ...props.i18n },
+        { plan: planNameOf, quota: quotaLabelOf, feature: featureLabelOf },
+    ),
+);
+// The notices and the card of a newer version on this page say a refusal
+// themselves, in the words the page says its own.
+provideTenantI18n(effectiveI18n);
 
 const {
     bundles,
@@ -376,12 +372,13 @@ onMounted(() => {
 const addOpen = ref(false);
 const adding = ref(false);
 const addError = ref<string | null>(null);
-const addForm = reactive<{ bundleVersionId: string; minimumTermMonths: number | null }>({
+// `v-model.number` leaves an empty text in a field that was typed in and emptied.
+const addForm = reactive<{ bundleVersionId: string; minimumTermMonths: number | '' | null }>({
     bundleVersionId: '',
     minimumTermMonths: null,
 });
 
-const canSubmit = computed(() => addForm.bundleVersionId.trim().length > 0);
+const canSubmit = computed(() => addForm.bundleVersionId !== '');
 
 /**
  * Filters `availableBundles` down to those compatible with the current
@@ -410,18 +407,15 @@ const hiddenBecauseIncompatible = computed(() => {
     ).length;
 });
 
-/** Auto label lookup from availableBundles (in addition to the bundleLabels prop). */
-const labelsMap = computed<Record<string, { bundleKey: string; label?: string }>>(() => {
-    const merged: Record<string, { bundleKey: string; label?: string }> = {
-        ...props.bundleLabels,
-    };
-    for (const b of props.availableBundles) {
-        if (!merged[b.bundleVersionId]) {
-            merged[b.bundleVersionId] = { bundleKey: b.bundleKey, label: b.label };
-        }
-    }
-    return merged;
-});
+/** How many add-ons the list leaves out for not going with the tenant's plan, as a sentence. */
+const hiddenText = computed(() =>
+    hiddenBecauseIncompatible.value > 0 && props.currentPlanKey
+        ? messageText(effectiveI18n.value.myBundlesHiddenIncompatible, {
+              count: String(hiddenBecauseIncompatible.value),
+              plan: planNameOf(props.currentPlanKey),
+          })
+        : null,
+);
 
 function openAddDialog(): void {
     addForm.bundleVersionId = '';
@@ -438,11 +432,15 @@ async function submitAdd(): Promise<void> {
     if (!canSubmit.value || adding.value) return;
     adding.value = true;
     addError.value = null;
+    changeError.value = null;
+    changeNote.value = null;
     try {
         await add({
-            bundleVersionId: addForm.bundleVersionId.trim(),
+            bundleVersionId: addForm.bundleVersionId,
             minimumTermMonths:
-                addForm.minimumTermMonths === null ? undefined : addForm.minimumTermMonths,
+                typeof addForm.minimumTermMonths === 'number'
+                    ? addForm.minimumTermMonths
+                    : undefined,
         });
         addOpen.value = false;
     } catch (err) {
@@ -452,15 +450,24 @@ async function submitAdd(): Promise<void> {
     }
 }
 
+/** What the last change of a booking did, or why it was refused, said above the list. */
+const changeError = ref<string | null>(null);
+const changeNote = ref<string | null>(null);
+
 // ─── Cancel ─────────────────────────────────────────────────
 const cancellingId = ref<string | null>(null);
 
-async function onCancel(b: SubscriptionBundleRecord): Promise<void> {
+async function onCancel(b: TenantSubscriptionBundle): Promise<void> {
     const ok = window.confirm(effectiveI18n.value.myBundlesCancelConfirm);
     if (!ok) return;
     cancellingId.value = b.id;
+    changeError.value = null;
+    changeNote.value = null;
     try {
         await cancel(b.id);
+    } catch (err) {
+        changeError.value = refusalMessage(err, effectiveI18n.value, formatDate, formatAmount);
+        await load();
     } finally {
         cancellingId.value = null;
     }
@@ -468,24 +475,22 @@ async function onCancel(b: SubscriptionBundleRecord): Promise<void> {
 
 // ─── Switch to a retirement's replacement ───────────────────
 const switchingId = ref<string | null>(null);
-const switchError = ref<string | null>(null);
-const switchNote = ref<string | null>(null);
 
 // The notice confirmed the switch with the tenant; this writes it, and says
 // what happened — or, refused, why, reloading the retirement as it stands.
 async function onSwitch(b: TenantSubscriptionBundle, bundleVersionId: string): Promise<void> {
-    const label = resolveBundleKey(b);
+    const label = nameOfBooking(b);
     const version = String(b.retirement?.replacement.version ?? '');
     switchingId.value = b.id;
-    switchError.value = null;
-    switchNote.value = null;
+    changeError.value = null;
+    changeNote.value = null;
     try {
         await switchToReplacement(b.id, bundleVersionId);
-        switchNote.value = effectiveI18n.value.bundleRetiredSwitched
+        changeNote.value = effectiveI18n.value.bundleRetiredSwitched
             .replace('{bundle}', label)
             .replace('{version}', version);
     } catch (err) {
-        switchError.value = refusalMessage(err, effectiveI18n.value, formatDate, formatAmount);
+        changeError.value = refusalMessage(err, effectiveI18n.value, formatDate, formatAmount);
         await load();
     } finally {
         switchingId.value = null;
@@ -498,11 +503,11 @@ const offeringId = ref<string | null>(null);
 // The card confirmed what asks to be confirmed; this writes it, and says what
 // happened — or, refused, why, reloading the offer as it stands.
 async function onTakeOffer(b: TenantSubscriptionBundle, bundleVersionId: string): Promise<void> {
-    const label = resolveBundleKey(b);
+    const label = nameOfBooking(b);
     const version = String(b.offer?.offered.version ?? '');
     offeringId.value = b.id;
-    switchError.value = null;
-    switchNote.value = null;
+    changeError.value = null;
+    changeNote.value = null;
     try {
         const result = await acceptVersionOffer(b.id, bundleVersionId);
         const words = effectiveI18n.value;
@@ -512,9 +517,9 @@ async function onTakeOffer(b: TenantSubscriptionBundle, bundleVersionId: string)
                   '{date}',
                   writeDay(formatDate, result.takesEffectDays?.from),
               );
-        switchNote.value = said.replace('{bundle}', label).replace('{version}', version);
+        changeNote.value = said.replace('{bundle}', label).replace('{version}', version);
     } catch (err) {
-        switchError.value = refusalMessage(err, effectiveI18n.value, formatDate, formatAmount);
+        changeError.value = refusalMessage(err, effectiveI18n.value, formatDate, formatAmount);
         await load();
     } finally {
         offeringId.value = null;
@@ -522,9 +527,14 @@ async function onTakeOffer(b: TenantSubscriptionBundle, bundleVersionId: string)
 }
 
 // ─── Display helpers ────────────────────────────────────────
-function resolveBundleKey(b: SubscriptionBundleRecord): string {
-    const meta = labelsMap.value[b.bundleVersionId];
-    return meta?.label || meta?.bundleKey || b.bundleVersionId;
+function nameOfBooking(b: TenantSubscriptionBundle): string {
+    const sold = props.availableBundles.find((it) => it.bundleVersionId === b.bundleVersionId);
+    return (
+        props.bundleLabels[b.bundleVersionId]?.label ||
+        sold?.label ||
+        b.label ||
+        effectiveI18n.value.myBundlesAddBundleLabel
+    );
 }
 
 function statusOf(b: SubscriptionBundleRecord): 'active' | 'canceled-pending' | 'canceled' {
@@ -586,6 +596,7 @@ function formatDate(date: Date | string | null | undefined): string {
 }
 .msb-head {
     display: flex;
+    flex-wrap: wrap;
     align-items: flex-end;
     justify-content: space-between;
     gap: var(--sa-space-5);
@@ -644,9 +655,16 @@ function formatDate(date: Date | string | null | undefined): string {
 }
 .msb-card-head {
     display: flex;
+    flex-wrap: wrap;
     align-items: flex-start;
     justify-content: space-between;
     gap: var(--sa-space-4);
+}
+/* Beside less than this the button goes below the text instead of being squeezed. */
+.msb-head > div,
+.msb-card-head > div {
+    flex: 1 1 200px;
+    min-width: 0;
 }
 .msb-card-title {
     display: flex;
@@ -654,12 +672,9 @@ function formatDate(date: Date | string | null | undefined): string {
     gap: var(--sa-space-3);
     flex-wrap: wrap;
 }
-.msb-card-key {
-    font:
-        700 var(--sa-text-md) 'JetBrains Mono',
-        ui-monospace,
-        monospace;
-    letter-spacing: var(--sa-tracking-wide);
+.msb-card-name {
+    font-size: var(--sa-text-md);
+    font-weight: 700;
 }
 .msb-card-meta {
     margin-top: var(--sa-space-2);
@@ -729,6 +744,10 @@ function formatDate(date: Date | string | null | undefined): string {
 .msb-field-hint {
     font-size: var(--sa-text-xs);
     color: var(--sa-color-fg-subtle);
+}
+.msb-nothing {
+    margin: 0;
+    color: var(--sa-color-fg-secondary);
 }
 .msb-input {
     padding: var(--sa-space-3) var(--sa-space-3);

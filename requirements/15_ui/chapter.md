@@ -49,6 +49,8 @@ _Tested by:_
         - a page imports only from the layers below it
         - no primitive hard-codes a user-visible string
         - no file grows past the budget for its layer
+- `packages/ui-vue/tests/e2e/consumer-dialogs-wear-the-theme.spec.ts`
+    - a page, its dialog and the list of a select are set in one font
 - `packages/ui-vue/tests/pages-take-no-callbacks.test.js`
     - a page takes no callbacks
         - the guard reads every page in `src/pages/`
@@ -104,6 +106,9 @@ _Tested by:_
         - the app’s own config is kept
         - an app may replace a plugin with its own build
         - an app that passes only a config keeps the whole platform set
+    - the pages' own Quasar is configured like the application's
+        - with the class the theme reaches a dialog by
+        - with the class the application names, beside it
     - the resource registry is installed only with a real client
         - an app that names its client gets a registry
         - an app that does not gets none, rather than one wired to a bare fetch
@@ -191,6 +196,18 @@ _Tested by:_
     - the reader sees what a pattern would miss
         - a provide spread over several lines is found
         - a missing key is reported rather than passed over
+- `packages/ui-vue/tests/the-pages-read-the-installed-quasar-config.test.js`
+    - the node a page opens a dialog in is configured by the application
+        - every built chunk that reads the class of that node reads the shared configuration
+        - the class is all the pages' Quasar reads there
+    - a part an application mounts by itself
+        - opens a dialog without asking for the packages of the whole application
+        - and the reading above sees them where they are loaded
+    - a build in which Quasar keeps its configuration elsewhere
+        - fails, and names the module it looked for
+        - passes once the module was replaced
+        - is not mistaken for one on Windows, where Node writes the path with backslashes
+        - leaves the failure of a build that broke before standing
 
 <!-- END proof -->
 
@@ -416,8 +433,19 @@ _Tested by:_
         - writes the day the platform named as the interface writes days
         - and only the values it names as days
         - and leaves a refusal that names none as it came
+    - a refusal that names a word of the platform
+        - says a billing cycle in words (${locale})
+        - says a state as the page of the features says it (${locale})
+        - says the promotion type ${type} as the choice of it says it (${locale})
+        - says a month in words (${locale})
+        - and leaves what is no month as it came (${locale})
+        - says a state and a type in the words an application chose for the pages that show them
+        - says it in the words an application chose for itself
+        - repeats a word nobody named, and a key the administration knows by its key
+        - reads as the failing side said it where ${what}
     - a refusal that names an amount
         - writes the amount as the interface writes money, in the currency the refusal names
+        - with the days and the name beside it, as either language writes them
         - in the currency the refusal names, not the interface’s
         - and only the values it names as amounts
         - and leaves an amount as it came where the refusal names no currency
@@ -597,8 +625,19 @@ _Tested by:_
         - writes the day the platform named as the interface writes days
         - and only the values it names as days
         - and leaves a refusal that names none as it came
+    - a refusal that names a word of the platform
+        - says a billing cycle in words (${locale})
+        - says a state as the page of the features says it (${locale})
+        - says the promotion type ${type} as the choice of it says it (${locale})
+        - says a month in words (${locale})
+        - and leaves what is no month as it came (${locale})
+        - says a state and a type in the words an application chose for the pages that show them
+        - says it in the words an application chose for itself
+        - repeats a word nobody named, and a key the administration knows by its key
+        - reads as the failing side said it where ${what}
     - a refusal that names an amount
         - writes the amount as the interface writes money, in the currency the refusal names
+        - with the days and the name beside it, as either language writes them
         - in the currency the refusal names, not the interface’s
         - and only the values it names as amounts
         - and leaves an amount as it came where the refusal names no currency
@@ -657,6 +696,7 @@ _Tested by:_
 - `packages/ui-vue-tenant/tests/component/the-configurator-sells-what-is-priced.test.ts`
     - a hook of the application that fails
         - ${name} — for the order and for the code
+        - names a plan and a feature as the configurator shows them
         - an order refused for its code, ${name}
 
 <!-- END proof -->
@@ -671,6 +711,59 @@ _Source:_ `docs/explanation/design-guide.md` · internal engineering guidelines
 
 _Tested by:_
 
+- `packages/ui-vue/tests/component/a-list-that-did-not-load-says-so.test.ts`
+    - that loads is shown without a word about failure
+    - that holds nothing says that it holds nothing
+    - is read again on request, and then says nothing about the failure
+    - count nothing where nothing was read
+    - count nought where the list is empty
+    - stays there when only the refresh fails
+    - a failure to read is said once, in the page and not beside it
+    - a promo code the server does not know is not there, which is no failure
+    - reads the list again for what was typed, and for all once it is empty
+    - that cannot be read leaves nothing of the list before it
+    - the one sender a platform has
+        - %s
+    - a detail page reached under another address
+        - forgets what went wrong with %s before
+        - does not leave the first code under the address of the second that did not load
+    - the pilots that end soon
+        - could not be read: the page says so, and the pilots stay
+        - are not asked for while the pilots themselves cannot be read
+    - the scan of the catalogue
+        - that failed is told apart from the lists that did not load, and both go with a second try
+        - follows a second try that finds a project nobody scanned, once
+        - is not run by a second try that finds a scanned project
+- `packages/ui-vue/tests/component/a-promotion-is-created-and-deleted-on-the-price-page.test.ts`
+    - deleting a promotion
+        - refused, says why, keeps the row open and can be tried again
+- `packages/ui-vue/tests/component/a-review-that-was-not-saved-says-so.test.ts`
+    - that is saved stays, and the page says nothing
+    - that was refused leaves the text of another field alone, and its save to come
+    - both arrive where the second is due before the first is answered
+    - the second arrives where the first was refused, and only the first is named
+    - a text saved while the catalogue is read anew is still there for the next one
+    - a list read after a text was saved is taken as it is
+    - a text the server took although its answer failed outlasts a list read before it
+    - all arrive where the operator left the page in between and came back
+    - changes to two entries do not wait for each other
+    - a refused text goes even where the entry cannot be read again
+    - a save refused after the operator typed on leaves the newer text, whose own save decides
+    - a list read before another text was saved does not take that text back
+    - a refusal the page itself names is not said a second time
+    - a decision on an entry
+        - that was refused names the entry, and the entry stays as it was
+        - of which the first is refused and the second saved names only the first
+        - refused twice for two entries names both
+        - that goes through the second time is no longer named
+        - that the server took although its answer failed is shown as taken, and as nothing else
+        - stands, where a text sent before it is answered only after it
+        - is forgotten once the catalogue is read anew
+        - is still named where reading the catalogue anew fails, beside that failure
+        - refused while the catalogue is read anew is named after it
+    - a text whose page was left before it was saved
+        - and that is refused%s is named wherever the operator went
+        - and that %s is not worth a word
 - `packages/ui-vue/tests/component/an-operator-sends-a-payment-link.test.ts`
     - a payment link sent from the subscriber’s record
         - whose mail did not go out, and the record out of reach: the dialog stays with what was
@@ -770,6 +863,9 @@ _Tested by:_
         - superseded by a newer one, neither writes what it read nor raises its failure
         - never keeps what was loaded for another subject
         - does not keep what was loaded before a watched source changed
+- `packages/ui-vue-tenant/tests/component/the-add-ons-dialog-names-no-number.test.ts`
+    - the dialog of a tenant with no add-on to book, which asks for nothing
+        - says so where %s
 
 <!-- END proof -->
 
@@ -823,6 +919,10 @@ _Tested by:_
         - availableActions is row-independent — Reactivate stays visible despite a sample row with
           isActive=true
         - availableActions statically filters disabled capabilities + orphan handlers
+    - useTenantActionFlow — a handler that failed
+        - says ${what}, and hands the error on
+        - behind the second factor, says ${what}
+        - without a second factor, a 401 that names nothing is the session
     - useTenantActionFlow — provider drift
         - throws when an action requires MFA but no mfa provider is set
         - throws when an action requires confirm but no confirm provider is set
@@ -840,6 +940,18 @@ _Source:_ internal engineering guidelines
 
 _Tested by:_
 
+- `packages/ui-vue/tests/component/a-promotion-is-created-and-deleted-on-the-price-page.test.ts`
+    - deleting a promotion
+        - asks for it by name, in %s
+        - puts no quotation marks around a name left empty
+        - declined, deletes nothing and leaves the row open
+        - confirmed, deletes that one and closes it
+        - pressed twice before the answer, asks once
+        - pressed again while the server deletes, deletes once
+        - shows which one the server deletes, and still asks for another
+        - is not asked for again after another tab was looked at meanwhile
+        - leaves a row open that was opened while the server deleted the other
+        - refused, says why, keeps the row open and can be tried again
 - `packages/ui-vue/tests/component/an-operator-cancels-an-invoice.test.ts`
     - an invoice cancelled from the subscriber’s record
         - names the invoice, and previews nothing before a reason is given
@@ -1088,6 +1200,13 @@ _Tested by:_
     - on a phone every control is as high as a finger needs
 - `packages/ui-vue/tests/e2e/consumer-phone-margins.spec.ts`
     - leaves the screen to its content, and nothing leaves the screen
+- `packages/ui-vue/tests/e2e/german-texts-fit.spec.ts`
+    - the form of a promo code keeps its controls inside the dialog
+    - the tiles of ${caseId} hold their labels
+    - the rows of ${caseId} keep their parts apart, in ${locale}
+    - ${caseId} stays inside the window, in ${locale}
+    - words without a break stay in their row of ${caseId}
+    - a name takes the line it needs before it breaks, in ${caseId}
 - `packages/ui-vue/tests/e2e/plan-list.spec.ts`
     - nothing scrolls sideways or is cut off, from 320 to 1600 (${locale})
     - a card offers every action that can be taken, each as large as a finger
@@ -1464,6 +1583,9 @@ _Tested by:_
         - picking an entry writes the shared scheme
         - picking 'system' stores 'system' rather than what it resolves to
         - only the active entry carries the check mark
+- `packages/ui-vue/tests/e2e/consumer-dialogs-wear-the-theme.spec.ts`
+    - a page's dialog and its fields wear the theme
+    - the list of a dialog's select wears the theme
 - `packages/ui-vue/tests/identity-accents-match-theme.test.js`
     - the identity ramp is one ramp
         - the resolver reaches a hex at all
@@ -2420,6 +2542,7 @@ _Tested by:_
     - a refusal that names a day
         - writes it as the application writes days
         - names the last day it runs and the first day without it, in English as well
+        - sets the name of an add-on into the sentence as it was given, its quotation marks too
         - writes only the values it names as days
         - from a server that names none, leaves the values as they came
         - a blocker of a preview writes its days the same way
@@ -2785,6 +2908,7 @@ _Tested by:_
 - `packages/ui-vue/tests/admin-error.test.js`
     - a refusal that names an amount
         - writes the amount as the interface writes money, in the currency the refusal names
+        - with the days and the name beside it, as either language writes them
         - in the currency the refusal names, not the interface’s
         - and only the values it names as amounts
         - and leaves an amount as it came where the refusal names no currency
@@ -3217,6 +3341,8 @@ _Tested by:_
         - selectedPlan is null before selection
         - setPlan removes bundles incompatible with the new plan
         - setPlan keeps universally compatible bundles
+    - useSubscriptionDraft — the line of the plan
+        - counts what the plan includes and leaves the words to the page
     - useSubscriptionDraft — cycle toggle
         - Monthly uses monthlyNet, Yearly uses yearlyNet
         - yearSavings = 12*monthly − yearly

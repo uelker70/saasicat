@@ -1,4 +1,6 @@
 // translation-catalogue: the German half of this file is German on purpose.
+import { ERROR_MESSAGES_DE, ERROR_MESSAGES_EN } from '@saasicat/core';
+
 import { defineMessages } from '../define.js';
 
 export const bundlesMessages = defineMessages(
@@ -8,11 +10,14 @@ export const bundlesMessages = defineMessages(
         fields: {
             masterData: 'Stammdaten',
             label: 'Bezeichnung',
+            // Names the switch of the version as `editor.marketed` calls it.
+            descriptionHint:
+                'Öffentlich: Dieser Text und seine Übersetzungen stehen auf der Preisseite, solange eine Version im Verkauf ist, bei der „Öffentlich anbieten“ gewählt ist.',
             quotas: 'Kontingente',
             monthlyPrice: 'Monatspreis (netto)',
             yearlyPrice: 'Jahrespreis (netto)',
-            perMonthUnit: '€/Monat',
-            perYearUnit: '€/Jahr',
+            perMonthUnit: '{currency}/Monat',
+            perYearUnit: '{currency}/Jahr',
             validFrom: 'Gültig ab',
             validUntil: 'Gültig bis',
             validUntilOpen: 'ohne Ende',
@@ -116,6 +121,10 @@ export const bundlesMessages = defineMessages(
                 'Nur Großbuchstaben, Ziffern und Unterstrich; das erste Zeichen ist ein Buchstabe.',
             errorKeyExists: 'Diesen Schlüssel gibt es schon.',
             descriptionPlaceholder: 'z. B. Kampagnen, WhatsApp und Korrespondenz.',
+            // The panel has no switch: it creates the first version with
+            // `editor.marketed` on, and the version is where it is turned off.
+            descriptionHint:
+                'Öffentlich: Dieser Text steht auf der Preisseite, sobald die erste Version im Verkauf ist. Soll das Zusatzpaket dort nicht erscheinen, schalten Sie „Öffentlich anbieten“ in der Version aus, bevor Sie sie veröffentlichen.',
             sectionPricing: 'Preise und Gültigkeit der ersten Version',
             pricingHint:
                 'Ab wann die erste Version verkauft wird und was sie im Monat und im Jahr kostet.',
@@ -135,6 +144,7 @@ export const bundlesMessages = defineMessages(
             summaryFeatureMany: 'Funktionen',
             summaryQuotaOne: 'Kontingent',
             summaryQuotaMany: 'Kontingente',
+            summaryPlanCompatOne: 'passender Plan',
             summaryPlanCompat: 'passende Pläne',
             submitting: 'Wird angelegt …',
             submit: 'Zusatzpaket anlegen',
@@ -179,41 +189,43 @@ export const bundlesMessages = defineMessages(
             notSold: 'nicht angeboten',
             pricesNote:
                 'Listenpreise. Wo ein Plan einen eigenen Preis für das Zusatzpaket hat, erfährt die Buchung diesen.',
-            otherChanges: 'Dazu {count} Änderungen an Funktionen oder Kontingenten.',
-            reachedTitle: 'Erreicht {count} Buchungen',
-            dateRow: '{count} wechseln am {date} — ohne Mindestlaufzeit kündbar bis {lastDay}',
+            otherChanges: 'Weitere Änderungen an Funktionen oder Kontingenten: {count}.',
+            reachedTitle: 'Erreichte Buchungen: {count}',
+            dateRow: 'Wechsel am {date}: {count} — ohne Mindestlaufzeit kündbar bis {lastDay}',
             skippedTitle: 'Nicht erreicht',
             skipped: {
                 ended: '{count} beendet',
                 cancelledBefore: '{count} gekündigt, die Kündigung wirkt vorher',
-                changesBefore: '{count} wechseln vorher auf eine neuere Version',
+                changesBefore:
+                    '{count} mit einem Wechsel auf eine neuere Version, der vorher wirksam wird',
                 noTerm: '{count} ohne erkennbaren Abrechnungszeitraum',
                 alreadyTold:
                     '{count} schon durch eine frühere Stilllegung dieser Version benachrichtigt',
                 noContract:
                     '{count} ohne laufenden oder künftigen Vertrag des Abonnements — es gibt keinen Preis, der sich ändert',
             },
+            // The platform's own sentence for each: the preview says what the refusal of
+            // the announcement says.
             blockers: {
                 BUNDLE_RETIREMENT_VERSION_ON_SALE:
-                    'Version {version} von {bundleKey} ist noch im Verkauf. Veröffentlichen Sie die Version, die sie ersetzt, und legen Sie diese still, sobald ihr Verkauf geendet hat — damit sie nach der Ankündigung niemand mehr bucht.',
+                    ERROR_MESSAGES_DE.BUNDLE_RETIREMENT_VERSION_ON_SALE,
                 BUNDLE_RETIREMENT_REPLACEMENT_NOT_ON_SALE:
-                    'Version {version} von {bundleKey} ist nicht im Verkauf, Buchungen können darauf nicht weiterlaufen.',
+                    ERROR_MESSAGES_DE.BUNDLE_RETIREMENT_REPLACEMENT_NOT_ON_SALE,
                 BUNDLE_RETIREMENT_REPLACEMENT_OF_ANOTHER_BUNDLE:
-                    'Der Ersatz ist eine Version von {replacementBundleKey}, nicht von {bundleKey}. Eine Buchung läuft auf einer Version ihres eigenen Zusatzpakets weiter.',
+                    ERROR_MESSAGES_DE.BUNDLE_RETIREMENT_REPLACEMENT_OF_ANOTHER_BUNDLE,
                 BUNDLE_RETIREMENT_REPLACEMENT_CANNOT_RUN:
-                    '{count} dieser Buchungen laufen neben einem Plan, neben dem Version {version} von {bundleKey} nicht laufen kann — sie können darauf nicht weiterlaufen.',
+                    ERROR_MESSAGES_DE.BUNDLE_RETIREMENT_REPLACEMENT_CANNOT_RUN,
                 BUNDLE_RETIREMENT_REPLACEMENT_COVERED:
-                    '{count} dieser Buchungen laufen neben einem Plan oder Zusatzpaketen, die schon alle Funktionen von Version {version} von {bundleKey} enthalten — darauf würden sie sie doppelt bezahlen.',
+                    ERROR_MESSAGES_DE.BUNDLE_RETIREMENT_REPLACEMENT_COVERED,
                 BUNDLE_RETIREMENT_NOTHING_AFFECTED:
-                    'Keine laufende Buchung ist auf Version {version} von {bundleKey} — es gibt niemanden zu benachrichtigen.',
-                RETIREMENT_WITHIN_TWELVE_MONTHS:
-                    '{count} dieser Buchungen gehören zu Abonnements, die in den letzten zwölf Monaten schon von einer Stilllegung erreicht wurden. Ein Abonnement wird höchstens einmal im Jahr erreicht.',
+                    ERROR_MESSAGES_DE.BUNDLE_RETIREMENT_NOTHING_AFFECTED,
+                RETIREMENT_WITHIN_TWELVE_MONTHS: ERROR_MESSAGES_DE.RETIREMENT_WITHIN_TWELVE_MONTHS,
             },
             announce: 'Ankündigen',
             mfa: 'Version {version} von {bundleKey} für laufende Buchungen stilllegen.',
             previewChanged:
                 'Die erreichten Buchungen haben sich geändert. Bitte die aktualisierte Vorschau prüfen und erneut ankündigen.',
-            done: 'Angekündigt. {told} Buchungen benachrichtigt, {failed} werden beim nächsten Lauf erneut versucht.',
+            done: 'Angekündigt. Benachrichtigte Buchungen: {told}. Beim nächsten Lauf erneut versucht: {failed}.',
         },
         // BundleVersionInlineEditor — features/quotas/prices of one version.
         editor: {
@@ -231,7 +243,7 @@ export const bundlesMessages = defineMessages(
             marketed: 'Öffentlich anbieten',
             sectionChangeNote: 'Änderungsnotiz',
             changeNoteRequired: 'Zum Veröffentlichen nötig',
-            changeNotePlaceholder: 'z. B. WhatsApp aufgenommen, Preis um 4 € erhöht',
+            changeNotePlaceholder: 'z. B. WhatsApp aufgenommen, Preis um 4 {currency} erhöht',
             selectedCount: '{count} ausgewählt',
             everyPlan: 'mit jedem Plan',
             saveTooltip: 'Änderungen speichern',
@@ -300,11 +312,13 @@ export const bundlesMessages = defineMessages(
         fields: {
             masterData: 'Master data',
             label: 'Label',
+            descriptionHint:
+                'Public: this text and its translations are on the pricing page while a version with “Offer publicly” chosen is on sale.',
             quotas: 'Quotas',
             monthlyPrice: 'Monthly price (net)',
             yearlyPrice: 'Yearly price (net)',
-            perMonthUnit: '€/month',
-            perYearUnit: '€/year',
+            perMonthUnit: '{currency}/month',
+            perYearUnit: '{currency}/year',
             validFrom: 'Valid from',
             validUntil: 'Valid until',
             validUntilOpen: 'open-ended',
@@ -316,7 +330,7 @@ export const bundlesMessages = defineMessages(
                 'to create an add-on, then choose features and quotas in the draft of its first version.',
             confirmSoftDeleteTitle: 'Delete add-on?',
             confirmSoftDelete:
-                'Delete add-on "{label}"? It leaves the administration with its versions (count: {versions}) and can no longer be booked. Running bookings stay.',
+                'Delete add-on “{label}”? It leaves the administration with its versions (count: {versions}) and can no longer be booked. Running bookings stay.',
             confirmDiscardVersionTitle: 'Discard draft?',
             confirmDiscardVersion:
                 'Discard this draft? Its content is lost and cannot be restored.',
@@ -377,7 +391,7 @@ export const bundlesMessages = defineMessages(
             noTranslatableLocales:
                 'No other language is set up. Which ones there are is in the configuration of the application (marketing.availableLocales).',
             fallbackFromDe: 'Empty: the German text appears.',
-            labelPlaceholder: 'Label (empty: "{label}")',
+            labelPlaceholder: 'Label (empty: “{label}”)',
             descriptionPlaceholder: 'Description (empty: the German text)',
             save: 'Save master data and translations',
             noVersion: 'No version yet. Create one to set features, quotas and prices.',
@@ -399,6 +413,8 @@ export const bundlesMessages = defineMessages(
                 'Only capital letters, digits and underscore; the first character is a letter.',
             errorKeyExists: 'This key already exists.',
             descriptionPlaceholder: 'e.g. Campaigns, WhatsApp and correspondence.',
+            descriptionHint:
+                'Public: this text is on the pricing page as soon as the first version is on sale. To keep the add-on off that page, turn “Offer publicly” off in the version before you publish it.',
             sectionPricing: 'Prices and validity of the first version',
             pricingHint:
                 'From when the first version is sold, and what it costs per month and per year.',
@@ -416,6 +432,7 @@ export const bundlesMessages = defineMessages(
             summaryFeatureMany: 'features',
             summaryQuotaOne: 'quota',
             summaryQuotaMany: 'quotas',
+            summaryPlanCompatOne: 'compatible plan',
             summaryPlanCompat: 'compatible plans',
             submitting: 'Creating …',
             submit: 'Create add-on',
@@ -452,14 +469,15 @@ export const bundlesMessages = defineMessages(
             notSold: 'not sold',
             pricesNote:
                 'List prices. Where a plan sets a price of its own for the add-on, the booking is told that one.',
-            otherChanges: 'Plus {count} changes to features or quotas.',
-            reachedTitle: 'Reaches {count} bookings',
-            dateRow: '{count} move on {date} — may cancel without the minimum term until {lastDay}',
+            otherChanges: 'Other changes to features or quotas: {count}.',
+            reachedTitle: 'Bookings reached: {count}',
+            dateRow:
+                'Moving on {date}: {count} — may cancel without the minimum term until {lastDay}',
             skippedTitle: 'Not reached',
             skipped: {
                 ended: '{count} ended',
                 cancelledBefore: '{count} cancelled, landing before then',
-                changesBefore: '{count} switch to a newer version before then',
+                changesBefore: '{count} switching to a newer version before then',
                 noTerm: '{count} without a billing period to count from',
                 alreadyTold: '{count} already told by an earlier retirement of this version',
                 noContract:
@@ -467,25 +485,24 @@ export const bundlesMessages = defineMessages(
             },
             blockers: {
                 BUNDLE_RETIREMENT_VERSION_ON_SALE:
-                    'v{version} of {bundleKey} is still on sale. Publish the version that replaces it, and retire this one once its sale has ended, so nobody books it after the announcement.',
+                    ERROR_MESSAGES_EN.BUNDLE_RETIREMENT_VERSION_ON_SALE,
                 BUNDLE_RETIREMENT_REPLACEMENT_NOT_ON_SALE:
-                    'v{version} of {bundleKey} is not on sale, so bookings cannot continue on it.',
+                    ERROR_MESSAGES_EN.BUNDLE_RETIREMENT_REPLACEMENT_NOT_ON_SALE,
                 BUNDLE_RETIREMENT_REPLACEMENT_OF_ANOTHER_BUNDLE:
-                    'The replacement is a version of {replacementBundleKey}, not of {bundleKey}. A booking continues on a version of its own add-on.',
+                    ERROR_MESSAGES_EN.BUNDLE_RETIREMENT_REPLACEMENT_OF_ANOTHER_BUNDLE,
                 BUNDLE_RETIREMENT_REPLACEMENT_CANNOT_RUN:
-                    '{count} of these bookings run beside a plan that v{version} of {bundleKey} cannot run beside, so they cannot continue on it.',
+                    ERROR_MESSAGES_EN.BUNDLE_RETIREMENT_REPLACEMENT_CANNOT_RUN,
                 BUNDLE_RETIREMENT_REPLACEMENT_COVERED:
-                    '{count} of these bookings run beside a plan or add-ons that already include every feature of v{version} of {bundleKey}, so on it they would pay for those features twice.',
+                    ERROR_MESSAGES_EN.BUNDLE_RETIREMENT_REPLACEMENT_COVERED,
                 BUNDLE_RETIREMENT_NOTHING_AFFECTED:
-                    'No running booking is on v{version} of {bundleKey}, so there is nobody to tell.',
-                RETIREMENT_WITHIN_TWELVE_MONTHS:
-                    '{count} of these bookings belong to subscriptions reached by a retirement within the last twelve months. A subscription is reached at most once a year.',
+                    ERROR_MESSAGES_EN.BUNDLE_RETIREMENT_NOTHING_AFFECTED,
+                RETIREMENT_WITHIN_TWELVE_MONTHS: ERROR_MESSAGES_EN.RETIREMENT_WITHIN_TWELVE_MONTHS,
             },
             announce: 'Announce',
             mfa: 'Retire v{version} of {bundleKey} for running bookings.',
             previewChanged:
                 'The bookings it reaches have changed. Check the updated preview and announce again.',
-            done: 'Announced. {told} bookings told, {failed} to be tried again by the next run.',
+            done: 'Announced. Bookings told: {told}. To be tried again by the next run: {failed}.',
         },
         editor: {
             overlapOne:
@@ -502,7 +519,7 @@ export const bundlesMessages = defineMessages(
             marketed: 'Offer publicly',
             sectionChangeNote: 'Change note',
             changeNoteRequired: 'Needed to publish',
-            changeNotePlaceholder: 'e.g. WhatsApp added, price raised by 4 €',
+            changeNotePlaceholder: 'e.g. WhatsApp added, price raised by 4 {currency}',
             selectedCount: '{count} selected',
             everyPlan: 'with every plan',
             saveTooltip: 'Save changes',

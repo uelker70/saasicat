@@ -478,7 +478,7 @@ describe('taking it', () => {
             ERROR_MESSAGES_DE.PLAN_CHANGE_BLOCKED,
         );
         expect([...alert.querySelectorAll('li')].map((li) => li.textContent!.trim())).toEqual([
-            'Aktuelle Nutzung 6 überschreitet das Limit von 5 (vehicles), das Sie mit dem Paket Standard hätten. Bitte zuerst die Nutzung reduzieren.',
+            'Das Paket Standard reicht für Ihren jetzigen Verbrauch nicht: Sie nutzen 6, das Limit liegt dort bei 5 (vehicles). Bitte verringern Sie zuerst den Verbrauch.',
         ]);
     });
 
@@ -489,7 +489,7 @@ describe('taking it', () => {
                 status: 403,
                 body: {
                     code: 'TENANT_ADMIN_REQUIRED',
-                    message: 'This action requires the TENANT_ADMIN role.',
+                    message: 'Only an administrator of your account may do this.',
                 },
             },
         });
@@ -564,7 +564,7 @@ describe('what taking the offer now does to the add-ons beside the plan', () => 
 
         expect(addOnsSaidIn(card())).toEqual({
             lines: [
-                'Premium Allround ist in Standard enthalten. Ihr Add-on endet mit diesem Wechsel, und € 12.50 des schon Bezahlten rechnen wir Ihnen an.',
+                'Premium Allround ist in Standard enthalten. Ihr Zusatzpaket endet mit diesem Wechsel, und € 12.50 des schon Bezahlten rechnen wir Ihnen an.',
                 SAID.dmsEnds,
             ],
             total: SAID.due('€ 5.00'),
@@ -628,7 +628,7 @@ describe('what taking the offer now does to the add-ons beside the plan', () => 
 
         expect(addOnsSaidIn(card())).toEqual({
             lines: [
-                'Calendar ist in Standard enthalten. Ihr Add-on endet mit diesem Wechsel, und € 5.00 des schon Bezahlten rechnen wir Ihnen an.',
+                'Calendar ist in Standard enthalten. Ihr Zusatzpaket endet mit diesem Wechsel, und € 5.00 des schon Bezahlten rechnen wir Ihnen an.',
             ],
             total: SAID.toAccount('€ 2.00'),
         });
@@ -654,7 +654,7 @@ describe('what taking an offer that takes something away does to the add-ons bes
 
         expect(addOnsSaidIn(card())).toEqual({
             lines: [
-                'DMS ist in Standard enthalten, deshalb endet Ihr Add-on am 2027-01-01, wenn der Wechsel wirksam wird.',
+                'DMS ist in Standard enthalten, deshalb endet Ihr Zusatzpaket am 2027-01-01, wenn der Wechsel wirksam wird.',
             ],
             total: null,
         });

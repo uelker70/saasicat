@@ -101,7 +101,7 @@ export class MfaSetupFlow {
             '',
             'Import the otpauth URI into your authenticator (Google Authenticator,',
             '1Password, …), or render it as a QR code in a QR generator',
-            '. Then verify with the first TOTP code that login',
+            '. Then verify with the first one-time code that login',
             'works — otherwise you will lock yourself out of the CLI.',
         ].join('\n');
     }

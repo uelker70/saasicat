@@ -800,7 +800,7 @@ describe("the tenant's export, taken from the banner", () => {
             ],
             [403, 'TENANT_SUSPENDED', 'This account is suspended. Please contact your provider.'],
             [403, 'TENANT_BEING_DELETED', 'This account is being deleted.'],
-            [403, 'TENANT_ADMIN_REQUIRED', 'This action requires the TENANT_ADMIN role.'],
+            [403, 'TENANT_ADMIN_REQUIRED', 'Only an administrator of your account may do this.'],
         ] as const;
         for (const [status, code, sentence] of refusals) {
             const { http } = httpRouting({

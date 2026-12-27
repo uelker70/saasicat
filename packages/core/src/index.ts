@@ -4,6 +4,7 @@
 export * from './active-plan-version-query.js';
 export * from './bundle-draft-defaults.js';
 export * from './admin-manifest.types.js';
+export * from './actor-tag.js';
 export * from './audit-event.types.js';
 export * from './bundle.types.js';
 export * from './catalog-entry.types.js';
@@ -83,6 +84,7 @@ export * from './tenant-deletion-mapping.js';
 export * from './tenant-deletion-status.js';
 export * from './tenant-deletion-by-operator.js';
 export * from './tenant-deletion-view.types.js';
+export * from './change-not-made.types.js';
 export * from './tenant-data-export.types.js';
 export * from './subscription-end-mapping.js';
 export * from './maintenance-window-views.js';
@@ -92,6 +94,13 @@ export * from './zoned-month.js';
 export * from './days-beside-moments.js';
 export * from './day-params.js';
 export * from './money-params.js';
+export {
+    REFUSAL_VALUE_NAMES_DE,
+    REFUSAL_VALUE_NAMES_EN,
+    writeValueParams,
+    type RefusalValueKind,
+    type RefusalValueNames,
+} from './value-params.js';
 export * from './usage-days.js';
 export * from './notice-deadline.js';
 export {

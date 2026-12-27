@@ -30,9 +30,9 @@ SETUP_TOKEN=$(openssl rand -hex 16)
 ```
 
 Put it in the backend's environment, restart it, and open the admin. The wizard
-asks for the token, an email and a password, shows a QR code for TOTP, and
-disables itself the moment the account exists — the endpoint answers
-`SETUP_ALREADY_DONE` from then on.
+asks for the token, an email and a password, shows a QR code for your
+authenticator app, and disables itself the moment the account exists — the
+endpoint answers `SETUP_ALREADY_DONE` from then on.
 
 Scan the code before leaving the page. Every write in the panel is MFA-gated,
 and the secret is shown once.

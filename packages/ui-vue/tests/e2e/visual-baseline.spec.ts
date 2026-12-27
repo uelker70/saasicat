@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { VISUAL_CASES } from './visual/pages.js';
-import { COLLECT, openCase, reveal, visualReady } from './visual/collect.js';
+import { VISUAL_CASES, type VisualCase } from './visual/pages.js';
+import { COLLECT, openCase, reveal, visualReady, WIDEST_OVERFLOW } from './visual/collect.js';
 
 declare global {
     interface Window {
@@ -194,6 +194,52 @@ const PAGE_IS_MOVING = () => {
     return running + document.querySelectorAll('[class*="-leave-active"]').length;
 };
 
+/**
+ * The buttons and tabs that show their label in other letters than it is
+ * written in. Quasar sets both in capitals of its own accord, and a computed
+ * `text-transform` is in no baseline above.
+ */
+const RECASED_CONTROLS = () =>
+    [...document.querySelectorAll('.q-btn__content, .q-tab__label')]
+        .filter((el) => el.textContent?.trim() && getComputedStyle(el).textTransform !== 'none')
+        .map((el) => el.textContent?.trim());
+
+/**
+ * The fields that show what is typed into them in other letters. A caption may
+ * be in capitals; what an operator types is read back off the field, and a
+ * password read back in capitals signs nobody in. Quasar draws a field as a
+ * `label`, which a rule for the captions beside it reaches too.
+ */
+const RECASED_FIELDS = () =>
+    [...document.querySelectorAll('.q-field input, .q-field textarea')]
+        .filter((el) => getComputedStyle(el).textTransform !== 'none')
+        .map((el) => el.getAttribute('aria-label') ?? el.getAttribute('placeholder') ?? el.tagName);
+
+/**
+ * The texts that show a day as the wire writes it, `2026-12-31`, where a reader
+ * of either language expects the day of theirs. What a program wrote stands in
+ * `code` or `pre` and is shown as it is.
+ */
+const WIRE_DAYS = () => {
+    const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const found: string[] = [];
+    while (texts.nextNode()) {
+        const says = texts.currentNode.textContent ?? '';
+        if (!/\d{4}-\d{2}-\d{2}/.test(says)) continue;
+        if (texts.currentNode.parentElement?.closest('code, pre, script, style')) continue;
+        found.push(says.trim());
+    }
+    return found;
+};
+
+/**
+ * Whether the case shows a component of the tenant's package: those write each
+ * day with the `formatDate` their application hands them, which here is the
+ * fixture's own and says nothing about the package.
+ */
+const writesDaysOfItsApplication = ({ load }: VisualCase) =>
+    String(load).includes('@saasicat/ui-vue-tenant');
+
 test.describe('the collector reads a page at rest', () => {
     // `marketing-catalog` failed twice on CI with three extra nodes in its
     // reading: the refresh button's spinner, mid-departure. It never failed
@@ -293,6 +339,23 @@ test.describe('design-token visual baselines', () => {
                 `${visualCase.id} rendered with Vue warnings — the case is under-specified`,
             ).toEqual([]);
 
+            expect(
+                await page.evaluate(RECASED_CONTROLS),
+                `${visualCase.id} shows a button or a tab in capitals its label does not have`,
+            ).toEqual([]);
+
+            expect(
+                await page.evaluate(RECASED_FIELDS),
+                `${visualCase.id} shows what is typed into a field in other letters`,
+            ).toEqual([]);
+
+            if (!writesDaysOfItsApplication(visualCase)) {
+                expect(
+                    await page.evaluate(WIRE_DAYS),
+                    `${visualCase.id} shows a day as the wire writes it`,
+                ).toEqual([]);
+            }
+
             const styles = await settledStyles(page);
 
             expect(styles.length, `${visualCase.id} rendered nothing to measure`).toBeGreaterThan(
@@ -338,91 +401,7 @@ test.describe('no page overflows its viewport', () => {
                 await page.goto(`/?page=${visualCase.id}`);
                 await visualReady(page);
 
-                // The widest ELEMENT that sticks out, not the root's scroll
-                // delta. The delta alone reported a constant 13px on six pages
-                // at every width, which is the shape of a scrollbar artefact
-                // rather than a layout bug — `100vw` and a few of Quasar's
-                // helpers measure the viewport including the scrollbar that
-                // `clientWidth` excludes. Naming the element tells the two
-                // apart, and it is what a reader needs anyway.
-                const overflow = await page.evaluate(() => {
-                    const limit = document.documentElement.clientWidth;
-                    // A pixel of slack absorbs fractional layout rounding.
-                    const slack = 1;
-                    let worst: { path: string; right: number } | null = null;
-                    for (const el of document.querySelectorAll('body *')) {
-                        const style = getComputedStyle(el);
-                        if (style.display === 'none' || style.visibility === 'hidden') continue;
-                        // An element that scrolls its own content is doing its
-                        // job — a wide table inside `overflow-x: auto` is the
-                        // fix, not the defect.
-                        if (style.overflowX === 'auto' || style.overflowX === 'scroll') continue;
-                        // An icon's ligature name: the fixture loads no icon
-                        // webfont, so `chevron_right` is set as a word in the
-                        // body font where the page shows one glyph. Quasar sets
-                        // it as the icon's first child, a `span` with only
-                        // `aria-hidden="true"` on it, whose box is then the
-                        // width of the word; the icon itself keeps its 1em,
-                        // and anything else in its slot is still measured.
-                        if (
-                            el.tagName === 'SPAN' &&
-                            el.attributes.length === 1 &&
-                            el.getAttribute('aria-hidden') === 'true' &&
-                            el.parentElement?.firstElementChild === el &&
-                            el.parentElement.classList.contains('q-icon')
-                        )
-                            continue;
-                        const box = el.getBoundingClientRect();
-                        if (box.width === 0 || box.height === 0) continue;
-                        if (box.right <= limit + slack) continue;
-                        // EVERY ancestor, not just the parent. A wide table's
-                        // `thead` is three levels below the element that
-                        // scrolls it (`.q-table__middle`), and checking one
-                        // level reported thirteen pages as broken when what
-                        // they were doing was scrolling a table correctly.
-                        //
-                        // Only SCROLLABLE ancestors, though — `hidden` is not
-                        // the same thing and is the worse of the two: `auto`
-                        // means the reader can still reach the content,
-                        // `hidden` means it is cut off. Treating them alike is
-                        // how a squeezed editor column got past this check. Its
-                        // content was never pushed off the page; it was clipped
-                        // inside an `overflow: hidden` grid cell, which is
-                        // precisely the state the skip was excusing.
-                        let scrollable = false;
-                        for (let up = el.parentElement; up; up = up.parentElement) {
-                            const upStyle = getComputedStyle(up).overflowX;
-                            if (upStyle === 'auto' || upStyle === 'scroll') {
-                                scrollable = true;
-                                break;
-                            }
-                        }
-                        if (scrollable) continue;
-                        if (!worst || box.right > worst.right) {
-                            // Named through its ancestry when it has no class
-                            // of its own: `div.` tells a reader nothing, and a
-                            // guard whose report cannot be acted on is a guard
-                            // people learn to re-record instead of read.
-                            const name = (node: Element) => {
-                                const cls = String(node.className || '')
-                                    .trim()
-                                    .split(/\s+/)[0];
-                                return node.tagName.toLowerCase() + (cls ? `.${cls}` : '');
-                            };
-                            const trail = [];
-                            for (
-                                let n: Element | null = el;
-                                n && trail.length < 4;
-                                n = n.parentElement
-                            ) {
-                                trail.unshift(name(n));
-                                if (String(n.className || '').trim()) break;
-                            }
-                            worst = { path: trail.join('>'), right: box.right };
-                        }
-                    }
-                    return worst ? { ...worst, limit } : null;
-                });
+                const overflow = await page.evaluate(WIDEST_OVERFLOW);
                 if (overflow)
                     offenders.push(
                         `${width}px (${label}): ${overflow.path} reaches ${Math.round(overflow.right)}px, viewport is ${overflow.limit}px`,
@@ -480,4 +459,29 @@ test.describe('the brand mark keeps its shape', () => {
             expect(offenders, `${mark.selector} is squeezed out of shape`).toEqual([]);
         });
     }
+});
+
+// Free text of an operator, a link or a tag without a space, has nowhere to
+// break. The overflow check above measures the boxes of elements, and a word
+// that runs out of its tile leaves the box as it is, so the text is measured
+// against its own tile here.
+test('a fact tile holds the text it shows — every breakpoint band', async ({ page }) => {
+    const offenders: string[] = [];
+    for (const { width, label } of BREAKPOINT_WIDTHS) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto('/?page=promo-code-detail');
+        await visualReady(page);
+
+        const tiles = await page.locator('.kv__value').evaluateAll((values) =>
+            values.map((el) => ({
+                text: el.textContent,
+                over: el.scrollWidth - el.clientWidth,
+            })),
+        );
+        expect(tiles.map(({ text }) => text)).toContainEqual(expect.stringContaining('https://'));
+        for (const { text, over } of tiles) {
+            if (over > 0) offenders.push(`${width}px (${label}): "${text}" runs ${over}px out`);
+        }
+    }
+    expect(offenders).toEqual([]);
 });

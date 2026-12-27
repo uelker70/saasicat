@@ -2,7 +2,7 @@
 // driven the way an operator does: focus, one character at a time, ENTER or on
 // to the next field. What is public afterwards is read off the catalogue.
 
-import type { MarketingProjectionRow, PlanRow, PlanVersionRow } from '@saasicat/core';
+import type { MarketingProjectionRow, PlanRow, PlanVersionRow, PromotionRow } from '@saasicat/core';
 import { nextTick } from 'vue';
 
 import type { HttpClient } from '../../../src/client/types.js';
@@ -11,13 +11,16 @@ import { mountWithQuasar } from '../../../src/testing/mount-with-quasar.js';
 import {
     SUPER_ADMIN_ENDPOINTS_KEY,
     SUPER_ADMIN_HTTP_KEY,
+    SUPER_ADMIN_MANIFEST_KEY,
 } from '../../../src/vue/super-admin-context.js';
+import { SUPER_ADMIN_CONFIRM_KEY, type UiConfirm } from '../../../src/vue/ui-confirm.js';
 import { SUPER_ADMIN_NOTIFY_KEY } from '../../../src/vue/ui-notify.js';
 import {
     createSuperAdminI18n,
     SUPER_ADMIN_I18N_KEY,
 } from '../../../src/vue/use-super-admin-i18n.js';
 import { settle } from './dialog-flow.js';
+import { manifestIn } from './manifest-of-pages.js';
 import { provideStubResources } from './stub-resources.js';
 
 export const PLAN = {
@@ -76,6 +79,36 @@ export function entry(over: Partial<MarketingProjectionRow> = {}): MarketingProj
     };
 }
 
+/** A promotion that runs in the days of the next century, so none is on a price today. */
+export function promotion(over: Partial<PromotionRow> = {}): PromotionRow {
+    return {
+        id: 'pr-winter',
+        internalLabel: 'Winter',
+        type: 'percent',
+        value: 10,
+        color: '#2563eb',
+        validFrom: '2098-12-01',
+        validTo: '2098-12-31',
+        billingCycle: 'both',
+        appliesTo: [],
+        priority: 0,
+        onlyLocales: null,
+        requiresCoupon: false,
+        codes: [],
+        i18n: {},
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+        ...over,
+    };
+}
+
+/** A call that writes a promotion: `POST`, or `DELETE` of the one named. */
+export interface PromotionCall {
+    method: string;
+    id: string;
+    data: Partial<PromotionRow>;
+}
+
 export interface Write {
     kind: 'create' | 'update';
     /** The entry written to, as `version/locale`. */
@@ -84,6 +117,21 @@ export interface Write {
 }
 
 export interface PricePageOptions {
+    /** The language of the administration; English by default. */
+    locale?: 'de' | 'en';
+    /** The languages of the catalogue, the default one first. */
+    contentLocales?: string[];
+    /** Those of them that are switched on; all by default. */
+    activeLocales?: string[];
+    /** The currency the manifest names; without one the page is mounted outside the shell. */
+    currency?: string;
+    promotions?: PromotionRow[];
+    /** Answers a call that writes a promotion with this refusal, or lets it through. */
+    refusePromotion?: (call: PromotionCall) => { status: number; body: unknown } | undefined;
+    /** Holds a call that writes a promotion back until it resolves. */
+    holdPromotion?: (call: PromotionCall) => Promise<void> | undefined;
+    /** How the page asks; the platform's own dialog by default. */
+    confirm?: UiConfirm;
     entries?: MarketingProjectionRow[];
     /** The published versions of `PLAN`; one by default. */
     versions?: Partial<PlanVersionRow>[];
@@ -107,10 +155,29 @@ function answer(status: number, body: unknown) {
 }
 
 export function mountPricePage(options: PricePageOptions = {}) {
+    const activeLocales = options.activeLocales ?? null;
     const entries = (options.entries ?? [entry()]).map((stored) => ({ ...stored }));
     const versions = options.versions ?? [planVersion({ id: 'v-pro-1' })];
     const writes: Write[] = [];
     const said: { kind: string; message: string }[] = [];
+    let promotions = options.promotions ?? [];
+    const promotionCalls: PromotionCall[] = [];
+
+    async function answerPromotions(method: string, id: string, data: Partial<PromotionRow>) {
+        if (method === 'GET') return answer(200, promotions);
+        const call: PromotionCall = { method, id, data };
+        promotionCalls.push(call);
+        await options.holdPromotion?.(call);
+        const refusal = options.refusePromotion?.(call);
+        if (refusal) return answer(refusal.status, refusal.body);
+        if (method === 'DELETE') {
+            promotions = promotions.filter((stored) => stored.id !== id);
+            return answer(204, null);
+        }
+        const created = promotion({ ...data, id: `pr-${promotionCalls.length}` });
+        promotions = [...promotions, created];
+        return answer(201, created);
+    }
 
     async function write(sent: Write, store: () => unknown) {
         writes.push(sent);
@@ -122,6 +189,11 @@ export function mountPricePage(options: PricePageOptions = {}) {
     const http = async (url: string, init?: { method?: string; body?: string }) => {
         const { pathname, searchParams } = new URL(url, 'http://admin.test');
         const method = init?.method ?? 'GET';
+        const [, promotionId] = pathname.split('/catalog/promotions');
+        if (promotionId !== undefined) {
+            const body = init?.body ? JSON.parse(init.body) : {};
+            return answerPromotions(method, promotionId.slice(1), body);
+        }
         const data: Partial<MarketingProjectionRow> = init?.body ? JSON.parse(init.body) : {};
         if (pathname.endsWith('/catalog/plans')) return answer(200, [PLAN, OTHER_PLAN]);
         if (pathname.endsWith(`/plans/${PLAN.id}/versions`)) {
@@ -158,28 +230,37 @@ export function mountPricePage(options: PricePageOptions = {}) {
         return answer(200, []);
     };
 
+    const provided = {
+        [SUPER_ADMIN_I18N_KEY]: createSuperAdminI18n({ locale: options.locale ?? 'en' }),
+        [SUPER_ADMIN_ENDPOINTS_KEY]: {
+            apiBase: '/api/admin',
+            publicBootEndpoint: '/api/public/boot',
+            manifestEndpoint: '/api/admin/manifest',
+        },
+        [SUPER_ADMIN_HTTP_KEY]: http satisfies HttpClient,
+        [SUPER_ADMIN_NOTIFY_KEY]: (kind: string, message: string) => {
+            said.push({ kind, message });
+        },
+        ...provideStubResources({
+            marketing: {
+                settings: async () => activeLocales && { activeLocales },
+                saveSettings: async () => undefined,
+            },
+        }),
+    };
+    if (options.confirm) provided[SUPER_ADMIN_CONFIRM_KEY] = options.confirm;
+    const { currency } = options;
+    if (currency) {
+        provided[SUPER_ADMIN_MANIFEST_KEY] = () => manifestIn(currency, ['marketingCatalog']);
+    }
     const wrapper = mountWithQuasar(MarketingCatalogPage, {
         attachTo: document.body,
-        props: { availableLocales: ['en', 'fr'] },
+        props: { availableLocales: options.contentLocales ?? ['en', 'fr'] },
         global: {
-            provide: {
-                [SUPER_ADMIN_I18N_KEY]: createSuperAdminI18n({ locale: 'en' }),
-                [SUPER_ADMIN_ENDPOINTS_KEY]: {
-                    apiBase: '/api/admin',
-                    publicBootEndpoint: '/api/public/boot',
-                    manifestEndpoint: '/api/admin/manifest',
-                },
-                [SUPER_ADMIN_HTTP_KEY]: http satisfies HttpClient,
-                [SUPER_ADMIN_NOTIFY_KEY]: (kind: string, message: string) => {
-                    said.push({ kind, message });
-                },
-                ...provideStubResources({
-                    marketing: { settings: async () => null, saveSettings: async () => undefined },
-                }),
-            },
+            provide: provided,
         },
     });
-    return { wrapper, entries, writes, said };
+    return { wrapper, entries, writes, said, promotionCalls };
 }
 
 export const planRow = (plan: Partial<PlanRow> = PLAN): HTMLElement => {

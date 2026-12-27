@@ -16,7 +16,9 @@ import assert from 'node:assert/strict';
 import { createApp, ref } from 'vue';
 import {
     useTenantActionFlow,
+    createSuperAdminI18n,
     SUPER_ADMIN_ACTIONS_KEY,
+    SUPER_ADMIN_I18N_KEY,
     SA_MESSAGES,
     DEFAULT_SA_LOCALE,
 } from '../dist/index.js';
@@ -32,9 +34,10 @@ function makeManifest(actions) {
     };
 }
 
-function withAppContext(actionsMap, callback) {
+function withAppContext(actionsMap, callback, locale = DEFAULT_SA_LOCALE) {
     const app = createApp({ render: () => null });
     app.provide(SUPER_ADMIN_ACTIONS_KEY, actionsMap);
+    app.provide(SUPER_ADMIN_I18N_KEY, createSuperAdminI18n({ locale: ref(locale) }));
     let result;
     app.runWithContext(() => {
         result = callback();
@@ -297,6 +300,110 @@ describe('useTenantActionFlow — capability and handler filter', () => {
             flow.availableActions.value.map((d) => d.id),
             ['r'],
         );
+    });
+});
+
+// @requirement SC-LANG-005 — Every string on a screen follows the language that was chosen
+// @requirement SC-LANG-008 — A refusal is identified by a stable code; only its wording may change
+describe('useTenantActionFlow — a handler that failed', () => {
+    const { errors, shell } = SA_MESSAGES.de;
+    const answered = (status, data) => ({ response: { status, data } });
+    /** Runs an action whose handler fails with `failure`; what was said, and what was thrown. */
+    async function runInto(failure, requiresMfa = false) {
+        const said = [];
+        const manifest = ref(makeManifest([{ id: 'x', label: 'X', actionKey: 'k', requiresMfa }]));
+        const notify = (kind, message) => said.push([kind, message]);
+        const mfa = () => Promise.resolve('123456');
+        const flow = withAppContext(
+            { k: () => Promise.reject(failure) },
+            () => useTenantActionFlow(manifest, { notify, mfa }),
+            'de',
+        );
+        const thrown = await flow
+            .actionsForRow(ROW)[0]
+            .invoke(ROW)
+            .then(
+                () => assert.fail('the action went through'),
+                (err) => err,
+            );
+        return { said, thrown };
+    }
+
+    for (const [what, failure, sentence] of [
+        [
+            'a code of the platform with its values, whatever the server wrote beside it',
+            answered(422, {
+                code: 'MAINTENANCE_MESSAGE_TOO_LONG',
+                message: 'The message may be at most 500 characters long.',
+                params: { max: 500 },
+            }),
+            errors.codes.MAINTENANCE_MESSAGE_TOO_LONG.replace('{max}', '500'),
+        ],
+        [
+            'a code of the application in the sentence that came with it',
+            answered(422, { code: 'OWN_RULE', message: 'Nicht am Sonntag.' }),
+            'Nicht am Sonntag.',
+        ],
+        [
+            'a code without a sentence by its status, never as the bare code',
+            answered(403, { code: 'OWN_RULE' }),
+            errors.forbidden,
+        ],
+        ['an answer without a code by its status', answered(500, {}), errors.server],
+        [
+            'a request nothing answered as one',
+            Object.assign(new Error('Network Error'), { isAxiosError: true, request: {} }),
+            errors.network,
+        ],
+        [
+            'an error the application worded in its own words',
+            new Error('Noch 3 offene Rechnungen.'),
+            'Noch 3 offene Rechnungen.',
+        ],
+    ]) {
+        test(`says ${what}, and hands the error on`, async () => {
+            const { said, thrown } = await runInto(failure);
+            assert.deepEqual(said, [['negative', sentence]]);
+            assert.equal(thrown, failure);
+        });
+    }
+
+    // The framework's own answer of a guard, with no code of the platform in it.
+    const BARE = { statusCode: 401, message: 'Unauthorized' };
+    for (const [what, failure, sentence] of [
+        [
+            'the refused code where the server names it',
+            answered(401, { code: 'MFA_FAILED', message: 'The code is not valid.' }),
+            errors.codes.MFA_FAILED,
+        ],
+        [
+            'that the code or the session was refused where it does not',
+            answered(401, {}),
+            shell.mfa.codeOrSession,
+        ],
+        ['the same where it says only Unauthorized', answered(401, BARE), shell.mfa.codeOrSession],
+        [
+            'the same for a code nobody worded',
+            answered(401, { code: 'OWN_GUARD' }),
+            shell.mfa.codeOrSession,
+        ],
+        [
+            'that nobody is signed in where the server names that',
+            answered(401, { code: 'NOT_AUTHENTICATED', message: 'Not authenticated.' }),
+            errors.codes.NOT_AUTHENTICATED,
+        ],
+        ['another refusal as without a second factor', answered(403, {}), errors.forbidden],
+    ]) {
+        test(`behind the second factor, says ${what}`, async () => {
+            const { said, thrown } = await runInto(failure, true);
+            assert.deepEqual(said, [['negative', sentence]]);
+            assert.equal(thrown, failure);
+        });
+    }
+
+    test('without a second factor, a 401 that names nothing is the session', async () => {
+        const { said } = await runInto(answered(401, {}));
+        assert.deepEqual(said, [['negative', errors.unauthorized]]);
     });
 });
 

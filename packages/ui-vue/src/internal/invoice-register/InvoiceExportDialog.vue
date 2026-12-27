@@ -2,7 +2,7 @@
     <AdminFormDialog
         :model-value="modelValue"
         :title="msg.exportTitle"
-        :subtitle="formatMessage(msg.exportSubtitle, { from, until })"
+        :subtitle="subtitle"
         :submit-label="msg.exportSubmit"
         :submit-disabled="!valid"
         :submit="() => flow.download(draft)"
@@ -34,11 +34,11 @@
 import { computed, reactive, watch } from 'vue';
 import { INVOICE_EXPORT_LOCALES, type InvoiceExportLocale } from '@saasicat/core';
 
-import { formatMessage } from '../../client/i18n/format.js';
+import { formatMessage, formatMonth } from '../../client/i18n/format.js';
 import AdminFormDialog from '../../ui/overlay/AdminFormDialog.vue';
 import AdminField from '../../ui/page/AdminField.vue';
 import type { InvoiceExport } from '../../vue/use-invoice-export.js';
-import { useSaMessages } from '../../vue/use-super-admin-i18n.js';
+import { useSaMessages, useSuperAdminI18n } from '../../vue/use-super-admin-i18n.js';
 
 // The export of the months the register shows, as of a moment the operator may
 // name on the installation's clock, in the language the tables are written in.
@@ -55,6 +55,13 @@ const props = defineProps<{
 const emit = defineEmits<{ (e: 'update:modelValue', value: boolean): void }>();
 
 const msg = useSaMessages('invoices');
+const { intlLocale } = useSuperAdminI18n();
+const subtitle = computed(() =>
+    formatMessage(msg.value.exportSubtitle, {
+        from: formatMonth(props.from, intlLocale.value),
+        until: formatMonth(props.until, intlLocale.value),
+    }),
+);
 const draft = reactive(props.flow.draft());
 const valid = computed(() => props.flow.isValid(draft));
 const locales = computed(() => {

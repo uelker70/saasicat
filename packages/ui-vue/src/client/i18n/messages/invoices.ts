@@ -8,7 +8,7 @@ import { defineMessages } from '../define.js';
 export const invoicesMessages = defineMessages(
     {
         subtitle:
-            'Jede ausgestellte Rechnung der gewählten Monate – mit ihren Summen je Monat, Steuerbehandlung und Satz, so wie sie die Steuerberatung braucht.',
+            'Jede Rechnung, die in den gewählten Monaten ausgestellt wurde, mit den Summen je Monat, Steuerbehandlung und Steuersatz, wie sie die Steuerberatung braucht.',
         from: 'Von (Monat)',
         until: 'Bis (Monat)',
         monthHint: 'JJJJ-MM',
@@ -16,7 +16,7 @@ export const invoicesMessages = defineMessages(
         loadFailed: 'Die Rechnungen konnten nicht geladen werden.',
         totalsTitle: 'Summen',
         totalsSubtitle:
-            'Je Monat, Währung, Steuerbehandlung und Satz. Eine Stornorechnung zählt mit negativem Vorzeichen in dem Monat, in dem sie ausgestellt wurde.',
+            'Je Monat, Währung, Steuerbehandlung und Steuersatz. Eine Stornorechnung zählt mit negativem Vorzeichen in dem Monat, in dem sie ausgestellt wurde.',
         wholeSpan: 'Gesamt {from} bis {until}',
         noInvoices: 'Keine Rechnung',
         columnMonth: 'Monat',
@@ -36,7 +36,7 @@ export const invoicesMessages = defineMessages(
         export: 'Exportieren',
         exportTitle: 'Rechnungen für die Steuerberatung exportieren',
         exportSubtitle:
-            'Die Rechnungen von {from} bis {until} mit ihren Positionen, Zahlungen und Ausbuchungen, so wie sie zum gewählten Stand erfasst waren – als ZIP mit Prüfsummen. Derselbe Stand ergibt dieselbe Datei.',
+            'Die Rechnungen von {from} bis {until} mit ihren Positionen, Zahlungen und Ausbuchungen, so wie sie zum gewählten Stand erfasst waren. Die Datei ist ein ZIP mit Prüfsummen. Derselbe Stand ergibt dieselbe Datei.',
         exportAsOf: 'Stand (Tag und Uhrzeit)',
         exportAsOfHint:
             'Auf der Uhr der Installation. Leer gelassen: vor fünf Minuten. Später als vor fünf Minuten geht nicht, weil noch laufende Buchungen fehlen könnten.',

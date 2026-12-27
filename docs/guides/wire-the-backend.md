@@ -1471,8 +1471,12 @@ export class RenewalJob {
 
 Renew a subscription whose scheduled plan change is due and not made yet like any other, its add-ons
 included. `recordDueCharges` charges nothing from the date of such a change on until the change is
-made, so it does not matter which of your two jobs comes first: see
-[A scheduled plan change comes due](#a-scheduled-plan-change-comes-due).
+made, and everything before that date, also a period you have not renewed yet. So it does not matter
+which of your two jobs comes first: see
+[A scheduled plan change comes due](#a-scheduled-plan-change-comes-due). One case is the exception:
+where your renewal is behind and the change is made before `recordDueCharges` ran while it was due,
+the periods you skipped of an add-on the change ends, or of a rhythm it leaves, are not charged
+(`SC-PRIC-149`).
 
 The windows to write are what `computeNextPeriod` answers for the subscription and
 `computeNextBundlePeriod` for each booking, both from `@saasicat/nest/billing`: the one period that
@@ -1485,13 +1489,19 @@ yourself must be one such period too: the account charges a window once, however
 Ask for every row whose `currentPeriodEnd` is over, the ended subscriptions and bookings included.
 Where an end took effect while your job did not run, the two functions answer once with the last
 period before it, which lets the account charge the months up to the end, and with `null` from then
-on. Pass the subscription's `canceledAt`, `canceledEffectiveAt` and `pendingEffectiveAt` to the
-first, and `canceledAt`, `pendingEffectiveAt` and `endsAt` in the plan's context to the second,
-beside the plan's window, `currentPeriodStart` and `currentPeriodEnd`, which every call needs. A
-row stays where it is, and the months are not charged, where a field is missing and where the end was
-declared only after the row's window was over. It stays as well where a plan change was due before
-the end and is not made yet: the run that makes it writes the last period and charges the months
-itself (`SC-PRIC-149`).
+on. Pass the subscription's `canceledAt`, `canceledEffectiveAt`, `pendingEffectiveAt` and
+`pendingBillingCycle` to the first, and `canceledAt`, `pendingEffectiveAt`, `pendingBillingCycle`
+and `endsAt` in the plan's context to the second, beside the plan's window, `currentPeriodStart` and
+`currentPeriodEnd`, which every call needs. A row stays where it is, and the months are not charged,
+where one of the dates is missing and where the end was declared only after the row's window was
+over. It stays as well where a plan change was due before the end and is not made yet: the run that
+makes it writes the last period and charges the months itself (`SC-PRIC-149`). A change into the
+year that the end settles (`SC-CANC-043`) is never made, so the row moves on past it;
+`pendingBillingCycle` is what tells the two apart, and without it the row stays there too.
+
+**Hand both functions the moment your job runs as `now`, not the start of the day.** An end that took
+effect between the two has not come yet at the start of the day. The subscription is then given a
+whole new period and minimum term, past its end.
 
 Roll the window in the subscription's own row, in a statement or a short transaction of its own. A
 tenant that cancels in the same second then cancels what it is charged for: its cancellation is
@@ -1618,17 +1628,32 @@ The error in the log, and in the audit entry of a scheduled change, names them:
 Nothing of the change stands in any of them, so nothing is put back. A scheduled change that stays
 due is tried again by every later call of `PendingPlanMaterializationService.materializeDuePlanChanges`
 (`SC-CHG-037`). The platform audits it once per change and reason as `SCHEDULED_PLAN_CHANGE_FAILED`,
-by the actor `job:platform:scheduled-plan-changes`, with the `reason` above. An add-on it ends that
+by the actor `job:platform:scheduled-plan-changes`, with the `reason` above; refused for one add-on
+and then for another, it is audited for each. An add-on it ends that
 could not be read or ended is described under
 [An add-on a change or a booking comes to include](#an-add-on-a-change-or-a-booking-comes-to-include).
 
 Three of a scheduled change's refusals need somebody to act, because an add-on that runs on does not
 fit the plan ahead: `BUNDLE_INCOMPATIBLE_WITH_PLAN`, `BUNDLE_CYCLE_EXCEEDS_PLAN` and
 `BUNDLE_NOT_PRICED_FOR_THIS_PLAN`. The preview blocks such a change; one your own code scheduled, or
-an add-on version whose terms changed since, reaches the run. End the add-on's booking, give its
-version a price for the plan, or have the tenant choose again. Until then the tenant stays on the plan
-it has, and is charged nothing from the date of the change on
-([A scheduled plan change comes due](#a-scheduled-plan-change-comes-due)).
+an add-on version whose terms changed since, reaches the run. The entry names the add-on in
+`params.bundleName`, and so does the tenant's page. What helps depends on when you act:
+
+- **Before the date of the change**, end the add-on's booking by that date, or have the tenant
+  choose again.
+- **From that date on**, ending the booking does not help, since the add-on ran on the date. Nor can
+  the administration give the version another price: one that is published and booked is not edited
+  (`BUNDLE_VERSION_NOT_EDITABLE`). While the subscription runs, have the tenant choose again: the
+  plan they choose takes the place of the one that cannot be made, and the time since its date is
+  charged at the plan they are on (`SC-CHG-042`). Or put right in your application what it wrote —
+  the terms of the version, or the change it scheduled —, and the next run makes the change; once
+  the subscription has ended, only that is left, or the operator's own deletion.
+
+Until then the tenant stays on the plan it has, and is charged nothing from the date of the change
+on ([A scheduled plan change comes due](#a-scheduled-plan-change-comes-due)). Where its subscription
+ends meanwhile, its data is not deleted on its day either (`SC-PRIV-033`); where the change can
+never be made, the operator deletes the tenant with their own hand and gives up what is not charged
+([Deleting a tenant with the operator's own hand](#deleting-a-tenant-with-the-operators-own-hand)).
 
 A scheduled change is not withdrawn on its own: what the tenant chooses next takes its place, the plan
 and rhythm they are on included.
@@ -1723,6 +1748,24 @@ its date on, add-ons included, and each call of `recordDueCharges` says in the l
 waits and since when. The run that makes the change charges what waited. So it does not matter
 whether you renew first or make the changes first, and an open `SCHEDULED_PLAN_CHANGE_FAILED` in the
 audit log means that this tenant gets no invoice from the date on until somebody removes its cause.
+Nor is it deleted before that, once its subscription has ended
+([What happens on the day](#what-happens-on-the-day)).
+
+**The tenant's page says so too** (`SC-ADM-076`): `TenantDetailPage` shows a change that is due and
+not made above everything else, with its day, what that means for what is charged, and the reason the
+audit log holds. The move of a retirement
+([Retiring a Version for Running Subscriptions](#retiring-a-version-for-running-subscriptions)) that
+was not made is shown the same way; the plan alone waits for that one, and the add-ons go on being
+charged. A failed attempt is shown at once. Without one, the page waits two days for the run, then
+says that no attempt is on record: your job does not run, or `findDuePendingPlanChanges` does not
+name this tenant. The reason is read through the persistence bundle's `AuditQueryPort`, or yours as
+`adapters.auditQuery`; without either the page shows the change after those two days and says that it
+cannot read the audit log. Where the platform writes your contracts (`contractFreeze`), a scheduled
+change without an attempt it can read is not shown for a tenant that never had a contract, since
+your application may leave that change out until the tenant concludes one. Without
+`tenantBilling.pendingPlanQueryPort` the page says after two days that the platform makes no
+scheduled changes in this installation, and, while a contract is in force, that the previous plan is
+still being charged — unless the plan waits for the move of a retirement as well.
 
 **The rest counts from the date as well** (`SC-CHG-040`): the periods, the billing day and the ends
 of the add-ons the new plan includes. The subscription is left in the period that runs as the change
@@ -1739,7 +1782,24 @@ What your code does for it:
   `SubscriptionUsagePort` that it cannot be made is audited as `query-disagrees`, with both readings
   (`SC-CHG-043`).
 - **Name a change until it is made**, also after the subscription or its contract has ended: its
-  account waits for it, and the run that makes it charges the last month.
+  account waits for it, and the run that makes it charges the last month. The simplest is to name
+  every change whose date has come, except in a trial: what a cancellation settled, the platform
+  declines itself.
+- **Decide about a tenant without a contract.** Where the platform writes your contracts
+  (`contractFreeze`), its change, once named, writes its first one, a pilot's as well. That contract
+  begins on the date of the change, and the account with the period that runs as the change is made,
+  or with the last one where the subscription has ended: periods before that are not charged. Where
+  you do not want such a contract, leave the change out, and name the others this way:
+    - For a subscription that runs, ask whether a contract is in force today. One whose contract has
+      ended or has not begun yet is left out as well, but the tenant's page shows its change, and
+      once the subscription has ended, the next point names it, and the time from its date is charged.
+    - For a subscription that has ended, ask whether the tenant ever had a contract, whatever its
+      status. It has ended once `canceledEffectiveAt`, or `canceledAt` where that is empty, is at or
+      before `now`, or where it reads `CANCELED` with neither date set (`subscriptionHasEnded` from
+      `@saasicat/nest/entitlement`). Its `status` alone does not say so: an ordinary cancellation
+      leaves it `ACTIVE`.
+    - Do not ask for a contract in force at the date of the change: an add-on booked since has
+      replaced it, and it reads `superseded`.
 - **Renew a subscription that waits**, its add-ons included. Left out of your renewal, their windows
   are over: an add-on cancelled meanwhile ends at once instead of at the end of its month, and where
   the subscription ends before the change is made, the add-ons' last month is never charged.
@@ -1803,11 +1863,18 @@ like a refusal: `code`, `message` in English, `params`, and `dayParams` where on
 every refusal's sentence names the add-on; put `bundleName` before one that does not:
 
 ```ts
-import { ERROR_MESSAGES_DE, resolveErrorMessage, writeDayParams } from '@saasicat/core';
+import {
+    ERROR_MESSAGES_DE,
+    REFUSAL_VALUE_NAMES_DE,
+    resolveErrorMessage,
+    writeDayParams,
+    writeValueParams,
+} from '@saasicat/core';
 import type { CalendarDay, OnboardingWarning } from '@saasicat/core';
 
 function sentenceOf(warning: OnboardingWarning, writeDay: (day: CalendarDay) => string): string {
-    const params = writeDayParams(warning.params, warning.dayParams, writeDay);
+    const named = writeValueParams(warning.code, warning.params, REFUSAL_VALUE_NAMES_DE);
+    const params = writeDayParams(named, warning.dayParams, writeDay);
     const said = resolveErrorMessage({ ...warning, params }, {}, ERROR_MESSAGES_DE);
     const { bundleName } = params;
     const names = typeof bundleName !== 'string' || said.includes(bundleName);
@@ -1816,10 +1883,11 @@ function sentenceOf(warning: OnboardingWarning, writeDay: (day: CalendarDay) => 
 ```
 
 `PROMO_CODE_NOT_REDEEMABLE` says why in `params.reason`, a value such as `EXPIRED`, and the shipped
-sentence repeats that value. A page that renders `OnboardingConfigurator` already has a text for
-each reason in its `i18n.promoReason`; say that one to the tenant. The configurator says it itself
-where a store that writes the plan and the code at once refuses the order for the code, so there is
-no answer with warnings to show.
+sentence repeats that value unless `writeValueParams` writes it in words first, as above. A page that
+renders `OnboardingConfigurator` may have a text of its own for a reason in `i18n.promoReason`; say
+that one to the tenant. The configurator says it itself beside the code, and where a store that
+writes the plan and the code at once refuses the order for the code, so there is no answer with
+warnings to show. A reason without a text there reads as the shipped sentence words it.
 
 ### An add-on a change or a booking comes to include
 
@@ -3598,7 +3666,11 @@ unrecorded, and the run names the booking.
   `listCancelled()`: every subscription with either cancellation date set, landed or not, with its
   tenant. The platform decides which have landed; the start refuses a port without it. It adds
   `listByIds(subscriptionIds)` too, the subscriptions of those ids in whichever tenant: the deletion
-  run reads `isPilot` from it, since a pilot is not deleted on its day (`SC-PRIV-030`), and holds a
+  run reads `isPilot` from it, since a pilot is not deleted on its day (`SC-PRIV-030`), and the change
+  of plan that is due and not made, which holds the deletion too (`SC-PRIV-033`), from `status`,
+  `billingCycle`, the two cancellation dates, `pendingPlan`, `pendingBillingCycle` and
+  `pendingEffectiveAt`. Answer each as `findForTenant` does: a scheduled change left out reads as
+  none, and the tenant is deleted with what it owes uncharged. The run also holds a
   tenant whose subscription it cannot read — a row your application deleted before the deletion
   day included, which the server log then names on `error`, once a day. Keep the row of an ended
   subscription until its tenant is deleted. The start refuses a port without `listByIds` as well.
@@ -4407,6 +4479,34 @@ the region (`de` for `de-AT`), and otherwise `en`.
   same reason, so of the two the one that comes second gives way — a suspension confirmed to the
   operator holds the deletion, and one that comes after the beginning is refused
   (`409 TENANT_DELETION_BEGUN`).
+- **A change of plan that is due and not made** (`SC-PRIV-033`) holds the deletion too, where you
+  pass `pendingPlanQueryPort`: nothing is charged from the date of the change on, and once the
+  tenant is deleted nothing can be. The run reads it from the same subscription as `isPilot`, says
+  so in the server log as an error once a day, and keeps it with the end as `plan-change-due`. Its
+  cause is in the audit log under `SCHEDULED_PLAN_CHANGE_FAILED`
+  ([A scheduled plan change comes due](#a-scheduled-plan-change-comes-due)); where no entry is
+  there, no run ever tried the change, because your `findDuePendingPlanChanges` does not name it.
+  A tenant that never had a contract is not held: it was charged nothing, and an application may
+  leave its change lying until it concludes one. Unlike the two holds before it, a run takes this
+  one away, not a person: the tenant is told its day and reminded of it as announced, and is deleted
+  by the next run after the change was made. A change the end of the
+  subscription settles, one of a trial, and a retirement's move that is due hold nothing. The wait
+  has no end of its own.
+- **What is still owed is charged first.** Before the run begins the deletion of a tenant nothing
+  holds, it brings the tenant's account up to date with
+  `SubscriberChargeService.recordChargesBeforeErasing`, since the charges are derived from the
+  subscription your erasers remove. That writes what `recordDueCharges` writes, and the periods your
+  renewal never opened as well. What a contract still misses is not written after the end: an add-on
+  in no contract is not charged. Where that fails, the deletion does not begin, the server log says
+  why, and the next run tries again. Where the account cannot even be read — a row of it holds a
+  value this version does not know, or a store does not answer —, the platform holds the deletion
+  for it (`account-unreadable`, counted as held): the tenant's page says so, and the operator may
+  delete the tenant all the same and gives up what is owed. Where it can be read and only writing
+  the charge fails, the run counts the tenant as `failed`, and the page still says that the next run
+  deletes it. It writes nothing for a tenant without a contract, and no period your renewal would
+  not open any more either, such as those after a cancellation declared only once the row's window
+  was over. A deletion the operator begins with their own hand charges nothing first; its preview
+  [names what is lost](#deleting-a-tenant-with-the-operators-own-hand).
 - **The brake first.** The run asks the installation's mark once
   ([Mark the installation before the first deletion](#mark-the-installation-before-the-first-deletion)).
   Where the database is not marked, or is marked as another installation, nothing begins — no
@@ -4447,9 +4547,10 @@ the region (`de` for `de-AT`), and otherwise `en`.
 - **Held instead of begun.** A tenant whose end names no single tenant (`tenant-id-invalid`) or
   which has no subscriber to keep the record with (`no-subscriber`) is not begun either. The server
   log names every reason that holds a tenant in one line — on `error` where it has no subscriber,
-  its end names no single tenant or it cannot be told whether its subscription is a pilot, on `warn`
-  otherwise. Where only the platform holds it and the day has come, the line ends with the command
-  that deletes it all the same, `<app> tenants delete-now <slug>`
+  its end names no single tenant, it cannot be told whether its subscription is a pilot, a change of
+  its plan is due and not made or its account cannot be read, on `warn` otherwise. Where only the
+  platform holds it and the day has come, the line ends with the command that deletes it all the
+  same, `<app> tenants delete-now <slug>`
   ([What the operator sees](#what-the-operator-sees)).
 - **Said once a day.** The run comes every quarter of an hour, and on a database not yet marked
   every due tenant would be said 96 times a day while everything is as it should be. So a line about
@@ -4484,6 +4585,11 @@ as `deletions.read` (`TENANT_DELETION_CAPABILITY`):
   where none has begun and no end decides one; a tenant the application does not have is refused
   with `404 TENANT_NOT_FOUND`. `TenantDetailPage` shows it as the section "Deletion", after
   "Access".
+- `GET admin/tenants/:slug/changes-not-made` answers `{ changesNotMade }`: which changes of the
+  tenant's plan are due and were not made, each with its reasons, empty where none is
+  ([A scheduled plan change comes due](#a-scheduled-plan-change-comes-due)). It is announced beside
+  the deletion as `subscriptions.changesNotMade` (`CHANGES_NOT_MADE_CAPABILITY`), and
+  `TenantDetailPage` shows it above the master data.
 - `GET admin/subscribers/:id/deletions` answers `{ deletions }`: those still to begin first, then the
   begun ones, the most recently begun first; an unknown subscriber is refused with
   `404 SUBSCRIBER_NOT_FOUND`. `SubscriberRecordPage` shows them as the section "Deletions", after
@@ -4495,8 +4601,8 @@ as `deletions.read` (`TENANT_DELETION_CAPABILITY`):
   announced beside the two as `deletions.deleteNow` (`TENANT_DELETE_NOW_CAPABILITY`).
 
 With `adminResources: { includeController: false }` all of them are mounted all the same, and find
-the tenant through your `getTenantDetail(slug)`: a tenant page of your own reads the first route and
-deletes through the last two, and a record of your own reads the second.
+the tenant through your `getTenantDetail(slug)`: a tenant page of your own reads the first two routes
+and deletes through the last two, and a record of your own reads the third.
 
 Where a deletion stands is one of six states, decided by the functions the run decides by
 (`tenantDeletionStatusOf` in `@saasicat/core`), so the page cannot say otherwise than the run does:
@@ -4531,15 +4637,25 @@ what is in the way where it cannot:
   again; the operator can delete the tenant with their own hand either way.
 - **Suspended** (`suspended`): the operator lifts the suspension, or deletes the tenant with their
   own hand.
+- **A change of plan is due and not made** (`plan-change-due`, `SC-PRIV-033`): the audit
+  log says why under `SCHEDULED_PLAN_CHANGE_FAILED`, and so does the notice on the tenant's page
+  where the manifest announces it (`SC-ADM-076`); where no attempt is on record, your
+  `findDuePendingPlanChanges` does not name the change. Put its cause right, and a run makes the
+  change, charges what waited and deletes the tenant; or the operator deletes the tenant with their
+  own hand and gives up what is not charged.
+- **Its account cannot be read** (`account-unreadable`, `SC-PRIV-033`): what the subscriber still
+  owes cannot be worked out, and the server log says why. Once it can be, the next run charges what
+  is outstanding and deletes the tenant; or the operator deletes it with their own hand, and what is
+  owed is lost without anybody knowing how much.
 - **A store took part of the commercial record** (`commercial-record-lost`): the store and each part
   that fell, before → after. No further store erases; restore what it took, repair the eraser, and
   resume the deletion with `tenants resume-deletion <tenant-id>` on the application's command line
   (the guard in [Erase a tenant's stores](#erase-a-tenants-stores)).
 
-From the deletion day on, each of the three holds of the platform says beside it that the next run
-deletes the tenant without another reminder once it falls away, unless something else holds the
-deletion: taking a pilot's mark off then, or lifting a suspension, is the go-ahead to delete. The
-platform's dialogs for the two say so before they are confirmed (`SC-ADM-071`).
+From the deletion day on, each hold of the platform says beside it that the next run deletes the
+tenant without another reminder once it falls away, unless something else holds the deletion: taking
+a pilot's mark off then, or lifting a suspension, is the go-ahead to delete. The platform's dialogs
+for the two say so before they are confirmed (`SC-ADM-071`).
 
 A failure is shown by its code. The platform's own are explained — `timeout`, `invalid-counts`,
 `stores-changed`, `tenant-id-invalid`, `unknown` (`TENANT_DELETION_PLATFORM_FAILURE_CODES`) — and
@@ -4563,13 +4679,15 @@ also while the deletion is under way and the rows it is read from still do (`SC-
 #### Deleting a tenant with the operator's own hand
 
 The operator can delete a tenant whose subscription ended in two cases, with the second factor, its
-name typed, and the kind and text of a reason (`SC-ADM-019`, `SC-ADM-061`):
+name typed, and the kind and text of a reason (`SC-ADM-019`, `SC-ADM-075`):
 
 - **Before its deletion day**, for a legal reason — abuse, an order from an authority, the tenant's
   own request, another legal reason —, once its end is recorded and the export was offered with it.
 - **On the day or after it, where only the platform holds the deletion** — a pilot, a suspension,
-  or not knowing whether it is a pilot. That the deletion was due is then a kind of reason of its
-  own, `due`, which is refused before the day.
+  not knowing whether it is a pilot, a change of plan that is due and not made, or an account that
+  cannot be read. That the deletion was due is then a kind of reason of its own, `due`, which is
+  refused before the day. With a change of plan that is not made, what is not charged since its date
+  is lost, and with an account that cannot be read whatever is owed; the page and the command say so.
 
 Everything else refuses it, nothing written: a tenant whose end is not recorded
 (`409 TENANT_DELETION_NO_END`), whose deletion has begun (`409 TENANT_DELETION_BEGUN`), or that
@@ -4582,19 +4700,44 @@ contract running past the end (`409 TENANT_DELETION_CONTRACT_STILL_RUNNING`).
 - **The preview**, `POST admin/tenants/:slug/deletion/preview`, writes nothing. It answers the
   tenant and its name, the announced day and whether it has come, what holds the deletion or would
   on its day, what a run first found holding it past the day (`heldPastDay`), when the export was
-  offered and each download of it, what the tenant keeps, the kinds of reason that can be given now
-  and a `digest` of all of it; or, where the operator cannot delete the tenant, the `refusal` the
-  confirmation would be refused with.
+  offered and each download of it, what the tenant keeps, what is not charged yet (`uncharged`), the
+  kinds of reason that can be given now and a `digest` of all of it; or, where the operator cannot
+  delete the tenant, the `refusal` the confirmation would be refused with.
+- **What is not charged yet is said with its amount** (`SC-ADM-077`), since a deletion by hand charges
+  nothing first. `uncharged` holds two lists of one net amount per currency,
+  `{ currency, amountNet }`, both empty where nothing is open or no charge journal is kept; it is
+  `null` where the account cannot be read, for then no amount is known.
+    - `due` is what `SubscriberChargeService.recordDueCharges` would charge for this tenant now,
+      under the contracts as they stand. Below zero it is a credit the tenant would still get. A
+      run of your charging job that succeeds before the deletion still charges it.
+    - `awaitingRenewal` is what comes on top once your renewal has caught up. `recordDueCharges`
+      charges no period past the window of a row, so where your renewal stopped, `due` leaves out the
+      periods it has not opened. A deletion by hand loses them, unless you renew the tenant's rows
+      first ([The subscriber's account](#the-subscribers-account)). The automatic deletion charges
+      them before it begins.
+    - `upToPlanChange` is `true` while a change of plan is due and not made. `due` is then what is
+      open up to its date, the periods your renewal has not opened included, and `awaitingRenewal` is
+      empty. The time after that date is lost as well, and the page says both.
+    - **What a contract misses can move both amounts.** While the subscription runs or a change of
+      its plan is due, `recordDueCharges` first writes what a contract lacks and then charges by it;
+      the preview writes nothing. So a run can charge more than the preview names, where the contract
+      of an add-on could not be written, or less, where the reduction for a withdrawn feature could
+      not. After the end nothing is written any more: an add-on in no contract is charged by no run,
+      and the preview does not name it.
+
+    A run that charges one of them between the preview and the confirmation changes the preview, and
+    the confirmation is refused.
+
 - **The confirmation**, `POST admin/tenants/:slug/deletion` with
   `{ previewDigest, typedName, category, reason }` and the one-time code in `X-Mfa-Code`, begins the
   deletion ([Begun by the operator](#what-happens-on-the-day)) and answers `tenantId`, `deletesOn`
   and `startedAt`. It weighs everything again: where anything the preview showed has changed since —
-  the day, what holds it, what the tenant keeps, the export, the name — it is refused with
-  `409 TENANT_DELETION_PREVIEW_CHANGED` and the preview as it stands under `preview`. A preview holds
-  until something it shows changes, not for a set time. Then, each with `422`: the name typed is
-  not the tenant's (`TENANT_DELETION_NAME_NOT_MATCHING`) — compared after trimming, with runs of
-  white space as one space and in Unicode NFC, capitals counted —; the kind of reason is unknown
-  (`TENANT_DELETION_CATEGORY_NOT_KNOWN`) or `due` before the day
+  the day, what holds it, what the tenant keeps, what is not charged yet, the export, the name — it
+  is refused with `409 TENANT_DELETION_PREVIEW_CHANGED` and the preview as it stands under `preview`.
+  A preview holds until something it shows changes, not for a set time. Then, each with `422`: the
+  name typed is not the tenant's (`TENANT_DELETION_NAME_NOT_MATCHING`) — compared after trimming,
+  with runs of white space as one space and in Unicode NFC, capitals counted —; the kind of reason is
+  unknown (`TENANT_DELETION_CATEGORY_NOT_KNOWN`) or `due` before the day
   (`TENANT_DELETION_CATEGORY_NOT_DUE_YET`); the reason is missing, longer than
   `OPERATOR_DELETION_REASON_MAX_LENGTH` characters or holds a NUL character
   (`TENANT_DELETION_REASON_REQUIRED`, `…_TOO_LONG`, `…_INVALID_CHARACTER`).
@@ -5592,7 +5735,7 @@ This mounts three public routes under `${apiBase}` (e.g. `/api/v1/admin`):
 | -------------------------- | ---------------------------------------------------------------------------------------------------- |
 | `GET …/setup/status`       | `{ needsSetup }` — the login page queries this on mount                                              |
 | `POST …/setup`             | creates the first SUPER_ADMIN + MFA enrollment → `{ userId, qrDataUrl, secret, generatedPassword? }` |
-| `POST …/setup/confirm-mfa` | verifies the TOTP code (token-protected)                                                             |
+| `POST …/setup/confirm-mfa` | verifies the one-time code (token-protected)                                                         |
 
 When authentication is registered as a global `APP_GUARD`, it must return
 early for `isSaaSiCatPublicRoute(reflector, context)`. SaaSiCat marks these

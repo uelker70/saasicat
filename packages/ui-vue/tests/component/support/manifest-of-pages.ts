@@ -31,3 +31,9 @@ export function manifestOf(
         dashboard: { kpiCards: [] },
     };
 }
+
+/** The manifest of an installation that sells in `currency`; EUR is what `manifestOf` names. */
+export function manifestIn(currency: string, pages: string[] = []): AdminManifest {
+    const served = manifestOf(pages);
+    return { ...served, planCatalogSnapshot: { ...served.planCatalogSnapshot, currency } };
+}

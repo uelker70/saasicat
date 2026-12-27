@@ -6,12 +6,17 @@
 // the evening before in UTC east of it.
 
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest';
+import { ref } from 'vue';
 
 import PilotsPage from '../../src/pages/PilotsPage.vue';
 import PilotEditDialog from '../../src/internal/dialogs/PilotEditDialog.vue';
 import PlanVersionEditor from '../../src/features/plan/PlanVersionEditor.vue';
 import { mountWithQuasar } from '../../src/testing/mount-with-quasar.js';
 import { SUPER_ADMIN_MANIFEST_KEY } from '../../src/vue/super-admin-context.js';
+import { SUPER_ADMIN_CONFIRM_KEY } from '../../src/vue/ui-confirm.js';
+import { SUPER_ADMIN_NOTIFY_KEY } from '../../src/vue/ui-notify.js';
+import { createSuperAdminI18n, SUPER_ADMIN_I18N_KEY } from '../../src/vue/use-super-admin-i18n.js';
+import { enterTheCode, settle } from './support/dialog-flow.js';
 import { provideStubResources } from './support/stub-resources.js';
 
 const mounted: { unmount: () => void }[] = [];
@@ -77,6 +82,67 @@ describe('a pilot’s end, read west of Greenwich', () => {
         expect(wrapper.text()).toContain('Jan 31, 2027');
         expect(wrapper.text()).not.toContain('Jan 30, 2027');
     });
+
+    // @requirement SC-LANG-005 — Every string on a screen follows the language that was chosen
+    for (const [locale, asked, said] of [
+        [
+            'en',
+            'Extend pilot “demo-club” until Mar 01, 2027.',
+            'Pilot extended until Mar 01, 2027.',
+        ],
+        [
+            'de',
+            'Pilot „demo-club“ bis 01. März 2027 verlängern.',
+            'Pilot bis 01. März 2027 verlängert.',
+        ],
+    ] as const) {
+        test(`extended, is the day picked, as ${locale} writes it, and sent as it was picked`, async () => {
+            const notices: string[] = [];
+            const sent: unknown[][] = [];
+            // SAFETY: each key is the symbol the page injects under, typed as
+            // Vue's injection key rather than as a symbol.
+            const confirmKey = SUPER_ADMIN_CONFIRM_KEY as symbol;
+            // SAFETY: as above, for the notify port.
+            const notifyKey = SUPER_ADMIN_NOTIFY_KEY as symbol;
+            // SAFETY: as above, for the language.
+            const i18nKey = SUPER_ADMIN_I18N_KEY as symbol;
+            const wrapper = mountWithQuasar(PilotsPage, {
+                attachTo: document.body,
+                props: { options: { enableExtend: true, requireMfaForExtend: true } },
+                global: {
+                    provide: {
+                        ...provideStubResources({
+                            pilots: {
+                                list: async () => [PILOT],
+                                reviewSoon: async () => [],
+                                extend: async (...args: unknown[]) => {
+                                    sent.push(args);
+                                },
+                            },
+                            plans: { list: async () => [] },
+                            tenants: {},
+                        }),
+                        ...provideManifest(NEW_YORK),
+                        [confirmKey]: async () => ({ ok: true, value: '2027-03-01' }),
+                        [notifyKey]: (_kind: string, message: string) => notices.push(message),
+                        [i18nKey]: createSuperAdminI18n({ locale: ref(locale) }),
+                    },
+                },
+            });
+            mounted.push(wrapper);
+            await settle();
+
+            await wrapper
+                .get(`button[title="${locale === 'de' ? 'Verlängern' : 'Extend'}"]`)
+                .trigger('click');
+            await settle();
+            expect(document.querySelector('.mfa-card')?.textContent).toContain(asked);
+            await enterTheCode('123456');
+
+            expect(sent).toEqual([['demo-club', '2027-03-01', '123456']]);
+            expect(notices).toEqual([said]);
+        });
+    }
 
     test('is the day the edit dialog opens on', async () => {
         const wrapper = mountWithQuasar(PilotEditDialog, {

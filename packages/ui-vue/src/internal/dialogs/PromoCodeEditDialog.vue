@@ -28,7 +28,8 @@ import AdminFormDialog from '../../ui/overlay/AdminFormDialog.vue';
 import { formatMessage } from '../../client/i18n/format.js';
 import { promoDayOf } from '../../client/promo-days.js';
 import { useSuperAdminPromoCodes } from '../../vue/use-super-admin-context.js';
-import { useSaMessages } from '../../vue/use-super-admin-i18n.js';
+import { promoCountText } from '../../client/promo-discount.js';
+import { useSaMessages, useSuperAdminI18n } from '../../vue/use-super-admin-i18n.js';
 import type {
     PromoCodeDurationType,
     PromoCodePlanOption,
@@ -85,6 +86,7 @@ const emit = defineEmits<{
 }>();
 
 const msg = useSaMessages('promos');
+const { intlLocale } = useSuperAdminI18n();
 const promoCodes = useSuperAdminPromoCodes();
 const common = useSaMessages('common');
 
@@ -183,7 +185,7 @@ function plansEqual(a: string[], b: string[]): boolean {
 const subtitleText = computed(() => {
     if (!props.row) return undefined;
     const used = formatMessage(msg.value.editDialog.redemptionsSoFar, {
-        count: props.row.redemptionsCount,
+        count: promoCountText(props.row.redemptionsCount, intlLocale.value),
     });
     return `${msg.value.form.codeLabel} ${props.row.code} · ${used}`;
 });

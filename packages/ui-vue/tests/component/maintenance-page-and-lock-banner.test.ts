@@ -93,7 +93,8 @@ describe('MaintenancePage', () => {
         const { wrapper } = mountPage(WINDOW);
         await settle();
         expect(wrapper.text()).toContain('Upgrade to 2.3');
-        expect(wrapper.text()).toContain('web:ops@example.com:s1');
+        expect(wrapper.text()).toContain('ops@example.com');
+        expect(wrapper.text()).not.toContain('web:');
         const labels = buttonLabels(wrapper).join(' ');
         expect(labels).toMatch(/Lock|Sperren/);
         expect(labels).toMatch(/Move|Verschieben/);
@@ -112,6 +113,7 @@ describe('MaintenancePage', () => {
         const { wrapper } = mountPage(LOCKED);
         await settle();
         expect(wrapper.text()).toMatch(/locked out since|ausgesperrt seit/);
+        expect(wrapper.text()).toContain('Locked byops@example.com (command line)');
         expect(buttonLabels(wrapper).join(' ')).toMatch(/Unlock|Entsperren/);
         expect(wrapper.text()).not.toMatch(/has passed|ist vorbei/);
 

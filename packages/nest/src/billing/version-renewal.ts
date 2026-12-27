@@ -56,6 +56,13 @@ export interface PeriodRollInput {
      * unless a change was due first. Left out, such a row stays where it is.
      */
     pendingEffectiveAt?: Date | null;
+    /**
+     * The rhythm that change lands in, or null where it names none. Read beside
+     * its date: a change into the year that the end settles is never made, so
+     * the row is rolled up to the end past it. Left out, such a row stays where
+     * it is, and its last periods are not charged.
+     */
+    pendingBillingCycle?: string | null;
 }
 
 /** Result: the next period window or `null` (skip). */
@@ -86,7 +93,7 @@ export interface NextPeriodWindow {
  *   then the last period before it, whole, as a job on time would have written
  *   it, and `null` from the next call on. Only where the cancellation was
  *   declared while the window of the row still ran and no plan change was due
- *   before the end (`momentToRollUpTo`).
+ *   before the end that a run still makes (`momentToRollUpTo`).
  * - Otherwise the period that holds `now`, one cycle long, and the minimum term
  *   renews with it.
  *
@@ -113,7 +120,7 @@ export function computeNextPeriod(sub: PeriodRollInput, now: Date): NextPeriodWi
                   endsAt: landedAt,
                   declaredAt: sub.canceledAt,
                   windowEnd: sub.currentPeriodEnd,
-                  pendingEffectiveAt: sub.pendingEffectiveAt,
+                  subscription: { ...sub, endsAt: landedAt },
               })
             : now;
     if (at === null || sub.currentPeriodEnd > at) return null;

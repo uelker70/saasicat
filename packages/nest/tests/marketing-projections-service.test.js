@@ -113,7 +113,11 @@ describe('MarketingProjectionsService — master data operations', () => {
                     displayLabel: 'Y',
                     description: 'Y',
                 }),
-            /already exists/,
+            (error) => {
+                assert.equal(error.getStatus(), 409);
+                assert.equal(error.getResponse().code, 'MARKETING_PROJECTION_ALREADY_EXISTS');
+                return true;
+            },
         );
     });
 

@@ -175,7 +175,7 @@ describe('where a subscriber’s reduction stands, in words', () => {
                 DE,
                 LABELS_DE,
             ).items[0],
-            'Eine Erstattung von 40 EUR ist beim Zahlungsdienst noch nicht abgeschlossen.',
+            'Eine Erstattung von 40 EUR ist beim Zahlungsanbieter noch nicht abgeschlossen.',
         );
     });
 

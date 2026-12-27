@@ -36,9 +36,9 @@ describe('a refusal that names a day', () => {
         expect(
             refusalMessage(refused(IN_THE_WAY), DEFAULT_I18N_DE, formatDate, formatCurrency),
         ).toBe(
-            'Export kann im Paket Basic nicht laufen und läuft frühestens bis 30.11.2026. Ist es ' +
-                'gekündigt, geht ein Wechsel durch, der am 01.12.2026 oder später wirksam wird — ' +
-                'oder wählen Sie ein anderes Paket.',
+            'Export kann im Paket Basic nicht laufen und läuft frühestens bis 30.11.2026. ' +
+                'Ist Export gekündigt, können Sie zum 01.12.2026 oder später wechseln. ' +
+                'Oder wählen Sie ein anderes Paket.',
         );
     });
 
@@ -50,6 +50,19 @@ describe('a refusal that names a day', () => {
                 'cancelled, a change that takes effect on or after 01.12.2026 goes through — or ' +
                 'choose another plan.',
         );
+    });
+
+    test('sets the name of an add-on into the sentence as it was given, its quotation marks too', () => {
+        const params = { ...IN_THE_WAY.params, bundleName: 'Export „Plus“ "2"' };
+        for (const i18n of [DEFAULT_I18N_DE, DEFAULT_I18N_EN]) {
+            const said = refusalMessage(
+                refused({ ...IN_THE_WAY, params }),
+                i18n,
+                formatDate,
+                formatCurrency,
+            );
+            expect(said).toMatch(/^Export „Plus“ "2" /);
+        }
     });
 
     test('writes only the values it names as days', () => {

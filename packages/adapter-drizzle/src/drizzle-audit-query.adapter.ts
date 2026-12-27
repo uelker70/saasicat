@@ -1,6 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { and, desc, eq, gte, ilike, lte } from 'drizzle-orm';
-import type { AuditEntry, AuditQuery, AuditQueryPort } from '@saasicat/core';
+import {
+    readActorTag,
+    type AuditEntry,
+    type AuditQuery,
+    type AuditQueryPort,
+} from '@saasicat/core';
 import { DRIZZLE_DB_TOKEN, escapeLikePattern, type DrizzleClient } from './client.js';
 import { auditLogs } from './schema.js';
 
@@ -60,8 +65,9 @@ function toAuditEntry(row: AuditLogRow): AuditEntry {
         id: row.id,
         tenantId: row.tenantId,
         userId: row.userId,
-        // The schema does not persist the email — the actorTag carries it.
-        userEmail: row.actorTag?.split(':')[1] ?? null,
+        // The schema does not persist the email — the actorTag carries it. A tag
+        // of another form, which an application wrote, names no address.
+        userEmail: readActorTag(row.actorTag ?? '')?.email ?? null,
         entity: row.entity,
         entityId: row.entityId,
         action: row.action,

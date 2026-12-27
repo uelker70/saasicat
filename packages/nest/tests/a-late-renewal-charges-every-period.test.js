@@ -27,14 +27,16 @@ const JANUARY = utc('2027-01-16');
 /**
  * STANDARD at 49 with an add-on at 10, both a month from 16 November, that
  * month charged. `subscription` and `booking` change the rows, `lineItems` the
- * contract.
+ * contract, `installation` what else `anAccount` takes.
  */
 async function paidFromNovember({
     subscription = {},
     booking = {},
     lineItems = [STANDARD(), ARCHIVE()],
+    installation = {},
 } = {}) {
     const account = anAccount({
+        ...installation,
         subscription: {
             startedAt: NOVEMBER,
             currentPeriodStart: NOVEMBER,
@@ -598,5 +600,111 @@ describe('the window a late renewal opens', () => {
             currentPeriodStart: utc('2027-04-30'),
             currentPeriodEnd: utc('2027-05-20'),
         });
+    });
+});
+
+// @requirement SC-PRIC-149 — Every period of a subscription is charged, at the price in force when it starts
+// @requirement SC-PRIC-147 — From its date a scheduled change costs its own price, whichever job is first
+describe('a scheduled change comes due while the renewal is behind', () => {
+    const DUE = JANUARY;
+    const A_MS = 1;
+    const MOVES_TO_STARTER = {
+        pendingPlan: 'STARTER',
+        pendingBillingCycle: 'MONTHLY',
+        pendingEffectiveAt: DUE,
+    };
+    const NOVEMBER_PAID = [
+        ['plan', '2026-11-16', 49],
+        ['bundle', '2026-11-16', 10],
+    ];
+    const DECEMBER_CHARGED = [
+        ['plan', '2026-12-16', 49],
+        ['bundle', '2026-12-16', 10],
+    ];
+    const entriesOf = (account) =>
+        account.ledger.rows.map((row) => [row.source, day(row.periodStart), row.amountNet]);
+
+    /** The change to STARTER at 9, which ends the add-on, made as the run on its date makes it. */
+    async function theChangeIsMade(account) {
+        Object.assign(account.subscription, {
+            plan: 'STARTER',
+            currentPeriodStart: DUE,
+            currentPeriodEnd: utc('2027-02-16'),
+            pendingPlan: null,
+            pendingBillingCycle: null,
+            pendingEffectiveAt: null,
+        });
+        Object.assign(account.bookings[0], { canceledAt: DUE, canceledEffectiveAt: DUE });
+        await changedOn(account, '2027-01-16', [line('plan', 'STARTER', 9)]);
+    }
+
+    for (const [when, now, charged] of [
+        [
+            'a millisecond before its date, the period waits for the renewal',
+            DUE.getTime() - A_MS,
+            [],
+        ],
+        ['on its date', DUE.getTime(), DECEMBER_CHARGED],
+        ['weeks later', utc('2027-02-01').getTime(), DECEMBER_CHARGED],
+    ]) {
+        test(`${when}: ${JSON.stringify(charged)}`, async () => {
+            const account = await paidFromNovember({ subscription: MOVES_TO_STARTER });
+            const rows = structuredClone([account.subscription, account.bookings]);
+            await account.charge(new Date(now));
+            await account.charge(new Date(now));
+            assert.deepEqual(entriesOf(account), [...NOVEMBER_PAID, ...charged]);
+            assert.deepEqual([account.subscription, account.bookings], rows, 'no row is moved');
+        });
+    }
+
+    for (const [first, before] of [
+        ['the account is charged', (account) => account.charge(DUE)],
+        ['the renewal catches up', (account) => account.renew(utc('2027-01-20'))],
+    ]) {
+        test(`${first} before the change is made: the add-on it ends has cost its last month, once`, async () => {
+            const account = await paidFromNovember({ subscription: MOVES_TO_STARTER });
+            await before(account);
+            await theChangeIsMade(account);
+            await account.charge(utc('2027-01-20'));
+            await account.charge(utc('2027-01-21'));
+            assert.deepEqual(entriesOf(account), [
+                ...NOVEMBER_PAID,
+                ...DECEMBER_CHARGED,
+                ['plan', '2027-01-16', 9],
+            ]);
+        });
+    }
+
+    test('a year no renewal opened is charged before the change into months closes it', async () => {
+        const begun = utc('2024-11-16');
+        const account = anAccount({
+            subscription: {
+                billingCycle: 'YEARLY',
+                startedAt: begun,
+                currentPeriodStart: begun,
+                currentPeriodEnd: utc('2025-11-16'),
+                billingAnchorDay: 16,
+                ...MOVES_TO_STARTER,
+                pendingEffectiveAt: NOVEMBER,
+            },
+        });
+        await account.contract({ effectiveFrom: begun, lineItems: [STANDARD_YEARLY()] });
+        await account.charge(begun);
+
+        await account.charge(utc('2026-11-20'));
+
+        assert.deepEqual(chargedOf(account, 'plan'), [
+            ['2024-11-16', '2025-11-16', 490],
+            ['2025-11-16', '2026-11-16', 490],
+        ]);
+    });
+
+    test('where no run makes scheduled changes, the account waits for none and charges nothing ahead of the renewal', async () => {
+        const account = await paidFromNovember({
+            subscription: MOVES_TO_STARTER,
+            installation: { scheduledChangesAreMade: false },
+        });
+        await account.charge(utc('2027-02-01'));
+        assert.deepEqual(entriesOf(account), NOVEMBER_PAID);
     });
 });

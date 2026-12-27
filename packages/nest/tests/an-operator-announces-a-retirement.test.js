@@ -839,8 +839,8 @@ describe('the add-ons the replacement includes whole', () => {
             {
                 code: 'RETIREMENT_REPLACEMENT_ENDS_ADD_ONS',
                 message:
-                    '3 of these subscriptions hold an add-on that version 2 of STANDARD ' +
-                    'includes whole; it ends on the date.',
+                    'Subscriptions with an add-on that version 2 of STANDARD includes whole: 3. ' +
+                    'Such an add-on ends on the day of the move.',
                 params: { count: 3, planKey: 'STANDARD', version: 2 },
             },
         ]);

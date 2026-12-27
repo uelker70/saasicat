@@ -104,7 +104,6 @@ import type {
     VersionChange,
 } from '@saasicat/core';
 
-import { formatCurrency } from '../../client/i18n/currency.js';
 import { formatDay, formatMessage } from '../../client/i18n/format.js';
 import { formatStoredDay, lastDayBefore, storedDayOf } from '../../client/installation-day.js';
 import { isZeroPrice } from '../../client/price-input.js';
@@ -113,6 +112,7 @@ import KvBlock from '../../ui/data/KvBlock.vue';
 import AdminBanner from '../../ui/feedback/AdminBanner.vue';
 import AdminErrorBanner from '../../ui/feedback/AdminErrorBanner.vue';
 import AdminDialog from '../../ui/overlay/AdminDialog.vue';
+import { useInstallationCurrency } from '../../vue/use-installation-currency.js';
 import { useSaMessages, useSuperAdminI18n } from '../../vue/use-super-admin-i18n.js';
 import StrictModeHints from '../version-draft/StrictModeHints.vue';
 import VersionDiffPreview from './VersionDiffPreview.vue';
@@ -164,7 +164,8 @@ const UNLIMITED = -1;
 
 const msg = useSaMessages('bundles');
 const common = useSaMessages('common');
-const { locale, intlLocale } = useSuperAdminI18n();
+const { intlLocale } = useSuperAdminI18n();
+const currency = useInstallationCurrency();
 
 const open = computed({
     get: () => props.modelValue,
@@ -198,7 +199,7 @@ const namesZeroPrice = computed(
 
 // ── What is sold ───────────────────────────────────────────
 function price(amount: string | null): string {
-    return amount === null ? msg.value.publishDialog.noPrice : formatCurrency(amount, locale.value);
+    return amount === null ? msg.value.publishDialog.noPrice : currency.money(amount);
 }
 
 /** A predecessor without an end stops selling the day before this version starts. */

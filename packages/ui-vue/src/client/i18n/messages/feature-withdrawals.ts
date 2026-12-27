@@ -4,7 +4,7 @@ import { defineMessages } from '../define.js';
 export const featureWithdrawalsMessages = defineMessages(
     {
         subtitle:
-            'Eine Funktion allen nehmen, die sie haben, wenn ein äußerer Grund sie wegnimmt — ein abgeschalteter Dienst, ein geändertes Gesetz.',
+            'Eine Funktion allen nehmen, die sie haben, weil ein äußerer Grund sie wegnimmt, etwa ein abgeschalteter Dienst oder ein geändertes Gesetz.',
         withdraw: 'Funktion zurückziehen',
         loadFailed: 'Die Rückzüge konnten nicht geladen werden.',
         empty: 'Noch keine Funktion zurückgezogen.',
@@ -24,26 +24,27 @@ export const featureWithdrawalsMessages = defineMessages(
             inEffect: 'Zurückgezogen',
             lifted: 'Aufgehoben',
         },
-        progress: '{reached} Abonnements, {told} informiert, {endedAtOnce} sofort beendet',
+        progress: 'Abonnements: {reached} · informiert: {told} · sofort beendet: {endedAtOnce}',
         lift: 'Aufheben',
         dialog: {
             title: 'Funktion zurückziehen',
-            intro: 'Ab dem Datum gewährt die Plattform die Funktion niemandem mehr — gleich, welcher Plan, welches Zusatzpaket oder welcher Vertrag sie gewährt. Wer sie hat, wird sofort informiert.',
+            intro: 'Ab dem Datum gewährt die Plattform die Funktion niemandem mehr, gleich welcher Plan, welches Zusatzpaket oder welcher Vertrag sie enthält. Wer sie hat, wird sofort informiert.',
             feature: 'Funktion',
             effectiveFrom: 'Zurückgezogen ab',
             effectiveFromHint: 'Leer lassen, um sie sofort zurückzuziehen. Zeiten in {zone}.',
-            reason: 'Grund — so lesen ihn die Vertragspartner',
-            reachedTitle: 'Erreicht {count} Abonnements',
+            reason: 'Grund (die Vertragspartner lesen ihn so)',
+            reachedTitle: 'Erreichte Abonnements: {count}',
             nothingReached:
                 'Gerade hat niemand diese Funktion. Wer während des Rückzugs abschließt, sieht sie vorher als nicht verfügbar gekennzeichnet.',
             specialTerms:
-                '{count} davon haben die Funktion nur über Sonderkonditionen: Sie werden informiert und dürfen sofort kündigen; eine Minderung gilt dort nicht von selbst.',
-            endingBefore: '{count} Abonnements enden vor dem Datum und werden nicht informiert.',
+                'Davon mit der Funktion nur über Sonderkonditionen: {count}. Sie werden informiert und dürfen sofort kündigen; eine Minderung gilt dort nicht von selbst.',
+            endingBefore:
+                'Abonnements, die vor dem Datum enden und nicht informiert werden: {count}.',
             reductionsTitle: 'Minderungen',
             reductionsIntro:
                 'Netto, je ganzem Zeitraum des Rhythmus. Ohne Betrag wird die Zeile nicht gemindert.',
             target: '{label} ({key}), {cycle}',
-            targetLines: '{lines} Zeilen, niedrigster Preis {price}',
+            targetLines: 'Zeilen: {lines} · niedrigster Preis: {price}',
             priceUnknown: 'unbekannt',
             amount: 'Minderung netto',
             problems: {
@@ -96,7 +97,7 @@ export const featureWithdrawalsMessages = defineMessages(
             inEffect: 'Withdrawn',
             lifted: 'Lifted',
         },
-        progress: '{reached} subscriptions, {told} told, {endedAtOnce} ended at once',
+        progress: 'Subscriptions: {reached} · told: {told} · ended at once: {endedAtOnce}',
         lift: 'Lift',
         dialog: {
             title: 'Withdraw a feature',
@@ -105,17 +106,17 @@ export const featureWithdrawalsMessages = defineMessages(
             effectiveFrom: 'Withdrawn from',
             effectiveFromHint: 'Leave empty to withdraw it at once. Times in {zone}.',
             reason: 'Reason — as the subscribers read it',
-            reachedTitle: 'Reaches {count} subscriptions',
+            reachedTitle: 'Subscriptions reached: {count}',
             nothingReached:
                 'Nobody holds this feature right now. Whoever concludes while it is withdrawn sees it marked as unavailable first.',
             specialTerms:
-                '{count} of them hold the feature through special terms only: they are told and may end at once; no reduction applies there by itself.',
-            endingBefore: '{count} subscriptions end before the date and are not told.',
+                'Of them, with the feature through special terms only: {count}. They are told and may end at once; no reduction applies there by itself.',
+            endingBefore: 'Subscriptions that end before the date and are not told: {count}.',
             reductionsTitle: 'Reductions',
             reductionsIntro:
                 'Net, per whole period of the rhythm. A line without an amount is not reduced.',
             target: '{label} ({key}), {cycle}',
-            targetLines: '{lines} lines, lowest price {price}',
+            targetLines: 'Lines: {lines} · lowest price: {price}',
             priceUnknown: 'unknown',
             amount: 'Reduction, net',
             problems: {

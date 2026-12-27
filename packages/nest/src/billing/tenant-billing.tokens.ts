@@ -162,6 +162,17 @@ export interface PendingPlanQueryPort {
      * decision, and it is taken above this port. A change left out because the
      * subscription is over is never made, and the days between its date and the
      * end are never charged.
+     *
+     * Where the platform writes the contracts, a change named of a tenant
+     * without one writes its first, a pilot's included, and the tenant is charged
+     * from the period that runs as the change is made. An application that does
+     * not want that may leave out a running subscription without a contract in
+     * force at `now`, and an ended one whose tenant never had a contract, in
+     * whatever status. Ended is what `subscriptionHasEnded` answers from the two
+     * cancellation dates: an ordinary cancellation leaves `status` as it was, so
+     * a subscription may still read `ACTIVE` after its end. It does not ask for
+     * a contract in force at the date of the change: that one is `superseded`
+     * once an add-on booked since has replaced it.
      */
     findDuePendingPlanChanges(now: Date): Promise<DuePendingPlanChange[]>;
 }

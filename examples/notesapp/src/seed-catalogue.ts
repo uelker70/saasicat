@@ -46,6 +46,7 @@ export const PLANS: PlanSeed[] = [
 export interface BundleSeed {
     bundleKey: string;
     label: string;
+    /** Public: `GET public/marketing-catalog` answers it on the add-on's card. */
     description: string;
     icon: string;
     sortOrder: number;

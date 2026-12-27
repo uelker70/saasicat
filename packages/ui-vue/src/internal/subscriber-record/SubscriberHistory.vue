@@ -27,6 +27,7 @@ import AdminTable from '../../ui/data/AdminTable.vue';
 import AdminErrorBanner from '../../ui/feedback/AdminErrorBanner.vue';
 import AdminSection from '../../ui/page/AdminSection.vue';
 import type { AsyncData } from '../../vue/use-async-data.js';
+import { useActorName } from '../../vue/use-actor-name.js';
 import { useSaMessages, useSuperAdminI18n } from '../../vue/use-super-admin-i18n.js';
 
 // Every correction of the subscriber's identity, change of its country or
@@ -37,6 +38,8 @@ const props = defineProps<{ history: AsyncData<AdminSubscriberHistoryEntry[]> }>
 
 const msg = useSaMessages('subscribers');
 const { intlLocale } = useSuperAdminI18n();
+
+const nameOf = useActorName();
 
 const EMPTY = '—';
 
@@ -87,7 +90,7 @@ function rowOf(entry: AdminSubscriberHistoryEntry, index: number) {
         what: corrected ? h.identityCorrected : h.taxOriginChanged,
         change: changeOf(entry.previous, corrected ? entry.corrected : entry.changed),
         reason: entry.reason ?? EMPTY,
-        by: entry.by,
+        by: nameOf(entry.by),
     };
 }
 

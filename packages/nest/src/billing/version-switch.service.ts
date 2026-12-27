@@ -60,6 +60,7 @@ import { BILLING_ERROR_CODES, installationZoneOf, isVersionActiveAt } from '@saa
 import { EntitlementService } from '../entitlement/entitlement.service.js';
 import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
 import { answeringRefusals } from '../errors/answering-refusals.js';
+import { codedError } from '../errors/coded-error.js';
 import { recordChargesAfter } from './charges/record-charges-after.js';
 import { SubscriberChargeService } from './charges/subscriber-charge.service.js';
 import {
@@ -440,8 +441,7 @@ export class VersionSwitchService {
         );
         if (blockers.length === 0) return;
         throw new BadRequestException({
-            code: BILLING_ERROR_CODES.PLAN_CHANGE_BLOCKED,
-            message: 'Plan change is blocked.',
+            ...codedError(BILLING_ERROR_CODES.PLAN_CHANGE_BLOCKED),
             blockers,
         });
     }

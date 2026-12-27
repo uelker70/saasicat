@@ -257,6 +257,24 @@ const app = createSuperAdminApp({
 app.mount('#app');
 ```
 
+### What the sign-in page says
+
+Your login adapter answers why nobody was signed in, and the page words it:
+
+| your adapter                                   | the page says                                                                                |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| returns `BAD_CREDENTIALS`                      | its own sentence for it, in the operator's language                                          |
+| returns `NOT_SUPER_ADMIN`                      | its own sentence for it, in the operator's language                                          |
+| returns another code, or none                  | the `message` as you wrote it, else that signing in failed                                   |
+| throws what the server answered                | that answer, worded as any other refusal; for a `401` without a code, that signing in failed |
+| throws because the server could not be reached | that the request could not be completed, and to check the connection                         |
+| throws any other error                         | that signing in failed                                                                       |
+
+The page knows that the server could not be reached from an error of axios without a response, and
+from what `defaultHttpClient` throws. A client of your own marks such an error with
+`markTransportFailure`. The text of an error without a server's answer is never shown. So word
+`message` in the operator's language, and return it instead of throwing it.
+
 ## Colour Scheme (Light / Dark)
 
 The shell ships both themes. `createSuperAdminApp` wires them; the option is
@@ -608,10 +626,14 @@ your own pages and sections.
 
 **Refusals read in the chosen language too.** A refusal the platform answers with a code — a
 cancellation of an invoice whose document is not archived yet, say — is worded from `errors.codes`,
-the platform's catalogue of every code in German and English, with the values the refusal carries.
+the platform's catalogue of every code in German and English, with the values the refusal carries. A
+value that is a word of the platform's own, such as `MONTHLY`, is written by its name in
+`errors.values`.
 The server's English message shows instead where the code is not in that catalogue, as on a route
 of your own, or where a value the sentence names did not come with the refusal. An added language
-words the codes under `errors.codes` like any other key; one it leaves out reads in `basedOn`.
+words the codes under `errors.codes` like any other key; one it leaves out reads in `basedOn`. A page
+of your own says a failure the same way with `useAdminErrorText()`: it returns a function that turns
+what was caught into that sentence.
 
 **Choosing the starting language** — `'en'` when offered, otherwise the first
 entry of `locales`. This is the default for a user who has not picked yet; a
@@ -794,6 +816,14 @@ subscriber only with the full address — the dialog does not submit until the s
 city and country are given; otherwise they are optional (`SC-SPEC-010`). Each input stops where the
 platform would refuse the value the route passes on: the name at the legal name's bound, the VAT
 number at a tax identifier's (`subscriberIdentityMaxLengthOf`, `SC-SUB-050`).
+
+It answers `PilotCreateResult`: the tenant's `slug`, and `initialPassword` where the operator left
+the field empty and the server generated the password. The page shows that password once, in a
+dialog that stays until the operator confirms it (`SC-ADM-008`), and nothing shows it again. Answer
+without `initialPassword` where the operator chose the password: the dialog then does not open. The
+form tells the operator to pass the password on, because the platform sends no email; an application
+whose route sends one says so by overriding `pilots.createDialog.sectionAdminSub` in both languages
+([UI language](#ui-language-i18n)).
 
 The route creates the pilot's subscriber with that address. Ask
 `SubscriberService.assessNewSubscriber` before the transaction that creates it, and give

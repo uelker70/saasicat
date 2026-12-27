@@ -125,8 +125,9 @@ export interface AuditPort {
 }
 
 /**
- * Read/query adapter for audit logs. Used by the CLI `<app> audit tail` and
- * UI audit pages. The consumer implementation translates the filter object
+ * Read/query adapter for audit logs. Used by the CLI `<app> audit tail`, UI
+ * audit pages, and the tenant's page, which says why a change of plan was not
+ * made (`SC-ADM-076`). The consumer implementation translates the filter object
  * (see `audit-event.types.ts.AuditQuery`) into the respective DB query. The
  * returned records follow `AuditEntry` from the same file.
  */

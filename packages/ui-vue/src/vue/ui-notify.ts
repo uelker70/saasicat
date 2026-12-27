@@ -15,7 +15,7 @@ import type { InjectionKey } from 'vue';
 export type UiNotifyKind = 'positive' | 'negative' | 'warning' | 'info';
 
 export interface UiNotifyOptions {
-    /** Secondary line below the message (e.g. changed fields, one-time password). */
+    /** Secondary line below the message, such as the fields that changed; never a secret. */
     caption?: string;
     /** Display duration in ms; implementations fall back to their default when unset. */
     timeoutMs?: number;

@@ -143,6 +143,25 @@ export function casesIn(text) {
     const isComment = (line) => /^\s*(?:\/\/|\/\*|\*)/.test(line);
 
     /**
+     * The name a line gives the cases of the table it closes, or nothing.
+     *
+     * A table may state its type before the call — `] as const)(`,
+     * `] satisfies Array<…>)(` —, and a row may hold a call of its own that
+     * reads `)('…')`. What stands before the call tells them apart: a table
+     * ends there, a row does not.
+     */
+    const tableEnd = /\](?: as const| satisfies [^'"`]+)?$/;
+    const nameAfterTable = (line) => {
+        for (const called of line.matchAll(/\)\s*\(\s*(['"`])/g)) {
+            if (!tableEnd.test(line.slice(0, called.index).trimEnd())) continue;
+            const from = called.index + called[0].length;
+            const to = line.indexOf(called[1], from);
+            return line.slice(from, to === -1 ? undefined : to) || undefined;
+        }
+        return undefined;
+    };
+
+    /**
      * The name of the case a line opens, or nothing if it opens none.
      *
      * `test.each([…])('name', …)` runs one case per row of its table, and
@@ -155,8 +174,8 @@ export function casesIn(text) {
         if (/^\s*(?:test|it)\(/.test(lines[at])) return nameIn(lines[at]);
         if (!/^\s*(?:test|it)\.each\(/.test(lines[at])) return null;
         for (let i = at; i < lines.length; i++) {
-            const named = /\]\s*\)\s*\(\s*['"`]([^'"`]+)/.exec(lines[i]);
-            if (named) return named[1];
+            const named = nameAfterTable(lines[i]);
+            if (named) return named;
             if (i > at && /^\s*(?:describe|test|it)[.(]/.test(lines[i])) break;
         }
         return null;

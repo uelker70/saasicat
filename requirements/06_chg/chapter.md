@@ -264,6 +264,7 @@ _Tested by:_
         - refused because the plan changed, it shows the plan as it stands and says why
     - a change blocked at the moment it is made
         - lists each reason the refusal carries under why it was refused
+        - names the quota and the plan as the wizard shows them, whoever built its strings
         - does not show an earlier refusal’s reasons while the next attempt is under way
     - a refused change always says why
         - a body with no code and a list of messages is said as a sentence of the catalogue
@@ -309,6 +310,7 @@ _Tested by:_
         - refused because the plan changed, it shows the plan as it stands and says why
     - a change blocked at the moment it is made
         - lists each reason the refusal carries under why it was refused
+        - names the quota and the plan as the wizard shows them, whoever built its strings
         - does not show an earlier refusal’s reasons while the next attempt is under way
     - a refused change always says why
         - a body with no code and a list of messages is said as a sentence of the catalogue
@@ -336,6 +338,7 @@ _Tested by:_
     - preview returns DOWNGRADE STANDARD→STARTER with users blocker when usage too high
     - preview blocks ENTERPRISE as a self-service target
     - the self-service refusal names the plan and says what to do about it
+    - ${code}: says what the change does to the data, and promises nothing beyond it
     - from ${from} to ${to}, where LEGACY is no longer marketed: ${changeType}
     - preview NOOP when plan and cycle are identical
     - preview returns CYCLE_CHANGE on MONTHLY→YEARLY at the same plan
@@ -1196,6 +1199,7 @@ _Tested by:_
     - preview returns DOWNGRADE STANDARD→STARTER with users blocker when usage too high
     - preview blocks ENTERPRISE as a self-service target
     - the self-service refusal names the plan and says what to do about it
+    - ${code}: says what the change does to the data, and promises nothing beyond it
     - from ${from} to ${to}, where LEGACY is no longer marketed: ${changeType}
     - preview NOOP when plan and cycle are identical
     - preview returns CYCLE_CHANGE on MONTHLY→YEARLY at the same plan
@@ -1432,6 +1436,10 @@ _Tested by:_
         - a contract refused only once the charges are recorded: due, with its code
         - a store that fails at the ${place}: the entry names the subscription and the plan it stays
           on
+- `packages/nest/tests/a-change-not-made-is-shown.test.js`
+    - what the runs write is what the page reads
+        - refused for one add-on and, once that is put right, for the next: both are recorded, each
+          once
 - `packages/nest/tests/a-scheduled-change-comes-due-with-its-contract.test.js`
     - a scheduled change whose contract is written
         - is applied, and its contract records what was agreed when it was scheduled

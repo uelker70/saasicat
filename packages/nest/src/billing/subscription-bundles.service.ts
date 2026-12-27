@@ -40,6 +40,7 @@ import type {
     TransactionContext,
 } from '@saasicat/core';
 
+import { codedError } from '../errors/coded-error.js';
 import type { BillingCalendar } from './billing-period.js';
 import { bundleFirstPeriodEnd, DEFAULT_BUNDLE_MINIMUM_TERM_MONTHS } from './bundle-period.js';
 import {
@@ -333,9 +334,9 @@ export class SubscriptionBundlesService {
         planCycle: BillingCycle,
     ): Promise<SubscriptionBundleView[]> {
         const records = await this.repo.listBySubscription(subscriptionId);
-        // Resolve label/key/price from the booked BundleVersion so the UI
-        // displays booked bundles without a catalog join (otherwise UUID fallback, because
-        // the catalog can exclude filtered/superseded versions).
+        // Label, key and price come from the booked BundleVersion: the catalogue
+        // leaves out filtered and superseded versions, and without a label the
+        // page can call the booking no more than an add-on.
         return Promise.all(
             records.map(async (r) => {
                 const [bv, pending] = await Promise.all([
@@ -500,11 +501,11 @@ export class SubscriptionBundlesService {
     ): Promise<SubscriptionBundleRecord> {
         const existing = await this.ownBooking(input.subscriptionId, input.subscriptionBundleId);
         if (existing.canceledAt !== null) {
-            throw new UnprocessableEntityException({
-                code: BILLING_ERROR_CODES.SUBSCRIPTION_BUNDLE_ALREADY_CANCELLED,
-                message: `SubscriptionBundle '${input.subscriptionBundleId}' is already cancelled.`,
-                params: { subscriptionBundleId: input.subscriptionBundleId },
-            });
+            throw new UnprocessableEntityException(
+                codedError(BILLING_ERROR_CODES.SUBSCRIPTION_BUNDLE_ALREADY_CANCELLED, {
+                    subscriptionBundleId: input.subscriptionBundleId,
+                }),
+            );
         }
 
         const canceledAt = input.canceledAt ?? new Date();
@@ -556,17 +557,16 @@ export class SubscriptionBundlesService {
             tx,
         );
         if (existing.canceledAt === null) {
-            throw new UnprocessableEntityException({
-                code: BILLING_ERROR_CODES.SUBSCRIPTION_BUNDLE_NOT_CANCELLED,
-                message: `SubscriptionBundle '${input.subscriptionBundleId}' is not cancelled.`,
-                params: { subscriptionBundleId: input.subscriptionBundleId },
-            });
+            throw new UnprocessableEntityException(
+                codedError(BILLING_ERROR_CODES.SUBSCRIPTION_BUNDLE_NOT_CANCELLED, {
+                    subscriptionBundleId: input.subscriptionBundleId,
+                }),
+            );
         }
         if (existing.canceledEffectiveAt !== null && existing.canceledEffectiveAt <= new Date()) {
-            throw new UnprocessableEntityException({
-                code: BILLING_ERROR_CODES.SUBSCRIPTION_BUNDLE_CANCELLATION_EFFECTIVE,
-                message: 'Cancellation already in effect — book the bundle again.',
-            });
+            throw new UnprocessableEntityException(
+                codedError(BILLING_ERROR_CODES.SUBSCRIPTION_BUNDLE_CANCELLATION_EFFECTIVE),
+            );
         }
         const version = await this.bundles.findVersionById(existing.bundleVersionId, tx);
         if (!version) {
@@ -674,13 +674,9 @@ export class SubscriptionBundlesService {
         );
         if (notOnSale) return notOnSale;
         if (this.blockedBundles?.bundleKeys?.includes(version.bundleKey)) {
-            return {
-                code: BILLING_ERROR_CODES.BUNDLE_NOT_SELF_SERVICE,
-                message:
-                    'This add-on is only activated via a special contract. ' +
-                    'Please contact the contract manager.',
-                params: { bundleKey: version.bundleKey },
-            };
+            return codedError(BILLING_ERROR_CODES.BUNDLE_NOT_SELF_SERVICE, {
+                bundleKey: version.bundleKey,
+            });
         }
         // Refused here as well as in the preview, for the same reason the
         // publish gate refuses a priceless version: a booking with no price
@@ -768,11 +764,11 @@ export class SubscriptionBundlesService {
     ): Promise<SubscriptionBundleRecord> {
         const existing = await this.repo.findById(subscriptionBundleId, tx);
         if (!existing || existing.subscriptionId !== subscriptionId) {
-            throw new NotFoundException({
-                code: BILLING_ERROR_CODES.SUBSCRIPTION_BUNDLE_NOT_FOUND,
-                message: `SubscriptionBundle '${subscriptionBundleId}' not found`,
-                params: { subscriptionBundleId },
-            });
+            throw new NotFoundException(
+                codedError(BILLING_ERROR_CODES.SUBSCRIPTION_BUNDLE_NOT_FOUND, {
+                    subscriptionBundleId,
+                }),
+            );
         }
         return existing;
     }

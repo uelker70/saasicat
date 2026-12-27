@@ -1,5 +1,6 @@
-// A pilot and a suspended tenant are not deleted on their day, nor after it
-// while that holds (`SC-PRIV-030`): the run begins nothing, says so once a day,
+// A pilot, a suspended tenant (`SC-PRIV-030`) and one whose change of plan is due
+// and not made (`SC-PRIV-033`) are not deleted on their day, nor after it while
+// that holds: the run begins nothing, says so once a day,
 // and keeps with the end from when it first found the hold and by what. Once
 // nothing holds any more, the next run deletes the tenant and its record says
 // what had held it (`SC-PRIV-029`).
@@ -25,6 +26,8 @@ import {
     aSubscriberForEveryTenant,
     contracted,
     ended,
+    leaveAChangeDue,
+    makeTheChange,
     recordOf,
     setUp,
 } from './helpers/tenant-deletion.js';
@@ -70,7 +73,10 @@ const markPilot = (run, tenantId = TENANT) =>
 const unmarkPilot = (run, tenantId = TENANT) =>
     run.subscriptions.pilots.delete(subscriptionOf(tenantId));
 
-/** What the platform holds a deletion for: how it is set, how it is taken off, and what the log says. */
+/**
+ * What the platform holds a deletion for: how it is set, how it is taken off,
+ * what the log says, and on which level: an error where somebody has to act.
+ */
 const HOLDS = [
     {
         what: 'a pilot',
@@ -78,6 +84,7 @@ const HOLDS = [
         set: markPilot,
         takeOff: async (run) => unmarkPilot(run),
         said: /its subscription is a pilot/,
+        level: 'warn',
     },
     {
         what: 'a suspended tenant',
@@ -85,8 +92,21 @@ const HOLDS = [
         set: suspend,
         takeOff: reactivate,
         said: /the operator has suspended it/,
+        level: 'warn',
+    },
+    {
+        what: 'a tenant whose change of plan is due and not made',
+        by: 'plan-change-due',
+        set: (run) => leaveAChangeDue(run, TENANT),
+        takeOff: async (run) => void makeTheChange(run, TENANT),
+        said: /the change of its plan scheduled for 2026-09-30T12:00:00\.000Z is due and not made/,
+        level: 'error',
     },
 ];
+const [A_PILOT, A_SUSPENDED_TENANT] = HOLDS;
+
+/** Every line the run said that somebody is to read. */
+const saidOf = ({ said }) => [...said.warn, ...said.error];
 
 const endOf = (run, tenantId = TENANT) => run.ends.ends.find((end) => end.tenantId === tenantId);
 const heldPastDayOf = (run, tenantId = TENANT) => endOf(run, tenantId).deletionHeld;
@@ -123,8 +143,9 @@ async function anEndedTenant(options) {
     return run;
 }
 
-for (const { what, by, set, takeOff, said } of HOLDS) {
+for (const { what, by, set, takeOff, said, level } of HOLDS) {
     // @requirement SC-PRIV-030 — The platform holds the deletion of a pilot and of a suspended tenant itself
+    // @requirement SC-PRIV-033 — A tenant is not deleted while a change of its plan is due and not made
     describe(`${what} whose deletion day comes`, () => {
         test('is not looked at before its day, and held from the first moment of it', async () => {
             const keep = aKeepReportThat();
@@ -133,7 +154,7 @@ for (const { what, by, set, takeOff, said } of HOLDS) {
 
             assert.deepEqual(await run.service.deleteDue(EVE), NOTHING_DUE);
             assert.equal(heldPastDayOf(run), null, 'nothing is kept before the day');
-            assert.deepEqual(run.said.warn, []);
+            assert.deepEqual(saidOf(run), []);
 
             assert.deepEqual(await run.service.deleteDue(DAY), HELD);
             await assertNothingBegan(run);
@@ -147,15 +168,16 @@ for (const { what, by, set, takeOff, said } of HOLDS) {
 
             await run.service.deleteDue(DAY);
             await run.service.deleteDue(LATER_THAT_DAY);
-            assert.equal(run.said.warn.length, 1, run.said.warn.join('\n'));
-            assert.match(run.said.warn[0], said);
-            assert.match(run.said.warn[0], /Tenant t1 is due for deletion and is not deleted/);
-            assert.ok(run.said.warn[0].includes(DELETE_NOW), run.said.warn[0]);
-            assert.doesNotMatch(run.said.warn[0], /Weber|ops@example/);
+            assert.equal(saidOf(run).length, 1, saidOf(run).join('\n'));
+            const [message] = run.said[level];
+            assert.match(message, said);
+            assert.match(message, /Tenant t1 is due for deletion and is not deleted/);
+            assert.ok(message.includes(DELETE_NOW), message);
+            assert.doesNotMatch(message, /Weber|ops@example/);
 
             await run.service.deleteDue(NEXT_DAY);
-            assert.equal(run.said.warn.length, 2, run.said.warn.join('\n'));
-            assert.deepEqual(run.said.error, []);
+            assert.equal(run.said[level].length, 2);
+            assert.equal(saidOf(run).length, 2, saidOf(run).join('\n'));
             assert.deepEqual(heldPastDayOf(run), { from: DAY, by: [by] });
         });
 
@@ -217,7 +239,9 @@ describe('a deletion the platform holds for more than one reason', () => {
 
         assert.deepEqual(await run.service.deleteDue(DAY), HELD);
         assert.equal(run.said.warn.length, 1, run.said.warn.join('\n'));
-        for (const { said } of HOLDS) assert.match(run.said.warn[0], said);
+        for (const { said } of [A_PILOT, A_SUSPENDED_TENANT]) {
+            assert.match(run.said.warn[0], said);
+        }
         assert.equal(run.said.warn[0].split(DELETE_NOW).length, 2, 'the command is named once');
         assert.deepEqual(heldPastDayOf(run), { from: DAY, by: ['pilot', 'suspended'] });
     });
@@ -286,6 +310,7 @@ describe('a deletion the platform holds for more than one reason', () => {
 });
 
 // @requirement SC-PRIV-030 — The platform holds the deletion of a pilot and of a suspended tenant itself
+// @requirement SC-PRIV-033 — A tenant is not deleted while a change of its plan is due and not made
 describe('a hold that comes in while the run is at the tenant', () => {
     for (const { what, by, set } of HOLDS) {
         test(`${what} from while the application answers what it keeps: nothing begins, and it is kept and said`, async () => {
@@ -297,7 +322,20 @@ describe('a hold that comes in while the run is at the tenant', () => {
             assert.equal(keep.asked, 1);
             await assertNothingBegan(run);
             assert.deepEqual(heldPastDayOf(run), { from: DAY, by: [by] });
-            assert.equal(run.said.warn.length, 1, run.said.warn.join('\n'));
+            assert.equal(saidOf(run).length, 1, saidOf(run).join('\n'));
+        });
+
+        // A suspension is read under the lock alone, after the account is charged.
+        if (by === 'suspended') continue;
+        test(`${what} from while the application answers what it keeps: its account is not charged`, async () => {
+            let run;
+            const keep = aKeepReportThat(() => set(run));
+            run = await anEndedTenant({ keep });
+            const charged = [];
+            run.charges.recordDueCharges = async (tenantId) => void charged.push(tenantId);
+
+            assert.deepEqual(await run.service.deleteDue(DAY), HELD);
+            assert.deepEqual(charged, []);
         });
     }
 

@@ -111,7 +111,7 @@ import {
 } from '@saasicat/ui-vue';
 import { provideWithdrawnFeatures } from './withdrawn-features.js';
 import { latestAnswerWins } from './latest-answer-wins.js';
-import { hookFailureMessage, hookRefusalOf } from './refusal-of.js';
+import { hookFailureMessage, hookRefusalOf, withIssueNames } from './refusal-of.js';
 import { useTenantI18n } from './tenant-i18n.js';
 import type { CatalogPlan } from '@saasicat/ui-vue';
 import type { BillingCycleStr } from '@saasicat/ui-vue';
@@ -194,6 +194,7 @@ interface OnboardingI18n {
     /**
      * Why a code is refused, by the server's reason (`PromoPreviewInvalidReason`
      * → display text): beside the code, and where the order is refused for it.
+     * A reason left out is said as the catalogue words it.
      */
     promoReason: Record<string, string>;
 }
@@ -230,9 +231,9 @@ const emit = defineEmits<{
     /**
      * The plan stands. What of the choice does not is in `warnings`, which this
      * component does not show: each is a code with its values, which
-     * `resolveErrorMessage` and `writeDayParams` from `@saasicat/core` turn into
-     * a sentence. Where that sentence does not name the add-on, put
-     * `params.bundleName` before it.
+     * `writeValueParams`, `writeDayParams` and `resolveErrorMessage` from
+     * `@saasicat/core` turn into a sentence. Where that sentence does not name
+     * the add-on, put `params.bundleName` before it.
      */
     submitted: [OnboardingSelectionResponse];
     error: [Error];
@@ -248,7 +249,14 @@ const formatDate = (iso: string): string => new Date(iso).toLocaleDateString(int
 provideWithdrawnFeatures(() => props.featureRegistry, formatDate);
 
 /** Why one of the application's hooks failed: its own words, or a sentence of the catalogue. */
-const tenantI18n = useTenantI18n();
+const provided = useTenantI18n();
+const tenantI18n = computed(() =>
+    withIssueNames(provided.value, {
+        plan: (key) => props.plans?.find((plan) => plan.id === key)?.name ?? key,
+        quota: props.quotaLabel,
+        feature: props.featureLabel,
+    }),
+);
 const failureText = (err: unknown): string =>
     hookFailureMessage(err, tenantI18n.value, formatDate, props.formatCurrency);
 
@@ -256,9 +264,19 @@ const failureText = (err: unknown): string =>
 const promoReasonText = (reason: string): string | undefined => props.i18n.promoReason[reason];
 
 /**
+ * Why a code is not applied: in the page's text for the reason, or in the
+ * catalogue's sentence where the page has none.
+ */
+const promoRefusalText = (reason: string): string =>
+    promoReasonText(reason) ??
+    failureText({
+        body: { code: PROMO_ERROR_CODES.PROMO_CODE_NOT_REDEEMABLE, params: { reason } },
+    });
+
+/**
  * Why the order failed. A store that writes the plan and the code at once
  * refuses the order for the code, with the reason a preview gives: said in the
- * page's text for it, since the catalogue's sentence names the bare value.
+ * page's text for it, as beside the code.
  */
 function orderFailureText(err: unknown): string {
     const refusal = hookRefusalOf(err);
@@ -328,7 +346,7 @@ async function previewPromoState(request: PromoPreviewRequest): Promise<PromoSta
         return {
             status: restricted ? 'restricted' : 'invalid',
             preview: res,
-            message: promoReasonText(reason) ?? reason,
+            message: promoRefusalText(reason),
         };
     } catch (err) {
         return {

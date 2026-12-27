@@ -8,6 +8,7 @@ import {
     type SubscriptionBundleRepository,
 } from '@saasicat/core';
 
+import { codedError } from '../errors/coded-error.js';
 import type { StayingVersion } from './add-on-already-booked.js';
 import { addOnCoverage, holdersNamed } from './add-on-covered.js';
 import { toldRetirementOf, versionsAheadOf } from './add-on-version-at.js';
@@ -15,6 +16,7 @@ import { bundleCycleFitsPlan } from './bundle-period.js';
 import { bookingOverBy } from './bundle-retirement-reach.js';
 import { resolveBundlePriceNet } from './bundle-price.js';
 import type { BundleBookingRefusal } from './bundle-version-not-on-sale.js';
+import { isRecord } from './charges/charge-entries.js';
 
 /**
  * Why an add-on cannot run beside a plan:
@@ -100,7 +102,9 @@ export function bookableBeside(version: BundleVersionRow, plans: readonly PlanIn
 
 /**
  * What a booking says, and its preview shows, for `misfit` beside the plan the
- * subscription is on.
+ * subscription is on. The sentence speaks of "this" add-on, which is the one
+ * being booked; its name goes along for whoever reads the refusal elsewhere, as
+ * the operator does whose tenant's change of plan was refused for it.
  */
 export function misfitRefusal(
     misfit: AddOnMisfit,
@@ -111,31 +115,34 @@ export function misfitRefusal(
     switch (misfit) {
         case 'not-allowed': {
             const allowedPlanKeys = (version.compatibility?.planIds ?? []).join(', ');
-            return {
-                code: BILLING_ERROR_CODES.BUNDLE_INCOMPATIBLE_WITH_PLAN,
-                message:
-                    `This bundle cannot be booked on the ${plan.planKey} plan. ` +
-                    `The plans that can book it: ${allowedPlanKeys}.`,
-                params: { bundleVersionId: version.id, planKey: plan.planKey, allowedPlanKeys },
-            };
+            return codedError(BILLING_ERROR_CODES.BUNDLE_INCOMPATIBLE_WITH_PLAN, {
+                bundleVersionId: version.id,
+                bundleName: version.label,
+                planKey: plan.planKey,
+                allowedPlanKeys,
+            });
         }
         case 'not-priced':
-            return {
-                code: BILLING_ERROR_CODES.BUNDLE_NOT_PRICED_FOR_THIS_PLAN,
-                message:
-                    `This bundle has no ${addOnCycle.toLowerCase()} price for the ` +
-                    `${plan.planKey} plan, so it cannot be booked from here.`,
-                params: { billingCycle: addOnCycle, planKey: plan.planKey },
-            };
+            return codedError(BILLING_ERROR_CODES.BUNDLE_NOT_PRICED_FOR_THIS_PLAN, {
+                bundleName: version.label,
+                billingCycle: addOnCycle,
+                planKey: plan.planKey,
+            });
         case 'longer-rhythm':
-            return {
-                code: BILLING_ERROR_CODES.BUNDLE_CYCLE_EXCEEDS_PLAN,
-                message:
-                    'A yearly bundle cannot run beside a monthly plan: it would still be ' +
-                    'committed on every day the plan could end.',
-                params: { billingCycle: addOnCycle, planCycle: plan.billingCycle },
-            };
+            return codedError(BILLING_ERROR_CODES.BUNDLE_CYCLE_EXCEEDS_PLAN, {
+                bundleName: version.label,
+                billingCycle: addOnCycle,
+                planCycle: plan.billingCycle,
+            });
     }
+}
+
+/**
+ * The add-on a refusal is about, by the name its values carry (`misfitRefusal`);
+ * null where they name none. The same code refuses one add-on after the other.
+ */
+export function addOnNamedIn(params: unknown): string | null {
+    return isRecord(params) && typeof params.bundleName === 'string' ? params.bundleName : null;
 }
 
 /** A plan a subscription is set to move to, by the name a subscriber knows it by too. */
@@ -240,22 +247,12 @@ function upcomingRefusal(
     timeZone: string,
 ): BundleBookingRefusal {
     const from = dayInZone(plan.from, timeZone);
-    if (misfit === 'longer-rhythm') {
-        return {
-            code: BILLING_ERROR_CODES.BUNDLE_CANNOT_RUN_ON_UPCOMING_CYCLE,
-            message:
-                'A yearly bundle cannot run beside the monthly billing the subscription moves ' +
-                `to with effect from ${from}.`,
-            params: { planKey: plan.planKey, billingCycle: plan.billingCycle, from },
-            dayParams: ['from'],
-        };
-    }
+    const code =
+        misfit === 'longer-rhythm'
+            ? BILLING_ERROR_CODES.BUNDLE_CANNOT_RUN_ON_UPCOMING_CYCLE
+            : BILLING_ERROR_CODES.BUNDLE_CANNOT_RUN_ON_UPCOMING_PLAN;
     return {
-        code: BILLING_ERROR_CODES.BUNDLE_CANNOT_RUN_ON_UPCOMING_PLAN,
-        message:
-            `This bundle cannot run on the ${plan.planKey} plan, which the subscription moves ` +
-            `to with effect from ${from}.`,
-        params: { planKey: plan.planKey, billingCycle: plan.billingCycle, from },
+        ...codedError(code, { planKey: plan.planKey, billingCycle: plan.billingCycle, from }),
         dayParams: ['from'],
     };
 }

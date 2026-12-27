@@ -10,6 +10,8 @@ import assert from 'node:assert/strict';
 
 import { computed, ref, nextTick } from 'vue';
 
+import { ERROR_MESSAGES_DE, ERROR_MESSAGES_EN } from '@saasicat/core';
+
 import {
     DEFAULT_SA_LOCALE,
     SA_INTL_LOCALES,
@@ -20,6 +22,7 @@ import {
     buildRoutes,
     buildSidebar,
     createSuperAdminI18n,
+    currencySign,
     defaultSectionOrder,
     formatCurrency,
     formatMessage,
@@ -72,6 +75,40 @@ describe('i18n locales', () => {
 });
 
 describe('createSuperAdminI18n', () => {
+    test('hands over the words of another language than the active one', () => {
+        const badge = { marketing: { preview: { promoBadgeFallback: 'Angebot' } } };
+        const { messagesFor } = createSuperAdminI18n({
+            locale: 'en',
+            persist: false,
+            overrides: { de: badge },
+        });
+        const word = (locale) => messagesFor(locale).marketing.preview.promoBadgeFallback;
+
+        assert.equal(word('de'), 'Angebot');
+        assert.equal(word('en'), 'Promotion');
+        // No catalog of its own: English, as everywhere the platform has no words.
+        assert.equal(word('fr'), 'Promotion');
+    });
+
+    test('hands over the words of the language where a region has none of its own', () => {
+        const badge = (word) => ({ marketing: { preview: { promoBadgeFallback: word } } });
+        const { messagesFor } = createSuperAdminI18n({
+            persist: false,
+            additionalLocales: {
+                pt: { label: 'Português', intlLocale: 'pt-PT', messages: badge('Promoção') },
+                'en-GB': { label: 'English', intlLocale: 'en-GB', messages: badge('Offer') },
+            },
+            overrides: { de: badge('Angebot'), 'de-CH': badge('Sonderangebot') },
+        });
+        const word = (locale) => messagesFor(locale).marketing.preview.promoBadgeFallback;
+
+        assert.equal(word('de-AT'), 'Angebot');
+        assert.equal(word('de-CH'), 'Sonderangebot');
+        assert.equal(word('pt-BR'), 'Promoção');
+        assert.equal(word('en-GB'), 'Offer');
+        assert.equal(word('fr-CA'), 'Promotion');
+    });
+
     test('defaults to the platform locale', () => {
         const { locale } = createSuperAdminI18n({ storage: buildStorage() });
         assert.equal(locale.value, DEFAULT_SA_LOCALE);
@@ -191,8 +228,19 @@ describe('catalog completeness', () => {
         }
     });
 
+    test('no text names a currency of its own: an installation sells in the one of its settings', () => {
+        const naming = (tree, prefix) =>
+            Object.entries(tree).flatMap(([key, value]) => {
+                const path = `${prefix}.${key}`;
+                if (typeof value !== 'string') return naming(value, path);
+                return /\p{Sc}|\beuros?\b|\bEUR\b/iu.test(value) ? [path] : [];
+            });
+        assert.deepEqual(naming(SA_MESSAGES, 'sa'), []);
+    });
+
     test('placeholders match between German and English', () => {
-        const placeholders = (text) => (text.match(/\{(\w+)\}/g) ?? []).sort();
+        // Which values, not how often: one language repeats a name where the other says “it”.
+        const placeholders = (text) => [...new Set(text.match(/\{(\w+)\}/g))].sort();
         const walk = (de, en, prefix = '') => {
             for (const [key, value] of Object.entries(de)) {
                 const path = prefix ? `${prefix}.${key}` : key;
@@ -228,35 +276,42 @@ describe('formatMessage', () => {
     });
 });
 
+test('a currency beside a field is written as its sign, or as its code where it has none', () => {
+    assert.equal(currencySign('de', 'EUR'), '€');
+    assert.equal(currencySign('en', 'USD'), '$');
+    assert.equal(currencySign('de', 'CHF'), 'CHF');
+});
+
 describe('formatCurrency', () => {
     // ICU versions differ on which space precedes the symbol (NBSP vs narrow
     // NBSP), so compare with every space stripped.
     const digits = (s) => s.replace(/[\s\u00a0\u202f]/g, '');
 
     test('German uses a decimal comma and dot grouping', () => {
-        assert.equal(digits(formatCurrency(12345.6, 'de')), '12.345,60€');
+        assert.equal(digits(formatCurrency(12345.6, 'de', 'EUR')), '12.345,60€');
     });
 
     test('English uses a decimal point and comma grouping', () => {
-        assert.equal(digits(formatCurrency(12345.6, 'en')), '€12,345.60');
+        assert.equal(digits(formatCurrency(12345.6, 'en', 'EUR')), '€12,345.60');
     });
 
-    test('defaults to the platform locale', () => {
-        assert.equal(formatCurrency(1), formatCurrency(1, DEFAULT_SA_LOCALE));
+    test('writes the currency it is given, in the language it is given', () => {
+        assert.equal(digits(formatCurrency(12345.6, 'de', 'CHF')), '12.345,60CHF');
+        assert.equal(digits(formatCurrency(12345.6, 'en', 'USD')), '$12,345.60');
     });
 
     test('numeric strings are accepted', () => {
-        assert.equal(formatCurrency('9.5', 'de'), formatCurrency(9.5, 'de'));
+        assert.equal(formatCurrency('9.5', 'de', 'EUR'), formatCurrency(9.5, 'de', 'EUR'));
     });
 
     test('null, undefined and non-numeric input render as an em dash', () => {
         for (const value of [null, undefined, Number.NaN, 'abc']) {
-            assert.equal(formatCurrency(value, 'de'), '—');
+            assert.equal(formatCurrency(value, 'de', 'EUR'), '—');
         }
     });
 
     test('zero is a real amount, not an empty value', () => {
-        assert.notEqual(formatCurrency(0, 'de'), '—');
+        assert.notEqual(formatCurrency(0, 'de', 'EUR'), '—');
     });
 });
 
@@ -538,5 +593,19 @@ describe('helper modules reach app-supplied languages', () => {
             overrides: { de: { discovery: { statusLabels: { pending: 'Offen' } } } },
         });
         assert.equal(withOverride.messagesFor('de').discovery.statusLabels.pending, 'Offen');
+    });
+});
+
+describe('a page that words a refusal itself', () => {
+    test('says of a wrong code and a wrong token what the refusal says', () => {
+        for (const [locale, refusals] of [
+            ['de', ERROR_MESSAGES_DE],
+            ['en', ERROR_MESSAGES_EN],
+        ]) {
+            const { pilots, shell } = SA_MESSAGES[locale];
+            assert.equal(pilots.mfa.invalidCode, refusals.MFA_FAILED, locale);
+            assert.equal(shell.mfa.invalidCode, refusals.MFA_FAILED, locale);
+            assert.equal(shell.setup.errorInvalidToken, refusals.INVALID_SETUP_TOKEN, locale);
+        }
     });
 });

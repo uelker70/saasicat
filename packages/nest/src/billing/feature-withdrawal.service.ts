@@ -962,6 +962,7 @@ export class FeatureWithdrawalService {
         if (this.available) return;
         throw new NotFoundException({
             code: BILLING_ERROR_CODES.FEATURE_WITHDRAWAL_UNAVAILABLE,
+            // Own words: names the methods the stores lack.
             message:
                 'Withdrawing a feature is not offered here: the subscription and booking stores ' +
                 'cannot list everybody a withdrawal reaches (listBoundToVersion, listByIds, ' +

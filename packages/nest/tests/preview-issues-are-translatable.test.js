@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 
 import { ERROR_MESSAGES_DE, ERROR_MESSAGES_EN } from '@saasicat/core';
 
+import { codedErrorCalls } from './helpers/coded-error-calls.js';
+
 // Every blocker and warning a preview can emit has to be translatable, and that
 // means two things a build can check: its code is in both shipped catalogues,
 // and the template names no value the issue does not carry.
@@ -33,6 +35,9 @@ import { ERROR_MESSAGES_DE, ERROR_MESSAGES_EN } from '@saasicat/core';
 // built once and returned, the preview pushes what it is handed, and a scan of
 // the preview alone sees a variable where the code is. Read where they are
 // written, by the literal they return.
+//
+// An issue is an object literal with its code and its values, or worded through
+// `codedError(CODE, { … })`; both are read.
 
 const BILLING_SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'billing');
 const PUSHED = ['blockers.push({', 'warnings.push({'];
@@ -147,11 +152,12 @@ const BLOCKS_PER_SERVICE = SERVICES.map(([path, openers]) => [
     basename(path),
     issueBlocks(readFileSync(path, 'utf8'), openers),
 ]);
-const BLOCKS = BLOCKS_PER_SERVICE.flatMap(([, blocks]) => blocks);
 
-function emittedCodes() {
-    return [...new Set(BLOCKS.map(codeOf).filter(Boolean))].sort();
-}
+/** The issues each service words through `codedError`; one inside an exception is no issue. */
+const WORDED_PER_SERVICE = SERVICES.map(([path]) => [
+    basename(path),
+    codedErrorCalls(path).filter(({ inAnException }) => !inAnException),
+]);
 
 /**
  * Every issue with the values it passes and the source it is written in. Each
@@ -160,11 +166,19 @@ function emittedCodes() {
  * says nothing about the other.
  */
 function issues() {
-    return BLOCKS_PER_SERVICE.flatMap(([source, blocks]) =>
+    const writtenOut = BLOCKS_PER_SERVICE.flatMap(([source, blocks]) =>
         blocks
             .map((block) => ({ source, code: codeOf(block), params: paramsOf(block) }))
             .filter((issue) => issue.code),
     );
+    const worded = WORDED_PER_SERVICE.flatMap(([source, calls]) =>
+        calls.map(({ code, params }) => ({ source, code, params })),
+    );
+    return [...writtenOut, ...worded];
+}
+
+function emittedCodes() {
+    return [...new Set(issues().map(({ code }) => code))].sort();
 }
 
 // @requirement SC-LANG-006 — Text a customer reads carries its values beside its code, not inside a sentence
@@ -184,9 +198,8 @@ describe('a preview issue can be read in the reader’s language', () => {
         // push idiom takes one source out of the scan while the other keeps the
         // count above the floor, and the half that stopped being read is
         // precisely the half nobody would look at again.
-        const silent = BLOCKS_PER_SERVICE.filter(([, blocks]) => blocks.length === 0).map(
-            ([name]) => name,
-        );
+        const read = new Set(issues().map(({ source }) => source));
+        const silent = SERVICES.map(([path]) => basename(path)).filter((name) => !read.has(name));
         assert.deepEqual(silent, [], 'a preview source contributed no issues — is it still read?');
     });
 

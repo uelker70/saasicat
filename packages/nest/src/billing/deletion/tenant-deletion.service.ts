@@ -18,14 +18,29 @@
 // tenant whose contract has ended (`SC-MKT-034`), keeps the tenant
 // (`SC-PRIV-026`). The run holds it and writes nothing.
 //
-// Nor while the platform holds it itself (`SC-PRIV-030`): its subscription is a
-// pilot, or the operator has suspended it. The run keeps with the end from when
-// it first found that and by what, and the record of the deletion, once nothing
-// holds it any more, carries that finding. A deletion cannot be taken back, so
-// a tenant is held as well where whether it is a pilot cannot be told, which is
-// no finding and is kept nowhere. Pilots are read for all tenants due at once,
-// and again for each one just before its deletion begins, since the run may
-// have spent hours on those before it.
+// Nor while the platform holds it itself: its subscription is a pilot, the
+// operator has suspended it (`SC-PRIV-030`), or a change of its plan is due and
+// not made (`SC-PRIV-033`), so that nothing is charged from the date of the
+// change on and the deletion would take what is owed along. The run keeps with
+// the end from when it first found that and by what, and the record of the
+// deletion, once nothing holds it any more, carries that finding. A deletion
+// cannot be taken back, so a tenant is held as well where whether it is a pilot
+// cannot be told, which is no finding and is kept nowhere. Pilots are read for
+// all tenants due at once, and again for each one just before its deletion
+// begins, since the run may have spent hours on those before it.
+//
+// The change due is read with the pilot, from the same row. It needs no lock: a
+// change dated before the end was due when the subscription ended, and one dated
+// on it or after is settled by the end, so none becomes due while the run looks.
+//
+// Once a run has made the change the hold is gone, but what waited for it is
+// charged only after the change is committed, and may fail. So the run brings the
+// tenant's account up to date itself, last before it begins the deletion, and
+// begins none where that fails: a charge cannot be derived any more once the
+// subscription is erased. Where the account cannot even be read, that is a hold
+// of its own, since it may last: the operator's page names it, and the operator
+// may delete the tenant past it.
+//
 // A suspension is read in the transaction that begins the deletion, under the
 // lock on the reason the deletion begins on, which the operator suspends a
 // tenant under as well (`TenantAccessService.suspend`): of the two, the one
@@ -95,7 +110,6 @@ import {
     type PlatformDeletionHold,
     type RlsBypassPort,
     type SubscriberRepository,
-    type SubscriptionContractRecord,
     type SubscriptionContractRepository,
     type SubscriptionEnd,
     type SubscriptionEndPort,
@@ -119,13 +133,19 @@ import { AdminAuditService, platformJobActor } from '../../admin/admin-audit.ser
 import { readAcrossTenants } from '../../admin/read-across-tenants.js';
 import { TimeoutError, withTimeout } from '../../core/with-timeout.js';
 import { actorTagOf } from '../../core/web-audit.js';
-import { contractRunningPast } from '../../subscription-contract/contract-runs-from.js';
+import {
+    contractsBesideAnEnd,
+    type ContractsBesideAnEnd,
+} from '../../subscription-contract/contract-runs-from.js';
 import { SUBSCRIPTION_CONTRACT_REPOSITORY_TOKEN } from '../../subscription-contract/subscription-contract.tokens.js';
 import { referencesOf } from '../../tenant-access/hold-references.js';
 import { TENANT_ACCESS_HOLDS_TOKEN } from '../../tenant-access/tenant-access.tokens.js';
+import { SubscriberChargeService } from '../charges/subscriber-charge.service.js';
 import { decidingEnds, type DecidingEnd } from '../deciding-end.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN } from '../plan-catalog.module.js';
+import { SCHEDULED_CHANGE_FAILED } from '../scheduled-change.js';
 import {
+    PENDING_PLAN_QUERY_PORT_TOKEN,
     SUBSCRIPTION_END_PORT_TOKEN,
     SUBSCRIPTION_NOTICE_REPOSITORY_TOKEN,
     SUBSCRIPTION_USAGE_PORT_TOKEN,
@@ -134,13 +154,25 @@ import {
     TENANT_DELETION_TRANSACTION_RUNNER_TOKEN,
     TENANT_ERASERS_TOKEN,
     TENANT_KEEP_REPORT_PORT_TOKEN,
+    type PendingPlanQueryPort,
 } from '../tenant-billing.tokens.js';
+import {
+    unreadableAccountOf,
+    type AccountsWorkedOut,
+    type UnreadableAccount,
+} from './account-of-an-ended-tenant.js';
 import { DeletionLogThrottle } from './deletion-log-throttle.js';
 import { failureCodeOf } from './failure-code.js';
 import { rolesInsteadOfPersons } from './forget-persons.js';
 import { InstallationMarkService } from './installation-mark.service.js';
 import { whatATenantKeeps } from './keep-report.js';
-import { pilotOf, pilotsAmongEnds, type PilotReading } from './pilots-among-ends.js';
+import {
+    pilotOf,
+    pilotsAmongEnds,
+    planChangeHolds,
+    type ChangesAsked,
+    type PilotReading,
+} from './pilots-among-ends.js';
 import { beginDeletion, isSuspended } from './tenant-deletion-beginning.js';
 import {
     erasersRefused,
@@ -186,12 +218,14 @@ export interface TenantDeletionRun {
      * Due, but held: the installation's mark does not let them go on, nothing
      * names one tenant or its subscriber, a contract of the tenant runs after
      * its end, its subscription is a pilot or may be one, the operator has
-     * suspended it, or a store took the subscriber's commercial record along.
+     * suspended it, a change of its plan is due and not made, its account cannot
+     * be read, or a store took the subscriber's commercial record along.
      */
     halted: number;
     /**
-     * Begun or continued and stopped by a failure, or held by the platform
-     * where that could not be kept with the end; the next run goes on.
+     * Begun or continued and stopped by a failure, not begun because the
+     * tenant's account can be read and was not brought up to date, or held by the
+     * platform where that could not be kept with the end; the next run goes on.
      */
     failed: number;
 }
@@ -208,17 +242,20 @@ interface DeletionRound {
     readonly now: Date;
     readonly today: CalendarDay;
     readonly verdict: InstallationMarkVerdict;
-    /** Whether the subscription of each end due is a pilot, by the end's id; absent where not known. */
-    readonly pilots: ReadonlyMap<string, boolean>;
+    /** How a change of plan that is due and not made is looked for. */
+    readonly changes: ChangesAsked;
+    /** What was read of the subscription of each end due, by the end's id; absent where not known. */
+    readonly pilots: ReadonlyMap<string, PilotReading>;
 }
 
 /** What the run found of a tenant whose deletion has not begun. */
 interface FoundBeforeBeginning {
     readonly hasSubscriber: boolean;
-    /** The contract that runs past the end, or null where none does. */
-    readonly running: SubscriptionContractRecord | null;
+    readonly contracts: ContractsBesideAnEnd;
     readonly pilot: PilotReading;
     readonly suspended: boolean;
+    /** Why its account cannot be read; null where nobody met that. */
+    readonly account: UnreadableAccount | null;
 }
 
 /** What one tenant's deletion came to in a run; null where this run did nothing to it. */
@@ -315,6 +352,17 @@ export class TenantDeletionService implements OnModuleInit {
         @Optional()
         @Inject(SUBSCRIPTION_CONTRACT_REPOSITORY_TOKEN)
         private readonly contracts: Pick<SubscriptionContractRepository, 'list'> | null = null,
+        // Present where a run makes the changes subscribers schedule: only then
+        // is a change that is due worth waiting for.
+        @Optional()
+        @Inject(PENDING_PLAN_QUERY_PORT_TOKEN)
+        private readonly scheduledChanges: PendingPlanQueryPort | null = null,
+        // Absent where the installation keeps no account of its subscribers.
+        @Optional()
+        @Inject(SubscriberChargeService)
+        private readonly charges:
+            | (Pick<SubscriberChargeService, 'recordChargesBeforeErasing'> & AccountsWorkedOut)
+            | null = null,
     ) {}
 
     /**
@@ -356,7 +404,8 @@ export class TenantDeletionService implements OnModuleInit {
         const run: TenantDeletionRun = { deleted: 0, halted: 0, failed: 0 };
         if (!holds) return run;
         return readAcrossTenants(this.rlsBypass, async () => {
-            const today = dayInZone(now, installationZoneOf(this.settings));
+            const timeZone = installationZoneOf(this.settings);
+            const today = dayInZone(now, timeZone);
             const due = await this.dueAt(holds, today);
             if (due.length === 0) return run;
             const verdict = await this.marks.verdict();
@@ -371,8 +420,10 @@ export class TenantDeletionService implements OnModuleInit {
                 }
                 return { ...run, halted: due.length };
             }
-            const pilots = await this.pilotsAmong(due);
-            const round: DeletionRound = { now, today, verdict, pilots };
+            const areMadeByARun = this.scheduledChanges !== null;
+            const changes: ChangesAsked = { now, timeZone, areMadeByARun };
+            const pilots = await this.pilotsAmong(due, changes);
+            const round: DeletionRound = { now, today, verdict, changes, pilots };
             for (const deletion of due) {
                 const outcome = await this.deleteOne(holds, deletion, round);
                 if (outcome) run[outcome] += 1;
@@ -413,15 +464,19 @@ export class TenantDeletionService implements OnModuleInit {
 
     /**
      * Whether the subscription of each deletion of `due` that has not begun is
-     * a pilot, by the end's id, read together. None is known where the read
-     * fails, so that each is then read by itself: one subscription the
-     * application cannot answer for holds no tenant but its own.
+     * a pilot and what change is due on it, by the end's id, read together.
+     * None is known where the read fails, so that each is then read by itself:
+     * one subscription the application cannot answer for holds no tenant but
+     * its own.
      */
-    private async pilotsAmong(due: readonly DueDeletion[]): Promise<ReadonlyMap<string, boolean>> {
+    private async pilotsAmong(
+        due: readonly DueDeletion[],
+        changes: ChangesAsked,
+    ): Promise<ReadonlyMap<string, PilotReading>> {
         const ends = due.flatMap(({ end, record }) => (record ? [] : [end]));
         if (ends.length === 0) return new Map();
         try {
-            return await pilotsAmongEnds(this.subscriptions, ends);
+            return await pilotsAmongEnds(this.subscriptions, ends, changes);
         } catch (error) {
             this.logger.error(
                 `Which of ${ends.length} tenant(s) due for deletion are pilots could not be read ` +
@@ -434,14 +489,11 @@ export class TenantDeletionService implements OnModuleInit {
     }
 
     /**
-     * Whether the subscription of `end` is a pilot, as the run read it for all
-     * tenants due, or read by itself where that answered nothing for it.
+     * What the run read of the subscription of `end` for all tenants due, or
+     * read by itself where that answered nothing for it.
      */
     private async pilotInRound(end: SubscriptionEnd, round: DeletionRound): Promise<PilotReading> {
-        const isPilot = round.pilots.get(end.id);
-        return isPilot === undefined
-            ? pilotOf(this.subscriptions, end)
-            : { isPilot, why: null, error: null };
+        return round.pilots.get(end.id) ?? (await pilotOf(this.subscriptions, end, round.changes));
     }
 
     /** Begins the deletion of one tenant where it has not begun, and carries it on. */
@@ -486,7 +538,9 @@ export class TenantDeletionService implements OnModuleInit {
      * where the reason holding it to reading still stands; null where it does
      * not, or another run began the deletion first. Begins nothing where
      * anything holds the tenant (`heldBeforeBeginning`), and does not ask the
-     * application what it keeps where that is known before.
+     * application what it keeps where that is known before; nor where what the
+     * tenant still owes could not be charged: `halted` where its account cannot
+     * be read, which its page says too, and `failed` otherwise.
      */
     private async begin(
         holds: TenantAccessHoldPort,
@@ -498,9 +552,10 @@ export class TenantDeletionService implements OnModuleInit {
         const subscriber = await this.subscribers.findByTenantId(end.tenantId);
         const held = await this.heldBeforeBeginning(end, round, {
             hasSubscriber: subscriber !== null,
-            running: await contractRunningPast(this.contracts, end),
+            contracts: await contractsBesideAnEnd(this.contracts, end),
             pilot: await this.pilotInRound(end, round),
             suspended: due.suspended,
+            account: null,
         });
         // A missing subscriber is among the reasons that hold, so where it is
         // missing and nothing holds, the deletion has begun since; named again
@@ -514,12 +569,29 @@ export class TenantDeletionService implements OnModuleInit {
         // marked, while the application answered what the tenant keeps.
         const found: FoundBeforeBeginning = {
             hasSubscriber: true,
-            running: await contractRunningPast(this.contracts, end),
-            pilot: await pilotOf(this.subscriptions, end),
+            contracts: await contractsBesideAnEnd(this.contracts, end),
+            pilot: await pilotOf(this.subscriptions, end, round.changes),
             suspended: false,
+            account: null,
         };
         const heldSince = await this.heldBeforeBeginning(end, round, found);
         if (heldSince) return heldSince;
+        // Not before the second look: only a tenant whose deletion begins next is
+        // charged here, and one the look finds held keeps its account as it is.
+        // A suspension that came in since is read under the lock alone, and what
+        // was charged by then is owed all the same.
+        const uncharged = await this.chargeWhatIsOwed(end.tenantId, now);
+        if (uncharged) {
+            const account = await unreadableAccountOf(this.charges, end.tenantId, now);
+            if (account) return this.heldBeforeBeginning(end, round, { ...found, account });
+            this.logger.error(
+                `What tenant ${end.tenantId} still owes could not be charged ` +
+                    `(${failureCodeOf(uncharged.error)}), and once it is deleted nothing can be; ` +
+                    'its deletion does not begin, and the next run tries again (SC-PRIV-033).',
+                stackOf(uncharged.error),
+            );
+            return 'failed';
+        }
         const outcome = await beginDeletion<'suspended'>(
             {
                 transactions: this.transactions,
@@ -546,33 +618,60 @@ export class TenantDeletionService implements OnModuleInit {
     }
 
     /**
+     * Charges what the records of `tenantId` give rise to by `now` and nobody
+     * has written yet, the periods no renewal has opened included; what that
+     * threw, or null where it went through. Written before the deletion begins
+     * because the account is derived from the subscription, which the application
+     * erases: what is left out here is never charged (`SC-PRIV-033`). A tenant
+     * that owes nothing more, has no contract, or whose subscription the
+     * application does not find for it gives rise to nothing.
+     */
+    private async chargeWhatIsOwed(
+        tenantId: string,
+        now: Date,
+    ): Promise<{ readonly error: unknown } | null> {
+        try {
+            await this.charges?.recordChargesBeforeErasing(tenantId, now);
+            return null;
+        } catch (error) {
+            return { error };
+        }
+    }
+
+    /**
      * What holds the deletion of `end`'s tenant before it begins
      * (`deletionHeldBy`) comes to: null where nothing does, and where the
      * operator began it while this run was at other tenants or waited for the
      * application, since a hold counts only before that. Otherwise every
-     * reason is said — an error where somebody has to act for the run to tell
-     * or to keep the record, a warning where the reason is somebody's decision —
-     * with the operator's own command where it would be let through
-     * (`SC-ADM-061`), and the holds of the platform it found are kept with the
-     * end; `failed` where that could not be kept.
+     * reason is said — an error where somebody has to act for the run to tell,
+     * to keep the record, to make the change of plan that is due or to read the
+     * account, a warning where the reason is somebody's decision — with the
+     * operator's own command
+     * where it would be let through (`SC-ADM-075`), and the holds of the
+     * platform it found are kept with the end; `failed` where that could not be
+     * kept.
      */
     private async heldBeforeBeginning(
         end: SubscriptionEnd,
         round: DeletionRound,
         found: FoundBeforeBeginning,
     ): Promise<'halted' | 'failed' | null> {
-        const { hasSubscriber, running, pilot, suspended } = found;
+        const { hasSubscriber, contracts, pilot, suspended, account } = found;
         const { isPilot } = pilot;
+        const planChangeDue = planChangeHolds(pilot, contracts.everContracted);
         const holds = {
             verdict: round.verdict,
             hasSubscriber,
-            contractRunsPastEnd: running !== null,
+            contractRunsPastEnd: contracts.running !== null,
             isPilot,
             suspended,
+            planChangeDue,
+            accountUnreadable: account !== null,
         };
         const heldBy = deletionHeldBy(holds);
         if (heldBy.length === 0 || (await this.hasBegun(end.tenantId))) return null;
-        const what = [...heldBy.map((held) => held.reason), pilot.why ?? ''].join(' ');
+        const unknown = [pilot, account].flatMap((reading) => reading?.why ?? []);
+        const what = [...heldBy.map((held) => held.reason), ...unknown].join(' ');
         if (this.heldSaid.shouldSay(`tenant:${end.tenantId}`, what, round.today)) {
             const clauses = heldBy.map((held) => whyItHolds(held, end, found));
             const refused = operatorDeletionRefusal({
@@ -586,14 +685,16 @@ export class TenantDeletionService implements OnModuleInit {
                 `Tenant ${end.tenantId} is due for deletion and is not deleted while ` +
                 `${clauses.join(', and while ')}. ` +
                 `${refused === null ? `${DELETE_ALL_THE_SAME} ` : ''}${SAID_AGAIN}`;
-            if (pilot.error) this.logger.error(message, stackOf(pilot.error));
-            else if (isPilot === null || !hasSubscriber) this.logger.error(message);
-            else this.logger.warn(message);
+            const error = pilot.error ?? account?.error;
+            if (error) this.logger.error(message, stackOf(error));
+            else if (isPilot === null || !hasSubscriber || planChangeDue || account) {
+                this.logger.error(message);
+            } else this.logger.warn(message);
         }
         return this.keepWhatHolds(
             end,
             round.now,
-            deletionHeldByThePlatform({ isPilot, suspended }).filter(isPlatformDeletionHold),
+            deletionHeldByThePlatform(holds).filter(isPlatformDeletionHold),
         );
     }
 
@@ -604,10 +705,12 @@ export class TenantDeletionService implements OnModuleInit {
 
     /**
      * Keeps with `end` that the platform holds its deletion by `by` from `now`
-     * on, where nothing is kept yet (`SC-PRIV-030`). What else holds it — a
-     * contract, a missing subscriber, a pilot that cannot be told — is no hold
-     * the platform found and is kept nowhere. Where it cannot be kept, the next
-     * run keeps it from its own moment on, and the tenant is held all the same.
+     * on, where nothing is kept yet (`SC-PRIV-030`, `SC-PRIV-033`). What else
+     * holds it — a contract, a missing subscriber, a pilot that cannot be told, an
+     * account that cannot be read — is no hold the platform found and is kept
+     * nowhere. Where it cannot be
+     * kept, the next run keeps it from its own moment on, and the tenant is held
+     * all the same.
      */
     private async keepWhatHolds(
         end: SubscriptionEnd,
@@ -1017,7 +1120,7 @@ function partOf(
 function whyItHolds(
     reason: TenantDeletionHeldBeforeBeginning,
     end: Pick<SubscriptionEnd, 'endsAt'>,
-    found: Pick<FoundBeforeBeginning, 'running' | 'pilot'>,
+    found: Pick<FoundBeforeBeginning, 'contracts' | 'pilot' | 'account'>,
 ): string {
     switch (reason.reason) {
         case 'installation-unmarked':
@@ -1027,7 +1130,7 @@ function whyItHolds(
             return 'it has no subscriber to keep the record of it with (SC-PRIV-029)';
         case 'contract-runs-past-end':
             return (
-                `its contract ${found.running?.id ?? '(unknown)'} runs after the end of ` +
+                `its contract ${found.contracts.running?.id ?? '(unknown)'} runs after the end of ` +
                 `${end.endsAt.toISOString()} (SC-PRIV-026)`
             );
         case 'pilot':
@@ -1036,6 +1139,17 @@ function whyItHolds(
             return found.pilot.why ?? 'whether its subscription is a pilot is not known';
         case 'suspended':
             return 'the operator has suspended it (SC-PRIV-030)';
+        case 'plan-change-due':
+            return (
+                'the change of its plan scheduled for ' +
+                `${found.pilot.changeDueSince?.toISOString() ?? '(unknown)'} is due and not made, ` +
+                'so nothing is charged from that date on and the deletion would lose it; the ' +
+                `audit log says why the change fails, under ${SCHEDULED_CHANGE_FAILED}, and where ` +
+                'it has no such entry the `pendingPlanQueryPort` does not name the change, so no ' +
+                'run makes it (SC-PRIV-033)'
+            );
+        case 'account-unreadable':
+            return found.account?.why ?? 'what it still owes cannot be worked out';
     }
 }
 

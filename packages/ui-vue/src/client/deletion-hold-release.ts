@@ -12,7 +12,7 @@
 // pilot or none, and at most one open suspension, the operator's own. What an
 // application keeps back by itself holds no deletion. Whether the subscription
 // is a pilot not being known (`pilot-unknown`) is no pilot's mark, so it holds
-// on without one.
+// on without one, as does an account that cannot be read.
 //
 // Framework-free, so it is tested without a browser.
 
@@ -29,6 +29,12 @@ import {
     type TenantDeletionMessages,
     type TenantDeletionWriters,
 } from './tenant-deletion-lines.js';
+
+/**
+ * A hold the operator takes away at the tenant. A change of plan that is due and
+ * not made is none: a run takes it away by making the change.
+ */
+export type ReleasedDeletionHold = Exclude<PlatformDeletionHold, 'plan-change-due'>;
 
 /** What becomes of a tenant's deletion once one of the platform's holds is gone. */
 export type DeletionHoldReleaseEffect =
@@ -51,7 +57,7 @@ export type DeletionHoldReleaseEffect =
 /** What taking `released` away does to `deletion`, `null` where none is to come. */
 export function deletionHoldReleaseEffect(
     deletion: AdminTenantDeletion | null,
-    released: PlatformDeletionHold,
+    released: ReleasedDeletionHold,
 ): DeletionHoldReleaseEffect {
     if (!deletion) return { kind: 'none' };
     const { status, record } = deletion;
@@ -79,7 +85,7 @@ export function deletionHoldReleaseEffect(
  * The hold the platform's tenant action `actionKey` takes away; `null` for
  * every other action, an application's own included.
  */
-export function deletionHoldReleasedBy(actionKey: string): PlatformDeletionHold | null {
+export function deletionHoldReleasedBy(actionKey: string): ReleasedDeletionHold | null {
     switch (actionKey) {
         case 'tenants.reactivate':
             return 'suspended';
@@ -109,7 +115,7 @@ export interface DeletionHoldReleaseMessages {
 /** What the operator is told before `released` goes, or `null` where nothing is to be deleted. */
 export function deletionHoldReleaseText(
     deletion: AdminTenantDeletion | null,
-    released: PlatformDeletionHold,
+    released: ReleasedDeletionHold,
     { release: sentences, deletion: words }: DeletionHoldReleaseMessages,
     write: Pick<TenantDeletionWriters, 'day'>,
 ): string | null {

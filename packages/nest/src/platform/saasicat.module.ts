@@ -143,6 +143,7 @@ export class SaaSiCatModule {
             mfa: explicit.mfa ?? persistence?.core.mfa,
             secretSealer: explicit.secretSealer,
             audit: explicit.audit ?? persistence?.core.audit,
+            auditQuery: explicit.auditQuery ?? persistence?.core.auditQuery,
             rlsBypass: explicit.rlsBypass ?? persistence?.core.rlsBypass,
             appliedSettings: explicit.appliedSettings ?? persistence?.core.appliedSettings,
             termsArchive: explicit.termsArchive ?? persistence?.core.termsArchive,

@@ -16,7 +16,7 @@
                 </div>
                 <div class="sa-login-brand__text">
                     <div class="sa-login-brand__name">{{ brandName }}</div>
-                    <div class="sa-login-brand__tag">{{ tagText }}</div>
+                    <div class="sa-login-brand__tag">{{ bootSettled ? tagText : '\u00A0' }}</div>
                 </div>
                 <LocaleSwitcher class="sa-login-locale" />
                 <ThemeSwitcher class="sa-login-theme" />
@@ -99,10 +99,11 @@ import {
     useSuperAdminHttp,
     useSuperAdminLoginAdapter,
 } from '../vue/use-super-admin-context.js';
+import { toAdminError } from '../client/admin-error.js';
 import { getJson } from '../client/http-json.js';
 import { looksLikeEmail } from '../client/text-shape.js';
 import { isProductionBoot, resolveLoginBranding } from '../client/login-branding.js';
-import { useSaMessages } from '../vue/use-super-admin-i18n.js';
+import { useAdminErrorText, useSaMessages } from '../vue/use-super-admin-i18n.js';
 import LocaleSwitcher from '../ui/page/LocaleSwitcher.vue';
 import ThemeSwitcher from '../ui/page/ThemeSwitcher.vue';
 import SuperAdminSetupWizard from './SuperAdminSetupWizard.vue';
@@ -119,11 +120,20 @@ defineProps<Props>();
 
 const router = useRouter();
 const msg = useSaMessages('shell');
+// Nobody has a session to run out before signing in, so a `401` that names no
+// reason is a sign-in that failed.
+const errorText = useAdminErrorText(() => msg.value.login.errorFailed);
 const brand = useSuperAdminBrand();
 const endpoints = useSuperAdminEndpoints();
 const adapter = useSuperAdminLoginAdapter();
 const http = useSuperAdminHttp();
 const boot = usePublicBoot({ endpoint: endpoints.publicBootEndpoint, http });
+/**
+ * Whether the boot request answered or failed. The installation may name what
+ * stands under the name; until then the line is empty rather than a word that
+ * is replaced under the reader's eyes.
+ */
+const bootSettled = ref(false);
 
 const form = reactive({ email: adapter.devHint?.email ?? '', password: '' });
 const showPw = ref(false);
@@ -133,7 +143,12 @@ const errorMessage = ref<string | null>(null);
 // wizard instead of the login. Apps without a SetupModule return 404 → stays false.
 const needsSetup = ref(false);
 
-const branding = computed(() => resolveLoginBranding(boot.boot.value, brand));
+const branding = computed(() =>
+    resolveLoginBranding(boot.boot.value, {
+        ...brand,
+        tag: brand.tag || msg.value.header.brandTag,
+    }),
+);
 const brandName = computed(() => branding.value.name);
 const tagText = computed(() => branding.value.tag);
 const iconText = computed(() => branding.value.icon);
@@ -151,7 +166,9 @@ const canSubmit = computed(
 );
 
 onMounted(() => {
-    void boot.load();
+    void boot.load().then(() => {
+        bootSettled.value = true;
+    });
     void checkSetup();
 });
 
@@ -167,13 +184,24 @@ async function checkSetup(): Promise<void> {
     }
 }
 
-function describeError(
-    result: Extract<Awaited<ReturnType<typeof adapter.login>>, { ok: false }>,
-): string {
-    if (result.message) return result.message;
-    if (result.code === 'BAD_CREDENTIALS') return msg.value.login.errorBadCredentials;
-    if (result.code === 'NOT_SUPER_ADMIN') return msg.value.login.errorNotSuperAdmin;
-    return msg.value.login.errorFailed;
+/** The page's sentence for the two refusals every sign-in knows (`SuperAdminLoginResult`). */
+function sentenceOfCode(code: string | undefined): string | undefined {
+    if (code === 'BAD_CREDENTIALS') return msg.value.login.errorBadCredentials;
+    if (code === 'NOT_SUPER_ADMIN') return msg.value.login.errorNotSuperAdmin;
+    return undefined;
+}
+
+/**
+ * Why a sign-in that threw failed. What an error says that carries no answer of
+ * the server is for the log: a client writes `HTTP 500` or `Failed to fetch`
+ * there. An adapter that has something to tell the reader returns it as
+ * `message` (`SuperAdminLoginResult`).
+ */
+function failureText(err: unknown): string {
+    const { code, status, transportFailure } = toAdminError(err);
+    const worded = sentenceOfCode(code);
+    if (worded !== undefined) return worded;
+    return status > 0 || transportFailure ? errorText(err) : msg.value.login.errorFailed;
 }
 
 async function handleSubmit(): Promise<void> {
@@ -186,11 +214,10 @@ async function handleSubmit(): Promise<void> {
             await router.push(adapter.redirectAfterLogin ?? '/admin/dashboard');
             return;
         }
-        errorMessage.value = describeError(result);
-    } catch (err) {
-        const e = err as { response?: { data?: { message?: string; code?: string } } };
         errorMessage.value =
-            e.response?.data?.message ?? e.response?.data?.code ?? msg.value.login.errorFailed;
+            sentenceOfCode(result.code) ?? (result.message || msg.value.login.errorFailed);
+    } catch (err) {
+        errorMessage.value = failureText(err);
     } finally {
         loading.value = false;
     }

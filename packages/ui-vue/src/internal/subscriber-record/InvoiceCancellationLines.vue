@@ -64,7 +64,7 @@
 import { computed } from 'vue';
 import type { AdminInvoice, AdminInvoiceLine } from '@saasicat/core';
 
-import { formatCurrency } from '../../client/i18n/currency.js';
+import { NO_AMOUNT, formatCurrency } from '../../client/i18n/currency.js';
 import { formatMessage } from '../../client/i18n/format.js';
 import {
     whyNotCorrectable,
@@ -100,7 +100,8 @@ const choices = computed(() => [
     { value: 'part', label: dialog.value.linePart },
 ]);
 
-const money = (amount: number) => formatCurrency(amount, locale.value, props.invoice?.currency);
+const money = (amount: number) =>
+    props.invoice ? formatCurrency(amount, locale.value, props.invoice.currency) : NO_AMOUNT;
 
 function entryOf(line: AdminInvoiceLine): InvoiceLineEntry {
     return props.lines[line.position] ?? { choice: 'owed', amount: null };

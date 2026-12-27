@@ -124,12 +124,12 @@
 import { computed } from 'vue';
 import type { RetirementBlocker, RetirementWarning, VersionChange } from '@saasicat/core';
 
-import { formatCurrency } from '../../client/i18n/currency.js';
 import { formatDay, formatMessage } from '../../client/i18n/format.js';
 import { formatMomentDay } from '../../client/installation-day.js';
 import { blockerText, retirementDates } from '../../client/version-retirement.js';
 import AdminBanner from '../../ui/feedback/AdminBanner.vue';
 import AdminDialog from '../../ui/overlay/AdminDialog.vue';
+import { useInstallationCurrency } from '../../vue/use-installation-currency.js';
 import { useInstallationDays } from '../../vue/use-installation-days.js';
 import { useSaMessages, useSuperAdminI18n } from '../../vue/use-super-admin-i18n.js';
 
@@ -204,7 +204,8 @@ const props = defineProps<{
 
 const common = useSaMessages('common');
 const days = useInstallationDays();
-const { locale, intlLocale } = useSuperAdminI18n();
+const { intlLocale } = useSuperAdminI18n();
+const currency = useInstallationCurrency();
 
 const preview = computed(() => props.flow.preview.value);
 
@@ -212,7 +213,7 @@ const priceRows = computed(() => {
     const shown = preview.value;
     if (!shown) return [];
     const price = (net: number | null) =>
-        net === null ? props.texts.notSold : formatCurrency(net, locale.value);
+        net === null ? props.texts.notSold : currency.money(net);
     const row = (label: string, from: number | null, to: number | null) => ({
         label,
         text: formatMessage(props.texts.priceChange, { from: price(from), to: price(to) }),

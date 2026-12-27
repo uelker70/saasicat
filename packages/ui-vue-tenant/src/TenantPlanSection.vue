@@ -92,6 +92,7 @@
                 <TenantPlanCardHeader
                     :usage="usage"
                     :current-plan-name="currentPlanName"
+                    :pending-plan-name="usage.pendingPlan && planNameOf(usage.pendingPlan)"
                     :status-tone="statusTone"
                     :status-label="statusLabel"
                     :cycle-label="cycleLabel"
@@ -184,6 +185,8 @@
                 :format-currency="formatCurrency"
                 :format-date="formatDate"
                 :feature-label="featureLabelResolved"
+                :plan-label="planNameOf"
+                :bundle-label="bundleNameOf"
                 @confirm="onConfirmBundlePreview"
             />
 
@@ -236,8 +239,9 @@
             <PackageSnapshotPanel
                 v-if="usage.packageSnapshot"
                 :snapshot="usage.packageSnapshot"
-                :checkout-offer-id="usage.checkoutOfferId"
                 :captured-days="usage.packageSnapshotCapturedDays ?? null"
+                :plan-name="planNameOf"
+                :bundle-name="bundleNameOfVersion"
                 :format-date="formatDate"
                 :format-currency="formatCurrency"
             />
@@ -318,7 +322,13 @@ import {
     type BundleStanding,
     type VersionOfferWithDays,
 } from '@saasicat/core';
-import { issueSentence, refusalBlockersOf, refusalMessage, refusalOf } from './refusal-of.js';
+import {
+    issueSentence,
+    refusalBlockersOf,
+    refusalMessage,
+    refusalOf,
+    withIssueNames,
+} from './refusal-of.js';
 import FeatureWithdrawnNotices from './tenant-plan-section/FeatureWithdrawnNotices.vue';
 import VersionOfferCard from './tenant-plan-section/VersionOfferCard.vue';
 import VersionRetiredCard from './tenant-plan-section/VersionRetiredCard.vue';
@@ -464,10 +474,12 @@ const blockingError = computed(
     () => (usage.value ? null : billing.error.value) ?? catalog.error.value,
 );
 
-const effectiveI18n = computed<TenantPlanSectionI18n>(() => ({
-    ...defaultTenantPlanSectionI18n(locale.value),
-    ...props.i18n,
-}));
+const effectiveI18n = computed<TenantPlanSectionI18n>(() =>
+    withIssueNames(
+        { ...defaultTenantPlanSectionI18n(locale.value), ...props.i18n },
+        { plan: planNameOf, quota: quotaLabelResolved, feature: featureLabelResolved },
+    ),
+);
 
 // One provider for the whole section. Six children read the catalog and used to
 // receive it as a prop from here; the fourth pass-through of one object is the
@@ -555,7 +567,7 @@ const bundleStandings = computed<Record<string, BundleStanding>>(() =>
 
 // A canceled bundle stays active until the end of the already-paid period
 // (canceledEffectiveAt lies in the future) and is still shown under
-// "Gebuchte Bundles" — the feature is paid for the period. Only once
+// the booked add-ons — the feature is paid for the period. Only once
 // the cancellation takes effect (canceledEffectiveAt <= now) is the bundle
 // no longer active and disappears from the list.
 function isSubscriptionBundleActive(b: SubscriptionBundleShape): boolean {
@@ -641,6 +653,28 @@ function planNameOf(planKey: string): string {
     return catalog.plans.value?.find((p) => p.id === planKey)?.name ?? planKey;
 }
 
+/** An add-on's display name from the bookings or the catalogue; undefined where neither names it. */
+function bundleNameWhere(
+    matches: (of: { bundleKey?: string | null; bundleVersionId: string }) => boolean,
+): string | undefined {
+    return (
+        billing.subscriptionBundles.value.find((b) => matches(b) && b.label)?.label ??
+        catalog.bundles.value?.find(matches)?.label
+    );
+}
+
+const bundleNameOf = (bundleKey: string): string =>
+    bundleNameWhere((bundle) => bundle.bundleKey === bundleKey) ?? bundleKey;
+
+const bundleNameOfVersion = (bundleVersionId: string): string | undefined =>
+    bundleNameWhere((bundle) => bundle.bundleVersionId === bundleVersionId);
+
+/** What a message about a booking calls its add-on. */
+const bookingName = (booking: SubscriptionBundleShape | undefined): string =>
+    booking?.label ??
+    (booking && bundleNameOfVersion(booking.bundleVersionId)) ??
+    effectiveI18n.value.myBundlesAddBundleLabel;
+
 const currentPlanName = computed(() => (usage.value ? planNameOf(usage.value.plan) : ''));
 
 // The amount due per billing cycle, as the server reads it off the version the
@@ -707,7 +741,7 @@ const cycleLabel = computed(() => {
 
 const statusLabel = computed(() => {
     if (!usage.value) return '';
-    if (hasEnded.value) return effectiveI18n.value.statusCanceled;
+    if (hasEnded.value) return effectiveI18n.value.statusEnded;
     switch (usage.value.status) {
         case 'TRIAL':
             return effectiveI18n.value.statusTrial;
@@ -798,7 +832,7 @@ function previewOf(action: PendingBundleAction): Promise<BundlePreviewShape> {
 // confirmed it with the tenant; this writes it, and says what happened.
 async function onSwitchBundle(subscriptionBundleId: string, bundleVersionId: string) {
     const booking = bookedBundles.value.find((b) => b.id === subscriptionBundleId);
-    const label = booking?.label ?? booking?.bundleVersionId ?? '';
+    const label = bookingName(booking);
     const version = String(booking?.retirement?.replacement.version ?? '');
     switchingBundleId.value = subscriptionBundleId;
     bundleError.value = null;
@@ -823,7 +857,7 @@ async function onSwitchBundle(subscriptionBundleId: string, bundleVersionId: str
 // why, with the offer as it now stands read with the reload.
 async function onTakeBundleOffer(subscriptionBundleId: string, bundleVersionId: string) {
     const booking = bookedBundles.value.find((b) => b.id === subscriptionBundleId);
-    const label = booking?.label ?? booking?.bundleVersionId ?? '';
+    const label = bookingName(booking);
     const version = String(booking?.offer?.offered.version ?? '');
     offeringBundleId.value = subscriptionBundleId;
     bundleError.value = null;

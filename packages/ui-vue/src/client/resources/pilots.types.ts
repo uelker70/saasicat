@@ -61,9 +61,15 @@ export interface PilotCreatePayload {
     pilot: { plan: string; note?: string; endsAt?: string };
 }
 
+/** What the application's route answers a created pilot with. */
 export interface PilotCreateResult {
     slug: string;
-    /** If the server generated an initial password, include it here. */
+    /**
+     * The password the server generated, and only that: absent where the operator
+     * chose one. `PilotsPage` shows it once, until the operator confirms having
+     * it. The form says no email is sent; an application that sends one overrides
+     * `pilots.createDialog.sectionAdminSub`.
+     */
     initialPassword?: string;
 }
 

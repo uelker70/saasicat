@@ -76,6 +76,8 @@ const CONTRACT = { reason: 'contract-runs-past-end' };
 const PILOT = { reason: 'pilot' };
 const PILOT_UNKNOWN = { reason: 'pilot-unknown' };
 const SUSPENDED = { reason: 'suspended' };
+const PLAN_CHANGE_DUE = { reason: 'plan-change-due' };
+const ACCOUNT_UNREADABLE = { reason: 'account-unreadable' };
 
 const UNMARKED_EN =
     "The database is not marked as installation “ahp-prod”. Once it is the one to delete in: “installation mark ahp-prod” on the application's command line.";
@@ -131,12 +133,12 @@ describe('where a deletion stands, by state', () => {
 
         assert.deepEqual(wording, {
             label: 'Under way',
-            lines: [`Under way since <${STARTED}>; 1 of 2 stores erased.`],
+            lines: [`Under way since <${STARTED}>. Stores erased: 1 of 2.`],
             reasons: [],
         });
     });
 
-    // @requirement SC-ADM-061 — The operator deletes a tenant held past its day with the safeguards of an early deletion
+    // @requirement SC-ADM-075 — The operator deletes a tenant held past its day, guarded like an early deletion
     describe('begun by the operator', () => {
         const BY_OPERATOR = { category: 'abuse', reason: 'Spam', confirmedAt: STARTED };
         const storeOf = (countedAt) => ({
@@ -162,7 +164,7 @@ describe('where a deletion stands, by state', () => {
                 messages,
                 WRITE,
             ).lines;
-        const UNDER_WAY = `Under way since <${STARTED}>; 0 of 1 stores erased.`;
+        const UNDER_WAY = `Under way since <${STARTED}>. Stores erased: 0 of 1.`;
 
         test('and reached by no run yet: that the next run erases the data', () => {
             const record = { byOperator: BY_OPERATOR, stores: [storeOf(null)] };
@@ -215,7 +217,7 @@ describe('where a deletion stands, by state', () => {
         );
 
         assert.deepEqual(wording.lines, [
-            `Under way since <${STARTED}>; 0 of 2 stores erased.`,
+            `Under way since <${STARTED}>. Stores erased: 0 of 2.`,
             `Last, on <${FAILED}>: store “files”, step “Erasing”, code “timeout”.`,
             'The store did not answer in time.',
         ]);
@@ -350,7 +352,7 @@ describe('every reason that holds a deletion, with what it names', () => {
         assert.deepEqual(wording.reasons, [UNMARKED_EN, NO_SUBSCRIBER_EN, CONTRACT_EN]);
     });
 
-    // @requirement SC-ADM-061 — The operator deletes a tenant held past its day with the safeguards of an early deletion
+    // @requirement SC-ADM-075 — The operator deletes a tenant held past its day, guarded like an early deletion
     test('a pilot, a suspension, and that a pilot cannot be told say from the day on what the next run does once they are gone', () => {
         const held = {
             kind: 'halted',
@@ -365,9 +367,56 @@ describe('every reason that holds a deletion, with what it names', () => {
         ]);
         assert.deepEqual(tenantDeletionWording(deletionOf(held), DE, WRITE).reasons, [
             'Das Abonnement des Mandanten ist ein Pilot. Sobald es keiner mehr ist, löscht der nächste Lauf den Mandanten ohne weitere Erinnerung, sofern nichts anderes die Löschung anhält.',
-            'Ob das Abonnement des Mandanten ein Pilot ist, ist nicht bekannt; das Server-Log nennt den Grund. Sobald feststeht, dass es keiner ist, löscht der nächste Lauf den Mandanten ohne weitere Erinnerung, sofern nichts anderes die Löschung anhält.',
+            'Ob das Abonnement des Mandanten ein Pilot ist, ist nicht bekannt. Den Grund nennt das Protokoll des Servers. Sobald feststeht, dass es keiner ist, löscht der nächste Lauf den Mandanten ohne weitere Erinnerung, sofern nichts anderes die Löschung anhält.',
             'Der Mandant ist gesperrt. Sobald die Sperre aufgehoben ist, löscht der nächste Lauf den Mandanten ohne weitere Erinnerung, sofern nichts anderes die Löschung anhält.',
         ]);
+    });
+
+    // @requirement SC-ADM-075 — The operator deletes a tenant held past its day, guarded like an early deletion
+    // @requirement SC-PRIV-033 — A tenant is not deleted while a change of its plan is due and not made
+    test('a change of plan that is due says what the deletion would lose, where to read why it fails, and what the next run does once it is made', () => {
+        const LOSES_EN =
+            'A change of plan is due and was not made. What the subscriber has owed since then is not charged yet, and the deletion would lose it. The notice on the tenant’s page and the audit log say why. Where neither says anything, no run has tried it yet, or the application does not name the change to the platform.';
+        const LOSES_DE =
+            'Ein Planwechsel ist fällig und wurde nicht ausgeführt. Was der Vertragspartner seitdem schuldet, ist noch nicht berechnet und ginge mit der Löschung verloren. Den Grund nennen der Hinweis auf der Seite des Mandanten und das Protokoll. Steht an beiden Stellen nichts, hat noch kein Lauf den Wechsel versucht, oder die Anwendung nennt ihn der Plattform nicht.';
+        const held = deletionOf({ kind: 'halted', deletesOn: DAY, heldBy: [PLAN_CHANGE_DUE] });
+        const forecast = deletionOf({
+            kind: 'scheduled',
+            deletesOn: DAY,
+            wouldBeHeldBy: [PLAN_CHANGE_DUE],
+        });
+
+        assert.deepEqual(tenantDeletionWording(held, EN, WRITE).reasons, [
+            `${LOSES_EN} Once the change is made and what is outstanding is charged, the next run deletes the tenant without another reminder, unless something else holds the deletion.`,
+        ]);
+        assert.deepEqual(tenantDeletionWording(held, DE, WRITE).reasons, [
+            `${LOSES_DE} Sobald der Wechsel ausgeführt und das Ausstehende berechnet ist, löscht der nächste Lauf den Mandanten ohne weitere Erinnerung, sofern nichts anderes die Löschung anhält.`,
+        ]);
+        assert.deepEqual(tenantDeletionWording(forecast, EN, WRITE).reasons, [LOSES_EN]);
+        assert.deepEqual(tenantDeletionWording(forecast, DE, WRITE).reasons, [LOSES_DE]);
+    });
+
+    // @requirement SC-PRIV-033 — A tenant is not deleted while a change of its plan is due and not made
+    test('an account that cannot be read says that nobody would know what is lost, where to read why, and what the next run does once it can be', () => {
+        const held = deletionOf({ kind: 'halted', deletesOn: DAY, heldBy: [ACCOUNT_UNREADABLE] });
+        const forecast = deletionOf({
+            kind: 'scheduled',
+            deletesOn: DAY,
+            wouldBeHeldBy: [ACCOUNT_UNREADABLE],
+        });
+        const EN_TEXT =
+            'What the subscriber still owes cannot be worked out. The deletion would lose it without anybody knowing the amount. The server log says why.';
+        const DE_TEXT =
+            'Was der Vertragspartner noch schuldet, lässt sich nicht ermitteln. Mit der Löschung ginge es verloren, ohne dass jemand den Betrag kennt. Den Grund nennt das Protokoll des Servers.';
+
+        assert.deepEqual(tenantDeletionWording(held, EN, WRITE).reasons, [
+            `${EN_TEXT} Once it can be worked out, the next run charges what is outstanding and deletes the tenant without another reminder, unless something else holds the deletion.`,
+        ]);
+        assert.deepEqual(tenantDeletionWording(held, DE, WRITE).reasons, [
+            `${DE_TEXT} Sobald es sich ermitteln lässt, berechnet der nächste Lauf das Ausstehende und löscht den Mandanten ohne weitere Erinnerung, sofern nichts anderes die Löschung anhält.`,
+        ]);
+        assert.deepEqual(tenantDeletionWording(forecast, EN, WRITE).reasons, [EN_TEXT]);
+        assert.deepEqual(tenantDeletionWording(forecast, DE, WRITE).reasons, [DE_TEXT]);
     });
 
     test('before the day they are the forecast alone: no run deletes the tenant next', () => {
@@ -384,7 +433,7 @@ describe('every reason that holds a deletion, with what it names', () => {
         ]);
         assert.deepEqual(tenantDeletionWording(deletionOf(status), DE, WRITE).reasons, [
             'Das Abonnement des Mandanten ist ein Pilot.',
-            'Ob das Abonnement des Mandanten ein Pilot ist, ist nicht bekannt; das Server-Log nennt den Grund.',
+            'Ob das Abonnement des Mandanten ein Pilot ist, ist nicht bekannt. Den Grund nennt das Protokoll des Servers.',
             'Der Mandant ist gesperrt.',
         ]);
     });

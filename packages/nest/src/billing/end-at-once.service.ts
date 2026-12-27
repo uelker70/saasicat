@@ -55,6 +55,7 @@ import { BUNDLE_REPOSITORY_TOKEN } from '../catalog/catalog.tokens.js';
 import { cancellationHasLanded, cancellationLandsAt } from '../entitlement/landed-cancellation.js';
 import { EntitlementService } from '../entitlement/entitlement.service.js';
 import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
+import { codedError } from '../errors/coded-error.js';
 import { SubscriptionContractService } from '../subscription-contract/subscription-contract.service.js';
 import { SubscriberChargeService } from './charges/subscriber-charge.service.js';
 import { CONTRACT_FREEZE_PORT_TOKEN, type ContractFreezePort } from './contract-freeze.tokens.js';
@@ -792,11 +793,9 @@ function doesNotReach(): UnprocessableEntityException {
  */
 function endRefusedFor(error: unknown): HttpException {
     if (error instanceof HttpException) return error;
-    return new ServiceUnavailableException({
-        code: BILLING_ERROR_CODES.FEATURE_WITHDRAWAL_END_CONTRACT_NOT_WRITTEN,
-        message: 'The contract without this add-on could not be written, so it was not ended.',
-        params: {},
-    });
+    return new ServiceUnavailableException(
+        codedError(BILLING_ERROR_CODES.FEATURE_WITHDRAWAL_END_CONTRACT_NOT_WRITTEN, {}),
+    );
 }
 
 function alreadyEnded(): ConflictException {
@@ -815,9 +814,7 @@ function alreadyEnded(): ConflictException {
  */
 function changedMeanwhile(now: { deletion?: AnnouncedDeletion | null } = {}): ConflictException {
     return new ConflictException({
-        code: BILLING_ERROR_CODES.CANCELLATION_TERMS_CHANGED,
-        message: 'The cancellation changed meanwhile. Look at it again before ending at once.',
-        params: {},
+        ...codedError(BILLING_ERROR_CODES.CANCELLATION_TERMS_CHANGED, {}),
         ...now,
     });
 }

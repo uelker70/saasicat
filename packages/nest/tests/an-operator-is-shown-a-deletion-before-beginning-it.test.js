@@ -62,6 +62,7 @@ describe('what the operator is shown before the deletion day', () => {
                 { at: '2026-11-02T10:00:00.000Z', size: 2048, by: 'tenant-admin' },
             ],
             refusal: null,
+            uncharged: { due: [], awaitingRenewal: [], upToPlanChange: false },
             keep: KEPT,
             categories: LEGAL_REASONS,
         });

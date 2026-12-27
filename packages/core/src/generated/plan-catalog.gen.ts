@@ -19,7 +19,7 @@ export interface PlanCatalog {
          */
         name: string;
         /**
-         * Tag/subtitle in the brand block (e.g. "SuperAdmin").
+         * Stands under the name on the sign-in page (e.g. "MyApp Cockpit"). Left out, the page says "Administration" in its own language.
          */
         label?: string;
         /**

@@ -4,7 +4,9 @@ import {
     TAX_ERROR_CODES,
     writeDayParams,
     writeMoneyParams,
+    writeValueParams,
     type MoneyWriter,
+    type RefusalValueNames,
     type ResolvableErrorBody,
 } from '@saasicat/core';
 import { toAdminError, type PlanChangePreviewIssueShape } from '@saasicat/ui-vue';
@@ -16,6 +18,13 @@ import {
     type BillingContactLabelsI18n,
 } from './tenant-billing-section/billing-contact-labels.js';
 
+/** What a reader knows a plan, a quota and a feature by, from the key. */
+export interface IssueNames {
+    plan?: (key: string) => string;
+    quota?: (key: string) => string;
+    feature?: (key: string) => string;
+}
+
 /**
  * The strings a refusal or a blocker is said in: the catalogue keyed by code,
  * and the tenant's own sentences for the two reasons only the tenant's billing
@@ -25,6 +34,18 @@ import {
 export interface IssueSentenceI18n extends BillingContactLabelsI18n {
     /** Keyed by error code; see `TenantPlanSectionI18n.issueMessages`. */
     issueMessages: Partial<Record<string, string>>;
+    /**
+     * What the values of a refusal are called that are a word of the
+     * platform's own, such as a billing cycle or the reason a promo code does
+     * not apply. A sentence repeats the word itself without them.
+     */
+    issueValues?: RefusalValueNames;
+    /**
+     * What the application calls a plan, a quota and a feature, by their keys.
+     * Each view that says a refusal fills in what it already shows
+     * (`withIssueNames`); a sentence repeats the key where a name is missing.
+     */
+    issueNames?: IssueNames;
     /** The heading of the billing details card, where the missing fields are added. */
     billingDetailsTitle: string;
     /**
@@ -55,13 +76,14 @@ export function refusalOf(err: unknown): (ResolvableErrorBody & Record<string, u
 
 /**
  * A refusal in the reader's language, from its code, each day it names written
- * by the application's `formatDate` (`SC-UI-028`) and each amount by its
+ * by the application's `formatDate` (`SC-UI-028`), each amount by its
  * `formatCurrency`, which is handed the currency the refusal names
- * (`SC-UI-033`): the catalogue's sentence for it, or the server's own where the
- * catalogue does not know the code, as for one of the application's. Anything
- * without a code — the page of a proxy, a validation pipe's list, a connection
- * that broke — is `requestFailed`: what such an answer says is for a
- * developer, and stays on the error.
+ * (`SC-UI-033`), and each value the reader knows by a name, by that name: the
+ * catalogue's sentence for it, or the server's own where the catalogue does
+ * not know the code, as for one of the application's. Anything without a code
+ * — the page of a proxy, a validation pipe's list, a connection that broke —
+ * is `requestFailed`: what such an answer says is for a developer, and stays
+ * on the error.
  */
 export function refusalMessage(
     err: unknown,
@@ -71,12 +93,17 @@ export function refusalMessage(
 ): string {
     const body = refusalOf(err);
     if (typeof body?.code !== 'string') return i18n.requestFailed;
-    const days = daysWritten(body.params, body.dayParams, formatDate);
+    const names = valueNamesOf(i18n);
+    const days = daysWritten(
+        body.params && writeValueParams(body.code, body.params, names),
+        body.dayParams,
+        formatDate,
+    );
     const worded =
         tenantsOwnSentence(body.code, body.params, i18n) ??
         resolveErrorMessage(
             {
-                ...body,
+                ...writeValueParams(body.code, body, names),
                 params: days && writeMoneyParams(days, body.moneyParams, formatCurrency),
             },
             i18n.issueMessages,
@@ -146,7 +173,8 @@ export function refusalBlockersOf(err: unknown): PlanChangePreviewIssueShape[] {
 /**
  * One blocker or warning in the reader's language, from its code and values,
  * the platform's English where the catalogue does not know it, each day it
- * names written by the application's `formatDate`.
+ * names written by the application's `formatDate` and each value the reader
+ * knows by a name by that name.
  */
 export function issueSentence(
     issue: PlanChangePreviewIssueShape,
@@ -159,7 +187,11 @@ export function issueSentence(
             {
                 code: issue.code,
                 message: issue.message,
-                params: daysWritten(issue.params, issue.dayParams, formatDate),
+                params: daysWritten(
+                    issue.params && writeValueParams(issue.code, issue.params, valueNamesOf(i18n)),
+                    issue.dayParams,
+                    formatDate,
+                ),
             },
             i18n.issueMessages,
         )
@@ -196,6 +228,23 @@ function tenantsOwnSentence(
 
 function isListOfText(value: unknown): value is readonly string[] {
     return Array.isArray(value) && value.every((entry) => typeof entry === 'string');
+}
+
+/**
+ * `i18n` with the names a view shows its plans, quotas and features by, each
+ * where the application gave none with its own strings: naming one of the three
+ * leaves the view's other two.
+ */
+export function withIssueNames<I18n extends IssueSentenceI18n>(
+    i18n: I18n,
+    names: IssueNames,
+): I18n {
+    return { ...i18n, issueNames: { ...names, ...i18n.issueNames } };
+}
+
+/** What the catalogue and the application call the values of a refusal. */
+function valueNamesOf(i18n: IssueSentenceI18n): RefusalValueNames {
+    return { ...i18n.issueValues, ...i18n.issueNames };
 }
 
 /** `params` with each value `dayParams` names written as the application writes a day. */

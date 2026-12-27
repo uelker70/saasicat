@@ -112,6 +112,22 @@ describe('useSubscriptionDraft — plan selection', () => {
     });
 });
 
+// @requirement SC-LANG-005 — Every string on a screen follows the language that was chosen
+describe('useSubscriptionDraft — the line of the plan', () => {
+    test('counts what the plan includes and leaves the words to the page', () => {
+        const counted = [0, 1, 3].map((count) => {
+            const plan = { ...PLANS[0], id: 'X', features: Array(count).fill('F') };
+            const d = buildDraft({ plans: [plan], initialPlan: 'X' });
+            return d.pricing.value.breakdown.plan;
+        });
+        assert.deepEqual(
+            counted.map((line) => line.featureCount),
+            [0, 1, 3],
+        );
+        assert.ok(counted.every((line) => !('sublabel' in line)));
+    });
+});
+
 // @requirement SC-PRIC-010 — A yearly price is a price per year, not a monthly price with a discount attached
 describe('useSubscriptionDraft — cycle toggle', () => {
     test('Monthly uses monthlyNet, Yearly uses yearlyNet', () => {

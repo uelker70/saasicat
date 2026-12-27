@@ -3,7 +3,8 @@
 -- =============================================================================
 --
 -- The platform holds the deletion of a pilot and of a suspended tenant itself
--- (`SC-PRIV-030`), and the record of a deletion says from when it was held past
+-- (`SC-PRIV-030`), and of a tenant whose change of plan is due and not made
+-- (`SC-PRIV-033`), and the record of a deletion says from when it was held past
 -- its day and by what (`SC-PRIV-029`). Until the deletion begins there is no
 -- record to say it, so the run keeps it with the end that names the day. An
 -- operator may delete a tenant with their own hand, and the record says why and
@@ -67,7 +68,7 @@ BEGIN
             DROP CONSTRAINT IF EXISTS subscription_ends_deletion_held_by_the_platform;
         ALTER TABLE subscription_ends
             ADD CONSTRAINT subscription_ends_deletion_held_by_the_platform
-            CHECK ("deletionHeldBy" <@ ARRAY['pilot', 'suspended']::TEXT[]);
+            CHECK ("deletionHeldBy" <@ ARRAY['pilot', 'suspended', 'plan-change-due']::TEXT[]);
     END IF;
 
     IF to_regclass('subscriber_tenant_deletions') IS NULL THEN
@@ -89,7 +90,7 @@ BEGIN
             DROP CONSTRAINT IF EXISTS subscriber_tenant_deletions_held_by_the_platform;
         ALTER TABLE subscriber_tenant_deletions
             ADD CONSTRAINT subscriber_tenant_deletions_held_by_the_platform
-            CHECK ("heldBy" <@ ARRAY['pilot', 'suspended']::TEXT[]);
+            CHECK ("heldBy" <@ ARRAY['pilot', 'suspended', 'plan-change-due']::TEXT[]);
         ALTER TABLE subscriber_tenant_deletions
             DROP CONSTRAINT IF EXISTS subscriber_tenant_deletions_operator_is_whole;
         ALTER TABLE subscriber_tenant_deletions

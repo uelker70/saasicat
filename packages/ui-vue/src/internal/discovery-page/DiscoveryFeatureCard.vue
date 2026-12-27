@@ -142,6 +142,7 @@
                 :entry="transEntry"
                 :fields="['label', 'description']"
                 :active-locales="activeLocales"
+                :refused="refused"
                 @update:base="onTransBase"
                 @update:locale="
                     (locale, patch) => emit('feature-locale', feature.featureKey, locale, patch)
@@ -174,6 +175,7 @@ import {
     localeShort,
     type TransEntry,
 } from './discovery-ui.js';
+import { dropRefusedDrafts, type RefusedFields } from './unsaved-edits.js';
 
 // Expandable feature card (#20, Sim `FeatureCard`): header with
 // StatusControl (approval state machine) + i18n coverage, body with subtabs
@@ -188,6 +190,8 @@ const props = defineProps<{
     declaredAtByKey: Record<string, string>;
     activeLocales: string[];
     expanded: boolean;
+    /** The fields whose save the server refused. */
+    refused?: RefusedFields;
 }>();
 
 const emit = defineEmits<{
@@ -208,6 +212,7 @@ const sub = ref<'stamm' | 'i18n'>('stamm');
 // PATCH response — without a buffer a late echo would reset typed characters
 // (see CatalogEntryTransPanel).
 const drafts = reactive<Record<string, string>>({});
+dropRefusedDrafts(drafts, () => props.refused);
 type Field = 'icon' | 'tier' | 'label' | 'description';
 
 function fieldValue(field: Field): string {
@@ -285,12 +290,17 @@ function coverage(locale: string): number {
  * than any single rule here. The duplication was real and below the threshold. */
 .sa-fc__head {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: var(--sa-space-4);
+    gap: var(--sa-space-2) var(--sa-space-4);
 }
+/* At least as wide as its longest word, so the coverage goes below before a word
+ * breaks; `break-word` counts for that width as a whole word, `anywhere` would
+ * not. A word longer than the row breaks: keys and names are the application's. */
 .sa-fc__main {
-    flex: 1;
-    min-width: 0;
+    flex: 1 1 60%;
+    max-width: 100%;
+    overflow-wrap: break-word;
 }
 .sa-fc__titlerow {
     display: flex;
@@ -305,7 +315,9 @@ function coverage(locale: string): number {
     color: var(--sa-color-fg-secondary);
     padding: var(--sa-space-1) var(--sa-space-2);
     border-radius: var(--sa-radius-badge);
-    white-space: nowrap;
+}
+.sa-fc__titlerow > * {
+    min-width: 0;
 }
 .sa-fc__label {
     font-size: var(--sa-text-md);
@@ -355,8 +367,10 @@ function coverage(locale: string): number {
 }
 .sa-fc__coverage {
     display: flex;
+    flex-wrap: wrap;
     gap: var(--sa-space-2);
     flex-shrink: 0;
+    max-width: 100%;
 }
 .sa-fc__banner {
     display: flex;

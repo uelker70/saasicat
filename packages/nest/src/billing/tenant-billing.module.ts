@@ -10,8 +10,10 @@ import {
 import { installationIdentifierProblem } from '@saasicat/core';
 import { planCatalogSchema } from '@saasicat/spec';
 
+import { ADMIN_AUDIT_QUERY_PORT_TOKEN } from '../admin/admin.tokens.js';
 import { asProvider, type ProviderSpec } from '../core/di.js';
 import type {
+    AuditQueryPort,
     BundleRepository,
     BundleVersionRetirementRepository,
     FeatureWithdrawalRepository,
@@ -57,6 +59,7 @@ import {
     SUBSCRIPTION_CONTRACT_REPOSITORY_TOKEN,
 } from '../subscription-contract/subscription-contract.tokens.js';
 import { BillingPermissionGuard } from './billing-permission.guard.js';
+import { ChangesNotMadeService } from './changes-not-made.service.js';
 import {
     installationMarksNotWired,
     installationNotNamed,
@@ -732,6 +735,17 @@ export interface TenantBillingModuleOptions {
     subscriberJoinRepository?: ProviderSpec<SubscriberJoinRepository>;
 
     /**
+     * Optional: reads the audit log back, so that the operator is told why a
+     * change of plan that is due was not made (`ChangesNotMadeService`,
+     * `SC-ADM-076`). It is asked for one tenant and one action at a time.
+     * `SaaSiCatModule` passes `adapters.auditQuery`, or the bundle's. Without it
+     * the change is still shown, and its reason is not named; with
+     * `contractFreeze`, a scheduled one of a tenant that never had a contract
+     * is not shown.
+     */
+    auditQueryPort?: ProviderSpec<AuditQueryPort>;
+
+    /**
      * Optional adapter for the add-on catalogue, read beside the bookings.
      *
      * A plan change, and a retirement onto another plan, ask of every booking
@@ -1001,6 +1015,8 @@ export class TenantBillingModule {
             TrialConversionService,
             // What the cancel route and the account read of ending the subscription.
             SubscriptionCancellationService,
+            // What of a tenant's plan is due and was not made, for the operator.
+            ChangesNotMadeService,
             PlansAheadService,
             { provide: PLANS_AHEAD_TOKEN, useExisting: PlansAheadService },
         ];
@@ -1058,6 +1074,9 @@ export class TenantBillingModule {
         }
         if (options.trialProjectionPort) {
             providers.push(asProvider(TRIAL_PROJECTION_PORT_TOKEN, options.trialProjectionPort));
+        }
+        if (options.auditQueryPort) {
+            providers.push(asProvider(ADMIN_AUDIT_QUERY_PORT_TOKEN, options.auditQueryPort));
         }
         const hasPendingPlanQueryPort = Boolean(options.pendingPlanQueryPort);
         if (options.pendingPlanQueryPort) {
@@ -1466,6 +1485,7 @@ export class TenantBillingModule {
                 AddOnsBesideAChangeService,
                 BookingLock,
                 TrialConversionService,
+                ChangesNotMadeService,
                 ...(subscriptionEnds
                     ? [
                           SubscriptionEndService,

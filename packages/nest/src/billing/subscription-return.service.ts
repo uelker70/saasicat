@@ -408,13 +408,11 @@ function assertStillTold(shown: CalendarDay | null | undefined, standing: Standi
     );
 }
 
-/**
- * Said to the operator in `message`, who reads which contract to end; the
- * tenant reads the catalogue's sentence for the code, which names whom to ask.
- */
+/** An ended subscription whose contract still runs: nothing is contracted beside it. */
 function contractStillRunning(contractId: string | null): ConflictException {
     return new ConflictException({
         code: TENANT_ACCESS_ERROR_CODES.TENANT_RETURN_CONTRACT_STILL_RUNNING,
+        // Own words: tells the operator which contract to end; the tenant reads whom to ask.
         message:
             `Contract '${String(contractId)}' still runs although the tenant's subscription ended. ` +
             'A new subscription would be contracted beside it: end that contract ' +
@@ -648,8 +646,7 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
         const blockers = await this.blockersOf(tenantId, returned, now);
         if (blockers.length > 0) {
             throw new BadRequestException({
-                code: BILLING_ERROR_CODES.PLAN_CHANGE_BLOCKED,
-                message: 'Plan change is blocked.',
+                ...codedError(BILLING_ERROR_CODES.PLAN_CHANGE_BLOCKED),
                 blockers,
             });
         }

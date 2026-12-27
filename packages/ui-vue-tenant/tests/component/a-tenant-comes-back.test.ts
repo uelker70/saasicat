@@ -12,7 +12,7 @@ import { SUPER_ADMIN_I18N_KEY, createSuperAdminI18n } from '@saasicat/ui-vue';
 import MySubscriptionBundlesPage from '../../src/MySubscriptionBundlesPage.vue';
 import TenantPlanSection from '../../src/TenantPlanSection.vue';
 import TenantPlanCardHeader from '../../src/tenant-plan-section/TenantPlanCardHeader.vue';
-import { DEFAULT_I18N_DE } from '../../src/default-i18n.js';
+import { DEFAULT_I18N_DE, defaultTenantPlanSectionI18n } from '../../src/default-i18n.js';
 import { returnTermsLines } from '../../src/tenant-access/return-terms.js';
 import {
     A_PROXYS_PAGE,
@@ -379,6 +379,21 @@ describe('confirming', () => {
         );
         expect(linesOf(null).deletion).toBeNull();
         expect(linesOf(null).afterwards).toBe('Das Konto lässt sich sofort wieder ändern.');
+    });
+
+    test.each([
+        ['de', 1, 'Kündbar zum Ende eines Zeitraums mit einer Frist von 1 Tag.'],
+        ['de', 14, 'Kündbar zum Ende eines Zeitraums mit einer Frist von 14 Tagen.'],
+        ['de', 0, 'Kündbar zum Ende jedes Zeitraums.'],
+        ['en', 1, "Can be cancelled to the end of a period with 1 day's notice."],
+        ['en', 14, "Can be cancelled to the end of a period with 14 days' notice."],
+    ] as const)('in %s, a notice of %i days', (locale, cancellationNoticeDays, sentence) => {
+        const texts = defaultTenantPlanSectionI18n(locale);
+        const terms = { ...TERMS, cancellationNoticeDays };
+
+        expect(
+            returnTermsLines(terms, null, false, texts, { formatDate, formatCurrency }).notice,
+        ).toBe(sentence);
     });
 
     test('with an invoice still unpaid, the banner stays for it alone', async () => {

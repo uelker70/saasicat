@@ -1311,6 +1311,32 @@ paths:
                 '404':
                     description: No tenant with this slug (`TENANT_NOT_FOUND`)
 
+    /tenants/{slug}/changes-not-made:
+        parameters:
+            - $ref: '#/components/parameters/TenantSlug'
+        get:
+            tags: [tenants]
+            summary: Which changes of the tenant's plan are due and were not made
+            description: >-
+                The change its subscriber scheduled, and the move off a retired
+                version. Decided at the moment it is read, by the rules the runs
+                that make them decide by; the audit log only says why. A change
+                with a failed attempt on record is answered at once, one without
+                two days after it was due, since the run may still be to come. A
+                scheduled change without one is left out where a run makes such
+                changes, the platform writes the contracts and the tenant never
+                had one: an application may leave it lying until the tenant
+                concludes one. The manifest announces it as
+                `subscriptions.changesNotMade`.
+            responses:
+                '200':
+                    description: The changes, the one due longest first; empty where none is
+                    content:
+                        application/json:
+                            schema: { $ref: '#/components/schemas/AdminChangesNotMade' }
+                '404':
+                    description: No tenant with this slug (`TENANT_NOT_FOUND`)
+
     /tenants/{slug}/deletion:
         parameters:
             - $ref: '#/components/parameters/TenantSlug'
@@ -1349,11 +1375,13 @@ paths:
             description: >-
                 Begins the deletion the preview showed: before its day for a
                 legal reason, and on its day or later where only the platform
-                holds it, as a pilot or a suspended tenant. From then on nobody
-                acts in the tenant, and the next run erases its data; it cannot
-                be taken back. While the application is locked for maintenance
-                the deletion begins as well, and its data is erased once the
-                lock is gone. The record keeps the kind of reason, its text and
+                holds it, as a pilot, a suspended tenant, one whose change of
+                plan is due and not made, or one whose account cannot be read.
+                From then on nobody acts in the tenant, and the next run erases
+                its data; it cannot be taken back, and in the last two cases
+                what is not charged is lost with it. While the application is
+                locked for maintenance the deletion begins as well, and its data
+                is erased once the lock is gone. The record keeps the kind of reason, its text and
                 the moment, never who it was; the audit log records the operator
                 (`TENANT_DELETION_BROUGHT_FORWARD` before the day,
                 `TENANT_DELETION_RELEASED` on it or later). The manifest
@@ -4462,6 +4490,99 @@ components:
                 payments: { type: integer, minimum: 0 }
                 credits: { type: integer, minimum: 0 }
 
+        AdminChangeNotMadeReason:
+            type: object
+            description: Why a change that is due was not made.
+            required: [reason, recordedAt, code, params]
+            properties:
+                reason:
+                    type: string
+                    description: >-
+                        What a run recorded, or where none is on record:
+                        `not-recorded`, `log-not-read` where the installation
+                        hands over no way to read its audit log, and `no-run`
+                        where nothing makes scheduled changes. A contract
+                        refused for its party is named `no-party`,
+                        `identity-incomplete` or `tax-not-supported`.
+                    enum:
+                        - contract-refused
+                        - subscription-moved
+                        - add-ons-not-ended
+                        - contract-not-written
+                        - query-disagrees
+                        - failed
+                        - no-party
+                        - identity-incomplete
+                        - tax-not-supported
+                        - replacement-not-bookable
+                        - no-contract
+                        - not-recorded
+                        - log-not-read
+                        - no-run
+                recordedAt:
+                    type: string
+                    format: date-time
+                    nullable: true
+                    description: When a run recorded it; null for a reason none recorded.
+                code:
+                    type: string
+                    nullable: true
+                    description: The code the contract was refused with, where one was given.
+                params:
+                    type: object
+                    nullable: true
+                    additionalProperties: true
+                    description: >-
+                        The values that refusal named; `bundleName` where it was
+                        refused for an add-on that does not fit the plan.
+
+        AdminChangeNotMade:
+            type: object
+            description: A change of a tenant's plan that is due and was not made.
+            required: [kind, since, charging, subscriptionEnded, reasons]
+            properties:
+                kind: { type: string, enum: [scheduled-change, retirement-move] }
+                since: { type: string, format: date-time, description: The moment it was due. }
+                charging:
+                    type: string
+                    nullable: true
+                    description: >-
+                        What that means for what is charged: `nothing` from its
+                        date until it is made, `not-the-plan` until the move is,
+                        `old-price` where the plan it leaves goes on being
+                        charged, `never` where the subscription ended and the
+                        plan stays uncharged to that end, `no-contract` where
+                        none is in force, `never-charged` where the tenant never
+                        had one. Null where nothing can be said about it, or
+                        where a move due beside it says what is charged.
+                    enum:
+                        - nothing
+                        - not-the-plan
+                        - old-price
+                        - never
+                        - no-contract
+                        - never-charged
+                        - null
+                subscriptionEnded:
+                    type: boolean
+                    description: >-
+                        Whether the subscription has ended, so that nobody can
+                        change its plan any more.
+                reasons:
+                    type: array
+                    description: >-
+                        The reasons recorded since it was due, each once, the
+                        newest first; never empty.
+                    items: { $ref: '#/components/schemas/AdminChangeNotMadeReason' }
+
+        AdminChangesNotMade:
+            type: object
+            required: [changesNotMade]
+            properties:
+                changesNotMade:
+                    type: array
+                    items: { $ref: '#/components/schemas/AdminChangeNotMade' }
+
         AdminTenantDeletionFailure:
             type: object
             description: The last failure a deletion met; the next run goes on from where it stopped.
@@ -4506,12 +4627,18 @@ components:
                                   contract-runs-past-end,
                                   pilot,
                                   suspended,
+                                  plan-change-due,
                                   pilot-unknown,
+                                  account-unreadable,
                               ]
                           description: >-
-                              `pilot` and `suspended` are the platform's own
-                              holds, as is `pilot-unknown`: whether the
-                              subscription is a pilot cannot be told.
+                              `pilot`, `suspended` and `plan-change-due` are the
+                              platform's own holds, as is what it cannot tell:
+                              `pilot-unknown`, whether the subscription is a
+                              pilot, and `account-unreadable`, what the tenant
+                              still owes. `plan-change-due` is a change of the
+                              tenant's plan that is due and not made, so that
+                              nothing is charged since its date.
                 - type: object
                   required: [reason, store, lost]
                   properties:
@@ -4643,7 +4770,7 @@ components:
                 by:
                     type: array
                     minItems: 1
-                    items: { type: string, enum: [pilot, suspended] }
+                    items: { type: string, enum: [pilot, suspended, plan-change-due] }
 
         AdminTenantDeletionResumption:
             type: object
@@ -4799,12 +4926,50 @@ components:
                         - $ref: '#/components/schemas/AdminTenantDeletionRecord'
                         - type: 'null'
 
+        TenantUncharged:
+            type: object
+            description: >-
+                What a tenant's account comes to that nobody has charged yet,
+                net and per currency. Where a contract misses something that
+                the next charging writes first, that charging can come to more
+                or less.
+            required: [due, awaitingRenewal, upToPlanChange]
+            properties:
+                due:
+                    type: array
+                    description: What a charge of the account would write now; empty where nothing is open.
+                    items: { $ref: '#/components/schemas/TenantUnchargedAmount' }
+                awaitingRenewal:
+                    type: array
+                    description: >-
+                        What is open beyond that for periods no renewal has
+                        opened, which a charge writes only once the renewal has
+                        caught up. Empty while a change of plan is due.
+                    items: { $ref: '#/components/schemas/TenantUnchargedAmount' }
+                upToPlanChange:
+                    type: boolean
+                    description: >-
+                        Whether a change of plan is due and not made: `due` is
+                        then what is open for the time before it, without what
+                        is owed from its date on.
+
+        TenantUnchargedAmount:
+            type: object
+            required: [currency, amountNet]
+            properties:
+                currency: { type: string, description: ISO 4217. }
+                amountNet:
+                    type: number
+                    description: >-
+                        Above 0 where the tenant still owes it, below where it
+                        is owed to the tenant; never 0.
+
         AdminTenantDeletionPreview:
             type: object
             description: >-
-                What deleting the tenant now would do. `keep`, `categories` and
-                `digest` are there exactly where it can be confirmed, so where
-                `refusal` is null.
+                What deleting the tenant now would do. `uncharged`, `keep`,
+                `categories` and `digest` are there exactly where it can be
+                confirmed, so where `refusal` is null.
             required:
                 [
                     tenant,
@@ -4840,8 +5005,8 @@ components:
                 heldBy:
                     type: array
                     description: >-
-                        What holds the deletion, or would on its day. A pilot or
-                        a suspension among them refuses the operator nothing.
+                        What holds the deletion, or would on its day. The
+                        platform's own holds refuse the operator nothing.
                     items: { $ref: '#/components/schemas/AdminTenantDeletionHaltReason' }
                 heldPastDay:
                     description: >-
@@ -4876,6 +5041,14 @@ components:
                                   type: array
                                   description: The names in `params` whose values are days of the installation.
                                   items: { type: string }
+                        - type: 'null'
+                uncharged:
+                    description: >-
+                        What the tenant's account comes to that nobody has
+                        charged yet, which the deletion loses; null where it
+                        cannot be worked out (`account-unreadable`).
+                    oneOf:
+                        - $ref: '#/components/schemas/TenantUncharged'
                         - type: 'null'
                 keep:
                     type: array

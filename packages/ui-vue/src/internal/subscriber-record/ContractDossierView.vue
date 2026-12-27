@@ -180,16 +180,18 @@ const confirmationState = computed(() => {
     const { confirmation } = props.contract;
     if (confirmedByItsSuccessor.value) return msg.value.contracts.confirmedByItsSuccessor;
     const label = msg.value.contracts.states[confirmation.state];
-    if (confirmation.state !== 'sent') return label;
+    if (confirmation.state !== 'sent' || !confirmation.deliveredAt) return label;
     return formatMessage(label, {
         date: props.formatDate(days.ofMoment(confirmation.deliveredAt)),
         address: confirmation.deliveredTo ?? '',
     });
 });
 
-const notice = computed(() =>
-    formatMessage(msg.value.contracts.noticeDays, { days: props.contract.cancellationNoticeDays }),
-);
+const notice = computed(() => {
+    const { noticeDays, noticeDaysOne } = msg.value.contracts;
+    const count = props.contract.cancellationNoticeDays;
+    return formatMessage(count === 1 ? noticeDaysOne : noticeDays, { days: count });
+});
 
 const totals = computed(() => {
     const data = read.value;

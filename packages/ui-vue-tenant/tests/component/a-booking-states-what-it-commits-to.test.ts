@@ -75,6 +75,7 @@ function mountPreview<Preview extends PreviewMoments>(
     preview: Preview,
     locale?: 'de' | 'en',
     loading = false,
+    names: { planLabel?(key: string): string; bundleLabel?(key: string): string } = {},
 ) {
     // `as never` on the component collapses the options type along with it, so
     // the options are built separately and handed over as one value.
@@ -99,6 +100,7 @@ function mountPreview<Preview extends PreviewMoments>(
             formatCurrency: (n: number) => `€ ${n.toFixed(2)}`,
             formatDate: (iso: string) => iso.slice(0, 10),
             featureLabel: (key: string) => key,
+            ...names,
         },
     };
     const wrapper = mount(BundlePreviewDialog as never, options as never);
@@ -127,6 +129,24 @@ describe('the first period is named before it is agreed to', () => {
         await nextTick();
         expect(panel()!.textContent).not.toContain('First billing period');
         expect(panel()!.textContent).not.toContain('null');
+    });
+});
+
+describe('the minimum term says its length and its last day', () => {
+    test.each([
+        ['de', 1, '1 Monat, bis 2026-05-31'],
+        ['de', 12, '12 Monate, bis 2026-05-31'],
+        ['en', 1, '1 month, until 2026-05-31'],
+        ['en', 12, '12 months, until 2026-05-31'],
+    ] as const)('in %s, over %i', async (locale, minimumTermMonths, term) => {
+        const preview = {
+            ...BASE,
+            minimumTermMonths,
+            minimumTermEndsAt: '2026-05-31T22:00:00.000Z',
+        };
+        mountPreview(preview, locale);
+        await nextTick();
+        expect(panel()!.textContent?.replace(/\s+/g, ' ')).toContain(term);
     });
 });
 
@@ -181,7 +201,7 @@ describe('a reason the booking cannot be made reads in the chosen language', () 
     /** The refusal for a plan the subscription is set to move to, with the English the backend sends. */
     const upcoming = (planKey: string, from: string) => ({
         code: 'BUNDLE_CANNOT_RUN_ON_UPCOMING_PLAN',
-        message: `This bundle cannot run on the ${planKey} plan, which the subscription moves to with effect from ${from}.`,
+        message: `This add-on cannot run on the ${planKey} plan, which the subscription moves to with effect from ${from}.`,
         params: { planKey, billingCycle: 'YEARLY', from },
     });
 
@@ -195,8 +215,8 @@ describe('a reason the booking cannot be made reads in the chosen language', () 
         await nextTick();
         expect(listed()).toEqual(
             expect.arrayContaining([
-                'Dieses Bundle kann nicht im Plan BASIC laufen, in den das Abonnement mit Wirkung ab 2027-01-01 wechselt.',
-                'Dieses Bundle kann nicht im Plan PRO laufen, in den das Abonnement mit Wirkung ab 2027-03-01 wechselt.',
+                'Ihr Abonnement wechselt am 2027-01-01 in das Paket BASIC. Dazu lässt sich dieses Zusatzpaket nicht buchen.',
+                'Ihr Abonnement wechselt am 2027-03-01 in das Paket PRO. Dazu lässt sich dieses Zusatzpaket nicht buchen.',
             ]),
         );
     });
@@ -241,8 +261,8 @@ describe('a reason the booking cannot be made reads in the chosen language', () 
         expect(duplicates).toEqual([]);
         expect(listed()).toEqual(
             expect.arrayContaining([
-                'This bundle cannot run on the PRO plan, which the subscription moves to with effect from 2027-03-01.',
-                'This bundle cannot run on the BASIC plan, which the subscription moves to with effect from 2027-01-01.',
+                'This add-on cannot run on the PRO plan, which the subscription moves to with effect from 2027-03-01.',
+                'This add-on cannot run on the BASIC plan, which the subscription moves to with effect from 2027-01-01.',
             ]),
         );
     });
@@ -279,8 +299,8 @@ describe('a reason against the plan of today reads as a sentence, not as data', 
 
         expect(listed()).toEqual(
             expect.arrayContaining([
-                'Dieses Bundle kann im Plan BASIC nicht gebucht werden. Buchbar ist es in: STANDARD, PRO.',
-                'Für dieses Bundle ist im Plan BASIC in diesem Abrechnungsrhythmus kein Preis hinterlegt, es kann hier deshalb nicht gebucht werden.',
+                'Dieses Zusatzpaket lässt sich zum Paket BASIC nicht buchen. Buchbar ist es zu: STANDARD, PRO.',
+                'Für das Paket BASIC hat dieses Zusatzpaket in diesem Abrechnungsrhythmus keinen Preis. Es kann hier deshalb nicht gebucht werden.',
             ]),
         );
         expect(text).not.toContain('f3d1c0de');
@@ -368,5 +388,40 @@ describe('what is confirmed stands directly above the confirmation, outside what
 
         expect(terms().getAttribute('aria-live')).toBe('polite');
         expect(terms().textContent?.trim()).toBe('');
+    });
+});
+
+// @requirement SC-LANG-005 — Every string on a screen follows the language that was chosen
+describe('a feature the tenant has already', () => {
+    const TWICE = {
+        ...BASE,
+        redundantFeatures: [
+            { featureKey: 'export', coveredBy: 'PLAN', coveredByKey: 'PRO' },
+            { featureKey: 'audit', coveredBy: 'BUNDLE', coveredByKey: 'COMPLIANCE' },
+        ],
+    };
+    const NAMES = {
+        planLabel: (key: string) => (key === 'PRO' ? 'Professional' : key),
+        // A name is text, also where it reads like a pattern of a replacement.
+        bundleLabel: (key: string) => (key === 'COMPLIANCE' ? 'Recht & $& Ordnung' : key),
+    };
+    const lines = () => listed().map((line) => line?.replace(/\s+/g, ' '));
+
+    test('is said to be in the plan or the add-on, by its name', async () => {
+        mountPreview(TWICE, 'de', false, NAMES);
+        await nextTick();
+        expect(lines()).toEqual([
+            'export — schon in Ihrem Paket „Professional“',
+            'audit — schon im Zusatzpaket „Recht & $& Ordnung“',
+        ]);
+    });
+
+    test('in English with English quotation marks, and by the key without a name', async () => {
+        mountPreview(TWICE, 'en');
+        await nextTick();
+        expect(lines()).toEqual([
+            'export — already in the plan “PRO”',
+            'audit — already in the add-on “COMPLIANCE”',
+        ]);
     });
 });

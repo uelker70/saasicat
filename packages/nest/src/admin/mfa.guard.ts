@@ -82,10 +82,9 @@ export class MfaGuard implements CanActivate {
         const enabled = await this.mfaService.isEnabled(userId);
         if (!enabled) {
             throw new UnauthorizedException({
-                code: AUTH_ERROR_CODES.MFA_NOT_SET_UP,
+                ...codedError(AUTH_ERROR_CODES.MFA_NOT_SET_UP),
                 // `reason` is superseded by `code` and will be removed.
                 reason: 'MFA_NOT_SET_UP',
-                message: 'Run the MFA setup via the CLI first.',
             });
         }
 
@@ -96,6 +95,7 @@ export class MfaGuard implements CanActivate {
                 code: AUTH_ERROR_CODES.MFA_REQUIRED,
                 // `reason` is superseded by `code` and will be removed.
                 reason: 'MFA_REQUIRED',
+                // Own words: names the header, for whoever calls the API; a page asks for the code.
                 message: 'TOTP code required in the X-Mfa-Code header.',
             });
         }
@@ -103,10 +103,9 @@ export class MfaGuard implements CanActivate {
         const valid = await this.mfaService.verify({ userId, code: String(code) });
         if (!valid) {
             throw new UnauthorizedException({
-                code: AUTH_ERROR_CODES.MFA_FAILED,
+                ...codedError(AUTH_ERROR_CODES.MFA_FAILED),
                 // `reason` is superseded by `code` and will be removed.
                 reason: 'MFA_FAILED',
-                message: 'Invalid TOTP code.',
             });
         }
         return true;

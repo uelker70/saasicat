@@ -6,13 +6,15 @@
 // `error-messages.test` compares them across locales.
 //
 // Tone follows the audience: end-user errors (registration, OTP, promo codes,
-// plan selection, limits, bookings) are plain and polite. Admin and developer
-// errors (catalog lifecycle, discovery, strict mode, module misconfiguration)
-// stay precise and technical. Every sentence that addresses the reader says
-// "Sie", the tenant's screens show these beside their own texts, and a test of
-// `@saasicat/ui-vue-tenant` refuses one that says "du". Identifiers — class,
-// field and module names, HTTP paths, SCREAMING_SNAKE_CASE values — are never
-// translated.
+// plan selection, limits, bookings) are plain and polite. The administration's
+// errors (catalogue, discovery, pricing page, invoices) are for the operator,
+// who runs the software and did not write it: plain words, and the names the
+// pages give things. Only what nobody but a developer can cause or put right —
+// a module misconfigured, a method an adapter lacks — is technical. Every
+// sentence that addresses the reader says "Sie", the tenant's screens show
+// these beside their own texts, and a test of `@saasicat/ui-vue-tenant` refuses
+// one that says "du". Identifiers — class, field and module names, HTTP paths,
+// SCREAMING_SNAKE_CASE values — are never translated.
 //
 // Pass it to `resolveErrorMessage` as the `defaults` argument.
 
@@ -22,23 +24,24 @@ import type { PlatformErrorCode } from './error-codes.js';
 
 export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
     // ── setup ──
-    SETUP_DISABLED: '{envVar} ist nicht gesetzt — das Setup ist deaktiviert.',
-    INVALID_SETUP_TOKEN: 'Das Setup-Token ist ungültig.',
-    SETUP_ALREADY_DONE: 'Das Setup wurde bereits abgeschlossen.',
+    SETUP_DISABLED:
+        'Die Ersteinrichtung ist ausgeschaltet, weil {envVar} auf dem Server nicht gesetzt ist.',
+    INVALID_SETUP_TOKEN: 'Das Token der Ersteinrichtung ist ungültig.',
+    SETUP_ALREADY_DONE: 'Die Ersteinrichtung ist schon abgeschlossen.',
     INVALID_EMAIL: 'Das ist keine gültige E-Mail-Adresse.',
     EMAIL_EXISTS: 'Mit dieser E-Mail-Adresse gibt es bereits ein Konto.',
     // ── auth ──
-    NOT_AUTHENTICATED: 'Nicht authentifiziert',
-    NO_TENANT_ASSIGNED: 'Kein Mandant zugeordnet',
+    NOT_AUTHENTICATED: 'Sie sind nicht angemeldet.',
+    NO_TENANT_ASSIGNED: 'Ihrem Konto ist kein Mandant zugeordnet.',
     TENANT_CONTEXT_MISSING:
         'Die Anfrage nennt nicht, für welchen Mandanten oder welchen Benutzer sie ist.',
-    TENANT_ADMIN_REQUIRED: 'Diese Aktion erfordert die Rolle TENANT_ADMIN.',
-    BILLING_PERMISSION_REQUIRED:
-        'Dieser Teil der Abrechnung erfordert die Abrechnungs-Berechtigung.',
-    SUPER_ADMIN_REQUIRED: 'Nur die Rolle SUPER_ADMIN ist zugelassen',
-    MFA_NOT_SET_UP: 'Richten Sie MFA zuerst über die CLI ein.',
-    MFA_REQUIRED: 'TOTP-Code im Header X-Mfa-Code erforderlich.',
-    MFA_FAILED: 'Ungültiger TOTP-Code.',
+    TENANT_ADMIN_REQUIRED: 'Das darf nur ein Administrator Ihres Kontos.',
+    BILLING_PERMISSION_REQUIRED: 'Für diesen Teil der Abrechnung fehlt Ihnen die Berechtigung.',
+    SUPER_ADMIN_REQUIRED: 'Das dürfen nur Administratoren der Plattform.',
+    MFA_NOT_SET_UP:
+        'Der zweite Faktor ist für dieses Konto noch nicht eingerichtet. Einrichten lässt er sich auf der Kommandozeile der Anwendung.',
+    MFA_REQUIRED: 'Bitte den Code aus der Authenticator-App eingeben.',
+    MFA_FAILED: 'Der Code ist ungültig.',
     AUTH_GUARDS_NOT_CONFIGURED: 'TenantBillingModule.forRoot.authGuards ist nicht konfiguriert.',
     // ── catalog ──
     PLAN_HAS_DRAFTS:
@@ -81,19 +84,19 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
     PLAN_TERMINATE_BEFORE_RETIREMENT_MOVES:
         'Abonnements ziehen noch auf Version {version} von {planKey} um. Sie kann frühestens am {date} enden.',
     PLAN_TERMINATE_WHILE_MOVES_OVERDUE:
-        '{count} Abonnements sind über ihr Datum und ziehen noch auf Version {version} von {planKey} um. Sie kann erst enden, wenn sie umgezogen sind.',
+        'Abonnements, deren Umzug auf Version {version} von {planKey} überfällig ist: {count}. Diese Version kann erst enden, wenn alle umgezogen sind.',
     PLAN_TERMINATE_WHILE_NOTICES_UNDELIVERED:
-        '{count} Abonnements wissen noch nicht, dass sie auf Version {version} von {planKey} umziehen. Sie kann erst enden, wenn sie es erfahren haben.',
+        'Abonnements, die noch nicht wissen, dass sie auf Version {version} von {planKey} umziehen: {count}. Diese Version kann erst enden, wenn alle es erfahren haben.',
     BUNDLE_VERSION_ALREADY_PUBLISHED:
         'Diese Version des Zusatzpakets ({versionId}) ist schon veröffentlicht. Sie lässt sich weder noch einmal veröffentlichen noch verwerfen.',
     BUNDLE_VERSION_NOT_EDITABLE:
         'Diese Version des Zusatzpakets ({versionId}) lässt sich nicht mehr ändern. Ändern lassen sich ein Entwurf und die neueste Version, solange sie noch nicht im Verkauf ist und kein Abonnement auf ihr läuft.',
     BUNDLE_VERSION_NOT_PUBLISHED:
-        'Diese Version des Add-ons ist nicht veröffentlicht und lässt sich nicht buchen.',
-    BUNDLE_VERSION_SUPERSEDED: 'Dieses Add-on wurde durch eine neuere Version abgelöst.',
+        'Dieses Zusatzpaket wird noch nicht verkauft und lässt sich nicht buchen.',
+    BUNDLE_VERSION_SUPERSEDED: 'Diese Version des Zusatzpakets wird nicht mehr verkauft.',
     BUNDLE_VERSION_NOT_YET_ON_SALE:
-        'Diese Version des Add-ons ist ab {validFrom} im Verkauf und kann vorher nicht gebucht werden.',
-    BUNDLE_DELETED: 'Dieses Add-on wurde aus dem Katalog gelöscht und lässt sich nicht buchen.',
+        'Diese Version des Zusatzpakets ist ab {validFrom} im Verkauf und kann vorher nicht gebucht werden.',
+    BUNDLE_DELETED: 'Dieses Zusatzpaket wird nicht mehr angeboten und lässt sich nicht buchen.',
     BUNDLE_VERSION_REGRESSION:
         'Diese Version des Zusatzpakets nimmt etwas weg oder wird teurer: Eine Funktion fehlt, ein Kontingent ist kleiner oder ein Preis ist höher. Zum Veröffentlichen ausdrücklich bestätigen, dass das so gewollt ist.',
     BUNDLE_VERSION_ZERO_PRICE:
@@ -121,71 +124,74 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
         'Die Prüfung hat in dieser Version etwas gefunden, das es in der Anwendung oder im Katalog nicht gibt oder das nicht freigegeben ist.',
     PLAN_NOT_FOUND: 'Der Plan „{planId}“ wurde nicht gefunden.',
     PLAN_VERSION_NOT_FOUND: 'Die Version „{versionId}“ des Plans wurde nicht gefunden.',
-    BUNDLE_NOT_FOUND: "Zusatzpaket '{bundleId}' nicht gefunden",
+    BUNDLE_NOT_FOUND: 'Zusatzpaket „{bundleId}“ nicht gefunden',
     BUNDLE_DELETE_WHILE_RETIREMENT_MOVES_PENDING:
-        '{count} Buchungen ziehen noch auf eine Version von {bundleKey} um, wie eine Stilllegung es ihnen mitgeteilt hat. Das Zusatzpaket lässt sich löschen, sobald sie umgezogen sind.',
+        'Buchungen, die noch auf eine Version von {bundleKey} umziehen, wie eine Stilllegung es ihnen mitgeteilt hat: {count}. Das Zusatzpaket lässt sich löschen, sobald alle umgezogen sind.',
     BUNDLE_VERSION_NOT_FOUND: 'Diese Version des Zusatzpakets wurde nicht gefunden.',
-    FEATURE_NOT_FOUND: "Funktion '{featureKey}' nicht gefunden",
-    QUOTA_NOT_FOUND: "Quota '{quotaKey}' nicht gefunden",
-    PROMOTION_NOT_FOUND: "Promotion '{promotionId}' nicht gefunden",
+    FEATURE_NOT_FOUND: 'Funktion „{featureKey}“ nicht gefunden',
+    QUOTA_NOT_FOUND: 'Das Kontingent „{quotaKey}“ wurde nicht gefunden.',
+    PROMOTION_NOT_FOUND: 'Diese Aktion gibt es nicht mehr. Bitte laden Sie die Seite neu.',
     PROMOTION_VALUE_INVALID:
-        "Der Wert einer Aktion vom Typ '{type}' passt nicht zu ihrem Typ: ein Prozentsatz über 0 und höchstens 100, ein Betrag über 0, ein Einführungspreis ab 0 für eine ganze Zahl von Monaten oder eine ganze Zahl von Gratismonaten.",
-    MARKETING_PROJECTION_NOT_FOUND: "MarketingProjection '{projectionId}' nicht gefunden",
+        'Der Wert einer Aktion vom Typ „{type}“ passt nicht zu ihrem Typ: ein Prozentsatz über 0 und höchstens 100, ein Betrag über 0, ein Einführungspreis ab 0 für eine ganze Zahl von Monaten oder eine ganze Zahl von Freimonaten.',
+    MARKETING_PROJECTION_NOT_FOUND:
+        'Die Angaben für die Preisseite ({projectionId}) wurden nicht gefunden.',
     PLAN_ALREADY_EXISTS: 'Den Schlüssel „{planKey}“ gibt es schon.',
-    BUNDLE_ALREADY_EXISTS: "Zusatzpaket '{bundleKey}' gibt es bereits",
+    BUNDLE_ALREADY_EXISTS: 'Zusatzpaket „{bundleKey}“ gibt es bereits',
     MARKETING_PROJECTION_ALREADY_EXISTS:
-        'Für {targetType}/{targetVersionId}/{locale} gibt es bereits eine Marketing-Projektion — bearbeiten Sie sie per PATCH',
+        'Angaben für die Preisseite gibt es hier schon ({targetType}/{targetVersionId}/{locale}). Laden Sie die Seite neu und ändern Sie die vorhandenen.',
     PLAN_DRAFT_ALREADY_EXISTS:
         'Der Plan „{planKey}“ hat schon einen Entwurf (Version {draftVersion}). Er muss zuerst veröffentlicht oder verworfen werden.',
     BUNDLE_DRAFT_ALREADY_EXISTS:
         'Das Zusatzpaket „{bundleKey}“ hat schon einen Entwurf (Version {draftVersion}). Er muss zuerst veröffentlicht oder verworfen werden.',
     QUOTA_NOT_IN_DISCOVERY_SNAPSHOT:
-        "Quota '{quotaKey}' steht nicht im Discovery-Snapshot — eine Quota, die im Code nicht deklariert ist, lässt sich nicht freigeben",
-    DISCOVERY_STATUS_TRANSITION_INVALID: "Der Übergang '{from}' → '{to}' ist nicht erlaubt",
+        'Der Code nennt kein Kontingent „{quotaKey}“. Deshalb lässt es sich nicht freigeben.',
+    DISCOVERY_STATUS_TRANSITION_INVALID:
+        'Dieser Wechsel des Zustands ist nicht erlaubt (von „{from}“ nach „{to}“).',
     DISCOVERY_NOT_INITIALIZED:
-        'Die Freigabe braucht einen Discovery-Snapshot — Discovery ist nicht initialisiert',
+        'Freigeben geht erst, wenn die Funktionen aus dem Code eingelesen sind.',
     // ── catalogue import ──
     PLAN_CATALOG_UNREADABLE:
         'Diese Datei ließ sich nicht als Plankatalog lesen. Prüfen Sie, ob es die YAML-Datei ist, in der Ihre Anwendung ihre Pläne festlegt.',
     PLAN_CATALOG_INVALID: 'Der Plankatalog wurde gelesen und dann abgelehnt: {message}',
     // ── billing ──
-    BUNDLE_ALREADY_SUBSCRIBED: 'Dieses Add-on ist für dieses Abonnement bereits gebucht.',
+    BUNDLE_ALREADY_SUBSCRIBED: 'Dieses Zusatzpaket haben Sie schon gebucht.',
     BUNDLE_INCOMPATIBLE_WITH_PLAN:
-        'Dieses Bundle kann im Plan {planKey} nicht gebucht werden. Buchbar ist es in: {allowedPlanKeys}.',
+        'Dieses Zusatzpaket lässt sich zum Paket {planKey} nicht buchen. Buchbar ist es zu: {allowedPlanKeys}.',
     BUNDLE_NOT_SELF_SERVICE:
-        'Dieses Add-on wird nur über einen Sondervertrag freigeschaltet. Bitte wenden Sie sich an die Vertragsverwaltung.',
+        'Dieses Zusatzpaket gibt es nur mit einem Sondervertrag. Bitte wenden Sie sich an Ihren Anbieter.',
     BUNDLE_CYCLE_EXCEEDS_PLAN:
-        'Ein jährlich abgerechnetes Bundle passt nicht zu einem monatlich abgerechneten Plan: es wäre an jedem Tag gebunden, an dem der Plan enden kann.',
+        'Ein jährlich abgerechnetes Zusatzpaket passt nicht zu einem monatlich abgerechneten Paket: Es liefe noch, wenn das Paket schon enden kann.',
     BUNDLE_NOT_PRICED_FOR_THIS_PLAN:
-        'Für dieses Bundle ist im Plan {planKey} in diesem Abrechnungsrhythmus kein Preis hinterlegt, es kann hier deshalb nicht gebucht werden.',
+        'Für das Paket {planKey} hat dieses Zusatzpaket in diesem Abrechnungsrhythmus keinen Preis. Es kann hier deshalb nicht gebucht werden.',
     BUNDLE_ALREADY_COVERED:
         'Alle Funktionen von {bundleName} sind schon in {coveredBy} enthalten. Mit der Buchung würden Sie sie doppelt bezahlen.',
     BUNDLE_CANNOT_RUN_ON_UPCOMING_PLAN:
-        'Dieses Bundle kann nicht im Plan {planKey} laufen, in den das Abonnement mit Wirkung ab {from} wechselt.',
+        'Ihr Abonnement wechselt am {from} in das Paket {planKey}. Dazu lässt sich dieses Zusatzpaket nicht buchen.',
     BUNDLE_CANNOT_RUN_ON_UPCOMING_CYCLE:
-        'Ein jährlich abgerechnetes Bundle kann nicht neben der monatlichen Abrechnung laufen, auf die das Abonnement mit Wirkung ab {from} wechselt.',
+        'Ihr Abonnement wird ab {from} monatlich abgerechnet. Ein jährlich abgerechnetes Zusatzpaket passt dann nicht mehr dazu.',
     BUNDLE_COVERED_ON_UPCOMING_PLAN:
         'Ab {from}, wenn Ihr Abonnement wechselt, sind alle Funktionen von {bundleName} in {coveredBy} enthalten. Mit der Buchung würden Sie sie doppelt bezahlen.',
-    SUBSCRIPTION_BUNDLE_ALREADY_CANCELLED: 'Diese Zusatzbuchung ist bereits gekündigt.',
+    SUBSCRIPTION_BUNDLE_ALREADY_CANCELLED: 'Dieses Zusatzpaket ist bereits gekündigt.',
     SUBSCRIPTION_BUNDLE_VERSION_MOVED:
-        'Diese Zusatzbuchung ist inzwischen auf eine andere Version gewechselt, oder ihr Versionswechsel hat sich geändert; sie wurde deshalb nicht beendet.',
+        'Dieses Zusatzpaket läuft inzwischen auf einer anderen Version, oder sein Versionswechsel hat sich geändert. Es wurde deshalb nicht beendet.',
     SUBSCRIPTION_BUNDLE_NOT_CANCELLED:
-        "SubscriptionBundle '{subscriptionBundleId}' ist nicht gekündigt.",
+        'Dieses Zusatzpaket ist nicht gekündigt (Buchung {subscriptionBundleId}).',
     SUBSCRIPTION_BUNDLE_CANCELLATION_EFFECTIVE:
-        'Die Kündigung ist bereits wirksam — buchen Sie das Bundle einfach neu.',
+        'Die Kündigung ist schon wirksam. Buchen Sie das Zusatzpaket einfach neu.',
     SUBSCRIPTION_NOT_FOUND: 'Kein Abonnement für Mandant {tenantId}',
     SUBSCRIPTION_TENANT_MISMATCH: 'Das Abonnement gehört nicht zu diesem Mandanten',
-    SUBSCRIPTION_BUNDLE_NOT_FOUND: "SubscriptionBundle '{subscriptionBundleId}' nicht gefunden",
+    SUBSCRIPTION_BUNDLE_NOT_FOUND:
+        'Diese Buchung eines Zusatzpakets wurde nicht gefunden ({subscriptionBundleId}).',
     TENANT_NOT_FOUND: 'Mandant {slug} nicht gefunden',
     NO_ACTIVE_PLAN_VERSION: 'Zum {asOf} ist keine Version des Plans {planId} im Verkauf.',
     BOUND_PLAN_VERSION_UNREADABLE:
-        'Die Planversion, an die dieses Abonnement gebunden ist ({planVersionId}), ist für den Plan "{planKey}" nicht lesbar; deshalb kann kein Wechsel berechnet werden.',
-    PLAN_NOT_IN_CATALOG: 'Plan "{planKey}" steht nicht im Katalog',
+        'Die Planversion, an die dieses Abonnement gebunden ist ({planVersionId}), ist für den Plan „{planKey}“ nicht lesbar; deshalb kann kein Wechsel berechnet werden.',
+    PLAN_NOT_IN_CATALOG: 'Plan „{planKey}“ steht nicht im Katalog',
     PLAN_NOT_SELF_SERVICE:
-        '{planName} wird nur über einen Sondervertrag freigeschaltet. Bitte wenden Sie sich an die Vertragsverwaltung.',
+        '{planName} gibt es nur mit einem Sondervertrag. Bitte wenden Sie sich an Ihren Anbieter.',
     PLAN_NOT_SOLD_IN_CYCLE:
         '{planName} hat für diesen Abrechnungsrhythmus keinen Preis und kann darin nicht gebucht werden.',
-    PLAN_CHANGE_BLOCKED: 'Der Planwechsel ist gesperrt.',
+    PLAN_CHANGE_BLOCKED: 'Der Paketwechsel ist zurzeit nicht möglich.',
     SUBSCRIPTION_CHANGED:
         'Dieses Abonnement hat sich geändert, während die Anfrage entschieden wurde. Bitte laden Sie es neu.',
     NO_SUBSCRIPTION: 'Dieser Mandant hat kein Abonnement, das gekündigt werden kann.',
@@ -194,7 +200,7 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
     VERSION_OFFER_CHANGED:
         'Das Angebot hat sich seit der Anzeige geändert. Bitte sehen Sie sich das aktuelle an, bevor Sie wechseln.',
     PLAN_CHANGE_QUOTE_CHANGED:
-        'Dieser Plan hat sich seit der Anzeige geändert. Bitte sehen Sie ihn sich noch einmal an, bevor Sie wechseln.',
+        'Dieses Paket hat sich seit der Anzeige geändert. Bitte sehen Sie es sich noch einmal an, bevor Sie wechseln.',
     PLAN_CHANGE_VERSION_NOT_NAMED:
         'Ein Planwechsel muss die Version nennen, die seine Vorschau gezeigt hat.',
     VERSION_SWITCH_AFTER_CANCELLATION:
@@ -210,16 +216,16 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
     RETIREMENT_REPLACEMENT_NOT_ON_SALE:
         'Version {version} von {planKey} wird nicht verkauft. Abonnements können nicht auf ihr weiterlaufen.',
     RETIREMENT_REPLACEMENT_NOT_SOLD_IN_RHYTHM:
-        '{count} dieser Abonnements werden in einem Rhythmus abgerechnet, für den Version {version} von {planKey} keinen Preis hat. Sie können nicht auf ihr weiterlaufen.',
+        'Abonnements, für deren Abrechnungsrhythmus Version {version} von {planKey} keinen Preis hat: {count}. Auf dieser Version können sie nicht weiterlaufen.',
     RETIREMENT_REPLACEMENT_CANNOT_CARRY_BUNDLES:
-        '{count} dieser Abonnements halten ein Zusatzpaket, das in Version {version} von {planKey} nicht laufen kann. Sie können nicht auf ihr weiterlaufen.',
+        'Abonnements mit einem Zusatzpaket, das in Version {version} von {planKey} nicht laufen kann: {count}. Auf dieser Version können sie nicht weiterlaufen.',
     RETIREMENT_REPLACEMENT_ENDS_ADD_ONS:
-        '{count} dieser Abonnements halten ein Zusatzpaket, das Version {version} von {planKey} ganz enthält; es endet am Datum.',
+        'Abonnements mit einem Zusatzpaket, das Version {version} von {planKey} ganz enthält: {count}. Ein solches Zusatzpaket endet am Tag des Wechsels.',
     RETIREMENT_REPLACEMENT_IS_RETIRED: 'Eine Version kann nicht ihr eigener Ersatz sein.',
     RETIREMENT_NOTHING_AFFECTED:
         'Kein laufendes Abonnement nutzt Version {version} von {planKey}. Es gibt niemanden zu benachrichtigen.',
     RETIREMENT_WITHIN_TWELVE_MONTHS:
-        '{count} dieser Abonnements waren in den letzten zwölf Monaten schon von einer Stilllegung betroffen. Ein Abonnement ist höchstens einmal im Jahr betroffen.',
+        'In den letzten zwölf Monaten schon von einer Stilllegung erreicht: {count}. Ein Abonnement wird höchstens einmal im Jahr erreicht.',
     RETIREMENT_PREVIEW_CHANGED:
         'Die Abonnements, die diese Stilllegung betrifft, haben sich seit der Anzeige geändert. Sehen Sie sie sich noch einmal an, bevor Sie sie ankündigen.',
     BUNDLE_RETIREMENT_VERSION_ON_SALE:
@@ -229,9 +235,9 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
     BUNDLE_RETIREMENT_REPLACEMENT_OF_ANOTHER_BUNDLE:
         'Der Ersatz ist eine Version von {replacementBundleKey}, nicht von {bundleKey}. Eine Buchung läuft auf einer Version ihres eigenen Zusatzpakets weiter.',
     BUNDLE_RETIREMENT_REPLACEMENT_CANNOT_RUN:
-        '{count} dieser Buchungen laufen neben einem Plan, neben dem Version {version} von {bundleKey} nicht laufen kann. Sie können nicht auf ihr weiterlaufen.',
+        'Buchungen neben einem Plan, neben dem Version {version} von {bundleKey} nicht laufen kann: {count}. Auf dieser Version können sie nicht weiterlaufen.',
     BUNDLE_RETIREMENT_REPLACEMENT_COVERED:
-        '{count} dieser Buchungen laufen neben einem Plan oder Zusatzpaketen, die alle Funktionen von Version {version} von {bundleKey} schon enthalten. Auf ihr würden sie sie doppelt bezahlen.',
+        'Buchungen neben einem Plan oder Zusatzpaketen, die alle Funktionen von Version {version} von {bundleKey} schon enthalten: {count}. Auf dieser Version würden sie diese Funktionen doppelt bezahlen.',
     BUNDLE_RETIREMENT_NOTHING_AFFECTED:
         'Keine laufende Buchung nutzt Version {version} von {bundleKey}. Es gibt niemanden zu benachrichtigen.',
     BUNDLE_RETIREMENT_REINSTATE_REFUSED:
@@ -239,13 +245,13 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
     BUNDLE_RETIREMENT_REINSTATE_REPLACEMENT_CANNOT_RUN:
         'Version {version} von {bundleKey} wird stillgelegt, und diese Buchung endet, bevor sie umziehen würde. Version {replacementVersion}, die sie ersetzt, kann neben Ihrem Paket oder einem Paket, zu dem Ihr Abonnement wechselt, nicht laufen.',
     BUNDLE_RETIREMENT_REINSTATE_REPLACEMENT_COVERED:
-        'Version {version} von {bundleKey} wird stillgelegt, und diese Buchung endet, bevor sie umziehen würde. Ihr Paket und Ihre Add-ons enthalten schon alle Funktionen von Version {replacementVersion}, die sie ersetzt.',
+        'Version {version} von {bundleKey} wird stillgelegt, und diese Buchung endet, bevor sie umziehen würde. Ihr Paket und Ihre Zusatzpakete enthalten schon alle Funktionen von Version {replacementVersion}, die sie ersetzt.',
     BUNDLE_RETIREMENT_REINSTATE_SUBSCRIPTION_ENDS:
         'Version {version} von {bundleKey} wird stillgelegt, und diese Buchung endet, bevor sie umziehen würde. Ihr Abonnement endet bis dahin ebenfalls.',
     BUNDLE_RETIREMENT_SWITCH_PLAN_CHANGES:
         '{bundleName} zieht am {date} auf seine neue Version um, und Ihr Paket ändert sich vorher. Der Preis, den ein Wechsel halten würde, steht deshalb noch nicht fest. Wechseln Sie, sobald Ihr Paket gewechselt hat, oder lassen Sie es an diesem Tag umziehen.',
     BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED:
-        'Alle Funktionen der neuen Version von {bundleName} sind schon in {coveredBy} enthalten; mit dem Wechsel würden Sie sie doppelt bezahlen. Sie müssen nichts tun: Am {date} wird das neu geprüft, und {bundleName} endet dann, statt umzuziehen, sofern Ihr Paket und Ihre anderen Add-ons es weiterhin enthalten. Sie können es auch früher kündigen.',
+        'Alle Funktionen der neuen Version von {bundleName} sind schon in {coveredBy} enthalten; mit dem Wechsel würden Sie sie doppelt bezahlen. Sie müssen nichts tun: Am {date} wird das neu geprüft, und {bundleName} endet dann, statt umzuziehen, sofern Ihr Paket und Ihre anderen Zusatzpakete es weiterhin enthalten. Sie können es auch früher kündigen.',
     BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED_ADDS_QUOTA:
         'Alle Funktionen der neuen Version von {bundleName} sind schon in {coveredBy} enthalten; mit dem Wechsel würden Sie sie doppelt bezahlen. Am {date} zieht es trotzdem auf die neue Version um, weil es Ihre Kontingente erweitert: Kündigen Sie {bundleName}, wenn Sie diese nicht brauchen.',
     BUNDLE_VERSION_OFFER_CHANGED:
@@ -260,11 +266,11 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
     FEATURE_WITHDRAWAL_OVERLAPS:
         '{featureKey} ist bis zum {date} zurückgezogen. Ein weiterer Rückzug kann frühestens an diesem Tag beginnen.',
     FEATURE_WITHDRAWAL_REDUCTION_NOT_REACHED:
-        'Die Minderung für {key} bei Abrechnung {billingCycle} betrifft nichts, was dieser Rückzug erreicht.',
+        'Die Minderung für {key} ({billingCycle} abgerechnet) betrifft nichts, was dieser Rückzug erreicht.',
     FEATURE_WITHDRAWAL_REDUCTION_NAMED_TWICE:
-        'Die Minderung für {key} bei Abrechnung {billingCycle} ist doppelt angegeben.',
+        'Die Minderung für {key} ist für denselben Abrechnungsrhythmus ({billingCycle}) doppelt angegeben.',
     FEATURE_WITHDRAWAL_REDUCTION_EXCEEDS_PRICE:
-        'Die Minderung für {key} bei Abrechnung {billingCycle} ist höher als der niedrigste Preis, den sie mindert: {price}.',
+        'Die Minderung für {key} ({billingCycle} abgerechnet) ist höher als der niedrigste Preis, den sie mindert: {price}.',
     FEATURE_WITHDRAWAL_PREVIEW_CHANGED:
         'Die Abonnements, die dieser Rückzug erreicht, haben sich seit der Anzeige geändert. Sehen Sie sie erneut an, bevor Sie ihn ankündigen.',
     FEATURE_WITHDRAWAL_NOT_FOUND: 'Rückzug {withdrawalId} nicht gefunden.',
@@ -281,7 +287,7 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
     FEATURE_WITHDRAWAL_END_NOW_UNSUPPORTED:
         'Ihre Kündigung ist erfasst und kann hier nicht vorgezogen werden: Es läuft bis {lastDay}, und bis dahin gilt die Minderung.',
     FEATURE_WITHDRAWAL_END_CONTRACT_NOT_WRITTEN:
-        'Der Vertrag ohne dieses Add-on konnte nicht geschrieben werden, deshalb wurde es nicht beendet. Bitte versuchen Sie es später erneut.',
+        'Der Vertrag ohne dieses Zusatzpaket konnte nicht geschrieben werden, deshalb wurde es nicht beendet. Bitte versuchen Sie es später erneut.',
     RETIREMENT_SWITCH_NOT_PENDING:
         'Für Ihre Version steht keine Einstellung mehr bevor. Es gibt nichts, wohin Sie wechseln könnten.',
     RETIREMENT_SWITCH_IN_TRIAL: 'Der Wechsel ist möglich, sobald Ihre Testphase endet.',
@@ -310,20 +316,20 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
     TRIAL_CONTRACT_ENDED:
         'Der Vertrag dieses Abonnements hat seit dem Ende der Testphase geendet, und keiner läuft. Die Testphase lässt sich ab dem Ende des Vertrags umwandeln, wenn es als Beginn der bezahlten Zeit (`from`) genannt wird.',
     PLAN_LOCKED:
-        'Aktiver Sondervertrag {planName} — für einen Paketwechsel wenden Sie sich bitte an die Vertragsverwaltung.',
+        'Sie haben einen Sondervertrag ({planName}). Für einen Paketwechsel wenden Sie sich bitte an Ihren Anbieter.',
     QUOTA_OVER_TARGET:
-        'Aktuelle Nutzung {used} überschreitet das Limit von {targetMax} ({quotaKey}), das Sie mit dem Paket {planName} hätten. Bitte zuerst die Nutzung reduzieren.',
+        'Das Paket {planName} reicht für Ihren jetzigen Verbrauch nicht: Sie nutzen {used}, das Limit liegt dort bei {targetMax} ({quotaKey}). Bitte verringern Sie zuerst den Verbrauch.',
     FEATURE_LOST:
-        'Beim Wechsel verlieren Sie den Zugriff auf eine Funktion. Vorhandene Daten bleiben erhalten und werden nie gelöscht — ein späteres Upgrade schaltet sie wieder frei.',
+        'Mit dem Wechsel verlieren Sie den Zugriff auf eine Funktion. Der Wechsel löscht keine Daten. In einem größeren Paket können Sie sie später wieder nutzen.',
     FEATURES_LOST:
-        'Beim Wechsel verlieren Sie den Zugriff auf {count} Funktionen. Vorhandene Daten bleiben erhalten und werden nie gelöscht — ein späteres Upgrade schaltet sie wieder frei.',
-    NO_CHANGE: 'Zielpaket und Abrechnungsrhythmus entsprechen bereits dem aktuellen Stand.',
+        'Mit dem Wechsel verlieren Sie den Zugriff auf {count} Funktionen. Der Wechsel löscht keine Daten. In einem größeren Paket können Sie sie später wieder nutzen.',
+    NO_CHANGE: 'Dieses Paket und diesen Abrechnungsrhythmus haben Sie bereits.',
     CANCELLATION_LOCKS_THE_CYCLE:
-        'Dieses Abonnement ist gekündigt, sein Abrechnungsrhythmus kann daher nicht wechseln. Das Paket schon — behalten Sie den aktuellen Rhythmus, um es heute zu wechseln.',
+        'Dieses Abonnement ist gekündigt, deshalb kann sein Abrechnungsrhythmus nicht mehr wechseln. Das Paket können Sie weiterhin wechseln, wenn Sie den aktuellen Rhythmus behalten.',
     ADD_ON_ENDS_WITH_CHANGE:
-        '{bundleName} ist in {coveredBy} enthalten. Ihr Add-on endet mit diesem Wechsel, und {creditNet} {currency} des schon Bezahlten rechnen wir Ihnen an.',
+        '{bundleName} ist in {coveredBy} enthalten. Ihr Zusatzpaket endet mit diesem Wechsel, und {creditNet} {currency} des schon Bezahlten rechnen wir Ihnen an.',
     ADD_ON_ENDS_WITH_CHANGE_NOTHING_TO_CREDIT:
-        '{bundleName} ist in {coveredBy} enthalten, deshalb endet Ihr Add-on mit diesem Wechsel.',
+        '{bundleName} ist in {coveredBy} enthalten, deshalb endet Ihr Zusatzpaket mit diesem Wechsel.',
     ADD_ON_ENDS_WITH_BOOKING:
         '{coveredBy} enthält alle Funktionen von {bundleName}. {bundleName} endet mit dieser Buchung, und {creditNet} {currency} des schon Bezahlten rechnen wir Ihnen an.',
     ADD_ON_ENDS_WITH_BOOKING_NOTHING_TO_CREDIT:
@@ -335,19 +341,19 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
     ADD_ON_FEATURES_IN_PLAN:
         '{coveredBy} enthält bereits alle Funktionen von {bundleName}. {bundleName} läuft wegen seines Kontingents weiter.',
     CYCLE_SHORTENS_AT_TERM_END:
-        'Ein monatlich abgerechnetes {planName} kann nicht innerhalb der laufenden Jahreslaufzeit beginnen. Das Upgrade greift zum Ende dieser Laufzeit; wer es sofort möchte, behält den jährlichen Rhythmus.',
+        '{planName} mit monatlicher Abrechnung kann erst beginnen, wenn die laufende Jahreslaufzeit endet. Möchten Sie sofort wechseln, behalten Sie die jährliche Abrechnung.',
     BUNDLE_BOOKING_OUTLASTS_TARGET_CYCLE:
-        '{bundleName} wird jährlich abgerechnet und läuft frühestens bis {lastDay}; ein monatlich abgerechnetes Paket kann es nicht tragen. Ist es gekündigt, geht ein Wechsel durch, der am {until} oder später wirksam wird — oder behalten Sie den jährlichen Rhythmus.',
+        '{bundleName} wird jährlich abgerechnet und läuft frühestens bis {lastDay}. Neben einem monatlich abgerechneten Paket ist das nicht möglich. Ist {bundleName} gekündigt, können Sie zum {until} oder später wechseln. Oder behalten Sie die jährliche Abrechnung.',
     BUNDLE_BOOKING_DOES_NOT_FIT_TARGET_PLAN:
-        '{bundleName} kann im Paket {planName} nicht laufen und läuft frühestens bis {lastDay}. Ist es gekündigt, geht ein Wechsel durch, der am {until} oder später wirksam wird — oder wählen Sie ein anderes Paket.',
+        '{bundleName} kann im Paket {planName} nicht laufen und läuft frühestens bis {lastDay}. Ist {bundleName} gekündigt, können Sie zum {until} oder später wechseln. Oder wählen Sie ein anderes Paket.',
     BUNDLE_REPLACEMENT_DOES_NOT_FIT_TARGET_PLAN:
-        '{bundleName} läuft ab dem {from} auf Version {version} weiter, die im Paket {planName} nicht laufen kann. Kündigen Sie es, dann geht der Wechsel durch — oder wählen Sie ein anderes Paket.',
+        '{bundleName} läuft ab dem {from} auf Version {version} weiter, die im Paket {planName} nicht laufen kann. Kündigen Sie {bundleName}, dann ist der Wechsel möglich. Oder wählen Sie ein anderes Paket.',
     REDUNDANT_FEATURES:
-        'Der Plan oder ein anderes gebuchtes Bundle enthält bereits {count} der Funktionen aus diesem Bundle — mit der Buchung werden sie doppelt bezahlt.',
+        'Ihr Paket oder ein anderes gebuchtes Zusatzpaket enthält schon Funktionen dieses Zusatzpakets (Anzahl: {count}). Mit der Buchung bezahlen Sie dafür doppelt.',
     MINIMUM_TERM_BINDS:
-        'Die Mindestlaufzeit reicht über das Ende der Periode hinaus — die Kündigung wird erst zum Ende der Mindestlaufzeit wirksam.',
+        'Die Mindestlaufzeit reicht über das Ende des Abrechnungszeitraums hinaus. Die Kündigung wird deshalb erst zum Ende der Mindestlaufzeit wirksam.',
     BUNDLE_FEATURE_DEPENDENCY_UNSATISFIED:
-        'Das Bundle setzt [{features}] voraus — weder im Plan noch in den aktiven Bundles vorhanden.',
+        'Dieses Zusatzpaket braucht Funktionen, die weder Ihr Paket noch Ihre anderen Zusatzpakete enthalten: {features}.',
     ONBOARDING_CREATE_FAILED:
         'Das Konto konnte nicht angelegt werden. Bitte versuchen Sie es noch einmal.',
     ONBOARDING_PROMO_NOT_AVAILABLE:
@@ -355,38 +361,38 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
     ONBOARDING_PROMO_NOT_REDEEMED:
         'Ihr Paket ist aktiv, aber der Code {promoCode} konnte nicht eingelöst werden. Bitte wenden Sie sich an den Support.',
     ONBOARDING_ADD_ON_RUNS_ON:
-        '{bundleName} ist jetzt in Ihrem Paket enthalten, wurde aber geändert, während das Paket aktiviert wurde. Das Add-on läuft daneben weiter; kündigen Sie es, wenn Sie es nicht mehr brauchen.',
+        '{bundleName} ist jetzt in Ihrem Paket enthalten, wurde aber geändert, während das Paket aktiviert wurde. Das Zusatzpaket läuft daneben weiter. Kündigen Sie es, wenn Sie es nicht mehr brauchen.',
     ONBOARDING_ADD_ONS_NOT_AVAILABLE:
-        'Ihr Paket ist aktiv, aber die gewählten Add-ons wurden nicht gebucht: Add-ons lassen sich hier zurzeit nicht buchen.',
+        'Ihr Paket ist aktiv, aber die gewählten Zusatzpakete wurden nicht gebucht: Zusatzpakete lassen sich hier zurzeit nicht buchen.',
     ONBOARDING_ADD_ON_MOVED_MEANWHILE:
-        '{bundleName} wurde nicht gebucht: Ein Add-on, das darin enthalten ist, hat sich in der Zwischenzeit geändert. Bitte buchen Sie es noch einmal.',
+        '{bundleName} wurde nicht gebucht: Ein Zusatzpaket, das darin enthalten ist, hat sich in der Zwischenzeit geändert. Bitte buchen Sie es noch einmal.',
     ONBOARDING_ADD_ON_NOT_WRITTEN:
         '{bundleName} wurde wegen eines technischen Fehlers nicht gebucht. Bitte buchen Sie es noch einmal.',
     BUNDLE_PREVIEW_ARGUMENT_AMBIGUOUS:
         'Genau eines von bundleVersionId (Vorschau fürs Buchen) oder subscriptionBundleId (Vorschau fürs Kündigen) muss angegeben sein.',
     SUBSCRIPTION_PK_MISSING:
-        'Der Adapter hat einen SubscriptionUsageRecord ohne id geliefert. Bitte den Primärschlüssel der Subscription durchreichen (siehe SubscriptionUsageRecord.id).',
+        'Der Adapter hat einen SubscriptionUsageRecord ohne id geliefert. Bitte den Primärschlüssel des Abonnements durchreichen (siehe SubscriptionUsageRecord.id).',
     LIMIT_EXCEEDED: 'Das Limit für {dimension} ist erreicht: {used} von {max}.',
-    QUOTA_DIMENSION_UNKNOWN: 'Unbekannte Quota-Dimension "{dimension}".',
+    QUOTA_DIMENSION_UNKNOWN: 'Das Kontingent „{dimension}“ ist nicht bekannt.',
     // ── promo ──
     PROMO_CODE_NOT_FOUND: 'Code nicht gefunden',
     PROMO_CODE_ALREADY_EXISTS:
         'Diesen Code gibt es bereits, oder ein gelöschter Code trägt ihn; ein gelöschter Code behält seinen Namen.',
     PROMO_CODE_HAS_REDEMPTIONS:
-        'Der Code wurde bereits eingelöst oder ist für einen laufenden Checkout reserviert — er lässt sich nicht per Soft-Delete entfernen. Pausieren Sie ihn stattdessen.',
+        'Der Code wurde schon eingelöst oder ist für einen laufenden Kauf reserviert und lässt sich deshalb nicht löschen. Pausieren Sie ihn stattdessen.',
     PROMO_CODE_NOT_REDEEMABLE: 'Der Code lässt sich nicht einlösen: {reason}',
     PROMO_CODE_FORMAT_INVALID:
         'Der Code darf nur Großbuchstaben, Ziffern, "-" und "_" enthalten (4–32 Zeichen).',
     PROMO_PERCENT_OUT_OF_RANGE: 'Der Prozentwert muss zwischen 0 und 100 liegen.',
     PROMO_AMOUNT_NOT_POSITIVE: 'Der Betrag muss positiv sein.',
     PROMO_ONE_OFF_WITH_DURATION: 'Ein einmaliger Rabatt darf keine Laufzeit haben.',
-    PROMO_DURATION_INVALID: 'Ungültige Laufzeit (höchstens 24 Monate oder Abrechnungsperioden).',
+    PROMO_DURATION_INVALID: 'Ungültige Laufzeit (höchstens 24 Monate oder Abrechnungszeiträume).',
     PROMO_VALIDITY_WINDOW_INVALID: 'Ungültiger Gültigkeitszeitraum.',
     PROMO_PLAN_NOT_DISCOUNTABLE: 'Der {plan}-Plan lässt sich nicht rabattieren.',
     PROMO_MIN_AMOUNT_NOT_POSITIVE: 'Der Mindest-Bruttobetrag des Plans muss positiv sein.',
     PROMO_WOULD_PRODUCE_ZERO_INVOICE:
-        'Bei absoluten Beträgen muss der Rabatt unter dem niedrigsten anwendbaren Planpreis bleiben, oder allowZeroInvoice muss aktiviert sein.',
-    PROMO_MAX_REDEMPTIONS_LOWERED: 'maxRedemptions lässt sich nicht senken.',
+        'Ein Rabatt als Betrag muss unter dem niedrigsten Preis der gewählten Pläne bleiben. Sonst muss eine Rechnung ohne Betrag ausdrücklich zugelassen sein.',
+    PROMO_MAX_REDEMPTIONS_LOWERED: 'Die Höchstzahl der Einlösungen lässt sich nicht senken.',
     // ── contract ──
     SUBSCRIPTION_CONTRACT_TAX_RATE_NOT_DECIDED:
         'Der Vertrag nennt in {field} {stated} %, der Steueradapter entscheidet {decided} %.',
@@ -397,13 +403,13 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
     CONTRACT_CONFIRMATION_NOT_ARCHIVED:
         'Für den Vertrag {contractId} ist keine Bestätigung archiviert: Er wurde vor den Bestätigungen geschlossen, oder seine Bestätigung wird noch erstellt.',
     CONTRACT_CONFIRMATION_PARTIES_UNCONFIRMED:
-        'Der Vertrag {contractId} sagt nicht, wer seine Parteien beim Schreiben waren – eine Migration hat sie übernommen, oder er nennt keinen Aussteller –, deshalb wird er nicht bestätigt.',
+        'Der Vertrag {contractId} wird nicht bestätigt, weil er nicht sagt, wer seine Parteien beim Schreiben waren. Eine Migration hat sie übernommen, oder er nennt keinen Aussteller.',
     CONTRACT_CONFIRMATION_NO_INVOICE_EMAIL:
         'Der Vertragspartner {subscriberId} hat keine Rechnungs-E-Mail; seine Vertragsbestätigung wird versendet, sobald eine eingetragen ist.',
     CONTRACT_CONFIRMATION_TERMS_NOT_ARCHIVED:
         'Die AGB der Version {version}, die der Vertrag {contractId} festhält, liegen nicht im Archiv; seine Bestätigung wird ohne sie nicht versendet.',
     SUBSCRIPTION_INVOICE_CHARGE_INVOICED:
-        "Die Forderung '{chargeId}' steht bereits auf einer Rechnung.",
+        'Die Forderung „{chargeId}“ steht bereits auf einer Rechnung.',
     SUBSCRIPTION_INVOICE_ALREADY_CANCELLED:
         'Die Rechnung {number} ist bereits storniert. Wurde sie ersetzt, wird ein Fehler in ihrer Ersatzrechnung korrigiert, indem die Ersatzrechnung storniert wird.',
     SUBSCRIPTION_INVOICE_NOT_YET_ARCHIVED:
@@ -416,7 +422,7 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
     SUBSCRIPTION_INVOICE_LINE_NAMED_TWICE:
         'Die Stornierung der Rechnung {number} nennt die Position {position} zweimal.',
     SUBSCRIPTION_INVOICE_LINE_NOT_CORRECTABLE:
-        'Die Position {position} der Rechnung {number} fordert nichts – ein Rabatt, eine Gutschrift oder eine Korrektur. Ein Rabatt folgt dem, was er reduziert hat.',
+        'Die Position {position} der Rechnung {number} fordert nichts. Sie ist ein Rabatt, eine Gutschrift oder eine Korrektur. Ein Rabatt folgt dem, was er reduziert hat.',
     SUBSCRIPTION_INVOICE_LINE_OWED_INVALID:
         'Was von der Position {position} der Rechnung {number} noch geschuldet ist, liegt bei mindestens null und unter den {standsAt}, auf denen sie steht, in ganzen Cent, nicht bei {owed}. Eine voll geschuldete Position wird nicht genannt.',
     SUBSCRIPTION_INVOICE_CORRECTION_LEAVES_A_CREDIT:
@@ -442,9 +448,9 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
     SUBSCRIPTION_INVOICE_WRITE_OFF_DELETION_UNDER_WAY:
         'Die Löschung eines Mandanten des Vertragspartners der Rechnung {number} hat begonnen und ist nicht abgeschlossen. Führen Sie die Löschung zu Ende, dann buchen Sie die Rechnung aus.',
     SUBSCRIPTION_INVOICE_WRITE_OFF_COLLECTION_UNDER_WAY:
-        'Ein Einzug der Rechnung {number} oder einer Rechnung, die sie ersetzt hat, ist unterwegs. Buchen Sie sie aus, sobald das Gateway geantwortet hat.',
+        'Ein Einzug der Rechnung {number} oder einer Rechnung, die sie ersetzt hat, ist unterwegs. Buchen Sie sie aus, sobald der Zahlungsanbieter geantwortet hat.',
     SUBSCRIPTION_INVOICE_WRITE_OFF_PAGE_PAYMENT_UNDER_WAY:
-        'Eine Zahlung über einen Zahlungslink für die Rechnung {number} oder für eine Rechnung, die sie ersetzt hat, ist unterwegs. Buchen Sie sie nur aus, wenn das Gateway meldet, dass die Zahlung gescheitert ist.',
+        'Eine Zahlung über einen Zahlungslink für die Rechnung {number} oder für eine Rechnung, die sie ersetzt hat, ist unterwegs. Buchen Sie sie nur aus, wenn der Zahlungsanbieter meldet, dass die Zahlung gescheitert ist.',
     SUBSCRIPTION_INVOICE_WRITE_OFF_LINK_USABLE:
         'Ein Zahlungslink der Rechnung {number} ist bis einschließlich {through} nutzbar. Buchen Sie die Rechnung nach diesem Tag aus.',
     SUBSCRIPTION_INVOICE_WRITE_OFF_PAGE_OPEN:
@@ -456,7 +462,7 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
     SUBSCRIPTION_INVOICE_PAYMENT_LINK_DELETION_UNDER_WAY:
         'Die Löschung eines Mandanten des Vertragspartners der Rechnung {number} hat begonnen und ist nicht abgeschlossen. Führen Sie die Löschung zu Ende, dann senden Sie den Zahlungslink.',
     SUBSCRIPTION_INVOICE_PAYMENT_LINK_PAYMENT_UNDER_WAY:
-        'Eine Zahlung für die Rechnung {number} oder für eine Rechnung, die sie ersetzt hat, ist unterwegs. Senden Sie einen Zahlungslink nur, wenn das Gateway meldet, dass sie gescheitert ist.',
+        'Eine Zahlung für die Rechnung {number} oder für eine Rechnung, die sie ersetzt hat, ist unterwegs. Senden Sie einen Zahlungslink nur, wenn der Zahlungsanbieter meldet, dass sie gescheitert ist.',
     SUBSCRIPTION_INVOICE_PAYMENT_LINK_NO_ADDRESS:
         'Es gibt keine E-Mail-Adresse, an die ein Zahlungslink der Rechnung {number} gehen kann: Die Akte des Vertragspartners nennt keine Rechnungs-E-Mail. Schreiben Sie dem Vertragspartner stattdessen an die Anschrift auf der Rechnung.',
     SUBSCRIPTION_INVOICE_PAYMENT_LINK_CURRENCY:
@@ -466,11 +472,11 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
     SUBSCRIPTION_INVOICE_CONTENT_INCOMPLETE:
         'Der Rechnung fehlt, was der Steueradapter {adapter} verlangt: {missing}. Sie wird ausgestellt, sobald es ergänzt ist.',
     SUBSCRIPTION_INVOICE_PARTIES_UNCONFIRMED:
-        'Der Vertrag {contractId} sagt nicht, wer seine Parteien bei Vertragsschluss waren – eine Migration hat sie übernommen, oder er nennt keinen Aussteller –, deshalb werden seine Forderungen nicht in Rechnung gestellt.',
+        'Die Forderungen des Vertrags {contractId} werden nicht in Rechnung gestellt, weil er nicht sagt, wer seine Parteien bei Vertragsschluss waren. Eine Migration hat sie übernommen, oder er nennt keinen Aussteller.',
     SUBSCRIPTION_INVOICE_MANDATE_MISSING:
-        'Die Lastschrift {paymentMethodId} nennt keine Mandatsreferenz, die vor dem Einzug angekündigt werden muss. Die Rechnung wartet, bis die Zahlungsart ersetzt ist.',
+        'Die Lastschrift {paymentMethodId} nennt keine Mandatsreferenz, die vor dem Einzug angekündigt werden muss. Die Rechnung wartet, bis das Zahlungsmittel ersetzt ist.',
     SUBSCRIPTION_INVOICE_NO_PAYMENT_METHOD:
-        'Der Vertragspartner {subscriberId} hat keine Zahlungsart in Gebrauch. Die Rechnung wird eingezogen, sobald er eine hat.',
+        'Der Vertragspartner {subscriberId} hat kein Zahlungsmittel in Gebrauch. Die Rechnung wird eingezogen, sobald er eines hat.',
     SUBSCRIPTION_INVOICE_FAILURE_NOT_TOLD:
         'Die Lastschrift wird angekündigt, sobald dem Vertragspartner mitgeteilt ist, dass der Einzug {attemptKey} gescheitert ist.',
     SUBSCRIPTION_INVOICE_DOCUMENT_CHANGED:
@@ -481,7 +487,7 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
         'Das archivierte Dokument der Rechnung {invoiceId} passt nicht zur beim Rendern festgehaltenen Prüfsumme und wird nicht herausgegeben.',
     SUBSCRIPTION_INVOICE_DOCUMENT_NOT_ARCHIVED:
         'Das Dokument der Rechnung {invoiceId} ist noch nicht archiviert.',
-    SUBSCRIPTION_INVOICE_NOT_FOUND: "Keine Rechnung '{invoiceId}'.",
+    SUBSCRIPTION_INVOICE_NOT_FOUND: 'Keine Rechnung „{invoiceId}“.',
     SUBSCRIPTION_INVOICE_REGISTER_RANGE_REVERSED:
         'Das Register wird von einem Monat bis zu einem späteren gelesen, und {until} liegt vor {from}.',
     SUBSCRIPTION_INVOICE_REGISTER_RANGE_TOO_LONG:
@@ -491,12 +497,12 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
     SUBSCRIPTION_INVOICE_NO_INVOICE_EMAIL:
         'Der Vertragspartner {subscriberId} hat keine Rechnungs-E-Mail; seine Rechnung wird versendet, sobald eine eingetragen ist.',
     SUBSCRIBER_CREDIT_NOT_FOUND:
-        "Kein Guthaben '{creditId}' des Vertragspartners dieses Mandanten.",
+        'Kein Guthaben „{creditId}“ des Vertragspartners dieses Mandanten.',
     SUBSCRIBER_PAYOUT_EXCEEDS_CREDIT:
         'Vom Guthaben {creditId} sind noch {open} offen; mehr wird nicht ausgezahlt, und nichts wurde erfasst.',
     SUBSCRIBER_PAYOUT_NOT_MADE_YET:
         'Eine Auszahlung wird erfasst, wenn sie erfolgt ist: {paidOn} liegt nach heute, {today}.',
-    SUBSCRIBER_RECONCILIATION_CASE_NOT_FOUND: "Ungeklärte Zahlung '{caseId}' nicht gefunden",
+    SUBSCRIBER_RECONCILIATION_CASE_NOT_FOUND: 'Ungeklärte Zahlung „{caseId}“ nicht gefunden',
     SUBSCRIBER_RECONCILIATION_CASE_CLOSED:
         'Der Fall {caseId} wurde am {closedAt} geschlossen; seine Notiz bleibt, und nichts wurde erfasst.',
     CHECKOUT_OFFER_LINE_ITEMS_REQUIRED:
@@ -504,19 +510,19 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
     CHECKOUT_OFFER_PLAN_LINE_ITEM_REQUIRED:
         'Ein Checkout-Angebot braucht eine eingefrorene Plan-Position.',
     CHECKOUT_OFFER_BUNDLE_LINE_ITEMS_REQUIRED:
-        'Jede gewählte Bundle-Version braucht eine eingefrorene Bundle-Position.',
+        'Jedes gewählte Zusatzpaket braucht eine eingefrorene Zusatzpaket-Position.',
     CHECKOUT_OFFER_BUNDLE_VERSION_NOT_BOOKABLE:
-        'Mindestens eine Bundle-Version aus dem Checkout-Angebot ist nicht mehr buchbar.',
+        'Mindestens ein Zusatzpaket aus dem Angebot ist nicht mehr buchbar.',
     CHECKOUT_OFFER_FEATURE_DEPENDENCY_UNSATISFIED:
-        'Der gewählte Plan deckt nicht alle Feature-Abhängigkeiten ab: [{missingRequires}] fehlen in Plan und gewählten Bundles.',
+        'Für die gewählten Zusatzpakete fehlen Funktionen, die weder das Paket noch ein anderes gewähltes Zusatzpaket enthält: {missingRequires}.',
     CHECKOUT_OFFER_PLAN_NOT_OFFERED:
-        "Plan '{planKey}' wird derzeit nicht mit einem Preis für den Rhythmus {billingCycle} angeboten.",
+        'Das Paket {planKey} wird in diesem Abrechnungsrhythmus zurzeit nicht angeboten ({billingCycle}).',
     CHECKOUT_OFFER_BUNDLE_NOT_OFFERED:
-        "Bundle-Version '{bundleVersionId}' kann diesem Angebot nicht hinzugefügt werden ({reason}).",
+        'Dieses Zusatzpaket kann dem Angebot nicht hinzugefügt werden (Version {bundleVersionId}, Grund: {reason}).',
     CHECKOUT_OFFER_PROMO_CODE_NOT_ACCEPTED:
-        'Der Rabattcode kann auf dieses Angebot nicht angewendet werden ({reason}).',
+        'Der Rabattcode gilt für dieses Angebot nicht (Grund: {reason}).',
     CHECKOUT_OFFER_PRICE_NOT_CURRENT:
-        "Die Preise des Angebots '{offerId}' stimmen nicht mehr mit dem Katalog überein; bitte ein neues Angebot erstellen.",
+        'Die Preise des Angebots „{offerId}“ gelten nicht mehr. Bitte erstellen Sie ein neues Angebot.',
     SUBSCRIPTION_CONTRACT_LINE_ITEMS_REQUIRED: 'Ein Abo-Vertrag braucht mindestens eine Position.',
     SUBSCRIPTION_CONTRACT_PLAN_LINE_ITEM_REQUIRED:
         'Ein Abo-Vertrag braucht genau eine Plan-Grundposition.',
@@ -534,32 +540,29 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
         'Ein Abo-Vertrag nennt bei {field} einen Rabatt von {amount}; ein Rabatt zieht Geld ab und ist nie negativ.',
     SUBSCRIPTION_CONTRACT_TERMINATION_BEFORE_START:
         'effectiveUntil muss nach dem effectiveFrom des Vertrags liegen.',
-    CHECKOUT_OFFER_NOT_FOUND: "CheckoutOffer '{offerId}' nicht gefunden",
-    CHECKOUT_OFFER_EXPIRED:
-        "Checkout-Angebot '{offerId}' ist abgelaufen — '{action}' ist nicht mehr möglich",
-    CHECKOUT_OFFER_ALREADY_CONSUMED:
-        "Checkout-Angebot '{offerId}' wurde bereits eingelöst — '{action}' ist nicht mehr möglich",
+    CHECKOUT_OFFER_NOT_FOUND: 'Das Angebot „{offerId}“ wurde nicht gefunden.',
+    CHECKOUT_OFFER_EXPIRED: 'Das Angebot „{offerId}“ ist abgelaufen.',
+    CHECKOUT_OFFER_ALREADY_CONSUMED: 'Das Angebot „{offerId}“ wurde bereits angenommen.',
     CHECKOUT_OFFER_NOT_CONSUMED:
-        "CheckoutOffer '{offerId}' muss eingelöst sein, bevor der Vertrag entsteht",
+        'CheckoutOffer „{offerId}“ muss eingelöst sein, bevor der Vertrag entsteht',
     CHECKOUT_OFFER_CHANGED:
-        "Checkout-Angebot '{offerId}' hat sich während des Abschlusses geändert. Bitte neu laden.",
+        'Das Angebot „{offerId}“ hat sich während des Abschlusses geändert. Bitte laden Sie es neu.',
     CHECKOUT_OFFER_CONTRACT_IN_FORCE:
-        "Checkout-Angebot '{offerId}' schließt einen ersten Vertrag ab, und dieser Mandant hat bereits einen. Ein laufendes Abo ändert sich über seinen Plan und seine Add-ons.",
+        'Das Angebot „{offerId}“ ist für einen ersten Vertrag gedacht, und dieser Mandant hat bereits einen. Ein laufendes Abonnement ändert sich über sein Paket und seine Zusatzpakete.',
     CHECKOUT_OFFER_ADD_ON_BOOKED_IN_ANOTHER_VERSION:
-        "Checkout-Angebot '{offerId}' nennt Version {offeredVersion} des Add-ons '{bundleKey}', das dieser Mandant in Version {bookedVersion} gebucht hat (Buchung {subscriptionBundleId}). Die Version wechselt über das Angebot neben dem Add-on.",
-    SUBSCRIPTION_CONTRACT_NOT_FOUND: "SubscriptionContract '{contractId}' nicht gefunden",
+        'Das Angebot „{offerId}“ nennt Version {offeredVersion} des Zusatzpakets „{bundleKey}“, das dieser Mandant in Version {bookedVersion} gebucht hat (Buchung {subscriptionBundleId}). Die Version wechselt über das Angebot neben dem Zusatzpaket.',
+    SUBSCRIPTION_CONTRACT_NOT_FOUND: 'Abo-Vertrag „{contractId}“ nicht gefunden',
     NO_ACTIVE_SUBSCRIPTION_CONTRACT: 'Kein aktiver Abo-Vertrag für Mandant {tenantId}',
-    SUBSCRIPTION_CONTRACT_ALREADY_CLOSED:
-        "SubscriptionContract '{contractId}' ist bereits geschlossen",
+    SUBSCRIPTION_CONTRACT_ALREADY_CLOSED: 'Abo-Vertrag „{contractId}“ ist bereits geschlossen',
     SUBSCRIPTION_CONTRACT_CHANGED:
-        "Die Verträge von Mandant '{tenantId}' haben sich geändert, während ein Nachfolger geschrieben oder ein Vertrag beendet wurde, oder einer beginnt nach dem Zeitpunkt, ab dem der Nachfolger gälte, sodass er neben einem anderen liefe. Es wurde nichts geschrieben.",
+        'Die Verträge von Mandant „{tenantId}“ haben sich geändert, während ein Nachfolger geschrieben oder ein Vertrag beendet wurde, oder einer beginnt nach dem Zeitpunkt, ab dem der Nachfolger gälte, sodass er neben einem anderen liefe. Es wurde nichts geschrieben.',
     SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED:
-        "Mandant '{tenantId}' hat zum {at} keinen Vertrag in Kraft, dem der Vertrag dieser Änderung folgen könnte, und ein Lauf schließt keinen an Stelle des Vertragspartners. Es wurde nichts geschrieben.",
+        'Mandant „{tenantId}“ hat zum {at} keinen Vertrag in Kraft, dem der Vertrag dieser Änderung folgen könnte, und ein Lauf schließt keinen an Stelle des Vertragspartners. Es wurde nichts geschrieben.',
     // ── subscriber ──
     SUBSCRIBER_REQUIRED:
-        "Mandant '{tenantId}' hat keinen Vertragspartner. Ohne ihn wird nichts vereinbart oder berechnet: Zuerst muss der Vertragspartner des Mandanten angelegt werden.",
-    SUBSCRIBER_ALREADY_EXISTS: "Mandant '{tenantId}' hat bereits einen Vertragspartner.",
-    SUBSCRIBER_NOT_FOUND: "Vertragspartner '{subscriberId}' nicht gefunden",
+        'Mandant „{tenantId}“ hat keinen Vertragspartner. Ohne ihn wird nichts vereinbart oder berechnet: Zuerst muss der Vertragspartner des Mandanten angelegt werden.',
+    SUBSCRIBER_ALREADY_EXISTS: 'Mandant „{tenantId}“ hat bereits einen Vertragspartner.',
+    SUBSCRIBER_NOT_FOUND: 'Vertragspartner „{subscriberId}“ nicht gefunden',
     SUBSCRIBER_LEGAL_NAME_REQUIRED: 'Ein Vertragspartner braucht seinen rechtlichen Namen.',
     SUBSCRIBER_DETAIL_INVALID: 'Das Feld {field} des Vertragspartners ist ungültig.',
     SUBSCRIBER_IDENTITY_INCOMPLETE:
@@ -625,20 +628,20 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
     RESUME_NOT_CONFIGURED: 'Eine begonnene Registrierung lässt sich hier nicht fortsetzen.',
     CONFIGURATOR_NOT_CONFIGURED: 'Der Konfigurator steht nicht zur Verfügung.',
     CONFIG_NOT_SAVED: 'Die Konfiguration konnte nicht gespeichert werden.',
-    PLAN_NOT_AVAILABLE: 'Dieser Plan steht nicht zur Verfügung.',
-    PLAN_NOT_SELECTED: 'Bitte wählen Sie zuerst einen Plan aus.',
+    PLAN_NOT_AVAILABLE: 'Dieses Paket steht nicht zur Verfügung.',
+    PLAN_NOT_SELECTED: 'Bitte wählen Sie zuerst ein Paket aus.',
     MODEL_NOT_AVAILABLE: 'Diese Option steht nicht zur Verfügung.',
     // ── payments ──
-    PAYMENTS_NOT_CONFIGURED: 'Zahlungsmethoden können hier noch nicht hinterlegt werden.',
+    PAYMENTS_NOT_CONFIGURED: 'Zahlungsmittel können hier noch nicht hinterlegt werden.',
     PAYMENT_GATEWAY_ACCOUNT_UNKNOWN:
-        "Unter '{account}' ist kein Konto eines Zahlungsanbieters eingerichtet.",
+        'Unter „{account}“ ist kein Konto eines Zahlungsanbieters eingerichtet.',
     PAYMENT_CALLBACK_REJECTED: 'Die Rückmeldung des Zahlungsanbieters ließ sich nicht prüfen.',
     PAYMENT_RETURN_URL_NOT_ALLOWED:
         'Die {field} führt auf eine Seite, zu der diese Installation nicht zurückleitet.',
     PAYMENT_GATEWAY_FAILED:
         'Der Zahlungsanbieter hat nicht wie erwartet geantwortet. Bitte versuchen Sie es in ein paar Minuten noch einmal.',
     // ── entitlement (code lives in upsell.types.ts) ──
-    [FEATURE_NOT_LICENSED]: 'Das Feature {featureKeys} ist im aktuellen Plan nicht enthalten.',
+    [FEATURE_NOT_LICENSED]: 'In Ihrem Paket nicht enthalten: {featureKeys}.',
     // ── settings ──
     SETTINGS_CHANGE_NOT_FOUND: 'Keine aufgezeichnete Einstellungsänderung hat diese ID.',
     TERMS_VERSION_CHANGED:
@@ -718,7 +721,7 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
     TENANT_DELETION_REASON_INVALID_CHARACTER:
         'Der Grund enthält ein Zeichen, das sich nicht speichern lässt (NUL). Bitte entfernen Sie es oder geben Sie den Grund neu ein.',
     TENANT_DELETION_NOT_FOUND:
-        'Für einen Mandanten mit der Id {tenantId} hat keine Löschung begonnen. Erwartet wird die Id des Mandanten, nicht sein Slug; das Server-Log und das Protokoll der Löschung beim Vertragspartner nennen sie.',
+        'Für einen Mandanten mit der Id {tenantId} hat keine Löschung begonnen. Erwartet wird die Id des Mandanten, nicht sein Kurzname; das Server-Log und das Protokoll der Löschung beim Vertragspartner nennen sie.',
     TENANT_DELETION_CLOSED:
         'Die Löschung dieses Mandanten wurde am {closedOn} abgeschlossen. Es gibt nichts mehr wieder aufzunehmen.',
     TENANT_DELETION_NOT_HALTED:

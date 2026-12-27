@@ -2370,6 +2370,7 @@ _Tested by:_
     - withdrawing in the dialog
         - says whom it reaches, who holds it only by special terms, and who ends before
         - asks a reduction per plan in its rhythm, and says which amount it cannot send
+        - writes the lowest price in the currency the installation sells in
         - a blocker is said in the operator’s words, with its date as they read one, and refuses the
           button
 - `packages/ui-vue/tests/use-feature-withdrawals.test.js`

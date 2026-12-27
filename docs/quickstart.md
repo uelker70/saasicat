@@ -138,7 +138,7 @@ jq '.capabilities[].capabilityKey' var/discovery-snapshot.json   # → "notes.cr
 
 Set `SETUP_TOKEN` in the environment and restart. While no SUPER_ADMIN exists,
 the login page offers the first-run wizard instead of a password field: token,
-email, password, TOTP. It disables itself the moment the account exists.
+email, password, one-time code. It disables itself the moment the account exists.
 
 ## 6 — Scaffold the admin, and verify
 

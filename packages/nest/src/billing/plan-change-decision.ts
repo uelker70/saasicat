@@ -24,6 +24,7 @@ import type {
 import { BILLING_ERROR_CODES, installationZoneOf } from '@saasicat/core';
 
 import { cancellationHasLanded } from '../entitlement/landed-cancellation.js';
+import { codedError } from '../errors/coded-error.js';
 import {
     agreementNamed,
     type AgreementSettings,
@@ -106,8 +107,7 @@ export async function decidePlanChange(
     // reads has already landed.
     if (cancellationHasLanded(sub, at)) {
         throw new ConflictException({
-            code: 'SUBSCRIPTION_ENDED',
-            message: 'This subscription has ended. Its plan can no longer be changed.',
+            ...codedError(BILLING_ERROR_CODES.SUBSCRIPTION_ENDED),
             canceledEffectiveAt: sub.canceledEffectiveAt ?? sub.canceledAt ?? null,
         });
     }
@@ -138,10 +138,7 @@ export async function decidePlanChange(
     const cancellationOutstanding = (sub.canceledEffectiveAt ?? sub.canceledAt) !== null;
     if (cancellationOutstanding && dto.billingCycle !== sub.billingCycle) {
         throw new ConflictException({
-            code: 'CANCELLATION_LOCKS_THE_CYCLE',
-            message:
-                'This subscription is cancelled, so its billing cycle cannot change. ' +
-                'The plan can.',
+            ...codedError(BILLING_ERROR_CODES.CANCELLATION_LOCKS_THE_CYCLE),
             canceledEffectiveAt: sub.canceledEffectiveAt ?? sub.canceledAt ?? null,
             billingCycle: sub.billingCycle,
         });
@@ -155,8 +152,7 @@ export async function decidePlanChange(
     const decision = await ports.planPreview.preview(tenantId, dto.plan, dto.billingCycle, at);
     if (decision.blockers.length > 0) {
         throw new BadRequestException({
-            code: BILLING_ERROR_CODES.PLAN_CHANGE_BLOCKED,
-            message: 'Plan change is blocked.',
+            ...codedError(BILLING_ERROR_CODES.PLAN_CHANGE_BLOCKED),
             blockers: decision.blockers,
         });
     }
@@ -214,8 +210,7 @@ export async function decidePlanChange(
     // it was when the subscription was fetched.
     if (cancellationHasLanded(sub, new Date())) {
         throw new ConflictException({
-            code: 'SUBSCRIPTION_ENDED',
-            message: 'This subscription ended while the request was being decided.',
+            ...codedError(BILLING_ERROR_CODES.SUBSCRIPTION_ENDED),
             canceledEffectiveAt: sub.canceledEffectiveAt ?? sub.canceledAt ?? null,
         });
     }

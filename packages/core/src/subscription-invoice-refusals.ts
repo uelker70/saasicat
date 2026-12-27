@@ -1,5 +1,6 @@
 import { INVOICE_ERROR_CODES } from './error-codes.js';
-import { PersistenceRefusal } from './errors.js';
+import type { PersistenceRefusal } from './errors.js';
+import { refusal } from './refusal.js';
 
 /**
  * A charge that already stands on an invoice: what the unique `chargeId` of
@@ -7,12 +8,7 @@ import { PersistenceRefusal } from './errors.js';
  * invoice is not written and its number not drawn.
  */
 export function subscriptionInvoiceChargeInvoiced(chargeId: string): PersistenceRefusal {
-    return new PersistenceRefusal(
-        INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_CHARGE_INVOICED,
-        'moved',
-        `Charge '${chargeId}' already stands on an invoice.`,
-        { chargeId },
-    );
+    return refusal(INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_CHARGE_INVOICED, 'moved', { chargeId });
 }
 
 /**
@@ -20,12 +16,7 @@ export function subscriptionInvoiceChargeInvoiced(chargeId: string): Persistence
  * meets the first (`SC-PRIC-036`). Nothing is written and no number is drawn.
  */
 export function subscriptionInvoiceAlreadyCancelled(number: string): PersistenceRefusal {
-    return new PersistenceRefusal(
-        INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_ALREADY_CANCELLED,
-        'moved',
-        `Invoice ${number} is cancelled already.`,
-        { number },
-    );
+    return refusal(INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_ALREADY_CANCELLED, 'moved', { number });
 }
 
 /**
@@ -38,10 +29,9 @@ export function subscriptionInvoiceDocumentChanged(
     recorded: string,
     rendered: string,
 ): PersistenceRefusal {
-    return new PersistenceRefusal(
-        INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_DOCUMENT_CHANGED,
-        'moved',
-        `The document rendered for invoice '${invoiceId}' differs from the one recorded for it.`,
-        { invoiceId, recorded, rendered },
-    );
+    return refusal(INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_DOCUMENT_CHANGED, 'moved', {
+        invoiceId,
+        recorded,
+        rendered,
+    });
 }

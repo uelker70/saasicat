@@ -318,7 +318,11 @@ describe('BundlesService — Strict mode check', () => {
                     bundleId: bundle.id,
                     features: ['SEPA_DIRECT_DEBIT', 'RECEIVABLES'],
                 }),
-            /STRICT_MODE_VIOLATIONS|strict-mode/,
+            (error) => {
+                assert.equal(error.getStatus(), 422);
+                assert.equal(error.getResponse().code, 'STRICT_MODE_VIOLATIONS');
+                return true;
+            },
         );
     });
 

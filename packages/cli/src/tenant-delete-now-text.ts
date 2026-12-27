@@ -1,5 +1,6 @@
 import {
     localMomentInZone,
+    moneyInFixedForm,
     type AdminTenantDeletionBegun,
     type AdminTenantDeletionPreview,
     type AdminTenantDeletionPreviewAllowed,
@@ -19,6 +20,12 @@ const HELD_BY: Readonly<Record<TenantDeletionHeldBeforeBeginning['reason'], stri
     pilot: 'its subscription is a pilot',
     'pilot-unknown': 'whether its subscription is a pilot cannot be told',
     suspended: 'the operator has suspended it',
+    'plan-change-due':
+        'a change of its plan is due and not made, so nothing is charged since the date of the ' +
+        'change and deleting the tenant loses what it owes from then on',
+    'account-unreadable':
+        'what it still owes cannot be worked out, so deleting the tenant loses it and nobody ' +
+        'knows how much; the server log says why',
 };
 
 /** Who took an export: a role, since the preview names nobody (`SC-PRIV-029`). */
@@ -62,6 +69,7 @@ export function deleteNowPreviewText(
                 : 'before its deletion day') +
             ' — nothing is written yet.',
         ...standing,
+        ...unchargedLines(preview),
         ...keepLines(preview),
         'Kinds of reason:',
         ...kindLines(preview),
@@ -127,6 +135,35 @@ function exportLines(
         ...(exportBlockedBySuspension
             ? ['A suspension kept the export from being taken at some moment since then.']
             : []),
+    ];
+}
+
+/**
+ * What the deletion takes along of the tenant's account, a line for each
+ * currency; none where nothing is open, and where it cannot be worked out, which
+ * the line of what holds the deletion says (`SC-ADM-077`). While a change of the
+ * plan is due and not made it is what is open for the time before the change, and
+ * where not knowing whether the tenant is a pilot hides that hold, it is said here
+ * that more is lost.
+ */
+function unchargedLines({ uncharged, heldBy }: AdminTenantDeletionPreviewAllowed): string[] {
+    if (!uncharged) return [];
+    const { due, awaitingRenewal, upToPlanChange } = uncharged;
+    const holdSaysIt = heldBy.some(({ reason }) => reason === 'plan-change-due');
+    const forWhen = upToPlanChange ? ' for the time before the change of its plan' : '';
+    return [
+        ...(upToPlanChange && !holdSaysIt ? [`Besides, ${HELD_BY['plan-change-due']}.`] : []),
+        ...due.map(
+            ({ currency, amountNet }) =>
+                `Not ${amountNet > 0 ? 'charged' : 'credited'} yet${forWhen}: ` +
+                `${moneyInFixedForm(Math.abs(amountNet), currency)} net. Deleting the tenant ` +
+                'loses it, unless its account is charged before.',
+        ),
+        ...awaitingRenewal.map(
+            ({ currency, amountNet }) =>
+                `Not renewed and so not charged yet: ${moneyInFixedForm(amountNet, currency)} ` +
+                'net. Deleting the tenant by hand loses it; the automatic deletion charges it first.',
+        ),
     ];
 }
 

@@ -24,7 +24,7 @@
                 },
                 "label": {
                     "type": "string",
-                    "description": "Tag/subtitle in the brand block (e.g. \"SuperAdmin\")."
+                    "description": "Stands under the name on the sign-in page (e.g. \"MyApp Cockpit\"). Left out, the page says \"Administration\" in its own language."
                 },
                 "version": {
                     "type": "string",

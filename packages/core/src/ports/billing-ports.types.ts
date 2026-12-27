@@ -2286,8 +2286,12 @@ export interface SubscriptionUsagePort {
      * The subscriptions `subscriptionIds`, in whichever tenant, each with the
      * tenant it belongs to; an id that names none is left out. The platform
      * reads it inside the RLS bypass to find the subscription of each booking
-     * an add-on retirement reaches, and whether a tenant due for deletion is a
-     * pilot, which it does not delete (`SC-PRIV-030`).
+     * an add-on retirement reaches, and what keeps a tenant due for deletion:
+     * a pilot (`SC-PRIV-030`), read from `isPilot`, and a change of plan that is
+     * due and not made (`SC-PRIV-033`), read from `status`, `billingCycle`, the
+     * two cancellation dates and the pending plan, rhythm and moment. So each is
+     * the whole record, as `findForTenant` reads it: a scheduled change left out
+     * reads as none, and the tenant is deleted with what it owes uncharged.
      *
      * Optional, so a port written before it keeps working; over a port without
      * it, an installation that serves tenants is refused at start-up, and so is

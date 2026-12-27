@@ -53,9 +53,18 @@ const amountsOf = (account, source) => chargedOf(account, source).map(([, , amou
 const totalOf = (account) =>
     account.ledger.rows.reduce((sum, row) => sum + toCents(row.amountNet), 0) / 100;
 
-/** STANDARD at 49 with an add-on at 10, both a month from 16 November, nothing charged yet. */
-async function fromNovember({ subscription = {}, booking = {}, lineItems } = {}) {
+/**
+ * STANDARD at 49 with an add-on at 10, both a month from 16 November, nothing
+ * charged yet; `installation` is what else `anAccount` takes.
+ */
+async function fromNovember({
+    subscription = {},
+    booking = {},
+    lineItems,
+    installation = {},
+} = {}) {
     const account = anAccount({
+        ...installation,
         subscription: {
             startedAt: NOVEMBER,
             currentPeriodStart: NOVEMBER,
@@ -118,6 +127,13 @@ const cancelled = (endsAt) => ({
     canceledAt: utc('2026-11-20'),
     canceledEffectiveAt: new Date(endsAt),
 });
+
+const A_CHANGE_DUE_BEFORE_THE_END = {
+    ...cancelled('2027-02-16'),
+    pendingPlan: 'BASIC',
+    pendingBillingCycle: 'MONTHLY',
+    pendingEffectiveAt: utc('2027-01-16'),
+};
 
 const FIRST_TWO_MONTHS = [
     ['2026-11-16', '2026-12-16'],
@@ -259,6 +275,17 @@ describe('an add-on that ended before the run that makes switches made the one i
     }
 });
 
+// @requirement SC-PRIC-147 — From its date a scheduled change costs its own price, whichever job is first
+test('a plan change due before the end that no run has made yet: the months before its date, and none from it on', async () => {
+    const account = await theSameBothWays({ rows: { subscription: A_CHANGE_DUE_BEFORE_THE_END } });
+
+    assert.deepEqual(
+        chargedOf(account, 'plan'),
+        FIRST_TWO_MONTHS.map((month) => [...month, 49]),
+    );
+    assert.deepEqual(amountsOf(account, 'bundle'), [10, 10]);
+});
+
 // @requirement SC-PRIC-149 — Every period of a subscription is charged, at the price in force when it starts
 describe('what a late run leaves uncharged once the end is over', () => {
     const ENDS = utc('2027-01-26');
@@ -321,26 +348,16 @@ describe('what a late run leaves uncharged once the end is over', () => {
         assert.deepEqual(sourcesOf(late), NOVEMBER_ALONE);
     });
 
-    for (const [where, scheduledChangesAreMade] of [
-        ['that no run has made yet', true],
-        ['in an installation that makes none', false],
-    ]) {
-        test(`a plan change due before the end ${where}: neither price from the row’s window on`, async () => {
-            const account = await paidFromNovember({
-                scheduledChangesAreMade,
-                subscription: {
-                    ...cancelled('2027-02-16'),
-                    pendingPlan: 'BASIC',
-                    pendingBillingCycle: 'MONTHLY',
-                    pendingEffectiveAt: utc('2027-01-16'),
-                },
-            });
-
-            await account.renew(FEBRUARY_20);
-
-            assert.deepEqual(sourcesOf(account), NOVEMBER_ALONE);
+    test('a plan change due before the end in an installation that makes none: neither price from the row’s window on', async () => {
+        const account = await paidFromNovember({
+            subscription: A_CHANGE_DUE_BEFORE_THE_END,
+            installation: { scheduledChangesAreMade: false },
         });
-    }
+
+        await account.renew(FEBRUARY_20);
+
+        assert.deepEqual(sourcesOf(account), NOVEMBER_ALONE);
+    });
 
     test('an application that moves no window: the window of the row, and no more', async () => {
         const account = await paidFromNovember({ subscription: cancelled('2027-01-16') });

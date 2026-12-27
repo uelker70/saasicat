@@ -12,6 +12,7 @@ import {
     SA_LOCALES,
     SA_LOCALE_LABELS,
     isSaBuiltinLocale,
+    languageOf,
     type SaBuiltinLocale,
     type SaLocale,
 } from './locale.js';
@@ -66,6 +67,10 @@ export interface SaCatalog {
     has(locale: SaLocale): boolean;
     /** Locale to start from when nothing else is known. */
     readonly defaultLocale: SaLocale;
+    /**
+     * The words of a locale, offered or not. One without a catalog of its own
+     * reads its language's (`de` for `de-AT`), and else English.
+     */
     messagesFor(locale: SaLocale): SaMessages;
     intlLocaleFor(locale: SaLocale): string;
     labelFor(locale: SaLocale): string;
@@ -91,14 +96,21 @@ export function createSaCatalog(options: SaCatalogOptions = {}): SaCatalog {
         (isSaBuiltinLocale(locale) ? SA_LOCALE_LABELS[locale] : locale);
 
     const cache = new Map<SaLocale, SaMessages>();
+    /** What `overrides` of the locale are laid over. */
+    const wordsBelow = (locale: SaLocale): SaMessages => {
+        const definition = additional[locale];
+        if (definition) {
+            const shipped = isSaBuiltinLocale(locale) ? locale : 'en';
+            return mergeMessages(SA_MESSAGES[definition.basedOn ?? shipped], definition.messages);
+        }
+        if (isSaBuiltinLocale(locale)) return SA_MESSAGES[locale];
+        const language = languageOf(locale);
+        return language === locale ? SA_MESSAGES.en : messagesFor(language);
+    };
     const messagesFor = (locale: SaLocale): SaMessages => {
         const hit = cache.get(locale);
         if (hit) return hit;
-        const definition = additional[locale];
-        const base =
-            SA_MESSAGES[definition?.basedOn ?? (isSaBuiltinLocale(locale) ? locale : 'en')];
-        const translated = definition ? mergeMessages(base, definition.messages) : base;
-        const resolved = mergeMessages(translated, options.overrides?.[locale]);
+        const resolved = mergeMessages(wordsBelow(locale), options.overrides?.[locale]);
         cache.set(locale, resolved);
         return resolved;
     };

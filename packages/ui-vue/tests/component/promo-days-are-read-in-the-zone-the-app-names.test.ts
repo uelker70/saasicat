@@ -15,6 +15,7 @@ import { computed, defineComponent, h, ref } from 'vue';
 import { createMemoryHistory, createRouter } from 'vue-router';
 
 import PromoCodeEditDialog from '../../src/internal/dialogs/PromoCodeEditDialog.vue';
+import KvBlock from '../../src/ui/data/KvBlock.vue';
 import PromoCodeDetailPage from '../../src/pages/PromoCodeDetailPage.vue';
 import PromoCodesPage from '../../src/pages/PromoCodesPage.vue';
 import { createSuperAdminApp } from '../../src/quasar/create-super-admin-app.js';
@@ -234,30 +235,32 @@ describe('the detail page', () => {
     /** The code's own first and last day, as its settings show them. */
     async function settingsIn(timeZone: string | null): Promise<unknown[]> {
         const wrapper = await pageIn(timeZone);
-        const settings = JSON.parse(wrapper.find('pre').text()) as Record<string, unknown>;
-        return [settings.validFrom, settings.validUntil];
+        const facts = wrapper.findAllComponents(KvBlock).map((fact) => fact.props());
+        return ['Gültig ab', 'Gültig bis'].map(
+            (label) => facts.find((fact) => fact.label === label)?.value,
+        );
     }
 
     test('shows each redemption’s term and moment in the zone the application names, saying which', async () => {
         expect(await redemptionIn('Europe/Berlin')).toEqual([
-            '2026-03-29',
-            '2026-10-25',
-            '2026-10-05 17:44:35 GMT+2',
+            '29. März 2026',
+            '25. Okt. 2026',
+            '05.10.2026, 17:44:35 MESZ',
         ]);
     });
 
     test('and in UTC where it names none', async () => {
         expect(await redemptionIn(null)).toEqual([
-            '2026-03-28',
-            '2026-10-25',
-            '2026-10-05 15:44:35 UTC',
+            '28. März 2026',
+            '25. Okt. 2026',
+            '05.10.2026, 15:44:35 UTC',
         ]);
     });
 
     test('shows the code’s own first and last day in its settings in the zone named, and in UTC without one', async () => {
         expect([await settingsIn('Europe/Berlin'), await settingsIn(null)]).toEqual([
-            ['2026-03-29', '2026-10-25'],
-            ['2026-03-28', '2026-10-25'],
+            ['29. März 2026', '25. Okt. 2026'],
+            ['28. März 2026', '25. Okt. 2026'],
         ]);
     });
 });

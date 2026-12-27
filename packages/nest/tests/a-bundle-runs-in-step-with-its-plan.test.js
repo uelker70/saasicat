@@ -864,6 +864,15 @@ describe('rolling a booking on, period after period', () => {
         for (const [whose, booking, planCtx] of [
             ['the plan’s', {}, planEnds],
             ['the booking’s own', cancelled, running],
+            [
+                'the plan’s, beside a change into the year this end settles',
+                {},
+                {
+                    ...planEnds,
+                    pendingEffectiveAt: at('2026-04-30'),
+                    pendingBillingCycle: 'YEARLY',
+                },
+            ],
         ]) {
             test(`${whose}: the last period, cut at the end, and once`, () => {
                 const last = roll(booking, planCtx, NOW);

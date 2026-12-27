@@ -12,6 +12,9 @@ import {
     type BillingCalendar,
 } from './billing-period.js';
 
+/** The audit log's key for a scheduled change that was due and could not be made, with why. */
+export const SCHEDULED_CHANGE_FAILED = 'SCHEDULED_PLAN_CHANGE_FAILED';
+
 /**
  * The rhythm a scheduled change lands in: the one it names, or monthly for a
  * change written without one, which is what the materialization applies.
@@ -129,6 +132,22 @@ export function dueChangeOf(
     const { status, pendingPlan, pendingEffectiveAt: scheduledFor } = sub;
     if (status === 'TRIAL' || !pendingPlan || !scheduledFor || scheduledFor > now) return null;
     return isSettledByItsCancellation(sub, scheduledFor, timeZone) ? null : scheduledFor;
+}
+
+/**
+ * The moment of the change due on `sub` that nothing goes past at `now`, or
+ * null: its account charges nothing from that date on (`SC-PRIC-147`), and its
+ * tenant is not deleted (`SC-PRIV-033`), until the change is made. Null as well
+ * where no run of the installation makes scheduled changes (`isMadeByARun`):
+ * waiting for one would never end.
+ */
+export function changeWaitedFor(
+    sub: Parameters<typeof dueChangeOf>[0],
+    now: Date,
+    timeZone: string,
+    isMadeByARun: boolean,
+): Date | null {
+    return isMadeByARun ? dueChangeOf(sub, now, timeZone) : null;
 }
 
 /** The window of a subscription and the change scheduled on it, as a decision about its end reads them. */

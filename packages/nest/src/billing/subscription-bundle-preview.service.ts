@@ -54,6 +54,7 @@ import {
     CATALOG_ENTRY_REPOSITORY_TOKEN,
     BUNDLE_REPOSITORY_TOKEN,
 } from '../catalog/catalog.tokens.js';
+import { codedError } from '../errors/coded-error.js';
 import { resolveBundlePriceNet } from './bundle-price.js';
 import { bundleVersionNotFound, bundleVersionNotOnSale } from './bundle-version-not-on-sale.js';
 import {
@@ -535,14 +536,11 @@ export class SubscriptionBundlePreviewService {
             ctx.currentPlanKey,
         );
         if (redundantFeatures.length > 0 && !coverage.covered) {
-            warnings.push({
-                code: BILLING_ERROR_CODES.REDUNDANT_FEATURES,
-                message:
-                    `${redundantFeatures.length} feature${redundantFeatures.length === 1 ? ' is' : 's are'} ` +
-                    'already included in the plan or another booked bundle — ' +
-                    'the bundle would be paid for twice.',
-                params: { count: redundantFeatures.length },
-            });
+            warnings.push(
+                codedError(BILLING_ERROR_CODES.REDUNDANT_FEATURES, {
+                    count: redundantFeatures.length,
+                }),
+            );
         }
 
         const { warnings: addOnHints, ...addOnFields } = addOns;
@@ -599,11 +597,11 @@ export class SubscriptionBundlePreviewService {
         assertBillingCycle(ctx.billingCycle, `The subscription ${ctx.subscriptionId}`);
         const existing = await this.subscriptionBundles.findById(input.subscriptionBundleId);
         if (!existing || existing.subscriptionId !== ctx.subscriptionId) {
-            throw new NotFoundException({
-                code: BILLING_ERROR_CODES.SUBSCRIPTION_BUNDLE_NOT_FOUND,
-                message: `SubscriptionBundle '${input.subscriptionBundleId}' not found`,
-                params: { subscriptionBundleId: input.subscriptionBundleId },
-            });
+            throw new NotFoundException(
+                codedError(BILLING_ERROR_CODES.SUBSCRIPTION_BUNDLE_NOT_FOUND, {
+                    subscriptionBundleId: input.subscriptionBundleId,
+                }),
+            );
         }
         const bundleVersion = await this.bundles.findVersionById(existing.bundleVersionId);
         if (!bundleVersion) {
@@ -613,11 +611,11 @@ export class SubscriptionBundlePreviewService {
         const blockers: SubscriptionBundlePreviewIssue[] = [];
         const warnings: SubscriptionBundlePreviewIssue[] = [];
         if (existing.canceledAt !== null) {
-            blockers.push({
-                code: BILLING_ERROR_CODES.SUBSCRIPTION_BUNDLE_ALREADY_CANCELLED,
-                message: 'This bundle booking is already cancelled.',
-                params: { subscriptionBundleId: existing.id },
-            });
+            blockers.push(
+                codedError(BILLING_ERROR_CODES.SUBSCRIPTION_BUNDLE_ALREADY_CANCELLED, {
+                    subscriptionBundleId: existing.id,
+                }),
+            );
         }
 
         // The booking's own period, with the plan's as the fallback for a row
@@ -693,13 +691,11 @@ export class SubscriptionBundlePreviewService {
         const notOnSale = bundleVersionNotOnSale(bundleVersion, bundle, asOf);
         if (notOnSale) blockers.push(notOnSale);
         if (this.blockedBundles?.bundleKeys?.includes(bundleVersion.bundleKey)) {
-            blockers.push({
-                code: 'BUNDLE_NOT_SELF_SERVICE',
-                message:
-                    'This add-on is only activated via a special contract. ' +
-                    'Please contact the contract manager.',
-                params: { bundleKey: bundleVersion.bundleKey },
-            });
+            blockers.push(
+                codedError(BILLING_ERROR_CODES.BUNDLE_NOT_SELF_SERVICE, {
+                    bundleKey: bundleVersion.bundleKey,
+                }),
+            );
         }
     }
 }

@@ -13,9 +13,7 @@
                 <div class="sp-summary__line">
                     <div>
                         <strong>{{ pricing.breakdown.plan.label }}</strong>
-                        <small v-if="pricing.breakdown.plan.sublabel">
-                            {{ pricing.breakdown.plan.sublabel }}
-                        </small>
+                        <small v-if="planFeatures">{{ planFeatures }}</small>
                     </div>
                     <div class="sp-summary__price">
                         {{ formatCurrency(pricing.breakdown.plan.net) }}
@@ -90,7 +88,9 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue';
 import type { DraftPricing } from '@saasicat/ui-vue';
+import { useTenantI18n } from '../tenant-i18n.js';
 
 interface I18n {
     noPlan: string;
@@ -104,13 +104,13 @@ interface I18n {
     total: string;
     totalUnitMonthly: string;
     totalUnitYearly: string;
-    /** Mit `{amount}`-Platzhalter, z. B. "Du sparst {amount}/Jahr". */
+    /** With the placeholder `{amount}`, such as "You save {amount} a year". */
     yearSavings: string;
-    /** Optional: Disclaimer-Text unter CTA. */
+    /** Optional: a disclaimer below the confirming button. */
     disclaimer?: string;
 }
 
-defineProps<{
+const props = defineProps<{
     pricing: DraftPricing;
     planName: string | null;
     formatCurrency: (n: number) => string;
@@ -122,6 +122,17 @@ defineProps<{
 const emit = defineEmits<{
     submit: [];
 }>();
+
+const words = useTenantI18n();
+
+/** How many features the plan includes; nothing for a plan that names none. */
+const planFeatures = computed(() => {
+    const count = props.pricing.breakdown.plan?.featureCount ?? 0;
+    if (count === 0) return null;
+    return count === 1
+        ? words.value.priceSummaryOneFeature
+        : words.value.priceSummaryFeatures.replace('{count}', String(count));
+});
 </script>
 
 <style scoped>

@@ -87,21 +87,21 @@ properties it has while doing it.
 | 10  | What a tenant may do at runtime              | `SC-ENTL-…`  | 29      |
 | 11  | Promotional codes                            | `SC-PROMO-…` | 33      |
 | 12  | Self-registration                            | `SC-REG-…`   | 24      |
-| 13  | The public catalogue, checkout and contracts | `SC-MKT-…`   | 36      |
-| 14  | Administration and access to it              | `SC-ADM-…`   | 74      |
+| 13  | The public catalogue, checkout and contracts | `SC-MKT-…`   | 38      |
+| 14  | Administration and access to it              | `SC-ADM-…`   | 77      |
 | 15  | Working in the interface                     | `SC-UI-…`    | 41      |
 | 16  | Configuring and running an installation      | `SC-CFG-…`   | 39      |
 | 17  | Accessibility                                | `SC-A11Y-…`  | 12      |
 | 18  | Language and wording                         | `SC-LANG-…`  | 16      |
 | 19  | Security and keeping tenants apart           | `SC-SEC-…`   | 22      |
-| 20  | What is kept, and what is never written down | `SC-PRIV-…`  | 32      |
+| 20  | What is kept, and what is never written down | `SC-PRIV-…`  | 33      |
 | 21  | Answering the question afterwards            | `SC-AUD-…`   | 25      |
 | 22  | Repeating an operation safely                | `SC-OPS-…`   | 18      |
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 904 entries: 🟢 732 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
-🔵 149 superseded, 🔴 8 withdrawn.
+Of 910 entries: 🟢 736 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
+🔵 151 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -227,12 +227,14 @@ Of 904 entries: 🟢 732 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-ENTL-028](#sc-entl-028--an-operator-carries-a-changed-vocabulary-into-running-contracts-seeing-it-first),
 [SC-PROMO-008](#sc-promo-008--an-absolute-discount-stays-below-the-lowest-price-it-can-apply-to),
 [SC-PROMO-025](#sc-promo-025--a-code-redeemed-without-an-offer-is-recorded-in-the-first-contract-after-it),
+[SC-MKT-003](#sc-mkt-003--a-plan-or-add-on-with-no-marketing-entry-or-one-marked-hidden-is-not-shown),
 [SC-MKT-009](#sc-mkt-009--at-most-one-plan-is-marked-as-the-recommended-one),
 [SC-MKT-011](#sc-mkt-011--the-public-catalogue-shows-base-prices-only),
 [SC-MKT-023](#sc-mkt-023--an-offers-amounts-are-computed-from-the-catalogue-never-taken-from-the-request),
 [SC-MKT-028](#sc-mkt-028--a-checkout-offer-concludes-a-first-contract-and-is-refused-beside-a-running-one),
 [SC-MKT-032](#sc-mkt-032--a-concluded-offers-contract-names-the-add-ons-beside-it-those-it-includes-end),
 [SC-MKT-033](#sc-mkt-033--an-offers-contract-names-the-add-ons-beside-it-those-it-includes-end-as-weighed),
+[SC-ADM-061](#sc-adm-061--the-operator-deletes-a-tenant-held-past-its-day-with-the-safeguards-of-an-early-deletion),
 [SC-ADM-022](#sc-adm-022--an-operator-lists-every-invoice-with-totals-per-period-and-tax-rate-and-exports-it),
 [SC-ADM-023](#sc-adm-023--an-operator-can-list-open-items-and-every-contract-including-former-subscribers),
 [SC-ADM-024](#sc-adm-024--a-suspended-tenants-users-cannot-act-and-a-read-only-tenant-cannot-write),

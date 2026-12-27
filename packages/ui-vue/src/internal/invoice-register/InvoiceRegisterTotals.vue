@@ -17,7 +17,7 @@ import type { QTableColumn } from 'quasar';
 import type { AdminInvoiceRegisterTotals, AdminInvoiceTotal } from '@saasicat/core';
 
 import { formatCurrency } from '../../client/i18n/currency.js';
-import { formatMessage } from '../../client/i18n/format.js';
+import { formatMessage, formatMonth } from '../../client/i18n/format.js';
 import AdminTable from '../../ui/data/AdminTable.vue';
 import AdminSection from '../../ui/page/AdminSection.vue';
 import { useSaMessages, useSuperAdminI18n } from '../../vue/use-super-admin-i18n.js';
@@ -32,7 +32,7 @@ const props = defineProps<{
 
 const msg = useSaMessages('invoices');
 const payments = useSaMessages('subscribers');
-const { locale } = useSuperAdminI18n();
+const { locale, intlLocale } = useSuperAdminI18n();
 
 function cellsOf(total: AdminInvoiceTotal) {
     const money = (amount: number) => formatCurrency(amount, locale.value, total.currency);
@@ -51,16 +51,20 @@ const NO_AMOUNT = { treatment: '', net: '', tax: '', gross: '' };
 const rows = computed(() => {
     const totals = props.totals;
     if (!totals) return [];
+    const named = (month: string) => formatMonth(month, intlLocale.value);
     const months = totals.months.flatMap(({ month, totals: sums }) =>
         sums.length === 0
-            ? [{ key: month, month, ...NO_AMOUNT, treatment: msg.value.noInvoices }]
+            ? [{ key: month, month: named(month), ...NO_AMOUNT, treatment: msg.value.noInvoices }]
             : sums.map((total, index) => ({
                   key: `${month}-${index}`,
-                  month,
+                  month: named(month),
                   ...cellsOf(total),
               })),
     );
-    const whole = formatMessage(msg.value.wholeSpan, { from: totals.from, until: totals.until });
+    const whole = formatMessage(msg.value.wholeSpan, {
+        from: named(totals.from),
+        until: named(totals.until),
+    });
     const span = totals.range.map((total, index) => ({
         key: `span-${index}`,
         month: whole,

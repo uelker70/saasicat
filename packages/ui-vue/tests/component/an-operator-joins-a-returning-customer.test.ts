@@ -279,7 +279,7 @@ describe("joining a returning customer's subscriber into the one it had", () => 
         });
 
         expect(wrapper.text()).toContain(
-            'Joined into K-10045 · Northwind GmbH on 11/03/2026, by web:anna@ops.example:admin: Returning customer',
+            'Joined into K-10045 · Northwind GmbH on 11/03/2026, by anna@ops.example: Returning customer',
         );
         expect(wrapper.text()).toContain('This record stays as it is and takes no change.');
         expect(wrapper.find('a[href="/admin/subscribers/s-old"]').exists()).toBe(true);
@@ -307,7 +307,7 @@ describe("joining a returning customer's subscriber into the one it had", () => 
 
         expect(wrapper.text()).toContain('Joined into this one');
         expect(wrapper.text()).toContain(
-            'K-10234 · Northwind GmbH on 11/03/2026, by web:anna@ops.example:admin: Returning customer',
+            'K-10234 · Northwind GmbH on 11/03/2026, by anna@ops.example: Returning customer',
         );
         expect(wrapper.find('a[href="/admin/subscribers/s-new"]').exists()).toBe(true);
     });

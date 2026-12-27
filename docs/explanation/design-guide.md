@@ -111,7 +111,7 @@ it reads every `.vue` under `src` for a click that flips a value the same
 template renders a body on, and for a view that declares itself a disclosure
 control with a hand-written `aria-expanded` or a native `<details>`.
 
-Four surfaces are deliberately not `AdminAccordion`, and each says why in its
+Three surfaces are deliberately not `AdminAccordion`, and each says why in its
 own source rather than in a list here. A note names the finding it excuses —
 ``sa-disclosure-exempt(writes `aria-expanded`): …`` — so it covers that one
 surface and nothing else. A second, unexplained disclosure in the same file is
@@ -122,9 +122,6 @@ still a failure, and so is a note left behind after its surface was migrated:
   `1 / -1`, so a self-contained wrapper would stop the columns lining up. The
   header is also six cells carrying checkboxes and text inputs, which cannot sit
   inside a `<button>`.
-- **`PackageSnapshotPanel.vue`** — it lives in `@saasicat/ui-vue-tenant` now,
-  a different package for a different audience with no UI framework in it, and a
-  raw-JSON toggle at the foot of a card is not a row in a list.
 - **`auth/SuperAdminSetupWizard.vue`** — a native `<details>`, already
   keyboard-operable and already announced. The screen is a centred first-run
   card outside `AdminLayout`, and the body it opens is one line of text.
@@ -133,7 +130,7 @@ still a failure, and so is a note left behind after its surface was migrated:
   carry `aria-current` itself while the page shown is in its closed section,
   which the accordion keeps on its frame.
 
-The first two and the menu still take the half of the recipe that is not layout:
+The catalogue and the menu still take the half of the recipe that is not layout:
 a `<button>` that reports `aria-expanded` and names the element it controls.
 `role="region"` is the part they leave — the accordion's body is named by a
 trigger carrying the row's title, a bare chevron makes a poor name for a
@@ -143,8 +140,9 @@ landmark, and the menu is one landmark already.
 fail-closed error page, anything full-viewport with a frame of its own — still
 puts `.sa-page` on its root, next to its own root class. That class is not
 decoration: `.sa-page` and `.sa-portal` (which `createSuperAdminApp` sets on
-every teleported node) are the only two prefixes through which the theme
-corrects Quasar's own DOM, so a screen carrying neither gets Quasar's outlined
+every teleported node, those of the platform's pages and those of the
+application's own) are the only two prefixes through which the theme corrects
+Quasar's own DOM, so a screen carrying neither gets Quasar's outlined
 field, its 4px radii and, in dark mode, its neutral grey card — with nothing to
 announce it. The screen's own root class is more specific than `.sa-page`, so
 its frame still wins; only the reach is shared.
@@ -159,7 +157,10 @@ the components themselves, so it cannot fall behind them. The recipe above uses
 Anything not on that roster comes from Quasar directly, styled through the
 theme. Buttons, inputs, tabs, badges and icons are Quasar components: a wrapper
 around one would add a layer that only forwards, and the roster is not extended
-on a whim.
+on a whim. A button or a tab needs no `no-caps`: Quasar sets their labels in
+capitals, and the administration shows them as they are written: the theme on a
+page and in a dialog, `AdminLayout` in its header and its drawer, where your own
+buttons stand as well.
 
 Icons are the entry that had been missing from that sentence, and the package
 paid for it: it drew 51 glyphs by hand while asking `q-icon` for the same

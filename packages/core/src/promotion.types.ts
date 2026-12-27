@@ -4,8 +4,8 @@
 // overrides the pricing-page price automatically. `requiresCoupon = true`
 // couples it to existing `PromoCode` codes.
 //
-// The pure functions `promoStatus` / `pickActivePromo` / `applyPromo` are
-// shared by the public catalog backend and the UI preview.
+// The pure functions `promoStatus` / `pickActivePromo` / `applyPromo` /
+// `promotionTextsFor` are shared by the public catalog backend and the UI preview.
 
 import { percentOf, sumToCents } from './money.js';
 
@@ -239,4 +239,28 @@ export function promotionOnPrice(
     const promotion = pickActivePromo(promotions, targetKey, locale, cycle, today, targetType);
     const result = applyPromo(promotion, basePrice);
     return promotion && result ? { promotion, result } : null;
+}
+
+/** The language whose texts stand in where a promotion has none for the reader's. */
+export const PROMOTION_FALLBACK_LOCALE = 'de';
+
+/**
+ * What a promotion says to a reader in `locale`: per text its own, else the
+ * German one, else empty.
+ *
+ * One rule for every place that shows a promotion, so the operator's preview
+ * shows no badge the public catalogue or a checkout offer leaves out. Per text,
+ * because a badge written for a language says nothing about the fine print,
+ * which may state a condition of the price.
+ */
+export function promotionTextsFor(
+    promotion: Pick<PromotionRow, 'i18n'>,
+    locale: string,
+): Required<PromotionI18nFields> {
+    const own = promotion.i18n?.[locale];
+    const fallback = promotion.i18n?.[PROMOTION_FALLBACK_LOCALE];
+    return {
+        badge: own?.badge || fallback?.badge || '',
+        fineprint: own?.fineprint || fallback?.fineprint || '',
+    };
 }

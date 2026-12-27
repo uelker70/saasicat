@@ -54,6 +54,12 @@
     color: var(--sa-color-fg-body);
 }
 
+/* What a page opens stands under `<body>`, where it would inherit the font of the
+ * hosting application instead of the page's. */
+.sa-portal {
+    font-family: var(--sa-font-body);
+}
+
 /* On a phone a page has one margin, wherever it stands: the shell's around it,
  * or its own where the shell gives it the full width or there is no shell.
  * `:where()` keeps both at one class, so a screen that brings its own frame —

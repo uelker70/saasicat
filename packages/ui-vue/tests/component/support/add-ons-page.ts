@@ -17,6 +17,7 @@ import { nextTick } from 'vue';
 import type { PublishBundleVersionOptions } from '../../../src/client/resources/bundles.resource.js';
 import BundlesPage from '../../../src/pages/BundlesPage.vue';
 import { mountWithQuasar } from '../../../src/testing/mount-with-quasar.js';
+import { SUPER_ADMIN_MANIFEST_KEY } from '../../../src/vue/super-admin-context.js';
 import { SUPER_ADMIN_CONFIRM_KEY } from '../../../src/vue/ui-confirm.js';
 import { SUPER_ADMIN_NOTIFY_KEY } from '../../../src/vue/ui-notify.js';
 import {
@@ -24,6 +25,7 @@ import {
     SUPER_ADMIN_I18N_KEY,
 } from '../../../src/vue/use-super-admin-i18n.js';
 import { settle } from './dialog-flow.js';
+import { manifestIn } from './manifest-of-pages.js';
 import { provideStubResources } from './stub-resources.js';
 
 export const ADD_ON = {
@@ -104,6 +106,8 @@ export interface CatalogueOptions {
     /** Holds every save back until it resolves. */
     holdSave?: Promise<void>;
     locale?: 'de' | 'en';
+    /** The currency the manifest names; EUR by default. */
+    currency?: string;
 }
 
 const PLAN_ON_SALE = {
@@ -229,6 +233,7 @@ export function mountAddOnsPage(options: CatalogueOptions) {
         global: {
             provide: {
                 [SUPER_ADMIN_I18N_KEY]: i18n,
+                [SUPER_ADMIN_MANIFEST_KEY]: () => manifestIn(options.currency ?? 'EUR'),
                 // Every question before an irreversible step is answered with yes.
                 [SUPER_ADMIN_CONFIRM_KEY]: async () => ({ ok: true }),
                 [SUPER_ADMIN_NOTIFY_KEY]: (_kind: string, message: string) => {

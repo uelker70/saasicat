@@ -70,6 +70,23 @@ export interface CatalogEntryI18nFields {
 /** `{ 'en': { label, description }, 'tr': { … } }` — the default locale is intentionally absent. */
 export type CatalogEntryI18n = Record<string, CatalogEntryI18nFields>;
 
+/**
+ * What `i18n` says in `locale`, or undefined where nothing is written there —
+ * absent, empty and blank are the same to a reader. What stands in then is the
+ * caller's: the entry's own text, or something nearer.
+ *
+ * The map is stored JSON whose inner shape no route validates, so a value that
+ * is not a text counts as not written.
+ */
+export function translatedText(
+    i18n: CatalogEntryI18n | null | undefined,
+    locale: string,
+    field: keyof CatalogEntryI18nFields,
+): string | undefined {
+    const text: unknown = i18n?.[locale]?.[field];
+    return typeof text === 'string' && text.trim() !== '' ? text : undefined;
+}
+
 // =============================================================================
 // CapabilityCatalogEntry
 // =============================================================================
@@ -191,8 +208,8 @@ export interface FeatureCatalogEntryRow {
 
 /**
  * SuperAdmin projection of a code-declared quota (`@DefinesQuota`).
- * Carries the review status as well as deploy relevance: a hard quota
- * without `usageProvider` is not deployable (Preflight).
+ * Carries the review status and which class counts the usage; a quota without
+ * one is shown as such, and nothing refuses it.
  */
 export interface QuotaCatalogEntryRow {
     id: string;
@@ -208,7 +225,8 @@ export interface QuotaCatalogEntryRow {
     /**
      * Class that declares the quota via `@DefinesQuota` (= UsageProvider).
      * `null` = the quota is referenced (`@EnforceQuota`) but provided by no
-     * class — deploy-blocking when `enforcementMode: 'hard'`.
+     * class. The preflight at the start does not check for it: it reads the
+     * versions of plans and add-ons, not who counts.
      */
     usageProvider: string | null;
     enforcementMode: QuotaEnforcementMode;

@@ -1,9 +1,10 @@
 // Whether the operator may delete a tenant with their own hand, decided in one
 // place for the dialog, the command line and the server: before its day, for a
 // legal reason (`SC-ADM-020`), or from its day on, where nothing but the
-// platform's own hold — a pilot, a suspension — keeps the run from it
-// (`SC-ADM-061`). The deletion cannot be taken back, so every refusal names
-// the one condition that does not hold.
+// platform's own hold — a pilot, a suspension, a change of plan that is due and
+// not made, an account that cannot be read — keeps the run from it
+// (`SC-ADM-075`). The deletion cannot be taken back, so every refusal names the
+// one condition that does not hold.
 //
 // What else holds a deletion refuses the operator as it holds the run: an
 // unmarked database, a missing subscriber and a contract running past the end
@@ -11,7 +12,10 @@
 // wrong tenant or leave its deletion without a record. A pilot or a suspension
 // is no fault but the operator's own doing, so it refuses nothing; nor does it
 // where whether the subscription is a pilot cannot be told, since the operator
-// may delete the tenant either way.
+// may delete the tenant either way. Nor does a change of plan that is due, or an
+// account that cannot be read: what is lost with either is money the operator may
+// do without, and where the change can never be made or the account never be
+// read, theirs is the only hand that ends the wait.
 
 import type { SubscriptionEnd } from './subscription-end.types.js';
 import {
@@ -25,6 +29,7 @@ import type { AdminTenantDeletion } from './tenant-deletion-view.types.js';
 import {
     OPERATOR_DELETION_REASON_MAX_LENGTH,
     PLATFORM_DELETION_HOLDS,
+    PLATFORM_DELETION_UNKNOWNS,
     type OperatorDeletionCategory,
     type PlatformDeletionHoldReason,
 } from './tenant-deletion.types.js';
@@ -56,7 +61,9 @@ export interface OperatorDeletionInput {
 function holdsForThePlatform(
     reason: TenantDeletionHeldBeforeBeginning['reason'],
 ): reason is PlatformDeletionHoldReason {
-    return reason === 'pilot-unknown' || PLATFORM_DELETION_HOLDS.some((hold) => hold === reason);
+    return [...PLATFORM_DELETION_HOLDS, ...PLATFORM_DELETION_UNKNOWNS].some(
+        (hold) => hold === reason,
+    );
 }
 
 /**

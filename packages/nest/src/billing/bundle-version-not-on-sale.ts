@@ -6,6 +6,7 @@ import {
 } from '@saasicat/core';
 
 import { bundleVersionNotBookableReason } from '../checkout-offer/bundle-version-bookable.js';
+import { codedError } from '../errors/coded-error.js';
 
 /** A refusal as a tenant's booking and its preview both say it. */
 export interface BundleBookingRefusal {
@@ -68,10 +69,6 @@ export function bundleVersionNotOnSale(
         }
         case 'superseded':
         case 'expired':
-            return {
-                code: CATALOG_ERROR_CODES.BUNDLE_VERSION_SUPERSEDED,
-                message: 'This add-on has been superseded by a newer version.',
-                params: { bundleVersionId },
-            };
+            return codedError(CATALOG_ERROR_CODES.BUNDLE_VERSION_SUPERSEDED, { bundleVersionId });
     }
 }

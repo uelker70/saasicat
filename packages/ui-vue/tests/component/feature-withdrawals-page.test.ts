@@ -14,10 +14,12 @@ import FeatureWithdrawalLiftDialog from '../../src/features/feature-withdrawal/F
 import FeatureWithdrawalsPage from '../../src/pages/FeatureWithdrawalsPage.vue';
 import { featureWithdrawalTargetKeyOf } from '../../src/client/feature-withdrawal.js';
 import { mountWithQuasar } from '../../src/testing/mount-with-quasar.js';
+import { SUPER_ADMIN_MANIFEST_KEY } from '../../src/vue/super-admin-context.js';
 import {
     useFeatureWithdrawalAnnouncement,
     type FeatureWithdrawalAnnouncementFlow,
 } from '../../src/vue/use-feature-withdrawal-announcement.js';
+import { manifestIn } from './support/manifest-of-pages.js';
 import { provideStubResources } from './support/stub-resources.js';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -94,7 +96,7 @@ describe('FeatureWithdrawalsPage', () => {
         expect(text).toContain('Data export (EXPORT)');
         expect(text).toContain('The export service has been switched off.');
         expect(text).toMatch(
-            /3 subscriptions, 2 told, 1 ended at once|3 Abonnements, 2 informiert, 1 sofort beendet/,
+            /Subscriptions: 3 · told: 2 · ended at once: 1|Abonnements: 3 · informiert: 2 · sofort beendet: 1/,
         );
         expect(text).toMatch(/Withdrawn|Zurückgezogen/);
         expect(text).toMatch(/Lifted|Aufgehoben/);
@@ -177,7 +179,7 @@ function previewOf(blockers: unknown[] = []) {
 }
 
 /** Mounts the dialog on a flow of its own, and hands the flow back to drive it. */
-async function mountWithdrawDialog(preview: unknown) {
+async function mountWithdrawDialog(preview: unknown, currency = 'EUR') {
     let flow: FeatureWithdrawalAnnouncementFlow | undefined;
     const Host = defineComponent({
         setup() {
@@ -197,7 +199,10 @@ async function mountWithdrawDialog(preview: unknown) {
             return () => h(FeatureWithdrawDialog, { flow: own });
         },
     });
-    const wrapper = mountWithQuasar(Host as never, { attachTo: document.body });
+    const wrapper = mountWithQuasar(Host, {
+        attachTo: document.body,
+        global: { provide: { [SUPER_ADMIN_MANIFEST_KEY]: () => manifestIn(currency) } },
+    });
     mounted.push(wrapper);
     await flow!.open();
     await flow!.chooseFeature('EXPORT');
@@ -216,12 +221,12 @@ describe('withdrawing in the dialog', () => {
     test('says whom it reaches, who holds it only by special terms, and who ends before', async () => {
         await mountWithdrawDialog(previewOf());
         const text = document.body.textContent ?? '';
-        expect(text).toMatch(/Reaches 2 subscriptions|Erreicht 2 Abonnements/);
+        expect(text).toMatch(/Subscriptions reached: 2|Erreichte Abonnements: 2/);
         expect(text).toMatch(
-            /1 of them hold the feature through special terms only|1 davon haben das Feature nur über Sonderkonditionen/,
+            /with the feature through special terms only: 1\.|mit der Funktion nur über Sonderkonditionen: 1\./,
         );
         expect(text).toMatch(
-            /1 subscriptions end before the date|1 Abonnements enden vor dem Datum/,
+            /end before the date and are not told: 1\.|vor dem Datum enden und nicht informiert werden: 1\./,
         );
     });
 
@@ -229,7 +234,7 @@ describe('withdrawing in the dialog', () => {
         const flow = await mountWithdrawDialog(previewOf());
         const text = document.body.textContent ?? '';
         expect(text).toMatch(/Pro \(PRO\), (Monthly|Monatlich)/);
-        expect(text).toMatch(/2 lines, lowest price|2 Zeilen, niedrigster Preis/);
+        expect(text).toMatch(/Lines: 2 · lowest price|Zeilen: 2 · niedrigster Preis/);
         expect(withdrawButton()?.hasAttribute('disabled')).toBe(false);
 
         flow.setAmount(featureWithdrawalTargetKeyOf(PRO as never), 50);
@@ -238,6 +243,15 @@ describe('withdrawing in the dialog', () => {
             /At most .*49.*the lowest price|Höchstens .*49.*der niedrigste Preis/,
         );
         expect(withdrawButton()?.hasAttribute('disabled')).toBe(true);
+    });
+
+    test('writes the lowest price in the currency the installation sells in', async () => {
+        await mountWithdrawDialog(previewOf(), 'CHF');
+
+        const text = document.body.textContent ?? '';
+        expect(text).toMatch(/(lowest price|niedrigster Preis)\D*49/);
+        expect(text).toContain('CHF');
+        expect(text).not.toContain('€');
     });
 
     test('a blocker is said in the operator’s words, with its date as they read one, and refuses the button', async () => {

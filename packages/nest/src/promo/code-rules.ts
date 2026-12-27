@@ -6,6 +6,7 @@ import { BadRequestException } from '@nestjs/common';
 import type { PromoCodeRecord, UpdatePromoCodeData } from '@saasicat/core';
 import { PROMO_ERROR_CODES } from '@saasicat/core';
 
+import { codedError } from '../errors/coded-error.js';
 import type { TaxTreatments } from '../tax/tax-treatments.js';
 import { computeDiscountGross, computeDiscountedGross } from './calculator.js';
 
@@ -203,14 +204,13 @@ async function assertNoZeroInvoice(terms: CodeTerms, context: CodeRuleContext): 
     if (terms.valueType !== 'ABSOLUTE' || terms.allowZeroInvoice) return;
     const lowest = await context.lowestPayablePlanPrice(terms.appliesToPlans);
     if (lowest != null && terms.value >= lowest.amount) {
-        throw new BadRequestException({
-            code: PROMO_ERROR_CODES.PROMO_WOULD_PRODUCE_ZERO_INVOICE,
-            message:
-                'For absolute amounts the discount must stay below the lowest applicable plan price, or allowZeroInvoice must be enabled.',
-            params:
+        throw new BadRequestException(
+            codedError(
+                PROMO_ERROR_CODES.PROMO_WOULD_PRODUCE_ZERO_INVOICE,
                 lowest.basis === 'net'
                     ? { value: terms.value, lowestApplicablePlanNet: lowest.amount }
                     : { value: terms.value, lowestApplicablePlanGross: lowest.amount },
-        });
+            ),
+        );
     }
 }

@@ -26,6 +26,7 @@
 
             <AdminSection class="sa-subscriptions__body">
                 <AdminTable
+                    v-if="!error"
                     :rows="shownRows"
                     :columns="effectiveColumns"
                     :loading="loading"
@@ -74,6 +75,8 @@ import AdminHero from '../ui/page/AdminHero.vue';
 import AdminSection from '../ui/page/AdminSection.vue';
 import AdminPage from '../ui/page/AdminPage.vue';
 import { formatMessage, formatShortDay } from '../client/i18n/format.js';
+import { nameOfValue } from '../client/value-names.js';
+import type { SubscriptionStatus } from '@saasicat/core';
 import { useInstallationDays } from '../vue/use-installation-days.js';
 import { useSaMessages, useSuperAdminI18n } from '../vue/use-super-admin-i18n.js';
 
@@ -193,7 +196,10 @@ const defaultColumns = computed<Column[]>(() => [
     {
         name: 'status',
         label: common.value.status,
-        field: (r) => r.status ?? '—',
+        field: (r) =>
+            r.status
+                ? nameOfValue<SubscriptionStatus>(msg.value.subscriptions.statuses, r.status)
+                : '—',
         align: 'left',
     },
     {

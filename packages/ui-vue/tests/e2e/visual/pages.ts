@@ -1,5 +1,6 @@
 import type { Component } from 'vue';
 import {
+    CHANGES_NOT_MADE_CAPABILITY,
     INVOICE_PAYMENT_LINK_CAPABILITY,
     SUBSCRIBER_JOIN_CAPABILITY,
     TENANT_DELETE_NOW_CAPABILITY,
@@ -207,6 +208,9 @@ const tenantPlanProps = (http: HttpClient, apiPrefix: string) => ({
 /** The rhythm the tenant of the wizard's cases is billed in. */
 const MONTHLY: BillingCycleStr = 'MONTHLY';
 
+/** The rhythm the package of the snapshot case was concluded in. */
+const YEARLY: BillingCycleStr = 'YEARLY';
+
 /**
  * What the plan-change wizard is handed on each of its cases: open, beside the
  * tenant's catalogue, with its preview answered by `preview`.
@@ -370,9 +374,45 @@ export const VISUAL_CASES: readonly VisualCase[] = [
         load: () => import('../../../src/ui/overlay/MfaPromptDialog.vue'),
         props: () => ({ modelValue: true }),
     }),
+    // A password the server generated, as the pilots' and the users' pages hand
+    // it over: whom it is for, the password and the button that copies it.
+    visualCase({
+        id: 'issued-password',
+        kind: 'overlay',
+        load: () => import('../../../src/internal/dialogs/IssuedPasswordDialog.vue'),
+        props: () => ({
+            title: 'Initial password generated',
+            issued: {
+                password: 'x0Ol1I-qB7_kZ9',
+                tenant: 'northwind',
+                email: 'owner@northwind.example',
+            },
+        }),
+    }),
+    // The form a pilot is created with. A password typed here is read off this
+    // form and nowhere else, so its fields show letters as they are typed.
+    visualCase({
+        id: 'pilot-create',
+        kind: 'overlay',
+        load: () => import('../../../src/internal/dialogs/PilotCreateDialog.vue'),
+        props: () => ({
+            modelValue: true,
+            planOptions: [{ value: 'PRO', label: 'Pro' }],
+            requireMfa: false,
+            submit: async () => ({ slug: 'northwind' }),
+        }),
+    }),
     visualCase({
         id: 'promo-codes',
         load: () => import('../../../src/pages/PromoCodesPage.vue'),
+    }),
+    // The same page with the form a promo code is set up in, its further
+    // restrictions open.
+    visualCase({
+        id: 'promo-code-create',
+        load: () => import('../../../src/pages/PromoCodesPage.vue'),
+        props: () => ({ options: { enableCreate: true } }),
+        revealBy: ['.sa-page-head button', '.sa-dialog .sa-accordion__trigger'],
     }),
     visualCase({
         id: 'pilots',
@@ -393,6 +433,20 @@ export const VISUAL_CASES: readonly VisualCase[] = [
         props: () => ({ slug: 'northwind' }),
         capabilities: { [TENANT_DELETION_CAPABILITY]: true },
     }),
+    // The same page above everything else: a change of the plan that is due and
+    // was not made, once with the reason its contract was refused for and once
+    // without an attempt on record. The deletion below waits for either.
+    ...(['adatum', 'proseware'] as const).map((slug) =>
+        visualCase({
+            id: `tenant-detail-change-${slug === 'adatum' ? 'refused' : 'never-tried'}`,
+            load: () => import('../../../src/pages/TenantDetailPage.vue'),
+            props: () => ({ slug }),
+            capabilities: {
+                [TENANT_DELETION_CAPABILITY]: true,
+                [CHANGES_NOT_MADE_CAPABILITY]: true,
+            },
+        }),
+    ),
     // The operator deletes a tenant by hand. Before its deletion day: every
     // fact the dialog states, with an export taken, and every kind of reason
     // but the day's own to choose from.
@@ -589,6 +643,12 @@ export const VISUAL_CASES: readonly VisualCase[] = [
         hoverBy: ['.sa-marketing-tf-chip'],
     }),
     visualCase({
+        // The third tab, which has nothing to show without a promotion.
+        id: 'marketing-promotions',
+        load: () => import('./promotions-case.js'),
+        revealBy: ['.mc-promo-list .sa-accordion__trigger'],
+    }),
+    visualCase({
         // 14 required props, ten of them functions — the page AP3 replaces.
         // Kept under baseline precisely because it is about to change the most.
         id: 'bundles',
@@ -733,6 +793,33 @@ export const VISUAL_CASES: readonly VisualCase[] = [
             formatCurrency: (n: number) => `€ ${n.toFixed(2)}`,
             formatDate: (iso: string) => iso.slice(0, 10),
             featureLabel: (key: string) => key,
+            planLabel: (key: string) => ({ PRO: 'Professional' })[key] ?? key,
+            bundleLabel: (key: string) => ({ COMPLIANCE: 'Compliance' })[key] ?? key,
+        }),
+    }),
+    // The package as it was concluded: named by the offer, by the application
+    // and not at all, with every price it can state.
+    visualCase({
+        id: 'tenant-package-snapshot',
+        load: () => import('@saasicat/ui-vue-tenant/PackageSnapshotPanel.vue'),
+        props: () => ({
+            snapshot: {
+                planKey: 'PRO',
+                billingCycle: YEARLY,
+                lineItems: [
+                    { kind: 'bundle', sourceVersionId: 'bv-1', titleSnapshot: 'Analytics' },
+                ],
+                bundleVersionIds: ['bv-1', 'bv-2', 'bv-3'],
+                priceMonthlyNet: 49,
+                priceYearlyNet: 490,
+                priceTotalNet: 441,
+                capturedAt: '2026-01-02T09:30:00.000Z',
+            },
+            capturedDays: { from: '2026-01-02', until: '2026-01-01' },
+            planName: (key: string) => ({ PRO: 'Professional' })[key] ?? key,
+            bundleName: (id: string) => ({ 'bv-2': 'Priority support' })[id],
+            formatCurrency: (n: number) => `€ ${n.toFixed(2)}`,
+            formatDate: (iso: string | Date) => String(iso).slice(0, 10),
         }),
     }),
     visualCase({

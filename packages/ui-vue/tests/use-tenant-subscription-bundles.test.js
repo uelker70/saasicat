@@ -54,6 +54,19 @@ function bundles(options = {}) {
     return useTenantSubscriptionBundles({ billingEndpoint: '/api/v1', ...options });
 }
 
+describe('a booking the tenant cancels', () => {
+    test('cancel() keeps the name and key of the row, which its answer leaves out', async () => {
+        const { http } = httpReturning({ body: { ...RECORD, canceledAt: RECORD.updatedAt } });
+        const view = bundles({ http });
+        view.bundles.value = [{ ...RECORD, label: 'Seats', bundleKey: 'SEATS' }];
+
+        await view.cancel('sb-1');
+
+        const [row] = view.bundles.value;
+        assert.deepEqual([row.label, row.bundleKey], ['Seats', 'SEATS']);
+    });
+});
+
 // @requirement SC-BUN-005 — A tenant on a yearly plan chooses the rhythm each add-on is billed in
 describe('useTenantSubscriptionBundles', () => {
     test('the endpoint is required — there is no prefix the platform could guess', () => {

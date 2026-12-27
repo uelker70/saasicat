@@ -72,8 +72,7 @@ export async function decideActivation(
     // routes, and only one of them was checked.
     if (cancellationHasLanded(sub, at)) {
         throw new ConflictException({
-            code: 'SUBSCRIPTION_ENDED',
-            message: 'This subscription has ended and cannot be activated again.',
+            ...codedError(BILLING_ERROR_CODES.SUBSCRIPTION_ENDED),
             canceledEffectiveAt: sub.canceledEffectiveAt ?? sub.canceledAt ?? null,
         });
     }
@@ -105,8 +104,7 @@ export async function decideActivation(
     });
     if (preview.blockers.length > 0) {
         throw new BadRequestException({
-            code: BILLING_ERROR_CODES.PLAN_CHANGE_BLOCKED,
-            message: 'Plan change during onboarding is blocked.',
+            ...codedError(BILLING_ERROR_CODES.PLAN_CHANGE_BLOCKED),
             blockers: preview.blockers,
         });
     }

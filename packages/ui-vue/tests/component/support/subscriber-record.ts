@@ -5,7 +5,7 @@
 // reads a section of it gets the head from here — a subscriber, live for one
 // tenant — and stubs only what its section asks the server for.
 
-import { defineComponent } from 'vue';
+import { defineComponent, ref } from 'vue';
 import { createMemoryHistory, createRouter } from 'vue-router';
 
 import SubscriberRecordPage from '../../../src/pages/SubscriberRecordPage.vue';
@@ -17,6 +17,10 @@ import {
 } from '../../../src/vue/standard-page-routes.js';
 import { SUPER_ADMIN_MANIFEST_KEY } from '../../../src/vue/super-admin-context.js';
 import { SUPER_ADMIN_NOTIFY_KEY } from '../../../src/vue/ui-notify.js';
+import {
+    createSuperAdminI18n,
+    SUPER_ADMIN_I18N_KEY,
+} from '../../../src/vue/use-super-admin-i18n.js';
 import { provideStubResources, type ResourceStubs } from './stub-resources.js';
 
 /** The subscriber the record is opened on, as the server answers its master data. */
@@ -73,6 +77,8 @@ export interface MountedRecordOptions {
     standardPageRoute?: StandardPageRoute;
     /** The installation's zone, as the manifest names it; none where left out. */
     timeZone?: string;
+    /** The language of the administration; English by default. */
+    locale?: 'de' | 'en';
 }
 
 /** The record page under `/admin/subscribers/:id`, its manifest and notify port provided. */
@@ -86,6 +92,7 @@ export async function mountRecord({
     attach = false,
     standardPageRoute = standardPageRouteOf(undefined),
     timeZone,
+    locale = 'en',
 }: MountedRecordOptions = {}) {
     const router = createRouter({
         history: createMemoryHistory(),
@@ -106,6 +113,8 @@ export async function mountRecord({
     const manifestKey = SUPER_ADMIN_MANIFEST_KEY as symbol;
     // SAFETY: as above, for the notify port.
     const notifyKey = SUPER_ADMIN_NOTIFY_KEY as symbol;
+    // SAFETY: as above, for the language.
+    const i18nKey = SUPER_ADMIN_I18N_KEY as symbol;
     const mountOptions = {
         global: {
             plugins: [router],
@@ -122,6 +131,7 @@ export async function mountRecord({
                 [manifestKey]: () => manifest,
                 [notifyKey]: (kind: string, message: string) => notices.push([kind, message]),
                 [STANDARD_PAGE_ROUTES_KEY]: standardPageRoute,
+                [i18nKey]: createSuperAdminI18n({ locale: ref(locale) }),
             },
         },
     };

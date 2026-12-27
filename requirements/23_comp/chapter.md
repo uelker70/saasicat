@@ -618,6 +618,16 @@ _Tested by:_
           stands
         - without ${without}, there is neither the offer nor a route
         - every entry a deletion writes to the audit log has a sentence in the manifest
+- `packages/nest/tests/an-operator-reads-which-changes-were-not-made.test.js`
+    - where it is announced
+        - with the tenants and their billing, beside the route
+        - without ${without}, there is neither the announcement nor the route
+        - an application that hands over no way to read its log starts, and leaves the change to the
+          run first
+        - where the platform ${contracts}, a change nobody tried of a tenant that never had one is
+          ${told}
+        - an application that lets nothing make scheduled changes is told so, not that no attempt is
+          on record
 - `packages/spec/tests/openapi-version-is-the-package-version.test.js`
     - the OpenAPI document carries the version this package publishes
 - `tests/dist-is-self-contained.test.js`
@@ -852,6 +862,7 @@ _Tested by:_
         - write without changes defaults to {}
     - PrismaAuditQueryAdapter
         - maps wildcard actorTag, pagination and row → AuditEntry
+        - an entry tagged ${actorTag} names ${userEmail ?? 'no address'}
     - AsyncLocalRlsBypassAdapter
         - isBypassActive only inside runWithBypass
     - PrismaTransactionRunner
@@ -1209,6 +1220,7 @@ _Tested by:_
         - write without changes defaults to {}
     - PrismaAuditQueryAdapter
         - maps wildcard actorTag, pagination and row → AuditEntry
+        - an entry tagged ${actorTag} names ${userEmail ?? 'no address'}
     - AsyncLocalRlsBypassAdapter
         - isBypassActive only inside runWithBypass
     - PrismaTransactionRunner
@@ -1654,6 +1666,12 @@ _Tested by:_
     - the vite config reads the ports from the file, not from the shell
     - ${variable}: the config fallback equals the compose default
     - .env.example documents the same defaults it tells people to override
+- `examples/notesapp/tests/integration/a-deletion-waits-for-a-plan-change-that-is-due.integration.test.mjs`
+    - a tenant of the notes app whose plan change waits is due for deletion, on PostgreSQL
+        - its change is refused, its account waits and its deletion day is set
+        - the operator is shown that change with the reason the contract was refused for
+        - on its day the run keeps it, says why, and keeps the hold it found first
+        - once the add-on has a price, the month is charged and the next run deletes it
 - `examples/notesapp/tests/integration/a-former-customer-pays-through-a-mailed-link.integration.test.mjs`
     - a former customer of the notes app pays through a mailed link, on PostgreSQL
         - is sent the link, pays on the page it leads to, and reads afterwards that it is paid

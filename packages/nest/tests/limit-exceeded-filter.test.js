@@ -54,7 +54,7 @@ describe('LimitExceededFilter', () => {
                 dimension: 'members',
                 used: 250,
                 max: 250,
-                message: 'Limit for members reached: 250/250.',
+                message: 'The limit for members has been reached: 250 of 250.',
             },
         });
     });

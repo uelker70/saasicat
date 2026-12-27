@@ -803,7 +803,9 @@ _Tested by:_
         - reaches a boundary further away than one hop
         - and asks for no delay the platform would truncate
     - the page around the card
-        - shows an ended subscription as cancelled, whatever its status column says
+        - shows an ended subscription as ended, whatever its status column says
+        - does not call one ended that is cancelled and still runs
+        - nor one the server calls cancelled without saying when it ends
         - and a running one keeps its badge and its billing date
     - a cancellation that arrives after the page did
         - is measured from now, not from when the card was created
@@ -852,7 +854,9 @@ _Tested by:_
         - reaches a boundary further away than one hop
         - and asks for no delay the platform would truncate
     - the page around the card
-        - shows an ended subscription as cancelled, whatever its status column says
+        - shows an ended subscription as ended, whatever its status column says
+        - does not call one ended that is cancelled and still runs
+        - nor one the server calls cancelled without saying when it ends
         - and a running one keeps its badge and its billing date
     - a cancellation that arrives after the page did
         - is measured from now, not from when the card was created
@@ -1134,6 +1138,8 @@ _Tested by:_
         - ${what}: none on its lead time's day, nothing on record, and the next run after it sends
           the one due
         - ${what} past a lead time, gone after the next: only the one due then is sent
+        - for a change of plan that is due and not made is reminded all the same: a run makes the
+          change, and the day comes
         - of one tenant alone holds up no reminder of another, the pilots read in one go
         - for one tenant the application cannot answer for, reminds the others, and the log says so
           without its message
@@ -1478,6 +1484,8 @@ _Tested by:_
     - while the platform holds the deletion
         - of ${what}: no user is told a day, on either read, and the operator still reads it
         - of none of them: the days, and that nothing holds it
+        - for a change of plan that is due and not made: the days all the same, since a run makes it
+          and the tenant is deleted then
         - that its subscription cannot be read is said once a day, with the code and not the message
         - the subscription is read once, and not at all where none ended
     - the operator's page names the day and every download of the export
@@ -1497,6 +1505,8 @@ _Tested by:_
         - says that nobody has taken the export yet where no download is recorded
         - names no deletion day while the end is not recorded yet
         - names neither a deletion day nor downloads beside the reasons of other kinds
+    - whoever took the export
+        - "${by}" reads as "${reads}" in ${locale}
 - `packages/ui-vue-tenant/tests/component/a-held-back-tenant-reads-why.test.ts`
     - the banner of a tenant whose subscription ended
         - tells a user who is not its administrator the last day it can read and the day its data is
@@ -1636,6 +1646,8 @@ _Tested by:_
     - ending at once while a feature is withdrawn
         - names what ends and what is credited before the click, and ends it on confirmation
         - ends one add-on by name, and says when nothing is credited
+        - calls an add-on the withdrawal lists no line for an add-on, never by the number of its
+          booking
         - keeps each plan line its own when the list is read again after an end
         - a refused question says why and offers no confirmation
     - the page of the tenant’s add-ons
@@ -2112,6 +2124,7 @@ _Tested by:_
         - where the preview names no deletion day, since only the platform holds it, says nothing of
           a deletion it was never told and says so when it confirms
         - in German, the deletion it lifts on the day told, and nothing of one where no day was told
+        - in %s, a notice of %i days
         - with an invoice still unpaid, the banner stays for it alone
         - refused because the deletion day came after it was opened: says why with the day, and the
           state is read again

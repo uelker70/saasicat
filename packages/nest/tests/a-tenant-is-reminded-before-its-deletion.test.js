@@ -38,7 +38,11 @@ import {
     quietLog,
 } from './helpers/invoice-collection.js';
 import { bootable, everythingOnOptions } from './helpers/operator-routes.js';
-import { SubscriptionsOfTheEnds, contracted } from './helpers/tenant-deletion.js';
+import {
+    SubscriptionsOfTheEnds,
+    aChangeScheduledFor,
+    contracted,
+} from './helpers/tenant-deletion.js';
 import { noticeRecord, sendingPort } from './helpers/version-notices.js';
 
 const BERLIN = { timeZone: 'Europe/Berlin' };
@@ -625,6 +629,17 @@ describe('a deletion the platform holds', () => {
             assert.deepEqual(leadTimesSent(run.port), [10]);
         });
     }
+
+    // @requirement SC-PRIV-033 — A tenant is not deleted while a change of its plan is due and not made
+    test('for a change of plan that is due and not made is reminded all the same: a run makes the change, and the day comes', async () => {
+        const run = runOver();
+        const end = await anEnd(run.ends);
+        const before = new Date(end.endsAt.getTime() - 1);
+        run.subscriptions.changes.set('sub-t-1', aChangeScheduledFor(before));
+
+        assert.deepEqual(await remindAt(run, inBerlin('2027-01-02')), { told: 1, failed: 0 });
+        assert.deepEqual(leadTimesSent(run.port), [29]);
+    });
 
     test('of one tenant alone holds up no reminder of another, the pilots read in one go', async () => {
         const run = runOver();

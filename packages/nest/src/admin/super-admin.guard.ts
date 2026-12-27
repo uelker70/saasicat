@@ -13,6 +13,8 @@ import {
 } from '@nestjs/common';
 import { AUTH_ERROR_CODES } from '@saasicat/core';
 
+import { codedError } from '../errors/coded-error.js';
+
 interface RequestWithUser {
     user?: { role?: string; platformRole?: string };
 }
@@ -22,17 +24,11 @@ export class SuperAdminGuard implements CanActivate {
     canActivate(context: ExecutionContext): boolean {
         const request = context.switchToHttp().getRequest<RequestWithUser>();
         if (!request.user) {
-            throw new ForbiddenException({
-                code: AUTH_ERROR_CODES.NOT_AUTHENTICATED,
-                message: 'Not authenticated',
-            });
+            throw new ForbiddenException(codedError(AUTH_ERROR_CODES.NOT_AUTHENTICATED));
         }
         const role = request.user.platformRole ?? request.user.role;
         if (role !== 'SUPER_ADMIN') {
-            throw new ForbiddenException({
-                code: AUTH_ERROR_CODES.SUPER_ADMIN_REQUIRED,
-                message: 'Only the SUPER_ADMIN role is allowed',
-            });
+            throw new ForbiddenException(codedError(AUTH_ERROR_CODES.SUPER_ADMIN_REQUIRED));
         }
         return true;
     }

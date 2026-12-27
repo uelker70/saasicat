@@ -48,9 +48,25 @@ _Tested by:_
 
 ### SC-MKT-003 — A plan or add-on with no marketing entry, or one marked hidden, is not shown
 
-🟢 Publishing a version and advertising it are two acts.
+🔵 _(Superseded on 2026-12-27 by `SC-MKT-037`.)_ Publishing a version and advertising it are two
+acts.
 
 _Source:_ release 1.0.0-rc.6
+
+### SC-MKT-037 — A pricing page shows a plan by its marketing entry, an add-on by its version's mark
+
+🟢 Publishing a version and advertising it are two acts. A plan is advertised by a marketing entry
+and is not shown without one. An add-on needs none: its version says itself whether it is offered
+publicly, and one that is not is left out. A marketing entry marked hidden hides either of them in
+its language, and in every language that has no entry of its own and falls back to it. A draft, a
+deleted add-on, and a version that is not on sale on the day the catalogue is read for are not shown.
+
+This holds for `GET public/marketing-catalog`. Where it stops: `GET billing/bundles`, which a
+tenant's own add-on page reads, lists every add-on on sale, offered publicly or not. It leaves out the
+description written at the add-on, and passes on a marketing entry in the language asked for as it is
+written, one marked hidden too.
+
+_Source:_ #339
 
 <!-- BEGIN proof -->
 
@@ -58,26 +74,17 @@ _Tested by:_
 
 - `packages/nest/tests/configurator-catalog-builder.test.js`
     - ConfiguratorCatalogBuilder
-        - maps marketed live PlanVersions onto models (incl. quota normalization)
         - plan without a marketing entry is hidden
 - `packages/nest/tests/public-marketing-catalog-bundles.test.js`
     - PublicMarketingCatalogService — Bundles
-        - getCatalog returns empty bundles[] without a BundleRepository
-        - getCatalog returns published live bundles with compatiblePlanKeys
-        - requiresFeatures (#35): uncovered requires of the bundle features from the
-          FeatureCatalogEntries
-        - requiresFeatures without a CatalogEntryRepository: empty (graceful)
         - getCatalog filters out non-marketed bundles
-        - getCatalog filters out bundles with MarketingProjection visible=false
-        - getCatalog ignores drafts (only live = published+not-superseded)
-        - i18n: MarketingProjection overrides label + fills description (matching locale)
-        - i18n: falls back to DE projection when locale is missing
-        - i18n: without a projection the bundle root label applies (description stays empty)
-        - bundle promotions are resolved with targetType=BUNDLE
-        - a promotion the price it meets cannot bear › a percentage above 100 shows the add-on free,
-          never at a negative price
-        - a promotion the price it meets cannot bear › an intro price above the price shows no
-          promotion at all
+    - what an operator writes at an add-on that is not offered
+        - ${what} is nowhere in the catalogue
+        - that has only a draft is nowhere in the catalogue
+        - that was deleted is nowhere in the catalogue
+        - that an entry hides is nowhere in the catalogue, translated or not
+        - that an entry hides in one language is hidden in that one
+    - a plan is shown with a marketing entry, and hidden by one that says so
 
 <!-- END proof -->
 
@@ -111,6 +118,57 @@ _Tested by:_
 🟢
 
 _Source:_ release 1.0.0-rc.6
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/public-marketing-catalog-bundles.test.js`
+    - PublicMarketingCatalogService — Bundles
+        - i18n: falls back to DE projection when locale is missing
+
+<!-- END proof -->
+
+### SC-MKT-038 — An add-on's name and description on a pricing page are in the reader's language first
+
+🟢 What the operator writes at an add-on, and its translations, is what the public catalogue shows
+where nobody wrote a marketing entry for it. Name and description are looked up apart from each
+other, each in this order: the marketing entry in the language asked for, the add-on's translation
+into it, the marketing entry in the default language, the add-on's own text. So a text in the
+reader's language comes before any other, and a translated name does not take a missing description
+with it. A description is empty where none is written in either language.
+
+They are public only through a card the catalogue shows (`SC-MKT-037`), and the administration says
+below the field that the description is. Nothing else kept at the add-on is on the card, such as the
+note on what a version changed. Anybody may ask the catalogue for a past or coming day; for an add-on
+that today's catalogue does not show, that answers its name in the default language and what a
+marketing entry says, but neither its description nor its translations. Where it stops: a checkout
+offer, a contract and an invoice name the add-on in the default language, as the operator wrote it.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/public-marketing-catalog-bundles.test.js`
+    - the name and the description of an add-on
+        - a prospect reads ${what}
+        - an add-on nobody described has an empty description, in every language
+        - the price tag stays that of the entry shown, whichever text stands beside it
+        - are read with the add-ons, and only a day asked for reads what is on sale now
+    - what an operator writes at an add-on, asked for by a day
+        - is not answered for ${what}
+        - is answered for any day while the add-on is offered today
+        - is not answered through the route, whose ?asOf= anybody may set
+        - leaves the entry of the version of that day, which is written for it
+    - the card of an add-on names nothing else the operator keeps at it
+- `packages/ui-vue/tests/component/the-add-ons-page-says-what-is-true.test.ts`
+    - that the description is public
+        - is said below its field, naming the switch as the version does (${locale})
+        - is said where an add-on is created, and where that is turned off (${locale})
+
+<!-- END proof -->
 
 ### SC-MKT-006 — Marketing edits take effect at once and are not versioned
 
@@ -372,9 +430,7 @@ _Tested by:_
         - consume blocks a bundle version that went off sale after the offer was made
         - consume blocks an add-on deleted after the offer was made
         - consume refuses an offer naming two versions of one add-on, for that reason
-        - update on a consumed offer throws Conflict
-        - update on an expired offer throws Conflict
-        - double consume throws Conflict
+        - an offer ${state} is refused, asked to be ${action}
         - getById throws for an unknown offer
 
 <!-- END proof -->
@@ -399,9 +455,7 @@ _Tested by:_
         - consume blocks a bundle version that went off sale after the offer was made
         - consume blocks an add-on deleted after the offer was made
         - consume refuses an offer naming two versions of one add-on, for that reason
-        - update on a consumed offer throws Conflict
-        - update on an expired offer throws Conflict
-        - double consume throws Conflict
+        - an offer ${state} is refused, asked to be ${action}
         - getById throws for an unknown offer
 
 <!-- END proof -->
@@ -463,9 +517,7 @@ _Tested by:_
         - consume blocks a bundle version that went off sale after the offer was made
         - consume blocks an add-on deleted after the offer was made
         - consume refuses an offer naming two versions of one add-on, for that reason
-        - update on a consumed offer throws Conflict
-        - update on an expired offer throws Conflict
-        - double consume throws Conflict
+        - an offer ${state} is refused, asked to be ${action}
         - getById throws for an unknown offer
 - `packages/nest/tests/entitlement-service.test.js`
     - EntitlementService — V3 ContractLineItems

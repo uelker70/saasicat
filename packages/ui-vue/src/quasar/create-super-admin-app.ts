@@ -70,6 +70,7 @@ import { bindSaThemeToDocument } from './dark-bridge.js';
 import { resolveSuperAdminEndpoints } from '../vue/platform-loaders.js';
 import { quasarNotify } from './notify.js';
 import { quasarConfirm } from './confirm.js';
+import { pagesQuasarConfig, type PagesQuasarConfig } from '../client/pages-quasar-config.js';
 import { applyBrandColour } from '../client/brand-bridge.js';
 
 export interface CreateSuperAdminAppOptions extends SuperAdminGuardOptions {
@@ -206,8 +207,8 @@ export interface SuperAdminAppHandle {
 }
 
 /** Marks Quasar's teleported nodes so the theme can reach them. Exported so a
- * test fixture can install the same config a real app gets — without it the
- * `.sa-portal` rules are exercised by nothing. */
+ * test fixture that installs Quasar itself can give it the configuration a real
+ * app gets, and shows its dialogs in the theme. */
 export const SA_PORTAL_CLASS = 'sa-portal';
 
 const DEFAULT_QUASAR_OPTIONS: QuasarPluginOptions = {
@@ -260,7 +261,7 @@ export function createSuperAdminApp(options: CreateSuperAdminAppOptions): SuperA
     //
     // Scope, stated plainly: `globalNodes` is document-wide, not per-owner —
     // `createGlobalNode` stamps the class on every portal Quasar opens, the
-    // shell's own and any a contributed project page opens inside it. That is
+    // pages' own and any a contributed project page opens beside them. That is
     // intended: a page mounted in the admin shell is admin UI, and the same
     // theme already repaints its cards via `.sa-page`. What the class buys is
     // that an app which never calls `createSuperAdminApp` stays untouched —
@@ -268,19 +269,17 @@ export function createSuperAdminApp(options: CreateSuperAdminAppOptions): SuperA
     const quasarOptions = resolveQuasarOptions(options.quasarOptions);
     // `globalNodes` is a documented Quasar config option that its TypeScript
     // types do not declare (see quasar/src/utils/private.config/nodes.js, which
-    // reads `globalConfig.globalNodes.class`). The cast is the exception this
-    // codebase allows for an API that exists and is simply untyped upstream.
-    const config = quasarOptions.config as Record<string, unknown> | undefined;
-    const existingPortalClass = (config?.globalNodes as { class?: string } | undefined)?.class;
-    app.use(Quasar, {
-        ...quasarOptions,
-        config: {
-            ...quasarOptions.config,
-            globalNodes: {
-                class: [existingPortalClass, SA_PORTAL_CLASS].filter(Boolean).join(' '),
-            },
-        },
-    } as QuasarPluginOptions);
+    // reads `globalConfig.globalNodes.class`).
+    const ownConfig: (QuasarPluginOptions['config'] & PagesQuasarConfig) | undefined =
+        quasarOptions.config;
+    const globalNodes = {
+        class: [ownConfig?.globalNodes?.class, SA_PORTAL_CLASS].filter(Boolean).join(' '),
+    };
+    const config = { ...ownConfig, globalNodes };
+    app.use(Quasar, { ...quasarOptions, config });
+    // The platform's pages open their dialogs and menus with the Quasar built
+    // into them, which `app.use` does not reach.
+    pagesQuasarConfig.globalNodes = globalNodes;
 
     const pinia = createPinia();
     app.use(pinia);
@@ -327,7 +326,7 @@ export function createSuperAdminApp(options: CreateSuperAdminAppOptions): SuperA
     const stopThemeBridge = bindSaThemeToDocument(theme);
     const restoreBrandColour = applyBrandColour(options.brand.color);
 
-    app.provide(SUPER_ADMIN_BRAND_KEY, { tag: 'SuperAdmin', ...options.brand });
+    app.provide(SUPER_ADMIN_BRAND_KEY, options.brand);
     app.provide(SUPER_ADMIN_I18N_KEY, i18n);
     app.provide(SA_THEME_KEY, theme);
     app.provide(SUPER_ADMIN_ENDPOINTS_KEY, endpoints);

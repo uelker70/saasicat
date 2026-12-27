@@ -17,6 +17,7 @@ import { AUTH_ERROR_CODES, TENANT_DELETION_CAPABILITY } from '@saasicat/core';
 
 import { AdminResourcesService, MfaService } from '../dist/admin/index.js';
 import {
+    ChangesNotMadeService,
     SubscriberShrinkReadingService,
     TenantDeletionAdminModule,
     TenantDeletionReadingService,
@@ -41,7 +42,15 @@ const SUBSCRIBER_ROUTE = 'GET admin/subscribers/:id/deletions';
 const SHRINK_ROUTE = 'GET admin/subscribers/:id/shrink';
 const PREVIEW_ROUTE = 'POST admin/tenants/:slug/deletion/preview';
 const DELETE_ROUTE = 'POST admin/tenants/:slug/deletion';
-const ROUTES = [TENANT_ROUTE, SUBSCRIBER_ROUTE, SHRINK_ROUTE, PREVIEW_ROUTE, DELETE_ROUTE];
+const CHANGES_ROUTE = 'GET admin/tenants/:slug/changes-not-made';
+const ROUTES = [
+    CHANGES_ROUTE,
+    TENANT_ROUTE,
+    SUBSCRIBER_ROUTE,
+    SHRINK_ROUTE,
+    PREVIEW_ROUTE,
+    DELETE_ROUTE,
+];
 
 const HOLDER = {
     id: 'subscriber-1',
@@ -365,6 +374,7 @@ describe('mounted by hand', () => {
         TenantDeletionReadingService,
         TenantOperatorDeletionService,
         SubscriberShrinkReadingService,
+        ChangesNotMadeService,
         MfaService,
     ];
     /** The services the routes need, from a module standing in for the platform's. */

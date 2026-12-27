@@ -28,18 +28,20 @@ import {
     type OperatorDeletionRefusal,
     type PlatformErrorBody,
     type SubscriberRecord,
-    type SubscriptionContractRecord,
     type TenantAccessHold,
     type TenantDeletionErrorCode,
     type TenantDeletionHeldPastDay,
     type TenantExportDownload,
     type TenantKeepLine,
+    type TenantUncharged,
 } from '@saasicat/core';
 
 import { codedError } from '../../errors/coded-error.js';
+import type { ContractsBesideAnEnd } from '../../subscription-contract/contract-runs-from.js';
 import type { DecidingEnd } from '../deciding-end.js';
 import { heldPastDayAsText } from './held-past-day-as-text.js';
 import { refusedByTheMark } from './operator-confirmation.js';
+import { planChangeHolds, type PilotReading } from './pilots-among-ends.js';
 import { isSuspended, suspendedBetween } from './tenant-deletion-beginning.js';
 
 /**
@@ -58,15 +60,20 @@ export interface Standing {
     /** The end that decides its deletion, or null where no open `ended` reason names one. */
     readonly deciding: DecidingEnd | null;
     readonly subscriber: SubscriberRecord | null;
-    /** The contract that runs past the end, or null where none does. */
-    readonly running: SubscriptionContractRecord | null;
+    /** The tenant's contracts beside that end, or null where there is no end. */
+    readonly contracts: ContractsBesideAnEnd | null;
 }
 
 /** What is read beside every transaction. */
 export interface ReadBeside {
     readonly verdict: InstallationMarkVerdict;
-    /** Whether the subscription that ended is a pilot; null where that cannot be told. */
-    readonly isPilot: boolean | null;
+    /** Whether the subscription that ended is a pilot, and the change of plan still due on it. */
+    readonly pilot: Pick<PilotReading, 'isPilot' | 'changeDueSince'>;
+    /**
+     * What the tenant's account comes to that nobody has charged yet
+     * (`SC-ADM-077`); null where it cannot be worked out (`SC-PRIV-033`).
+     */
+    readonly uncharged: TenantUncharged | null;
     /** The downloads of the export offered for the deciding end, the oldest first. */
     readonly downloads: readonly TenantExportDownload[];
 }
@@ -105,14 +112,16 @@ function shownOf(
 }
 
 function holdInputsOf(
-    found: Pick<Found, 'verdict' | 'subscriber' | 'running' | 'isPilot' | 'reasons'>,
+    found: Pick<Found, 'verdict' | 'subscriber' | 'contracts' | 'pilot' | 'reasons' | 'uncharged'>,
 ): DeletionHoldInputs {
     return {
         verdict: found.verdict,
         hasSubscriber: found.subscriber !== null,
-        contractRunsPastEnd: found.running !== null,
-        isPilot: found.isPilot,
+        contractRunsPastEnd: (found.contracts?.running ?? null) !== null,
+        isPilot: found.pilot.isPilot,
         suspended: isSuspended(found.reasons),
+        planChangeDue: planChangeHolds(found.pilot, found.contracts?.everContracted ?? false),
+        accountUnreadable: found.uncharged === null,
     };
 }
 
@@ -139,6 +148,7 @@ export function previewOf(
     const shown = {
         ...shownOf(found, at),
         refusal: null,
+        uncharged: found.uncharged,
         keep,
         categories: OPERATOR_DELETION_CATEGORIES.filter(
             (category) => end && operatorDeletionCategoryRefusal(category, { end, ...at }) === null,
@@ -150,8 +160,9 @@ export function previewOf(
 /**
  * What held the deletion of `confirmed` past its day, as the operator found it
  * by confirming at `now`: the holds of the platform they were shown. Null before
- * the day, and where nobody can tell whether the subscription is a pilot and
- * nothing else holds it, since no hold was found then (`SC-ADM-061`).
+ * the day, and where nothing holds it but what nobody can tell — whether the
+ * subscription is a pilot, what the tenant owes —, since no hold was found then
+ * (`SC-ADM-075`).
  */
 export function heldPastDayAt(
     confirmed: AdminTenantDeletionPreviewAllowed,
@@ -208,9 +219,9 @@ const REFUSED: Readonly<Record<OperatorDeletionRefusal, (found: Found) => Platfo
     'installation-unmarked': ofTheMark,
     'installation-differs': ofTheMark,
     'no-subscriber': () => codedError(TENANT_DELETION_ERROR_CODES.TENANT_DELETION_NO_SUBSCRIBER),
-    'contract-runs-past-end': ({ running }) =>
+    'contract-runs-past-end': ({ contracts }) =>
         codedError(TENANT_DELETION_ERROR_CODES.TENANT_DELETION_CONTRACT_STILL_RUNNING, {
-            contractId: running?.id,
+            contractId: contracts?.running?.id,
         }),
     'not-early': ({ deciding }) =>
         namingTheDay(

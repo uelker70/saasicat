@@ -305,6 +305,7 @@ async function mountPage({
     query = {},
     recordAnswered = Promise.resolve(),
     timeZone,
+    locale,
 }: {
     manifest?: { capabilities: Record<string, boolean> };
     standardPages?: Record<string, { enabled: boolean }>;
@@ -320,6 +321,7 @@ async function mountPage({
     recordAnswered?: Promise<void>;
     /** The installation's zone, as the manifest names it. */
     timeZone?: string;
+    locale?: 'de' | 'en';
 } = {}) {
     const asked: string[] = [];
     const page = await mountRecord({
@@ -328,6 +330,7 @@ async function mountPage({
         standardPageRoute,
         query,
         timeZone,
+        locale,
         attach: true,
         subscribers: {
             record: async () => {
@@ -394,6 +397,14 @@ async function openContract(wrapper: Mounted, text: string): Promise<void> {
 
 const dossierIn = (wrapper: Mounted) => wrapper.find('.sa-contract-dossier');
 
+/** The open contract's facts: what stands below each label. */
+const factsIn = (wrapper: Mounted): Record<string, string> =>
+    Object.fromEntries(
+        dossierIn(wrapper)
+            .findAll('.kv')
+            .map((kv) => [kv.find('.kv__label').text(), kv.find('.kv__value').text()]),
+    );
+
 // @requirement SC-ADM-041 — The record shows every contract as it was concluded, and how one followed another
 describe("the subscriber's record shows its contracts", () => {
     test('one timeline per tenant, the latest start first, each naming what it changed and where its confirmation stands', async () => {
@@ -404,17 +415,28 @@ describe("the subscriber's record shows its contracts", () => {
             {
                 tenant: 'Tenant Northwind',
                 entries: [
-                    'from 2026-02-01, open-ended · Plan upgraded · Add-on Storage added · €106.81 gross, Monthly In force Sent',
-                    '2026-01-05 – 2026-01-31 · Concluded · €58.31 gross, Monthly Superseded Not due',
+                    'from 02/01/2026, open-ended · Plan upgraded · Add-on Storage added · €106.81 gross, Monthly In force Sent',
+                    '01/05/2026 – 01/31/2026 · Concluded · €58.31 gross, Monthly Superseded Not due',
                 ],
             },
             {
                 tenant: 'Tenant t-gone, no longer in the application',
                 entries: [
-                    '2025-06-01 – 2025-12-31 · Concluded · Cancelled · €58.31 gross, Monthly Ended Not due',
+                    '06/01/2025 – 12/31/2025 · Concluded · Cancelled · €58.31 gross, Monthly Ended Not due',
                 ],
             },
         ]);
+    });
+
+    // @requirement SC-LANG-005 — Every string on a screen follows the language that was chosen
+    test('writes the days of contracts and invoices in German as German does', async () => {
+        const { wrapper } = await mountPage({ locale: 'de' });
+        const text = wrapper.text();
+
+        expect(text).toContain('ab 01.02.2026, unbefristet');
+        expect(text).toContain('05.01.2026 – 31.01.2026');
+        expect(text).toContain('15.02.2026');
+        expect(text).not.toMatch(/\d{4}-\d{2}-\d{2}/);
     });
 
     test('marks the contracts in force on a day picked, and says so when none was', async () => {
@@ -427,11 +449,11 @@ describe("the subscriber's record shows its contracts", () => {
 
         await asOf?.setValue('2026-01-31');
         await settle();
-        expect(marked()).toEqual([expect.stringContaining('2026-01-05 – 2026-01-31')]);
+        expect(marked()).toEqual([expect.stringContaining('01/05/2026 – 01/31/2026')]);
 
         await asOf?.setValue('2026-02-01');
         await settle();
-        expect(marked()).toEqual([expect.stringContaining('from 2026-02-01')]);
+        expect(marked()).toEqual([expect.stringContaining('from 02/01/2026')]);
 
         await asOf?.setValue('2025-05-31');
         await settle();
@@ -562,15 +584,27 @@ describe("the subscriber's record shows its contracts", () => {
 
         await openContract(wrapper, 'Plan upgraded');
 
-        const facts = Object.fromEntries(
-            dossierIn(wrapper)
-                .findAll('.kv')
-                .map((kv) => [kv.find('.kv__label').text(), kv.find('.kv__value').text()]),
-        );
+        const facts = factsIn(wrapper);
         expect([facts['Concluded on'], facts['Minimum term until']]).toEqual([
-            '2026-02-01',
-            '2027-01-31',
+            '02/01/2026',
+            '01/31/2027',
         ]);
+    });
+
+    test.each([
+        [0, '0 days'],
+        [1, '1 day'],
+        [14, '14 days'],
+    ])('names a notice period of %i as a length', async (cancellationNoticeDays, notice) => {
+        const agreed = { ...CONTRACTS.contracts[1]!, cancellationNoticeDays };
+        const { wrapper } = await mountPage({
+            contracts: { contracts: [agreed] },
+            dossier: async () => dossierOf(agreed),
+        });
+
+        await openContract(wrapper, 'Plan upgraded');
+
+        expect(factsIn(wrapper)['Notice period']).toBe(notice);
     });
 
     // @requirement SC-CHG-040 — A scheduled change counts from its date, and leaves the tenant in the period that runs
@@ -595,7 +629,7 @@ describe("the subscriber's record shows its contracts", () => {
             expect(line.findAll('.kv').length, 'premise: the line is open').toBeGreaterThan(0);
             said.push(fact?.find('.kv__value').text());
         }
-        expect(said).toEqual(['2026-01-31', undefined]);
+        expect(said).toEqual(['01/31/2026', undefined]);
     });
 
     test('opens a contract into what it froze: its lines with where each came from, its invoices and its ids', async () => {
@@ -611,7 +645,7 @@ describe("the subscriber's record shows its contracts", () => {
             'As frozen when it was concluded — not today’s catalogue.',
         );
         expect(dossier.text(), 'the day and address the header leaves out').toContain(
-            'Sent on 2026-02-01 to rechnung@northwind.example',
+            'Sent on 02/01/2026 to rechnung@northwind.example',
         );
         const lines = dossier.findAll('.sa-contract-lines .sa-accordion');
         expect(
@@ -771,7 +805,7 @@ describe("the subscriber's record shows its contracts", () => {
         const { wrapper, asked } = await mountPage();
         await openContract(wrapper, 'Plan upgraded');
         const button = dossierIn(wrapper).find(
-            'button[aria-label="Download the confirmation of the contract of 2026-02-01"]',
+            'button[aria-label="Download the confirmation of the contract of 02/01/2026"]',
         );
         expect(button.exists(), 'no download button').toBe(true);
 
@@ -818,7 +852,7 @@ describe("the subscriber's record shows its contracts", () => {
         expect(
             dossier
                 .find(
-                    'button[aria-label="Download the test confirmation of the contract of 2026-02-01"]',
+                    'button[aria-label="Download the test confirmation of the contract of 02/01/2026"]',
                 )
                 .exists(),
         ).toBe(true);
@@ -855,7 +889,7 @@ describe("the subscriber's record shows its contracts", () => {
         const { wrapper, asked } = await mountPage();
 
         await openContract(wrapper, 'Plan upgraded');
-        await openContract(wrapper, '2026-01-05 – 2026-01-31');
+        await openContract(wrapper, '01/05/2026 – 01/31/2026');
 
         expect(asked.filter((each) => each.startsWith('contract '))).toEqual([
             'contract s-1 c-2',

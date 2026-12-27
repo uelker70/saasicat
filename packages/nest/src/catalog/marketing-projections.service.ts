@@ -16,6 +16,7 @@ import type {
 } from '@saasicat/core';
 
 import { answeringRefusals } from '../errors/answering-refusals.js';
+import { codedError } from '../errors/coded-error.js';
 import { MARKETING_PROJECTION_REPOSITORY_TOKEN } from './catalog.tokens.js';
 
 @Injectable()
@@ -32,11 +33,11 @@ export class MarketingProjectionsService {
     async getById(id: string): Promise<MarketingProjectionRow> {
         const row = await this.repo.findById(id);
         if (!row) {
-            throw new NotFoundException({
-                code: CATALOG_ERROR_CODES.MARKETING_PROJECTION_NOT_FOUND,
-                message: `MarketingProjection '${id}' not found`,
-                params: { projectionId: id },
-            });
+            throw new NotFoundException(
+                codedError(CATALOG_ERROR_CODES.MARKETING_PROJECTION_NOT_FOUND, {
+                    projectionId: id,
+                }),
+            );
         }
         return row;
     }
@@ -44,15 +45,13 @@ export class MarketingProjectionsService {
     async create(data: CreateMarketingProjectionData): Promise<MarketingProjectionRow> {
         const locale = data.locale ?? 'de';
         const taken = () =>
-            new ConflictException({
-                code: CATALOG_ERROR_CODES.MARKETING_PROJECTION_ALREADY_EXISTS,
-                message: `Marketing projection for ${data.targetType}/${data.targetVersionId}/${locale} already exists — use PATCH to edit it`,
-                params: {
+            new ConflictException(
+                codedError(CATALOG_ERROR_CODES.MARKETING_PROJECTION_ALREADY_EXISTS, {
                     targetType: data.targetType,
                     targetVersionId: data.targetVersionId,
                     locale,
-                },
-            });
+                }),
+            );
         if (await this.repo.findByTarget(data.targetType, data.targetVersionId, locale)) {
             throw taken();
         }
@@ -64,11 +63,11 @@ export class MarketingProjectionsService {
     async update(id: string, data: UpdateMarketingProjectionData): Promise<MarketingProjectionRow> {
         const existing = await this.repo.findById(id);
         if (!existing) {
-            throw new NotFoundException({
-                code: CATALOG_ERROR_CODES.MARKETING_PROJECTION_NOT_FOUND,
-                message: `MarketingProjection '${id}' not found`,
-                params: { projectionId: id },
-            });
+            throw new NotFoundException(
+                codedError(CATALOG_ERROR_CODES.MARKETING_PROJECTION_NOT_FOUND, {
+                    projectionId: id,
+                }),
+            );
         }
         return this.repo.update(id, data);
     }
@@ -76,11 +75,11 @@ export class MarketingProjectionsService {
     async delete(id: string): Promise<void> {
         const existing = await this.repo.findById(id);
         if (!existing) {
-            throw new NotFoundException({
-                code: CATALOG_ERROR_CODES.MARKETING_PROJECTION_NOT_FOUND,
-                message: `MarketingProjection '${id}' not found`,
-                params: { projectionId: id },
-            });
+            throw new NotFoundException(
+                codedError(CATALOG_ERROR_CODES.MARKETING_PROJECTION_NOT_FOUND, {
+                    projectionId: id,
+                }),
+            );
         }
         await this.repo.delete(id);
     }

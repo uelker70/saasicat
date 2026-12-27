@@ -8,7 +8,7 @@ import { defineMessages } from '../define.js';
 export const contractRegisterMessages = defineMessages(
     {
         subtitle:
-            'Jeder Vertrag der Installation, auch früherer Vertragspartner und gelöschter Mandanten – der späteste Beginn zuerst.',
+            'Jeder Vertrag der Installation, auch der früherer Vertragspartner und gelöschter Mandanten. Der späteste Beginn steht oben.',
         loadFailed: 'Die Verträge konnten nicht geladen werden.',
         state: 'Stand',
         states: {
@@ -27,7 +27,7 @@ export const contractRegisterMessages = defineMessages(
         columnPlan: 'Plan und Zusatzpakete',
         columnPeriod: 'Laufzeit',
         columnStanding: 'Stand',
-        columnPrice: 'Preis je Periode',
+        columnPrice: 'Preis je Abrechnungszeitraum',
         tenantDeleted: '{name}, gelöscht',
         noPlan: 'ohne Plan',
         openContract: 'Den Vertrag von {customerNumber} in der Akte öffnen',

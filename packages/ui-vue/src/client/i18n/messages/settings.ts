@@ -3,27 +3,27 @@ import { defineMessages } from '../define.js';
 
 export const settingsMessages = defineMessages(
     {
-        subtitle: 'Was diese Installation ausführt — und seit wann.',
+        subtitle: 'Womit diese Installation läuft und seit wann.',
         applied: {
             title: 'Angewendete Konfiguration',
             appliedAt: 'Angewendet am',
             source: 'Quelle',
-            fingerprint: 'Fingerabdruck',
+            fingerprint: 'Prüfsumme',
             notRecorded:
-                'Diese Installation zeichnet nicht auf, wann ihre Konfiguration angewendet wurde: der Persistenz-Adapter liefert keinen `core.appliedSettings`-Port. Die Werte unten sind die laufenden.',
+                'Diese Installation hält nicht fest, wann ihre Konfiguration angewendet wurde. Unten stehen die Werte, mit denen sie läuft. Für die Entwicklung: Der Persistenz-Adapter liefert `core.appliedSettings` nicht.',
             recordStale:
-                'Der Datensatz beschreibt eine frühere Konfiguration — der Start konnte ihn nicht schreiben. Die Werte unten sind die laufenden; siehe das Boot-Log.',
+                'Der Eintrag beschreibt eine frühere Konfiguration, weil er beim Start nicht geschrieben werden konnte. Unten stehen die Werte, mit denen die Installation läuft. Den Grund nennt das Protokoll des Starts auf dem Server.',
             readOnly:
-                'Nur lesen. Diese Werte leben in der Datei; eine Änderung dort greift beim nächsten Start.',
+                'Nur zur Ansicht. Die Werte stehen in der Konfigurationsdatei. Eine Änderung dort gilt ab dem nächsten Start.',
         },
         changes: {
             title: 'Änderungen zwischen zwei Starts',
-            empty: 'Kein Start hat die Einstellungen verändert vorgefunden.',
+            empty: 'Bei keinem Start hatten sich die Einstellungen geändert.',
             noticedAt: 'Bemerkt am',
             leaf: 'Einstellung',
             before: 'Vorher',
             after: 'Nachher',
-            absent: '— nicht gesetzt —',
+            absent: 'nicht gesetzt',
             acknowledge: 'Als gesehen markieren',
             acknowledgedBy: 'Gesehen von {who} am {when}',
             open: 'Ungesehen',

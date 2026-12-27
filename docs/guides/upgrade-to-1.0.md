@@ -4,6 +4,23 @@ names the menu had and has are quoted, and only what is quoted may be German. --
 
 # Migrating to 1.0
 
+## Before every update
+
+This holds for every version, whatever it changes:
+
+1. **Update a test installation first**, and look at what your operators and your tenants use.
+2. **Back up the database** before you update the installation your tenants work in.
+3. **Restore that backup only until something has been billed again.** If the new version fails right
+   away, restore the backup and start the version you had.
+4. **After that, stay on the new version** and put the fault right there.
+
+The reason for the last two: a backup loses everything that happened since it was made, such as
+charges, invoices, payments and cancellations. Going back without the backup is no way out either,
+because an older version does not read everything a newer one wrote. Where a section below says more
+about going back, that holds as well.
+
+## Run the codemod
+
 1.0 is the one deliberate break in SaaSiCat's history: phase 4 cut the UI surface to one name
 per thing, and phase 5 renamed what had two spellings. Everything below is mechanical, and one
 command does almost all of it. Run it from your project, with `@saasicat/cli` installed there: the
@@ -520,6 +537,7 @@ const next = computeNextBundlePeriod(
         endsAt: sub.canceledEffectiveAt ?? sub.canceledAt,
         canceledAt: sub.canceledAt,
         pendingEffectiveAt: sub.pendingEffectiveAt,
+        pendingBillingCycle: sub.pendingBillingCycle,
     },
     now,
 );
@@ -546,8 +564,8 @@ the booking's own declared cancellation, whichever comes first — and it is the
 `now`, so a job that has not run for three months catches up in a single write. The months in
 between are on no row: the subscriber's account charges each of them from where it left off. Offer
 it ended bookings too: where the end came while your job did not run, it answers once with the last
-period up to that end. `canceledAt` and `pendingEffectiveAt` of the plan are what it decides that
-from; without them such a booking stays where it is.
+period up to that end. `canceledAt`, `pendingEffectiveAt` and `pendingBillingCycle` of the plan are
+what it decides that from; without them such a booking stays where it is.
 
 **`addBundle` and `previewAddBundle` take an options object.** The second parameter was
 `minimumTermMonths?: number`; it is now `{ minimumTermMonths?, billingCycle? }`, because a third
@@ -7975,7 +7993,9 @@ sent, whether or not anybody paid by it, an older one answers nothing at the lin
 no payment that a customer makes on a page still open at the gateway, stops at the notice of the link
 wherever it reads the notices of that subscription, and cannot read a payment that names a page.
 Everything else goes on while the instances are replaced one after another, with both migrations run
-beforehand.
+beforehand — unless the version you come from does not hold a deletion for a change of plan that is
+due: then
+[stop every older instance first](#a-tenant-is-not-deleted-while-a-change-of-its-plan-is-due-and-not-made).
 
 ### A cancellation lands in the period it finds
 
@@ -8782,7 +8802,9 @@ Composed through `SaaSiCatModule.forRoot` with the shipped adapters, points 1 to
    ends before the change is made, the add-ons' last month is never charged.
 2. **Name a change in `findDuePendingPlanChanges` until it is made**, also after the subscription or
    its contract has ended. A query that drops ended subscriptions leaves their last period
-   uncharged. Hand over `pendingEffectiveAt` and `pendingChangeVersionId` with it.
+   uncharged. Where yours asks for a contract, see which one in step 3 of
+   [A tenant is not deleted while a change of its plan is due and not made](#a-tenant-is-not-deleted-while-a-change-of-its-plan-is-due-and-not-made).
+   Hand over `pendingEffectiveAt` and `pendingChangeVersionId` with it.
 3. **Look for open `SCHEDULED_PLAN_CHANGE_FAILED` entries** in the audit log. A tenant whose change
    stays due is charged nothing from its date on, add-ons included, until its cause is removed. The
    reason `query-disagrees` is new: your query describes the change otherwise than your
@@ -9054,6 +9076,557 @@ them and does not call `useBulkPublish` has nothing to change.
    before. Days sent as they stand are not judged.
 
 There is no codemod step: whether your words still fit is yours to say.
+
+### The sign-in page says "Administration" under the name
+
+What stands under the name of the application was "SuperAdmin" where the application named nothing.
+It is a word of the catalogue now, `shell.header.brandTag`: "Administration", in German
+"Verwaltung". An application that names its own keeps it, in this order:
+
+1. `app.label` of `saas.yaml`, which the page reads from the boot response,
+2. `brand.tag` of `createSuperAdminApp`,
+3. the word of the catalogue, in the language of the page.
+
+**Where your `saas.yaml` says `label: SuperAdmin`, delete the line.** The value was the example in
+the schema, and it stands before the word of the catalogue in every language. A label of your own,
+such as "MyApp Cockpit", stays. The line under the name is empty until the boot request answers or
+fails. A caller of `resolveLoginBranding` of its own passes the word as `tag`; without one, `tag`
+is empty.
+
+**Where a page of yours reads `useSuperAdminBrand().tag`**, it is `undefined` now unless you set
+`brand.tag`; it was "SuperAdmin". Take `useSaMessages('shell')` and its `header.brandTag` in its
+place. No compiler finds this, since `tag` was optional before.
+
+**The administration behind it follows the same word.** Under the name in the menu, beside the
+version, stood "SuperAdmin" as well, and so did it after the name in the title of a page the menu
+does not name, such as one tenant's. Both read the word of the catalogue in the operator's language
+now and change with it. A name of your own stays, in this order:
+
+1. the prop `brandTag` of `AdminLayout`,
+2. `brand.tag` of `createSuperAdminApp`,
+3. the word of the catalogue.
+
+`app.label` of `saas.yaml` stands on the sign-in page only: to read your own name in both places, set
+`brand.tag` too. An empty `brandTag` or `brand.tag` counts as none, so the word of the catalogue
+stands there. A `brand.tag` you set already now also stands in that title: "NotesApp Cockpit" where
+it said "NotesApp SuperAdmin".
+
+There is no codemod step: whether the label is yours is yours to say.
+
+### A tenant is not deleted while a change of its plan is due and not made
+
+**This changes what happens to your tenants.** A subscriber on STANDARD chose STARTER from
+1 December, and the change could not be made. From that date on their account charged nothing, since
+the price of the new plan holds from its date (`SC-PRIC-147`). Their subscription ended on
+1 January, and on the deletion day their tenant was deleted. December was never charged, and could
+not be any more. Now the run waits: it holds the deletion from its day on until the change is made,
+says so in the server log once a day, and keeps `plan-change-due` with the end (`SC-PRIV-033`). The
+operator reads the reason on the tenant's page and with `tenants delete-now`, and can delete the
+tenant all the same, giving up what is not charged (`SC-ADM-075`). The day the tenant was told and
+its reminders stay as they are.
+
+**The run also charges first what a tenant still owes.** Before it begins the deletion of a tenant
+nothing holds, it calls `SubscriberChargeService.recordChargesBeforeErasing` for it, and begins
+nothing where that fails. So a charge that could not be written when the change was made is written
+here, and the periods your renewal never opened as well. Expect such charges, and the invoice for
+them, for a tenant whose account was left behind. Where the account cannot be read at all, the
+deletion is held as `account-unreadable`: the page says so, and the operator may delete the tenant
+all the same.
+
+**While a change is due, `recordDueCharges` charges everything before its date**, also a period your
+renewal has not opened. Until now it passed over such a period, and once the change was made, one of
+an add-on that ended with it, or in the rhythm the change left, could not be charged any more.
+
+**A change the end settles keeps no month from being charged.** A change into the year that falls
+before the end of the subscription, whose first year would run past that end, is never made
+(`SC-CANC-043`), but it stays on the row. `computeNextPeriod` and `computeNextBundlePeriod` took it
+for one a run still makes, so a renewal that came after the end left the last months unopened, and
+nobody charged them. Both now open them, where you pass `pendingBillingCycle` (step 9).
+
+| before                                                          | after                                                                                                                        |
+| --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| the deletion day of a tenant whose change of plan is due        | the run holds it, where you pass `tenantBilling.pendingPlanQueryPort`; without it nobody makes the change, and it is deleted |
+| a tenant whose account cannot be brought up to date on that day | its deletion does not begin, and the next run tries again; where the account cannot be read, it is held                      |
+| `PlatformDeletionHold`, `PLATFORM_DELETION_HOLDS`               | `+ 'plan-change-due'`, as the last one                                                                                       |
+| `TenantDeletionHalt` and the `reason` of a halt                 | `+ 'plan-change-due'`, `+ 'account-unreadable'`                                                                              |
+| `PlatformDeletionHoldReason`                                    | the same two; `PLATFORM_DELETION_UNKNOWNS` lists `'pilot-unknown'` and `'account-unreadable'`                                |
+| `DeletionHoldInputs` (`@saasicat/core`)                         | `+ planChangeDue: boolean`, `+ accountUnreadable: boolean`, both required                                                    |
+| `deletionHoldReleaseEffect`, `deletionHoldReleaseText`          | take a hold the operator can take away: a pilot or a suspension                                                              |
+| the two checks on what held a deletion                          | allow `plan-change-due`                                                                                                      |
+
+1. **Apply `constraints.postgres.sql` before the new version starts:**
+
+    ```bash
+    psql "$DATABASE_URL" -f node_modules/@saasicat/spec/sql/constraints.postgres.sql
+    ```
+
+    It is safe to run twice, and the version you run now works on with it until the first hold is
+    kept (below the steps). **Where you copied its checks into migrations of your own**, write one
+    that drops
+    `subscription_ends_deletion_held_by_the_platform` and
+    `subscriber_tenant_deletions_held_by_the_platform` and adds them again as they stand in that file.
+    Without it no such tenant is deleted, but the run counts it as `failed` every quarter of an hour,
+    and the operator's own deletion of it fails on the check.
+
+2. **Look for changes that wait already.** An audit entry `SCHEDULED_PLAN_CHANGE_FAILED` of a tenant
+   whose subscription has ended, and whose change was not made since, names one that is held from its
+   deletion day on. Put its cause right
+   ([A scheduled plan change comes due](wire-the-backend.md#a-scheduled-plan-change-comes-due)), or
+   delete the tenant with your own hand. The wait does not end by itself.
+3. **Where you name the changes that are due yourself**, in `findDuePendingPlanChanges`, name a
+   change until it is made, also after the subscription ended. A change you leave out is never made,
+   and holds the deletion of a tenant that has or had a contract for good; the audit log then has no
+   entry of it. **The simplest is to name every change whose date has come**, except in a trial: what
+   a cancellation settled, the platform declines itself.
+
+    Where the platform writes your contracts (`contractFreeze`), a change you name of a tenant
+    **without a contract** writes its first one, a pilot's as well, and from then on the tenant is
+    charged. The contract begins on the date of the change. The account begins with the period that
+    runs as the change is made, or with the last one where the subscription has ended: periods between
+    the date and that one are not charged. If you do not want such a contract, leave the change out:
+    the platform does not hold the deletion of a tenant that never had a contract for it, and the
+    administration does not show it (`SC-ADM-076`). Which changes to name then goes by the
+    subscription:
+
+    | the subscription | name the change where                                   | because                                                             |
+    | ---------------- | ------------------------------------------------------- | ------------------------------------------------------------------- |
+    | runs             | the tenant has a contract in force today                | the change takes that contract's place                              |
+    | has ended        | the tenant has or had any contract, whatever its status | the contract ended with the subscription, so none is in force today |
+
+    What such a query easily gets wrong:
+
+    - **A subscription has ended** once `canceledEffectiveAt`, or `canceledAt` where that is empty,
+      is at or before `now`, or where it reads `CANCELED` with neither date set. `subscriptionHasEnded`
+      from `@saasicat/nest/entitlement` answers it. Do not go by `status` alone: an ordinary
+      cancellation leaves it as it was, so a subscription that is over may still read `ACTIVE`. Taken
+      for one that runs, it has no contract in force, its change is left out, and the deletion waits
+      without end.
+    - **Do not ask for a contract in force at the date of the change.** An add-on booked after that
+      date has replaced it, so it reads `superseded`, and the filter finds none.
+    - **A tenant whose contract has ended, or has not begun yet, while its subscription runs** is left
+      out by the first row, but it is not one that never had a contract: its page shows the change,
+      and once the subscription has ended, the second row names it. The run then writes it a
+      contract from the date of the change and charges that time. If you do not want that, conclude
+      a contract with it, or take the change off its subscription, before the end.
+
+4. **Where you implement `SubscriptionUsagePort` yourself**, answer `listByIds` with the whole
+   record, as `findForTenant` does: `status`, `billingCycle`, the cancellation dates and the
+   scheduled change (`pendingPlan`, `pendingBillingCycle`, `pendingEffectiveAt`) beside `isPilot`. A
+   change left out reads as none: the tenant is deleted on its day, and what it owes is lost. The
+   persistence contract (`@saasicat/persistence-testing`) checks it with "carry the change each has
+   scheduled and its cancellation".
+5. **Where you `switch` exhaustively** over the reasons a deletion is held for, or build
+   `DeletionHoldInputs` yourself, add the cases and the fields. The compiler names each.
+6. **Where you word the administration in a language of your own**, add `plan-change-due` and
+   `account-unreadable` to `reasons` and `onceGone` of `tenants.detail.deletion`, and
+   `plan-change-due` to its `byOperator.heldBy`. `byOperator.uncharged` is new there too.
+7. **Where you build `TenantDeletionService`, `TenantDeletionReadingService` or
+   `TenantOperatorDeletionService` by hand**, pass your `PendingPlanQueryPort` as one more argument,
+   and your `SubscriberChargeService` after it. Without them nothing is waited for and nothing is
+   charged first.
+8. **Where you build an `AdminTenantDeletionPreviewAllowed` yourself**, such as in a test, add
+   `uncharged`; and where you call `tenantDeletionPreviewWording` of `@saasicat/ui-vue` yourself, hand
+   it `money(amount, currency)` beside your writers of days. The compiler names both.
+9. **Where your renewal job calls `computeNextPeriod` and `computeNextBundlePeriod`**, pass
+   `pendingBillingCycle` beside `pendingEffectiveAt`: to the first with the subscription, to the
+   second in the plan's context. Without it both answer as before, and the last months before such an
+   end are charged only by the run that deletes the tenant. The first run that passes it may charge
+   the last months of subscriptions that ended long ago: look at the ended rows with such a change
+   before you deploy.
+
+- **An older version does not read `plan-change-due`.** Once an end carries it, the deletion run of
+  an older version fails for every tenant — its log says that a row of `subscription_ends` holds
+  `'plan-change-due'`, "which is none of pilot, suspended" — and so does every page that reads that
+  end. So here the instances are not replaced one after another, as in
+  [Switching every instance over](#switching-every-instance-over): stop every older one before the
+  first new one starts.
+- **Going back**, once an end carries it: an older version deletes such a tenant on its next run, and
+  what is owed is lost. So first suspend each of them, which holds the deletion in an older version
+  too, and only then take the finding off its end, where that version keeps its own:
+
+    ```sql
+    SELECT "tenantId" FROM subscription_ends WHERE 'plan-change-due' = ANY ("deletionHeldBy");
+    -- once each of these tenants is suspended:
+    UPDATE subscription_ends SET "deletionHeldFrom" = NULL, "deletionHeldBy" = '{}'
+    WHERE 'plan-change-due' = ANY ("deletionHeldBy");
+    ```
+
+    The record of a deletion that has begun is evidence and stays as it is: once one names
+    `plan-change-due` in `heldBy` of `subscriber_tenant_deletions`, an older version cannot show the
+    deletions of that subscriber, and there is no going back.
+
+- **The preview of a deletion by hand names what is not charged yet**, per currency and net
+  (`uncharged`, `SC-ADM-077`), in the dialog and with `tenants delete-now`. Nothing charges it first:
+  start your charging job before you delete the tenant, if you want it. Where your renewal has
+  periods to catch up on, their amount is named apart: that job has to run first.
+- **Requirement identifiers** you wrote down: `SC-PRIV-033` and `SC-ADM-077` are new, and
+  `SC-ADM-075` supersedes `SC-ADM-061`.
+- **Added:** in `@saasicat/core` `deletionDayIsWithheld`, whether a tenant is told no deletion day,
+  and the types `TenantUncharged` and `TenantUnchargedAmount`; in `@saasicat/ui-vue` the type `ReleasedDeletionHold`.
+- **No codemod step**: the migration, the cause of a change that waits and your own code are yours.
+
+### A change of plan that was not made shows on the tenant's page
+
+`TenantDetailPage` says above everything else when a scheduled change of plan, or the move off a
+retired plan version, was due and was not made: since when, what is not charged meanwhile, and why,
+with what the operator can do (`SC-ADM-076`). Until now the reason stood in the audit log alone. Where
+the platform writes your contracts (`contractFreeze`) and makes the scheduled changes, that of a
+tenant that never had a contract is shown only once a run tried it: you may leave it out of
+`findDuePendingPlanChanges` until the tenant concludes a contract, and nothing is wrong then. How
+it reads and when it waits for the run:
+[A scheduled plan change comes due](wire-the-backend.md#a-scheduled-plan-change-comes-due).
+
+**With `SaaSiCatModule`, its own manifest and a shipped persistence bundle there is nothing to do.**
+Otherwise:
+
+1. **Where you build the manifest yourself**, announce `subscriptions.changesNotMade`
+   (`CHANGES_NOT_MADE_CAPABILITY`) wherever you announce `deletions.read`. Without it the page shows
+   no notice; the section "Deletion" then still names the audit log as the place of the reason.
+2. **Where your persistence is your own**, provide an `AuditQueryPort` as `core.auditQuery`, or pass
+   it as `adapters.auditQuery`. The platform asks it for one tenant and one action at a time, so a port
+   that refuses anything else is enough. Without one the notice comes two days after the date and says
+   that the page cannot read the audit log. For a scheduled change of a tenant that never had a
+   contract it then does not come at all where the platform writes your contracts, even where an
+   attempt failed.
+3. **Where you have a tenant page of your own**, read `GET admin/tenants/:slug/changes-not-made`, or
+   use `useChangesNotMade` and `changeNotMadeWording` from `@saasicat/ui-vue`.
+4. **Where you mount `TenantDeletionAdminModule` by hand**, its `imports` bring
+   `ChangesNotMadeService` into scope as well, or it does not start: Nest cannot resolve it. The
+   `TenantBillingModule` you built exports it, and takes the port of step 2 as `auditQueryPort`.
+5. **Where you word the administration in a language of your own**, add
+   `tenants.detail.changesNotMade`, and read the reason `plan-change-due` in
+   `tenants.detail.deletion` again: it now names the notice beside the audit log.
+
+What reads differently without anything done:
+
+| before                                                                                                          | after                                                                               |
+| --------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `BUNDLE_INCOMPATIBLE_WITH_PLAN`, `BUNDLE_NOT_PRICED_FOR_THIS_PLAN`, `BUNDLE_CYCLE_EXCEEDS_PLAN`: their `params` | `+ bundleName`, the add-on the refusal is about                                     |
+| the sentences of these three codes                                                                              | say "add-on" where they said "bundle", in German "Zusatzpaket" and "Paket"          |
+| `SCHEDULED_PLAN_CHANGE_FAILED` for a second add-on that does not fit the plan, once the first is put right      | an entry of its own; before, only the first was recorded until the server restarted |
+
+- **Added:** in `@saasicat/core` `CHANGES_NOT_MADE_CAPABILITY`, `RECORDED_CHANGE_FAILURES` and the
+  types `AdminChangeNotMade`, `AdminChangeNotMadeReason` and `AdminChangesNotMade`; in
+  `@saasicat/nest` `ChangesNotMadeService` and `ADMIN_AUDIT_QUERY_PORT_TOKEN`, which is not the
+  token of the same port in `@saasicat/cli`; in `@saasicat/ui-vue` `changesNotMade` of
+  `tenantsResource`, `useChangesNotMade`, `changeNotMadeWording` and `refusalSentence`.
+- **No codemod step**: a capability, a port and the words of your own language are yours.
+
+### An add-on's description and translations are on the pricing page
+
+**Before you update, read what stands in the field "Description" of every add-on, and in its
+translations. It becomes public.** `GET public/marketing-catalog` answered the description of an
+add-on only where a marketing entry gave one, and the administration offers no such entry for an
+add-on: the pricing page showed none, and a note written there stayed inside. Now it is answered to
+anybody who asks, for every add-on that has a version on sale with "Offer publicly" chosen
+(`SC-MKT-038`). The administration says so below the field. A past or coming day (`?asOf=`) does not
+get around that: for an add-on today's catalogue does not show, it answers no description and no
+translation written at the add-on.
+
+This lists what you wrote, for every add-on with a published version offered publicly, whether it is
+on sale today, only later or no longer:
+
+```sql
+SELECT b."bundleKey", b."label", b."description", b."i18n"
+FROM bundles b
+WHERE b."deletedAt" IS NULL
+  AND EXISTS (
+      SELECT 1 FROM bundle_versions v
+      WHERE v."bundleId" = b."id" AND v."marketed" AND v."publishedAt" IS NOT NULL
+  )
+ORDER BY b."bundleKey";
+```
+
+The column `i18n` may hold a language that `marketing.availableLocales` no longer names. The
+administration does not show such a translation, and `?lang=` answers it all the same: remove it in
+the database.
+
+| `bundles[]` of `GET public/marketing-catalog`, where no marketing entry is written | before           | after                                                            |
+| ---------------------------------------------------------------------------------- | ---------------- | ---------------------------------------------------------------- |
+| `description`                                                                      | `''`             | the add-on's translation in the language asked for, else its own |
+| `label` in a language other than the default                                       | the add-on's own | its translation in that language, else its own                   |
+
+Where your application writes marketing entries for add-ons (`targetType: 'BUNDLE'`), an entry in the
+language asked for still comes first. An entry in the default language alone now stands behind the
+add-on's translation: a text in the reader's language comes before one in another.
+
+1. **Where a description is a note of your own**, move it out of the field before you update, or clear
+   the field.
+2. **Where a page of yours shows add-ons from this catalogue**, look at it once: a place that stood
+   empty has a text now. `OnboardingConfigurator` and `PublicBundleGrid` show it below the name.
+
+An offer, a contract and an invoice name the add-on as before, in the default language.
+
+`GET billing/bundles` answers as before too: `description` is `null` there, whatever is written at
+the add-on, and a marketing entry in the language asked for comes along under `marketing`, with its
+own description, one marked hidden included.
+
+- **Requirement identifiers** you wrote down: `SC-MKT-037` supersedes `SC-MKT-003`, which said that
+  an add-on without a marketing entry is not shown; it always was, by the mark of its version.
+  `SC-MKT-038` is new.
+- **Added:** `translatedText` in `@saasicat/core`, what a catalogue entry says in a language.
+- **No codemod step**: which of your texts are meant for the public is yours to say.
+
+### The texts of the administration are worded anew
+
+**Check steps 1 and 2 in every application.** Promotions written in several languages are what your
+prospects see, and every application has a login adapter. Each of the other steps begins with whom it
+is for.
+
+**What looks different without anything done:**
+
+- **Every day** is written as the operator's language writes days, and whoever did something is
+  named: by their address, as "Platform", or with "(command line)" behind the address. The details of
+  an entry in the audit log still show the whole tag, such as `web:owner@example.com:app`.
+- **Words stand where raw values stood**: the state and the kind of a promo code, the state of a
+  subscription, a role. The page of a promo code lists its settings and its statistics.
+- **A list that did not load says so**, with the reason and a button to try again.
+- **A password the server generated opens in a dialog** and stays until the operator confirms having
+  it, for a new pilot and for a reset. The page cannot be left before that.
+- **The strips "Live operation" and "locked out" stand in the header**, where they can be seen. The
+  header is taller while one is shown. They stood hidden behind it.
+- **Every price of a plan, an add-on, a promotion or a promo code** is written in the currency of your
+  settings, on the pages and at the fields. "€" was fixed there. An installation that sells in euro
+  sees no difference.
+- **The pricing page** shows in its preview a promotion's texts as the public catalogue answers them,
+  and a promotion is deleted in a dialog.
+- **The invoice register** writes a month out, "July 2026". The value sent stays `2026-07`.
+
+**What you may have to do:**
+
+1. **If your promotions are written in several languages**, read them once. Each missing text is now
+   taken from the German by itself: the badge and the fine print in the public catalogue, the badge
+   in a checkout offer, which carries no fine print. A promotion with an English badge and no
+   English fine print shows the German fine print to English prospects. The German texts used to
+   stand in only where nothing was entered for the language.
+2. **If your login adapter words its own refusals**, look at the codes. For `BAD_CREDENTIALS` and
+   `NOT_SUPER_ADMIN` the page says its own sentence, whatever `message` holds. Where the adapter
+   throws what the server answered, the page says the platform's sentence for the server's code, not
+   its English message. The text of the error itself is not shown: to say a sentence of yours, return
+   it as `message`, with a code of your own or none
+   ([What the sign-in page says](build-the-admin-frontend.md#what-the-sign-in-page-says)).
+3. **If you pass `notify`**, your port no longer receives a generated password; it came as the
+   `caption` of a notification. If a mail is sent again and fails, what the mail server answered is
+   the `caption`, and `message` is the sentence of the page.
+4. **If your pilot route sends an email with the password**, override
+   `pilots.createDialog.sectionAdminSub`: the form says that none is sent
+   ([The pilot routes are yours](build-the-admin-frontend.md#the-pilot-routes-are-yours)).
+5. **If you mount `PromoCodeDetailPage` yourself**, pass `editPlans` in its `options`: without it the
+   plans of a code stand there by their keys. `redemptionsColumns` take the place of the platform's
+   columns, so leave them out, or write the state of a redemption with `nameOfValue` and
+   `promos.redemptionStatus`.
+6. **If your promo codes carry fields of your own**, `PromoCodeDetailPage` no longer prints them as
+   JSON. Fill its slots, `config` with `{ promo }` and `stats` with `{ stats }`.
+7. **If you read `userEmail` of the audit entries** and your application writes actors in a form of
+   its own, such as `import:nightly`, it is `null` for those. It held a piece of that text. Read
+   `actorTag`, which is as you wrote it.
+8. **If you call `promoMomentOf`**, pass the language as a third argument: `intlLocale` of
+   `useSuperAdminI18n()`. It writes the moment as that language does, not as `YYYY-MM-DD HH:mm:ss`.
+9. **If you build a `SuperAdminI18n` yourself**, add `messagesFor(locale)`, or take
+   `createSuperAdminI18n()`, which has it.
+10. **If your `i18n.overrides` or `additionalLocales` name a message that is gone**, move the text or
+    delete the entry. The compiler names the key; where nothing compiles it, it is ignored.
+11. **If you call `formatCurrency`** of `@saasicat/ui-vue`, pass the language and the currency; both
+    were optional and stood for English and euro. For a price of your catalogue take `money` of
+    `useInstallationCurrency()`, for an amount of an invoice or a contract the currency beside it. The
+    compiler names each call.
+12. **If you build the whole catalogue**, add the new messages. An added language needs none: what you
+    leave out reads in the language it is based on.
+
+| gone from `SaMessages` (`@saasicat/ui-vue`)                                                                      | instead                                                            |
+| ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `common.apply`, `notes`, `copied`, `hide`, `archived`, `published`, `required`, `optional`, `perYear`            | nothing: no page shows them                                        |
+| `users.errorAction`, `email.errorAction`, `promos.list.actionFailed`, `pilots.list.actionFailed`                 | nothing: the page says the reason                                  |
+| `audit.filterButton`, `tenants.draft`, `maintenance.form.lockTitle`, `lockSubtitle`, `maintenance.open.lockedAt` | nothing: no page shows them                                        |
+| `users.resetPassword.otpMessage`, `otpAcknowledge`                                                               | `common.issuedPassword.handOver`, `acknowledge`, without the value |
+| `pilots.list.createdPasswordCaption`                                                                             | `pilots.list.createdPasswordTitle`, without the value              |
+| `pilots.createDialog.invitationHint`                                                                             | nothing: no email is sent                                          |
+| `marketing.promotionsTab.badgePlaceholder`, `fineprintPlaceholder`                                               | `badgeLabel`, `fineprintLabel` there                               |
+| `marketing.promotionsTab.deleteConfirm`                                                                          | `deleteTitle`, `deleteMessage` there                               |
+
+| new in `SaMessages`, required in a catalogue you build whole                                                                          |
+| ------------------------------------------------------------------------------------------------------------------------------------- |
+| `errors.values`                                                                                                                       |
+| `common.copiedPassword`, `common.actor`, `common.issuedPassword`                                                                      |
+| `shell.header.brandTag`, `shell.projectPageMissing`                                                                                   |
+| `tenants.subscriptions.statuses`, `subscribers.contracts.noticeDaysOne`, `users.roles`                                                |
+| `promos.status`, `valueTypes`, `redemptionStatus`, `form.billingCycleAny`, `detail.unlimited`, `detail.allPlans`, `detail.statistics` |
+| `pilots.list.createdPasswordTitle`, `email.provider.testSucceeded`                                                                    |
+| `bundles.fields.descriptionHint`, `bundles.create.descriptionHint`, `bundles.create.summaryPlanCompatOne`                             |
+| `discovery.capabilityKinds`, `saveFailed`, `scanFailed`, `quota.enforcementModes`                                                     |
+| `marketing.toolbar.version`, `language`, `currency`, `marketing.cta.trialOne`, `marketing.preview.trialNoteOne`                       |
+| `marketing.promotionsTab.badgeLabel`, `fineprintLabel`, `emptyTextHint`, `deleteTitle`, `deleteMessage`                               |
+
+`tenants.detail.changesNotMade` and the two new reasons of `tenants.detail.deletion` are required as
+well; the sections about them are above.
+
+Some messages kept their key and say something else. Look at yours, if you override one of them:
+
+| the same key                                                                                                                 | what is different                                                                   |
+| ---------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `shell.header.productionWarning`                                                                                             | the whole text of the strip; "PRODUCTION" no longer stands in front of it           |
+| `marketing.promotionsTab.amountUnit`, `introPriceUnit`                                                                       | carry `{currency}`; "€" was fixed                                                   |
+| `promos.form.valueTypeAbsolute`, `valueTypeAbsoluteSub`, `valueAbsoluteLabel`, `minAmountLabel`                              | carry `{currency}` as well                                                          |
+| `planEditor.basket.perMonthUnit`, `perYearUnit`, the same two in `bundles.fields`, `bundles.editor.changeNotePlaceholder`    | carry `{currency}` as well                                                          |
+| `promos.form.allowZeroInvoice`                                                                                               | carries `{amount}`, zero in the currency of your settings                           |
+| `marketing.promotionsTab.chipIntro`                                                                                          | `{price}` comes with its currency; a "€" of yours behind it stands there twice      |
+| `marketing.preview.promoBadgeFallback`                                                                                       | only the badge a new promotion begins with, no longer shown for one without a badge |
+| `marketing.cta.trial`, `marketing.preview.trialNote`, `bundles.create.summaryPlanCompat`, `subscribers.contracts.noticeDays` | said for several only; one has the key with `One` behind it                         |
+| `pilots.createDialog.sectionAdminSub`                                                                                        | says that no email is sent                                                          |
+
+Most other texts are worded anew under the key they had: see whether yours still says what the page
+does.
+
+**Added** in `@saasicat/ui-vue`:
+
+- `useActorName` and `actorName` name whoever did something, with the type `ActorNameWords`.
+- `nameOfValue` writes a value of the platform by its name, and `asSent` one that has none.
+- `promoDiscountText`, `promoCountText` and `amountOf` write what a promo code takes off and how often
+  it was used, with the type `DiscountWriting`; `promotionTypeNames` names the kinds of promotion.
+- `useInstallationCurrency` writes a price in the currency your settings name, with the type
+  `InstallationCurrency`.
+- `formatMonth`, `currencySign`, `DEFAULT_CURRENCY` and `languageOf`, and `copySecret` of
+  `useCopyText()`.
+- `useAdminErrorText` takes a sentence for a `401` without a code, for a page where that does not mean
+  a session that ran out. `promoStatusTone` takes any text.
+
+**Added** in `@saasicat/core`:
+
+- `readActorTag` and `actorSourceOf` take an actor tag apart, with the types `ActorTagParts` and
+  `ActorSource`. `UNKNOWN_ACTOR` is the `email` of a request that named nobody.
+- `isDeletionActorRole` tells the role that a deletion leaves in place of a person.
+- `promotionTextsFor` and `PROMOTION_FALLBACK_LOCALE` are the rule of step 1.
+
+There is no codemod step: a message that is gone has no successor a program could name, and whether
+your words still fit is yours to say.
+
+### The tenant's pages call a plan and an add-on by their names
+
+The plan section, the add-ons page and the plan as it was concluded show the names of plans, add-ons,
+features and quotas where a key, the id of a version or raw data stood. A subscription that is over
+says "Ended". `TenantPlanSection`, `TenantBillingSection` and `TenantAccessBanner` need nothing from
+you, unless you word them yourself.
+
+1. **If you mount `MySubscriptionBundlesPage`, pass `availableBundles`.** Without it the page asked
+   the tenant to type the id of a version. It books nothing now and says that there is nothing to
+   book. Pass the name of the plan and your formatter for money too: without a formatter the prices
+   in the list have no currency.
+
+    ```vue
+    <MySubscriptionBundlesPage
+        billing-endpoint="/api"
+        :http="http"
+        :available-bundles="catalogue.bundles"
+        :current-plan-key="planKey"
+        :current-plan-name="planName"
+        :format-currency="formatCurrency"
+    />
+    ```
+
+    `catalogue` is what `GET public/marketing-catalog` answers. `bundleLabels` still names an add-on
+    your way; its `bundleKey` is optional and never shown.
+
+2. **If you mount `PackageSnapshotPanel` yourself**, take `checkoutOfferId` out. Pass two functions
+   for what the record itself does not name: `planName`, which answers a plan's key with its name,
+   and `bundleName`, which answers the id of an add-on's version with its name or `null`. An add-on
+   without a name is only counted.
+3. **If you show the prices of `useSubscriptionDraft` yourself**, take `featureCount` of a
+   `PriceLineItem` and word it. `sublabel` is gone; it was a German text in every language.
+4. **If you style `.msb-card-key`**, the class is `.msb-card-name`. The classes of the raw data,
+   `.sp-package-snapshot__raw`, `__raw-body` and `__caret`, are gone.
+5. **If you word these pages yourself**, go through the two tables. In the `i18n` prop you name only
+   what you want to change. Where you build the whole `TenantPlanSectionI18n`, the new messages are
+   required.
+
+| `TenantPlanSectionI18n` (`@saasicat/ui-vue-tenant`) |                                                                                                                                                                                                                                                                                                 |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| gone                                                | `sectionTitle`, `sectionSubtitle`, `featuresActive`, `myBundlesBundleVersionIdLabel`, `myBundlesBundleVersionIdPlaceholder`, `packageSnapshotShowRaw`, `packageSnapshotHideRaw`, `packageSnapshotOfferRef`, `packageSnapshotPlanLabel`, `packageSnapshotPlanVersionLabel`; none has a successor |
+| new                                                 | `statusEnded`, `packageSnapshotName`, `packageSnapshotBundlesUnknown` with `{count}`, `priceSummaryFeatures` with `{count}`, `priceSummaryOneFeature`, `bundlePreviewMinimumTermMonthsOne`, `returnNoticeOne` with `{days}`                                                                     |
+| new and optional                                    | `issueValues`, `issueNames`                                                                                                                                                                                                                                                                     |
+
+| the same key                                                                   | what is different                                                                        |
+| ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
+| `myBundlesHiddenIncompatible`                                                  | a whole sentence with `{count}` and `{plan}`; the number no longer stands in front of it |
+| `bundlePreviewRedundantCoveredByPlan`, `bundlePreviewRedundantCoveredByBundle` | carry `{name}`; one without it no longer says which plan or add-on                       |
+| `myBundlesPricePerMonthShort`                                                  | stands behind a formatted amount, so without "€"                                         |
+| `bundlePreviewBlockersTitle`                                                   | stands above what blocks a cancellation as well                                          |
+| `statusCanceled`                                                               | no longer said of a subscription that is over; that is `statusEnded`                     |
+| `activePlan`                                                                   | no longer stands in the plan as it was concluded; that is `packageSnapshotName`          |
+| `myBundlesAddBundleLabel`                                                      | also the name of an add-on nobody named                                                  |
+| `bundlePreviewMinimumTermMonths`, `returnNotice`                               | said for several only; one has the key with `One` behind it                              |
+
+`BundlePreviewDialog` takes `planLabel` and `bundleLabel`, functions that answer a key with its name.
+`TenantPlanCardHeader` takes `pendingPlanName`, a text. All three are optional, and the key stands
+there without them. The bookings of
+`useTenantSubscriptionBundles` carry `label` and `bundleKey`.
+
+There is no codemod step: what a page of yours hands over is yours to say.
+
+### A refusal is worded by the catalogue, its values too
+
+**The codes, the statuses and the values of every refusal are the same. Many English messages are
+not.** The server wrote many refusals in words of its own beside the catalogue's, and the two had
+drifted apart. It takes `message` from the catalogue now, and many of the catalogue's sentences are
+worded anew, in German too.
+
+1. **If a client, a log rule or a test compares a `message`**, compare the `code` (`SC-LANG-008`).
+2. **If you word the refusals yourself**, look at yours for three codes.
+   `CHECKOUT_OFFER_EXPIRED` and `CHECKOUT_OFFER_ALREADY_CONSUMED` no longer name `{action}`, and
+   `PROMOTION_NOT_FOUND` no longer names `{promotionId}`. The values are still sent, so a sentence of
+   yours that names them goes on working.
+3. **If you call `resolveErrorMessage`**, write the values by their names first. Without that your
+   sentence says `MONTHLY`, `PLAN_MISMATCH` or the key of a plan:
+
+    ```ts
+    import {
+        ERROR_MESSAGES_EN,
+        REFUSAL_VALUE_NAMES_EN,
+        resolveErrorMessage,
+        writeValueParams,
+        type RefusalValueNames,
+        type ResolvableErrorBody,
+    } from '@saasicat/core';
+
+    const names: RefusalValueNames = {
+        ...REFUSAL_VALUE_NAMES_EN,
+        plan: (key) => planNames[key] ?? key, // yours; `quota` and `feature` work the same way
+    };
+
+    export function sentenceFor(body: ResolvableErrorBody): string {
+        const params = body.params && writeValueParams(body.code, body.params, names);
+        const written = writeValueParams(body.code, body, names);
+        return resolveErrorMessage({ ...written, params }, {}, ERROR_MESSAGES_EN);
+    }
+    ```
+
+    Both calls are needed: some refusals carry their values beside `params`, as
+    `FEATURE_NOT_LICENSED` does its `featureKeys` and `LIMIT_EXCEEDED` its `dimension`. The German
+    names are `REFUSAL_VALUE_NAMES_DE`. A kind you leave out stays as it is sent.
+
+4. **If you call `adminErrorMessage`**, hand it `errorWordingOf(messages)` where you handed it
+   `messages.errors`. The old call compiles, and leaves the states of a review and the types of a
+   promotion as the code spells them. In a component, `useAdminErrorText()` does all of it:
+
+    ```ts
+    import { adminErrorMessage, errorWordingOf, useSuperAdminI18n } from '@saasicat/ui-vue';
+
+    const { messages, intlLocale } = useSuperAdminI18n();
+    const textOf = (err: unknown): string =>
+        adminErrorMessage(err, errorWordingOf(messages.value), intlLocale.value);
+    ```
+
+5. **If you name the codes of a validity window yourself** (`ValidityWindowCodes` and
+   `ScheduledWindowCodes` of `@saasicat/nest`), they are codes of the platform now, not any text.
+6. **If a script answers the command line**, wait for "One-time code from your authenticator app: ".
+   It asked "TOTP-Code: ".
+
+**Added** in `@saasicat/core`: `writeValueParams`, `REFUSAL_VALUE_NAMES_DE`, `REFUSAL_VALUE_NAMES_EN`
+and the types `RefusalValueKind`, `RefusalValueNames`, `CheckoutOfferAddOnRefusal` and
+`CheckoutOfferPromoCodeRefusal`; in `@saasicat/ui-vue`: `errorWordingOf`, `ErrorWording` and
+`isUnauthorizedWithoutCode`. `promoReason` of the texts you hand `OnboardingConfigurator` may name
+some reasons only; the catalogue says the others.
+
+There is no codemod step: whether you compare a text or word one is yours to find.
 
 ## What the codemod leaves to you
 

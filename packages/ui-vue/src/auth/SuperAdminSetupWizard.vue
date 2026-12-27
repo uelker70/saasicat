@@ -156,7 +156,7 @@
 </template>
 
 <script setup lang="ts">
-import { attachCause } from '../client/attach-cause.js';
+import { toAdminError } from '../client/admin-error.js';
 import { looksLikeEmail } from '../client/text-shape.js';
 import AdminBanner from '../ui/feedback/AdminBanner.vue';
 import { computed, reactive, ref } from 'vue';
@@ -167,7 +167,7 @@ import {
     useSuperAdminEndpoints,
     useSuperAdminHttp,
 } from '../vue/use-super-admin-context.js';
-import { HttpJsonError, postJson as httpPostJson } from '../client/http-json.js';
+import { postJson } from '../client/http-json.js';
 import { formatMessage } from '../client/i18n/format.js';
 import { useSaMessages } from '../vue/use-super-admin-i18n.js';
 import LocaleSwitcher from '../ui/page/LocaleSwitcher.vue';
@@ -228,33 +228,27 @@ const canCreate = computed(
         !loading.value,
 );
 
-const errorByCode = computed<Record<string, string>>(() => ({
-    [SETUP_ERROR_CODES.SETUP_DISABLED]: msg.value.setup.errorSetupDisabled,
-    [SETUP_ERROR_CODES.INVALID_SETUP_TOKEN]: msg.value.setup.errorInvalidToken,
-    [SETUP_ERROR_CODES.SETUP_ALREADY_DONE]: msg.value.setup.errorAlreadyDone,
-    [SETUP_ERROR_CODES.INVALID_EMAIL]: msg.value.setup.errorInvalidEmail,
-    [SETUP_ERROR_CODES.EMAIL_EXISTS]: msg.value.setup.errorEmailExists,
-}));
+const errorByCode = computed(
+    () =>
+        new Map<string, string>([
+            [SETUP_ERROR_CODES.SETUP_DISABLED, msg.value.setup.errorSetupDisabled],
+            [SETUP_ERROR_CODES.INVALID_SETUP_TOKEN, msg.value.setup.errorInvalidToken],
+            [SETUP_ERROR_CODES.SETUP_ALREADY_DONE, msg.value.setup.errorAlreadyDone],
+            [SETUP_ERROR_CODES.INVALID_EMAIL, msg.value.setup.errorInvalidEmail],
+            [SETUP_ERROR_CODES.EMAIL_EXISTS, msg.value.setup.errorEmailExists],
+        ]),
+);
 
-// Goes through the injected HttpClient (consumer's auth/baseURL apply);
-// maps the error code from the body to a readable message.
-async function postJson<T>(path: string, body: unknown): Promise<T> {
-    try {
-        return await httpPostJson<T>(http, `${endpoints.apiBase}${path}`, body);
-    } catch (err) {
-        if (err instanceof HttpJsonError) {
-            // The message is translated for the user; `cause` keeps the status
-            // and the machine-readable code reachable for anything upstream.
-            throw attachCause(
-                new Error(
-                    (err.code && errorByCode.value[err.code]) ||
-                        formatMessage(msg.value.setup.errorHttp, { status: err.status }),
-                ),
-                err,
-            );
-        }
-        throw err;
-    }
+/**
+ * Why a step failed: the wizard's sentence for the code the server refused it
+ * with, or its HTTP status where the code has none. A request nothing answered
+ * reads as `unanswered`; what the client says about it is for the log.
+ */
+function failureText(err: unknown, unanswered: string): string {
+    const { code, status } = toAdminError(err);
+    const worded = code === undefined ? undefined : errorByCode.value.get(code);
+    if (worded !== undefined) return worded;
+    return status > 0 ? formatMessage(msg.value.setup.errorHttp, { status }) : unanswered;
 }
 
 async function submitCreate(): Promise<void> {
@@ -262,14 +256,14 @@ async function submitCreate(): Promise<void> {
     loading.value = true;
     errorMessage.value = null;
     try {
-        result.value = await postJson<SetupResult>('/setup', {
+        result.value = await postJson<SetupResult>(http, `${endpoints.apiBase}/setup`, {
             token: form.token,
             email: form.email.toLowerCase(),
             ...(form.password ? { password: form.password } : {}),
         });
         step.value = 'mfa';
     } catch (err) {
-        errorMessage.value = err instanceof Error ? err.message : msg.value.setup.errorFailed;
+        errorMessage.value = failureText(err, msg.value.setup.errorFailed);
     } finally {
         loading.value = false;
     }
@@ -280,19 +274,18 @@ async function submitConfirm(): Promise<void> {
     loading.value = true;
     errorMessage.value = null;
     try {
-        const res = await postJson<SetupConfirmMfaResponse>('/setup/confirm-mfa', {
-            token: form.token,
-            userId: result.value.userId,
-            code: mfaCode.value,
-        });
+        const res = await postJson<SetupConfirmMfaResponse>(
+            http,
+            `${endpoints.apiBase}/setup/confirm-mfa`,
+            { token: form.token, userId: result.value.userId, code: mfaCode.value },
+        );
         if (res.ok) {
             step.value = 'done';
         } else {
             errorMessage.value = msg.value.setup.errorCodeInvalid;
         }
     } catch (err) {
-        errorMessage.value =
-            err instanceof Error ? err.message : msg.value.setup.errorConfirmFailed;
+        errorMessage.value = failureText(err, msg.value.setup.errorConfirmFailed);
     } finally {
         loading.value = false;
     }

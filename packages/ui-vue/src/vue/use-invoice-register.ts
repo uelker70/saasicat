@@ -12,7 +12,6 @@
 
 import { computed, ref, watch, type ComputedRef, type Ref } from 'vue';
 import {
-    catalogueSentenceFor,
     invoiceRegisterSpanOf,
     isCalendarMonth,
     type AdminInvoiceRegisterPage,
@@ -21,14 +20,14 @@ import {
     type CalendarMonth,
 } from '@saasicat/core';
 
-import { toAdminError, type AdminError } from '../client/admin-error.js';
+import { refusalSentence, toAdminError, type AdminError } from '../client/admin-error.js';
 import type { Bound } from '../client/resources/define-resource.js';
 import type {
     InvoiceRegisterMonths,
     invoicesResource,
 } from '../client/resources/invoices.resource.js';
 import { useAsyncData } from './use-async-data.js';
-import { useSaMessages } from './use-super-admin-i18n.js';
+import { useSaMessages, useSuperAdminI18n } from './use-super-admin-i18n.js';
 
 /** The operations the register calls, already bound to the shell's client. */
 export type InvoiceRegisterResource = Pick<
@@ -71,6 +70,7 @@ function spanKeyOf(months: InvoiceRegisterMonths): string | null {
 export function useInvoiceRegister(invoices: InvoiceRegisterResource): InvoiceRegister {
     const msg = useSaMessages('invoices');
     const errors = useSaMessages('errors');
+    const { intlLocale } = useSuperAdminI18n();
     const from = ref<CalendarMonth>('');
     const until = ref<CalendarMonth>('');
     const later = ref<AdminInvoiceRegisterPage[]>([]);
@@ -97,7 +97,10 @@ export function useInvoiceRegister(invoices: InvoiceRegisterResource): InvoiceRe
         // the other one; it never decides anything here.
         const { refusal: refused } = invoiceRegisterSpanOf(months, `${given}-01`);
         if (!refused) return null;
-        return catalogueSentenceFor(refused, errors.value.codes) ?? errors.value.validation;
+        return (
+            refusalSentence(refused.code, refused, errors.value, intlLocale.value) ??
+            errors.value.validation
+        );
     });
 
     // The months the page on screen was read for, as the platform answered

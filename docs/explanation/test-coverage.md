@@ -9,7 +9,10 @@ Measured 2026-08-20. The numbers come from `pnpm run coverage`, which records
 them in `coverage-baseline.json` and fails when they drop. It builds only what
 changed since the last build — each package's `dist/` carries a stamp of the
 inputs it was built from (`scripts/build-stamp.mjs`) — and in CI it is the one
-run of the unit suites, not a second one.
+run of the unit suites, not a second one. There the packages are divided over
+jobs with `--only` and `--except`, and
+`tests/every-suite-runs-in-one-part-of-ci.test.js` holds that every package is
+measured by one of them.
 
 ## What the numbers say
 
@@ -45,7 +48,7 @@ exist — is exercised by the persistence contract, which needs a real database
 and therefore does not run in the same CI job as the coverage step. The first
 number is the service-free suites alone; the second includes the contract. Both
 are recorded and both are checked, the second one in the `persistence-contract`
-job.
+job, which has a part and a database for each adapter.
 
 **`@saasicat/nest` measures its ESM output only.** The package also ships a
 CommonJS bundle built from the same sources, which is nearly half of the built

@@ -11,7 +11,39 @@
 // public routes accept, and every amount on the stored row comes from the
 // catalogue.
 
+import type { PromoPreviewInvalidReason } from './onboarding.types.js';
+
 export type CheckoutOfferLineItemKind = 'plan' | 'bundle' | 'discount';
+
+/**
+ * Why an add-on cannot be part of an offer, as `CHECKOUT_OFFER_BUNDLE_NOT_OFFERED`
+ * names it in its `reason`. Everything the platform refuses for is listed, so a
+ * reason added here fails to compile until a reader's catalogue names it.
+ */
+export type CheckoutOfferAddOnRefusal =
+    /** No add-on has a version of this id. */
+    | 'missing'
+    /** Not sold on the pricing page. */
+    | 'not_marketed'
+    | 'bundle_deleted'
+    | 'not_published'
+    | 'superseded'
+    | 'not_yet_valid'
+    | 'expired'
+    /** The offer holds the add-on already. */
+    | 'duplicate'
+    /** Not sold beside the plan of the offer. */
+    | 'incompatible_with_plan'
+    | 'not_priced'
+    /** Billed at longer intervals than the plan of the offer. */
+    | 'cycle_exceeds_plan';
+
+/**
+ * Why an offer does not take a promo code, as
+ * `CHECKOUT_OFFER_PROMO_CODE_NOT_ACCEPTED` names it in its `reason`: what a
+ * preview of the code answers, or that the application has no promo codes.
+ */
+export type CheckoutOfferPromoCodeRefusal = PromoPreviewInvalidReason | 'PROMO_CODES_NOT_AVAILABLE';
 
 /** Frozen billable line item in the offer. */
 export interface CheckoutOfferLineItem {

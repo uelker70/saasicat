@@ -17,7 +17,7 @@ afterEach(() => {
 describe('the banner of the last scan', () => {
     test.each([
         ['en', 'Last scan'],
-        ['de', 'Letzter Scan'],
+        ['de', 'Zuletzt eingelesen'],
     ])('in %s, says %s', (locale, label) => {
         const wrapper = mountWithQuasar(DiscoveryMetaBanner, {
             props: { appLabel: 'Demo', appKey: 'demo', appVersion: '1.0.0', scanLabel: 'today' },

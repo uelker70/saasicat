@@ -43,7 +43,7 @@
 import { computed } from 'vue';
 import { PAYMENT_LINK_USABLE_DAYS } from '@saasicat/core';
 
-import { formatCurrency } from '../../client/i18n/currency.js';
+import { NO_AMOUNT, formatCurrency } from '../../client/i18n/currency.js';
 import { formatMessage } from '../../client/i18n/format.js';
 import { paymentLinkRecipientOf } from '../../client/invoice-payment-link.js';
 import AdminBanner from '../../ui/feedback/AdminBanner.vue';
@@ -66,6 +66,8 @@ const { locale } = useSuperAdminI18n();
 const dialog = computed(() => msg.value.payments.paymentLinkDialog);
 const invoice = computed(() => props.flow.target.value);
 const owed = computed(() =>
-    formatCurrency(invoice.value?.owed, locale.value, invoice.value?.currency),
+    invoice.value
+        ? formatCurrency(invoice.value.owed, locale.value, invoice.value.currency)
+        : NO_AMOUNT,
 );
 </script>

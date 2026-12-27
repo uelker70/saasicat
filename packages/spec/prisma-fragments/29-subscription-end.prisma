@@ -25,9 +25,10 @@
 // record an end once — and a run that read the subscription before it came
 // back record the lifted end no second time.
 //
-// A deletion the platform itself holds on its day or after it — for a pilot or
-// a suspension (`SC-PRIV-030`) — has no record of its own yet, so the run keeps
-// with the end when it first found the hold, and by what. It writes both once:
+// A deletion the platform itself holds on its day or after it — for a pilot, for
+// a suspension (`SC-PRIV-030`) or for a change of plan that is due and not made
+// (`SC-PRIV-033`) — has no record of its own yet, so the run keeps with the end
+// when it first found the hold, and by what. It writes both once:
 // what the deletion's record takes over is the first finding, however often a
 // later run finds a hold. That the two belong together and name only those
 // holds is checked in sql/constraints.postgres.sql.
@@ -54,7 +55,8 @@ model SubscriptionEnd {
     // When a new subscription lifted the end, and its deletion day with it.
     liftedAt         DateTime?
     // When the run first found the platform holding the deletion on its day or
-    // after it, and by what: pilot, suspended. Null and empty where it never did.
+    // after it, and by what: pilot, suspended, plan-change-due. Null and empty
+    // where it never did.
     deletionHeldFrom DateTime?
     deletionHeldBy   String[]  @default([])
     createdAt        DateTime  @default(now())

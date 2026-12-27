@@ -16,9 +16,10 @@
         </template>
         <div v-if="def">
             <p class="tenant-action-confirm__lead">
-                {{ msg.actions.leadAction }} <strong>„{{ def.label }}"</strong>
+                {{ msg.actions.leadAction }} <strong>{{ def.label }}</strong>
                 {{ msg.actions.leadForTenant }}
-                <strong>„{{ row?.name ?? row?.slug ?? '–' }}"</strong>.
+                <strong>{{ row?.name ?? row?.slug ?? '–' }}</strong
+                >.
             </p>
 
             <!-- typed-slug / typed-production: slug confirmation as a safety

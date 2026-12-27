@@ -49,7 +49,8 @@ export interface PlanCatalogMarketing {
  * LoginPage, AdminLayout brand block) reads the same fields via PublicBoot.
  *
  * `name` = brand display name (e.g. "DemoApp", "ClubApp").
- * `label` = tag/subtitle in the brand block (e.g. "SuperAdmin").
+ * `label` = what stands under the name on the sign-in page (e.g. "MyApp Cockpit");
+ *           left out, the page says "Administration" in its own language.
  * `version` = app version string (build info).
  * `icon` = 2-character abbreviation for the logo badge (e.g. "ma", "da").
  * `logoUrl` = optional URL to a PNG/SVG; if set, the UI renders an <img>

@@ -1,7 +1,7 @@
 <template>
     <!-- The chrome is AdminDialog's, the submit lifecycle not AdminFormDialog's:
-     the footer carries the invitation hint, and `created` hands the page what
-     the route answered. A refused second factor keeps the prompt open
+     `created` hands the page what the route answered, and whom the first
+     password is for. A refused second factor keeps the prompt open
      (`useMfaPrompt().run`); any other refusal is worded in the banner. -->
     <AdminDialog
         :model-value="modelValue"
@@ -259,10 +259,6 @@
         <template #footer>
             <AdminBanner v-if="error" tone="negative">{{ error }}</AdminBanner>
             <div class="sa-dialog__actions">
-                <span v-if="form.admin.email && emailValid" class="pl-foot-hint">
-                    <q-icon name="send" size="14px" />
-                    {{ msg.createDialog.invitationHint }} <strong>{{ form.admin.email }}</strong>
-                </span>
                 <q-btn v-close-popup flat :label="common.cancel" :disable="loading" />
                 <q-btn
                     unelevated
@@ -311,10 +307,11 @@ import { useInstallationDays } from '../../vue/use-installation-days.js';
 import { useMfaPrompt } from '../../vue/use-mfa-prompt.js';
 import { useAdminErrorText, useSaMessages } from '../../vue/use-super-admin-i18n.js';
 import { useSuperAdminManifest } from '../../vue/use-super-admin-context.js';
+import { useStayWhile } from './stay-while.js';
 import type { PilotCopy, PilotCreatePayload, PilotCreateResult } from './types.js';
 
 // Platform pilot-create dialog (sim layout: 3 numbered sections,
-// slug-prefix display, plan-tile picker, ends-at quick-sets, footer hint).
+// slug-prefix display, plan-tile picker, ends-at quick-sets).
 // The app provides plan options + submit handler. Custom fields per app via
 // the `tenant-extra` slot; consumers can toggle `showLegalFields` /
 // `slugPrefix` / `existingSlugs`.
@@ -348,7 +345,8 @@ const props = withDefaults(
 
 const emit = defineEmits<{
     (e: 'update:modelValue', v: boolean): void;
-    (e: 'created', result: PilotCreateResult): void;
+    /** The pilot was created; `adminEmail` is its first administrator, as sent. */
+    (e: 'created', result: PilotCreateResult, adminEmail: string): void;
 }>();
 
 const msg = useSaMessages('pilots');
@@ -433,6 +431,8 @@ function emptyForm() {
 
 const form = reactive(emptyForm());
 const loading = ref(false);
+// The answer may carry the password, and a page gone by then takes no answer.
+useStayWhile(() => loading.value);
 const error = ref('');
 const mfa = useMfaPrompt();
 const errorText = useAdminErrorText();
@@ -541,7 +541,7 @@ async function onSubmit(): Promise<void> {
     error.value = '';
     try {
         if (!props.requireMfa) {
-            created(await create(payload, ''));
+            created(await create(payload, ''), payload.admin.email);
             return;
         }
         const outcome = await mfa.run(
@@ -552,14 +552,14 @@ async function onSubmit(): Promise<void> {
             msg.value.mfa.invalidCode,
             (code) => create(payload, code),
         );
-        if (outcome.done) created(outcome.value);
+        if (outcome.done) created(outcome.value, payload.admin.email);
     } catch (err) {
         error.value = errorText(err);
     }
 }
 
-function created(result: PilotCreateResult): void {
-    emit('created', result);
+function created(result: PilotCreateResult, adminEmail: string): void {
+    emit('created', result, adminEmail);
     emit('update:modelValue', false);
 }
 </script>
@@ -567,19 +567,6 @@ function created(result: PilotCreateResult): void {
 <style src="./pilot-dialog.css" scoped></style>
 
 <style scoped>
-.pl-foot-hint {
-    margin-right: auto;
-    display: inline-flex;
-    align-items: center;
-    gap: var(--sa-space-2);
-    font-size: var(--sa-text-sm);
-    color: var(--sa-color-fg-secondary);
-    background: var(--sa-color-accent-surface-strong);
-    border: 1px solid var(--sa-color-info-border);
-    border-radius: var(--sa-radius-pill);
-    padding: var(--sa-space-2) var(--sa-space-4);
-}
-
 .pl-section {
     margin-bottom: var(--sa-space-6);
 }
@@ -600,7 +587,7 @@ function created(result: PilotCreateResult): void {
     grid-column: 1 / -1;
 }
 
-.pl-field label {
+.pl-field > label:not(.q-field) {
     font: 600 var(--sa-text-xs) var(--sa-font-body, system-ui, sans-serif);
     letter-spacing: var(--sa-tracking-wide);
     text-transform: uppercase;

@@ -10,6 +10,7 @@ import {
     messageAt,
     mountAddOnsPage,
     openCreating,
+    press,
     pressCreate,
     type,
     type CatalogueOptions,
@@ -90,6 +91,23 @@ describe('what is typed is what is stored', () => {
     });
 });
 
+describe('the summary below the form counts what was chosen', () => {
+    test.each([
+        ['de', ['Pro'], '1 Funktion · 1 passender Plan'],
+        ['de', ['Pro', 'Max'], '1 Funktion · 2 passende Pläne'],
+        ['en', ['Pro'], '1 feature · 1 compatible plan'],
+        ['en', ['Pro', 'Max'], '1 feature · 2 compatible plans'],
+    ] as const)('in %s, with the plans %j', async (locale, plans, summary) => {
+        await create({ locale });
+        press(`${CREATE} .bd-feature-pill`, 'Export');
+        for (const plan of plans) press(`${CREATE} .bv-compat-card`, plan);
+        await settle();
+
+        const said = document.querySelector(`${CREATE} .bcp-foot-hint > span`)?.textContent;
+        expect(said?.replace(/\s+/g, ' ').trim()).toBe(summary);
+    });
+});
+
 describe('an entry that is wrong', () => {
     test('is not complained about while nobody asked to create', async () => {
         await create();
@@ -150,7 +168,7 @@ describe('what the server refuses', () => {
         await pressCreate();
 
         expect(document.querySelector(`${CREATE} [role="alert"]`)?.textContent).toContain(
-            '3 bookings still move',
+            'Bookings still to move onto a version of EXTRA, as a retirement told them: 3.',
         );
         expect(fieldNamed('Label', CREATE).value).toBe('Communication');
         expect(sent.map((entry) => entry.kind)).toEqual(['create']);

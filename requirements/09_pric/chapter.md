@@ -192,6 +192,7 @@ _Tested by:_
     - preview returns DOWNGRADE STANDARD→STARTER with users blocker when usage too high
     - preview blocks ENTERPRISE as a self-service target
     - the self-service refusal names the plan and says what to do about it
+    - ${code}: says what the change does to the data, and promises nothing beyond it
     - from ${from} to ${to}, where LEGACY is no longer marketed: ${changeType}
     - preview NOOP when plan and cycle are identical
     - preview returns CYCLE_CHANGE on MONTHLY→YEARLY at the same plan
@@ -289,6 +290,7 @@ _Tested by:_
         - the answer to the earlier question landing last does not replace the latest
         - the answer to the earlier question landing first does not stand
         - a code refused outright is not asked about again, a restricted one is
+        - a refused code says why: in the page’s text for the reason, or in the catalogue’s
         - a code removed while its preview is out gives no discount when the answer lands
     - an add-on beside the plan a prospect has chosen
         - shows and sums the plan's price, not its own
@@ -1198,7 +1200,7 @@ Where it stops: a period the renewal job skipped stays uncharged
 
 - where the subscription or the add-on ended in the gap, and that end was declared only after the
   last period the job wrote was over, or, in an installation that makes no scheduled changes, a
-  plan change was due before it;
+  plan change was due before it that the end does not settle (`SC-CANC-043`);
 - of an add-on that ended before it had a period of its own;
 - where a change into another rhythm was made in the gap, or a plan change that ended the add-on.
 
@@ -1237,6 +1239,12 @@ _Tested by:_
         - stored without a window, the plan’s boundaries moved from half past two to three by the
           clocks: no period of minutes
         - booked inside a month: its share of that month, then whole months
+    - a scheduled change comes due while the renewal is behind
+        - ${when}: ${JSON.stringify(charged)}
+        - ${first} before the change is made: the add-on it ends has cost its last month, once
+        - a year no renewal opened is charged before the change into months closes it
+        - where no run makes scheduled changes, the account waits for none and charges nothing ahead
+          of the renewal
 - `packages/nest/tests/a-late-run-writes-what-a-daily-run-wrote.test.js`
     - an end declared before the renewal job stood still, taking effect while it does
         - of the subscription, on a boundary: both months of the plan and of the add-on that ends
@@ -1253,7 +1261,8 @@ _Tested by:_
         - an end at once ${what}, after the row’s window was over: no month and no credit
         - an end declared after the row’s window was over
         - an end recorded as its date alone, as older rows hold it
-        - a plan change due before the end ${where}: neither price from the row’s window on
+        - a plan change due before the end in an installation that makes none: neither price from
+          the row’s window on
         - an application that moves no window: the window of the row, and no more
 - `packages/nest/tests/a-subscriber-account-records-its-charges.test.js`
     - every period is charged, at the price in force when it starts
@@ -6964,6 +6973,7 @@ _Tested by:_
         - GET billing/subscription-bundles states the tax of an offer beside a booking
 - `packages/ui-vue-tenant/tests/component/a-confirmed-amount-states-its-tax.test.ts`
     - the sentence a tax is said in
+        - %o
         - a server that states no tax: the amounts are net, and nothing more
         - in English, with the rate as the reader writes numbers
         - the gross due now where the server names it, and only then
@@ -7682,6 +7692,10 @@ Where it stops:
   charges all of it.
 - An installation that does not say which changes are due (`pendingPlanQueryPort`) makes none, and
   its account waits for none.
+- A tenant that never had a contract was charged nothing before. Where a change made late writes its
+  first contract, that contract begins on the date, and the account with the period that runs as the
+  change is made, or with the last one where the subscription has ended. The periods between the
+  date and that one are not charged.
 - A period from before the date that the renewal job skipped is charged as `SC-PRIC-149` says.
 - Before a change made at once, the account is brought up to that moment and waits for nothing: that
   is what the tenant owes on the plan they leave.
@@ -7725,6 +7739,16 @@ _Tested by:_
         - ${what}: February ${february}, March ${march}
     - the plan a charged period is said to be of
         - it is the one of the change made late, not of a contract written in between: ${name}
+- `packages/nest/tests/a-late-renewal-charges-every-period.test.js`
+    - a scheduled change comes due while the renewal is behind
+        - ${when}: ${JSON.stringify(charged)}
+        - ${first} before the change is made: the add-on it ends has cost its last month, once
+        - a year no renewal opened is charged before the change into months closes it
+        - where no run makes scheduled changes, the account waits for none and charges nothing ahead
+          of the renewal
+- `packages/nest/tests/a-late-run-writes-what-a-daily-run-wrote.test.js`
+    - a plan change due before the end that no run has made yet: the months before its date, and
+      none from it on
 - `packages/nest/tests/a-scheduled-change-is-charged-when-it-is-made.test.js`
     - the run charges the change it makes
         - its first period is on the account at the new price once the change is made, and no period
@@ -7736,6 +7760,9 @@ _Tested by:_
         - a change whose contract could not be written is charged once, when the next run makes it
         - a change not made, which stays due, charges nothing for the day it was to take effect
         - an installation that keeps no journal makes the change, and charges nothing
+    - a change made late for a tenant that never had a contract
+        - charges, made ${when}
+        - beside it, one that had a contract is charged each period since the date
     - where the platform keeps the account, the run of its scheduled changes reaches it
         - started through the platform module, it asks the journal for what came before the change
 - `packages/nest/tests/a-scheduled-change-takes-effect-when-it-was-scheduled-for.test.js`
@@ -7752,5 +7779,8 @@ _Tested by:_
         - it says that it waits, for whom and since when, once in each run that finds it waiting
         - where ${what}, it says nothing of waiting
         - an add-on booked meanwhile is charged with the change, for the days from its booking
+- `examples/notesapp/tests/integration/a-deletion-waits-for-a-plan-change-that-is-due.integration.test.mjs`
+    - a tenant of the notes app whose plan change waits is due for deletion, on PostgreSQL
+        - once the add-on has a price, the month is charged and the next run deletes it
 
 <!-- END proof -->

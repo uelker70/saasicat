@@ -3,26 +3,24 @@ import { defineMessages } from '../define.js';
 
 export const auditMessages = defineMessages(
     {
-        subtitle: '{count} Einträge · plattformweit.',
-        filterButton: 'Filtern',
-        detailActorPrefix: 'Actor:',
+        subtitle: 'Die neuesten Einträge. Angezeigt: {count}',
+        detailActorPrefix: 'Wer:',
         filters: {
-            actor: 'Actor (E-Mail)',
-            action: 'Action',
-            entity: 'Entity',
-            since: 'Seit',
+            actor: 'Wer (E-Mail)',
+            action: 'Vorgang',
+            entity: 'Gegenstand',
+            since: 'Ab',
         },
         columns: {
             time: 'Zeit',
-            actor: 'Actor',
-            action: 'Action',
-            entity: 'Entity',
-            id: 'ID',
+            actor: 'Wer',
+            action: 'Vorgang',
+            entity: 'Gegenstand',
+            id: 'Kennung',
         },
     },
     {
-        subtitle: '{count} entries · platform-wide.',
-        filterButton: 'Filter',
+        subtitle: 'The newest entries. Shown: {count}',
         detailActorPrefix: 'Actor:',
         filters: {
             actor: 'Actor (email)',

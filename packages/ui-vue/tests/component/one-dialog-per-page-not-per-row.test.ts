@@ -1,8 +1,8 @@
 // A page's dialog belongs to the page, not to a table row.
 //
 // `UsersPage`'s one-time-password dialog sat inside the status cell's slot,
-// which a table instantiates once for every rendered row. `otpMessage` is page
-// state, so when a password reset filled it, every row's copy of the dialog
+// which a table instantiates once for every rendered row. The password is page
+// state, so when a reset filled it, every row's copy of the dialog
 // opened at once: N stacked overlays, N focus traps competing, and a value the
 // operator gets exactly one chance to read hidden behind the rest.
 //
@@ -15,6 +15,8 @@
 import { afterEach, describe, expect, test } from 'vitest';
 
 import UsersPage from '../../src/pages/UsersPage.vue';
+import { SUPER_ADMIN_CONFIRM_KEY } from '../../src/vue/ui-confirm.js';
+import { settle } from './support/dialog-flow.js';
 import { provideStubResources } from './support/stub-resources.js';
 import { mountWithQuasar } from '../../src/testing/mount-with-quasar.js';
 
@@ -37,15 +39,22 @@ afterEach(() => {
 });
 
 function mountUsers() {
+    // SAFETY: the key is the symbol the page injects under, typed as Vue's
+    // injection key rather than as a symbol.
+    const confirmKey = SUPER_ADMIN_CONFIRM_KEY as symbol;
     const wrapper = mountWithQuasar(UsersPage, {
+        props: { options: { enableResetPassword: true } },
         global: {
-            provide: provideStubResources({
-                users: {
-                    list: async () => USERS,
-                    resetPassword: async () => ({ oneTimePassword: 'hunter2' }),
-                    deactivate: async () => undefined,
-                },
-            }),
+            provide: {
+                ...provideStubResources({
+                    users: {
+                        list: async () => USERS,
+                        resetPassword: async () => ({ oneTimePassword: 'hunter2' }),
+                        deactivate: async () => undefined,
+                    },
+                }),
+                [confirmKey]: async () => ({ ok: true, value: 'Lost it' }),
+            },
         },
     });
     mounted.push(wrapper);
@@ -62,20 +71,17 @@ describe('the one-time-password dialog is one dialog', () => {
 
     test('one instance exists, however many rows there are', async () => {
         const wrapper = mountUsers();
-        await new Promise((resolve) => setTimeout(resolve, 0));
-        await wrapper.vm.$nextTick();
+        await settle();
 
-        // Setting the page's state directly: what is in question is how many
-        // copies of the dialog that state reaches, not how a reset is clicked.
-        (wrapper.vm as unknown as { otpMessage: string | null }).otpMessage = 'the password';
-        await wrapper.vm.$nextTick();
-        await new Promise((resolve) => setTimeout(resolve, 0));
+        await wrapper.findAll('button[title="Reset password"]')[1]?.trigger('click');
+        await settle();
 
         // Dialogs teleport out of the component, so they are counted in the
         // document rather than in the wrapper.
-        const open = document.querySelectorAll('.sa-dialog__message');
-        expect(open.length, 'one dialog per rendered row is the defect this file exists for').toBe(
-            1,
-        );
+        const shown = [...document.querySelectorAll('.sa-issued-password__secret')];
+        expect(
+            shown.map((secret) => secret.textContent),
+            'one dialog per rendered row is the defect this file exists for',
+        ).toEqual(['hunter2']);
     });
 });

@@ -10,6 +10,7 @@ import {
     installationZoneOf,
     type ImmediatePlanChangeInput,
     type PlanCatalogSettings,
+    type RecordedChangeFailure,
     type RlsBypassPort,
     type SubscriptionUsagePort,
     type SubscriptionUsageRecord,
@@ -44,11 +45,13 @@ import {
     RefusedByItsContract,
     writeTheContract,
 } from './contract-of-a-change.js';
+import { addOnNamedIn } from './add-on-fits-plan.js';
 import { AddOnsBesideAChangeService } from './add-ons-beside-a-change.service.js';
 import { noAddOnsOf, type AddOnsOfAPlanChange } from './add-ons-a-plan-change-ends.js';
 import { BOOKING_ATTEMPTS, BookingLock, type UnderTheBookingLock } from './booking-lock.js';
 import { CoveredAddOnEndService } from './end-covered-add-ons.js';
 import {
+    SCHEDULED_CHANGE_FAILED,
     calendarOpenedAt,
     dueChangeOf,
     isSettledByItsCancellation,
@@ -831,20 +834,20 @@ export class PendingPlanMaterializationService {
                     ? { entity: 'Subscription', entityId: subscription.id }
                     : { entity: 'Tenant', entityId: change.tenantId }),
                 tenantId: change.tenantId,
-                action: 'SCHEDULED_PLAN_CHANGE_FAILED',
+                action: SCHEDULED_CHANGE_FAILED,
                 changes: {
                     tenantId: change.tenantId,
                     fromPlan: subscription?.plan ?? null,
                     toPlan: change.pendingPlan,
                     toCycle: rhythmTheChangeLandsIn(change),
                     toPlanVersionId: change.pendingChangeVersionId ?? null,
-                    ...failure,
+                    ...(failure satisfies { readonly reason: RecordedChangeFailure }),
                 },
             });
         } catch (error) {
             this.auditedFailures.delete(key);
             this.logger.error(
-                `Writing the audit entry SCHEDULED_PLAN_CHANGE_FAILED for tenant ` +
+                `Writing the audit entry ${SCHEDULED_CHANGE_FAILED} for tenant ` +
                     `${change.tenantId} failed: ${String(error)}`,
             );
         }
@@ -867,8 +870,9 @@ export class PendingPlanMaterializationService {
 /**
  * One change failing for one reason: the change by everything that tells two
  * scheduled changes apart — plan, version, rhythm and the day it takes effect
- * — and the reason by the code a contract refused with, so a change refused
- * anew for another reason is recorded anew.
+ * — and the reason by the code a contract refused with and the add-on it refused
+ * it for, so a change refused anew for another reason, or for the next add-on
+ * once the first is put right, is recorded anew.
  */
 function auditKeyOf(change: DuePendingPlanChange, failure: ChangeFailure): string {
     return JSON.stringify([
@@ -879,6 +883,7 @@ function auditKeyOf(change: DuePendingPlanChange, failure: ChangeFailure): strin
         change.pendingEffectiveAt ?? null,
         failure.reason,
         failure.reason === 'contract-refused' ? failure.code : null,
+        failure.reason === 'contract-refused' ? addOnNamedIn(failure.params) : null,
     ]);
 }
 

@@ -336,7 +336,11 @@ describe('CatalogEntriesService', () => {
             const noSnapshotSvc = new CatalogEntriesService(repo, null);
             await assert.rejects(
                 () => noSnapshotSvc.reviewFeature('A', { discoveryStatus: 'approved' }, null),
-                /discovery snapshot/,
+                (error) => {
+                    assert.equal(error.getStatus(), 422);
+                    assert.equal(error.getResponse().code, 'DISCOVERY_NOT_INITIALIZED');
+                    return true;
+                },
             );
         });
 

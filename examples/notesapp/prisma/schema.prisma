@@ -291,10 +291,10 @@ model FeatureCatalogEntry {
 
 // -----------------------------------------------------------------------------
 // QuotaCatalogEntry — SuperAdmin review status per code-declared quota
-// (`@DefinesQuota`). `usageProvider` is the class that provides the quota;
-// `null` = referenced (`@EnforceQuota`) but provided by no class. A hard quota
-// without `usageProvider` is not deployable — `yada app preflight` blocks it
-// (SPEC_V2 §6.3 + §8.3).
+// (`@DefinesQuota`). `usageProvider` is the class that counts the usage;
+// `null` = referenced (`@EnforceQuota`) but provided by no class. The admin UI
+// shows such a quota as counted by nobody, and nothing refuses it: the
+// preflight at the start reads the versions of plans and add-ons, not who counts.
 // -----------------------------------------------------------------------------
 
 model QuotaCatalogEntry {

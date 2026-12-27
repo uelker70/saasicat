@@ -27,6 +27,7 @@ import type {
     AppliedSettingsPort,
     TermsArchivePort,
     AuditPort,
+    AuditQueryPort,
     AdminResourcesPort,
     AdminTenantLookupPort,
     EmailPort,
@@ -105,6 +106,16 @@ export interface SaaSiCatAdapters {
      */
     secretSealer?: ProviderSpec<SecretSealer>;
     audit?: ProviderSpec<AuditPort>;
+    /**
+     * Optional. Reads the audit log back, so that a tenant's page says why a
+     * change of its plan was not made (`SC-ADM-076`); the `persistence` bundle
+     * supplies it by default. The platform asks it for one tenant and one action
+     * at a time and never for more, so one that refuses anything else is enough.
+     * Without either, the page shows such a change and does not name the reason,
+     * and where the platform writes the contracts, it shows no scheduled one
+     * of a tenant that never had any.
+     */
+    auditQuery?: ProviderSpec<AuditQueryPort>;
     rlsBypass?: ProviderSpec<RlsBypassPort>;
     /**
      * Optional. Where the record of the applied configuration is kept; the
@@ -189,6 +200,7 @@ export interface SaaSiCatTenantBillingOptions extends Omit<
     | 'subscriptionWritePort'
     | 'notices'
     | 'subscriptionEnds'
+    | 'auditQueryPort'
     | 'global'
 > {
     /**

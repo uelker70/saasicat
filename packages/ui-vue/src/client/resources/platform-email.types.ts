@@ -39,5 +39,9 @@ export interface PlatformEmailTestInput {
 
 export interface PlatformEmailTestResult {
     success: boolean;
+    /**
+     * Where it failed, why: the mail server's answer, shown as it is below the
+     * page's own sentence. Not shown where the mail was sent.
+     */
     message: string;
 }

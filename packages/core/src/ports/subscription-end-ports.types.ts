@@ -85,8 +85,8 @@ export interface SubscriptionEndPort {
     lift(subscriptionId: string, liftedAt: Date, tx?: TransactionContext): Promise<boolean>;
     /**
      * Records on the end `endId` what held its tenant's deletion on its day or
-     * after it (`SC-PRIV-030`), in the caller's transaction where one is given.
-     * Returns false, and changes nothing, where one is recorded already — the
+     * after it (`SC-PRIV-030`, `SC-PRIV-033`), in the caller's transaction where
+     * one is given. Returns false, and changes nothing, where one is recorded already — the
      * first one found stays —, where the end is lifted and so decides no
      * deletion any more, and where there is no such end.
      */

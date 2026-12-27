@@ -44,6 +44,7 @@ type ReturnTexts = Pick<
     | 'returnEarlierContractCredited'
     | 'returnPeriod'
     | 'returnNotice'
+    | 'returnNoticeOne'
     | 'returnNoNotice'
     | 'returnDeletionLifted'
     | 'returnOpensAtOnce'
@@ -172,10 +173,7 @@ export function returnTermsLines(
             start: writeDay(formats.formatDate, terms.periodStartDays.from),
             end: writeDay(formats.formatDate, terms.periodEndDays.until),
         }),
-        notice:
-            terms.cancellationNoticeDays > 0
-                ? messageText(texts.returnNotice, { days: String(terms.cancellationNoticeDays) })
-                : texts.returnNoNotice,
+        notice: noticeLine(terms.cancellationNoticeDays, texts),
         deletion: terms.deletesOn
             ? messageText(texts.returnDeletionLifted, {
                   deletesOn: writeDay(formats.formatDate, terms.deletesOn),
@@ -225,6 +223,12 @@ function dueLines(
             formatCurrency,
         ),
     };
+}
+
+function noticeLine(days: number, texts: ReturnTexts): string {
+    if (days === 0) return texts.returnNoNotice;
+    const sentence = days === 1 ? texts.returnNoticeOne : texts.returnNotice;
+    return messageText(sentence, { days: String(days) });
 }
 
 function unitOf(cycle: BillingCycleStr, texts: ReturnTexts): string {
