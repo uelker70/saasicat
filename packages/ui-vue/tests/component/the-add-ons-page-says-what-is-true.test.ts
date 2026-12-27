@@ -230,6 +230,31 @@ describe('what a control says to somebody who does not see it', () => {
     });
 });
 
+// @requirement SC-MKT-038 — An add-on's name and description on a pricing page are in the reader's language first
+describe('that the description is public', () => {
+    for (const [locale, description, publicly, where, turnedOff] of [
+        ['en', 'Description', 'Offer publicly', 'pricing page', 'off in the version'],
+        ['de', 'Beschreibung', 'Öffentlich anbieten', 'Preisseite', 'in der Version aus'],
+    ] as const) {
+        test(`is said below its field, naming the switch as the version does (${locale})`, async () => {
+            await open({ locale });
+            const hint = messageAt(description, '.sa-bundles__form');
+            expect(hint).toContain(where);
+            expect(hint).toContain(publicly);
+            expect(editor()).toContain(publicly);
+        });
+
+        test(`is said where an add-on is created, and where that is turned off (${locale})`, async () => {
+            await page({ versions: [], locale });
+            await openCreating();
+            const hint = messageAt(description, CREATE);
+            expect(hint).toContain(where);
+            expect(hint).toContain(publicly);
+            expect(hint).toContain(turnedOff);
+        });
+    }
+});
+
 describe('the hints below the fields', () => {
     test('a draft says what publishing needs, and what no last day means', async () => {
         await open();

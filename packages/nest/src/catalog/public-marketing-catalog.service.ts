@@ -12,11 +12,14 @@ import {
     collectUnsatisfiedRequires,
     promotionOnPrice,
     promotionTextsFor,
+    translatedText,
     type BundleRepository,
+    type BundleRow,
     type BundleVersionRow,
     type CatalogEntryRepository,
     type FeatureRequiresIndex,
     type MarketingProjectionRepository,
+    type MarketingProjectionRow,
     type MarketingTopFeature,
     type PlanRepository,
     type PromotionRepository,
@@ -80,6 +83,12 @@ interface LabelMeta {
     quotas: Map<string, QuotaMeta>;
 }
 
+/** An add-on with its version on sale: the texts are the stem's, the offer is the version's. */
+interface AddOnOnSale {
+    stem: BundleRow;
+    version: BundleVersionRow;
+}
+
 /** What every bundle card of one catalogue request is built from. */
 interface BundleCardContext {
     /** The plan cards of the same response, in their order. */
@@ -87,6 +96,8 @@ interface BundleCardContext {
     promotions: PromotionRow[];
     locale: string;
     asOf: Date;
+    /** Whether a day was asked for, rather than what is on sale at this moment. */
+    dayAskedFor: boolean;
     requiresIndex: FeatureRequiresIndex;
     labelMeta: LabelMeta;
 }
@@ -112,6 +123,11 @@ const RHYTHMS = [
         discountedField: 'discountedYearlyNet',
     },
 ] as const;
+
+/** The first of `texts` that says something, in the order given; empty where none does. */
+function firstWritten(...texts: ReadonlyArray<string | null | undefined>): string {
+    return texts.find((text) => text?.trim()) ?? '';
+}
 
 @Injectable()
 export class PublicMarketingCatalogService {
@@ -179,12 +195,18 @@ export class PublicMarketingCatalogService {
         return { taken: true, methods: [...account.methods] };
     }
 
+    /**
+     * The catalogue in `locale`, of this moment or of the `day` asked for. What
+     * an operator writes at an add-on is on its card for either, but only while
+     * the catalogue of this moment shows that add-on (`isShownNow`).
+     */
     async getCatalog(
         locale: string,
         currency: string,
         vatRate: number | null,
-        asOf: Date = new Date(),
+        day?: Date,
     ): Promise<PublicMarketingCatalogResponse> {
+        const asOf = day ?? new Date();
         const shown = this.shownRate(vatRate, asOf);
         const empty = { features: [], quotas: [] };
         // A repository that reads no versions has nothing on sale to show.
@@ -276,11 +298,14 @@ export class PublicMarketingCatalogService {
             promotions,
             locale,
             asOf,
+            dayAskedFor: day !== undefined,
             requiresIndex,
             labelMeta,
         };
         const publicBundles = (
-            await Promise.all(marketedBundles.map((bv) => this.toPublicBundle(bv, cardContext)))
+            await Promise.all(
+                marketedBundles.map((addOn) => this.toPublicBundle(addOn, cardContext)),
+            )
         ).filter((bundle): bundle is PublicMarketingBundle => bundle !== null);
         return {
             locale,
@@ -300,40 +325,74 @@ export class PublicMarketingCatalogService {
      * without the SuperAdmin bundle editor) the list is empty — the public
      * catalog stays plan-only.
      */
-    private async loadMarketedBundles(asOf: Date): Promise<BundleVersionRow[]> {
+    private async loadMarketedBundles(asOf: Date): Promise<AddOnOnSale[]> {
         if (!this.bundleRepo) return [];
-        const bundles = await this.bundleRepo.list({ excludeDeleted: true });
-        const out: BundleVersionRow[] = [];
-        for (const bundle of bundles) {
-            const live = await this.bundleRepo.findActiveBundleVersion(bundle.id, asOf);
-            if (live && live.marketed) {
-                out.push(live);
-            }
+        const stems = await this.bundleRepo.list({ excludeDeleted: true });
+        const out: AddOnOnSale[] = [];
+        for (const stem of stems) {
+            const version = await this.bundleRepo.findActiveBundleVersion(stem.id, asOf);
+            if (version?.marketed) out.push({ stem, version });
         }
         return out;
     }
 
+    /** The marketing entries of an add-on's version: in `locale`, and in the default language behind it. */
+    private async addOnEntries(
+        versionId: string,
+        locale: string,
+    ): Promise<{ own: MarketingProjectionRow | null; inherited: MarketingProjectionRow | null }> {
+        const [own, inherited] = await Promise.all([
+            this.marketingRepo.findByTarget('BUNDLE', versionId, locale),
+            locale === DEFAULT_LOCALE
+                ? null
+                : this.marketingRepo.findByTarget('BUNDLE', versionId, DEFAULT_LOCALE),
+        ]);
+        return { own, inherited };
+    }
+
     /**
-     * Maps BundleVersionRow → PublicMarketingBundle. Locale resolution
-     * runs via `MarketingProjectionRepository.findByTarget('BUNDLE',
-     * bundleVersionId, locale)` — on a miss it falls back to
-     * `DEFAULT_LOCALE`. If the fallback is missing too, label/description
-     * come directly from the bundle root (denormalized in `BundleVersionRow`).
+     * Whether the catalogue of this moment shows the add-on in `locale`.
      *
-     * If the marketing projection is `visible === false`, the bundle is
-     * hidden from the public response (preparation phase).
+     * The texts of a stem carry no date: they are what the operator wrote last,
+     * whichever version a day asked for selects. Anybody may ask for any day, so
+     * without this a note written after the last public version, or ahead of the
+     * first, would be readable through that version's day.
+     */
+    private async isShownNow(bundleId: string, locale: string): Promise<boolean> {
+        const version = await this.bundleRepo?.findActiveBundleVersion(bundleId, new Date());
+        if (!version?.marketed) return false;
+        const { own, inherited } = await this.addOnEntries(version.id, locale);
+        return (own ?? inherited)?.visible !== false;
+    }
+
+    /**
+     * The card of an add-on on sale, or null where its marketing entry hides it.
+     *
+     * Each text is read on its own, and the reader's language comes first: the
+     * marketing entry in it, then the translation at the add-on; after those the
+     * default language's entry, and last the add-on's own text, which is written
+     * in the default language. An add-on has no marketing entry unless an
+     * application writes one — the admin offers none — so its own texts are
+     * what a prospect ordinarily reads.
+     *
+     * Of the stem only these two texts are public, and the description and the
+     * translations only while the catalogue of this moment shows the add-on.
      */
     private async toPublicBundle(
-        bv: BundleVersionRow,
+        { stem, version: bv }: AddOnOnSale,
         context: BundleCardContext,
     ): Promise<PublicMarketingBundle | null> {
         const { promotions, locale, asOf, requiresIndex, labelMeta } = context;
-        const marketing =
-            (await this.marketingRepo.findByTarget('BUNDLE', bv.id, locale)) ??
-            (locale === DEFAULT_LOCALE
-                ? null
-                : await this.marketingRepo.findByTarget('BUNDLE', bv.id, DEFAULT_LOCALE));
+        const { own, inherited } = await this.addOnEntries(bv.id, locale);
+        const marketing = own ?? inherited;
         if (marketing?.visible === false) return null;
+        const writtenIsPublic = !context.dayAskedFor || (await this.isShownNow(stem.id, locale));
+        // `i18n` holds no default language: the text in it is the stem's own, the
+        // one the operator edits. A value stored there regardless is not read.
+        const translated = (field: 'label' | 'description') =>
+            writtenIsPublic && locale !== DEFAULT_LOCALE
+                ? translatedText(stem.i18n, locale, field)
+                : undefined;
         const features = [...(bv.features ?? [])];
         const requiresFeatures = collectUnsatisfiedRequires(features, requiresIndex);
         const besidePlans = context.plans.flatMap((plan) => {
@@ -342,12 +401,22 @@ export class PublicMarketingCatalogService {
         });
         return {
             bundleKey: bv.bundleKey,
-            label: marketing?.displayLabel || bv.label,
+            label: firstWritten(
+                own?.displayLabel,
+                translated('label'),
+                inherited?.displayLabel,
+                stem.label,
+            ),
             bundleVersionId: bv.id,
             monthlyNet: toNumber(bv.monthlyNet),
             yearlyNet: toNumber(bv.yearlyNet),
             planPrices: besidePlans.map((priced) => priced.price),
-            description: marketing?.description ?? '',
+            description: firstWritten(
+                own?.description,
+                translated('description'),
+                inherited?.description,
+                writtenIsPublic ? stem.description : null,
+            ),
             priceTag: marketing?.priceTag ?? null,
             features,
             requiresFeatures,
@@ -447,15 +516,15 @@ export class PublicMarketingCatalogService {
         ]);
         for (const f of featureRows) {
             features.set(f.featureKey, {
-                label: f.i18n?.[locale]?.label || f.label || f.featureKey,
+                label: translatedText(f.i18n, locale, 'label') || f.label || f.featureKey,
                 sortOrder: f.sortOrder ?? 0,
                 requires: f.requires ?? [],
             });
         }
         for (const q of quotaRows) {
             quotas.set(q.quotaKey, {
-                label: q.i18n?.[locale]?.label || q.label || q.quotaKey,
-                unit: q.i18n?.[locale]?.unit || q.unit || '',
+                label: translatedText(q.i18n, locale, 'label') || q.label || q.quotaKey,
+                unit: translatedText(q.i18n, locale, 'unit') || q.unit || '',
                 sortOrder: q.sortOrder ?? 0,
             });
         }

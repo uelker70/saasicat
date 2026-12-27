@@ -56,6 +56,7 @@
                     type="textarea"
                     :label="common.description"
                     :placeholder="msg.create.descriptionPlaceholder"
+                    :hint="msg.create.descriptionHint"
                     :disable="createdBundle !== null"
                 />
             </section>

@@ -92,6 +92,13 @@ export interface PublicBundlePlanPrice {
  */
 export interface PublicMarketingBundle {
     bundleKey: string;
+    /**
+     * What the add-on is called, in the language asked for where it is written
+     * in it — in the marketing entry of the version, else in the translations of
+     * the add-on — and otherwise in the default language, from the same two
+     * places. The contract and the invoice call it by the add-on's own name, in
+     * the default language.
+     */
     label: string;
     /** Live BundleVersion ID — for the `add` request of the tenant self-service. */
     bundleVersionId: string;
@@ -109,7 +116,13 @@ export interface PublicMarketingBundle {
      * one plan's override has that plan's entry alone.
      */
     planPrices: PublicBundlePlanPrice[];
-    /** Description text (locale-resolved, falls back to bundle base). */
+    /**
+     * What the operator wrote about the add-on, resolved as `label` is and apart
+     * from it: a translated name leaves a missing description in the default
+     * language. Empty where none is written anywhere, and where `?asOf=` asks for
+     * a day of an add-on that today's catalogue does not show, unless a marketing
+     * entry gives one. The same goes for the translated `label`.
+     */
     description: string;
     /**
      * Formatted pricing tag from the MarketingProjection (#47) — analogous

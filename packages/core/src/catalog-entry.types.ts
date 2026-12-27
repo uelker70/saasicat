@@ -70,6 +70,23 @@ export interface CatalogEntryI18nFields {
 /** `{ 'en': { label, description }, 'tr': { … } }` — the default locale is intentionally absent. */
 export type CatalogEntryI18n = Record<string, CatalogEntryI18nFields>;
 
+/**
+ * What `i18n` says in `locale`, or undefined where nothing is written there —
+ * absent, empty and blank are the same to a reader. What stands in then is the
+ * caller's: the entry's own text, or something nearer.
+ *
+ * The map is stored JSON whose inner shape no route validates, so a value that
+ * is not a text counts as not written.
+ */
+export function translatedText(
+    i18n: CatalogEntryI18n | null | undefined,
+    locale: string,
+    field: keyof CatalogEntryI18nFields,
+): string | undefined {
+    const text: unknown = i18n?.[locale]?.[field];
+    return typeof text === 'string' && text.trim() !== '' ? text : undefined;
+}
+
 // =============================================================================
 // CapabilityCatalogEntry
 // =============================================================================

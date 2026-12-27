@@ -1,7 +1,10 @@
 import { describe, test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { PublicMarketingCatalogService } from '../dist/catalog/index.js';
+import {
+    PublicMarketingCatalogService,
+    buildPublicMarketingCatalogController,
+} from '../dist/catalog/index.js';
 import { FakeBundleRepository, FakePlanRepository } from '../dist/testing/index.js';
 
 // PublicMarketingCatalogService — bundles path (P11.7.3 + P11.7.4).
@@ -76,34 +79,44 @@ beforeEach(() => {
     );
 });
 
-async function createLiveBundle({
-    bundleKey,
-    features = ['F'],
-    monthlyNet = '9.90',
-    marketed = true,
-    compatibility = {},
-} = {}) {
+async function createLiveBundle({ bundleKey, stem = {}, ...version } = {}) {
     const bundle = await bundleRepo.create({
         bundleKey,
         label: bundleKey,
+        ...stem,
     });
+    return publishVersion(bundle.id, version);
+}
+
+async function publishVersion(
+    bundleId,
+    {
+        features = ['F'],
+        monthlyNet = '9.90',
+        marketed = true,
+        compatibility = {},
+        changeNote = '',
+        validFrom = new Date('2026-01-01T00:00:00Z'),
+        validUntil = null,
+    } = {},
+) {
     const draft = await bundleRepo.createDraft({
-        bundleId: bundle.id,
+        bundleId,
         features,
         monthlyNet,
         compatibility,
         marketed,
+        changeNote,
     });
     return bundleRepo.publishDraft(draft.id, {
         publishedByUserId: null,
         publishedChanges: [],
         nonRegressive: true,
-        validFrom: new Date('2026-01-01T00:00:00Z'),
-        validUntil: null,
+        validFrom,
+        validUntil,
     });
 }
 
-// @requirement SC-MKT-003 — A plan or add-on with no marketing entry, or one marked hidden, is not shown
 describe('PublicMarketingCatalogService — Bundles', () => {
     test('getCatalog returns empty bundles[] without a BundleRepository', async () => {
         const svc = new PublicMarketingCatalogService(
@@ -182,6 +195,7 @@ describe('PublicMarketingCatalogService — Bundles', () => {
         assert.deepEqual(cat.bundles[0].requiresFeatures, []);
     });
 
+    // @requirement SC-MKT-037 — A pricing page shows a plan by its marketing entry, an add-on by its version's mark
     test('getCatalog filters out non-marketed bundles', async () => {
         await createLiveBundle({ bundleKey: 'INTERN_ONLY', marketed: false });
         await createLiveBundle({ bundleKey: 'PUBLIC', marketed: true });
@@ -249,6 +263,7 @@ describe('PublicMarketingCatalogService — Bundles', () => {
         assert.equal(de.bundles[0].label, 'Communication Pro DE');
     });
 
+    // @requirement SC-MKT-005 — Marketing text falls back to the default language rather than appearing empty
     test('i18n: falls back to DE projection when locale is missing', async () => {
         const bv = await createLiveBundle({ bundleKey: 'FINANCE_PLUS', monthlyNet: '12.00' });
         marketingRepo.set({
@@ -262,13 +277,6 @@ describe('PublicMarketingCatalogService — Bundles', () => {
         const tr = await service.getCatalog('tr', 'EUR', 19);
         assert.equal(tr.bundles[0].label, 'Finance Plus DE');
         assert.equal(tr.bundles[0].description, 'Erweiterte Finanzfunktionen.');
-    });
-
-    test('i18n: without a projection the bundle root label applies (description stays empty)', async () => {
-        await createLiveBundle({ bundleKey: 'EVENTS_PRO' });
-        const cat = await service.getCatalog('de', 'EUR', 19);
-        assert.equal(cat.bundles[0].label, 'EVENTS_PRO');
-        assert.equal(cat.bundles[0].description, '');
     });
 
     test('bundle promotions are resolved with targetType=BUNDLE', async () => {
@@ -358,6 +366,384 @@ describe('PublicMarketingCatalogService — Bundles', () => {
             assert.equal(await promoOn('intro', { price: 20, months: 1 }), null);
         });
     });
+});
+
+// What an operator writes at an add-on, in German with an English translation,
+// and what a marketing entry of its version says in place of it.
+const ADD_ON = { label: 'Kampagnen', description: 'Rundschreiben an alle Mitglieder.' };
+const ADD_ON_EN = { label: 'Campaigns', description: 'Newsletters to every member.' };
+const ENTRY_DE = { label: 'Kampagnen Plus', description: 'Rundschreiben, jetzt mit Vorlagen.' };
+const ENTRY_EN = { label: 'Campaigns Plus', description: 'Newsletters, now with templates.' };
+
+async function sellCampaigns({ i18n = {}, entries = {}, ...stem } = {}) {
+    const version = await createLiveBundle({
+        bundleKey: 'CAMPAIGNS',
+        stem: { ...ADD_ON, i18n, ...stem },
+    });
+    for (const [locale, { label, ...entry }] of Object.entries(entries)) {
+        marketingRepo.set({
+            targetType: 'BUNDLE',
+            targetVersionId: version.id,
+            locale,
+            displayLabel: label,
+            ...entry,
+        });
+    }
+    return version;
+}
+
+async function readsOf(locale, day) {
+    const [card] = (await service.getCatalog(locale, 'EUR', 19, day)).bundles;
+    return { label: card.label, description: card.description };
+}
+
+// @requirement SC-MKT-038 — An add-on's name and description on a pricing page are in the reader's language first
+describe('the name and the description of an add-on', () => {
+    const BLANK = { label: ' ', description: '' };
+
+    for (const [what, locale, { i18n, entries }, reads] of [
+        [
+            'the entry in their language, before the translation',
+            'en',
+            { i18n: { en: ADD_ON_EN }, entries: { de: ENTRY_DE, en: ENTRY_EN } },
+            ENTRY_EN,
+        ],
+        [
+            'the translation, before an entry in German',
+            'en',
+            { i18n: { en: ADD_ON_EN }, entries: { de: ENTRY_DE } },
+            ADD_ON_EN,
+        ],
+        [
+            'a translated name beside the description of the German entry',
+            'en',
+            { i18n: { en: { label: ADD_ON_EN.label } }, entries: { de: ENTRY_DE } },
+            { label: ADD_ON_EN.label, description: ENTRY_DE.description },
+        ],
+        [
+            'a translated description below the name of the German entry',
+            'en',
+            { i18n: { en: { description: ADD_ON_EN.description } }, entries: { de: ENTRY_DE } },
+            { label: ENTRY_DE.label, description: ADD_ON_EN.description },
+        ],
+        [
+            'the German entry where the translation is blank',
+            'en',
+            { i18n: { en: BLANK }, entries: { de: ENTRY_DE } },
+            ENTRY_DE,
+        ],
+        ['the translation where there is no entry', 'en', { i18n: { en: ADD_ON_EN } }, ADD_ON_EN],
+        [
+            'a translated name beside the German description',
+            'en',
+            { i18n: { en: { label: ADD_ON_EN.label } } },
+            { label: ADD_ON_EN.label, description: ADD_ON.description },
+        ],
+        [
+            'a translated description below the German name',
+            'en',
+            { i18n: { en: { description: ADD_ON_EN.description } } },
+            { label: ADD_ON.label, description: ADD_ON_EN.description },
+        ],
+        ['the German texts where the translation is blank', 'en', { i18n: { en: BLANK } }, ADD_ON],
+        ['the German texts where nothing is translated', 'en', {}, ADD_ON],
+        [
+            'the translation for what an entry in their language leaves blank',
+            'en',
+            { i18n: { en: ADD_ON_EN }, entries: { en: BLANK } },
+            ADD_ON_EN,
+        ],
+        [
+            'in German the German entry',
+            'de',
+            { i18n: { en: ADD_ON_EN }, entries: { de: ENTRY_DE, en: ENTRY_EN } },
+            ENTRY_DE,
+        ],
+        [
+            'in German the add-on’s own texts, whatever is written in English',
+            'de',
+            { i18n: { en: ADD_ON_EN }, entries: { en: ENTRY_EN } },
+            ADD_ON,
+        ],
+        [
+            'in German the texts the operator edits, not a translation no form shows',
+            'de',
+            { i18n: { de: { label: 'Alt', description: 'Aus einem Import' } } },
+            ADD_ON,
+        ],
+        [
+            'in a language nobody wrote in, the German entry',
+            'tr',
+            { i18n: { en: ADD_ON_EN }, entries: { de: ENTRY_DE, en: ENTRY_EN } },
+            ENTRY_DE,
+        ],
+        [
+            'in a language nobody wrote in, the German texts rather than the English ones',
+            'tr',
+            { i18n: { en: ADD_ON_EN }, entries: { en: ENTRY_EN } },
+            ADD_ON,
+        ],
+    ]) {
+        test(`a prospect reads ${what}`, async () => {
+            await sellCampaigns({ i18n, entries });
+            assert.deepEqual(await readsOf(locale), reads);
+        });
+    }
+
+    test('an add-on nobody described has an empty description, in every language', async () => {
+        await sellCampaigns({ description: null });
+        assert.equal((await readsOf('de')).description, '');
+        assert.equal((await readsOf('en')).description, '');
+    });
+
+    test('the price tag stays that of the entry shown, whichever text stands beside it', async () => {
+        await sellCampaigns({
+            i18n: { en: ADD_ON_EN },
+            entries: { de: { ...ENTRY_DE, priceTag: 'ab 9 €' } },
+        });
+        const [card] = (await service.getCatalog('en', 'EUR', 19, ASOF)).bundles;
+        assert.equal(card.label, ADD_ON_EN.label);
+        assert.equal(card.priceTag, 'ab 9 €');
+    });
+
+    test('are read with the add-ons, and only a day asked for reads what is on sale now', async () => {
+        await sellCampaigns({ i18n: { en: ADD_ON_EN } });
+        await createLiveBundle({ bundleKey: 'STORAGE' });
+        let reads = {};
+        const counted = (repo) =>
+            new Proxy(repo, {
+                get(target, name) {
+                    const member = target[name];
+                    if (typeof member !== 'function') return member;
+                    return (...args) => {
+                        reads[name] = (reads[name] ?? 0) + 1;
+                        return member.apply(target, args);
+                    };
+                },
+            });
+        const svc = new PublicMarketingCatalogService(
+            planRepo,
+            counted(marketingRepo),
+            NOOP_PROMOTION_REPO,
+            null,
+            counted(bundleRepo),
+        );
+        await svc.getCatalog('en', 'EUR', 19);
+        assert.deepEqual(reads, { list: 1, findActiveBundleVersion: 2, findByTarget: 4 });
+        reads = {};
+        await svc.getCatalog('en', 'EUR', 19, ASOF);
+        assert.deepEqual(reads, { list: 1, findActiveBundleVersion: 4, findByTarget: 8 });
+    });
+});
+
+// Anybody may ask for any day, and the texts of an add-on carry none: what is
+// written last stands on the card of every version the add-on ever had.
+// @requirement SC-MKT-038 — An add-on's name and description on a pricing page are in the reader's language first
+describe('what an operator writes at an add-on, asked for by a day', () => {
+    const PAST = new Date('2026-02-01T00:00:00Z');
+    const COMING = new Date('2999-02-01T00:00:00Z');
+    const written = { stem: { ...ADD_ON, i18n: { en: ADD_ON_EN } }, bundleKey: 'CAMPAIGNS' };
+    const NAME_ALONE = { label: ADD_ON.label, description: '' };
+    const entry = (versionId, locale, texts) =>
+        marketingRepo.set({
+            targetType: 'BUNDLE',
+            targetVersionId: versionId,
+            locale,
+            displayLabel: texts.label,
+            ...texts,
+        });
+
+    for (const [what, day, sell] of [
+        [
+            'a past day of a version whose sale ended',
+            PAST,
+            () => createLiveBundle({ ...written, validUntil: new Date('2026-02-28T00:00:00Z') }),
+        ],
+        [
+            'a past day of an add-on whose next version is not offered publicly',
+            PAST,
+            async () => {
+                const first = await createLiveBundle(written);
+                await publishVersion(first.bundleId, {
+                    marketed: false,
+                    validFrom: new Date('2026-03-01T00:00:00Z'),
+                });
+            },
+        ],
+        [
+            'a coming day of an add-on not on sale yet',
+            COMING,
+            () => createLiveBundle({ ...written, validFrom: new Date('2999-01-01T00:00:00Z') }),
+        ],
+        [
+            'a past day of an add-on whose version of today an entry hides',
+            PAST,
+            async () => {
+                const first = await createLiveBundle(written);
+                const next = await publishVersion(first.bundleId, {
+                    validFrom: new Date('2026-03-01T00:00:00Z'),
+                });
+                entry(next.id, 'de', { ...ENTRY_DE, visible: false });
+            },
+        ],
+    ]) {
+        test(`is not answered for ${what}`, async () => {
+            await sell();
+            assert.deepEqual(await readsOf('de', day), NAME_ALONE);
+            assert.deepEqual(await readsOf('en', day), NAME_ALONE);
+        });
+    }
+
+    test('is answered for any day while the add-on is offered today', async () => {
+        const first = await createLiveBundle(written);
+        await publishVersion(first.bundleId, { validFrom: new Date('2999-01-01T00:00:00Z') });
+        for (const day of [PAST, undefined, COMING]) {
+            assert.deepEqual(await readsOf('de', day), ADD_ON);
+            assert.deepEqual(await readsOf('en', day), ADD_ON_EN);
+        }
+    });
+
+    test('is not answered through the route, whose ?asOf= anybody may set', async () => {
+        await createLiveBundle({ ...written, validFrom: new Date('2999-01-01T00:00:00Z') });
+        const Controller = buildPublicMarketingCatalogController([], 'EUR', 19);
+        const ask = async (...query) =>
+            (await new Controller(service).getCatalog('de', undefined, ...query)).bundles.map(
+                (card) => card.description,
+            );
+        assert.deepEqual(await ask('2999-02-01'), ['']);
+        assert.deepEqual(await ask('no day'), []);
+        assert.deepEqual(await ask(), []);
+    });
+
+    test('leaves the entry of the version of that day, which is written for it', async () => {
+        const version = await createLiveBundle({
+            ...written,
+            validFrom: new Date('2999-01-01T00:00:00Z'),
+        });
+        entry(version.id, 'de', ENTRY_DE);
+        assert.deepEqual(await readsOf('de', COMING), ENTRY_DE);
+        assert.deepEqual(await readsOf('en', COMING), ENTRY_DE);
+    });
+});
+
+// The texts of an add-on are public through its card alone.
+// @requirement SC-MKT-037 — A pricing page shows a plan by its marketing entry, an add-on by its version's mark
+describe('what an operator writes at an add-on that is not offered', () => {
+    const WRITTEN = { label: 'Pilot', description: 'Nur für Haus Meier, nicht nennen.' };
+    const EN = { label: 'Pilot EN', description: 'For the Meier house only.' };
+    const stem = { ...WRITTEN, i18n: { en: EN } };
+    const hide = (versionId, locale) =>
+        marketingRepo.set({
+            targetType: 'BUNDLE',
+            targetVersionId: versionId,
+            locale,
+            displayLabel: 'x',
+            description: 'x',
+            visible: false,
+        });
+
+    for (const [what, version] of [
+        ['whose version is not offered publicly', { marketed: false }],
+        [
+            'whose first version is on sale only later',
+            { validFrom: new Date('2026-07-01T00:00:00Z') },
+        ],
+    ]) {
+        test(`${what} is nowhere in the catalogue`, async () => {
+            await createLiveBundle({ bundleKey: 'PILOT', stem, ...version });
+            await nowhereInTheCatalogue();
+        });
+    }
+
+    test('that has only a draft is nowhere in the catalogue', async () => {
+        const bundle = await bundleRepo.create({ bundleKey: 'PILOT', ...stem });
+        await bundleRepo.createDraft({ bundleId: bundle.id, features: ['F'], marketed: true });
+        await nowhereInTheCatalogue();
+    });
+
+    test('that was deleted is nowhere in the catalogue', async () => {
+        const version = await createLiveBundle({ bundleKey: 'PILOT', stem });
+        await bundleRepo.softDelete(version.bundleId);
+        await nowhereInTheCatalogue();
+    });
+
+    test('that an entry hides is nowhere in the catalogue, translated or not', async () => {
+        const version = await createLiveBundle({ bundleKey: 'PILOT', stem });
+        hide(version.id, 'de');
+        await nowhereInTheCatalogue();
+    });
+
+    test('that an entry hides in one language is hidden in that one', async () => {
+        const version = await createLiveBundle({ bundleKey: 'PILOT', stem });
+        hide(version.id, 'en');
+        assert.deepEqual((await service.getCatalog('en', 'EUR', 19, ASOF)).bundles, []);
+        assert.equal((await readsOf('de')).label, WRITTEN.label);
+    });
+
+    async function nowhereInTheCatalogue() {
+        for (const locale of ['de', 'en']) {
+            const catalogue = JSON.stringify(await service.getCatalog(locale, 'EUR', 19, ASOF));
+            for (const text of [...Object.values(WRITTEN), ...Object.values(EN)]) {
+                assert.ok(!catalogue.includes(text), `${locale}: ${text}`);
+            }
+        }
+    }
+});
+
+// @requirement SC-MKT-037 — A pricing page shows a plan by its marketing entry, an add-on by its version's mark
+test('a plan is shown with a marketing entry, and hidden by one that says so', async () => {
+    for (const planKey of ['SHOWN', 'WITHOUT_ENTRY', 'HIDDEN']) {
+        planRepo.seed({ id: planKey, planKey, label: planKey, deletedAt: null });
+        seedPlanVersion(planRepo, { id: `pv-${planKey}`, planKey, validFrom: null });
+    }
+    for (const [planKey, visible] of [
+        ['SHOWN', true],
+        ['HIDDEN', false],
+    ]) {
+        marketingRepo.set({
+            targetType: 'PLAN',
+            targetVersionId: `pv-${planKey}`,
+            locale: 'de',
+            displayLabel: planKey,
+            description: planKey,
+            visible,
+        });
+    }
+    const { plans } = await service.getCatalog('de', 'EUR', 19, ASOF);
+    assert.deepEqual(
+        plans.map((plan) => plan.planKey),
+        ['SHOWN'],
+    );
+});
+
+// @requirement SC-MKT-038 — An add-on's name and description on a pricing page are in the reader's language first
+test('the card of an add-on names nothing else the operator keeps at it', async () => {
+    await createLiveBundle({
+        bundleKey: 'CAMPAIGNS',
+        changeNote: 'Preis nach Kündigungen gesenkt',
+        stem: { ...ADD_ON, icon: 'campaign', sortOrder: 4711, i18n: { en: ADD_ON_EN } },
+    });
+    const [card] = (await service.getCatalog('de', 'EUR', 19, ASOF)).bundles;
+    assert.deepEqual(Object.keys(card).sort(), [
+        'bundleKey',
+        'bundleVersionId',
+        'compatiblePlanKeys',
+        'description',
+        'featureLabels',
+        'features',
+        'label',
+        'monthlyNet',
+        'planPrices',
+        'priceTag',
+        'promo',
+        'quotas',
+        'requiresFeatures',
+        'yearlyNet',
+    ]);
+    const served = JSON.stringify(card);
+    for (const kept of ['Kündigungen', 'campaign', '4711', ADD_ON_EN.description]) {
+        assert.ok(!served.includes(kept), kept);
+    }
 });
 
 // PlanVersion path: validFrom NULL tolerance (legacy data without a start date, published

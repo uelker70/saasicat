@@ -9,10 +9,11 @@
 // default locale is NOT held in `i18n`, so for DE the base field applies
 // directly.
 
-import type {
-    CatalogEntryI18n,
-    FeatureCatalogEntryRow,
-    QuotaCatalogEntryRow,
+import {
+    translatedText,
+    type CatalogEntryI18n,
+    type FeatureCatalogEntryRow,
+    type QuotaCatalogEntryRow,
 } from '@saasicat/core';
 
 export const CATALOG_DEFAULT_LOCALE = 'de';
@@ -35,9 +36,7 @@ function localized(
     locale: string,
     field: 'label' | 'unit',
 ): string | undefined {
-    if (locale === CATALOG_DEFAULT_LOCALE) return undefined;
-    const value = i18n?.[locale]?.[field];
-    return value && value.trim().length > 0 ? value : undefined;
+    return locale === CATALOG_DEFAULT_LOCALE ? undefined : translatedText(i18n, locale, field);
 }
 
 function resolveLabel(

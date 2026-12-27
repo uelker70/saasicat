@@ -19,17 +19,23 @@
                     :label="msg.fields.label"
                     @update:model-value="(value) => patchEditForm({ label: String(value ?? '') })"
                 />
-                <q-input
-                    :model-value="editForm.description"
-                    outlined
-                    dense
-                    type="textarea"
-                    autogrow
-                    :label="common.description"
-                    @update:model-value="
-                        (value) => patchEditForm({ description: String(value ?? '') })
-                    "
-                />
+                <div>
+                    <q-input
+                        :model-value="editForm.description"
+                        outlined
+                        dense
+                        type="textarea"
+                        autogrow
+                        :label="common.description"
+                        :aria-describedby="descriptionHintId"
+                        @update:model-value="
+                            (value) => patchEditForm({ description: String(value ?? '') })
+                        "
+                    />
+                    <p :id="descriptionHintId" class="sa-field__hint">
+                        {{ msg.fields.descriptionHint }}
+                    </p>
+                </div>
                 <q-input
                     :model-value="editForm.icon"
                     outlined
@@ -138,7 +144,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, useId } from 'vue';
 import type {
     BundleRow,
     BundleVersionRow,
@@ -194,6 +200,8 @@ const emit = defineEmits<{
 
 const msg = useSaMessages('bundles');
 const common = useSaMessages('common');
+
+const descriptionHintId = useId();
 
 const languageCount = computed(() =>
     formatMessage(msg.value.detail.languageCount, { count: props.translatableLocales.length }),

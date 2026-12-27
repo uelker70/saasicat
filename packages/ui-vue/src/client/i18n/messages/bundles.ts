@@ -8,6 +8,9 @@ export const bundlesMessages = defineMessages(
         fields: {
             masterData: 'Stammdaten',
             label: 'Bezeichnung',
+            // Names the switch of the version as `editor.marketed` calls it.
+            descriptionHint:
+                'Öffentlich: Dieser Text und seine Übersetzungen stehen auf der Preisseite, solange eine Version im Verkauf ist, bei der „Öffentlich anbieten“ gewählt ist.',
             quotas: 'Kontingente',
             monthlyPrice: 'Monatspreis (netto)',
             yearlyPrice: 'Jahrespreis (netto)',
@@ -116,6 +119,10 @@ export const bundlesMessages = defineMessages(
                 'Nur Großbuchstaben, Ziffern und Unterstrich; das erste Zeichen ist ein Buchstabe.',
             errorKeyExists: 'Diesen Schlüssel gibt es schon.',
             descriptionPlaceholder: 'z. B. Kampagnen, WhatsApp und Korrespondenz.',
+            // The panel has no switch: it creates the first version with
+            // `editor.marketed` on, and the version is where it is turned off.
+            descriptionHint:
+                'Öffentlich: Dieser Text steht auf der Preisseite, sobald die erste Version im Verkauf ist. Soll das Zusatzpaket dort nicht erscheinen, schalten Sie „Öffentlich anbieten“ in der Version aus, bevor Sie sie veröffentlichen.',
             sectionPricing: 'Preise und Gültigkeit der ersten Version',
             pricingHint:
                 'Ab wann die erste Version verkauft wird und was sie im Monat und im Jahr kostet.',
@@ -300,6 +307,8 @@ export const bundlesMessages = defineMessages(
         fields: {
             masterData: 'Master data',
             label: 'Label',
+            descriptionHint:
+                'Public: this text and its translations are on the pricing page while a version with “Offer publicly” chosen is on sale.',
             quotas: 'Quotas',
             monthlyPrice: 'Monthly price (net)',
             yearlyPrice: 'Yearly price (net)',
@@ -399,6 +408,8 @@ export const bundlesMessages = defineMessages(
                 'Only capital letters, digits and underscore; the first character is a letter.',
             errorKeyExists: 'This key already exists.',
             descriptionPlaceholder: 'e.g. Campaigns, WhatsApp and correspondence.',
+            descriptionHint:
+                'Public: this text is on the pricing page as soon as the first version is on sale. To keep the add-on off that page, turn “Offer publicly” off in the version before you publish it.',
             sectionPricing: 'Prices and validity of the first version',
             pricingHint:
                 'From when the first version is sold, and what it costs per month and per year.',

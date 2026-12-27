@@ -9264,6 +9264,61 @@ What reads differently without anything done:
   `tenantsResource`, `useChangesNotMade`, `changeNotMadeWording` and `refusalSentence`.
 - **No codemod step**: a capability, a port and the words of your own language are yours.
 
+### An add-on's description and translations are on the pricing page
+
+**Before you update, read what stands in the field "Description" of every add-on, and in its
+translations. It becomes public.** `GET public/marketing-catalog` answered the description of an
+add-on only where a marketing entry gave one, and the administration offers no such entry for an
+add-on: the pricing page showed none, and a note written there stayed inside. Now it is answered to
+anybody who asks, for every add-on that has a version on sale with "Offer publicly" chosen
+(`SC-MKT-038`). The administration says so below the field. A past or coming day (`?asOf=`) does not
+get around that: for an add-on today's catalogue does not show, it answers no description and no
+translation written at the add-on.
+
+This lists what you wrote, for every add-on with a published version offered publicly, whether it is
+on sale today, only later or no longer:
+
+```sql
+SELECT b."bundleKey", b."label", b."description", b."i18n"
+FROM bundles b
+WHERE b."deletedAt" IS NULL
+  AND EXISTS (
+      SELECT 1 FROM bundle_versions v
+      WHERE v."bundleId" = b."id" AND v."marketed" AND v."publishedAt" IS NOT NULL
+  )
+ORDER BY b."bundleKey";
+```
+
+The column `i18n` may hold a language that `marketing.availableLocales` no longer names. The
+administration does not show such a translation, and `?lang=` answers it all the same: remove it in
+the database.
+
+| `bundles[]` of `GET public/marketing-catalog`, where no marketing entry is written | before           | after                                                            |
+| ---------------------------------------------------------------------------------- | ---------------- | ---------------------------------------------------------------- |
+| `description`                                                                      | `''`             | the add-on's translation in the language asked for, else its own |
+| `label` in a language other than the default                                       | the add-on's own | its translation in that language, else its own                   |
+
+Where your application writes marketing entries for add-ons (`targetType: 'BUNDLE'`), an entry in the
+language asked for still comes first. An entry in the default language alone now stands behind the
+add-on's translation: a text in the reader's language comes before one in another.
+
+1. **Where a description is a note of your own**, move it out of the field before you update, or clear
+   the field.
+2. **Where a page of yours shows add-ons from this catalogue**, look at it once: a place that stood
+   empty has a text now. `OnboardingConfigurator` and `PublicBundleGrid` show it below the name.
+
+An offer, a contract and an invoice name the add-on as before, in the default language.
+
+`GET billing/bundles` answers as before too: `description` is `null` there, whatever is written at
+the add-on, and a marketing entry in the language asked for comes along under `marketing`, with its
+own description, one marked hidden included.
+
+- **Requirement identifiers** you wrote down: `SC-MKT-037` supersedes `SC-MKT-003`, which said that
+  an add-on without a marketing entry is not shown; it always was, by the mark of its version.
+  `SC-MKT-038` is new.
+- **Added:** `translatedText` in `@saasicat/core`, what a catalogue entry says in a language.
+- **No codemod step**: which of your texts are meant for the public is yours to say.
+
 ## What the codemod leaves to you
 
 1. **`FEATURE_UI_REGISTRY_TOKEN` imported from `@saasicat/nest`** — pick the entry you mean.
