@@ -643,6 +643,12 @@ export const VISUAL_CASES: readonly VisualCase[] = [
         hoverBy: ['.sa-marketing-tf-chip'],
     }),
     visualCase({
+        // The third tab, which has nothing to show without a promotion.
+        id: 'marketing-promotions',
+        load: () => import('./promotions-case.js'),
+        revealBy: ['.mc-promo-list .sa-accordion__trigger'],
+    }),
+    visualCase({
         // 14 required props, ten of them functions — the page AP3 replaces.
         // Kept under baseline precisely because it is about to change the most.
         id: 'bundles',

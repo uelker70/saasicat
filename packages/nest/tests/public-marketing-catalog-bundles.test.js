@@ -305,6 +305,13 @@ describe('PublicMarketingCatalogService — Bundles', () => {
         const cat = await svc.getCatalog('de', 'EUR', 19, new Date('2026-06-01'));
         assert.equal(cat.bundles[0].promo.badge, 'Bundle Deal');
         assert.equal(cat.bundles[0].promo.discountedMonthlyNet, 6);
+
+        // The fine print may state a condition of the price, so an English reader
+        // reads the German one rather than none.
+        promoRepo.rows[0].i18n.en = { badge: 'Add-on deal' };
+        const english = await svc.getCatalog('en', 'EUR', 19, new Date('2026-06-01'));
+        assert.equal(english.bundles[0].promo.badge, 'Add-on deal');
+        assert.equal(english.bundles[0].promo.fineprint, 'Nur kurze Zeit');
     });
 
     // @requirement SC-MKT-010 — Exactly one promotion applies to a given plan, language and rhythm

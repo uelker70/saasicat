@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { VISUAL_CASES, type VisualCase } from './visual/pages.js';
-import { COLLECT, openCase, reveal, visualReady } from './visual/collect.js';
+import { COLLECT, openCase, reveal, visualReady, WIDEST_OVERFLOW } from './visual/collect.js';
 
 declare global {
     interface Window {
@@ -401,91 +401,7 @@ test.describe('no page overflows its viewport', () => {
                 await page.goto(`/?page=${visualCase.id}`);
                 await visualReady(page);
 
-                // The widest ELEMENT that sticks out, not the root's scroll
-                // delta. The delta alone reported a constant 13px on six pages
-                // at every width, which is the shape of a scrollbar artefact
-                // rather than a layout bug — `100vw` and a few of Quasar's
-                // helpers measure the viewport including the scrollbar that
-                // `clientWidth` excludes. Naming the element tells the two
-                // apart, and it is what a reader needs anyway.
-                const overflow = await page.evaluate(() => {
-                    const limit = document.documentElement.clientWidth;
-                    // A pixel of slack absorbs fractional layout rounding.
-                    const slack = 1;
-                    let worst: { path: string; right: number } | null = null;
-                    for (const el of document.querySelectorAll('body *')) {
-                        const style = getComputedStyle(el);
-                        if (style.display === 'none' || style.visibility === 'hidden') continue;
-                        // An element that scrolls its own content is doing its
-                        // job — a wide table inside `overflow-x: auto` is the
-                        // fix, not the defect.
-                        if (style.overflowX === 'auto' || style.overflowX === 'scroll') continue;
-                        // An icon's ligature name: the fixture loads no icon
-                        // webfont, so `chevron_right` is set as a word in the
-                        // body font where the page shows one glyph. Quasar sets
-                        // it as the icon's first child, a `span` with only
-                        // `aria-hidden="true"` on it, whose box is then the
-                        // width of the word; the icon itself keeps its 1em,
-                        // and anything else in its slot is still measured.
-                        if (
-                            el.tagName === 'SPAN' &&
-                            el.attributes.length === 1 &&
-                            el.getAttribute('aria-hidden') === 'true' &&
-                            el.parentElement?.firstElementChild === el &&
-                            el.parentElement.classList.contains('q-icon')
-                        )
-                            continue;
-                        const box = el.getBoundingClientRect();
-                        if (box.width === 0 || box.height === 0) continue;
-                        if (box.right <= limit + slack) continue;
-                        // EVERY ancestor, not just the parent. A wide table's
-                        // `thead` is three levels below the element that
-                        // scrolls it (`.q-table__middle`), and checking one
-                        // level reported thirteen pages as broken when what
-                        // they were doing was scrolling a table correctly.
-                        //
-                        // Only SCROLLABLE ancestors, though — `hidden` is not
-                        // the same thing and is the worse of the two: `auto`
-                        // means the reader can still reach the content,
-                        // `hidden` means it is cut off. Treating them alike is
-                        // how a squeezed editor column got past this check. Its
-                        // content was never pushed off the page; it was clipped
-                        // inside an `overflow: hidden` grid cell, which is
-                        // precisely the state the skip was excusing.
-                        let scrollable = false;
-                        for (let up = el.parentElement; up; up = up.parentElement) {
-                            const upStyle = getComputedStyle(up).overflowX;
-                            if (upStyle === 'auto' || upStyle === 'scroll') {
-                                scrollable = true;
-                                break;
-                            }
-                        }
-                        if (scrollable) continue;
-                        if (!worst || box.right > worst.right) {
-                            // Named through its ancestry when it has no class
-                            // of its own: `div.` tells a reader nothing, and a
-                            // guard whose report cannot be acted on is a guard
-                            // people learn to re-record instead of read.
-                            const name = (node: Element) => {
-                                const cls = String(node.className || '')
-                                    .trim()
-                                    .split(/\s+/)[0];
-                                return node.tagName.toLowerCase() + (cls ? `.${cls}` : '');
-                            };
-                            const trail = [];
-                            for (
-                                let n: Element | null = el;
-                                n && trail.length < 4;
-                                n = n.parentElement
-                            ) {
-                                trail.unshift(name(n));
-                                if (String(n.className || '').trim()) break;
-                            }
-                            worst = { path: trail.join('>'), right: box.right };
-                        }
-                    }
-                    return worst ? { ...worst, limit } : null;
-                });
+                const overflow = await page.evaluate(WIDEST_OVERFLOW);
                 if (overflow)
                     offenders.push(
                         `${width}px (${label}): ${overflow.path} reaches ${Math.round(overflow.right)}px, viewport is ${overflow.limit}px`,

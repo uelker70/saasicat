@@ -1,12 +1,13 @@
 <template>
     <q-layout view="lHh Lpr lFf" class="sa-admin-layout">
-        <div v-if="isProduction" class="sa-admin-banner sa-admin-banner--prod">
-            <q-icon name="warning" size="14px" />
-            <strong>PRODUCTION</strong> — {{ msg.header.productionWarning }}
-        </div>
-        <MaintenanceLockBanner :enabled="maintenanceEnabled" :to="maintenanceRoute" />
-
         <q-header elevated class="sa-admin-header">
+            <!-- Inside the header: it is fixed to the top of the window, so
+                 anything placed before it stands behind it. -->
+            <div v-if="isProduction" class="sa-admin-banner sa-admin-banner--prod">
+                <q-icon name="warning" size="14px" />
+                {{ msg.header.productionWarning }}
+            </div>
+            <MaintenanceLockBanner :enabled="maintenanceEnabled" :to="maintenanceRoute" />
             <q-toolbar class="q-py-sm">
                 <q-btn
                     flat
@@ -115,7 +116,8 @@ import { ADMIN_UI_VERSION } from '../client/version.js';
 // App-specific bits via props:
 //   - `brandLogoText`     : 2-letter abbreviation (e.g. 'ma', 'da')
 //   - `brandName`         : 'DemoApp' / 'ClubApp' / …
-//   - `brandTag`          : 'SuperAdmin' (default)
+//   - `brandTag`          : what stands under the name; the word of the
+//                           catalog by default, `shell.header.brandTag`
 //   - `manifest`          : loaded AdminManifest (or null before auth)
 //   - `staticNavFallback` : sidebar before manifest load (no flicker)
 //   - `localItems`        : additional sidebar items not present in the
@@ -241,7 +243,7 @@ const maintenanceRoute = computed(() => standardPageRoute('maintenance'));
 const brand = computed(() => ({
     logoText: props.brandLogoText ?? injectedBrand?.logoText ?? '',
     name: props.brandName ?? injectedBrand?.name ?? '',
-    tag: props.brandTag ?? injectedBrand?.tag ?? 'SuperAdmin',
+    tag: props.brandTag || injectedBrand?.tag || msg.value.header.brandTag,
 }));
 
 const leftDrawerOpen = ref(false);
@@ -322,7 +324,7 @@ const currentPageTitle = computed(() => {
     // tenant's, is not what that entry is called.
     const place = navPlaceOf(navSections.value, route.fullPath);
     const item = place?.section.items.find((entry) => entry === place.entry);
-    return item && !place?.below ? item.label : `${brand.value.name} SuperAdmin`;
+    return item && !place?.below ? item.label : `${brand.value.name} ${brand.value.tag}`;
 });
 </script>
 
@@ -348,6 +350,12 @@ const currentPageTitle = computed(() => {
         var(--sa-color-inverse-danger-strong)
     );
     color: var(--sa-color-inverse-fg);
+}
+
+/* The lock strip runs from edge to edge here, where round corners would let the
+ * header show through beside it. */
+.sa-admin-header > .sa-banner {
+    border-radius: 0;
 }
 
 .sa-admin-header {
@@ -431,9 +439,10 @@ const currentPageTitle = computed(() => {
  * the switcher LABELS are the cheapest thing in it: the icon still names the
  * control, the menu still spells every option out, and — unlike hiding the
  * button — the operator can still reach both. The role badge goes with them
- * because the subtitle two lines up already carries the same word: it is the
- * platform's own `header.subtitle`, "SuperAdmin · …", and it stays on screen at
- * every width. The drawer's brand tag repeats it a third time by default.
+ * because the subtitle under the page title already says whose pages these
+ * are: it is the platform's own `header.subtitle`, "Platform administration",
+ * and it stays on screen at every width. The drawer's brand tag says it a third
+ * time by default.
  *
  * `599.98px` is Quasar's `xs` upper bound from `theme/_breakpoints.scss`; a
  * `<style>` block cannot read the SCSS, and a custom property is not

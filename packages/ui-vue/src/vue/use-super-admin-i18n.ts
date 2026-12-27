@@ -42,6 +42,12 @@ export interface SuperAdminI18n {
     locale: Ref<SaLocale>;
     /** Resolved catalog for the active locale (platform + app overrides). */
     messages: ComputedRef<SaMessages>;
+    /**
+     * The catalog of a given language, whichever one is active: for a word that
+     * is stored for readers of that language. A locale without a catalog reads
+     * its language's (`de` for `de-AT`), and else English.
+     */
+    messagesFor: (locale: SaLocale) => SaMessages;
     /** BCP-47 tag for `Intl`/`toLocaleString` formatting in the active locale. */
     intlLocale: ComputedRef<string>;
     /**
@@ -128,6 +134,7 @@ export function createSuperAdminI18n(options: SuperAdminI18nOptions = {}): Super
     return {
         locale,
         messages,
+        messagesFor: (language) => catalog.messagesFor(language),
         intlLocale,
         switcherEnabled: (options.switcher ?? true) && writable && catalog.locales.length > 1,
         availableLocales: catalog.locales,

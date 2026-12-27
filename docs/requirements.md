@@ -28413,6 +28413,8 @@ _Tested by:_
         - past the announced end it asks the operator to unlock
         - an announced window, or nothing, shows no strip
         - an installation that keeps no windows is not asked about them
+- `packages/ui-vue/tests/e2e/consumer-shell-header.spec.ts`
+    - what the shell says stands clear of the header and the page, at ${width}px
 - `packages/ui-vue/tests/use-maintenance.test.js`
     - the shell asking whether tenants are locked out
         - knows a lock at once, and asks again every interval
@@ -30020,6 +30022,10 @@ _Tested by:_
 - `packages/ui-vue/tests/component/the-price-page-says-how-recent-it-is.test.ts`
     - the day of the latest entry on the price page
         - reads as ${locale} writes it, whichever entry comes first
+    - what the price page says it shows
+        - is named in words of %s
+        - is in the currency the installation names, its prices too
+        - is in euros where the page is mounted without a manifest
 - `packages/ui-vue/tests/installation-day.test.js`
     - the installation’s zone
         - is the one the manifest names, and UTC where it names none
@@ -31845,6 +31851,9 @@ _Tested by:_
         - that failed is told apart from the lists that did not load, and both go with a second try
         - follows a second try that finds a project nobody scanned, once
         - is not run by a second try that finds a scanned project
+- `packages/ui-vue/tests/component/a-promotion-is-created-and-deleted-on-the-price-page.test.ts`
+    - deleting a promotion
+        - refused, says why, keeps the row open and can be tried again
 - `packages/ui-vue/tests/component/a-review-that-was-not-saved-says-so.test.ts`
     - that is saved stays, and the page says nothing
     - that was refused leaves the text of another field alone, and its save to come
@@ -32048,6 +32057,18 @@ _Source:_ internal engineering guidelines
 
 _Tested by:_
 
+- `packages/ui-vue/tests/component/a-promotion-is-created-and-deleted-on-the-price-page.test.ts`
+    - deleting a promotion
+        - asks for it by name, in %s
+        - puts no quotation marks around a name left empty
+        - declined, deletes nothing and leaves the row open
+        - confirmed, deletes that one and closes it
+        - pressed twice before the answer, asks once
+        - pressed again while the server deletes, deletes once
+        - shows which one the server deletes, and still asks for another
+        - is not asked for again after another tab was looked at meanwhile
+        - leaves a row open that was opened while the server deleted the other
+        - refused, says why, keeps the row open and can be tried again
 - `packages/ui-vue/tests/component/an-operator-cancels-an-invoice.test.ts`
     - an invoice cancelled from the subscriber’s record
         - names the invoice, and previews nothing before a reason is given
@@ -32300,6 +32321,7 @@ _Tested by:_
     - the form of a promo code keeps its controls inside the dialog
     - the tiles of ${caseId} hold their labels
     - the rows of ${caseId} keep their parts apart, in ${locale}
+    - ${caseId} stays inside the window, in ${locale}
     - words without a break stay in their row of ${caseId}
     - a name takes the line it needs before it breaks, in ${caseId}
 - `packages/ui-vue/tests/e2e/plan-list.spec.ts`
@@ -36350,6 +36372,8 @@ _Tested by:_
         - every locale has a catalog, an Intl tag and a switcher label
         - isSaBuiltinLocale accepts shipped locales and rejects anything else
     - createSuperAdminI18n
+        - hands over the words of another language than the active one
+        - hands over the words of the language where a region has none of its own
         - defaults to the platform locale
         - switching the locale swaps the catalog and the Intl tag
         - the picked locale is written to storage
@@ -36373,6 +36397,7 @@ _Tested by:_
         - replaces named placeholders
         - leaves unknown placeholders verbatim
         - replaces every occurrence of the same placeholder
+    - a currency beside a field is written as its sign, or as its code where it has none
     - formatCurrency
         - German uses a decimal comma and dot grouping
         - English uses a decimal point and comma grouping
@@ -36497,6 +36522,8 @@ _Tested by:_
         - every locale has a catalog, an Intl tag and a switcher label
         - isSaBuiltinLocale accepts shipped locales and rejects anything else
     - createSuperAdminI18n
+        - hands over the words of another language than the active one
+        - hands over the words of the language where a region has none of its own
         - defaults to the platform locale
         - switching the locale swaps the catalog and the Intl tag
         - the picked locale is written to storage
@@ -36520,6 +36547,7 @@ _Tested by:_
         - replaces named placeholders
         - leaves unknown placeholders verbatim
         - replaces every occurrence of the same placeholder
+    - a currency beside a field is written as its sign, or as its code where it has none
     - formatCurrency
         - German uses a decimal comma and dot grouping
         - English uses a decimal point and comma grouping
@@ -36641,6 +36669,12 @@ _Tested by:_
     - a discount as text
         - %s of %s reads %s
         - follows the language
+- `packages/ui-vue/tests/component/a-promotion-is-created-and-deleted-on-the-price-page.test.ts`
+    - the badge a new promotion begins with
+        - stands in a language that is switched on later too
+        - says why where the server refuses the promotion
+    - the badge the preview shows
+        - is the one of the language shown
 - `packages/ui-vue/tests/component/a-promotion-shows-its-days-as-the-reader-writes-them.test.ts`
     - the days of a promotion
         - are written as ${locale} writes them, in its row and on its bar
@@ -36695,9 +36729,27 @@ _Tested by:_
     - the days on a tenant’s page
         - are written as ${locale} writes them, in ${timeZone}
         - are a dash where there is none
+- `packages/ui-vue/tests/component/the-administration-names-itself-in-the-operators-language.test.ts`
+    - what stands under the name in the menu
+        - in %s is "%s" where the application names nothing
+        - changes with the language
+        - is the word of the catalogue where the layout stands alone
+        - is what the application names, in every language
+        - is the layout’s own before the application’s
+        - is the word of the catalogue where the application names an empty one, as on the sign-in
+          page
+    - the title of a page the menu does not name
+        - in %s with %o is "%s"
+    - the strip over a running installation
+        - in %s says its sentence and nothing else
+        - is not there elsewhere
 - `packages/ui-vue/tests/component/the-price-page-says-how-recent-it-is.test.ts`
     - the day of the latest entry on the price page
         - reads as ${locale} writes it, whichever entry comes first
+    - what the price page says it shows
+        - is named in words of %s
+        - is in the currency the installation names, its prices too
+        - is in euros where the page is mounted without a manifest
 - `packages/ui-vue/tests/component/the-scan-banner-speaks-the-language-of-the-page.test.ts`
     - the banner of the last scan
         - in %s, says %s
@@ -36707,6 +36759,8 @@ _Tested by:_
         - every locale has a catalog, an Intl tag and a switcher label
         - isSaBuiltinLocale accepts shipped locales and rejects anything else
     - createSuperAdminI18n
+        - hands over the words of another language than the active one
+        - hands over the words of the language where a region has none of its own
         - defaults to the platform locale
         - switching the locale swaps the catalog and the Intl tag
         - the picked locale is written to storage
@@ -36730,6 +36784,7 @@ _Tested by:_
         - replaces named placeholders
         - leaves unknown placeholders verbatim
         - replaces every occurrence of the same placeholder
+    - a currency beside a field is written as its sign, or as its code where it has none
     - formatCurrency
         - German uses a decimal comma and dot grouping
         - English uses a decimal point and comma grouping

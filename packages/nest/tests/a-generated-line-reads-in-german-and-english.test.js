@@ -268,3 +268,16 @@ describe('no line is named where it is written', () => {
         );
     });
 });
+
+test('a customer whose language has only fine print reads the German badge', async () => {
+    const i18n = { de: { badge: 'Frühjahr' }, en: { fineprint: 'New customers only' } };
+    const { service } = buildOfferService({
+        promotions: fakePromotionRepo([promotion({ i18n })]),
+    });
+    const offer = await service.create({
+        planKey: 'STANDARD',
+        billingCycle: 'monthly',
+        locale: 'en',
+    });
+    assert.equal(offer.promotionSnapshots[0].label, 'Frühjahr');
+});

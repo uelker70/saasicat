@@ -20,6 +20,7 @@ import {
     buildRoutes,
     buildSidebar,
     createSuperAdminI18n,
+    currencySign,
     defaultSectionOrder,
     formatCurrency,
     formatMessage,
@@ -72,6 +73,40 @@ describe('i18n locales', () => {
 });
 
 describe('createSuperAdminI18n', () => {
+    test('hands over the words of another language than the active one', () => {
+        const badge = { marketing: { preview: { promoBadgeFallback: 'Angebot' } } };
+        const { messagesFor } = createSuperAdminI18n({
+            locale: 'en',
+            persist: false,
+            overrides: { de: badge },
+        });
+        const word = (locale) => messagesFor(locale).marketing.preview.promoBadgeFallback;
+
+        assert.equal(word('de'), 'Angebot');
+        assert.equal(word('en'), 'Promotion');
+        // No catalog of its own: English, as everywhere the platform has no words.
+        assert.equal(word('fr'), 'Promotion');
+    });
+
+    test('hands over the words of the language where a region has none of its own', () => {
+        const badge = (word) => ({ marketing: { preview: { promoBadgeFallback: word } } });
+        const { messagesFor } = createSuperAdminI18n({
+            persist: false,
+            additionalLocales: {
+                pt: { label: 'Português', intlLocale: 'pt-PT', messages: badge('Promoção') },
+                'en-GB': { label: 'English', intlLocale: 'en-GB', messages: badge('Offer') },
+            },
+            overrides: { de: badge('Angebot'), 'de-CH': badge('Sonderangebot') },
+        });
+        const word = (locale) => messagesFor(locale).marketing.preview.promoBadgeFallback;
+
+        assert.equal(word('de-AT'), 'Angebot');
+        assert.equal(word('de-CH'), 'Sonderangebot');
+        assert.equal(word('pt-BR'), 'Promoção');
+        assert.equal(word('en-GB'), 'Offer');
+        assert.equal(word('fr-CA'), 'Promotion');
+    });
+
     test('defaults to the platform locale', () => {
         const { locale } = createSuperAdminI18n({ storage: buildStorage() });
         assert.equal(locale.value, DEFAULT_SA_LOCALE);
@@ -226,6 +261,13 @@ describe('formatMessage', () => {
     test('replaces every occurrence of the same placeholder', () => {
         assert.equal(formatMessage('{a}-{a}', { a: 'x' }), 'x-x');
     });
+});
+
+test('a currency beside a field is written as its sign, or as its code where it has none', () => {
+    assert.equal(currencySign('de', 'EUR'), '€');
+    assert.equal(currencySign('en', 'USD'), '$');
+    assert.equal(currencySign('de', 'CHF'), 'CHF');
+    assert.equal(currencySign(), '€');
 });
 
 describe('formatCurrency', () => {

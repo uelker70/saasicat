@@ -49,6 +49,11 @@ export const SA_LOCALE_LABELS: Record<SaBuiltinLocale, string> = {
     en: 'English',
 };
 
+/** The language of a locale that also names a region: `de` for `de-AT`. */
+export function languageOf(locale: SaLocale): SaLocale {
+    return locale.split('-')[0] ?? locale;
+}
+
 /** Narrows untrusted input to a locale the platform ships a catalog for. */
 export function isSaBuiltinLocale(value: unknown): value is SaBuiltinLocale {
     return typeof value === 'string' && (SA_LOCALES as readonly string[]).includes(value);

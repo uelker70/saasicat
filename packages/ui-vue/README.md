@@ -133,8 +133,7 @@ own modal system replaces it.
 The standard pages raise their plain questions through it, so replacing the
 port changes what they show, and your own pages reach it through
 `useSuperAdminConfirm()`. It does not reach a question that carries markup or a
-typed confirmation, which is an `AdminConfirmDialog` the page mounts itself, nor
-a `window.confirm()` still left in a page.
+typed confirmation, which is an `AdminConfirmDialog` the page mounts itself.
 
 ```ts
 createSuperAdminApp({

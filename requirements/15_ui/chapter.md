@@ -728,6 +728,9 @@ _Tested by:_
         - that failed is told apart from the lists that did not load, and both go with a second try
         - follows a second try that finds a project nobody scanned, once
         - is not run by a second try that finds a scanned project
+- `packages/ui-vue/tests/component/a-promotion-is-created-and-deleted-on-the-price-page.test.ts`
+    - deleting a promotion
+        - refused, says why, keeps the row open and can be tried again
 - `packages/ui-vue/tests/component/a-review-that-was-not-saved-says-so.test.ts`
     - that is saved stays, and the page says nothing
     - that was refused leaves the text of another field alone, and its save to come
@@ -931,6 +934,18 @@ _Source:_ internal engineering guidelines
 
 _Tested by:_
 
+- `packages/ui-vue/tests/component/a-promotion-is-created-and-deleted-on-the-price-page.test.ts`
+    - deleting a promotion
+        - asks for it by name, in %s
+        - puts no quotation marks around a name left empty
+        - declined, deletes nothing and leaves the row open
+        - confirmed, deletes that one and closes it
+        - pressed twice before the answer, asks once
+        - pressed again while the server deletes, deletes once
+        - shows which one the server deletes, and still asks for another
+        - is not asked for again after another tab was looked at meanwhile
+        - leaves a row open that was opened while the server deleted the other
+        - refused, says why, keeps the row open and can be tried again
 - `packages/ui-vue/tests/component/an-operator-cancels-an-invoice.test.ts`
     - an invoice cancelled from the subscriber’s record
         - names the invoice, and previews nothing before a reason is given
@@ -1183,6 +1198,7 @@ _Tested by:_
     - the form of a promo code keeps its controls inside the dialog
     - the tiles of ${caseId} hold their labels
     - the rows of ${caseId} keep their parts apart, in ${locale}
+    - ${caseId} stays inside the window, in ${locale}
     - words without a break stay in their row of ${caseId}
     - a name takes the line it needs before it breaks, in ${caseId}
 - `packages/ui-vue/tests/e2e/plan-list.spec.ts`

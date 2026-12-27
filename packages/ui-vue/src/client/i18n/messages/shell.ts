@@ -7,7 +7,7 @@ export const shellMessages = defineMessages(
         passwordLabel: 'Passwort',
         invalidEmail: 'Bitte eine gültige E-Mail-Adresse eingeben',
         header: {
-            productionWarning: 'Aktionen wirken sich sofort auf alle Mandanten aus.',
+            productionWarning: 'Echter Betrieb. Änderungen wirken sofort auf echte Mandanten.',
             subtitle: 'Verwaltung der Plattform',
             roleBadge: 'SUPER ADMIN',
             brandTag: 'Verwaltung',
@@ -95,7 +95,7 @@ export const shellMessages = defineMessages(
         passwordLabel: 'Password',
         invalidEmail: 'Please enter a valid email',
         header: {
-            productionWarning: 'Actions take effect immediately for all tenants.',
+            productionWarning: 'Live operation. Changes take effect at once for real tenants.',
             subtitle: 'Platform administration',
             roleBadge: 'SUPER ADMIN',
             brandTag: 'Administration',

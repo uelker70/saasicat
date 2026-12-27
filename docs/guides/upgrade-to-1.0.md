@@ -9075,6 +9075,20 @@ such as "MyApp Cockpit", stays. The line under the name is empty until the boot 
 fails. A caller of `resolveLoginBranding` of its own passes the word as `tag`; without one, `tag`
 is empty.
 
+**The administration behind it follows the same word.** Under the name in the menu, beside the
+version, stood "SuperAdmin" as well, and so did it after the name in the title of a page the menu
+does not name, such as one tenant's. Both read the word of the catalogue in the operator's language
+now and change with it. A name of your own stays, in this order:
+
+1. the prop `brandTag` of `AdminLayout`,
+2. `brand.tag` of `createSuperAdminApp`,
+3. the word of the catalogue.
+
+`app.label` of `saas.yaml` stands on the sign-in page only: to read your own name in both places, set
+`brand.tag` too. An empty `brandTag` or `brand.tag` counts as none, so the word of the catalogue
+stands there. A `brand.tag` you set already now also stands in that title: "NotesApp Cockpit" where
+it said "NotesApp SuperAdmin".
+
 There is no codemod step: whether the label is yours is yours to say.
 
 ### A tenant is not deleted while a change of its plan is due and not made

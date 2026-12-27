@@ -11,6 +11,7 @@ import {
     buildFeatureRequiresIndex,
     collectUnsatisfiedRequires,
     promotionOnPrice,
+    promotionTextsFor,
     type BundleRepository,
     type BundleVersionRow,
     type CatalogEntryRepository,
@@ -568,12 +569,10 @@ export class PublicMarketingCatalogService {
         // A badge over a price it does not lower would advertise nothing.
         const promo = (monthly ?? yearly)?.promotion ?? lowersElsewhere;
         if (!promo) return null;
-        const i18n = promo.i18n?.[locale] ?? promo.i18n?.[DEFAULT_LOCALE] ?? {};
 
         return {
             type: promo.type,
-            badge: i18n.badge ?? '',
-            fineprint: i18n.fineprint ?? '',
+            ...promotionTextsFor(promo, locale),
             color: promo.color,
             discountedMonthlyNet: monthly ? monthly.result.discounted : null,
             discountedYearlyNet: yearly ? yearly.result.discounted : null,

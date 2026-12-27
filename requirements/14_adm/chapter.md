@@ -2670,6 +2670,8 @@ _Tested by:_
         - past the announced end it asks the operator to unlock
         - an announced window, or nothing, shows no strip
         - an installation that keeps no windows is not asked about them
+- `packages/ui-vue/tests/e2e/consumer-shell-header.spec.ts`
+    - what the shell says stands clear of the header and the page, at ${width}px
 - `packages/ui-vue/tests/use-maintenance.test.js`
     - the shell asking whether tenants are locked out
         - knows a lock at once, and asks again every interval
@@ -4277,6 +4279,10 @@ _Tested by:_
 - `packages/ui-vue/tests/component/the-price-page-says-how-recent-it-is.test.ts`
     - the day of the latest entry on the price page
         - reads as ${locale} writes it, whichever entry comes first
+    - what the price page says it shows
+        - is named in words of %s
+        - is in the currency the installation names, its prices too
+        - is in euros where the page is mounted without a manifest
 - `packages/ui-vue/tests/installation-day.test.js`
     - the installation’s zone
         - is the one the manifest names, and UTC where it names none

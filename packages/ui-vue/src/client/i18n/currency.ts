@@ -1,4 +1,4 @@
-// Currency formatting for the admin UI. Amounts are net euro values; the
+// Currency formatting for the admin UI. Amounts are net; the
 // grouping and decimal separator follow the active UI locale
 // (de → `12.345,60 €`, en → `€12,345.60`).
 
@@ -9,7 +9,8 @@ import {
     type SaLocale,
 } from './locale.js';
 
-const DEFAULT_CURRENCY = 'EUR';
+/** The currency amounts are written in where nothing names one. */
+export const DEFAULT_CURRENCY = 'EUR';
 
 const formatters = new Map<string, Intl.NumberFormat>();
 
@@ -26,6 +27,15 @@ function formatterFor(locale: SaLocale, currency: string, decimals: number): Int
         formatters.set(key, formatter);
     }
     return formatter;
+}
+
+/** How a currency is written beside a field in the locale: `€`, or the code where it has no sign. */
+export function currencySign(
+    locale: SaLocale = DEFAULT_SA_LOCALE,
+    currency: string = DEFAULT_CURRENCY,
+): string {
+    const parts = formatterFor(locale, currency, 0).formatToParts(0);
+    return parts.find((part) => part.type === 'currency')?.value ?? currency;
 }
 
 /**

@@ -30,8 +30,6 @@ import { SA_LOCALES, SA_MESSAGES } from '../dist/index.js';
 const CODE_NAME = 'names a type, a method or a parameter of the API, spelled as the code spells it';
 const TENANT_READS = 'refuses or annotates a booking or a checkout; the tenant reads it';
 const SNAPSHOT = 'names the discovery snapshot, as the API and its documentation do';
-const SELLING_LINE =
-    'a line an offer is advertised with: a quota or free text as often as a feature';
 const VERB = 'the verb: to put several things together';
 
 /** Entries of the exceptions: every key kept for one reason. */
@@ -110,14 +108,6 @@ const RETIRED_NAMES = {
                     TENANT_READS,
                     codes('CHECKOUT_OFFER_FEATURE_DEPENDENCY_UNSATISFIED', 'FEATURE_NOT_LICENSED'),
                 ),
-                ...keptBecause(SELLING_LINE, [
-                    'marketing.topFeatures',
-                    'marketing.preview.noTopFeatures',
-                    'marketing.admin.expandTitle',
-                    'marketing.admin.topFeaturesEmpty',
-                    'marketing.admin.addSuggestionTitle',
-                ]),
-                'marketing.admin.featured': 'the badge of a plan the pricing page puts forward',
             },
         },
         { page: 'discovery', spellings: ['discovery'], kept: NAMES_THE_SNAPSHOT },

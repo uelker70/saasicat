@@ -11,34 +11,13 @@ import { ref } from 'vue';
 import MarketingPromotionsTab from '../../src/features/marketing/MarketingPromotionsTab.vue';
 import { mountWithQuasar } from '../../src/testing/mount-with-quasar.js';
 import { createSuperAdminI18n, SUPER_ADMIN_I18N_KEY } from '../../src/vue/use-super-admin-i18n.js';
+import { promotion } from './support/price-page.js';
 
 const mounted: { unmount: () => void }[] = [];
 afterEach(() => {
     while (mounted.length) mounted.pop()?.unmount();
     document.body.innerHTML = '';
 });
-
-function promotion(over: Partial<PromotionRow>): PromotionRow {
-    return {
-        id: 'pr-1',
-        internalLabel: 'Winter',
-        type: 'percent',
-        value: 10,
-        color: '#2563eb',
-        validFrom: '2098-12-01',
-        validTo: '2098-12-31',
-        billingCycle: 'both',
-        appliesTo: [],
-        priority: 0,
-        onlyLocales: null,
-        requiresCoupon: false,
-        codes: [],
-        i18n: {},
-        createdAt: '2026-01-01T00:00:00.000Z',
-        updatedAt: '2026-01-01T00:00:00.000Z',
-        ...over,
-    };
-}
 
 function mountTab(locale: 'de' | 'en', promotions: PromotionRow[]) {
     const never = async () => {
@@ -53,6 +32,9 @@ function mountTab(locale: 'de' | 'en', promotions: PromotionRow[]) {
             promotions,
             plans: [],
             activeLocales: ['de'],
+            availableLocales: ['de'],
+            currency: 'EUR',
+            deletingIds: [],
             create: never,
             update: never,
             remove: never,

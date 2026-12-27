@@ -38,6 +38,8 @@ _Tested by:_
         - every locale has a catalog, an Intl tag and a switcher label
         - isSaBuiltinLocale accepts shipped locales and rejects anything else
     - createSuperAdminI18n
+        - hands over the words of another language than the active one
+        - hands over the words of the language where a region has none of its own
         - defaults to the platform locale
         - switching the locale swaps the catalog and the Intl tag
         - the picked locale is written to storage
@@ -61,6 +63,7 @@ _Tested by:_
         - replaces named placeholders
         - leaves unknown placeholders verbatim
         - replaces every occurrence of the same placeholder
+    - a currency beside a field is written as its sign, or as its code where it has none
     - formatCurrency
         - German uses a decimal comma and dot grouping
         - English uses a decimal point and comma grouping
@@ -185,6 +188,8 @@ _Tested by:_
         - every locale has a catalog, an Intl tag and a switcher label
         - isSaBuiltinLocale accepts shipped locales and rejects anything else
     - createSuperAdminI18n
+        - hands over the words of another language than the active one
+        - hands over the words of the language where a region has none of its own
         - defaults to the platform locale
         - switching the locale swaps the catalog and the Intl tag
         - the picked locale is written to storage
@@ -208,6 +213,7 @@ _Tested by:_
         - replaces named placeholders
         - leaves unknown placeholders verbatim
         - replaces every occurrence of the same placeholder
+    - a currency beside a field is written as its sign, or as its code where it has none
     - formatCurrency
         - German uses a decimal comma and dot grouping
         - English uses a decimal point and comma grouping
@@ -329,6 +335,12 @@ _Tested by:_
     - a discount as text
         - %s of %s reads %s
         - follows the language
+- `packages/ui-vue/tests/component/a-promotion-is-created-and-deleted-on-the-price-page.test.ts`
+    - the badge a new promotion begins with
+        - stands in a language that is switched on later too
+        - says why where the server refuses the promotion
+    - the badge the preview shows
+        - is the one of the language shown
 - `packages/ui-vue/tests/component/a-promotion-shows-its-days-as-the-reader-writes-them.test.ts`
     - the days of a promotion
         - are written as ${locale} writes them, in its row and on its bar
@@ -383,9 +395,27 @@ _Tested by:_
     - the days on a tenant’s page
         - are written as ${locale} writes them, in ${timeZone}
         - are a dash where there is none
+- `packages/ui-vue/tests/component/the-administration-names-itself-in-the-operators-language.test.ts`
+    - what stands under the name in the menu
+        - in %s is "%s" where the application names nothing
+        - changes with the language
+        - is the word of the catalogue where the layout stands alone
+        - is what the application names, in every language
+        - is the layout’s own before the application’s
+        - is the word of the catalogue where the application names an empty one, as on the sign-in
+          page
+    - the title of a page the menu does not name
+        - in %s with %o is "%s"
+    - the strip over a running installation
+        - in %s says its sentence and nothing else
+        - is not there elsewhere
 - `packages/ui-vue/tests/component/the-price-page-says-how-recent-it-is.test.ts`
     - the day of the latest entry on the price page
         - reads as ${locale} writes it, whichever entry comes first
+    - what the price page says it shows
+        - is named in words of %s
+        - is in the currency the installation names, its prices too
+        - is in euros where the page is mounted without a manifest
 - `packages/ui-vue/tests/component/the-scan-banner-speaks-the-language-of-the-page.test.ts`
     - the banner of the last scan
         - in %s, says %s
@@ -395,6 +425,8 @@ _Tested by:_
         - every locale has a catalog, an Intl tag and a switcher label
         - isSaBuiltinLocale accepts shipped locales and rejects anything else
     - createSuperAdminI18n
+        - hands over the words of another language than the active one
+        - hands over the words of the language where a region has none of its own
         - defaults to the platform locale
         - switching the locale swaps the catalog and the Intl tag
         - the picked locale is written to storage
@@ -418,6 +450,7 @@ _Tested by:_
         - replaces named placeholders
         - leaves unknown placeholders verbatim
         - replaces every occurrence of the same placeholder
+    - a currency beside a field is written as its sign, or as its code where it has none
     - formatCurrency
         - German uses a decimal comma and dot grouping
         - English uses a decimal point and comma grouping

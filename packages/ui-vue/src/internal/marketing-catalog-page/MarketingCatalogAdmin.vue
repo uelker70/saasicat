@@ -153,15 +153,16 @@
                             />
                         </div>
                     </div>
-                    <div>
+                    <div class="sa-marketing-admin-setting" :data-label="msg.admin.colVisible">
                         <q-toggle
                             :model-value="row.m.visible"
+                            :aria-label="`${msg.admin.colVisible} · ${row.plan.label}`"
                             dense
                             :disable="!row.liveVersion || busy || unread"
                             @update:model-value="$emit('patch', row, { visible: $event })"
                         />
                     </div>
-                    <div>
+                    <div class="sa-marketing-admin-setting" :data-label="msg.admin.colBadge">
                         <MarketingEntryField
                             class="sa-marketing-field--badge"
                             :row="row"
@@ -172,9 +173,10 @@
                             :disable="!row.liveVersion || unread"
                         />
                     </div>
-                    <div>
+                    <div class="sa-marketing-admin-setting" :data-label="msg.admin.colHighlight">
                         <q-toggle
                             :model-value="row.m.highlight"
+                            :aria-label="`${msg.admin.colHighlight} · ${row.plan.label}`"
                             dense
                             :disable="!row.liveVersion || busy || unread"
                             @update:model-value="$emit('patch', row, { highlight: $event })"

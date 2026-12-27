@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { reveal, visualReady } from './visual/collect.js';
+import { reveal, visualReady, WIDEST_OVERFLOW } from './visual/collect.js';
 import { VISUAL_CASES } from './visual/pages.js';
 
 // German joins words where English sets them side by side, and a joined word
@@ -139,6 +139,26 @@ for (const caseId of ['discovery', 'discovery-quotas', 'bundles', 'subscriber-re
 
             const found = await atEach(page, [...PHONES, ...BAND_EDGE, 768], () =>
                 heads.evaluateAll(READ_ROW_HEADS),
+            );
+
+            expect(found).toEqual([]);
+        });
+    }
+}
+
+for (const caseId of ['marketing-catalog-admin', 'marketing-promotions']) {
+    for (const locale of ['de', 'en'] as const) {
+        // @requirement SC-UI-012 — The interface works on desktop, tablet and phone
+        test(`${caseId} stays inside the window, in ${locale}`, async ({ page }) => {
+            await openIn(page, locale, caseId);
+
+            const found = await atEach(
+                page,
+                [...PHONES, ...BAND_EDGE, 768, 1023, 1024],
+                async () => {
+                    const widest = await page.evaluate(WIDEST_OVERFLOW);
+                    return widest ? [`${widest.path} reaches ${Math.round(widest.right)}px`] : [];
+                },
             );
 
             expect(found).toEqual([]);

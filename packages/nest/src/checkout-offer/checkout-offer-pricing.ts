@@ -41,6 +41,7 @@ import {
     buildFeatureRequiresIndex,
     collectUnsatisfiedRequires,
     promotionOnPrice,
+    promotionTextsFor,
 } from '@saasicat/core';
 
 import { resolveBundlePriceNet } from '../billing/bundle-price.js';
@@ -66,9 +67,6 @@ import { versionOnSale } from '../billing/version-on-sale.js';
 import { TAX_TREATMENTS_TOKEN } from '../tax/tax.tokens.js';
 import { rateOfTheFile, type TaxTreatments } from '../tax/tax-treatments.js';
 import { effectiveNetOf } from './offer-money-at-rate.js';
-
-/** The language a promotion's texts fall back to, as the public catalogue reads them. */
-const DEFAULT_LOCALE = 'de';
 
 type Cycle = 'monthly' | 'yearly';
 
@@ -613,12 +611,11 @@ function promotionFor(
     const { promotion } = shown;
     const resolvedAmountNet = Math.max(0, sumToCents(priceNet, -shown.result.discounted));
     if (resolvedAmountNet <= 0) return null;
-    const texts = promotion.i18n?.[input.locale] ?? promotion.i18n?.[DEFAULT_LOCALE] ?? {};
     return {
         id: promotion.id,
         type: promotion.type,
         value: promotion.value,
-        label: texts.badge ?? '',
+        label: promotionTextsFor(promotion, input.locale).badge,
         resolvedAmountNet,
         appliesTo: [targetKey],
         billingCycle: promotion.billingCycle,
