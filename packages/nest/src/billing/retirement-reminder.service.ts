@@ -35,12 +35,18 @@ import {
 
 import { RLS_BYPASS_PORT_TOKEN } from '../admin/admin.tokens.js';
 import { readAcrossTenants } from '../admin/read-across-tenants.js';
+import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
 import { cancellationLandsAt } from '../entitlement/landed-cancellation.js';
 import { ContractsUnderRetirementService } from './contracts-under-retirement.service.js';
+import { standingNamesFrom, type NamesOfFeatures } from './coverage-by-todays-names.js';
 import { NOTICE_DELIVERY_TIMEOUT_MS, NoticeSender, type NoticeOutcome } from './notice-sender.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN } from './plan-catalog.module.js';
 import { leavesTheVersionBy, rhythmAt } from './retirement-reach.js';
-import { groupByRetiredVersion, retirementNoticesTold } from './retirement-notices.js';
+import {
+    groupByRetiredVersion,
+    noticeByTodaysNames,
+    retirementNoticesTold,
+} from './retirement-notices.js';
 import { RetirementSwitchService } from './retirement-switch.service.js';
 import {
     SUBSCRIPTION_NOTICE_PORT_TOKEN,
@@ -79,6 +85,10 @@ export class RetirementReminderService {
         // constructed directly, which then asks nobody's contract.
         @Inject(ContractsUnderRetirementService)
         private readonly underContract: ContractsUnderRetirementService | null = null,
+        // The names the notice is read by (`standingNamesFrom`). Provided
+        // wherever this module is; null only in a service constructed directly.
+        @Inject(ENTITLEMENT_SERVICE_TOKEN)
+        private readonly entitlements: NamesOfFeatures | null = null,
     ) {
         this.sender = new NoticeSender(notices, port);
     }
@@ -146,10 +156,11 @@ export class RetirementReminderService {
      * by now and is not moved (`SC-SUB-055`).
      */
     private async reminderOf(
-        notice: VersionRetiredNotice,
+        told: VersionRetiredNotice,
         sub: SubscriptionUsageRecord,
         now: Date,
     ): Promise<VersionRetirementReminder | null> {
+        const notice = noticeByTodaysNames(await standingNamesFrom(this.entitlements), told);
         const billingCycle = rhythmAt(sub, new Date(notice.effectiveAt));
         if (!retirementCostsTheSubscription(notice, billingCycle)) return null;
         const withoutContract = await this.underContract?.runningWithoutOne(now, [notice.tenantId]);

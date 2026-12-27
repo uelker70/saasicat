@@ -90,6 +90,7 @@ import type { PlanCatalogSource } from './plan-catalog-source.js';
 import { computeProration, type ProrationDto } from './proration.js';
 import { noAddOnsOf, type AddOnsOfAPlanChange } from './add-ons-a-plan-change-ends.js';
 import { refusalBesideTheContract } from './contract-ahead.js';
+import { standingNamesFrom, type NamesOfFeatures } from './coverage-by-todays-names.js';
 import { AddOnsBesideAChangeService } from './add-ons-beside-a-change.service.js';
 import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
 import { SubscriberService } from '../subscriber/subscriber.service.js';
@@ -322,7 +323,7 @@ export class SubscriptionBundlePreviewService {
         // booking reads it; without it only those bring any.
         @Optional()
         @Inject(ENTITLEMENT_SERVICE_TOKEN)
-        private readonly entitlements: GrantsOfTenants | null = null,
+        private readonly entitlements: (GrantsOfTenants & NamesOfFeatures) | null = null,
     ) {
         this.defaultMinTermMonths =
             config.defaultMinimumTermMonths ?? DEFAULT_BUNDLE_MINIMUM_TERM_MONTHS;
@@ -376,13 +377,15 @@ export class SubscriptionBundlePreviewService {
         // What the plan and the other add-ons running already hold: all of it
         // is the booking's refusal, some of it a warning, and the hints name
         // what holds each feature either way.
-        const coverage = addOnCoverage(bundleVersion, plan, activeBundleVersions);
+        const standingNames = await standingNamesFrom(this.entitlements);
+        const coverage = addOnCoverage(standingNames, bundleVersion, plan, activeBundleVersions);
         if (coverage.covered) {
             const planName = await planNamed(this.catalogs, plan.planKey);
             blockers.push(coveredRefusal(bundleVersion.label, planName, coverage));
         }
         blockers.push(
             ...plansAheadRefusals(
+                standingNames,
                 bundleVersion,
                 billingCycle,
                 {
@@ -414,7 +417,7 @@ export class SubscriptionBundlePreviewService {
         // Said once, where the plan it runs beside now refuses it for the same reason.
         const beside =
             ctx.contractAhead &&
-            refusalBesideTheContract(ctx.contractAhead, bundleVersion, billingCycle);
+            refusalBesideTheContract(standingNames, ctx.contractAhead, bundleVersion, billingCycle);
         if (beside && !blockers.some((blocker) => blocker.code === beside.code)) {
             blockers.push(beside);
         }
@@ -532,7 +535,7 @@ export class SubscriptionBundlePreviewService {
         // not redundant, and the hint weighs the add-on against the others.
         const staying = await this.stayingBeside(ctx, activeBundleVersions, addOns, now);
         const redundantFeatures = redundantFeatureHints(
-            addOnCoverage(bundleVersion, plan, staying),
+            addOnCoverage(standingNames, bundleVersion, plan, staying),
             ctx.currentPlanKey,
         );
         if (redundantFeatures.length > 0 && !coverage.covered) {

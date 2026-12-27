@@ -28,6 +28,7 @@ import {
     ENTITLEMENT_SERVICE_TOKEN,
     SUBSCRIPTION_REPOSITORY_TOKEN,
 } from '../entitlement/entitlement.tokens.js';
+import type { StandingNames } from '../entitlement/feature-aliases.js';
 import { cancellationLandsAt } from '../entitlement/landed-cancellation.js';
 import { compareBookingIds } from './booking-id-order.js';
 import { BookingLock } from './booking-lock.js';
@@ -1020,6 +1021,7 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
         const refusal =
             refusesWhatIsCovered &&
             (await this.addedLineCovered(
+                await this.entitlements.standingNames(catalog),
                 tenantId,
                 { name: planDef.name ?? newPlan, features: planDef.features },
                 bundles.lineItems,
@@ -1224,6 +1226,7 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
      * judged together, as a selection is (`firstCoveredInSelection`).
      */
     private async addedLineCovered(
+        standingNames: StandingNames,
         tenantId: string,
         plan: PlanNamed,
         lines: readonly PricedContractLineItem[],
@@ -1244,6 +1247,7 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
         const judged = addOns.filter(isJudged);
         if (judged.length === 0) return null;
         return firstCoveredInSelection(
+            standingNames,
             plan.name,
             plan.features,
             judged.map(addOnOfLine),

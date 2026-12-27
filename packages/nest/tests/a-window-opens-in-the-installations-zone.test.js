@@ -27,6 +27,7 @@ import { anAccount, line } from './helpers/charge-journal.js';
 import { ADMIN, TENANT, V3, aTenantThatEnded } from './helpers/subscription-return.js';
 import { tenantBillingRoutes } from './helpers/tenant-billing-routes.js';
 import { scheduledChangeRun } from './helpers/scheduled-change-run.js';
+import { NAMES_AS_WRITTEN } from './helpers/features-of-the-code.js';
 
 const BERLIN = 'Europe/Berlin';
 const NEW_YORK = 'America/New_York';
@@ -176,6 +177,7 @@ describe('a window opened in an installation in Berlin', () => {
         t.mock.timers.enable({ apis: ['Date'], now: at(NIGHT).getTime() });
         const booked = [];
         const subscriptionBundles = {
+            ...NAMES_AS_WRITTEN,
             featureNeedsOf: async () => null,
             refusedInSelection: async () => new Map(),
             addBundleToSubscription: async (input) => {

@@ -42,6 +42,7 @@ import {
 } from './covered-add-ons.js';
 import { discountsOverAccount } from './discounts-as-charged.js';
 import { bookingLockOver, subscriptionBundleRoutes } from './subscription-bundle-routes.js';
+import { NAMES_AS_WRITTEN } from './features-of-the-code.js';
 import { boundPlanVersion } from './subscription-fixtures.js';
 
 export const TRIAL = utc('2026-11-01');
@@ -97,7 +98,8 @@ export function transactionsWithContracts(account) {
  * the catalogue; `trial` fields of the subscription it starts with; `taxes` a
  * tax adapter, and `subscriber` details of the customer it decides for;
  * `vatRate()` the rate of the file as it stands; `until` an end the contract is
- * concluded with; `beforeTheOffer` sets the account up before it is concluded.
+ * concluded with; `beforeTheOffer` sets the account up before it is concluded;
+ * `names` is what features go by today (`namesWhere`).
  */
 export async function aTenantWithAContractAhead(
     t,
@@ -112,6 +114,7 @@ export async function aTenantWithAContractAhead(
         vatRate = () => CATALOG.vatRate,
         until = null,
         beforeTheOffer = async () => {},
+        names = NAMES_AS_WRITTEN,
     } = {},
 ) {
     t.mock.timers.enable({ apis: ['Date'], now: TRIAL.getTime() });
@@ -161,6 +164,7 @@ export async function aTenantWithAContractAhead(
         catalog: await catalogs.current(),
         boundVersionOf: (subscription) =>
             boundPlanVersion(STANDARD, subscription.planVersion?.id ?? PLAN_VERSION.id),
+        names,
     };
     const store = Object.assign(bookingStore(account), {
         async moveToVersion(id, from, to) {

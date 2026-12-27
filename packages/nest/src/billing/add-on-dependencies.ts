@@ -7,16 +7,24 @@ import {
     type DiscoverySnapshot,
     type FeatureCatalogEntryRow,
     type FeatureRequiresIndex,
+    type PlanCatalog,
 } from '@saasicat/core';
 
 import type {
     EntitlementService,
     GrantsBesideThePlan,
 } from '../entitlement/entitlement.service.js';
-import { buildReplacedByIndex, featuresAsGranted } from '../entitlement/feature-aliases.js';
+import {
+    buildReplacedByIndex,
+    featuresAsGranted,
+    namesAsWritten,
+    standingNamesBy,
+    type StandingNames,
+} from '../entitlement/feature-aliases.js';
 import { codedError } from '../errors/coded-error.js';
 import type { PlanBeside } from './add-on-fits-plan.js';
 import type { BundleBookingRefusal } from './bundle-version-not-on-sale.js';
+import { isFeaturePlannedOnly } from './plan-helpers.js';
 
 /** What an add-on can take a feature it needs from: the plan, and the other add-ons it runs beside. */
 export interface SuppliersOfFeatures {
@@ -73,6 +81,24 @@ export function needsBeforeATenant(
         agreed: [],
         ...featuresAsGranted(buildReplacedByIndex(discovery?.features ?? []), isPlannedOnly),
     };
+}
+
+/**
+ * The names a selection is weighed by before a tenant is known, as
+ * `needsBeforeATenant` reads them. `catalog` is asked only where the code
+ * replaced a feature.
+ */
+export async function standingNamesBeforeATenant(
+    discovery: Pick<DiscoverySnapshot, 'features'> | null,
+    catalog: () => Promise<PlanCatalog | undefined>,
+): Promise<StandingNames> {
+    const replacedBy = buildReplacedByIndex(discovery?.features ?? []);
+    if (replacedBy.size === 0) return namesAsWritten;
+    const read = await catalog();
+    return standingNamesBy(
+        replacedBy,
+        (key) => read !== undefined && isFeaturePlannedOnly(read, key),
+    );
 }
 
 /**

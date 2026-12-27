@@ -12,13 +12,17 @@ import {
     type VersionChange,
 } from '@saasicat/core';
 
+import type { StandingNames } from '../entitlement/feature-aliases.js';
 import { resolveBundlePriceNet } from './bundle-price.js';
 
 /**
  * One version as a subscriber compares it, priced beside `planKey` —
  * `pricingOverrides` included — or at its own prices where no plan is named.
+ * Its features go by today's names, so a version that renames one is not read
+ * as taking it away (`SC-BUN-102`).
  */
 export function bundleVersionSide(
+    standingNames: StandingNames,
     version: BundleVersionRow,
     planKey: string | null,
 ): BundleVersionSide {
@@ -28,7 +32,7 @@ export function bundleVersionSide(
         bundleKey: version.bundleKey,
         label: version.label,
         version: version.version,
-        features: [...version.features],
+        features: standingNames(version.features),
         quotas: { ...version.quotas },
         monthlyNet: resolveBundlePriceNet(priced, planKey ?? '', 'MONTHLY'),
         yearlyNet: resolveBundlePriceNet(priced, planKey ?? '', 'YEARLY'),
@@ -64,18 +68,21 @@ export function bundleVersionChanges(
  * A told notice's two versions as they compare beside `planKey` now: each
  * priced for that plan as the catalogue holds it (`retired`, `replacement`),
  * and the differences between them. Where a version cannot be read, the
- * side the notice recorded stands.
+ * side the notice recorded stands, its features by today's names too.
  */
 export function bundleRetirementSidesFor(
+    standingNames: StandingNames,
     told: Pick<BundleVersionRetiredNotice, 'retired' | 'replacement'>,
     planKey: string,
     retired: BundleVersionRow | null,
     replacement: BundleVersionRow | null,
 ): Pick<BundleVersionRetiredNotice, 'planKey' | 'retired' | 'replacement' | 'changes'> {
-    const retiredSide = retired ? bundleVersionSide(retired, planKey) : told.retired;
-    const replacementSide = replacement
-        ? bundleVersionSide(replacement, planKey)
-        : told.replacement;
+    const sideOf = (version: BundleVersionRow | null, recorded: BundleVersionSide) =>
+        version
+            ? bundleVersionSide(standingNames, version, planKey)
+            : { ...recorded, features: standingNames(recorded.features) };
+    const retiredSide = sideOf(retired, told.retired);
+    const replacementSide = sideOf(replacement, told.replacement);
     return {
         planKey,
         retired: retiredSide,

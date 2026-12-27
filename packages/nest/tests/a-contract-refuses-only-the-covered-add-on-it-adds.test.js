@@ -14,6 +14,7 @@ import {
 } from '../dist/billing/index.js';
 import { boundPlanVersion } from './helpers/subscription-fixtures.js';
 import { discountsFromTheContract } from './helpers/discounts-as-charged.js';
+import { NAMES_AS_WRITTEN } from './helpers/features-of-the-code.js';
 
 const STANDARD = {
     id: 'STANDARD',
@@ -96,6 +97,7 @@ function freezeOver({ plan = STANDARD, lines = [], cancelled = [], inForce = () 
         },
     };
     const entitlements = {
+        ...NAMES_AS_WRITTEN,
         invalidateTenant() {},
         async computeContractLimits() {
             return {

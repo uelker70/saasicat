@@ -226,6 +226,7 @@ export class OnboardingAddOnsService {
         const input = {
             ...selectionInput(activation, now.planVersion.features),
             featureNeeds: await bookings.featureNeedsOf(activation.tenantId),
+            standingNames: await bookings.standingNames(),
         };
         const chosen = [...bundleVersionIds.entries()].filter(([place]) => !notBooked.has(place));
         // Chosen together, the add-ons are judged together, by the rule the

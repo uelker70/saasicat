@@ -165,6 +165,29 @@ test('taking an offer or switching early sends the add-ons the page said end, al
     );
 });
 
+// @requirement SC-BUN-102 — What an add-on duplicates is weighed by the names features go by today
+test('taking an offer sends the kind of offer the page showed', async () => {
+    const { client, calls } = makeRecordingHttp();
+    const billing = useTenantBilling({ http: client, autoLoad: false });
+
+    await billing.acceptVersionOffer('pv-2', [], 'more-for-more');
+    await billing.acceptBundleVersionOffer('sb-1', 'bv-2', 'takes-something-away');
+
+    assert.deepEqual(
+        calls.filter((c) => c.method === 'POST').map((c) => [c.url, c.body]),
+        [
+            [
+                '/billing/version-offer/accept',
+                { planVersionId: 'pv-2', addOnsEnding: [], class: 'more-for-more' },
+            ],
+            [
+                '/billing/subscription-bundles/sb-1/version-offer/accept',
+                { bundleVersionId: 'bv-2', class: 'takes-something-away' },
+            ],
+        ],
+    );
+});
+
 // @requirement SC-BUN-054 — A booking may switch to the replacement before its date, at no more than it paid
 test('switchBundleToReplacement posts the version shown to the booking’s switch, then reloads', async () => {
     const { client, calls } = makeRecordingHttp();

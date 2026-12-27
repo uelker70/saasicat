@@ -40,7 +40,11 @@ import type {
 import { CONTRACT_ERROR_CODES, promotionOnPrice, promotionTextsFor } from '@saasicat/core';
 
 import { resolveBundlePriceNet } from '../billing/bundle-price.js';
-import { missingInSelection, needsBeforeATenant } from '../billing/add-on-dependencies.js';
+import {
+    missingInSelection,
+    needsBeforeATenant,
+    standingNamesBeforeATenant,
+} from '../billing/add-on-dependencies.js';
 import {
     PLAN_CATALOG_SETTINGS_TOKEN,
     PLAN_CATALOG_SOURCE_TOKEN,
@@ -54,6 +58,7 @@ import {
     PROMOTION_REPOSITORY_TOKEN,
 } from '../catalog/catalog.tokens.js';
 import { DISCOVERY_SNAPSHOT_TOKEN } from '../discovery/discovery.tokens.js';
+import type { StandingNames } from '../entitlement/feature-aliases.js';
 import { codedError } from '../errors/coded-error.js';
 import { promoCodeDiscountNet } from '../promo/calculator.js';
 import { discountOnPlan, payableBasisOf } from '../promo/code-rules.js';
@@ -105,10 +110,14 @@ export interface PricedCheckoutOffer {
     promoCodeSnapshot: CheckoutOfferPromoCodeSnapshot | null;
 }
 
-/** What a concluded offer holds: its plan, by name, with its features, and its add-ons. */
+/**
+ * What a concluded offer holds: its plan, by name, with its features, and its
+ * add-ons — and the names the add-ons running beside it are weighed by.
+ */
 export interface HeldByAnOffer {
     readonly plan: { readonly name: string; readonly features: readonly string[] };
     readonly offered: readonly BundleVersionRow[];
+    readonly standingNames: StandingNames;
 }
 
 /** A priced line before the discount, with the promotion it earns. */
@@ -192,6 +201,7 @@ export class CheckoutOfferPricing {
         // No tenant is known before an offer is concluded, so nothing it has
         // running is asked here.
         const covered = coveredInOffer(
+            await this.standingNames(),
             await this.planNamed(input.planKey),
             planVersion,
             bundleVersions,
@@ -201,6 +211,15 @@ export class CheckoutOfferPricing {
         const priced = await this.compute(input, planVersion, bundleVersions, asOf);
         await this.assertFeatureDependenciesMet(planVersion, bundleVersions);
         return priced;
+    }
+
+    /**
+     * The names a selection is weighed by (`standingNamesBeforeATenant`). A
+     * conclusion reads them once, before its transaction, and weighs by them
+     * throughout.
+     */
+    standingNames(): Promise<StandingNames> {
+        return standingNamesBeforeATenant(this.discovery, async () => this.planCatalogs?.current());
     }
 
     /**
@@ -215,6 +234,7 @@ export class CheckoutOfferPricing {
      * the reason it cannot be concluded is the add-on, not its price. An
      * add-on running in a version of an add-on the offer names is that
      * add-on, not another one; where no tenant is known, `running` is empty.
+     * What holds what is asked by `standingNames`.
      *
      * Where `tx` is given, the offer is concluded on a transaction its caller
      * has open: the promo code is checked there (`PromoCodesService.previewOn`)
@@ -223,6 +243,7 @@ export class CheckoutOfferPricing {
     async assertPricedByCatalogue(
         offer: CheckoutOfferRow,
         running: readonly BundleVersionRow[],
+        standingNames: StandingNames,
         tx?: TransactionContext,
     ): Promise<void> {
         const notCurrent = () =>
@@ -251,6 +272,7 @@ export class CheckoutOfferPricing {
             this.assertPlanPriced(planVersion, input.billingCycle);
             const bundleVersions = await this.bundleVersionsFor(input, pricedAt, false, tx);
             covered = coveredInOffer(
+                standingNames,
                 await this.planNamed(offer.planKey),
                 planVersion,
                 bundleVersions,
@@ -278,7 +300,11 @@ export class CheckoutOfferPricing {
      * meanwhile holds nothing. The add-on versions are read on `tx` where
      * given.
      */
-    async heldByTheOffer(offer: CheckoutOfferRow, tx?: TransactionContext): Promise<HeldByAnOffer> {
+    async heldByTheOffer(
+        offer: CheckoutOfferRow,
+        standingNames: StandingNames,
+        tx?: TransactionContext,
+    ): Promise<HeldByAnOffer> {
         const planVersion = offer.planVersionId
             ? await this.plans.findVersionById?.(offer.planVersionId)
             : null;
@@ -293,6 +319,7 @@ export class CheckoutOfferPricing {
                 features: planVersion?.features ?? [],
             },
             offered,
+            standingNames,
         };
     }
 
@@ -728,6 +755,7 @@ function planNotOffered(planKey: string, billingCycle: Cycle): UnprocessableEnti
  * beside it.
  */
 function coveredInOffer(
+    standingNames: StandingNames,
     planName: string,
     planVersion: PlanVersionRow,
     bundleVersions: readonly BundleVersionRow[],
@@ -741,7 +769,7 @@ function coveredInOffer(
         features: version.features,
         label: version.label,
     }));
-    return firstCoveredInSelection(planName, planVersion.features, chosen, besides);
+    return firstCoveredInSelection(standingNames, planName, planVersion.features, chosen, besides);
 }
 
 /** The reason an offer names for an add-on that cannot run beside its plan. */

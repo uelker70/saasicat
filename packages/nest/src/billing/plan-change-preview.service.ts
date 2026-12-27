@@ -510,11 +510,13 @@ export class PlanChangePreviewService {
         const keepsVersion = targetPlan === sub.plan;
         // Where the bookings are read; null without the bundle module, which
         // is a consumer that has no bookings at all.
+        const standingNames = await this.entitlements.standingNames(catalog);
         const addOnStores = this.subscriptionBundles && {
             bookings: this.subscriptionBundles,
             bundles: this.bundles,
             charges: this.charges,
             addOnsAhead: this.addOnsAhead,
+            standingNames,
         };
         const subscription = sub.id
             ? { id: sub.id, plan: sub.plan, billingCycle: sub.billingCycle }
@@ -547,11 +549,16 @@ export class PlanChangePreviewService {
             catalog,
         );
         const limitsCheck = limitsCheckOf(usage, currentLimits.quotas, limitsThen.quotas);
-        const currentFeatureSet = currentLimits.features;
-        const featuresLost = Array.from(currentFeatureSet)
-            .filter((f) => !limitsThen.features.has(f))
+        // By today's names on every side: what the tenant holds names a
+        // replaced feature by its old key and its new one, and a plan version
+        // by the one it was written with. A change between the two neither
+        // takes the feature nor brings it.
+        const held = new Set(standingNames([...currentLimits.features]));
+        const heldThen = new Set(standingNames([...limitsThen.features]));
+        const featuresLost = [...held].filter((feature) => !heldThen.has(feature)).sort();
+        const featuresGained = standingNames(targetSnap.features)
+            .filter((feature) => !held.has(feature))
             .sort();
-        const featuresGained = targetSnap.features.filter((f) => !currentFeatureSet.has(f));
 
         const billed = { ...sub, billingCycle: sub.billingCycle };
         const proration =

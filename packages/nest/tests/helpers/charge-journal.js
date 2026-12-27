@@ -289,7 +289,7 @@ export function anAccount({
     const subscription = {
         id: 'sub-1',
         plan: 'STANDARD',
-        planVersion: { id: 'pv-standard', planId: 'STANDARD' },
+        planVersion: { id: 'pv-standard', planId: 'STANDARD', features: [] },
         billingCycle: 'MONTHLY',
         status: 'ACTIVE',
         isPilot: false,
@@ -394,8 +394,12 @@ export function anAccount({
             const plan = given.lineItems.find(
                 (item) => item.kind === 'plan' && item.sourceVersionId,
             );
-            if (binds && plan) {
-                subscription.planVersion = { id: plan.sourceVersionId, planId: plan.sourceKey };
+            if (binds && plan && plan.sourceVersionId !== subscription.planVersion?.id) {
+                subscription.planVersion = {
+                    id: plan.sourceVersionId,
+                    planId: plan.sourceKey,
+                    features: plan.featuresSnapshot,
+                };
             }
             return contracts.create(contractData(given));
         },

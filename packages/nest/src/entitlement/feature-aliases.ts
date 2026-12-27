@@ -125,6 +125,25 @@ export function standingNamesOf(features: readonly string[], granted: FeaturesAs
 }
 
 /**
+ * The names by which the features of a plan or an add-on are weighed against
+ * those of another: each list as `standingNamesOf` gives it.
+ */
+export type StandingNames = (features: readonly string[]) => string[];
+
+/** Where nothing is replaced, a feature goes by the name its version was written with. */
+export const namesAsWritten: StandingNames = (features) => [...features];
+
+/** `StandingNames` where `index` says what replaced each feature, and `isPlannedOnly` which have no code yet. */
+export function standingNamesBy(
+    index: ReplacedByIndex,
+    isPlannedOnly: (key: string) => boolean,
+): StandingNames {
+    if (index.size === 0) return namesAsWritten;
+    const granted = featuresAsGranted(index, isPlannedOnly);
+    return (features) => standingNamesOf(features, granted);
+}
+
+/**
  * DFS cycle detection over the replaces edges. A cycle means: two
  * features replace each other — the alias resolution could not be defined
  * to terminate, so a hard error with the concrete chain.

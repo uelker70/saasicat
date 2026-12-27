@@ -719,14 +719,16 @@ export interface UseTenantBillingResult {
     /**
      * Takes the offer of `planVersionId` — the version the page showed — and
      * reloads. `addOnsEnding` are the ids of the add-ons the page said end
-     * with it (`offer.addOnsEnding`), sent for the server to check. Refused
-     * with `VERSION_OFFER_CHANGED` when that is no longer the version offered,
-     * or the offer ends other add-ons by now; the refusal carries the current
-     * offer.
+     * with it (`offer.addOnsEnding`), and `offerClass` the kind of offer it
+     * showed (`offer.class`), sent for the server to check. Refused with
+     * `VERSION_OFFER_CHANGED` when that is no longer the version offered, or
+     * the offer ends other add-ons or is of another kind by now; the refusal
+     * carries the current offer.
      */
     acceptVersionOffer: (
         planVersionId: string,
         addOnsEnding?: readonly string[],
+        offerClass?: VersionOfferShape['class'],
     ) => Promise<VersionSwitchWithDays>;
     /**
      * Switches to the replacement a retirement names — `planVersionId`, the
@@ -803,13 +805,16 @@ export interface UseTenantBillingResult {
     ) => Promise<BundleRetirementSwitchResult>;
     /**
      * Takes the newer version offered beside a booking — `bundleVersionId`,
-     * the version the page showed — and reloads. Refused with
-     * `BUNDLE_VERSION_OFFER_CHANGED` when that is no longer the version
-     * offered; the refusal carries the current offer.
+     * the version the page showed — and reloads. `offerClass` is the kind of
+     * offer the page showed (`offer.class`), sent for the server to check.
+     * Refused with `BUNDLE_VERSION_OFFER_CHANGED` when that is no longer the
+     * version offered, or the offer is of another kind by now; the refusal
+     * carries the current offer.
      */
     acceptBundleVersionOffer: (
         subscriptionBundleId: string,
         bundleVersionId: string,
+        offerClass?: BundleVersionOfferWithDays['class'],
     ) => Promise<BundleVersionSwitchWithDays>;
     /**
      * Add preview (#37): proration, next-period price, redundancy hint,
@@ -1008,12 +1013,15 @@ export function useTenantBilling(options: UseTenantBillingOptions = {}): UseTena
     async function acceptBundleVersionOffer(
         subscriptionBundleId: string,
         bundleVersionId: string,
+        offerClass?: BundleVersionOfferWithDays['class'],
     ): Promise<BundleVersionSwitchWithDays> {
         const result = await reads.changing(() =>
             postJson<BundleVersionSwitchWithDays>(
                 http,
                 at(`/subscription-bundles/${subscriptionBundleId}/version-offer/accept`),
-                { bundleVersionId },
+                offerClass === undefined
+                    ? { bundleVersionId }
+                    : { bundleVersionId, class: offerClass },
             ),
         );
         // A switch at once moves the add-on's features and quotas: the usage too.
@@ -1079,12 +1087,14 @@ export function useTenantBilling(options: UseTenantBillingOptions = {}): UseTena
     async function acceptVersionOffer(
         planVersionId: string,
         addOnsEnding?: readonly string[],
+        offerClass?: VersionOfferShape['class'],
     ): Promise<VersionSwitchWithDays> {
+        const shown = switchNaming(planVersionId, addOnsEnding);
         const result = await reads.changing(() =>
             postJson<VersionSwitchWithDays>(
                 http,
                 at('/version-offer/accept'),
-                switchNaming(planVersionId, addOnsEnding),
+                offerClass === undefined ? shown : { ...shown, class: offerClass },
             ),
         );
         await readAfterChange();

@@ -318,7 +318,7 @@ describe('taking it', () => {
 
         expect(dialog()).toBeNull();
         expect(accepts(server).map((call) => [call.method, call.body])).toEqual([
-            ['POST', { planVersionId: 'pv-2', addOnsEnding: [] }],
+            ['POST', { planVersionId: 'pv-2', addOnsEnding: [], class: 'improvement' }],
         ]);
         expect(document.body.querySelector('[role="status"]')!.textContent!.trim()).toBe(
             'Sie nutzen jetzt Version 2.',
@@ -337,7 +337,7 @@ describe('taking it', () => {
         await flushPromises();
 
         expect(accepts(server).map((call) => [call.method, call.body])).toEqual([
-            ['POST', { planVersionId: 'pv-2' }],
+            ['POST', { planVersionId: 'pv-2', class: 'improvement' }],
         ]);
         expect(document.body.querySelector('[role="status"]')!.textContent!.trim()).toBe(
             'Sie nutzen jetzt Version 2.',
@@ -590,14 +590,14 @@ describe('what taking the offer now does to the add-ons beside the plan', () => 
         expect(card()!.querySelector('.sp-addon-credits')).toBeNull();
     });
 
-    test('taking it sends the add-ons the card said end, for the server to check', async () => {
+    test('taking it sends the add-ons the card said end and the kind of offer it showed, for the server to check', async () => {
         const server = aServer({ offer: { ...MORE_FOR_MORE, ...dmsEnds(4.5) } });
         await aSection(server);
 
         await takeIt();
 
         expect(accepts(server).map((call) => call.body)).toEqual([
-            { planVersionId: 'pv-2', addOnsEnding: ['booking-dms'] },
+            { planVersionId: 'pv-2', addOnsEnding: ['booking-dms'], class: 'more-for-more' },
         ]);
     });
 
@@ -666,14 +666,14 @@ describe('what taking an offer that takes something away does to the add-ons bes
         expect(addOnsSaidIn(card())).toEqual({ lines: [SAID.dmsOverlaps], total: null });
     });
 
-    test('taking it sends the add-ons the card said end, for the server to check', async () => {
+    test('taking it sends the add-ons the card said end and the kind of offer it showed, for the server to check', async () => {
         const server = aServer({ offer: DMS_ENDS_ON_THE_DAY });
         await aSection(server);
 
         await takeIt();
 
         expect(accepts(server).map((call) => call.body)).toEqual([
-            { planVersionId: 'pv-2', addOnsEnding: ['booking-dms'] },
+            { planVersionId: 'pv-2', addOnsEnding: ['booking-dms'], class: 'takes-something-away' },
         ]);
     });
 });

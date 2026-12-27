@@ -16,6 +16,7 @@ import type {
 
 import { bookedAddOn } from '../entitlement/booked-add-on.js';
 import type { SubscriptionBundleSnapshot } from '../entitlement/entitlement.types.js';
+import type { StandingNames } from '../entitlement/feature-aliases.js';
 import type { AddOnAhead, AddOnsAhead } from './add-on-fits-plan.js';
 import { featuresKeptPast, versionIdAt } from './add-on-version-at.js';
 import { resolveBundlePriceNet } from './bundle-price.js';
@@ -50,6 +51,8 @@ export interface RunningAtSources {
      * retired, so none moves a booking.
      */
     readonly addOnsAhead?: AddOnsAhead | null;
+    /** The names what each keeps is read by. */
+    readonly standingNames: StandingNames;
 }
 
 /**
@@ -80,6 +83,7 @@ export async function runningAt(
                 at,
                 told,
                 features: version.features,
+                standingNames: sources.standingNames,
             }),
             moving: versionId !== booking.bundleVersionId,
         });

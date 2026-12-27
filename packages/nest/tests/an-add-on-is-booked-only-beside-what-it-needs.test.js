@@ -26,7 +26,12 @@ import { ENTITLEMENT_SERVICE_TOKEN } from '../dist/entitlement/index.js';
 import { CHANGE, DECEMBER, NOVEMBER, SIGNING } from './helpers/a-change-composed-ahead.js';
 import { aTenantChangingItsPlan } from './helpers/a-change-through-its-routes.js';
 import { ADD_ONS, cancellationOf } from './helpers/covered-add-ons.js';
-import { catalogueWhere, discoveryWhere } from './helpers/features-of-the-code.js';
+import {
+    NAMES_AS_WRITTEN,
+    catalogueWhere,
+    discoveryWhere,
+    namesWhere,
+} from './helpers/features-of-the-code.js';
 
 Logger.overrideLogger(false);
 
@@ -394,6 +399,7 @@ describe('the booking and its preview, as their module composes them', () => {
     const GRANTS = {
         provide: ENTITLEMENT_SERVICE_TOKEN,
         useValue: {
+            ...NAMES_AS_WRITTEN,
             grantsBesideThePlanOf: async (tenantId) => ({
                 agreed: tenantId === 't1' ? ['DMS'] : [],
                 asGranted: (features) => features,
@@ -402,8 +408,8 @@ describe('the booking and its preview, as their module composes them', () => {
         },
     };
 
-    /** The codes the preview for `tenantId` and the booking refuse Signing with, beside an empty plan. */
-    async function refusals(extraProviders, tenantId = 't1') {
+    /** The codes the preview for `tenantId` and the booking refuse Signing with, beside a plan of `planFeatures`. */
+    async function refusals(extraProviders, tenantId = 't1', planFeatures = []) {
         const app = await Test.createTestingModule({
             imports: [
                 SubscriptionBundleModule.forRoot({
@@ -423,7 +429,7 @@ describe('the booking and its preview, as their module composes them', () => {
         const beside = {
             subscriptionId: 'sub-1',
             currentPlanKey: 'STANDARD',
-            planFeatures: [],
+            planFeatures,
             parentEndsAt: null,
             planCalendar: { timeZone: 'UTC', anchorDay: null },
             plansAhead: [],
@@ -469,6 +475,25 @@ describe('the booking and its preview, as their module composes them', () => {
 
         assert.deepEqual(await refusals(providers), { preview: [], booking: [] });
         assert.deepEqual(await refusals(providers, 't2'), { preview: REFUSED, booking: REFUSED });
+    });
+
+    // @requirement SC-BUN-102 — What an add-on duplicates is weighed by the names features go by today
+    test('ask the entitlements what the features go by today', async () => {
+        const [signing] = SIGNING.features;
+        const names = {
+            provide: ENTITLEMENT_SERVICE_TOKEN,
+            useValue: { ...GRANTS.useValue, ...namesWhere({ [signing]: 'OLD_SIGNING' }) },
+        };
+        const covered = ['BUNDLE_ALREADY_COVERED'];
+
+        assert.deepEqual(await refusals([names], 't1', ['OLD_SIGNING']), {
+            preview: covered,
+            booking: covered,
+        });
+        assert.deepEqual(await refusals([GRANTS], 't1', ['OLD_SIGNING']), {
+            preview: [],
+            booking: [],
+        });
     });
 
     test('hold no feature to need another where no catalogue is bound', async () => {

@@ -43,12 +43,14 @@ import {
 import { RLS_BYPASS_PORT_TOKEN } from '../admin/admin.tokens.js';
 import { readAcrossTenants } from '../admin/read-across-tenants.js';
 import { BUNDLE_REPOSITORY_TOKEN } from '../catalog/catalog.tokens.js';
+import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
 import { cancellationLandsAt } from '../entitlement/landed-cancellation.js';
 import { bookingsOfVersion } from './bundle-bookings-of-version.js';
 import { bookingOverBy, planAt } from './bundle-retirement-reach.js';
 import { bundleRetirementSidesFor } from './bundle-version-sides.js';
 import { BundleRetirementSwitchService } from './bundle-retirement-switch.service.js';
 import { ContractsUnderRetirementService } from './contracts-under-retirement.service.js';
+import { standingNamesFrom, type NamesOfFeatures } from './coverage-by-todays-names.js';
 import { NOTICE_DELIVERY_TIMEOUT_MS, NoticeSender, type NoticeOutcome } from './notice-sender.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN } from './plan-catalog.module.js';
 import type { PlansAhead } from './plans-ahead.js';
@@ -99,6 +101,10 @@ export class BundleRetirementReminderService {
         // constructed directly, which then asks nobody's contract.
         @Inject(ContractsUnderRetirementService)
         private readonly underContract: ContractsUnderRetirementService | null = null,
+        // The names the versions are compared by (`standingNamesFrom`). Provided
+        // wherever this module is; null only in a service constructed directly.
+        @Inject(ENTITLEMENT_SERVICE_TOKEN)
+        private readonly entitlements: NamesOfFeatures | null = null,
     ) {
         this.sender = new NoticeSender(notices, port);
     }
@@ -195,7 +201,13 @@ export class BundleRetirementReminderService {
         ]);
         const priced = {
             ...notice,
-            ...bundleRetirementSidesFor(notice, plan.planKey, retired, replacement),
+            ...bundleRetirementSidesFor(
+                await standingNamesFrom(this.entitlements),
+                notice,
+                plan.planKey,
+                retired,
+                replacement,
+            ),
             billingCycle,
         };
         if (!retirementCostsTheSubscription(priced, billingCycle)) return null;

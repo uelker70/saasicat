@@ -31,6 +31,7 @@ import { PARTIES } from './helpers/charge-journal.js';
 import { boundPlanVersion, rowWritingPort, usageRecord } from './helpers/subscription-fixtures.js';
 import { scheduledChangeRun } from './helpers/scheduled-change-run.js';
 import { discountsFromTheContract } from './helpers/discounts-as-charged.js';
+import { NAMES_AS_WRITTEN } from './helpers/features-of-the-code.js';
 
 const BERLIN = 'Europe/Berlin';
 const at = (iso) => new Date(iso);
@@ -97,6 +98,7 @@ function aTenant(t) {
     const freeze = new SubscriptionContractFreezeService(
         givenPlanCatalogSource(CATALOG),
         {
+            ...NAMES_AS_WRITTEN,
             invalidateTenant() {},
             async computeContractLimits() {
                 return {
@@ -149,7 +151,7 @@ function aTenant(t) {
                     : [],
         },
         writes: rowWritingPort(row),
-        entitlements: { invalidateTenant() {} },
+        entitlements: { ...NAMES_AS_WRITTEN, invalidateTenant() {} },
         contractFreeze: freeze,
         usage: { findForTenant: async () => ({ ...row }) },
         audit: { log: async () => {} },

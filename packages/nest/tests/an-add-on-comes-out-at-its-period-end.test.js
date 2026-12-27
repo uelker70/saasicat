@@ -57,6 +57,7 @@ const book = async (key, billingCycle) => {
         subscriptionId: SUB,
         bundleVersionId: bv.id,
         currentPlanKey: STARTER,
+        planFeatures: [],
         startedAt: BOOKED_AT,
         parentEndsAt: null,
         planCycle: 'YEARLY',
@@ -146,6 +147,7 @@ describe('a commitment an operator did configure', () => {
             subscriptionId: SUB,
             bundleVersionId: bv.id,
             currentPlanKey: STARTER,
+            planFeatures: [],
             startedAt: BOOKED_AT,
             // The plan ends: the commitment is capped there rather than
             // binding the tenant past what they can use.

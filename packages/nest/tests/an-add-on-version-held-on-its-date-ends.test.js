@@ -49,11 +49,13 @@ import {
     entitlementsOf,
     LATER_VERSIONS,
     noticeStoreOver,
+    RENAMING,
     subscriptionStore,
     transactionsOver,
     versionOf,
 } from './helpers/covered-add-ons.js';
 import { auditLogFailing } from './helpers/audit-log.js';
+import { NAMES_AS_WRITTEN, namesWhere } from './helpers/features-of-the-code.js';
 import { answersEverything, bootable, everythingOnOptions } from './helpers/operator-routes.js';
 import { version } from './helpers/version-offers.js';
 import { scheduledChangeRun } from './helpers/scheduled-change-run.js';
@@ -84,8 +86,19 @@ const STANDARD_2 = version({
     features: ['EXPORT', 'DMS'],
     monthlyNet: '55.00',
 });
-const PLAN_VERSIONS = [STANDARD, BUSINESS, STANDARD_2];
-const PRICES = { 'pv-standard': 49, 'pv-business': 99, 'pv-standard-2': 55 };
+/** Standard, which names DMS by the key it had before `NEW` replaced it. */
+const STANDARD_BEFORE = version({
+    id: 'pv-standard-before',
+    planId: 'STANDARD',
+    features: ['EXPORT', 'OLD'],
+});
+const PLAN_VERSIONS = [STANDARD, BUSINESS, STANDARD_2, STANDARD_BEFORE];
+const PRICES = {
+    'pv-standard': 49,
+    'pv-business': 99,
+    'pv-standard-2': 55,
+    'pv-standard-before': 49,
+};
 
 const plan = (id, name, monthlyNet) => ({
     id,
@@ -185,7 +198,8 @@ const planRetiredNotice = () => ({
  * booked and charged from 1 January, set to move to `to` on 1 February by
  * `way`: `'switch'`, a switch it took for the end of its term, or `'move'`,
  * the retirement of version 1; and the run that makes it. Not `contracted`, the
- * subscription runs without a contract, and nothing of it is charged.
+ * subscription runs without a contract, and nothing of it is charged. `names`
+ * is what features go by today (`namesWhere`).
  */
 async function aTenant(
     t,
@@ -204,6 +218,7 @@ async function aTenant(
         composed = false,
         whenReadAgain = null,
         whenFrozen = null,
+        names = NAMES_AS_WRITTEN,
     },
 ) {
     t.mock.timers.enable({ apis: ['Date'], now: JANUARY.getTime() });
@@ -276,6 +291,7 @@ async function aTenant(
             findActivePlanVersion: async () => null,
         },
         boundVersionOf: (sub) => PLAN_VERSIONS.find((row) => row.id === sub.planVersion?.id),
+        names,
     };
     const store = {
         ...bookingStore(account, storeOptions),
@@ -586,6 +602,24 @@ for (const way of ['switch', 'move']) {
             assert.deepEqual(credits(account), []);
             assert.deepEqual(actionsOf(world.audited), [ENDED_ACTION[way]]);
             assert.equal(world.audited[0].changes.coveredBy, 'Business');
+        });
+
+        // @requirement SC-BUN-102 — What an add-on duplicates is weighed by the names features go by today
+        test('ends it where the plan names the feature the version brings by its old key, and moves it where nothing was replaced', async (t) => {
+            const onto = { way, planVersion: STANDARD_BEFORE, to: RENAMING.new };
+            const renamed = await aTenant(t, { ...onto, names: namesWhere({ NEW: 'OLD' }) });
+
+            assert.deepEqual(await renamed.run(), madeNone(way));
+
+            endsAtTheDate(renamed.booking);
+            assert.deepEqual(ends(renamed.account), [[renamed.booking.id, THE_DATE.toISOString()]]);
+            t.mock.timers.reset();
+            const apart = await aTenant(t, onto);
+
+            assert.deepEqual(await apart.run(), madeOne(way));
+
+            assert.equal(apart.booking.bundleVersionId, RENAMING.new.id);
+            assert.deepEqual(cancellationOf(apart.booking), [null, null]);
         });
 
         test('ends it on the date where the run comes days late, and a second run does nothing more', async (t) => {

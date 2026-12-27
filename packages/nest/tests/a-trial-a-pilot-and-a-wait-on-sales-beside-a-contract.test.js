@@ -31,6 +31,7 @@ import { partiesNamed } from './helpers/contract-parties.js';
 import { discountsFromTheContract } from './helpers/discounts-as-charged.js';
 import { subscriptionBundleRoutes } from './helpers/subscription-bundle-routes.js';
 import { boundPlanVersion, usageRecord } from './helpers/subscription-fixtures.js';
+import { NAMES_AS_WRITTEN } from './helpers/features-of-the-code.js';
 
 const DAY = 86_400_000;
 const SIGNED_UP = new Date(Date.now() - 10 * DAY);
@@ -212,6 +213,7 @@ async function tenantOnB(arrangement = IN_A_TRIAL, { concluded = true } = {}) {
     const askedAbout = [];
     const routes = subscriptionBundleRoutes({
         service: {
+            ...NAMES_AS_WRITTEN,
             featureNeedsOf: async () => null,
             addBundleToSubscription: async (input) => {
                 bookings.push({

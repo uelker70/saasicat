@@ -64,8 +64,11 @@ import {
     buildReplacedByIndex,
     expandReplacedFeatures,
     featuresAsGranted,
+    namesAsWritten,
+    standingNamesBy,
     type FeaturesAsGranted,
     type ReplacedByIndex,
+    type StandingNames,
 } from './feature-aliases.js';
 import { LimitExceededError } from './limit-exceeded-error.js';
 import { arrangementPlanOf } from './arrangement-plan.js';
@@ -464,6 +467,20 @@ export class EntitlementService {
             agreed: sub?.customLimits?.features ?? [],
             ...featuresAsGranted(this.replacedBy(), (key) => isFeaturePlannedOnly(catalog, key)),
         };
+    }
+
+    /**
+     * The names features go by today (`standingNamesOf`), by which what a plan
+     * and an add-on hold is weighed (`SC-BUN-102`). Answered from `catalog`
+     * where the caller has read it, and without reading one where no feature
+     * was replaced; otherwise it reads the catalogue on no transaction, so
+     * whoever weighs under a lock asks before it.
+     */
+    async standingNames(catalog?: PlanCatalog): Promise<StandingNames> {
+        const replacedBy = this.replacedBy();
+        if (replacedBy.size === 0) return namesAsWritten;
+        const reading = catalog ?? (await this.catalogs.current());
+        return standingNamesBy(replacedBy, (key) => isFeaturePlannedOnly(reading, key));
     }
 
     /**

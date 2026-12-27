@@ -1178,3 +1178,62 @@ describe('EntitlementService.enforceLimit — forwards tx to lookup ports (#70)'
         assert.deepEqual(seen.versions, [FakeTransactionRunner.TX_SENTINEL]);
     });
 });
+
+// @requirement SC-BUN-102 — What an add-on duplicates is weighed by the names features go by today
+describe('EntitlementService — the names features go by today', () => {
+    /** The entitlements where the code says `replacing`, and how often they read the catalogue. */
+    function replacing(features, catalog = CATALOG) {
+        const read = { count: 0 };
+        const catalogs = {
+            current: async () => {
+                read.count += 1;
+                return catalog;
+            },
+        };
+        const service = new EntitlementService(
+            catalogs,
+            ...Array(7).fill(null),
+            features && { features },
+        );
+        return { service, read };
+    }
+
+    test('follow a chain of replacements to its end, and stay as they are when asked again', async () => {
+        const { service } = replacing([
+            { featureKey: 'MID', replaces: ['OLD'] },
+            { featureKey: 'NEW', replaces: ['MID'] },
+        ]);
+        const names = await service.standingNames();
+
+        for (const written of [['OLD'], ['MID'], ['NEW'], ['OLD', 'NEW']]) {
+            assert.deepEqual(names(written), ['NEW'], String(written));
+        }
+        assert.deepEqual(names(names(['OLD', 'OTHER'])), ['NEW', 'OTHER']);
+    });
+
+    test('keep the old one while its only successor has no code yet', async () => {
+        const { service } = replacing([{ featureKey: 'API_ACCESS', replaces: ['CASHBOOK'] }]);
+
+        assert.deepEqual((await service.standingNames())(['CASHBOOK']), ['CASHBOOK']);
+    });
+
+    test('are answered from the catalogue the caller has read, and read it once otherwise', async () => {
+        const replaced = [{ featureKey: 'API_ACCESS', replaces: ['CASHBOOK'] }];
+        const { service, read } = replacing(replaced);
+        const rolledOut = { ...CATALOG, features: [{ key: 'API_ACCESS' }] };
+
+        assert.deepEqual((await service.standingNames(rolledOut))(['CASHBOOK']), ['API_ACCESS']);
+        assert.equal(read.count, 0);
+        await service.standingNames();
+        assert.equal(read.count, 1);
+    });
+
+    test('are those written, without reading the catalogue, where nothing was replaced or no code was scanned', async () => {
+        for (const features of [[{ featureKey: 'NEW' }], null]) {
+            const { service, read } = replacing(features);
+
+            assert.deepEqual((await service.standingNames())(['OLD', 'NEW']), ['OLD', 'NEW']);
+            assert.equal(read.count, 0);
+        }
+    });
+});

@@ -50,6 +50,17 @@ plan that holds `ATLAS`, and a plan that holds `ATLAS` is not sold while it lack
 needs. A successor marked `plannedOnly` does not count yet: the old key stays until every successor
 of it is built.
 
+What a customer holds already is asked by the new keys too (`SC-BUN-102`). An add-on that brings
+`ATLAS_AES` is not sold beside a plan that holds `ATLAS`, and a plan change to that plan ends it and
+credits its unused rest. To your customers, the version you publish with the new key does not count
+as taking `ATLAS` away: if it changes nothing else, nobody is offered it, and everybody keeps the
+feature. A retirement they were told of before names the new key too, on their page and in its
+reminder.
+
+The publish step itself compares the keys as written. It lists `ATLAS` as removed and asks you to
+confirm, and the route refuses with `PLAN_VERSION_REGRESSION` or `BUNDLE_VERSION_REGRESSION` until
+the request says `forceRegressive: true`. For a rename, confirm it.
+
 Two things keep what was written (`SC-MKT-040`):
 
 - **The top features of a plan's marketing entry** keep the key and the words an operator gave them,

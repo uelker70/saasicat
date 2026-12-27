@@ -22,6 +22,7 @@ import {
 import { PARTIES, line } from './charge-journal.js';
 import { entitlementsGranting } from './subscription-fixtures.js';
 import { discountsOverAccount } from './discounts-as-charged.js';
+import { NAMES_AS_WRITTEN } from './features-of-the-code.js';
 
 /** The rhythm a booking is billed in, as a contract line names it. */
 const cycleOf = (booking) => (booking.billingCycle === 'YEARLY' ? 'yearly' : 'monthly');
@@ -116,10 +117,26 @@ export const LATER_VERSIONS = {
     // A calendar dearer than Archive's version 2 with the calendar, not on sale.
     calendarAtTwenty: addOn('bv-calendar-20', 'Calendar', ['CALENDAR'], 20),
 };
+/**
+ * Add-ons that name one feature by its old key and by the one that replaced
+ * it, `NEW` for `OLD`, and the two parts, `A` and `B`, another was split into.
+ */
+export const RENAMING = {
+    old: addOn('bv-old', 'DMS classic', ['OLD'], 15),
+    new: addOn('bv-new', 'DMS', ['NEW'], 15),
+    newAndMore: addOn('bv-new-x', 'DMS and more', ['NEW', 'X'], 15),
+    partA: addOn('bv-part-a', 'Part A', ['A'], 15),
+    partB: addOn('bv-part-b', 'Part B', ['B'], 15),
+    archive1: addOn('bv-renamed-1', 'Archive', ['OLD', 'Y'], 12),
+    archive2: addOn('bv-renamed-2', 'Archive', ['NEW', 'Y'], 12, {
+        bundleId: 'b-bv-renamed-1',
+        version: 2,
+    }),
+};
 export const versionOf = (id) =>
-    [...Object.values(ADD_ONS), ...Object.values(LATER_VERSIONS)].find(
-        (version) => version.id === id,
-    ) ?? null;
+    [ADD_ONS, LATER_VERSIONS, RENAMING]
+        .flatMap((versions) => Object.values(versions))
+        .find((version) => version.id === id) ?? null;
 
 /** The price of `version` in `cycle` ('monthly' or 'yearly'), as a number. */
 const priceIn = (version, cycle) =>
@@ -385,6 +402,8 @@ export function decidedWhile(freeze, meanwhile) {
  * What the tenant holds today: the features of the plan version it is bound
  * to (`plans.boundVersionOf`) and those of the add-ons running — and after a
  * change, those of the version it binds and of the add-ons that run on.
+ * `plans.names` is what features go by today (`namesWhere`); as each version
+ * was written where left out.
  */
 export function entitlementsOf(account, plans) {
     return {
@@ -414,6 +433,7 @@ export function entitlementsOf(account, plans) {
             };
         },
         invalidateTenant() {},
+        ...(plans.names ?? NAMES_AS_WRITTEN),
     };
 }
 

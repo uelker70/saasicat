@@ -30,6 +30,7 @@ import {
     FakeSubscriptionContractRepository,
     FakeTransactionRunner,
 } from '../dist/testing/index.js';
+import { NAMES_AS_WRITTEN } from './helpers/features-of-the-code.js';
 import { invoicingPlatform, refusal } from './helpers/invoicing-platform.js';
 import { SUBSCRIBER_CATALOG, subscribersFor } from './helpers/subscribers.js';
 import { subscriptionBundleRoutes } from './helpers/subscription-bundle-routes.js';
@@ -364,6 +365,7 @@ describe('a change that ends in a contract asks for the subscriber before it is 
     async function bundleRoutes() {
         const calls = [];
         const service = {
+            ...NAMES_AS_WRITTEN,
             featureNeedsOf: async () => null,
             addBundleToSubscription: async (input) => {
                 calls.push('add');

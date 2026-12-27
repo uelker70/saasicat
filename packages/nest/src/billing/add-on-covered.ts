@@ -1,9 +1,6 @@
 import {
     BILLING_ERROR_CODES,
-    coveredBundlesInSelection,
     featuresHeldForOthers,
-    resolveBundleCoverage,
-    selectChargeableBundles,
     type BundleCoverage,
     type BundleFeatureShape,
     type BundleRepository,
@@ -13,9 +10,15 @@ import {
     type SubscriptionBundleRepository,
 } from '@saasicat/core';
 
+import type { StandingNames } from '../entitlement/feature-aliases.js';
 import { sameAddOn, stayingBundleVersions } from './add-on-already-booked.js';
 import type { AddOnsAhead, PlanAhead, PlanAheadNamed, PlanBeside } from './add-on-fits-plan.js';
 import type { BundleBookingRefusal } from './bundle-version-not-on-sale.js';
+import {
+    coveredBundlesInSelection,
+    resolveBundleCoverage,
+    selectChargeableBundles,
+} from './coverage-by-todays-names.js';
 import type { PlanCatalogSource } from './plan-catalog-source.js';
 import { findPlan } from './plan-helpers.js';
 
@@ -72,14 +75,22 @@ export interface AddOnBeside extends BundleFeatureShape, Named {}
  * (`StayingVersion`), otherwise its features. A booking of the same add-on is
  * not "another" one: it is the booking itself where a cancellation is undone,
  * and a second booking of it is refused for being one (`addOnAlreadyBooked`).
+ * Both sides are read by `standingNames`, and so is the feature a hint names.
  */
 export function addOnCoverage(
+    standingNames: StandingNames,
     version: BundleVersionRow,
     plan: Pick<PlanBeside, 'features'>,
     running: readonly (BundleVersionRow & { readonly keeps?: readonly string[] })[],
 ): BundleCoverage<BundleVersionRow> {
     const others = running.filter((held) => !sameAddOn(held, version));
-    return resolveBundleCoverage(version, plan.features, others, featuresHeldForOthers);
+    return resolveBundleCoverage(
+        standingNames,
+        version,
+        plan.features,
+        others,
+        featuresHeldForOthers,
+    );
 }
 
 /**
@@ -101,6 +112,7 @@ export async function coverageOfAVersionMovedTo(
         readonly bookings: Pick<SubscriptionBundleRepository, 'listActiveBySubscription'>;
         readonly bundles: Pick<BundleRepository, 'findVersionById'>;
         readonly addOnsAhead?: AddOnsAhead | null;
+        readonly standingNames: StandingNames;
     },
     subscriptionId: string,
     version: BundleVersionRow,
@@ -112,10 +124,11 @@ export async function coverageOfAVersionMovedTo(
         stores.bookings,
         stores.bundles,
         subscriptionId,
+        stores.standingNames,
         asOf,
         told,
     );
-    return addOnCoverage(version, plan, staying);
+    return addOnCoverage(stores.standingNames, version, plan, staying);
 }
 
 /**
@@ -161,11 +174,12 @@ export function holdersNamed(
  * (`addOnCovered`), from the same coverage and naming the same holders.
  */
 export function addOnStanding(
+    standingNames: StandingNames,
     version: BundleVersionRow,
     plan: PlanNamed,
     running: readonly BundleVersionRow[],
 ): BundleStanding {
-    const coverage = addOnCoverage(version, plan, running);
+    const coverage = addOnCoverage(standingNames, version, plan, running);
     if (coverage.heldFeatures.length === 0) return { state: 'bookable' };
     const coveredBy = holdersNamed(plan.name, coverage);
     if (coverage.covered) return { state: 'covered', coveredBy };
@@ -183,11 +197,12 @@ export function addOnStanding(
  * what another refuses.
  */
 export function addOnCovered(
+    standingNames: StandingNames,
     version: BundleVersionRow,
     plan: PlanNamed,
     running: readonly BundleVersionRow[],
 ): BundleBookingRefusal | null {
-    const coverage = addOnCoverage(version, plan, running);
+    const coverage = addOnCoverage(standingNames, version, plan, running);
     return coverage.covered ? coveredRefusal(version.label, plan.name, coverage) : null;
 }
 
@@ -205,18 +220,19 @@ export function addOnCovered(
  * features if it were left out.
  */
 export function firstCoveredInSelection(
+    standingNames: StandingNames,
     planName: string,
     planFeatures: readonly string[],
     chosen: readonly ChosenAddOn[],
     besides: readonly AddOnBeside[],
 ): BundleBookingRefusal | null {
     const held = [...planFeatures, ...besides.flatMap((beside) => beside.features)];
-    const [first] = coveredBundlesInSelection(held, chosen);
+    const [first] = coveredBundlesInSelection(standingNames, held, chosen);
     if (!first) return null;
-    const kept = selectChargeableBundles(held, chosen);
+    const kept = selectChargeableBundles(standingNames, held, chosen);
     return coveredRefusal(
         first.bundle.label,
         planName,
-        resolveBundleCoverage(first.bundle, planFeatures, [...kept, ...besides]),
+        resolveBundleCoverage(standingNames, first.bundle, planFeatures, [...kept, ...besides]),
     );
 }

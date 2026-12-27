@@ -24,6 +24,7 @@ import { partiesNamed } from './helpers/contract-parties.js';
 import { boundPlanVersion, usageRecord } from './helpers/subscription-fixtures.js';
 import { TransactionsHeldToTheirConnection } from './helpers/transactions-held-to-their-connection.js';
 import { discountsFromTheContract } from './helpers/discounts-as-charged.js';
+import { NAMES_AS_WRITTEN } from './helpers/features-of-the-code.js';
 
 const SIGNED = new Date('2026-06-01T00:00:00.000Z');
 const LATER = new Date('2026-07-01T00:00:00.000Z');
@@ -499,6 +500,7 @@ function freezeOver(t, source = {}, subscriptions = null) {
                 limits: { plan: 'STANDARD', quotas: {}, features: new Set() },
                 leftOutBundleVersionIds: [],
             }),
+            ...NAMES_AS_WRITTEN,
             invalidateTenant() {},
         },
         t.service,

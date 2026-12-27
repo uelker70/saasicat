@@ -83,7 +83,7 @@ function catalogue() {
     return bundles;
 }
 
-const MOVE_TO_BASIC = { planKey: 'BASIC', billingCycle: 'YEARLY', from: MOVE };
+const MOVE_TO_BASIC = { planKey: 'BASIC', billingCycle: 'YEARLY', features: [], from: MOVE };
 
 /** A booking on a yearly Standard plan set to move to `plansAhead`, ending where `parentEndsAt` says. */
 function bookingOn({ plansAhead = [MOVE_TO_BASIC], parentEndsAt = null, settings = null } = {}) {
@@ -100,6 +100,7 @@ function bookingOn({ plansAhead = [MOVE_TO_BASIC], parentEndsAt = null, settings
             subscriptionId: 'sub-1',
             bundleVersionId,
             currentPlanKey: 'STANDARD',
+            planFeatures: [],
             startedAt: NOW,
             parentEndsAt,
             planCycle: 'YEARLY',
@@ -148,7 +149,9 @@ describe('a booking on a subscription set to move to another plan', () => {
 
     test('is refused for a yearly add-on where the move is to the monthly rhythm', async () => {
         const { book } = bookingOn({
-            plansAhead: [{ planKey: 'STANDARD', billingCycle: 'MONTHLY', from: MOVE }],
+            plansAhead: [
+                { planKey: 'STANDARD', billingCycle: 'MONTHLY', features: [], from: MOVE },
+            ],
         });
         await assert.rejects(
             () => book(EXPORTS.id, 'YEARLY'),
@@ -226,6 +229,7 @@ async function cancelledBooking(bundleVersionId) {
             subscriptionId: 'sub-1',
             subscriptionBundleId: id,
             currentPlanKey: planKey,
+            planFeatures: [],
             planCycle: 'YEARLY',
             parentEndsAt: null,
             plansAhead,
@@ -293,6 +297,7 @@ function previewOn(
         {
             subscriptionId: 'sub-1',
             currentPlanKey: planKey,
+            planFeatures: [],
             billingCycle: planCycle,
             status: 'ACTIVE',
             startedAt: at('2026-01-01'),

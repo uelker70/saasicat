@@ -351,6 +351,7 @@ export class BundleVersionSwitchRunService implements OnModuleInit {
                 plans: this.plans,
                 catalogs: this.catalogs,
                 addOnsAhead: this.addOnsAhead,
+                entitlements: this.entitlements,
             },
             { subscription, booking, to: due.to, at: due.effectiveAt },
             unread,

@@ -224,6 +224,18 @@ describe('useTenantSubscriptionBundles', () => {
         );
     });
 
+    // @requirement SC-BUN-102 — What an add-on duplicates is weighed by the names features go by today
+    test('acceptVersionOffer() sends the kind of offer the page showed', async () => {
+        const { http, calls } = httpReturning({ body: { immediate: true } });
+
+        await bundles({ http }).acceptVersionOffer('sb-1', 'bv-2', 'improvement');
+
+        assert.deepEqual(JSON.parse(calls[0].init.body), {
+            bundleVersionId: 'bv-2',
+            class: 'improvement',
+        });
+    });
+
     // @requirement SC-BUN-058 — A newer add-on version is taken by naming it, the way its kind says
     test('load() reads a switch scheduled for the end of the term as a date', async () => {
         const { http } = httpReturning({

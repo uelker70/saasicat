@@ -8,7 +8,6 @@
 // (`isOutOfStep`), after the customer had agreed to less.
 
 import {
-    addOnsAnOfferEnds,
     daysAround,
     type AddOnEnding,
     type AddOnOverlappingView,
@@ -21,6 +20,7 @@ import {
 } from '@saasicat/core';
 
 import { holdersNamed } from '../billing/add-on-covered.js';
+import { addOnsAnOfferEnds } from '../billing/coverage-by-todays-names.js';
 import { canBringForward, declaredEndOf } from '../billing/end-a-booking.js';
 import { sameAddOn } from '../billing/add-on-already-booked.js';
 import { contractLineOfABooking } from '../billing/booked-add-on-line.js';
@@ -126,7 +126,11 @@ export function addOnsBesideAnOffer(
 ): AddOnsBesideAnOffer {
     const planCycle = wireCycle(offer.billingCycle);
     const beside = besideTheOffer(offer, holds, running);
-    const held = addOnsAnOfferEnds({ plan: holds.plan, offered: holds.offered, running: beside });
+    const held = addOnsAnOfferEnds(holds.standingNames, {
+        plan: holds.plan,
+        offered: holds.offered,
+        running: beside,
+    });
     const ending = new Set(held.map(({ addOn }) => addOn));
     const runningOn = beside.filter((addOn) => {
         const declared = declaredEndOf(addOn.booking);
@@ -152,7 +156,7 @@ export function addOnsAnOfferHolds(
     holds: HeldByAnOffer,
     running: readonly BookedAddOn[],
 ): AddOnsBesideAnOffer['held'] {
-    return addOnsAnOfferEnds({
+    return addOnsAnOfferEnds(holds.standingNames, {
         plan: holds.plan,
         offered: holds.offered,
         running: besideTheOffer(offer, holds, running),

@@ -110,7 +110,7 @@ properties it has while doing it.
 | 1   | The product and its boundary                 | `SC-SCOPE-…` | 13      |
 | 2   | Capabilities, features and quotas            | `SC-CAT-…`   | 19      |
 | 3   | Plans and their versions                     | `SC-PLAN-…`  | 31      |
-| 4   | Add-on bundles                               | `SC-BUN-…`   | 101     |
+| 4   | Add-on bundles                               | `SC-BUN-…`   | 102     |
 | 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 58      |
 | 6   | Changing a plan                              | `SC-CHG-…`   | 44      |
 | 7   | Cancelling                                   | `SC-CANC-…`  | 43      |
@@ -132,7 +132,7 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 913 entries: 🟢 738 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
+Of 914 entries: 🟢 739 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
 🔵 152 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
@@ -313,7 +313,7 @@ Of 913 entries: 🟢 738 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-ADM-006](#sc-adm-006--two-actions-require-a-written-reason-before-they-run),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 913 requirements. Do not edit by hand:
+Generated from `requirements/` — 914 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -3100,6 +3100,7 @@ _Tested by:_
         - cancel() replaces the row it cancelled
         - switchToReplacement() posts the version shown to the booking’s switch, then reloads
         - acceptVersionOffer() posts the version shown to the booking’s offer, then reloads
+        - acceptVersionOffer() sends the kind of offer the page showed
         - load() reads a switch scheduled for the end of the term as a date
         - a mutation the server answered without a body says the change may have landed
         - a mutation that failed outright is not that — it says check the status
@@ -3953,6 +3954,7 @@ _Tested by:_
         - is shown in the preview with the refusal the booking gives
     - a sign-up choosing add-ons together
         - books, of two that cover each other, the one the browser charges for — in either order
+        - books, of two that bring one feature under two names, the one the browser charges for
         - books the larger of two where one holds the other, and says why the smaller is not
         - books none the plan covers, and says so
         - lets one not sold beside the plan cover nothing: the one that is sold is booked
@@ -3987,6 +3989,8 @@ _Tested by:_
         - and where the add-on that held it has ended
         - where it was priced before such an add-on was refused: with that refusal, not as prices
           that changed
+        - where it was made before the feature it brings was renamed: 64.00 offered, and nothing
+          written
 - `packages/nest/tests/subscription-bundle-preview.test.js`
     - SubscriptionBundlePreviewService — previewAdd
         - redundancy (AK-13): feature already in plan → hint + warning
@@ -4355,6 +4359,7 @@ _Tested by:_
         - without a price in its rhythm
         - by the year, where the trial is yearly and the contract is by the month
         - where the plan of the contract holds the add-on already
+        - where the plan of the contract holds it under the name it had before
     - a newer version taken before the contract begins
         - is the one the contract names
         - is put back where the contract cannot be written
@@ -4667,6 +4672,7 @@ _Tested by:_
     - the booking and its preview, as their module composes them
         - ask the catalogue bound what each feature needs
         - ask what was agreed for the tenant that books, and for no other
+        - ask the entitlements what the features go by today
         - hold no feature to need another where no catalogue is bound
 - `packages/nest/tests/subscription-bundle-preview.test.js`
     - SubscriptionBundlePreviewService — previewAdd
@@ -6337,6 +6343,7 @@ _Tested by:_
         - another version named is refused, carrying the offer as it stands
         - the offer it carries names the days of when it takes effect
         - no offer at all is refused the same way, carrying none
+        - an offer of another kind than the one shown is refused, carrying the offer as it stands
         - a booking that moved before the switch was written is answered with the offer as it stands
         - a switch scheduled meanwhile is answered the same way
         - a booking of another subscription reads as not found
@@ -6610,6 +6617,8 @@ _Tested by:_
     - a replacement the plan and the other add-ons came to hold whole after the notice
         - is refused, naming the plan and the add-on that hold it and the date it ends on instead
         - is refused as moving on the date all the same where the replacement adds to a quota
+        - is refused where the plan names a feature of it by its old key, and goes through where
+          nothing was replaced
         - is not shown as open on the page
         - goes through where they hold only part of it
         - goes through where the add-on that holds the rest is cancelled for later
@@ -6737,6 +6746,8 @@ _Tested by:_
     - ${what}, onto a version the plan of its date and the other add-ons hold whole
         - ends the booking on the date instead, recorded, named in the contract, and nothing of it
           charged from the date
+        - ends it where the plan names the feature the version brings by its old key, and moves it
+          where nothing was replaced
         - ends it on the date where the run comes days late, and a second run does nothing more
         - ends it where the plan holds part and another add-on that stays the rest, naming both
         - ends it in a trial, recording nothing to credit and writing no contract
@@ -7460,6 +7471,144 @@ _Tested by:_
         - are booked under the one lock the add-on routes take
         - are booked under that lock where the add-on routes are not mounted
         - end, on the lock's transaction, the add-on the one chosen holds whole
+
+<!-- END proof -->
+
+### SC-BUN-102 — What an add-on duplicates is weighed by the names features go by today
+
+🟢 💰 Whether the plan or another add-on already holds a feature of an add-on (`SC-BUN-075`) is asked
+of what they are granted as: a feature that was replaced counts as the ones that replaced it, on the
+terms of `SC-BUN-101`. A plan that names document management by its old key covers an add-on that
+names it by the new one, and the other way round. A booking, the withdrawal of a cancellation, a
+selection, a checkout offer, a change of plan or version, a retirement and the conversion of a trial
+read it alike, so an add-on one of them ends is not one another sells.
+
+Two versions of a plan or of an add-on are compared the same way, where a newer one is offered and
+where an old one is retired: a version that renames a feature does not take it away, and the changes
+a customer reads name the rename neither as a loss nor as a gain. A retirement told before the rename
+reads so on the customer's page and in its reminder as well, and the record keeps what was told.
+
+A rename released while a customer has an offer open can change its kind, and with it when the switch
+applies and what is charged at once. Taking an offer may name the kind the page showed; where it is
+another by now, the switch is refused with the offer as it stands.
+
+Where it stops: the contract keeps the names it was concluded under, and an add-on that runs already
+ends only where one of these steps weighs it. Concluding the same offer again ends no add-on its
+contract names on a line. Publishing a version compares the keys as written, so an operator confirms
+a rename.
+
+_Source:_ `docs/guides/change-the-feature-vocabulary.md` · #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-concluded-offer-and-the-add-ons-beside-it.test.js`
+    - concluding an offer that includes a running add-on whole
+        - ends it where the offer names its feature by the key it had before, and names it beside
+          the offer where nothing was replaced
+    - concluding again, once the conclusion stands
+        - leaves alone an add-on the contract names and charges, once its feature replaces one of
+          the offer’s
+- `packages/nest/tests/a-contract-that-has-not-begun-follows-the-add-ons.test.js`
+    - a booking the contract cannot take in is refused, with nothing written, and the preview says so
+        - where the plan of the contract holds it under the name it had before
+- `packages/nest/tests/a-covered-add-on-is-not-booked.test.js`
+    - a sign-up choosing add-ons together
+        - books, of two that bring one feature under two names, the one the browser charges for
+- `packages/nest/tests/a-newer-add-on-version-is-taken.test.js`
+    - the switch goes ahead only while the version shown is still the offer
+        - an offer of another kind than the one shown is refused, carrying the offer as it stands
+- `packages/nest/tests/a-retirement-reminds-once.test.js`
+    - a reminder of a retirement told before one of its features was replaced
+        - names the price alone, and the feature by its new key
+        - is not sent where the price stays: the subscriber loses nothing
+- `packages/nest/tests/a-trial-that-ran-out-is-converted-by-the-application.test.js`
+    - an add-on the plan paid for includes whole
+        - ends where the plan names its feature by the key it had before, and is charged where
+          nothing was replaced
+- `packages/nest/tests/a-version-switch-ends-the-add-on-it-includes.test.js`
+    - a newer version that renames a feature and brings another, dearer by 3.00
+        - is taken at once, for 1.50 of the fifteen days left
+        - is refused where the page showed one that waits for the end of the term, and taken as what
+          it is
+        - takes the feature away where nothing was replaced, and waits for the end of the term
+- `packages/nest/tests/a-version-that-renames-a-feature-takes-nothing-away.test.js`
+    - a subscriber left on the version that names the feature by its old key is granted it by the
+      new one
+    - the retirement of an add-on version whose replacement renames a feature names the price alone
+    - an add-on retirement told before the feature was replaced reads as changing the price alone
+- `packages/nest/tests/an-add-on-booking-switches-before-its-date.test.js`
+    - a replacement the plan and the other add-ons came to hold whole after the notice
+        - is refused where the plan names a feature of it by its old key, and goes through where
+          nothing was replaced
+- `packages/nest/tests/an-add-on-is-booked-only-beside-what-it-needs.test.js`
+    - the booking and its preview, as their module composes them
+        - ask the entitlements what the features go by today
+- `packages/nest/tests/an-add-on-is-weighed-by-the-names-of-today.test.js`
+    - an add-on the plan or another add-on holds under another name is not sold
+        - the plan names the feature by its old key, the add-on by the new one
+        - the plan names it by the new key, the add-on by the old one
+        - another add-on running names it by the old key, and is named
+        - an add-on that brings more is sold for 7.50, and the hint names what is held twice by its
+          name of today
+        - of a feature split in two, the part that has code is held, and the one planned only is
+          sold as before
+        - a cancellation of it is not undone beside the plan that holds it
+        - where nothing was replaced, two keys are two features: it is sold for 7.50
+    - a plan change ends the add-on its plan holds under another name
+        - made now: 25.00 for the plan, 7.50 credited, 17.50 left to pay, and nothing said to be new
+        - once made, the add-on has ended and is credited, the contract keeps the names it was
+          concluded under, and it is not sold again
+        - scheduled for the end of the term: the add-on is named as ending, nothing is credited, and
+          the run ends it on the day
+        - an add-on switching to a version that renames the feature keeps it, and the add-on it
+          holds ends: 7.50 credited
+        - from a plan that names the feature by its old key to one that names it by the new one,
+          nothing is lost and nothing gained
+        - where nothing was replaced, the change ends nothing and brings the feature as new: 25.00
+- `packages/nest/tests/an-add-on-version-held-on-its-date-ends.test.js`
+    - ${what}, onto a version the plan of its date and the other add-ons hold whole
+        - ends it where the plan names the feature the version brings by its old key, and moves it
+          where nothing was replaced
+- `packages/nest/tests/an-offer-sells-no-add-on-the-tenant-already-holds.test.js`
+    - an offer is not concluded with an add-on the tenant already holds
+        - where it was made before the feature it brings was renamed: 64.00 offered, and nothing
+          written
+- `packages/nest/tests/an-operator-announces-a-retirement.test.js`
+    - the preview of a retirement
+        - of a version whose replacement renames a feature names the price alone, to the operator
+          and to the subscriber
+    - a retirement announced before one of its features was replaced
+        - reads on the tenant’s page as changing the price alone, and stays on record as told
+        - goes out late by the names of the day it is sent
+- `packages/nest/tests/coverage-is-weighed-by-todays-names.test.js`
+    - the rule of what an add-on duplicates
+        - is asked by today’s names alone: no other file takes it from core
+        - is asked there, for each question the platform has
+        - is found wherever a source takes it, under whatever name
+        - leaves out only what core still exports
+- `packages/nest/tests/entitlement-service.test.js`
+    - EntitlementService — the names features go by today
+        - follow a chain of replacements to its end, and stay as they are when asked again
+        - keep the old one while its only successor has no code yet
+        - are answered from the catalogue the caller has read, and read it once otherwise
+        - are those written, without reading the catalogue, where nothing was replaced or no code
+          was scanned
+- `packages/nest/tests/the-catalogue-quotes-what-the-contract-takes.test.js`
+    - an add-on the catalogue marks as lacking a feature, and the offer of it
+        - an add-on the plan holds under another name is included on the page, and refused as
+          covered
+        - of two add-ons that bring one feature under two names, the page and the offer keep the
+          same one
+- `packages/nest/tests/what-weighs-an-add-on-is-given-the-names-of-today.test.js`
+    - an installation with every feature on
+        - gives ${name} the entitlements to ask
+- `packages/ui-vue/tests/use-tenant-billing-url.test.js`
+    - taking an offer sends the kind of offer the page showed
+- `packages/ui-vue/tests/use-tenant-subscription-bundles.test.js`
+    - useTenantSubscriptionBundles
+        - acceptVersionOffer() sends the kind of offer the page showed
 
 <!-- END proof -->
 
@@ -8419,9 +8568,14 @@ _Tested by:_
         - a tenant the contract freeze cannot name is refused before anything moves
     - POST billing/version-offer/accept
         - names the version shown, and nothing else is needed
+        - names the kind of offer shown, where it does, as one of the kinds an offer has
         - a missing, empty or non-text version is refused
         - asks for the tenant administrator
         - switches the caller's own tenant and records who did it
+- `packages/nest/tests/a-version-switch-ends-the-add-on-it-includes.test.js`
+    - a newer version that renames a feature and brings another, dearer by 3.00
+        - is refused where the page showed one that waits for the end of the term, and taken as what
+          it is
 - `packages/nest/tests/pending-plan-materialization.test.js`
     - a scheduled switch to a newer version of the same plan binds that version
 - `packages/ui-vue/tests/use-tenant-billing-url.test.js`
@@ -9230,6 +9384,8 @@ _Tested by:_
         - for ten days into paid time, converted ${when}, it is charged for those ten days
     - an add-on the plan paid for includes whole
         - ends as paid time begins, without a refusal and without a charge
+        - ends where the plan names its feature by the key it had before, and is charged where
+          nothing was replaced
         - its line leaves a contract that stays for the plan
         - held by the plan and another add-on together, it ends, and the other stays
         - one that adds to a quota stays, and is charged
@@ -10851,7 +11007,8 @@ _Tested by:_
         - names the last day of one cancelled for later that runs on beside it
         - says an add-on that stays for its quota in the words a plan change uses for it
         - says nothing of add-ons where taking it touches none
-        - taking it sends the add-ons the card said end, for the server to check
+        - taking it sends the add-ons the card said end and the kind of offer it showed, for the
+          server to check
         - an offer that ends other add-ons by now is replaced by the one that stands, with what it
           ends
 - `packages/ui-vue-tenant/tests/component/a-retired-version-is-announced-beside-the-plan.test.ts`
@@ -10980,7 +11137,8 @@ _Tested by:_
     - what taking an offer that takes something away does to the add-ons beside the plan
         - names the add-on that ends on the day the switch takes effect, and no amount
         - names the last day of one cancelled for after it, which runs on to that day
-        - taking it sends the add-ons the card said end, for the server to check
+        - taking it sends the add-ons the card said end and the kind of offer it showed, for the
+          server to check
 - `packages/ui-vue-tenant/tests/component/an-upgrade-says-what-it-is-charged-for.test.ts`
     - a change scheduled for later says which add-ons end on its day
         - an add-on the plan will include: one sentence with the day, said once, and no amount
@@ -11756,6 +11914,18 @@ _Tested by:_
         - where one of two add-ons moved as it is ended, the other ends and is recorded, and the one
           that moved runs on with no record
         - a booking another request cancelled first runs on, and the activation names it
+- `packages/nest/tests/an-add-on-is-weighed-by-the-names-of-today.test.js`
+    - a plan change ends the add-on its plan holds under another name
+        - made now: 25.00 for the plan, 7.50 credited, 17.50 left to pay, and nothing said to be new
+        - once made, the add-on has ended and is credited, the contract keeps the names it was
+          concluded under, and it is not sold again
+        - scheduled for the end of the term: the add-on is named as ending, nothing is credited, and
+          the run ends it on the day
+        - an add-on switching to a version that renames the feature keeps it, and the add-on it
+          holds ends: 7.50 credited
+        - from a plan that names the feature by its old key to one that names it by the new one,
+          nothing is lost and nothing gained
+        - where nothing was replaced, the change ends nothing and brings the feature as new: 25.00
 - `packages/ui-vue-tenant/tests/component/an-upgrade-says-what-it-is-charged-for.test.ts`
     - a change says which add-ons it ends and what it credits for them
         - one add-on (Example A): what it is credited, and what is left to pay today
@@ -25111,6 +25281,10 @@ _Tested by:_
         - read alike in the marketing catalogue and in /billing/plans and /billing/bundles
         - differ where the plan itself lacks something: no offer of it is made
         - an add-on the plan holds whole is included on the page, and refused as covered
+        - an add-on the plan holds under another name is included on the page, and refused as
+          covered
+        - of two add-ons that bring one feature under two names, the page and the offer keep the
+          same one
         - differ over a feature a plan names as planned only: the offer alone refuses
         - differ over a feature an add-on names as planned only: the offer alone refuses
 
@@ -25243,6 +25417,10 @@ _Tested by:_
         - read alike in the marketing catalogue and in /billing/plans and /billing/bundles
         - differ where the plan itself lacks something: no offer of it is made
         - an add-on the plan holds whole is included on the page, and refused as covered
+        - an add-on the plan holds under another name is included on the page, and refused as
+          covered
+        - of two add-ons that bring one feature under two names, the page and the offer keep the
+          same one
         - differ over a feature a plan names as planned only: the offer alone refuses
         - differ over a feature an add-on names as planned only: the offer alone refuses
 
@@ -25853,6 +26031,8 @@ _Tested by:_
         - with an add-on of the offer, is not named by its contract, nor charged
     - concluding an offer that includes a running add-on whole
         - ends it at the moment of the conclusion, and names what includes it
+        - ends it where the offer names its feature by the key it had before, and names it beside
+          the offer where nothing was replaced
         - records no end of it, and neither credits nor charges it, as no contract charged it before
         - ends nothing where the conclusion is not written
         - a store that fails ending it leaves the conclusion standing, and the add-on running
@@ -25869,6 +26049,8 @@ _Tested by:_
         - ends what a conclusion committed and never ended, as one cut off before ending them
         - on the caller’s transaction, names what is still to end, and ends nothing
         - leaves alone an add-on booked after the conclusion, which it never included
+        - leaves alone an add-on the contract names and charges, once its feature replaces one of
+          the offer’s
         - ends nothing, and names nothing, once its contract no longer stands: ${what}
         - the caller’s own ending, come after a later contract took its place, ends nothing
         - a call that loses the race ends what the winner, on its own transaction, left running
@@ -32735,6 +32917,7 @@ _Tested by:_
     - switchToReplacement posts the version shown to /billing/retirement/switch, then reloads
     - taking an offer or switching early sends the add-ons the page said end, also where it said
       none
+    - taking an offer sends the kind of offer the page showed
     - switchBundleToReplacement posts the version shown to the booking’s switch, then reloads
     - acceptBundleVersionOffer posts the version shown to the booking’s offer, then reloads
     - useTenantBillingCatalog URL construction

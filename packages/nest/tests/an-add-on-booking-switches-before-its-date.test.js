@@ -28,6 +28,7 @@ import {
     subscriptionOf,
 } from './helpers/add-on-retirement-fixtures.js';
 import { sendingPort } from './helpers/version-notices.js';
+import { NAMES_AS_WRITTEN, namesWhere } from './helpers/features-of-the-code.js';
 
 const THE_DATE = new Date('2027-02-01T00:00:00.000Z');
 const BEFORE = new Date('2026-11-10T09:00:00.000Z');
@@ -43,7 +44,7 @@ async function announced(options = {}) {
  * The switch over `world`, with what it freezes, invalidates and records.
  * `ahead` are the plans the subscription is set to move to. `whileFreezing`
  * is what happens while the contract is being written; what it throws, the
- * freeze throws.
+ * freeze throws. `names` is what features go by today (`namesWhere`).
  */
 function switching(
     world,
@@ -55,6 +56,7 @@ function switching(
         settings = null,
         plansAhead = null,
         catalogs = null,
+        names = NAMES_AS_WRITTEN,
     } = {},
 ) {
     const frozen = [];
@@ -70,7 +72,7 @@ function switching(
             of: async (sub) => [...plansAheadListing(sub), ...ahead],
             inRhythmOf: async (sub) => [...plansAheadListing(sub), ...ahead],
         },
-        { invalidateTenant: (tenantId) => invalidated.push(tenantId) },
+        { ...names, invalidateTenant: (tenantId) => invalidated.push(tenantId) },
         {
             async assertPartyFor(tenantId, intended) {
                 asked.push({ tenantId, intended, version: versionOf(world, 'sb-t1') });
@@ -768,6 +770,24 @@ describe('a replacement the plan and the other add-ons came to hold whole after 
             params: { bundleName: 'Reports', coveredBy: 'Standard', date: '2027-02-01' },
         });
         assert.equal(versionOf(world, 'sb-t1'), RETIRED.id);
+    });
+
+    // @requirement SC-BUN-102 — What an add-on duplicates is weighed by the names features go by today
+    test('is refused where the plan names a feature of it by its old key, and goes through where nothing was replaced', async () => {
+        const holding = ['STANDARD_FEATURE', 'REPORTS', 'OLD_EXPORT'];
+        const names = namesWhere({ EXPORT: 'OLD_EXPORT' });
+        const world = await coveredAfterTheNotice(holding);
+        const apart = await coveredAfterTheNotice(holding);
+
+        const refused = await refusedWith(
+            switching(world, { names }).service.switchNow('t1', 'sb-t1', REPLACEMENT.id, BEFORE),
+        );
+        await switching(apart).service.switchNow('t1', 'sb-t1', REPLACEMENT.id, BEFORE);
+
+        assert.equal(refused.code, 'BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED');
+        assert.equal(refused.params.coveredBy, 'STANDARD');
+        assert.equal(versionOf(world, 'sb-t1'), RETIRED.id);
+        assert.equal(versionOf(apart, 'sb-t1'), REPLACEMENT.id);
     });
 
     test('is not shown as open on the page', async () => {

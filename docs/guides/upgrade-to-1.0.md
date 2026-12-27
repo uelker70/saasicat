@@ -9684,6 +9684,35 @@ it. A `plannedOnly` feature supplies nothing to an offer.
    once the feature is built. The guard and the tenant manifest no longer grant it to a plan that
    names it, as `EntitlementService` does not either. They grant the new key to a plan that holds the
    old one.
+5. **If a plan on sale holds an old key and an add-on the new one, or the other way round**, the
+   add-on is not sold beside that plan any more, since the customer has the feature already
+   (`SC-BUN-102`). An open checkout offer that names the two is refused with
+   `BUNDLE_ALREADY_COVERED` when it is concluded; the customer needs a new one without the add-on.
+6. **If your server calls the rules of `@saasicat/core` itself** (`resolveBundleCoverage`,
+   `coveredBundlesInSelection`, `selectChargeableBundles`, `addOnsAChangeEnds` and their
+   neighbours), they compare the keys you hand them. Features read from the public catalogue go by
+   today's names already; pass those from a source of your own, such as a stored plan version,
+   through `EntitlementService.standingNames()` first. A page that prices with the catalogue needs
+   no change.
+7. **If a version you have on sale only renames a feature**, customers on the version before are no
+   longer offered it. If it also brings something more and costs more, they can take it at once and
+   are charged the difference for the rest of the period, where they waited for the end of the term
+   before. From 49 to 52 a month, taken on 16 November, that is 1.50 for November. There is nothing
+   to change; check that you want to sell it that way.
+8. **If your notice port words features by key** — from `changes`, `retired.features`,
+   `replacement.features` or the two versions of an offer — give it the text for the new key. An
+   offer, the notice of a retirement and its reminder name the feature by it, and the preview of a
+   plan change does too, also where the retirement was announced before the rename.
+9. **If a page of yours takes an offer**, send the `class` of the offer it showed, beside the version:
+   `POST billing/version-offer/accept` and
+   `POST billing/subscription-bundles/:id/version-offer/accept` take it as an optional field. A switch
+   whose kind changed since is then refused with the offer as it stands, instead of applying and
+   charging at another time than your page said. The shipped pages send it; `acceptVersionOffer` and
+   `acceptBundleVersionOffer` of `useTenantBilling`, and `acceptVersionOffer` of
+   `useTenantSubscriptionBundles`, take it as their last argument.
+
+Publishing a version still compares the keys as written: one that renames a feature lists the old key
+as removed and asks for the confirmation, as before.
 
 [Change the feature vocabulary](change-the-feature-vocabulary.md) says what is sold until a version
 with the new key is published. There is no codemod step: which text a page needs is yours to say.

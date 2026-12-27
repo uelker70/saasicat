@@ -83,6 +83,7 @@ import {
 } from './add-ons-beside-a-change.service.js';
 import { SubscriberChargeService } from './charges/subscriber-charge.service.js';
 import {
+    AcceptBundleVersionOfferDto,
     AddSubscriptionBundleDto,
     CancelSubscriptionBundleDto,
     ReactivateSubscriptionBundleDto,
@@ -456,6 +457,7 @@ export function buildTenantSubscriptionBundlesController(
                 billingCycle: dto.billingCycle,
                 plansAhead: await this.plansAheadOf(sub),
                 featureNeeds: await this.service.featureNeedsOf(tenantId),
+                standingNames: await this.service.standingNames(),
                 startedAt: at,
             };
             return { sub, at, ...contract, beside, addOns, input };
@@ -625,9 +627,9 @@ export function buildTenantSubscriptionBundlesController(
          * Takes the newer version offered beside the booking (`SC-BUN-058`):
          * at once for an improvement and for more for more, at the end of the
          * booking's running term for one that takes something away. The body
-         * names the version the page showed; the offer is read again, and a
-         * different one is refused with `BUNDLE_VERSION_OFFER_CHANGED` and the
-         * offer as it stands.
+         * names the version the page showed, and may name the kind of offer it
+         * was; the offer is read again, and a different one is refused with
+         * `BUNDLE_VERSION_OFFER_CHANGED` and the offer as it stands.
          */
         @Post(':id/version-offer/accept')
         @UseGuards(TenantAdminGuard)
@@ -635,7 +637,7 @@ export function buildTenantSubscriptionBundlesController(
         async acceptVersionOffer(
             @Req() req: RequestLike,
             @Param('id', new ParseUUIDPipe()) subscriptionBundleId: string,
-            @Body() dto: SwitchSubscriptionBundleDto,
+            @Body() dto: AcceptBundleVersionOfferDto,
         ) {
             const tenantId = this.requireTenantId(req);
             const userId = this.requireUserId(req);
@@ -654,6 +656,8 @@ export function buildTenantSubscriptionBundlesController(
                 tenantId,
                 subscriptionBundleId,
                 dto.bundleVersionId,
+                new Date(),
+                dto.class,
             );
             await this.auditLog(
                 req,
@@ -752,6 +756,7 @@ export function buildTenantSubscriptionBundlesController(
                 parentEndsAt: sub.canceledEffectiveAt ?? sub.canceledAt ?? null,
                 plansAhead: await this.plansAheadOf(sub),
                 featureNeeds: await this.service.featureNeedsOf(tenantId),
+                standingNames: await this.service.standingNames(),
             };
             const addOns = reactivation?.addOns ?? null;
             return { sub, at, ...contract, beside, addOns, input };

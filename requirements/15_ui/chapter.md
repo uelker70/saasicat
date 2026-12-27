@@ -1257,6 +1257,7 @@ _Tested by:_
     - switchToReplacement posts the version shown to /billing/retirement/switch, then reloads
     - taking an offer or switching early sends the add-ons the page said end, also where it said
       none
+    - taking an offer sends the kind of offer the page showed
     - switchBundleToReplacement posts the version shown to the booking’s switch, then reloads
     - acceptBundleVersionOffer posts the version shown to the booking’s offer, then reloads
     - useTenantBillingCatalog URL construction

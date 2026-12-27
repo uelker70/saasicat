@@ -11,9 +11,6 @@
 
 import {
     BILLING_ERROR_CODES,
-    addOnsABookingEnds,
-    addOnsAChangeEnds,
-    addOnsAChangeKeepsForTheirQuota,
     dayInZone,
     daysAround,
     sumToCents,
@@ -27,9 +24,15 @@ import {
     type SubscriptionBundleRepository,
 } from '@saasicat/core';
 
+import type { StandingNames } from '../entitlement/feature-aliases.js';
 import { holdersNamed, type Named } from './add-on-covered.js';
 import type { AddOnsAhead } from './add-on-fits-plan.js';
 import { runningAt, type Running } from './add-ons-running-at.js';
+import {
+    addOnsABookingEnds,
+    addOnsAChangeEnds,
+    addOnsAChangeKeepsForTheirQuota,
+} from './coverage-by-todays-names.js';
 import type { SubscriberChargeService } from './charges/subscriber-charge.service.js';
 import { canBringForward, declaredEndOf } from './end-a-booking.js';
 import type { PlanChangePreviewIssue } from './plan-change-preview.service.js';
@@ -82,6 +85,8 @@ export interface AddOnsOfAPlanChangePorts {
      * retired, so none moves a booking.
      */
     readonly addOnsAhead?: AddOnsAhead | null;
+    /** The names by which the plan and the add-ons are weighed against each other. */
+    readonly standingNames: StandingNames;
 }
 
 /** The change, as the preview decided it. */
@@ -159,15 +164,20 @@ export async function addOnsOfAPlanChange(
     const running = change.running ?? (await runningAt(ports, change));
     const weighed = { target: change.target, keepsVersion: change.keepsVersion, running };
     return creditedEndings(ports, change, {
-        endings: addOnsAChangeEnds(weighed),
+        endings: addOnsAChangeEnds(ports.standingNames, weighed),
         holderName: change.target.name,
-        addOnsKeptForTheirQuota: keptForTheirQuota(weighed, change.target.name),
+        addOnsKeptForTheirQuota: keptForTheirQuota(
+            ports.standingNames,
+            weighed,
+            change.target.name,
+        ),
         endingHint: changeEndingHint,
     });
 }
 
 /** The add-ons a change leaves running for their quota alone, named against `targetName`. */
 function keptForTheirQuota(
+    standingNames: StandingNames,
     weighed: {
         readonly target: { readonly features: readonly string[] };
         readonly keepsVersion: boolean;
@@ -175,7 +185,7 @@ function keptForTheirQuota(
     },
     targetName: string,
 ): AddOnKeptForItsQuotaView[] {
-    return addOnsAChangeKeepsForTheirQuota(weighed).map(({ addOn, coverage }) => ({
+    return addOnsAChangeKeepsForTheirQuota(standingNames, weighed).map(({ addOn, coverage }) => ({
         subscriptionBundleId: addOn.subscriptionBundleId,
         bundleName: addOn.label,
         coveredBy: holdersNamed(targetName, coverage),
@@ -205,9 +215,13 @@ export async function addOnsOfAScheduledChange(
         { ...ports, charges: null },
         { ...change, chargeNet: 0 },
         {
-            endings: addOnsAChangeEnds(weighed),
+            endings: addOnsAChangeEnds(ports.standingNames, weighed),
             holderName: change.target.name,
-            addOnsKeptForTheirQuota: keptForTheirQuota(weighed, change.target.name),
+            addOnsKeptForTheirQuota: keptForTheirQuota(
+                ports.standingNames,
+                weighed,
+                change.target.name,
+            ),
             endingHint: (bundleName, coveredBy) => ({
                 code: BILLING_ERROR_CODES.ADD_ON_ENDS_AT_SCHEDULED_CHANGE,
                 message: `${coveredBy} includes every feature of ${bundleName}, so ${bundleName} ends on ${date}, when the change takes effect.`,
@@ -257,7 +271,11 @@ export async function addOnsOfABooking(
 ): Promise<AddOnsOfAPlanChange> {
     const running = await runningAt(ports, booking);
     return creditedEndings(ports, booking, {
-        endings: addOnsABookingEnds({ plan: booking.plan, added: booking.added, running }),
+        endings: addOnsABookingEnds(ports.standingNames, {
+            plan: booking.plan,
+            added: booking.added,
+            running,
+        }),
         holderName: booking.plan.name,
         addOnsKeptForTheirQuota: [],
         endingHint: bookingEndingHint,
@@ -319,7 +337,11 @@ export async function addOnsOfASelection(
     let running: readonly (Running | ChosenRunning)[] = await runningAt(ports, selection);
     const turns: AddOnsOfAChosenBooking[] = [];
     for (const [position, chosen] of selection.chosen.entries()) {
-        const endings = addOnsABookingEnds({ plan: selection.plan, added: chosen, running });
+        const endings = addOnsABookingEnds(ports.standingNames, {
+            plan: selection.plan,
+            added: chosen,
+            running,
+        });
         const ofRunning = endings.flatMap(({ addOn, coverage }) =>
             isChosen(addOn) ? [] : [{ addOn, coverage }],
         );

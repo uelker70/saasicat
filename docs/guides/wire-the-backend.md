@@ -2001,6 +2001,12 @@ for a booking and an undoing, after which the page reads the preview or the list
 field nothing is compared. A plan change reads its preview again as it is written. The shipped
 pages send the field and, on a refusal, show the step as it now stands and ask again.
 
+Taking an offer also takes the kind of offer the page showed, as `class` in the body (`SC-BUN-102`):
+the `class` of the offer. The kind says when the switch applies and what is charged at once, and a
+release that declares a replaced feature can change it while the page is open. Where the offer is of
+another kind by now, the answer is `409 VERSION_OFFER_CHANGED` with the offer as it stands, and
+nothing is written. Without the field the kind is not compared. The shipped pages send it.
+
 **What the operator sees.** The contract the step writes has no line for an add-on that ended, and a
 line of its own, priced at 0, that says why, in German and in English (`SC-LANG-015`): "DMS ist
 jetzt in Business enthalten: … / DMS is now included in Business: …" (`kind: 'discount'`,
@@ -5256,21 +5262,22 @@ date is not reached by it and is offered as any other; in a trial, the replaceme
 trial to end, as the early switch does.
 
 **Taking it.** `POST /billing/subscription-bundles/:id/version-offer/accept` with the version the
-page showed (`{ bundleVersionId }`), for the tenant's administrators, audited as
-`SWITCH_ADD_ON_VERSION` or `SCHEDULE_ADD_ON_VERSION_SWITCH` (`SC-BUN-058`). An improvement and more
-for more apply at once and keep the booking's period, terms, rhythm and minimum term; the contract
-the switch writes marks the booking's new line (`metadata.addOnSwitch`), and where the new version
-is dearer in the booking's rhythm the journal charges the prorated difference for the rest of the
+page showed and the kind of offer it was (`{ bundleVersionId, class }`), for the tenant's
+administrators, audited as `SWITCH_ADD_ON_VERSION` or `SCHEDULE_ADD_ON_VERSION_SWITCH`
+(`SC-BUN-058`). `class` may be left out; then the kind is not compared. An improvement and more for
+more apply at once and keep the booking's period, terms, rhythm and minimum term; the contract the
+switch writes marks the booking's new line (`metadata.addOnSwitch`), and where the new version is
+dearer in the booking's rhythm the journal charges the prorated difference for the rest of the
 booking's period, as an entry of origin `bundleChange`, and nothing where it is not. A switch whose
 contract cannot be written is put back and refused. In a trial the booking moves and nothing is
 charged; a contract concluded to begin later names the new version from its first day
 (`SC-BUN-094`). A version that takes something away is scheduled for the end of the booking's
 running term — the later of its period end and its minimum term, never after the subscription ends —
 and the booking carries it as `pendingBundleVersionId`, `pendingVersionEffectiveAt` and, in the
-list, `pendingVersion`. A version named that is no longer the one offered is refused with
-`BUNDLE_VERSION_OFFER_CHANGED` (409) and the offer as it stands — `offer: null` where none is left,
-such as for a version the plan and the add-ons came to hold whole since the page was shown; nothing
-moves and nothing is written.
+list, `pendingVersion`. A version named that is no longer the one offered, or a `class` that is no
+longer its kind, is refused with `BUNDLE_VERSION_OFFER_CHANGED` (409) and the offer as it stands —
+`offer: null` where none is left, such as for a version the plan and the add-ons came to hold whole
+since the page was shown; nothing moves and nothing is written.
 
 **A booking that ends meanwhile.** A switch, at once or for the end of the term, is written only
 while the booking's cancellation stands as the request read it (`SC-BUN-091`): the platform hands it

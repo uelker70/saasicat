@@ -439,6 +439,10 @@ _Tested by:_
         - read alike in the marketing catalogue and in /billing/plans and /billing/bundles
         - differ where the plan itself lacks something: no offer of it is made
         - an add-on the plan holds whole is included on the page, and refused as covered
+        - an add-on the plan holds under another name is included on the page, and refused as
+          covered
+        - of two add-ons that bring one feature under two names, the page and the offer keep the
+          same one
         - differ over a feature a plan names as planned only: the offer alone refuses
         - differ over a feature an add-on names as planned only: the offer alone refuses
 
@@ -571,6 +575,10 @@ _Tested by:_
         - read alike in the marketing catalogue and in /billing/plans and /billing/bundles
         - differ where the plan itself lacks something: no offer of it is made
         - an add-on the plan holds whole is included on the page, and refused as covered
+        - an add-on the plan holds under another name is included on the page, and refused as
+          covered
+        - of two add-ons that bring one feature under two names, the page and the offer keep the
+          same one
         - differ over a feature a plan names as planned only: the offer alone refuses
         - differ over a feature an add-on names as planned only: the offer alone refuses
 
@@ -1181,6 +1189,8 @@ _Tested by:_
         - with an add-on of the offer, is not named by its contract, nor charged
     - concluding an offer that includes a running add-on whole
         - ends it at the moment of the conclusion, and names what includes it
+        - ends it where the offer names its feature by the key it had before, and names it beside
+          the offer where nothing was replaced
         - records no end of it, and neither credits nor charges it, as no contract charged it before
         - ends nothing where the conclusion is not written
         - a store that fails ending it leaves the conclusion standing, and the add-on running
@@ -1197,6 +1207,8 @@ _Tested by:_
         - ends what a conclusion committed and never ended, as one cut off before ending them
         - on the caller’s transaction, names what is still to end, and ends nothing
         - leaves alone an add-on booked after the conclusion, which it never included
+        - leaves alone an add-on the contract names and charges, once its feature replaces one of
+          the offer’s
         - ends nothing, and names nothing, once its contract no longer stands: ${what}
         - the caller’s own ending, come after a later contract took its place, ends nothing
         - a call that loses the race ends what the winner, on its own transaction, left running

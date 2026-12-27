@@ -13,6 +13,7 @@ import type {
     VersionRetiredNotice,
 } from '@saasicat/core';
 
+import type { StandingNames } from '../entitlement/feature-aliases.js';
 import { coverageOfAVersionMovedTo } from './add-on-covered.js';
 import type { AddOnsAhead } from './add-on-fits-plan.js';
 import type { UnreadPlans } from './bundle-version-offer.service.js';
@@ -37,6 +38,8 @@ export interface HeldWholeSources {
     readonly catalogs: PlanCatalogSource | null;
     /** The add-on retirements told, which move the other add-ons by their date. */
     readonly addOnsAhead: AddOnsAhead | null;
+    /** The names by which the version is weighed against the plan and the other add-ons. */
+    readonly standingNames: StandingNames;
 }
 
 /**

@@ -493,8 +493,8 @@ export class TenantBillingController {
      * Takes the version offer (`SC-SUB-021`): at once for an improvement and
      * for more for more, at the end of the term for one that takes something
      * away. The body names the version the page showed, and may name the
-     * add-ons it said would end; the offer is read again, and a different one
-     * is refused with `VERSION_OFFER_CHANGED`.
+     * add-ons it said would end and the kind of offer it was; the offer is read
+     * again, and a different one is refused with `VERSION_OFFER_CHANGED`.
      * Changes what the tenant pays, so it asks for the tenant's administrator.
      */
     @Post('version-offer/accept')
@@ -510,6 +510,7 @@ export class TenantBillingController {
             dto.planVersionId,
             new Date(),
             dto.addOnsEnding,
+            dto.class,
         );
         await this.auditLog(
             req,

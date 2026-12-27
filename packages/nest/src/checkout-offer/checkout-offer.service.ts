@@ -51,6 +51,7 @@ import {
 
 import { BUNDLE_REPOSITORY_TOKEN } from '../catalog/catalog.tokens.js';
 import { SUBSCRIPTION_REPOSITORY_TOKEN } from '../entitlement/entitlement.tokens.js';
+import type { StandingNames } from '../entitlement/feature-aliases.js';
 import { cancellationHasLanded } from '../entitlement/landed-cancellation.js';
 import { sameAddOn } from '../billing/add-on-already-booked.js';
 import {
@@ -59,6 +60,7 @@ import {
 } from '../billing/add-ons-beside-a-change.service.js';
 import { endsTheAddOnsShown } from '../billing/add-ons-a-plan-change-ends.js';
 import { addOnOfPromotion } from '../billing/promotion-target.js';
+import { isOfTheAddOn } from '../billing/contract-ahead.js';
 import { grantMovedTo } from '../billing/contract-grant.js';
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from '../billing/subscription-bundles.tokens.js';
 import {
@@ -483,7 +485,7 @@ export class CheckoutOfferService {
      * is kept for amounts that no longer match.
      */
     async consume(id: string): Promise<CheckoutOfferRow> {
-        await this.assertConsumable(id, []);
+        await this.assertConsumable(id, [], await this.pricing.standingNames());
         return this.repo.consume(id);
     }
 
@@ -598,9 +600,11 @@ export class CheckoutOfferService {
             callersTransaction === undefined &&
             ((await this.returns?.makeWhatWasDueBeforeTheEnd(tenantId, now)) ?? false);
         const running = await this.runningAddOnsOf(tenantId, callersTransaction);
+        const standingNames = await this.pricing.standingNames();
         const existing = await this.assertConsumable(
             id,
             running.map(({ version }) => version),
+            standingNames,
             callersTransaction,
         );
         await this.assertFirstContract(contracts, existing.id, contractOptions, callersTransaction);
@@ -613,7 +617,11 @@ export class CheckoutOfferService {
             callersTransaction,
         );
         await this.assertBookedVersionsAgree(existing, running, callersTransaction);
-        const holds = await this.pricing.heldByTheOffer(existing, callersTransaction);
+        const holds = await this.pricing.heldByTheOffer(
+            existing,
+            standingNames,
+            callersTransaction,
+        );
         const weighed = this.weighBeside(existing, holds, running, now, contractOptions);
         const { beside, ending } = weighed;
         if (addOnsShown && !endsTheAddOnsShown({ addOnsEnding: ending }, addOnsShown)) {
@@ -790,8 +798,11 @@ export class CheckoutOfferService {
      * ended yet, weighed as `conclude` weighs them, from its offer and its
      * contract. Only a booking that began by the time the contract was agreed
      * takes part: one booked after it was booked beside the contract, not
-     * beside the offer, and is not the conclusion's to end. None is, once the
-     * contract no longer stands (`stillBinds`).
+     * beside the offer, and is not the conclusion's to end. Nor is one the
+     * contract names on a line of its own: it was agreed beside the offer and
+     * is charged for, whatever the features go by since, and ending it here
+     * would credit nothing. None is, once the contract no longer stands
+     * (`stillBinds`).
      */
     private async stillIncluded(
         { offer, contract }: ConcludedCheckoutOffer,
@@ -800,16 +811,18 @@ export class CheckoutOfferService {
         if (!stillBinds(contract, new Date())) {
             return { ...this.includedBy({ offer, contract }, contract), addOns: [] };
         }
-        const holds = await this.pricing.heldByTheOffer(offer, tx);
+        const holds = await this.pricing.heldByTheOffer(
+            offer,
+            await this.pricing.standingNames(),
+            tx,
+        );
         const running = (await this.runningAddOnsOf(contract.tenantId, tx)).filter(
             ({ booking }) => booking.startedAt <= contract.agreedAt,
         );
-        const { ending } = this.endingsOf(
-            addOnsAnOfferHolds(offer, holds, running),
-            holds.plan.name,
-            new Date(),
-            contract,
+        const included = addOnsAnOfferHolds(offer, holds, running).filter(
+            ({ addOn }) => !contract.lineItems.some((line) => isOfTheAddOn(line, addOn.version)),
         );
+        const { ending } = this.endingsOf(included, holds.plan.name, new Date(), contract);
         return {
             ...this.includedBy({ offer, contract }, contract),
             addOns: readOnAsWeighed(ending, running),
@@ -896,7 +909,7 @@ export class CheckoutOfferService {
     ): Promise<AddOnsBesideAnOfferView> {
         const offer = await this.getById(offerId);
         this.assertOpen(offer, 'consumed');
-        const holds = await this.pricing.heldByTheOffer(offer);
+        const holds = await this.pricing.heldByTheOffer(offer, await this.pricing.standingNames());
         const running = await this.runningAddOnsOf(tenantId);
         const now = new Date();
         const at = laterOf(now, options.effectiveFrom ?? now);
@@ -1149,12 +1162,13 @@ export class CheckoutOfferService {
     private async assertConsumable(
         id: string,
         running: readonly BundleVersionRow[],
+        standingNames: StandingNames,
         tx?: TransactionContext,
     ): Promise<CheckoutOfferRow> {
         const existing = await this.getById(id, tx);
         this.assertOpen(existing, 'consumed');
         await this.assertBundleVersionsStillBookable(existing, tx);
-        await this.pricing.assertPricedByCatalogue(existing, running, tx);
+        await this.pricing.assertPricedByCatalogue(existing, running, standingNames, tx);
         return existing;
     }
 

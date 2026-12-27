@@ -8,6 +8,7 @@
 
 import type { BundleRepository, SubscriptionBundleRecord } from '@saasicat/core';
 
+import type { StandingNames } from '../entitlement/feature-aliases.js';
 import type { AddOnAhead } from './add-on-fits-plan.js';
 
 /** The switch a booking has scheduled to a newer version, as what it continues on; null where none. */
@@ -85,25 +86,37 @@ export function versionIdAt(
 /**
  * Those of `features` — the features of the version `booking` runs on at
  * `at` — that it keeps past that moment: every version it continues on
- * afterwards (`versionsAheadOf`) brings them too. What it holds for another add-on
- * (`RunningAddOn.keeps`): one it is about to give up would be lost once it
- * has moved, had another ended for it. A version ahead that cannot be read
- * keeps nothing, so the other add-on moves rather than the tenant losing a
- * feature.
+ * afterwards (`versionsAheadOf`) brings them too, by the names features go by
+ * then and now (`standingNames`), so a version that renames a feature gives
+ * none up. What it holds for another add-on (`RunningAddOn.keeps`): one it is
+ * about to give up would be lost once it has moved, had another ended for it.
+ * A version ahead that cannot be read keeps nothing, so the other add-on moves
+ * rather than the tenant losing a feature.
  */
 export async function featuresKeptPast(
     bundles: Pick<BundleRepository, 'findVersionById'>,
     booking: SubscriptionBundleRecord,
-    { at, told, features }: { at: Date; told: readonly AddOnAhead[]; features: readonly string[] },
+    {
+        at,
+        told,
+        features,
+        standingNames,
+    }: {
+        at: Date;
+        told: readonly AddOnAhead[];
+        features: readonly string[];
+        standingNames: StandingNames;
+    },
 ): Promise<string[]> {
     const ahead = versionsAheadOf(booking, toldRetirementOf(booking, told)).filter(
         (step) => new Date(step.effectiveAt) > at,
     );
-    let kept = [...features];
+    let kept = standingNames(features);
     for (const step of ahead) {
         const version = await bundles.findVersionById(step.replacementBundleVersionId);
         if (!version) return [];
-        kept = kept.filter((feature) => version.features.includes(feature));
+        const brought = new Set(standingNames(version.features));
+        kept = kept.filter((feature) => brought.has(feature));
     }
     return kept;
 }

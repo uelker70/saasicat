@@ -29,6 +29,7 @@ import {
 } from '../dist/testing/index.js';
 import { ISSUER } from './helpers/invoice-run.js';
 import { boundPlanVersion, planVersionReads } from './helpers/subscription-fixtures.js';
+import { NAMES_AS_WRITTEN } from './helpers/features-of-the-code.js';
 
 const STANDARD = {
     id: 'STANDARD',
@@ -95,6 +96,7 @@ async function composed({ promoVisibleToBilling }) {
     const subscribers = new FakeSubscriberRepository();
     await subscribers.createForTenant({ tenantId: 't1', legalName: 'Tenant One GmbH' });
     const entitlements = {
+        ...NAMES_AS_WRITTEN,
         invalidateTenant() {},
         computeContractLimits: async () => ({
             limits: { plan: 'STANDARD', quotas: {}, features: new Set() },

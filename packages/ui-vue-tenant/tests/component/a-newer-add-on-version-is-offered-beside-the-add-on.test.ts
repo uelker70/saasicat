@@ -252,7 +252,7 @@ describe('taking a newer add-on version', () => {
         await flushPromises();
 
         expect(http.asked).toContain(
-            'POST /billing/subscription-bundles/sb-1/version-offer/accept {"bundleVersionId":"bv-2"}',
+            'POST /billing/subscription-bundles/sb-1/version-offer/accept {"bundleVersionId":"bv-2","class":"improvement"}',
         );
         expect(wrapper.text()).toContain('Seats runs on version 2 now.');
         expect(offerCards(wrapper.element)).toEqual([]);
@@ -435,7 +435,7 @@ describe('taking a newer add-on version', () => {
         await flushPromises();
 
         expect(http.asked).toContain(
-            'POST /api/billing/subscription-bundles/sb-1/version-offer/accept {"bundleVersionId":"bv-2"}',
+            'POST /api/billing/subscription-bundles/sb-1/version-offer/accept {"bundleVersionId":"bv-2","class":"improvement"}',
         );
         expect(wrapper.text()).toContain('runs on version 2 now.');
     });

@@ -866,6 +866,7 @@ async function onTakeBundleOffer(subscriptionBundleId: string, bundleVersionId: 
         const result = await billing.acceptBundleVersionOffer(
             subscriptionBundleId,
             bundleVersionId,
+            booking?.offer?.class,
         );
         const words = effectiveI18n.value;
         const said = result.immediate
@@ -1020,11 +1021,13 @@ async function onTakeVersionOffer(planVersionId: string): Promise<void> {
     offerError.value = null;
     versionSwitchNote.value = null;
     try {
-        // What the card said ends, for the server to check; an older server names none.
+        // What the card said ends and the kind of offer it showed, for the
+        // server to check; an older server names no add-ons.
         const shown = 'addOnsEnding' in taken ? taken.addOnsEnding : undefined;
         const result = await billing.acceptVersionOffer(
             planVersionId,
             shown?.map((addOn) => addOn.subscriptionBundleId),
+            taken.class,
         );
         const version = String(taken.offered.version);
         versionSwitchNote.value = result.immediate

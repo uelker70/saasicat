@@ -76,23 +76,24 @@ import {
 } from './add-on-fits-plan.js';
 import { resolveBundlePriceNet } from './bundle-price.js';
 import {
+    coveredBundlesInSelection,
+    standingNamesFrom,
+    type NamesOfFeatures,
+} from './coverage-by-todays-names.js';
+import {
     BUNDLE_REPOSITORY_TOKEN,
     CATALOG_ENTRY_REPOSITORY_TOKEN,
 } from '../catalog/catalog.tokens.js';
 import type { EntitlementService } from '../entitlement/entitlement.service.js';
 import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
+import type { StandingNames } from '../entitlement/feature-aliases.js';
 import { answeringRefusals } from '../errors/answering-refusals.js';
 import {
     bundleVersionNotFound,
     bundleVersionNotOnSale,
     type BundleBookingRefusal,
 } from './bundle-version-not-on-sale.js';
-import {
-    BILLING_ERROR_CODES,
-    calendarMonthsAfterInZone,
-    coveredBundlesInSelection,
-    installationZoneOf,
-} from '@saasicat/core';
+import { BILLING_ERROR_CODES, calendarMonthsAfterInZone, installationZoneOf } from '@saasicat/core';
 import {
     SELF_SERVICE_BLOCKED_BUNDLES_TOKEN,
     type SelfServiceBlockedBundles,
@@ -183,6 +184,12 @@ export interface AddBundleToSubscriptionInput {
      */
     featureNeeds?: FeatureNeeds;
     /**
+     * The names by which the add-on is weighed against the plan and the other
+     * add-ons (`SubscriptionBundlesService.standingNames`), read before the
+     * lock like `featureNeeds`. Left out, the booking reads them itself.
+     */
+    standingNames?: StandingNames;
+    /**
      * The versions of the add-ons booked with this one on the same
      * transaction, all of them or none: each may bring what another needs,
      * whichever is written first. None unless named.
@@ -259,6 +266,8 @@ export interface ReactivateBundleInput {
     plansAhead: readonly PlanAhead[];
     /** What decides whether the add-on has the features it needs, as for a booking. */
     featureNeeds?: FeatureNeeds;
+    /** The names by which the add-on is weighed against what runs beside it, as for a booking. */
+    standingNames?: StandingNames;
 }
 
 /**
@@ -306,7 +315,8 @@ export class SubscriptionBundlesService {
         @Optional()
         @Inject(ENTITLEMENT_SERVICE_TOKEN)
         private readonly entitlements:
-            (Pick<EntitlementService, 'invalidateTenant'> & GrantsOfTenants) | null = null,
+            | (Pick<EntitlementService, 'invalidateTenant'> & GrantsOfTenants & NamesOfFeatures)
+            | null = null,
         // What each feature needs, as the preview reads it; without it no
         // add-on is held to need any.
         @Optional()
@@ -384,6 +394,7 @@ export class SubscriptionBundlesService {
             name: await planNamed(this.catalogs, plan.planKey),
             features: plan.features,
         };
+        const standingNames = await this.standingNames();
         const entries = await Promise.all(
             bundleVersionIds.map(async (id) => {
                 const bv = await this.bundles.findVersionById(id);
@@ -398,7 +409,7 @@ export class SubscriptionBundlesService {
                 const entry: BundleOnThePlan = {
                     monthlyNet: resolveBundlePriceNet(bv, plan.planKey, 'MONTHLY'),
                     yearlyNet: resolveBundlePriceNet(bv, plan.planKey, 'YEARLY'),
-                    standing: addOnStanding(bv, named, running),
+                    standing: addOnStanding(standingNames, bv, named, running),
                 };
                 return [id, entry] as const;
             }),
@@ -423,6 +434,11 @@ export class SubscriptionBundlesService {
     /** The needs an add-on of `tenantId` is judged by, for a booking under a lock (`featureNeedsOf`). */
     featureNeedsOf(tenantId: string | null): Promise<FeatureNeeds> {
         return featureNeedsOf(tenantId, this.catalogEntries, this.entitlements);
+    }
+
+    /** The names an add-on is weighed by, for a booking under a lock (`standingNamesFrom`). */
+    standingNames(): Promise<StandingNames> {
+        return standingNamesFrom(this.entitlements);
     }
 
     /**
@@ -636,6 +652,7 @@ export class SubscriptionBundlesService {
         // What is left out here as covered takes nothing from the others: the
         // plan and those kept bring every feature it does.
         for (const { bundle, coverage } of coveredBundlesInSelection(
+            surroundings.standingNames,
             booking.planFeatures,
             chosen.filter((addOn) => !lacking.has(addOn)),
         )) {
@@ -727,6 +744,7 @@ export class SubscriptionBundlesService {
             | 'planCycle'
             | 'parentEndsAt'
             | 'plansAhead'
+            | 'standingNames'
         >,
         tx?: TransactionContext,
     ): Promise<BookingSurroundings> {
@@ -748,6 +766,7 @@ export class SubscriptionBundlesService {
                 ),
                 parentEndsAt: of.parentEndsAt,
             },
+            standingNames: of.standingNames ?? (await this.standingNames()),
         };
     }
 
@@ -774,11 +793,15 @@ export class SubscriptionBundlesService {
     }
 }
 
-/** What a booking runs beside: the plan, by its name too, the add-ons running, and what lies ahead. */
+/**
+ * What a booking runs beside: the plan, by its name too, the add-ons running,
+ * and what lies ahead — and the names all of them are weighed by.
+ */
 interface BookingSurroundings {
     readonly plan: PlanBeside & PlanNamed;
     readonly running: readonly BundleVersionRow[];
     readonly ahead: WhatLiesAhead;
+    readonly standingNames: StandingNames;
 }
 
 /** What an add-on booked beside `surroundings` can take a feature it needs from. */
@@ -800,12 +823,18 @@ function whereItCannotRun(
     beside: BookingSurroundings,
     timeZone: string,
 ): BundleBookingRefusal | null {
-    const { plan } = beside;
+    const { plan, standingNames } = beside;
     const [misfit] = addOnMisfits(version, plan, addOnCycle);
     if (misfit) return misfitRefusal(misfit, version, plan, addOnCycle);
-    const covered = addOnCovered(version, plan, beside.running);
+    const covered = addOnCovered(standingNames, version, plan, beside.running);
     if (covered) return covered;
-    const [refusal] = plansAheadRefusals(version, addOnCycle, beside.ahead, timeZone);
+    const [refusal] = plansAheadRefusals(
+        standingNames,
+        version,
+        addOnCycle,
+        beside.ahead,
+        timeZone,
+    );
     return refusal ?? null;
 }
 

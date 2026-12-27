@@ -316,6 +316,7 @@ describe('a tenant books a bundle', () => {
             subscriptionId: 'sub-1',
             bundleVersionId: 'bv-1',
             currentPlanKey: 'PRO',
+            planFeatures: [],
             startedAt: at('2026-02-21'),
             parentEndsAt: null,
             planCycle: 'MONTHLY',

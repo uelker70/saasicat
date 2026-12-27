@@ -30,6 +30,7 @@ import type {
 import { BUNDLE_REPOSITORY_TOKEN } from '../catalog/catalog.tokens.js';
 import type { EntitlementService } from '../entitlement/entitlement.service.js';
 import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
+import type { StandingNames } from '../entitlement/feature-aliases.js';
 import { latestAgreementOf } from '../subscription-contract/contract-agreement.js';
 import {
     contractTotalsOf,
@@ -64,10 +65,14 @@ import type { PlanCatalogSource } from './plan-catalog-source.js';
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from './subscription-bundles.tokens.js';
 import { SUBSCRIPTION_NOTICE_REPOSITORY_TOKEN } from './tenant-billing.tokens.js';
 
-/** A contract that has not begun, and the rate it is written at when it follows a booking. */
+/**
+ * A contract that has not begun, with what it is written by when it follows a
+ * booking: the rate, and the names features go by, read before the lock.
+ */
 export interface ContractAhead {
     readonly contract: SubscriptionContractRecord;
     readonly taxRate: number;
+    readonly standingNames: StandingNames;
 }
 
 /** The change of the add-ons a contract follows, where it is more than an end. */
@@ -112,7 +117,10 @@ export class ContractAheadService {
         private readonly bundles: Pick<BundleRepository, 'findVersionById'>,
         @Inject(BookingLock) private readonly lock: BookingLock,
         @Inject(ENTITLEMENT_SERVICE_TOKEN)
-        private readonly entitlements: Pick<EntitlementService, 'invalidateTenant'>,
+        private readonly entitlements: Pick<
+            EntitlementService,
+            'invalidateTenant' | 'standingNames'
+        >,
         @Inject(DiscountsAsCharged) private readonly discounts: DiscountsAsCharged,
         // Optional: without the record of the add-ons a booking ended, nothing
         // is credited for them, and the contract names no end.
@@ -138,7 +146,12 @@ export class ContractAheadService {
      */
     async ahead(tenantId: string, at: Date): Promise<ContractAhead | null> {
         const contract = await this.find(tenantId, at);
-        return contract && { contract, taxRate: await this.rateFrom(contract) };
+        if (!contract) return null;
+        return {
+            contract,
+            taxRate: await this.rateFrom(contract),
+            standingNames: await this.entitlements.standingNames(),
+        };
     }
 
     /**
@@ -207,14 +220,14 @@ export class ContractAheadService {
      * the refusal of an add-on booked that cannot run beside the contract.
      */
     async follow(
-        { contract, taxRate }: ContractAhead,
+        { contract, taxRate, standingNames }: ContractAhead,
         subscriptionId: string,
         tx: TransactionContext,
         change: AddOnChange = {},
     ): Promise<SubscriptionContractRecord | null> {
         const bookings = await this.bookingsOf(subscriptionId, tx);
-        this.assertRunsBeside(contract, bookings, change.booked);
-        const continued = contractContinued(contract, bookings, {
+        this.assertRunsBeside(standingNames, contract, bookings, change.booked);
+        const continued = contractContinued(standingNames, contract, bookings, {
             addOnSwitch: change.addOnSwitch,
             credited: await this.linesOfTheEnds(contract, subscriptionId, bookings, tx),
         });
@@ -331,7 +344,8 @@ export class ContractAheadService {
             // can call for a contract that says what the bookings do already.
             const isAhead = contract.effectiveFrom > now;
             const from = isAhead ? contract.effectiveFrom : now;
-            const continued = contractContinued(contract, bookings, { from });
+            const standingNames = await this.entitlements.standingNames();
+            const continued = contractContinued(standingNames, contract, bookings, { from });
             if (!continued) return;
             if (isAhead) {
                 await this.followAfterwards(tenantId, subscriptionId, { unasked: true });
@@ -357,6 +371,7 @@ export class ContractAheadService {
     }
 
     private assertRunsBeside(
+        standingNames: StandingNames,
         contract: SubscriptionContractRecord,
         bookings: readonly BookingBesideTheContract[],
         booked: AddOnChange['booked'],
@@ -364,7 +379,7 @@ export class ContractAheadService {
         const version = bookings.find((one) => one.version.id === booked?.bundleVersionId)?.version;
         if (!booked || !version) return;
         const cycle = booked.billingCycle ?? planOfTheContract(contract).billingCycle;
-        const refusal = refusalBesideTheContract(contract, version, cycle);
+        const refusal = refusalBesideTheContract(standingNames, contract, version, cycle);
         if (refusal) throw new UnprocessableEntityException(refusal);
     }
 

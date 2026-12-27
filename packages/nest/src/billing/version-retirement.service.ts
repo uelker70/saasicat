@@ -83,9 +83,11 @@ import {
 } from './add-on-fits-plan.js';
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from './subscription-bundles.tokens.js';
 import { AddOnsBesideAChangeService } from './add-ons-beside-a-change.service.js';
+import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
 import { cancellationHasLanded, cancellationLandsAt } from '../entitlement/landed-cancellation.js';
 import { actorTagOf } from '../core/web-audit.js';
 import { ContractsUnderRetirementService } from './contracts-under-retirement.service.js';
+import { standingNamesFrom, type NamesOfFeatures } from './coverage-by-todays-names.js';
 import {
     NOTICE_CLAIM_LEASE_MS,
     NOTICE_DELIVERY_TIMEOUT_MS,
@@ -94,6 +96,7 @@ import {
 import { PLAN_CATALOG_SETTINGS_TOKEN } from './plan-catalog.module.js';
 import {
     groupByRetiredVersion,
+    noticeByTodaysNames,
     remindedByRetirement,
     retirementNoticesOnRecord,
     retirementsOfItsVersion,
@@ -190,6 +193,10 @@ export class VersionRetirementService implements OnModuleInit, PlanVersionEnding
         // reaches every running subscription.
         @Inject(ContractsUnderRetirementService)
         private readonly underContract: ContractsUnderRetirementService | null = null,
+        // The names the versions are compared by (`standingNamesFrom`). Provided
+        // wherever this module is; null only in a service constructed directly.
+        @Inject(ENTITLEMENT_SERVICE_TOKEN)
+        private readonly entitlements: NamesOfFeatures | null = null,
     ) {
         // A retirement counts from its notice reaching somebody, so one the
         // application tells nobody of is tried again.
@@ -258,8 +265,9 @@ export class VersionRetirementService implements OnModuleInit, PlanVersionEnding
         }
         const retired = await this.versionOf(retiredId);
         const replacement = await this.versionOf(replacementId);
-        const retiredPlan = planOfVersion(retired.planId, retired);
-        const replacementPlan = planOfVersion(replacement.planId, replacement);
+        const standingNames = await standingNamesFrom(this.entitlements);
+        const retiredPlan = planOfVersion(standingNames, retired.planId, retired);
+        const replacementPlan = planOfVersion(standingNames, replacement.planId, replacement);
         const { changes } = classifyVersionOffer(
             comparedFieldsOf(retiredPlan),
             comparedFieldsOf(replacementPlan),
@@ -532,13 +540,15 @@ export class VersionRetirementService implements OnModuleInit, PlanVersionEnding
     /**
      * The notice a waiting one goes out as at `at`, counted from then — its
      * date, its last day to cancel and the add-ons that end on that date as
-     * they stand now — or null where it waits on (`readinessOf`).
+     * they stand now, its versions by the names features go by today — or null
+     * where it waits on (`readinessOf`).
      */
     private async noticeToSend(
-        stored: VersionRetiredNotice,
+        recorded: VersionRetiredNotice,
         sub: SubscriptionUsageRecord | undefined,
         at: Date,
     ): Promise<VersionRetiredNotice | null> {
+        const stored = noticeByTodaysNames(await standingNamesFrom(this.entitlements), recorded);
         const readiness = await this.readinessOf(stored, sub, at);
         if (!sub || !('ready' in readiness)) return null;
         const reach = readiness.ready;
@@ -597,8 +607,9 @@ export class VersionRetirementService implements OnModuleInit, PlanVersionEnding
 
     /**
      * The retirement that reaches the subscription and has not taken effect at
-     * `now`, or null. What it says is what the subscriber was told, and only
-     * once it was: a notice that has reached nobody sets no date (`SC-SUB-038`).
+     * `now`, or null. What it says is what the subscriber was told, by the
+     * names features go by today (`noticeByTodaysNames`), and only once it was:
+     * a notice that has reached nobody sets no date (`SC-SUB-038`).
      * One the subscription has already left the retired version for — a newer
      * version taken, say — no longer reaches it.
      */
@@ -610,7 +621,9 @@ export class VersionRetirementService implements OnModuleInit, PlanVersionEnding
         now: Date,
     ): Promise<VersionRetiredNotice | null> {
         const told = await this.toldRetirementsOf(subscription);
-        return told.find((notice) => new Date(notice.effectiveAt) > now) ?? null;
+        const pending = told.find((notice) => new Date(notice.effectiveAt) > now);
+        if (!pending) return null;
+        return noticeByTodaysNames(await standingNamesFrom(this.entitlements), pending);
     }
 
     /**

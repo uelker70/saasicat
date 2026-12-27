@@ -352,6 +352,7 @@ export class BundleRetirementMoveService {
                 plans: this.plans,
                 catalogs: this.catalogs,
                 addOnsAhead: this.addOnsAhead,
+                entitlements: this.entitlements,
             },
             {
                 subscription,

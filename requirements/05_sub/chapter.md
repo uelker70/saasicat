@@ -956,9 +956,14 @@ _Tested by:_
         - a tenant the contract freeze cannot name is refused before anything moves
     - POST billing/version-offer/accept
         - names the version shown, and nothing else is needed
+        - names the kind of offer shown, where it does, as one of the kinds an offer has
         - a missing, empty or non-text version is refused
         - asks for the tenant administrator
         - switches the caller's own tenant and records who did it
+- `packages/nest/tests/a-version-switch-ends-the-add-on-it-includes.test.js`
+    - a newer version that renames a feature and brings another, dearer by 3.00
+        - is refused where the page showed one that waits for the end of the term, and taken as what
+          it is
 - `packages/nest/tests/pending-plan-materialization.test.js`
     - a scheduled switch to a newer version of the same plan binds that version
 - `packages/ui-vue/tests/use-tenant-billing-url.test.js`
@@ -1767,6 +1772,8 @@ _Tested by:_
         - for ten days into paid time, converted ${when}, it is charged for those ten days
     - an add-on the plan paid for includes whole
         - ends as paid time begins, without a refusal and without a charge
+        - ends where the plan names its feature by the key it had before, and is charged where
+          nothing was replaced
         - its line leaves a contract that stays for the plan
         - held by the plan and another add-on together, it ends, and the other stays
         - one that adds to a quota stays, and is charged

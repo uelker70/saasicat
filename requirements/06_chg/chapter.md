@@ -806,7 +806,8 @@ _Tested by:_
         - names the last day of one cancelled for later that runs on beside it
         - says an add-on that stays for its quota in the words a plan change uses for it
         - says nothing of add-ons where taking it touches none
-        - taking it sends the add-ons the card said end, for the server to check
+        - taking it sends the add-ons the card said end and the kind of offer it showed, for the
+          server to check
         - an offer that ends other add-ons by now is replaced by the one that stands, with what it
           ends
 - `packages/ui-vue-tenant/tests/component/a-retired-version-is-announced-beside-the-plan.test.ts`
@@ -935,7 +936,8 @@ _Tested by:_
     - what taking an offer that takes something away does to the add-ons beside the plan
         - names the add-on that ends on the day the switch takes effect, and no amount
         - names the last day of one cancelled for after it, which runs on to that day
-        - taking it sends the add-ons the card said end, for the server to check
+        - taking it sends the add-ons the card said end and the kind of offer it showed, for the
+          server to check
 - `packages/ui-vue-tenant/tests/component/an-upgrade-says-what-it-is-charged-for.test.ts`
     - a change scheduled for later says which add-ons end on its day
         - an add-on the plan will include: one sentence with the day, said once, and no amount
@@ -1711,6 +1713,18 @@ _Tested by:_
         - where one of two add-ons moved as it is ended, the other ends and is recorded, and the one
           that moved runs on with no record
         - a booking another request cancelled first runs on, and the activation names it
+- `packages/nest/tests/an-add-on-is-weighed-by-the-names-of-today.test.js`
+    - a plan change ends the add-on its plan holds under another name
+        - made now: 25.00 for the plan, 7.50 credited, 17.50 left to pay, and nothing said to be new
+        - once made, the add-on has ended and is credited, the contract keeps the names it was
+          concluded under, and it is not sold again
+        - scheduled for the end of the term: the add-on is named as ending, nothing is credited, and
+          the run ends it on the day
+        - an add-on switching to a version that renames the feature keeps it, and the add-on it
+          holds ends: 7.50 credited
+        - from a plan that names the feature by its old key to one that names it by the new one,
+          nothing is lost and nothing gained
+        - where nothing was replaced, the change ends nothing and brings the feature as new: 25.00
 - `packages/ui-vue-tenant/tests/component/an-upgrade-says-what-it-is-charged-for.test.ts`
     - a change says which add-ons it ends and what it credits for them
         - one add-on (Example A): what it is credited, and what is left to pay today

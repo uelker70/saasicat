@@ -76,6 +76,7 @@ function bookingOf(bundleVersion) {
             subscriptionId: 'sub-1',
             bundleVersionId: bundleVersion.id,
             currentPlanKey: 'STANDARD',
+            planFeatures: [],
             startedAt,
             parentEndsAt: null,
             planCycle: 'MONTHLY',
@@ -180,6 +181,7 @@ describe('the preview of an add-on booking', () => {
     const CTX = {
         subscriptionId: 'sub-1',
         currentPlanKey: 'STANDARD',
+        planFeatures: [],
         billingCycle: 'MONTHLY',
         status: 'ACTIVE',
         startedAt: at('2026-01-01'),

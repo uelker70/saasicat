@@ -33,6 +33,7 @@ import {
 } from './helpers/subscription-fixtures.js';
 import { BOUND, NOW, V2, repositoryWith, subscription } from './helpers/version-offers.js';
 import { discountsFromTheContract } from './helpers/discounts-as-charged.js';
+import { NAMES_AS_WRITTEN } from './helpers/features-of-the-code.js';
 
 const DAY_MS = 86_400_000;
 
@@ -340,7 +341,7 @@ function aSwitch({ freeze } = {}) {
         subscriptions,
         { snapshot: async () => ({}) },
         write,
-        { invalidateTenant() {} },
+        { ...NAMES_AS_WRITTEN, invalidateTenant() {} },
         contractFreeze.port,
         { recordDueCharges: async (tenantId) => calls.charged.push(tenantId) },
         null,
@@ -425,6 +426,7 @@ describe('the contract a change made at once is checked against', () => {
         const service = new SubscriptionContractFreezeService(
             givenPlanCatalogSource(catalog),
             {
+                ...NAMES_AS_WRITTEN,
                 invalidateTenant() {},
                 async computeContractLimits() {
                     return {

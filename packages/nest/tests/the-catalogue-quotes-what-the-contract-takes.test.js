@@ -1,7 +1,11 @@
 import { describe, test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { missingRequiresFor, resolveBundleAvailability } from '@saasicat/core';
+import {
+    missingRequiresFor,
+    resolveBundleAvailability,
+    selectChargeableBundles,
+} from '@saasicat/core';
 
 import {
     PublicCatalogController,
@@ -257,6 +261,7 @@ function bookingFor(bundle, planKey, rhythm) {
         {
             subscriptionId: 'sub-a',
             currentPlanKey: planKey,
+            planFeatures: [],
             billingCycle: rhythm.booking,
             status: 'ACTIVE',
             startedAt: new Date('2026-01-01T00:00:00Z'),
@@ -616,6 +621,46 @@ describe('an add-on the catalogue marks as lacking a feature, and the offer of i
         assert.equal(shownBeside(included, plan).state, 'covered');
         const refusal = await refusalOf('HOLDS_OLD', [included]);
         assert.equal(refusal.code, 'BUNDLE_ALREADY_COVERED');
+    });
+
+    // @requirement SC-BUN-102 — What an add-on duplicates is weighed by the names features go by today
+    test('an add-on the plan holds under another name is included on the page, and refused as covered', async () => {
+        const withNeeds = { OLD: ['OLD', 'X'], NEW: ['NEW', 'X'] };
+        for (const [onPlan, onAddOn] of [
+            ['OLD', 'NEW'],
+            ['NEW', 'OLD'],
+        ]) {
+            const planKey = `NAMES_${onPlan}`;
+            const key = `BRINGS_${onAddOn}`;
+            await sellPlan({ planKey, features: withNeeds[onPlan], ...net });
+            await sellAddOn({ key, features: [onAddOn], ...net });
+            const cat = await catalogue();
+            const plan = cat.plans.find((one) => one.planKey === planKey);
+            const included = cat.bundles.find((one) => one.bundleKey === key);
+
+            assert.equal(shownBeside(included, plan).state, 'covered', key);
+            assert.equal((await refusalOf(planKey, [included])).code, 'BUNDLE_ALREADY_COVERED');
+        }
+    });
+
+    // @requirement SC-BUN-102 — What an add-on duplicates is weighed by the names features go by today
+    test('of two add-ons that bring one feature under two names, the page and the offer keep the same one', async () => {
+        await sellPlan({ planKey: 'WITH_X', features: ['X'], ...net });
+        await sellAddOn({ key: 'BRINGS_OLD', features: ['OLD'], ...net });
+        await sellAddOn({ key: 'BRINGS_NEW', features: ['NEW'], ...net });
+        const cat = await catalogue();
+        const plan = cat.plans.find((one) => one.planKey === 'WITH_X');
+        const both = cat.bundles.filter(({ bundleKey }) => bundleKey.startsWith('BRINGS_'));
+
+        const [charged, ...more] = selectChargeableBundles(plan.features, both);
+        assert.deepEqual([both.length, more], [2, []]);
+        const leftOut = both.find((one) => one !== charged);
+        for (const chosen of [both, both.toReversed()]) {
+            const refusal = await refusalOf('WITH_X', chosen);
+            assert.equal(refusal.code, 'BUNDLE_ALREADY_COVERED');
+            assert.equal(refusal.params.bundleName, leftOut.label);
+        }
+        assert.equal(await refusalOf('WITH_X', [charged]), null);
     });
 
     test('differ over a feature a plan names as planned only: the offer alone refuses', async () => {

@@ -478,6 +478,15 @@ describe('POST billing/version-offer/accept', () => {
         assert.deepEqual(refusedFields({ planVersionId: 'pv-2' }), []);
     });
 
+    test('names the kind of offer shown, where it does, as one of the kinds an offer has', () => {
+        const naming = (shown) => refusedFields({ planVersionId: 'pv-2', class: shown });
+
+        assert.deepEqual(naming('more-for-more'), []);
+        for (const shown of ['same', '', 7, ['improvement']]) {
+            assert.deepEqual(naming(shown), ['class'], String(shown));
+        }
+    });
+
     test('a missing, empty or non-text version is refused', () => {
         assert.deepEqual(refusedFields({}), ['planVersionId']);
         assert.deepEqual(refusedFields({ planVersionId: '' }), ['planVersionId']);

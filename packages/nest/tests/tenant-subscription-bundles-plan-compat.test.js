@@ -8,6 +8,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { NAMES_AS_WRITTEN } from './helpers/features-of-the-code.js';
 import { subscriptionBundleRoutes } from './helpers/subscription-bundle-routes.js';
 
 const REQ = { user: { tenantId: 't1' } };
@@ -32,6 +33,7 @@ function buildSub() {
 function buildController() {
     const captured = {};
     const service = {
+        ...NAMES_AS_WRITTEN,
         featureNeedsOf: async () => null,
         addBundleToSubscription: async (input) => {
             captured.add = input;
