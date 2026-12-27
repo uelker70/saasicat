@@ -104,7 +104,7 @@ jobs:
                           'Opened again: this issue was closed as completed and still has open boxes. ' +
                               'Tick what is done, with the pull request that did it. Strike through what is dropped, ' +
                               'without its box and with the reason. Then close it again. ' +
-                              'Nothing left to do at all? Close it as not planned.';
+                              'Not needed any more? Close it as not planned.';
                       const listed = open.slice(0, MAX_LISTED).map((text) => `- \`${text}\``);
                       if (open.length > listed.length) listed.push(`- … +${open.length - listed.length}`);
                       // Opened first: if the comment fails, the run is red and the issue is
