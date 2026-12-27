@@ -9207,11 +9207,14 @@ whose account was left behind. Where the account cannot be read at all, the dele
    `DeletionHoldInputs` yourself, add the cases and the fields. The compiler names each.
 6. **Where you word the administration in a language of your own**, add `plan-change-due` and
    `account-unreadable` to `reasons` and `onceGone` of `tenants.detail.deletion`, and
-   `plan-change-due` to its `byOperator.heldBy`.
+   `plan-change-due` to its `byOperator.heldBy`. `byOperator.uncharged` is new there too.
 7. **Where you build `TenantDeletionService`, `TenantDeletionReadingService` or
    `TenantOperatorDeletionService` by hand**, pass your `PendingPlanQueryPort` as one more argument,
    and your `SubscriberChargeService` after it. Without them nothing is waited for and nothing is
    charged first.
+8. **Where you build an `AdminTenantDeletionPreviewAllowed` yourself**, such as in a test, add
+   `uncharged`; and where you call `tenantDeletionPreviewWording` of `@saasicat/ui-vue` yourself, hand
+   it `money(amount, currency)` beside your writers of days. The compiler names both.
 
 - **An older version does not read `plan-change-due`.** Once an end carries it, the deletion run of
   an older version fails for every tenant — its log says that a row of `subscription_ends` holds
@@ -9234,10 +9237,14 @@ whose account was left behind. Where the account cannot be read at all, the dele
     `plan-change-due` in `heldBy` of `subscriber_tenant_deletions`, an older version cannot show the
     deletions of that subscriber, and there is no going back.
 
-- **Requirement identifiers** you wrote down: `SC-PRIV-033` is new, and `SC-ADM-075` supersedes
-  `SC-ADM-061`.
-- **Added:** in `@saasicat/core` `deletionDayIsWithheld`, whether a tenant is told no deletion day;
-  in `@saasicat/ui-vue` the type `ReleasedDeletionHold`.
+- **The preview of a deletion by hand names what is not charged yet**, per currency and net
+  (`uncharged`, `SC-ADM-077`), in the dialog and with `tenants delete-now`. Nothing charges it first:
+  start your charging job before you delete the tenant, if you want it. Where your renewal has
+  periods to catch up on, their amount is named apart: that job has to run first.
+- **Requirement identifiers** you wrote down: `SC-PRIV-033` and `SC-ADM-077` are new, and
+  `SC-ADM-075` supersedes `SC-ADM-061`.
+- **Added:** in `@saasicat/core` `deletionDayIsWithheld`, whether a tenant is told no deletion day,
+  and the types `TenantUncharged` and `TenantUnchargedAmount`; in `@saasicat/ui-vue` the type `ReleasedDeletionHold`.
 - **No codemod step**: the migration, the cause of a change that waits and your own code are yours.
 
 ### A change of plan that was not made shows on the tenant's page
@@ -9360,8 +9367,11 @@ is for.
   it, for a new pilot and for a reset. The page cannot be left before that.
 - **The strips "Live operation" and "locked out" stand in the header**, where they can be seen. The
   header is taller while one is shown. They stood hidden behind it.
-- **The pricing page** writes its prices in the currency of your settings, its preview shows a
-  promotion's texts as the public catalogue answers them, and a promotion is deleted in a dialog.
+- **Every price of a plan, an add-on, a promotion or a promo code** is written in the currency of your
+  settings, on the pages and at the fields. "€" was fixed there. An installation that sells in euro
+  sees no difference.
+- **The pricing page** shows in its preview a promotion's texts as the public catalogue answers them,
+  and a promotion is deleted in a dialog.
 - **The invoice register** writes a month out, "July 2026". The value sent stays `2026-07`.
 
 **What you may have to do:**
@@ -9398,7 +9408,11 @@ is for.
    `createSuperAdminI18n()`, which has it.
 10. **If your `i18n.overrides` or `additionalLocales` name a message that is gone**, move the text or
     delete the entry. The compiler names the key; where nothing compiles it, it is ignored.
-11. **If you build the whole catalogue**, add the new messages. An added language needs none: what you
+11. **If you call `formatCurrency`** of `@saasicat/ui-vue`, pass the language and the currency; both
+    were optional and stood for English and euro. For a price of your catalogue take `money` of
+    `useInstallationCurrency()`, for an amount of an invoice or a contract the currency beside it. The
+    compiler names each call.
+12. **If you build the whole catalogue**, add the new messages. An added language needs none: what you
     leave out reads in the language it is based on.
 
 | gone from `SaMessages` (`@saasicat/ui-vue`)                                                                      | instead                                                            |
@@ -9434,6 +9448,9 @@ Some messages kept their key and say something else. Look at yours, if you overr
 | ---------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
 | `shell.header.productionWarning`                                                                                             | the whole text of the strip; "PRODUCTION" no longer stands in front of it           |
 | `marketing.promotionsTab.amountUnit`, `introPriceUnit`                                                                       | carry `{currency}`; "€" was fixed                                                   |
+| `promos.form.valueTypeAbsolute`, `valueTypeAbsoluteSub`, `valueAbsoluteLabel`, `minAmountLabel`                              | carry `{currency}` as well                                                          |
+| `planEditor.basket.perMonthUnit`, `perYearUnit`, the same two in `bundles.fields`, `bundles.editor.changeNotePlaceholder`    | carry `{currency}` as well                                                          |
+| `promos.form.allowZeroInvoice`                                                                                               | carries `{amount}`, zero in the currency of your settings                           |
 | `marketing.promotionsTab.chipIntro`                                                                                          | `{price}` comes with its currency; a "€" of yours behind it stands there twice      |
 | `marketing.preview.promoBadgeFallback`                                                                                       | only the badge a new promotion begins with, no longer shown for one without a badge |
 | `marketing.cta.trial`, `marketing.preview.trialNote`, `bundles.create.summaryPlanCompat`, `subscribers.contracts.noticeDays` | said for several only; one has the key with `One` behind it                         |
@@ -9447,7 +9464,9 @@ does.
 - `useActorName` and `actorName` name whoever did something, with the type `ActorNameWords`.
 - `nameOfValue` writes a value of the platform by its name, and `asSent` one that has none.
 - `promoDiscountText`, `promoCountText` and `amountOf` write what a promo code takes off and how often
-  it was used, with the type `DiscountLanguage`; `promotionTypeNames` names the kinds of promotion.
+  it was used, with the type `DiscountWriting`; `promotionTypeNames` names the kinds of promotion.
+- `useInstallationCurrency` writes a price in the currency your settings name, with the type
+  `InstallationCurrency`.
 - `formatMonth`, `currencySign`, `DEFAULT_CURRENCY` and `languageOf`, and `copySecret` of
   `useCopyText()`.
 - `useAdminErrorText` takes a sentence for a `401` without a code, for a page where that does not mean

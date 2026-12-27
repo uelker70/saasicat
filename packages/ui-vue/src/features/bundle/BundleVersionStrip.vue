@@ -26,7 +26,7 @@
                     {{ salePeriodOf(v) }}
                 </span>
                 <span class="bv-vtab-price">
-                    {{ formatCurrency(v.monthlyNet, locale) }} {{ msg.versionStrip.perMonth }}
+                    {{ currency.money(v.monthlyNet) }} {{ msg.versionStrip.perMonth }}
                 </span>
             </button>
             <q-btn
@@ -57,8 +57,8 @@ import {
     bundleVersionsSorted,
     type BundleStatusMeta,
 } from './internal/bundle-version-status';
-import { formatCurrency } from '../../client/i18n/currency.js';
 import { formatStoredDay } from '../../client/installation-day.js';
+import { useInstallationCurrency } from '../../vue/use-installation-currency.js';
 import { useSaMessages, useSuperAdminI18n } from '../../vue/use-super-admin-i18n.js';
 
 // BundleVersionStrip — tab bar across all versions of a bundle, modeled on
@@ -83,7 +83,8 @@ defineEmits<{
 
 const msg = useSaMessages('bundles');
 const common = useSaMessages('common');
-const { locale, intlLocale } = useSuperAdminI18n();
+const { intlLocale } = useSuperAdminI18n();
+const currency = useInstallationCurrency();
 
 const sortedVersions = computed(() => bundleVersionsSorted(props.versions));
 

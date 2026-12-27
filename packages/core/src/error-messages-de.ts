@@ -391,7 +391,7 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
     PROMO_PLAN_NOT_DISCOUNTABLE: 'Der {plan}-Plan lässt sich nicht rabattieren.',
     PROMO_MIN_AMOUNT_NOT_POSITIVE: 'Der Mindest-Bruttobetrag des Plans muss positiv sein.',
     PROMO_WOULD_PRODUCE_ZERO_INVOICE:
-        'Ein Rabatt als Betrag muss unter dem niedrigsten Preis der gewählten Pläne bleiben. Sonst muss eine Rechnung über 0 € ausdrücklich zugelassen sein.',
+        'Ein Rabatt als Betrag muss unter dem niedrigsten Preis der gewählten Pläne bleiben. Sonst muss eine Rechnung ohne Betrag ausdrücklich zugelassen sein.',
     PROMO_MAX_REDEMPTIONS_LOWERED: 'Die Höchstzahl der Einlösungen lässt sich nicht senken.',
     // ── contract ──
     SUBSCRIPTION_CONTRACT_TAX_RATE_NOT_DECIDED:

@@ -27,8 +27,8 @@ import { useSaMessages, useSuperAdminI18n } from '../../vue/use-super-admin-i18n
 import { useTenantDeletionWriters } from '../../vue/use-tenant-deletion-writers.js';
 
 // What the operator reads before the dialog asks them for anything: what the
-// deletion does, what the tenant has not fetched and cannot fetch afterwards,
-// and the facts to weigh (`SC-ADM-020`). Pure presentation: the preview is the
+// deletion does, what is lost by it — what is not charged yet, the export the
+// tenant has not fetched — and the facts to weigh (`SC-ADM-020`, `SC-ADM-077`). Pure presentation: the preview is the
 // server's, and it is worded in `client/tenant-deletion-by-operator`.
 const props = defineProps<{ preview: AdminTenantDeletionPreviewAllowed }>();
 

@@ -82,6 +82,7 @@ export * from './use-file-download.js';
 export * from './use-invoice-cancellation.js';
 export * from './use-invoice-payment-link.js';
 export * from './use-invoice-write-off.js';
+export * from './use-installation-currency.js';
 export * from './use-installation-days.js';
 export * from './use-invoice-export.js';
 export * from './use-invoice-register.js';

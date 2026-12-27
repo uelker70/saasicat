@@ -135,6 +135,7 @@ describe('a scheduled change that is due and not made', () => {
             kind: 'scheduled-change',
             since: DUE.toISOString(),
             charging: 'nothing',
+            subscriptionEnded: false,
             reasons: [
                 {
                     reason: 'contract-refused',
@@ -909,6 +910,32 @@ describe('the move of a retirement that is due and not made', () => {
             assert.deepEqual(
                 shown.map(({ charging }) => charging),
                 expected,
+            );
+        });
+    }
+});
+
+// @requirement SC-ADM-076 — The operator is shown a change of plan that is due and was not made
+describe('whether the subscription has ended is said with the change', () => {
+    const NOW = utc('2026-08-15');
+    for (const { what, endsAt, subscriptionEnded } of [
+        { what: 'never cancelled', endsAt: null, subscriptionEnded: false },
+        { what: 'ending the next moment', endsAt: later(NOW, 1), subscriptionEnded: false },
+        { what: 'ended this very moment', endsAt: NOW, subscriptionEnded: true },
+    ]) {
+        const cancelled = { canceledAt: endsAt && DATE, canceledEffectiveAt: endsAt };
+        test(`${what}: ${subscriptionEnded}, for a scheduled change and a move alike`, async () => {
+            const [change] = await asked(changing(cancelled), NOW);
+            const [move] = await asked(subscriptionOf('t1', cancelled), NOW, {
+                notices: [noticeFor('t1')],
+            });
+
+            assert.deepEqual(
+                [change, move].map((shown) => [shown.kind, shown.subscriptionEnded]),
+                [
+                    ['scheduled-change', subscriptionEnded],
+                    ['retirement-move', subscriptionEnded],
+                ],
             );
         });
     }

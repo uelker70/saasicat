@@ -28,6 +28,7 @@ import { formatMessage } from './i18n/format.js';
 import { keepLineLabel } from './keep-line-label.js';
 import {
     deletionReasonText,
+    type TenantDeletionMessages,
     type TenantDeletionPageWriters,
     type TenantDeletionRecordMessages,
 } from './tenant-deletion-lines.js';
@@ -170,7 +171,10 @@ export interface TenantDeletionFact {
 export interface TenantDeletionPreviewWording {
     /** What happens once it is confirmed. */
     what: string;
-    /** What the tenant has not got yet and cannot get afterwards. */
+    /**
+     * What is lost by it: what is not charged yet, and the export the tenant has not got and
+     * cannot get afterwards.
+     */
     warnings: string[];
     facts: TenantDeletionFact[];
 }
@@ -201,10 +205,42 @@ function exportWordingOf(
     return { lines: [offered, ...taken, ...blocked], warnings: [] };
 }
 
+/**
+ * What the deletion takes along of the tenant's account, a sentence for each currency; empty
+ * where nothing is open, and where nobody can tell, which the hold it is named by says
+ * (`SC-ADM-077`). While a change of plan is due and not made it is not all of it, so it is said
+ * of the time before the change, beside what is lost of the time since: the hold says that, and
+ * where whether the tenant is a pilot is not known, which hides that hold, it is said here.
+ */
+function unchargedLinesOf(
+    { uncharged, heldBy }: AdminTenantDeletionPreviewAllowed,
+    messages: TenantDeletionMessages,
+    write: TenantDeletionPageWriters,
+): string[] {
+    if (!uncharged) return [];
+    const { due, awaitingRenewal, upToPlanChange } = uncharged;
+    const words = messages.byOperator.uncharged;
+    const owed = upToPlanChange ? words.owedBeforeChange : words.owed;
+    const credit = upToPlanChange ? words.creditBeforeChange : words.credit;
+    const notRenewed = upToPlanChange ? words.notRenewedBeforeChange : words.notRenewed;
+    const holdSaysIt = heldBy.some(({ reason }) => reason === 'plan-change-due');
+    return [
+        ...(upToPlanChange && !holdSaysIt ? [messages.reasons['plan-change-due']] : []),
+        ...due.map(({ currency, amountNet }) =>
+            formatMessage(amountNet > 0 ? owed : credit, {
+                amount: write.money(Math.abs(amountNet), currency),
+            }),
+        ),
+        ...awaitingRenewal.map(({ currency, amountNet }) =>
+            formatMessage(notRenewed, { amount: write.money(amountNet, currency) }),
+        ),
+    ];
+}
+
 /** What holds the deletion, or before its day would, and since when it has been held. */
 function holdFactsOf(
     { tenant, dayHasCome, heldBy, heldPastDay }: AdminTenantDeletionPreviewAllowed,
-    messages: TenantDeletionRecordMessages['deletion'],
+    messages: TenantDeletionMessages,
     write: TenantDeletionPageWriters,
 ): TenantDeletionFact[] {
     const words = messages.byOperator;
@@ -233,8 +269,8 @@ function holdFactsOf(
 
 /**
  * What `preview` says, in the words of `messages` and for a reader in `locale`:
- * what happens once it is confirmed, what the tenant would lose by it, and the
- * facts the operator weighs.
+ * what happens once it is confirmed, what would be lost by it, and the facts the
+ * operator weighs.
  */
 export function tenantDeletionPreviewWording(
     preview: AdminTenantDeletionPreviewAllowed,
@@ -269,7 +305,7 @@ export function tenantDeletionPreviewWording(
     );
     return {
         what: dayHasCome ? words.what.held : words.what.early,
-        warnings: exported.warnings,
+        warnings: [...unchargedLinesOf(preview, messages.deletion, write), ...exported.warnings],
         facts,
     };
 }

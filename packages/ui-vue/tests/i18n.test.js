@@ -228,6 +228,16 @@ describe('catalog completeness', () => {
         }
     });
 
+    test('no text names a currency of its own: an installation sells in the one of its settings', () => {
+        const naming = (tree, prefix) =>
+            Object.entries(tree).flatMap(([key, value]) => {
+                const path = `${prefix}.${key}`;
+                if (typeof value !== 'string') return naming(value, path);
+                return /\p{Sc}|\beuros?\b|\bEUR\b/iu.test(value) ? [path] : [];
+            });
+        assert.deepEqual(naming(SA_MESSAGES, 'sa'), []);
+    });
+
     test('placeholders match between German and English', () => {
         // Which values, not how often: one language repeats a name where the other says “it”.
         const placeholders = (text) => [...new Set(text.match(/\{(\w+)\}/g))].sort();
@@ -270,7 +280,6 @@ test('a currency beside a field is written as its sign, or as its code where it 
     assert.equal(currencySign('de', 'EUR'), '€');
     assert.equal(currencySign('en', 'USD'), '$');
     assert.equal(currencySign('de', 'CHF'), 'CHF');
-    assert.equal(currencySign(), '€');
 });
 
 describe('formatCurrency', () => {
@@ -279,29 +288,30 @@ describe('formatCurrency', () => {
     const digits = (s) => s.replace(/[\s\u00a0\u202f]/g, '');
 
     test('German uses a decimal comma and dot grouping', () => {
-        assert.equal(digits(formatCurrency(12345.6, 'de')), '12.345,60€');
+        assert.equal(digits(formatCurrency(12345.6, 'de', 'EUR')), '12.345,60€');
     });
 
     test('English uses a decimal point and comma grouping', () => {
-        assert.equal(digits(formatCurrency(12345.6, 'en')), '€12,345.60');
+        assert.equal(digits(formatCurrency(12345.6, 'en', 'EUR')), '€12,345.60');
     });
 
-    test('defaults to the platform locale', () => {
-        assert.equal(formatCurrency(1), formatCurrency(1, DEFAULT_SA_LOCALE));
+    test('writes the currency it is given, in the language it is given', () => {
+        assert.equal(digits(formatCurrency(12345.6, 'de', 'CHF')), '12.345,60CHF');
+        assert.equal(digits(formatCurrency(12345.6, 'en', 'USD')), '$12,345.60');
     });
 
     test('numeric strings are accepted', () => {
-        assert.equal(formatCurrency('9.5', 'de'), formatCurrency(9.5, 'de'));
+        assert.equal(formatCurrency('9.5', 'de', 'EUR'), formatCurrency(9.5, 'de', 'EUR'));
     });
 
     test('null, undefined and non-numeric input render as an em dash', () => {
         for (const value of [null, undefined, Number.NaN, 'abc']) {
-            assert.equal(formatCurrency(value, 'de'), '—');
+            assert.equal(formatCurrency(value, 'de', 'EUR'), '—');
         }
     });
 
     test('zero is a real amount, not an empty value', () => {
-        assert.notEqual(formatCurrency(0, 'de'), '—');
+        assert.notEqual(formatCurrency(0, 'de', 'EUR'), '—');
     });
 });
 

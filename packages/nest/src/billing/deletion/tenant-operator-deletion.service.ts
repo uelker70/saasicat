@@ -2,24 +2,27 @@
 // day and for a legal reason — abuse, an order from an authority, the tenant's
 // own request (`SC-ADM-019`, `SC-ADM-020`) —, or from its day on where only the
 // platform holds it: a pilot, a suspended tenant, one whose change of plan is
-// due and not made, or one whose account cannot be read (`SC-ADM-075`). In the
-// last two cases what is not charged is given up with the tenant, which is why
-// the run waits and only the operator may decide it.
+// due and not made, or one whose account cannot be read (`SC-ADM-075`). Nothing
+// is charged for it first: what is not charged by then is given up with the
+// tenant, which is why the run waits in the last two cases and only the operator
+// may decide it.
 //
 // A deletion cannot be taken back, so it takes two steps. The preview says which
-// tenant it is, the day its end announced, what holds the deletion, what the
-// tenant has to keep itself and whether it took its export, with a fingerprint
-// of all of it; or why the tenant cannot be deleted by hand
-// (`operatorDeletionRefusal`). The confirmation names that fingerprint, the
-// tenant's name as typed, the kind of reason and its text. It is weighed anew,
-// and what changed since the preview is refused with the preview as it stands.
+// tenant it is, the day its end announced, what holds the deletion, what its
+// account comes to that nobody has charged yet and the deletion takes along
+// (`SC-ADM-077`), what the tenant has to keep itself and whether it took its
+// export, with a fingerprint of all of it; or why the tenant cannot be deleted
+// by hand (`operatorDeletionRefusal`). The confirmation names that fingerprint,
+// the tenant's name as typed, the kind of reason and its text. It is weighed
+// anew, and what changed since the preview is refused with the preview as it
+// stands.
 //
 // Confirming begins the deletion and erases nothing: it writes the record and
 // closes the tenant for everybody, in the transaction the run begins one in
 // (`beginDeletion`), and the next run erases store by store as it does on the
 // day. Under that transaction's locks the tenant is weighed once more on what it
 // reads itself. Whether the subscription is a pilot, whether a change of its plan
-// is due, whether its account can be read and what the tenant keeps are read just
+// is due, what its account comes to and what the tenant keeps are read just
 // before it: the application answers them, at its own pace and on no transaction
 // of the platform's. So is which downloads the export had; one taken in that
 // moment is the tenant's gain and keeps nothing from being right. Where nothing
@@ -92,7 +95,11 @@ import {
     TENANT_KEEP_REPORT_PORT_TOKEN,
     type PendingPlanQueryPort,
 } from '../tenant-billing.tokens.js';
-import { AccountReader, type AccountsWorkedOut } from './account-of-an-ended-tenant.js';
+import {
+    AccountReader,
+    NOTHING_UNCHARGED,
+    type AccountsWorkedOut,
+} from './account-of-an-ended-tenant.js';
 import { InstallationMarkService } from './installation-mark.service.js';
 import { keepFailureCodeOf, whatATenantKeeps } from './keep-report.js';
 import { confirmedPreview, previewChanged } from './operator-confirmation.js';
@@ -352,12 +359,12 @@ export class TenantOperatorDeletionService {
         const { end } = deciding;
         const areMadeByARun = this.scheduledChanges !== null;
         const readings = await this.pilots.readingsOf([end], { ...at, areMadeByARun });
-        const accountUnreadable = await this.accounts.isUnreadable(end.tenantId, at.now);
+        const uncharged = await this.accounts.unchargedOf(end.tenantId, at.now);
         const downloads = await this.ends.listExportDownloadsFor([end.subscriptionId]);
         return {
             verdict,
             pilot: readings.get(end.id) ?? { isPilot: null, changeDueSince: null },
-            accountUnreadable,
+            uncharged,
             downloads: downloads.filter(
                 (download) =>
                     download.tenantId === end.tenantId && downloadBelongsToEnd(download, end),
@@ -429,7 +436,7 @@ export class TenantOperatorDeletionService {
 /** What is read beside a tenant no end decides the deletion of: there is no subscription to read. */
 const NOTHING_OF_A_SUBSCRIPTION: Omit<ReadBeside, 'verdict'> = {
     pilot: { isPilot: false, changeDueSince: null },
-    accountUnreadable: false,
+    uncharged: NOTHING_UNCHARGED,
     downloads: [],
 };
 

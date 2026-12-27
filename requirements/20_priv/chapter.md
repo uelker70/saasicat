@@ -1782,6 +1782,18 @@ _Tested by:_
     - while the platform holds the deletion
         - for a change of plan that is due and not made: the days all the same, since a run makes it
           and the tenant is deleted then
+- `packages/nest/tests/what-a-deletion-by-hand-leaves-uncharged-is-said.test.js`
+    - what is not charged yet of a tenant the operator deletes by hand
+        - while a change of plan is due and not made: what is open up to its date, beside the hold
+        - where the account cannot be read, no amount is claimed: null beside the hold that says so
+    - what the renewal has not opened yet is said as well, with its amount
+        - before a change of plan that is due: the month the change will open, charged once it is
+          made
+    - an amount that ends at a change of plan says so, whatever holds the deletion
+        - ${what}: the hold does not name the change, the amount does
+        - a tenant that never had a contract is charged nothing before or after it
+    - the operator confirms the amount they were shown
+        - and with the same amount it begins, charging nothing first or afterwards
 - `packages/nest/tests/where-a-deletion-stands-is-read-naming-no-person.test.js`
     - a deletion not begun, on the tenant page
         - is due, not held, where the change of plan has no run that would make it

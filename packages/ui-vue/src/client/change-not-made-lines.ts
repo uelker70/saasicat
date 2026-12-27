@@ -5,7 +5,11 @@
 //
 // Framework-free, so it is tested without a browser.
 
-import type { AdminChangeNotMade, AdminChangeNotMadeReason } from '@saasicat/core';
+import {
+    BILLING_ERROR_CODES,
+    type AdminChangeNotMade,
+    type AdminChangeNotMadeReason,
+} from '@saasicat/core';
 
 import { formatMessage } from './i18n/format.js';
 import type { SaMessages } from './i18n/messages.js';
@@ -45,6 +49,11 @@ export interface ChangeNotMadeWording {
     /** What it means for what is charged; `null` where nothing can be said. */
     readonly charging: string | null;
     readonly reasons: readonly ChangeNotMadeReasonLine[];
+    /**
+     * What the operator can still do where a reason does not say so itself, each once however
+     * many reasons it is for: it stands after all of them.
+     */
+    readonly whatHelps: readonly string[];
     /** That a run tries again; `null` where none does, or none is known to. */
     readonly nextRun: string | null;
 }
@@ -70,8 +79,20 @@ const NO_RUN_TO_NAME: Reasons = new Set([
     'query-disagrees',
 ]);
 
+/**
+ * Refusals the terms of a published version cause. The administration edits no
+ * version that is published, and an add-on ran on the date whenever its booking
+ * ends, so from the date on only another choice, or the application, moves them.
+ */
+const REFUSED_FOR_WHAT_IS_PUBLISHED: ReadonlySet<string> = new Set([
+    BILLING_ERROR_CODES.BUNDLE_INCOMPATIBLE_WITH_PLAN,
+    BILLING_ERROR_CODES.BUNDLE_NOT_PRICED_FOR_THIS_PLAN,
+    BILLING_ERROR_CODES.BUNDLE_CYCLE_EXCEEDS_PLAN,
+    BILLING_ERROR_CODES.PLAN_NOT_SOLD_IN_CYCLE,
+]);
+
 export function changeNotMadeWording(
-    { kind, since, charging, reasons }: AdminChangeNotMade,
+    { kind, since, charging, subscriptionEnded, reasons }: AdminChangeNotMade,
     messages: ChangeNotMadeMessages,
     write: ChangeNotMadeWriters,
 ): ChangeNotMadeWording {
@@ -79,19 +100,32 @@ export function changeNotMadeWording(
     const saidAlready = charging ? SAID_BY_THE_CHARGING[charging] : undefined;
     const newest = reasons[0]?.reason;
     const willBeTried = newest !== undefined && !NO_RUN_TO_NAME.has(newest);
+    const told = reasons
+        .filter(({ reason }) => !saidAlready?.has(reason))
+        .map((reason) => ({ reason, refusal: refusalOf(reason, words, write) }));
     return {
         title: formatMessage(words.title[kind], { day: write.day(since) }),
         charging: charging && chargingText(charging, messages),
         reasons: eachTextOnce(
-            reasons
-                .filter(({ reason }) => !saidAlready?.has(reason))
-                .map((reason) => ({
-                    text: reasonText(reason, words, write),
-                    recorded:
-                        reason.recordedAt &&
-                        formatMessage(words.recordedOn, { day: write.day(reason.recordedAt) }),
-                })),
+            told.map(({ reason, refusal }) => ({
+                text: reasonText(reason, refusal, words),
+                recorded:
+                    reason.recordedAt &&
+                    formatMessage(words.recordedOn, { day: write.day(reason.recordedAt) }),
+            })),
         ),
+        // Nothing helps once no run makes the change any more.
+        whatHelps:
+            charging === 'never'
+                ? []
+                : [
+                      ...new Set(
+                          told.flatMap(
+                              ({ reason, refusal }) =>
+                                  whatHelps(reason, refusal, subscriptionEnded, words) ?? [],
+                          ),
+                      ),
+                  ],
         nextRun: willBeTried && charging !== 'never' ? words.nextRun : null,
     };
 }
@@ -114,20 +148,41 @@ function chargingText(
         : detail.changesNotMade.charging[charging];
 }
 
+/** Null where the reason says it itself, or where the refusal is only in a log. */
+function whatHelps(
+    { reason, code }: AdminChangeNotMadeReason,
+    refusal: string | null,
+    subscriptionEnded: boolean,
+    { whatHelps: helps }: ChangeNotMadeMessages['detail']['changesNotMade'],
+): string | null {
+    const pastTheCatalogue = subscriptionEnded ? helps.onceEnded : helps.choosingAgain;
+    if (reason === 'replacement-not-bookable') return pastTheCatalogue;
+    if (refusal === null || code === null) return null;
+    return REFUSED_FOR_WHAT_IS_PUBLISHED.has(code) ? pastTheCatalogue : helps.theApplication;
+}
+
 /**
- * A contract refused is told in the words of the refusal; without any, by where
- * they stand. One refused for an add-on names that add-on, which the refusal's
- * own sentence does not: that one is written for whoever is booking it.
+ * The sentence of a contract's refusal, null where there is none. One refused
+ * for an add-on names that add-on, which the refusal's own sentence does not:
+ * that one is written for whoever is booking it.
  */
-function reasonText(
+function refusalOf(
     { reason, code, params }: AdminChangeNotMadeReason,
     words: ChangeNotMadeMessages['detail']['changesNotMade'],
     write: ChangeNotMadeWriters,
+): string | null {
+    if (reason !== 'contract-refused' || code === null) return null;
+    return write.refusal(code, params, words.refusedForAddOn) ?? write.refusal(code, params);
+}
+
+/** The reason in words; a contract's refusal without a sentence is told by where it stands. */
+function reasonText(
+    { reason, code }: AdminChangeNotMadeReason,
+    refusal: string | null,
+    words: ChangeNotMadeMessages['detail']['changesNotMade'],
 ): string {
     if (reason !== 'contract-refused') return words.reasons[reason];
     if (code === null) return words.refusedForReasonOnServer;
-    const refusal =
-        write.refusal(code, params, words.refusedForAddOn) ?? write.refusal(code, params);
     return refusal === null
         ? words.refusedForReasonInLog
         : formatMessage(words.reasons[reason], { refusal });

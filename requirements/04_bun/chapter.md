@@ -2620,6 +2620,7 @@ _Tested by:_
         - says so where the announcements could not be read
         - shows the replacement, its list prices, the dates and whom it misses before anything is
           sent
+        - writes the list prices in the currency the installation sells in
         - an add-on with no version on sale says so, and asks for no preview
         - a blocker is said in words, and nothing can be announced
         - announcing asks for the code, names the bookings shown, and says what was sent

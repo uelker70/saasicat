@@ -21,6 +21,7 @@ import {
     SUPER_ADMIN_MANIFEST_KEY,
 } from '../../src/vue/super-admin-context.js';
 import { createSuperAdminI18n, SUPER_ADMIN_I18N_KEY } from '../../src/vue/use-super-admin-i18n.js';
+import { manifestIn } from './support/manifest-of-pages.js';
 import { provideStubResources } from './support/stub-resources.js';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -133,6 +134,7 @@ function mountPage({
     preview = PREVIEW,
     list = async (): Promise<unknown[]> => [],
     locale = 'en',
+    currency = 'EUR',
 } = {}) {
     const previews: unknown[][] = [];
     const announced: unknown[][] = [];
@@ -152,6 +154,7 @@ function mountPage({
                     throw new Error('the page reached the network past its resources');
                 },
                 [SUPER_ADMIN_MANIFEST_KEY as symbol]: () => ({
+                    ...manifestIn(currency),
                     capabilities: capability ? { 'bundleVersions.retire': true } : {},
                 }),
                 ...provideStubResources({
@@ -277,6 +280,16 @@ describe('retiring an add-on version where the add-on is managed', () => {
         );
         expect(text).toContain('1 ended');
         expect(mountedPage.announced).toEqual([]);
+    });
+
+    test('writes the list prices in the currency the installation sells in', async () => {
+        const mountedPage = mountPage({ currency: 'CHF' });
+        await showVersion(mountedPage, OFF_SALE.id);
+
+        retireButton(mountedPage)!.click();
+        await settle();
+
+        expect(document.body.textContent).toMatch(/Monthly\s*CHF\s9 → CHF\s11/);
     });
 
     test('an add-on with no version on sale says so, and asks for no preview', async () => {

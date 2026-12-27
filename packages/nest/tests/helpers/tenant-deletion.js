@@ -304,13 +304,24 @@ export const CHANGES_ARE_MADE_BY_A_RUN = Object.freeze({
     findDuePendingPlanChanges: async () => [],
 });
 
+/** What `SubscriberChargeService.workOutDueCharges` answers, nothing being open unless `given`. */
+export const workedOut = (given = {}) => ({
+    charges: [],
+    awaitingRenewal: [],
+    changeDueSince: null,
+    ...given,
+});
+
 /**
  * The subscribers' accounts, of which nobody owes anything more. `break` has
  * every read of them fail with `error`, as a row this version cannot read does
  * on each run, and answers how to have them readable again.
  */
 export function accountsOwingNothing() {
-    const readable = { recordDueCharges: async () => [], workOutDueCharges: async () => {} };
+    const readable = {
+        recordDueCharges: async () => [],
+        workOutDueCharges: async () => workedOut(),
+    };
     const accounts = {
         ...readable,
         break(error = Object.assign(new Error('for Anna Weber'), { code: 'ROW_UNKNOWN' })) {

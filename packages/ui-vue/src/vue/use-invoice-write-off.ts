@@ -33,7 +33,7 @@ import {
 } from '@saasicat/core';
 
 import type { AdminError } from '../client/admin-error.js';
-import { formatCurrency } from '../client/i18n/currency.js';
+import { NO_AMOUNT, formatCurrency } from '../client/i18n/currency.js';
 import { formatMessage } from '../client/i18n/format.js';
 import {
     isWriteOffable,
@@ -146,7 +146,8 @@ export function useInvoiceWriteOff(
     const confirmable = computed(
         () => shownOwed.value !== null && toCents(shownOwed.value) > 0 && !ports.liveTenant(),
     );
-    const money = (amount: number) => formatCurrency(amount, locale.value, target.value?.currency);
+    const money = (amount: number) =>
+        target.value ? formatCurrency(amount, locale.value, target.value.currency) : NO_AMOUNT;
 
     function open(invoice: WriteOffableInvoice): void {
         shownOwed.value = invoice.owed;

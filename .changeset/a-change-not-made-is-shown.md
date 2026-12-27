@@ -11,7 +11,9 @@ The tenant's page says when a change of its plan was due and was not made
 scheduled change of plan, or the move to a new version when the old one is
 retired, was due and was not made: since when, what is not charged meanwhile, and
 why, with what they can do about it (`SC-ADM-076`). A refusal for an add-on names
-that add-on. Until now the reason was only in the audit log, which a scheduled
+that add-on, and the advice behind it is what still helps from the date on: the
+tenant chooses again while the subscription runs, or the application corrects its
+data. Until now the reason was only in the audit log, which a scheduled
 change refused for one add-on after another now names each time. Where the
 platform writes your contracts (`contractFreeze`), a scheduled change that no run
 has tried is not shown for a tenant that never had one, since your application may

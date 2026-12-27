@@ -58,6 +58,7 @@ _Tested by:_
     - catalog completeness
         - English mirrors the German key structure exactly
         - no message is left empty in either locale
+        - no text names a currency of its own: an installation sells in the one of its settings
         - placeholders match between German and English
     - formatMessage
         - replaces named placeholders
@@ -67,7 +68,7 @@ _Tested by:_
     - formatCurrency
         - German uses a decimal comma and dot grouping
         - English uses a decimal point and comma grouping
-        - defaults to the platform locale
+        - writes the currency it is given, in the language it is given
         - numeric strings are accepted
         - null, undefined and non-numeric input render as an em dash
         - zero is a real amount, not an empty value
@@ -210,6 +211,7 @@ _Tested by:_
     - catalog completeness
         - English mirrors the German key structure exactly
         - no message is left empty in either locale
+        - no text names a currency of its own: an installation sells in the one of its settings
         - placeholders match between German and English
     - formatMessage
         - replaces named placeholders
@@ -219,7 +221,7 @@ _Tested by:_
     - formatCurrency
         - German uses a decimal comma and dot grouping
         - English uses a decimal point and comma grouping
-        - defaults to the platform locale
+        - writes the currency it is given, in the language it is given
         - numeric strings are accepted
         - null, undefined and non-numeric input render as an em dash
         - zero is a real amount, not an empty value
@@ -455,6 +457,7 @@ _Tested by:_
     - catalog completeness
         - English mirrors the German key structure exactly
         - no message is left empty in either locale
+        - no text names a currency of its own: an installation sells in the one of its settings
         - placeholders match between German and English
     - formatMessage
         - replaces named placeholders
@@ -464,7 +467,7 @@ _Tested by:_
     - formatCurrency
         - German uses a decimal comma and dot grouping
         - English uses a decimal point and comma grouping
-        - defaults to the platform locale
+        - writes the currency it is given, in the language it is given
         - numeric strings are accepted
         - null, undefined and non-numeric input render as an em dash
         - zero is a real amount, not an empty value
@@ -750,6 +753,7 @@ _Tested by:_
         - the code map carries the one code declared in another file
         - ${locale} has a text for every error code
         - ${locale} has no text for an unknown code
+        - no text names a currency of its own: an installation sells in the one of its settings
         - every locale interpolates the same placeholders per code
     - formatErrorMessage
         - substitutes named values
@@ -917,6 +921,7 @@ _Tested by:_
         - the code map carries the one code declared in another file
         - ${locale} has a text for every error code
         - ${locale} has no text for an unknown code
+        - no text names a currency of its own: an installation sells in the one of its settings
         - every locale interpolates the same placeholders per code
     - formatErrorMessage
         - substitutes named values

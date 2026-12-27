@@ -157,7 +157,12 @@ export class ChangesNotMadeService {
         if (isMadeByARun && recorded.length === 0 && (await this.neverHadAContract(asked))) {
             return null;
         }
-        const change = { kind: 'scheduled-change', since: since.toISOString(), reasons } as const;
+        const change = {
+            kind: 'scheduled-change',
+            since: since.toISOString(),
+            subscriptionEnded: subscriptionHasEnded(sub, now),
+            reasons,
+        } as const;
         if (!this.account) return { ...change, charging: null };
         const contracts = await asked.contracts();
         const charging = chargingBesideAScheduledChange(sub, now, contracts, {
@@ -195,13 +200,20 @@ export class ChangesNotMadeService {
         if (!reasons) return null;
         const contracts = await asked.contracts();
         const charging = this.account ? chargingBesideAMove(sub, since, now, contracts) : null;
+        const subscriptionEnded = subscriptionHasEnded(sub, now);
         const isMadeNoMore =
             Boolean(this.contractFreeze) &&
             sub.status !== 'TRIAL' &&
-            subscriptionHasEnded(sub, now) &&
+            subscriptionEnded &&
             !contracts.inForce;
         if (isMadeNoMore && charging !== 'never') return null;
-        return { kind: 'retirement-move', since: since.toISOString(), charging, reasons };
+        return {
+            kind: 'retirement-move',
+            since: since.toISOString(),
+            charging,
+            subscriptionEnded,
+            reasons,
+        };
     }
 
     private get whereNoneIsRecorded(): 'not-recorded' | 'log-not-read' {

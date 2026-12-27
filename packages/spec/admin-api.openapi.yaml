@@ -4539,7 +4539,7 @@ components:
         AdminChangeNotMade:
             type: object
             description: A change of a tenant's plan that is due and was not made.
-            required: [kind, since, charging, reasons]
+            required: [kind, since, charging, subscriptionEnded, reasons]
             properties:
                 kind: { type: string, enum: [scheduled-change, retirement-move] }
                 since: { type: string, format: date-time, description: The moment it was due. }
@@ -4563,6 +4563,11 @@ components:
                         - no-contract
                         - never-charged
                         - null
+                subscriptionEnded:
+                    type: boolean
+                    description: >-
+                        Whether the subscription has ended, so that nobody can
+                        change its plan any more.
                 reasons:
                     type: array
                     description: >-
@@ -4921,12 +4926,49 @@ components:
                         - $ref: '#/components/schemas/AdminTenantDeletionRecord'
                         - type: 'null'
 
+        TenantUncharged:
+            type: object
+            description: >-
+                What a tenant's account comes to that nobody has charged yet,
+                net and per currency. What waits for a contract that the next
+                charging writes first is in neither amount.
+            required: [due, awaitingRenewal, upToPlanChange]
+            properties:
+                due:
+                    type: array
+                    description: What a charge of the account would write now; empty where nothing is open.
+                    items: { $ref: '#/components/schemas/TenantUnchargedAmount' }
+                awaitingRenewal:
+                    type: array
+                    description: >-
+                        What is open beyond that for periods no renewal has
+                        opened, which a charge writes only once the renewal has
+                        caught up.
+                    items: { $ref: '#/components/schemas/TenantUnchargedAmount' }
+                upToPlanChange:
+                    type: boolean
+                    description: >-
+                        Whether a change of plan is due and not made: both
+                        amounts are then those of the time before it, and what
+                        is owed from its date on is in neither.
+
+        TenantUnchargedAmount:
+            type: object
+            required: [currency, amountNet]
+            properties:
+                currency: { type: string, description: ISO 4217. }
+                amountNet:
+                    type: number
+                    description: >-
+                        Above 0 where the tenant still owes it, below where it
+                        is owed to the tenant; never 0.
+
         AdminTenantDeletionPreview:
             type: object
             description: >-
-                What deleting the tenant now would do. `keep`, `categories` and
-                `digest` are there exactly where it can be confirmed, so where
-                `refusal` is null.
+                What deleting the tenant now would do. `uncharged`, `keep`,
+                `categories` and `digest` are there exactly where it can be
+                confirmed, so where `refusal` is null.
             required:
                 [
                     tenant,
@@ -4998,6 +5040,14 @@ components:
                                   type: array
                                   description: The names in `params` whose values are days of the installation.
                                   items: { type: string }
+                        - type: 'null'
+                uncharged:
+                    description: >-
+                        What the tenant's account comes to that nobody has
+                        charged yet, which the deletion loses; null where it
+                        cannot be worked out (`account-unreadable`).
+                    oneOf:
+                        - $ref: '#/components/schemas/TenantUncharged'
                         - type: 'null'
                 keep:
                     type: array

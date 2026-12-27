@@ -54,7 +54,14 @@ function worded(language, change) {
     const wording = errorWordingOf(SA_MESSAGES[language]);
     const intlLocale = language === 'de' ? 'de-DE' : 'en-US';
     return changeNotMadeWording(
-        { kind: 'scheduled-change', since: SINCE, charging: 'nothing', reasons: [], ...change },
+        {
+            kind: 'scheduled-change',
+            since: SINCE,
+            charging: 'nothing',
+            subscriptionEnded: false,
+            reasons: [],
+            ...change,
+        },
         SA_MESSAGES[language].tenants,
         {
             day: (iso) => `[${iso.slice(0, 10)}]`,
@@ -67,7 +74,13 @@ function worded(language, change) {
 const textsOf = ({ reasons }) => reasons.map(({ text }) => text);
 /** Everything `wording` shows, in one string. */
 const allOf = (wording) =>
-    [wording.title, wording.charging ?? '', ...textsOf(wording), wording.nextRun ?? ''].join('\n');
+    [
+        wording.title,
+        wording.charging ?? '',
+        ...textsOf(wording),
+        ...wording.whatHelps,
+        wording.nextRun ?? '',
+    ].join('\n');
 
 /** The answers as the server names them, where no sentence would say the same by chance. */
 const KEYS = [...REASONS, ...KINDS, ...CHARGING].filter((key) => key?.includes('-'));
@@ -105,6 +118,17 @@ describe('every answer has its sentence', () => {
     }
 });
 
+/** What helps from the date of the change on, where neither the catalogue nor a booking does. */
+const CHOOSING_AGAIN = {
+    de: 'Weder der Katalog noch das Ende einer Buchung hilft jetzt noch. Der Mandant kann seinen Plan neu wählen. Sonst müssen die Daten in der Anwendung selbst berichtigt werden.',
+    en: 'Neither the catalogue nor ending a booking helps any more. The tenant can choose their plan again. Otherwise the data has to be corrected in the application itself.',
+};
+/** What helps once the subscription has ended as well, when nobody chooses a plan for it. */
+const ONCE_ENDED = {
+    de: 'Das Abonnement ist beendet. Weder der Katalog noch das Ende einer Buchung hilft jetzt noch. Berichtigen Sie die Daten in der Anwendung selbst, oder löschen Sie den Mandanten von Hand.',
+    en: 'The subscription has ended. Neither the catalogue nor ending a booking helps any more. Correct the data in the application itself, or delete the tenant by hand.',
+};
+
 describe('a contract that was refused', () => {
     const refusedWith = (code, params) => ({
         reasons: [recorded('contract-refused', { code, params })],
@@ -134,30 +158,114 @@ describe('a contract that was refused', () => {
             'Das Zusatzpaket „Archive“ gibt es nicht zum Plan STARTER. Buchbar ist es zu: STANDARD, PRO.',
             'The add-on “Archive” cannot be booked on the STARTER plan. The plans that can book it: STANDARD, PRO.',
         ],
+        [
+            'PLAN_NOT_SOLD_IN_CYCLE',
+            { planName: 'Starter', planKey: 'STARTER', billingCycle: 'YEARLY' },
+            'Starter hat für diesen Abrechnungsrhythmus keinen Preis und kann darin nicht gebucht werden.',
+            'Starter has no price for this billing rhythm and cannot be booked in it.',
+        ],
     ]) {
-        test(`${code}: names the add-on it was refused for, and what is wrong with it`, () => {
-            assert.deepEqual(textsOf(worded('de', refusedWith(code, params))), [
-                `Der Vertrag für den neuen Plan wurde abgelehnt: ${de} Beheben Sie die Ursache im Katalog oder beim Mandanten.`,
-            ]);
-            assert.deepEqual(textsOf(worded('en', refusedWith(code, params))), [
-                `The contract for the new plan was refused: ${en} Remove the cause in the catalogue or at the tenant.`,
-            ]);
+        test(`${code}: names what it was refused for, and what still helps from the date on`, () => {
+            const texts = {
+                de: `Der Vertrag für den neuen Plan wurde abgelehnt: ${de}`,
+                en: `The contract for the new plan was refused: ${en}`,
+            };
+            for (const language of LANGUAGES) {
+                for (const [subscriptionEnded, helps] of [
+                    [false, CHOOSING_AGAIN],
+                    [true, ONCE_ENDED],
+                ]) {
+                    const wording = worded(language, {
+                        ...refusedWith(code, params),
+                        subscriptionEnded,
+                    });
+                    assert.deepEqual(textsOf(wording), [texts[language]]);
+                    assert.deepEqual(wording.whatHelps, [helps[language]]);
+                }
+            }
         });
     }
+
+    test('two add-ons refused for the same are two reasons, and what helps is said once', () => {
+        const shipping = { ...NO_PRICE, params: { ...NO_PRICE.params, bundleName: 'Shipping' } };
+        const wording = worded('en', { reasons: [shipping, NO_PRICE] });
+
+        assert.deepEqual(
+            textsOf(wording).map((text) => text.match(/“\w+”/)?.[0]),
+            ['“Shipping”', '“Archive”'],
+        );
+        assert.deepEqual(wording.whatHelps, [CHOOSING_AGAIN.en]);
+    });
+
+    test('a refusal of the catalogue beside one of the application: each has its own way out', () => {
+        const { whatHelps } = worded('en', {
+            reasons: [
+                NO_PRICE,
+                recorded('contract-refused', {
+                    code: 'NO_ACTIVE_PLAN_VERSION',
+                    params: { asOf: 'today', planId: 'PRO' },
+                }),
+                recorded('no-party'),
+            ],
+        });
+        assert.deepEqual(whatHelps, [
+            CHOOSING_AGAIN.en,
+            'If it stays that way, it has to be put right in the application.',
+        ]);
+    });
 
     test('an entry that does not name the add-on is told in the refusal’s own words', () => {
         const { bundleName: _unnamed, ...params } = NO_PRICE.params;
         const wording = worded('en', refusedWith(NO_PRICE.code, params));
         assert.deepEqual(textsOf(wording), [
-            'The contract for the new plan was refused: This add-on has no price for the STARTER plan in this billing cycle, so it cannot be booked here. Remove the cause in the catalogue or at the tenant.',
+            `The contract for the new plan was refused: This add-on has no price for the STARTER plan in this billing cycle, so it cannot be booked here.`,
         ]);
+        assert.deepEqual(wording.whatHelps, [CHOOSING_AGAIN.en]);
     });
 
-    test('any other refusal is told in its own words', () => {
-        const [text] = textsOf(
-            worded('en', refusedWith('NO_ACTIVE_PLAN_VERSION', { asOf: 'today', planId: 'PRO' })),
-        );
-        assert.match(text, /^The contract for the new plan was refused: .*PRO/);
+    test('any other refusal is told in its own words, and sends nobody to the catalogue or the tenant', () => {
+        const ofTheApplication = {
+            de: 'Bleibt es dabei, muss es in der Anwendung behoben werden.',
+            en: 'If it stays that way, it has to be put right in the application.',
+        };
+        for (const language of LANGUAGES) {
+            for (const [code, params, named] of [
+                [
+                    'SUBSCRIPTION_CONTRACT_TAX_RATE_NOT_DECIDED',
+                    { field: 'lineItems[0].taxRate', stated: 7, decided: 19 },
+                    '19',
+                ],
+                ['NO_ACTIVE_PLAN_VERSION', { asOf: 'today', planId: 'PRO' }, 'PRO'],
+            ]) {
+                const { reasons, whatHelps } = worded(language, refusedWith(code, params));
+                assert.ok(reasons[0].text.includes(named), reasons[0].text);
+                assert.doesNotMatch(reasons[0].text, /Katalog|catalogue|Mandant|tenant/);
+                assert.deepEqual(whatHelps, [ofTheApplication[language]]);
+            }
+        }
+    });
+
+    test('a move whose new version takes no bookings has the same way out, and none once no run makes it', () => {
+        const TEXT = {
+            de: 'Die neue Planversion lässt sich nicht buchen.',
+            en: 'The new plan version cannot be booked.',
+        };
+        for (const language of LANGUAGES) {
+            for (const [charging, subscriptionEnded, helps] of [
+                ['not-the-plan', false, [CHOOSING_AGAIN[language]]],
+                ['not-the-plan', true, [ONCE_ENDED[language]]],
+                ['never', true, []],
+            ]) {
+                const wording = worded(language, {
+                    kind: 'retirement-move',
+                    charging,
+                    subscriptionEnded,
+                    reasons: [recorded('replacement-not-bookable')],
+                });
+                assert.deepEqual(textsOf(wording), [TEXT[language]]);
+                assert.deepEqual(wording.whatHelps, helps);
+            }
+        }
     });
 
     test('two refusals that read the same are one line, with the newest day', () => {
@@ -279,7 +387,13 @@ async function settle() {
     await Promise.resolve();
 }
 
-const CHANGE = { kind: 'scheduled-change', since: SINCE, charging: 'nothing', reasons: [NO_PRICE] };
+const CHANGE = {
+    kind: 'scheduled-change',
+    since: SINCE,
+    charging: 'nothing',
+    subscriptionEnded: false,
+    reasons: [NO_PRICE],
+};
 const serving = (capability = true) => ({
     capabilities: { 'subscriptions.changesNotMade': capability },
 });

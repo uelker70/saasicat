@@ -27,7 +27,12 @@ sees and may delete past.
 
 **The operator** reads the reason on the tenant's page and with
 `tenants delete-now`, together with what deleting the tenant loses, and can
-delete it all the same (`SC-ADM-075`, which supersedes `SC-ADM-061`).
+delete it all the same (`SC-ADM-075`, which supersedes `SC-ADM-061`). A deletion by
+hand charges nothing first, so its preview names what is not charged yet, per
+currency and net, and that it is lost (`uncharged`, `SC-ADM-077`): what a run of the
+charging before the deletion would still charge, and apart from it what your renewal
+has to open first. An amount that changed since the preview refuses the
+confirmation.
 
 **What you do** (each step in the upgrade guide's section "A tenant is not
 deleted while a change of its plan is due and not made"): apply
@@ -44,6 +49,7 @@ which the persistence contract now checks.
 **Breaking:** `PlatformDeletionHold`, `TenantDeletionHalt` and the `reason` of a
 held deletion have the new member `plan-change-due`, the last two
 `account-unreadable` as well, and `DeletionHoldInputs` the required fields
-`planChangeDue` and `accountUnreadable`; exhaustive `switch`es and code that
+`planChangeDue` and `accountUnreadable`, `AdminTenantDeletionPreviewAllowed` the
+required field `uncharged`; exhaustive `switch`es and code that
 builds the inputs add them. `deletionHoldReleaseEffect` and `deletionHoldReleaseText`
 (`@saasicat/ui-vue`) take only a hold the operator can take away at the tenant.

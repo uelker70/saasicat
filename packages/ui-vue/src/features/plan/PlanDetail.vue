@@ -74,9 +74,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { isVersionEditable, type PlanRow, type PlanVersionRow } from '@saasicat/core';
-import { formatCurrency } from '../../client/i18n/currency.js';
 import { formatStoredDay, storedDayOf } from '../../client/installation-day.js';
 import { versionOnSale, versionSale } from '../../client/version-sale.js';
+import { useInstallationCurrency } from '../../vue/use-installation-currency.js';
 import {
     useAdminErrorText,
     useSaMessages,
@@ -154,7 +154,8 @@ const emit = defineEmits<{
 }>();
 
 const msg = useSaMessages('planDetail');
-const { locale, intlLocale } = useSuperAdminI18n();
+const { intlLocale } = useSuperAdminI18n();
+const currency = useInstallationCurrency();
 const errorText = useAdminErrorText();
 const days = useInstallationDays();
 
@@ -237,7 +238,7 @@ const timelineTicks = computed(() => {
 function formatMoney(raw: string | number): string {
     const num = typeof raw === 'string' ? Number(raw) : raw;
     if (!Number.isFinite(num)) return String(raw);
-    return formatCurrency(num, locale.value);
+    return currency.money(num);
 }
 function quotasOf(v: PlanVersionRow): Record<string, number> {
     if (v.quotas && Object.keys(v.quotas).length > 0) return v.quotas;

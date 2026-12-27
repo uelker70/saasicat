@@ -10,12 +10,14 @@ import { mountWithQuasar } from '../../../src/testing/mount-with-quasar.js';
 import {
     SUPER_ADMIN_ENDPOINTS_KEY,
     SUPER_ADMIN_HTTP_KEY,
+    SUPER_ADMIN_MANIFEST_KEY,
 } from '../../../src/vue/super-admin-context.js';
 import { SUPER_ADMIN_NOTIFY_KEY } from '../../../src/vue/ui-notify.js';
 import {
     createSuperAdminI18n,
     SUPER_ADMIN_I18N_KEY,
 } from '../../../src/vue/use-super-admin-i18n.js';
+import { manifestIn } from './manifest-of-pages.js';
 import { provideStubResources } from './stub-resources.js';
 
 const API = '/api/admin';
@@ -218,6 +220,8 @@ export interface PlanAreaSetting {
     server?: Partial<PlanServer>;
     /** The language of the interface. */
     locale?: 'de' | 'en';
+    /** The currency the manifest names; without one the page is mounted without a manifest. */
+    currency?: string;
 }
 
 /** The application at `path`, its administration made of `children`. */
@@ -246,6 +250,8 @@ export async function openPlanArea(
         });
         app.provide(SUPER_ADMIN_HTTP_KEY, serverWith(setting, server, sent));
         app.provide(SUPER_ADMIN_I18N_KEY, createSuperAdminI18n({ locale: setting.locale ?? 'en' }));
+        const { currency } = setting;
+        if (currency) app.provide(SUPER_ADMIN_MANIFEST_KEY, () => manifestIn(currency));
         app.provide(SUPER_ADMIN_NOTIFY_KEY, (kind: string, message: string) => {
             said.push({ kind, message });
         });

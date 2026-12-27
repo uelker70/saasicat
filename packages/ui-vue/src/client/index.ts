@@ -91,6 +91,6 @@ export {
     amountOf,
     promoCountText,
     promoDiscountText,
-    type DiscountLanguage,
+    type DiscountWriting,
 } from './promo-discount.js';
 export { promotionTypeNames } from './promotion-type-names.js';

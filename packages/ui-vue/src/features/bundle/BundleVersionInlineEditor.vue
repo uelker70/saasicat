@@ -47,7 +47,7 @@
                         ref="monthlyNetControl"
                         v-model="form.monthlyNet"
                         :label="msg.fields.monthlyPrice"
-                        :unit="msg.fields.perMonthUnit"
+                        :unit="currency.named(msg.fields.perMonthUnit)"
                         :error="problems.messageAt('monthlyNet')"
                         :disable="locked"
                         @left="problems.leave('monthlyNet')"
@@ -56,7 +56,7 @@
                         ref="yearlyNetControl"
                         v-model="form.yearlyNet"
                         :label="msg.fields.yearlyPrice"
-                        :unit="msg.fields.perYearUnit"
+                        :unit="currency.named(msg.fields.perYearUnit)"
                         :error="problems.messageAt('yearlyNet')"
                         :disable="locked"
                         @left="problems.leave('yearlyNet')"
@@ -114,7 +114,7 @@
                     type="textarea"
                     :label="msg.editor.sectionChangeNote"
                     :hint="publishable ? msg.editor.changeNoteRequired : undefined"
-                    :placeholder="msg.editor.changeNotePlaceholder"
+                    :placeholder="currency.named(msg.editor.changeNotePlaceholder)"
                     :error="problems.messageAt('changeNote')"
                     :disable="locked"
                     @left="problems.leave('changeNote')"
@@ -197,12 +197,12 @@ import type { QuotaMeta } from './internal/catalog-i18n.js';
 import { bundleVersionStatus, overlapWithPlans } from './internal/bundle-version-status';
 import EntryField from '../version-draft/EntryField.vue';
 import PriceField from '../version-draft/PriceField.vue';
-import { formatCurrency } from '../../client/i18n/currency.js';
 import { formatMessage } from '../../client/i18n/format.js';
 import { storedDayOf } from '../../client/installation-day.js';
 import { storedPrice } from '../../client/price-input.js';
 import type { VersionDraftEntries } from '../../client/version-draft-check.js';
-import { useSaMessages, useSuperAdminI18n } from '../../vue/use-super-admin-i18n.js';
+import { useInstallationCurrency } from '../../vue/use-installation-currency.js';
+import { useSaMessages } from '../../vue/use-super-admin-i18n.js';
 import { useVersionDraftProblems } from '../../vue/use-version-draft-problems.js';
 
 // BundleVersionInlineEditor — orchestrates the five sub-components (status
@@ -266,7 +266,7 @@ const emit = defineEmits<{
 
 const msg = useSaMessages('bundles');
 const common = useSaMessages('common');
-const { locale } = useSuperAdminI18n();
+const currency = useInstallationCurrency();
 
 function buildForm(v: BundleVersionRow): Form {
     return {
@@ -365,7 +365,7 @@ const savingsPercent = computed<number | null>(() => {
 
 const yearlyEquivalentText = computed(() =>
     formatMessage(msg.value.editor.yearlyEquivalent, {
-        amount: formatCurrency(Number(form.yearlyNet) / MONTHS_A_YEAR, locale.value),
+        amount: currency.money(Number(form.yearlyNet) / MONTHS_A_YEAR),
     }),
 );
 const savingsText = computed(() =>

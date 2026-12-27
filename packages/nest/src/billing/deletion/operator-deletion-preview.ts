@@ -33,6 +33,7 @@ import {
     type TenantDeletionHeldPastDay,
     type TenantExportDownload,
     type TenantKeepLine,
+    type TenantUncharged,
 } from '@saasicat/core';
 
 import { codedError } from '../../errors/coded-error.js';
@@ -68,8 +69,11 @@ export interface ReadBeside {
     readonly verdict: InstallationMarkVerdict;
     /** Whether the subscription that ended is a pilot, and the change of plan still due on it. */
     readonly pilot: Pick<PilotReading, 'isPilot' | 'changeDueSince'>;
-    /** Whether what the tenant still owes cannot be worked out (`SC-PRIV-033`). */
-    readonly accountUnreadable: boolean;
+    /**
+     * What the tenant's account comes to that nobody has charged yet
+     * (`SC-ADM-077`); null where it cannot be worked out (`SC-PRIV-033`).
+     */
+    readonly uncharged: TenantUncharged | null;
     /** The downloads of the export offered for the deciding end, the oldest first. */
     readonly downloads: readonly TenantExportDownload[];
 }
@@ -108,10 +112,7 @@ function shownOf(
 }
 
 function holdInputsOf(
-    found: Pick<
-        Found,
-        'verdict' | 'subscriber' | 'contracts' | 'pilot' | 'reasons' | 'accountUnreadable'
-    >,
+    found: Pick<Found, 'verdict' | 'subscriber' | 'contracts' | 'pilot' | 'reasons' | 'uncharged'>,
 ): DeletionHoldInputs {
     return {
         verdict: found.verdict,
@@ -120,7 +121,7 @@ function holdInputsOf(
         isPilot: found.pilot.isPilot,
         suspended: isSuspended(found.reasons),
         planChangeDue: planChangeHolds(found.pilot, found.contracts?.everContracted ?? false),
-        accountUnreadable: found.accountUnreadable,
+        accountUnreadable: found.uncharged === null,
     };
 }
 
@@ -147,6 +148,7 @@ export function previewOf(
     const shown = {
         ...shownOf(found, at),
         refusal: null,
+        uncharged: found.uncharged,
         keep,
         categories: OPERATOR_DELETION_CATEGORIES.filter(
             (category) => end && operatorDeletionCategoryRefusal(category, { end, ...at }) === null,

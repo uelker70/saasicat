@@ -350,7 +350,7 @@ import type { PlanRow, PlanVersionRow } from '@saasicat/core';
 import { identityAccentFor, identityChipStyle } from '../../client/identity-accents.js';
 import { formatMessage } from '../../client/i18n/format.js';
 import { formatStoredDay } from '../../client/installation-day.js';
-import { formatCurrency } from '../../client/i18n/currency.js';
+import { useInstallationCurrency } from '../../vue/use-installation-currency.js';
 import { useSaMessages, useSuperAdminI18n } from '../../vue/use-super-admin-i18n.js';
 import { useVersionSaleText } from '../../vue/use-version-sale-text.js';
 
@@ -384,7 +384,8 @@ const emit = defineEmits<{
 }>();
 
 const msg = useSaMessages('plans');
-const { locale, intlLocale } = useSuperAdminI18n();
+const { intlLocale } = useSuperAdminI18n();
+const currency = useInstallationCurrency();
 const common = useSaMessages('common');
 const saleText = useVersionSaleText();
 
@@ -444,7 +445,7 @@ function isFree(version: PlanVersionRow): boolean {
 function formatMoney(raw: string | number): string {
     const num = typeof raw === 'string' ? Number(raw) : raw;
     if (!Number.isFinite(num)) return String(raw);
-    return formatCurrency(num, locale.value);
+    return currency.money(num);
 }
 
 function tenantBarWidth(count: number): string {

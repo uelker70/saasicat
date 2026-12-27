@@ -1320,6 +1320,8 @@ const CONTOSO_DELETION: { deletion: AdminTenantDeletion } = {
         record: null,
     },
 };
+const NOTHING_UNCHARGED = { due: [], awaitingRenewal: [], upToPlanChange: false };
+
 const CONTOSO_PREVIEW: AdminTenantDeletionPreview = {
     tenant: { id: 't-0002', slug: 'contoso', name: 'Contoso Ltd' },
     deletesOn: '2026-02-15',
@@ -1330,6 +1332,7 @@ const CONTOSO_PREVIEW: AdminTenantDeletionPreview = {
     exportBlockedBySuspension: false,
     downloads: [{ at: '2026-01-03T09:15:00.000Z', size: 48_213, by: 'tenant-admin' }],
     refusal: null,
+    uncharged: NOTHING_UNCHARGED,
     keep: [{ category: 'receipts', count: 412, labels: { en: 'Receipts', de: 'Belege' } }],
     categories: ['abuse', 'authority-order', 'tenant-request', 'other-legal'],
     digest: 'contoso-preview',
@@ -1359,6 +1362,7 @@ const FABRIKAM_PREVIEW: AdminTenantDeletionPreview = {
     exportBlockedBySuspension: false,
     downloads: [],
     refusal: null,
+    uncharged: NOTHING_UNCHARGED,
     keep: [],
     categories: ['due'],
     digest: 'fabrikam-preview',
@@ -1428,6 +1432,7 @@ const CHANGE_REFUSED: AdminChangeNotMade = {
     kind: 'scheduled-change',
     since: '2026-10-27T23:00:00.000Z',
     charging: 'nothing',
+    subscriptionEnded: true,
     reasons: [
         {
             reason: 'contract-refused',

@@ -120,7 +120,7 @@ properties it has while doing it.
 | 11  | Promotional codes                            | `SC-PROMO-…` | 33      |
 | 12  | Self-registration                            | `SC-REG-…`   | 24      |
 | 13  | The public catalogue, checkout and contracts | `SC-MKT-…`   | 38      |
-| 14  | Administration and access to it              | `SC-ADM-…`   | 76      |
+| 14  | Administration and access to it              | `SC-ADM-…`   | 77      |
 | 15  | Working in the interface                     | `SC-UI-…`    | 41      |
 | 16  | Configuring and running an installation      | `SC-CFG-…`   | 39      |
 | 17  | Accessibility                                | `SC-A11Y-…`  | 12      |
@@ -132,7 +132,7 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 909 entries: 🟢 735 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
+Of 910 entries: 🟢 736 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
 🔵 151 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
@@ -312,7 +312,7 @@ Of 909 entries: 🟢 735 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-ADM-006](#sc-adm-006--two-actions-require-a-written-reason-before-they-run),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 909 requirements. Do not edit by hand:
+Generated from `requirements/` — 910 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -5331,6 +5331,7 @@ _Tested by:_
         - says so where the announcements could not be read
         - shows the replacement, its list prices, the dates and whom it misses before anything is
           sent
+        - writes the list prices in the currency the installation sells in
         - an add-on with no version on sale says so, and asks for no preview
         - a blocker is said in words, and nothing can be announced
         - announcing asks for the code, names the bookings shown, and says what was sent
@@ -9771,6 +9772,7 @@ _Tested by:_
     - withdrawing in the dialog
         - says whom it reaches, who holds it only by special terms, and who ends before
         - asks a reduction per plan in its rhythm, and says which amount it cannot send
+        - writes the lowest price in the currency the installation sells in
         - a blocker is said in the operator’s words, with its date as they read one, and refuses the
           button
 - `packages/ui-vue/tests/use-feature-withdrawals.test.js`
@@ -26333,6 +26335,7 @@ _Tested by:_
         - says so where the announcements could not be read
         - shows the replacement, its list prices, the dates and whom it misses before anything is
           sent
+        - writes the list prices in the currency the installation sells in
         - an add-on with no version on sale says so, and asks for no preview
         - a blocker is said in words, and nothing can be announced
         - announcing asks for the code, names the bookings shown, and says what was sent
@@ -27030,6 +27033,8 @@ _Tested by:_
         - past its day: that it has come, what holds it now, and since when and by what it was first
           held
         - past its day, where only whether it is a pilot is not known: no hold was found
+        - what is not charged yet, ${what}, is said before it is lost
+        - what is not charged yet comes before the export never taken
         - an export never taken is a warning, with the suspension that kept it
         - an export taken all the same names the suspension among the facts, and warns of nothing
         - an export never offered is said, and not as one the tenant did not take
@@ -27073,6 +27078,7 @@ _Tested by:_
     - what the dialog shows before it asks
         - while the preview is read it says so, and offers nothing to confirm
         - first what happens and what the tenant has not fetched, then the questions
+        - an amount that is not charged yet, in its own currency, before the questions
         - of a held tenant: what holds it, and that the day has come
         - a preview that cannot be read is said, and read again on request
         - a tenant that cannot be deleted by hand now: the sentence, and no form
@@ -27261,6 +27267,71 @@ _Tested by:_
 - `examples/notesapp/tests/integration/an-operator-deletes-a-tenant-from-the-command-line.integration.test.mjs`
     - the operator of the notes app at its command line, on PostgreSQL
         - deletes a tenant before its day: shown first, then with the code, and never without it
+
+<!-- END proof -->
+
+### SC-ADM-077 — Before a deletion by hand the operator reads how much is not charged yet
+
+🟢 💰 The operator deletes a tenant without its account being charged first (`SC-PRIV-033`), and
+once its subscription is erased nothing can be charged from it any more. So the preview, on the
+tenant's page and at the command line, names what its account comes to at that moment and nobody has
+charged yet: one net sum for each currency, taken from the charges the next charging of that account
+would write. It says that the deletion loses that amount, and that it is only charged where the
+account is charged before the deletion. What is owed to the tenant is said as a credit. Where nothing
+is open, and where the installation keeps no accounts, nothing is said.
+
+Where the application's renewal is behind, that charging passes over the periods it has not opened,
+though the deletion loses them too. What they come to is named as a second amount, taken from the
+same charges once the renewal has caught up, with the words that only then it is charged.
+
+While a change of the plan is due and not made, nothing is charged from its date on: both amounts
+are what is open for the time before it, and are named so. That more is lost is said beside them: by
+the hold, or, where it is not known whether the subscription is a pilot and so the hold is not named,
+in a sentence of its own. Where the account cannot be read, no amount is named; the hold says that
+nobody knows it.
+
+Where it stops: where a contract still misses something that the next charging writes first, what
+waits for that is in neither amount; nor is a period no renewal opens any more, such as the time
+after a cancellation that was declared only once the period before it was over (`SC-PRIC-149`), since
+nothing would charge it without the deletion either.
+
+The amounts are part of what the operator confirms (`SC-UI-017`): where one of them is another by
+then, the confirmation is refused with the preview as it stands.
+
+_Source:_ #339 (decided 2026-12-27)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/cli/tests/tenants-delete-now-cli-flow.test.js`
+    - looking at a deletion before it is begun
+        - of a tenant of which nothing is open says nothing of it
+- `packages/nest/tests/what-a-deletion-by-hand-leaves-uncharged-is-said.test.js`
+    - what is not charged yet of a tenant the operator deletes by hand
+        - ${what}: ${JSON.stringify(open)}, which is what a charge then writes
+        - while a change of plan is due and not made: what is open up to its date, beside the hold
+        - where the account cannot be read, no amount is claimed: null beside the hold that says so
+        - where the installation keeps no accounts, nothing
+        - charges and credits that come to nothing in a currency say nothing of it
+        - is not in the preview of a tenant that cannot be deleted by hand: nothing is lost
+    - what the renewal has not opened yet is said as well, with its amount
+        - ${what}: ${JSON.stringify([open, awaitingRenewal])}, which is what the renewal then
+          charges
+        - before a change of plan that is due: the month the change will open, charged once it is
+          made
+    - an amount that ends at a change of plan says so, whatever holds the deletion
+        - ${what}: the hold does not name the change, the amount does
+        - a tenant that never had a contract is charged nothing before or after it
+    - the operator confirms the amount they were shown
+        - ${what}: refused with the preview as it stands, which then begins it
+        - and with the same amount it begins, charging nothing first or afterwards
+- `packages/ui-vue/tests/an-operator-deletes-a-tenant.test.js`
+    - what the operator reads before confirming
+        - what is not charged yet comes before the export never taken
+- `packages/ui-vue/tests/component/an-operator-deletes-a-tenant.test.ts`
+    - what the dialog shows before it asks
+        - an amount that is not charged yet, in its own currency, before the questions
 
 <!-- END proof -->
 
@@ -29780,6 +29851,8 @@ _Tested by:_
         - is not shown where ${what}
         - an application without notices has no move to show, and its changes are shown
         - ${what}: ${expected.length ? expected[0] : 'not shown'}
+    - whether the subscription has ended is said with the change
+        - ${what}: ${subscriptionEnded}, for a scheduled change and a move alike
     - a move and a scheduled change that are both due
         - ${what}: both are shown, the move first
         - where nothing makes scheduled changes: ${what}
@@ -29807,9 +29880,14 @@ _Tested by:_
         - ${language}: ${kind}, ${charging}: a title with its day and nothing left unsaid
         - ${language}: ${reason} is told in words
     - a contract that was refused
-        - ${code}: names the add-on it was refused for, and what is wrong with it
+        - ${code}: names what it was refused for, and what still helps from the date on
+        - two add-ons refused for the same are two reasons, and what helps is said once
+        - a refusal of the catalogue beside one of the application: each has its own way out
         - an entry that does not name the add-on is told in the refusal’s own words
-        - any other refusal is told in its own words
+        - any other refusal is told in its own words, and sends nobody to the catalogue or the
+          tenant
+        - a move whose new version takes no bookings has the same way out, and none once no run
+          makes it
         - two refusals that read the same are one line, with the newest day
         - ${what}: says where the reason stands, and shows no code
     - nothing is said twice, and nothing that is not known
@@ -29832,6 +29910,7 @@ _Tested by:_
     - the tenant detail shows a change of plan that was not made
         - first on the page, with its day in the installation’s zone, what is charged and why
         - several reasons are a list, the newest first; one is none
+        - what helps stands once, after two add-ons refused for the same
         - a move and a change are two notices, in the order they came
         - where nothing is due there is no notice, and no place kept for one
         - where the platform does not serve it, nothing is asked and nothing shown
@@ -36476,6 +36555,7 @@ _Tested by:_
     - catalog completeness
         - English mirrors the German key structure exactly
         - no message is left empty in either locale
+        - no text names a currency of its own: an installation sells in the one of its settings
         - placeholders match between German and English
     - formatMessage
         - replaces named placeholders
@@ -36485,7 +36565,7 @@ _Tested by:_
     - formatCurrency
         - German uses a decimal comma and dot grouping
         - English uses a decimal point and comma grouping
-        - defaults to the platform locale
+        - writes the currency it is given, in the language it is given
         - numeric strings are accepted
         - null, undefined and non-numeric input render as an em dash
         - zero is a real amount, not an empty value
@@ -36628,6 +36708,7 @@ _Tested by:_
     - catalog completeness
         - English mirrors the German key structure exactly
         - no message is left empty in either locale
+        - no text names a currency of its own: an installation sells in the one of its settings
         - placeholders match between German and English
     - formatMessage
         - replaces named placeholders
@@ -36637,7 +36718,7 @@ _Tested by:_
     - formatCurrency
         - German uses a decimal comma and dot grouping
         - English uses a decimal point and comma grouping
-        - defaults to the platform locale
+        - writes the currency it is given, in the language it is given
         - numeric strings are accepted
         - null, undefined and non-numeric input render as an em dash
         - zero is a real amount, not an empty value
@@ -36873,6 +36954,7 @@ _Tested by:_
     - catalog completeness
         - English mirrors the German key structure exactly
         - no message is left empty in either locale
+        - no text names a currency of its own: an installation sells in the one of its settings
         - placeholders match between German and English
     - formatMessage
         - replaces named placeholders
@@ -36882,7 +36964,7 @@ _Tested by:_
     - formatCurrency
         - German uses a decimal comma and dot grouping
         - English uses a decimal point and comma grouping
-        - defaults to the platform locale
+        - writes the currency it is given, in the language it is given
         - numeric strings are accepted
         - null, undefined and non-numeric input render as an em dash
         - zero is a real amount, not an empty value
@@ -37168,6 +37250,7 @@ _Tested by:_
         - the code map carries the one code declared in another file
         - ${locale} has a text for every error code
         - ${locale} has no text for an unknown code
+        - no text names a currency of its own: an installation sells in the one of its settings
         - every locale interpolates the same placeholders per code
     - formatErrorMessage
         - substitutes named values
@@ -37335,6 +37418,7 @@ _Tested by:_
         - the code map carries the one code declared in another file
         - ${locale} has a text for every error code
         - ${locale} has no text for an unknown code
+        - no text names a currency of its own: an installation sells in the one of its settings
         - every locale interpolates the same placeholders per code
     - formatErrorMessage
         - substitutes named values
@@ -40264,6 +40348,18 @@ _Tested by:_
     - while the platform holds the deletion
         - for a change of plan that is due and not made: the days all the same, since a run makes it
           and the tenant is deleted then
+- `packages/nest/tests/what-a-deletion-by-hand-leaves-uncharged-is-said.test.js`
+    - what is not charged yet of a tenant the operator deletes by hand
+        - while a change of plan is due and not made: what is open up to its date, beside the hold
+        - where the account cannot be read, no amount is claimed: null beside the hold that says so
+    - what the renewal has not opened yet is said as well, with its amount
+        - before a change of plan that is due: the month the change will open, charged once it is
+          made
+    - an amount that ends at a change of plan says so, whatever holds the deletion
+        - ${what}: the hold does not name the change, the amount does
+        - a tenant that never had a contract is charged nothing before or after it
+    - the operator confirms the amount they were shown
+        - and with the same amount it begins, charging nothing first or afterwards
 - `packages/nest/tests/where-a-deletion-stands-is-read-naming-no-person.test.js`
     - a deletion not begun, on the tenant page
         - is due, not held, where the change of plan has no run that would make it

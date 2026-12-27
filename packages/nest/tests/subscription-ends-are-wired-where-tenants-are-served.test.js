@@ -61,6 +61,7 @@ import {
     leaveAChangeDue,
     recordOf,
     setUp,
+    workedOut,
 } from './helpers/tenant-deletion.js';
 import { noticeRecord, sendingPort } from './helpers/version-notices.js';
 
@@ -515,7 +516,7 @@ describe("the application's stores a tenant is erased from, which the ends canno
      * what holds it as the operator's page and the operator's own deletion say,
      * its account read by `workOutDueCharges`.
      */
-    async function aChangeDueUnder(t, tenantBilling, workOutDueCharges = async () => {}) {
+    async function aChangeDueUnder(t, tenantBilling, workOutDueCharges = async () => workedOut()) {
         const { ports, subscribers } = await setUp();
         await ended(ports, 't1');
         await leaveAChangeDue(ports, 't1');
@@ -684,7 +685,7 @@ describe("the application's stores a tenant is erased from, which the ends canno
             const operator = moduleRef.get(TenantOperatorDeletionService, { strict: false });
             // The stores of the account are the bundle's, which answer nothing.
             const charges = moduleRef.get(SubscriberChargeService, { strict: false });
-            t.mock.method(charges, 'workOutDueCharges', async () => {});
+            t.mock.method(charges, 'workOutDueCharges', async () => workedOut());
             const at = new Date('2026-11-10T08:00:00.000Z');
             const preview = await operator.preview(TENANT, at);
             assert.equal(preview.refusal, null);

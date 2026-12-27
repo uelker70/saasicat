@@ -7,14 +7,18 @@ import { formatCurrency } from './i18n/currency.js';
 import type { SaLocale } from './i18n/locale.js';
 import { asSent } from './value-names.js';
 
-/** The interface's language: its code, which amounts are written by, and its `Intl` tag. */
-export interface DiscountLanguage {
+/**
+ * How a page writes a discount: the interface's language — its code, which amounts are written by,
+ * and its `Intl` tag — and the currency an absolute one is of, the installation's.
+ */
+export interface DiscountWriting {
     locale: SaLocale;
     intlLocale: string;
+    currency: string;
 }
 
 const WRITERS: Readonly<
-    Record<PromoCodeValueType, (value: number, language: DiscountLanguage) => string>
+    Record<PromoCodeValueType, (value: number, writing: DiscountWriting) => string>
 > = {
     PERCENT: (value, { intlLocale }) =>
         new Intl.NumberFormat(intlLocale, {
@@ -22,7 +26,7 @@ const WRITERS: Readonly<
             unit: 'percent',
             maximumFractionDigits: 2,
         }).format(value),
-    ABSOLUTE: (value, { locale }) => formatCurrency(value, locale),
+    ABSOLUTE: (value, { locale, currency }) => formatCurrency(value, locale, currency),
 };
 
 /** The number `value` states, as a server sends one (`25` or `"25.00"`), or null. */
@@ -45,11 +49,11 @@ export function promoCountText(value: unknown, intlLocale: string): string {
 export function promoDiscountText(
     valueType: unknown,
     value: unknown,
-    language: DiscountLanguage,
+    writing: DiscountWriting,
 ): string {
     const amount = amountOf(value);
     if (amount !== null && (valueType === 'PERCENT' || valueType === 'ABSOLUTE')) {
-        return WRITERS[valueType](amount, language);
+        return WRITERS[valueType](amount, writing);
     }
     return asSent(value);
 }

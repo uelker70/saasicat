@@ -106,6 +106,7 @@ export * from './vue/use-file-download.js';
 export * from './vue/use-invoice-cancellation.js';
 export * from './vue/use-invoice-payment-link.js';
 export * from './vue/use-invoice-write-off.js';
+export * from './vue/use-installation-currency.js';
 export * from './vue/use-installation-days.js';
 export * from './vue/use-invoice-export.js';
 export * from './vue/use-invoice-register.js';

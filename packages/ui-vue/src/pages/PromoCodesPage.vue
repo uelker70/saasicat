@@ -161,6 +161,7 @@ import {
     useSaMessages,
     useSuperAdminI18n,
 } from '../vue/use-super-admin-i18n.js';
+import { useInstallationCurrency } from '../vue/use-installation-currency.js';
 import { useSuperAdminPromoCodes } from '../vue/use-super-admin-context.js';
 import { promoDayOf } from '../client/promo-days.js';
 import { useSuperAdminNotify } from '../quasar/notify.js';
@@ -264,6 +265,7 @@ const nav = useSaMessages('nav');
 const errorText = useAdminErrorText();
 const common = useSaMessages('common');
 const { locale, intlLocale } = useSuperAdminI18n();
+const currency = useInstallationCurrency();
 const promoCodes = useSuperAdminPromoCodes();
 const resolvedCreateLabel = computed(() => props.options?.createLabel ?? msg.value.createAction);
 
@@ -416,6 +418,7 @@ const baseColumns = computed(() => [
             promoDiscountText(r.valueType, r.value, {
                 locale: locale.value,
                 intlLocale: intlLocale.value,
+                currency: currency.code,
             }),
         align: 'right' as const,
     },

@@ -8,10 +8,10 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 
-import { formatCurrency } from '../../client/i18n/currency.js';
 import type { PromoDetail } from '../../client/resources/promo-codes.resource.js';
 import KvBlock from '../../ui/data/KvBlock.vue';
 import AdminEmptyState from '../../ui/feedback/AdminEmptyState.vue';
+import { useInstallationCurrency } from '../../vue/use-installation-currency.js';
 import { useSaMessages, useSuperAdminI18n } from '../../vue/use-super-admin-i18n.js';
 
 // How often a promo code was checked and redeemed, and what it cost. The route
@@ -24,7 +24,8 @@ const props = defineProps<{
 
 const msg = useSaMessages('promos');
 const common = useSaMessages('common');
-const { locale, intlLocale } = useSuperAdminI18n();
+const { intlLocale } = useSuperAdminI18n();
+const currency = useInstallationCurrency();
 
 const facts = computed<Array<{ label: string; value: string }>>(() => {
     const labels = msg.value.detail.statistics;
@@ -49,7 +50,7 @@ const facts = computed<Array<{ label: string; value: string }>>(() => {
             ? [
                   {
                       label: labels.revenueDeductionGross,
-                      value: formatCurrency(deduction, locale.value),
+                      value: currency.money(deduction),
                   },
               ]
             : []),

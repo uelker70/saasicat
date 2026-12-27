@@ -57,7 +57,7 @@
                     :active-promo-count="activePromoCount"
                     :catalog-version="catalogVersion"
                     :active-locale="activeLocale"
-                    :currency="currency"
+                    :currency="currency.code"
                 />
             </AdminSection>
             <AdminSection>
@@ -70,7 +70,7 @@
                     :plans="promoPlanOptions"
                     :active-locales="activeLocaleSet"
                     :available-locales="availableLocales"
-                    :currency="currency"
+                    :currency="currency.code"
                     :busy="busy"
                     :create="promotionsApi.create"
                     :update="promotionsApi.update"
@@ -167,7 +167,7 @@ import { usePlanVersionReadings } from '../vue/use-plan-version-readings.js';
 import { useMarketingProjections } from '../vue/use-marketing-projections.js';
 import { usePromotions } from '../vue/use-promotions.js';
 import { useCatalogEntries } from '../vue/use-catalog-entries.js';
-import { DEFAULT_CURRENCY, formatCurrency } from '../client/i18n/currency.js';
+import { useInstallationCurrency } from '../vue/use-installation-currency.js';
 import { useInstallationDays } from '../vue/use-installation-days.js';
 import {
     useAdminErrorText,
@@ -219,7 +219,7 @@ const common = useSaMessages('common');
 const days = useInstallationDays();
 const errorText = useAdminErrorText();
 const notify = useSuperAdminNotify();
-const { locale, intlLocale } = useSuperAdminI18n();
+const { intlLocale } = useSuperAdminI18n();
 
 /**
  * What to put in the page banner for a caught failure: what the failing side
@@ -240,8 +240,7 @@ const availableLocales = computed<string[]>(() => {
     return pool && pool.length > 0 ? pool : ['de'];
 });
 
-/** The currency `config/saas.yaml` names for every price of the installation. */
-const currency = manifest?.planCatalogSnapshot?.currency ?? DEFAULT_CURRENCY;
+const currency = useInstallationCurrency();
 
 const tab = ref<MarketingCatalogTab>('preview');
 const expandedKey = ref<string | null>(null);
@@ -646,7 +645,7 @@ function yearlyOf(row: MarketingRow): number {
     return row.liveVersion ? Number.parseFloat(row.liveVersion.yearlyNet) || 0 : 0;
 }
 function formatPrice(value: number): string {
-    return formatCurrency(roundToCents(value), locale.value, currency);
+    return currency.money(roundToCents(value));
 }
 
 // ─── Promo application in the preview ───

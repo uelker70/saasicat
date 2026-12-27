@@ -330,7 +330,7 @@ import { identityAccentFor, identityChipStyle } from '../../client/identity-acce
 import { formatMessage } from '../../client/i18n/format.js';
 import { formatStoredDay } from '../../client/installation-day.js';
 import { resolvePlans, type ResolvedPlan as ResolvedPlanOf } from '../../client/resolve-plans.js';
-import { formatCurrency } from '../../client/i18n/currency.js';
+import { useInstallationCurrency } from '../../vue/use-installation-currency.js';
 import { useSaMessages, useSuperAdminI18n } from '../../vue/use-super-admin-i18n.js';
 import { useVersionSaleText } from '../../vue/use-version-sale-text.js';
 
@@ -396,7 +396,8 @@ defineEmits<{
 type ResolvedPlan = ResolvedPlanOf<PlanRow, PlanVersionRow>;
 
 const msg = useSaMessages('plans');
-const { locale, intlLocale } = useSuperAdminI18n();
+const { intlLocale } = useSuperAdminI18n();
+const currency = useInstallationCurrency();
 const common = useSaMessages('common');
 const saleText = useVersionSaleText();
 
@@ -570,7 +571,7 @@ function hasBundle(p: ResolvedPlan, bKey: string): boolean {
 function formatMoney(raw: string | number): string {
     const num = typeof raw === 'string' ? Number(raw) : raw;
     if (!Number.isFinite(num)) return String(raw);
-    return formatCurrency(num, locale.value);
+    return currency.money(num);
 }
 
 function formatQuota(v: number | undefined): string {

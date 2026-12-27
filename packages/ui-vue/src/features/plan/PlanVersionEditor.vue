@@ -104,7 +104,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
 import { formatMessage } from '../../client/i18n/format.js';
-import { formatCurrency } from '../../client/i18n/currency.js';
 import { formatStoredDay, storedDayOf } from '../../client/installation-day.js';
 import {
     earliestFirstDay,
@@ -115,6 +114,7 @@ import {
 } from '../../client/plan-first-day.js';
 import { lastDayOfSale } from '../../client/plan-predecessor.js';
 import { isStoredPrice, storedPrice } from '../../client/price-input.js';
+import { useInstallationCurrency } from '../../vue/use-installation-currency.js';
 import { useInstallationDays } from '../../vue/use-installation-days.js';
 import { useSaMessages, useSuperAdminI18n } from '../../vue/use-super-admin-i18n.js';
 import { useVersionDraftProblems } from '../../vue/use-version-draft-problems.js';
@@ -198,7 +198,8 @@ const msg = useSaMessages('planEditor');
 const days = useInstallationDays();
 const common = useSaMessages('common');
 const errors = useSaMessages('errors');
-const { locale, intlLocale } = useSuperAdminI18n();
+const { intlLocale } = useSuperAdminI18n();
+const currency = useInstallationCurrency();
 
 const form = reactive<DraftForm>(cloneForm(props.initialForm));
 
@@ -428,7 +429,7 @@ function toTitleCase(s: string): string {
 
 /** An amount as the reader writes it; a dash while nobody can read what was typed. */
 function formatMoney(raw: string): string {
-    return raw !== '' && isStoredPrice(raw) ? formatCurrency(raw, locale.value) : '—';
+    return raw !== '' && isStoredPrice(raw) ? currency.money(raw) : '—';
 }
 
 const formattedMonthly = computed(() => formatMoney(form.monthlyNet));

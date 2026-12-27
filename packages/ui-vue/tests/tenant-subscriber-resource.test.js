@@ -213,6 +213,7 @@ describe('tenantsResource.changesNotMade', () => {
         kind: 'scheduled-change',
         since: '2026-07-01T00:00:00.000Z',
         charging: 'nothing',
+        subscriptionEnded: false,
         reasons: [{ reason: 'no-party', recordedAt: null, code: null, params: null }],
     };
 

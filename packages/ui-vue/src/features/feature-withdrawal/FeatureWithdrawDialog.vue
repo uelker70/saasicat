@@ -138,7 +138,6 @@ import {
     featureWithdrawalReachOf,
     featureWithdrawalTargetKeyOf,
 } from '../../client/feature-withdrawal.js';
-import { formatCurrency } from '../../client/i18n/currency.js';
 import { formatDay, formatMessage } from '../../client/i18n/format.js';
 import { browserTimeZone } from '../../client/maintenance-times.js';
 import { blockerText } from '../../client/version-retirement.js';
@@ -147,13 +146,15 @@ import AdminFormDialog from '../../ui/overlay/AdminFormDialog.vue';
 import AdminField from '../../ui/page/AdminField.vue';
 import AdminFieldGrid from '../../ui/page/AdminFieldGrid.vue';
 import type { FeatureWithdrawalAnnouncementFlow } from '../../vue/use-feature-withdrawal-announcement.js';
+import { useInstallationCurrency } from '../../vue/use-installation-currency.js';
 import { useSaMessages, useSuperAdminI18n } from '../../vue/use-super-admin-i18n.js';
 
 const props = defineProps<{ flow: FeatureWithdrawalAnnouncementFlow }>();
 
 const msg = useSaMessages('featureWithdrawals');
 const common = useSaMessages('common');
-const { locale, intlLocale } = useSuperAdminI18n();
+const { intlLocale } = useSuperAdminI18n();
+const currency = useInstallationCurrency();
 
 const preview = computed(() => props.flow.preview.value);
 const dateHint = formatMessage(msg.value.dialog.effectiveFromHint, { zone: browserTimeZone() });
@@ -175,7 +176,7 @@ const reachedTitle = computed(() =>
 );
 
 const price = (net: number | null): string =>
-    net === null ? msg.value.dialog.priceUnknown : formatCurrency(net, locale.value);
+    net === null ? msg.value.dialog.priceUnknown : currency.money(net);
 
 const targets = computed(() =>
     (preview.value?.targets ?? []).map((target) => {

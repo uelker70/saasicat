@@ -20,7 +20,7 @@ import {
     SUPER_ADMIN_I18N_KEY,
 } from '../../../src/vue/use-super-admin-i18n.js';
 import { settle } from './dialog-flow.js';
-import { manifestOf } from './manifest-of-pages.js';
+import { manifestIn } from './manifest-of-pages.js';
 import { provideStubResources } from './stub-resources.js';
 
 export const PLAN = {
@@ -230,11 +230,6 @@ export function mountPricePage(options: PricePageOptions = {}) {
         return answer(200, []);
     };
 
-    const served = manifestOf(['marketingCatalog']);
-    const manifest = {
-        ...served,
-        planCatalogSnapshot: { ...served.planCatalogSnapshot, currency: options.currency },
-    };
     const provided = {
         [SUPER_ADMIN_I18N_KEY]: createSuperAdminI18n({ locale: options.locale ?? 'en' }),
         [SUPER_ADMIN_ENDPOINTS_KEY]: {
@@ -254,7 +249,10 @@ export function mountPricePage(options: PricePageOptions = {}) {
         }),
     };
     if (options.confirm) provided[SUPER_ADMIN_CONFIRM_KEY] = options.confirm;
-    if (options.currency) provided[SUPER_ADMIN_MANIFEST_KEY] = () => manifest;
+    const { currency } = options;
+    if (currency) {
+        provided[SUPER_ADMIN_MANIFEST_KEY] = () => manifestIn(currency, ['marketingCatalog']);
+    }
     const wrapper = mountWithQuasar(MarketingCatalogPage, {
         attachTo: document.body,
         props: { availableLocales: options.contentLocales ?? ['en', 'fr'] },

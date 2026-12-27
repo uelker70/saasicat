@@ -100,6 +100,7 @@ describe('who reads which changes of a tenant’s plan were not made', () => {
                         since: DUE.toISOString(),
                         // The platform keeps no account here, so nothing is said of it.
                         charging: null,
+                        subscriptionEnded: false,
                         reasons: [
                             {
                                 reason: 'contract-refused',

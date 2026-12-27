@@ -178,9 +178,48 @@ interface TenantDeletionPreviewed {
     downloads: AdminTenantDeletionDownload[];
 }
 
+/** What charges of a tenant's account that nobody has written yet come to in one currency, net. */
+export interface TenantUnchargedAmount {
+    /** ISO 4217. */
+    readonly currency: string;
+    /** Above `0` where the tenant still owes it, below where it is owed to the tenant; never `0`. */
+    readonly amountNet: number;
+}
+
+/**
+ * What a tenant's account comes to that nobody has charged yet. The contracts
+ * are read as they stand: what waits for one that the next charging writes
+ * first, such as an add-on whose contract could not be written, is in neither
+ * amount.
+ */
+export interface TenantUncharged {
+    /** What a charge of the account would write now, per currency; empty where nothing is open. */
+    readonly due: readonly TenantUnchargedAmount[];
+    /**
+     * What is open beyond that, per currency, for periods no renewal has opened:
+     * the subscription's row, or a booking's, still names an earlier one. A
+     * charge writes it only once the renewal has caught up. Empty where every
+     * period is open.
+     */
+    readonly awaitingRenewal: readonly TenantUnchargedAmount[];
+    /**
+     * Whether a change of plan is due and not made. Both amounts are then those
+     * of the time before it, and what is owed from its date on is in neither:
+     * nothing is charged there until the change is made, so nobody can name it.
+     */
+    readonly upToPlanChange: boolean;
+}
+
 /** A preview of a deletion the operator can confirm. */
 export interface AdminTenantDeletionPreviewAllowed extends TenantDeletionPreviewed {
     refusal: null;
+    /**
+     * What is not charged yet: the deletion takes it along, since nothing is
+     * charged once the subscription is erased. Names nothing where the
+     * installation keeps no accounts; `null` where it cannot be worked out,
+     * which `heldBy` names as `account-unreadable`.
+     */
+    uncharged: TenantUncharged | null;
     /** What the tenant has to keep for obligations of its own, as the record will carry it. */
     keep: readonly TenantKeepLine[];
     /** The kinds of reason that can be given now. */

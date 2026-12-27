@@ -37,6 +37,7 @@ const CHANGE: AdminChangeNotMade = {
     kind: 'scheduled-change',
     since: '2026-06-30T22:00:00.000Z',
     charging: 'nothing',
+    subscriptionEnded: false,
     reasons: [NO_PRICE],
 };
 
@@ -122,6 +123,21 @@ describe('the tenant detail shows a change of plan that was not made', () => {
         expect(items).toHaveLength(2);
         expect(items[0]?.text()).toContain('The tenant has no subscriber. Add one.');
         expect(items[1]?.text()).toContain('The add-on “Archive” has no monthly price');
+    });
+
+    test('what helps stands once, after two add-ons refused for the same', async () => {
+        const params = { bundleName: 'Shipping', billingCycle: 'MONTHLY', planKey: 'STARTER' };
+        const { notices } = await mountPage(async () => [
+            { ...CHANGE, reasons: [{ ...NO_PRICE, params }, NO_PRICE] },
+        ]);
+
+        const text = notices()[0]?.text() ?? '';
+        const inOrder = ['“Shipping”', '“Archive”', 'The tenant can choose their plan again.'].map(
+            (part) => text.indexOf(part),
+        );
+        expect(inOrder).not.toContain(-1);
+        expect(inOrder).toEqual(inOrder.toSorted((a, b) => a - b));
+        expect(text.split('The tenant can choose their plan again.')).toHaveLength(2);
     });
 
     test('a move and a change are two notices, in the order they came', async () => {

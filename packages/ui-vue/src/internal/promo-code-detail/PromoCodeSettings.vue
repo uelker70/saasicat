@@ -8,13 +8,13 @@
 import type { BillingCycle, PromoCodeDurationType } from '@saasicat/core';
 import { computed } from 'vue';
 
-import { formatCurrency } from '../../client/i18n/currency.js';
 import { formatMessage, formatShortDay } from '../../client/i18n/format.js';
 import { promoDayOf } from '../../client/promo-days.js';
 import { amountOf, promoCountText } from '../../client/promo-discount.js';
 import type { PromoDetail } from '../../client/resources/promo-codes.resource.js';
 import { asSent, nameOfValue } from '../../client/value-names.js';
 import KvBlock from '../../ui/data/KvBlock.vue';
+import { useInstallationCurrency } from '../../vue/use-installation-currency.js';
 import { useSuperAdminPromoCodes } from '../../vue/use-super-admin-context.js';
 import { useSaMessages, useSuperAdminI18n } from '../../vue/use-super-admin-i18n.js';
 import type { PromoCodePlanOption } from '../dialogs/types.js';
@@ -34,7 +34,8 @@ const props = defineProps<{
 
 const msg = useSaMessages('promos');
 const common = useSaMessages('common');
-const { locale, intlLocale } = useSuperAdminI18n();
+const { intlLocale } = useSuperAdminI18n();
+const currency = useInstallationCurrency();
 const promoCodes = useSuperAdminPromoCodes();
 
 const facts = computed<Array<{ label: string; value: string }>>(() => {
@@ -52,9 +53,12 @@ const facts = computed<Array<{ label: string; value: string }>>(() => {
         },
         { label: form.plansLabel, value: plansText.value },
         { label: form.billingCycleLabel, value: billingText.value },
-        { label: form.minAmountLabel, value: amount(code.minimumPlanAmountGross) },
+        { label: currency.named(form.minAmountLabel), value: amount(code.minimumPlanAmountGross) },
         { label: form.firstTimeOnly, value: yesOrNo(code.firstTimeCustomersOnly) },
-        { label: form.allowZeroInvoice, value: yesOrNo(code.allowZeroInvoice) },
+        {
+            label: formatMessage(form.allowZeroInvoice, { amount: currency.money(0) }),
+            value: yesOrNo(code.allowZeroInvoice),
+        },
         { label: form.revenueAccountLabel, value: asSent(code.revenueDeductionAccount) },
         { label: list.columnCampaign, value: asSent(code.campaignTag) },
         { label: form.noteLabel, value: asSent(code.description) },
@@ -101,7 +105,7 @@ function count(value: unknown): string {
 
 function amount(value: unknown): string {
     const gross = amountOf(value);
-    return gross === null ? asSent(value) : formatCurrency(gross, locale.value);
+    return gross === null ? asSent(value) : currency.money(gross);
 }
 
 function yesOrNo(value: unknown): string {

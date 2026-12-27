@@ -115,6 +115,7 @@ import type { PromoCodePlanOption } from '../internal/dialogs/types.js';
 import PromoCodeSettings from '../internal/promo-code-detail/PromoCodeSettings.vue';
 import PromoCodeStatistics from '../internal/promo-code-detail/PromoCodeStatistics.vue';
 import { useSaMessages, useSuperAdminI18n } from '../vue/use-super-admin-i18n.js';
+import { useInstallationCurrency } from '../vue/use-installation-currency.js';
 import { useSuperAdminPromoCodes } from '../vue/use-super-admin-context.js';
 import { httpStatusOf } from '../client/admin-error.js';
 import { formatShortDay } from '../client/i18n/format.js';
@@ -167,6 +168,7 @@ const msg = useSaMessages('promos');
 const promoCodes = useSuperAdminPromoCodes();
 const common = useSaMessages('common');
 const { locale, intlLocale } = useSuperAdminI18n();
+const currency = useInstallationCurrency();
 
 const labels = computed(() => ({
     back: props.options?.backLabel ?? common.value.back,
@@ -225,6 +227,7 @@ const discount = computed(() =>
     promoDiscountText(data.value?.promo.valueType, data.value?.promo.value, {
         locale: locale.value,
         intlLocale: intlLocale.value,
+        currency: currency.code,
     }),
 );
 const status = computed(() => String(data.value?.promo.status ?? ''));

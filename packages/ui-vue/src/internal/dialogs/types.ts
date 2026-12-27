@@ -59,7 +59,7 @@ export interface PromoCodeCreatePayload {
     firstTimeCustomersOnly?: boolean;
     /** Minimum gross plan amount from which the code takes effect. */
     minimumPlanAmountGross?: number;
-    /** Allows €0 invoices (otherwise the discount is capped at 100% of the amount). */
+    /** Allows an invoice over nothing (otherwise the discount is capped at 100% of the amount). */
     allowZeroInvoice?: boolean;
     /** Ledger account for discount revenue reduction (app-specific). */
     revenueDeductionAccount?: string;

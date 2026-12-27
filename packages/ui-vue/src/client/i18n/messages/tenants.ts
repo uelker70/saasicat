@@ -63,8 +63,7 @@ export const tenantsMessages = defineMessages(
                         'Für diesen Mandanten galt noch nie ein Vertrag, deshalb wurde ihm nie etwas berechnet. Den ersten Vertrag schreibt dieser Wechsel, sobald er ausgeführt ist.',
                 },
                 reasons: {
-                    'contract-refused':
-                        'Der Vertrag für den neuen Plan wurde abgelehnt: {refusal} Beheben Sie die Ursache im Katalog oder beim Mandanten.',
+                    'contract-refused': 'Der Vertrag für den neuen Plan wurde abgelehnt: {refusal}',
                     'subscription-moved':
                         'Das Abonnement wurde während des Versuchs mehrfach geändert.',
                     'add-ons-not-ended':
@@ -79,8 +78,7 @@ export const tenantsMessages = defineMessages(
                         'Die Anschrift des Vertragspartners ist unvollständig. Ergänzen Sie sie.',
                     'tax-not-supported':
                         'Für diesen Vertragspartner lässt sich der Steuersatz nicht bestimmen. Prüfen Sie Land und USt-IdNr.',
-                    'replacement-not-bookable':
-                        'Die neue Planversion lässt sich nicht buchen. Prüfen Sie im Katalog, ob sie veröffentlicht ist und für diesen Abrechnungsrhythmus einen Preis hat.',
+                    'replacement-not-bookable': 'Die neue Planversion lässt sich nicht buchen.',
                     'no-contract': 'Beim letzten Versuch galt kein Vertrag.',
                     'not-recorded':
                         'Es ist kein Versuch festgehalten. Prüfen Sie, ob der Lauf, der fällige Wechsel ausführt, eingerichtet ist und diesen Mandanten findet.',
@@ -99,6 +97,16 @@ export const tenantsMessages = defineMessages(
                         'Das Zusatzpaket „{bundleName}“ wird {billingCycle} abgerechnet und hat dafür zum Plan {planKey} keinen Preis.',
                     BUNDLE_CYCLE_EXCEEDS_PLAN:
                         'Das Zusatzpaket „{bundleName}“ wird jährlich abgerechnet und passt nicht zu einem monatlich abgerechneten Plan: Es liefe noch, wenn der Plan schon enden kann.',
+                },
+                // What still helps once the date of the change has come, said once
+                // after all the reasons: while the subscription runs its tenant
+                // can choose again, and once it has ended nobody can.
+                whatHelps: {
+                    choosingAgain:
+                        'Weder der Katalog noch das Ende einer Buchung hilft jetzt noch. Der Mandant kann seinen Plan neu wählen. Sonst müssen die Daten in der Anwendung selbst berichtigt werden.',
+                    onceEnded:
+                        'Das Abonnement ist beendet. Weder der Katalog noch das Ende einer Buchung hilft jetzt noch. Berichtigen Sie die Daten in der Anwendung selbst, oder löschen Sie den Mandanten von Hand.',
+                    theApplication: 'Bleibt es dabei, muss es in der Anwendung behoben werden.',
                 },
                 refusedForReasonInLog:
                     'Der Vertrag für den neuen Plan wurde abgelehnt. Den Grund nennt das Protokoll.',
@@ -226,6 +234,22 @@ export const tenantsMessages = defineMessages(
                     exportTaken: 'Heruntergeladen am {moment}, {size}, durch: {by}.',
                     exportNotTaken:
                         'Der Mandant hat seinen Export noch nicht heruntergeladen. Sobald Sie bestätigen, kann er es nicht mehr.',
+                    // What the deletion takes along of the tenant's account: a warning
+                    // for each currency, the time after a due change of plan left out,
+                    // which the change's own reason speaks of. `notRenewed` is what
+                    // only a renewal that catches up makes a charge write.
+                    uncharged: {
+                        owed: 'Noch nicht berechnet: {amount} netto. Mit der Löschung geht dieser Betrag verloren. Er wird nur noch berechnet, wenn die Abrechnung vor der Löschung erfolgreich läuft.',
+                        owedBeforeChange:
+                            'Für die Zeit vor dem fälligen Planwechsel sind {amount} netto noch nicht berechnet. Auch dieser Betrag geht mit der Löschung verloren. Er wird nur noch berechnet, wenn die Abrechnung vor der Löschung erfolgreich läuft.',
+                        credit: 'Noch nicht gutgeschrieben: {amount} netto. Mit der Löschung geht diese Gutschrift für den Vertragspartner verloren. Sie wird nur noch erstellt, wenn die Abrechnung vor der Löschung erfolgreich läuft.',
+                        creditBeforeChange:
+                            'Für die Zeit vor dem fälligen Planwechsel sind {amount} netto noch nicht gutgeschrieben. Auch diese Gutschrift für den Vertragspartner geht mit der Löschung verloren. Sie wird nur noch erstellt, wenn die Abrechnung vor der Löschung erfolgreich läuft.',
+                        notRenewed:
+                            'Das Abonnement oder ein Zusatzpaket wurde nicht bis zum Ende verlängert. Für die fehlende Zeit sind {amount} netto noch nicht berechnet und gehen mit der Löschung verloren. Sie werden nur noch berechnet, wenn die Verlängerung vor der Löschung nachgeholt wird.',
+                        notRenewedBeforeChange:
+                            'Schon vor dem fälligen Planwechsel wurde das Abonnement oder ein Zusatzpaket nicht verlängert. Für diese Zeit sind {amount} netto noch nicht berechnet und gehen mit der Löschung verloren. Sie werden nur noch berechnet, wenn Planwechsel und Verlängerung vor der Löschung nachgeholt werden.',
+                    },
                     category: 'Art des Grundes',
                     categories: {
                         abuse: 'Missbrauch',
@@ -304,7 +328,7 @@ export const tenantsMessages = defineMessages(
         plan: 'Plan',
         list: {
             searchPlaceholder: 'Slug or name …',
-            allStatuses: 'All active states',
+            allStatuses: 'All states',
             allPlans: 'All plans',
             columnUsage: 'Usage',
             columnCreatedAt: 'Created',
@@ -355,8 +379,7 @@ export const tenantsMessages = defineMessages(
                         'This tenant never had a contract, so it was never charged anything. This change writes the first one as soon as it is made.',
                 },
                 reasons: {
-                    'contract-refused':
-                        'The contract for the new plan was refused: {refusal} Remove the cause in the catalogue or at the tenant.',
+                    'contract-refused': 'The contract for the new plan was refused: {refusal}',
                     'subscription-moved':
                         'The subscription was changed repeatedly during the attempt.',
                     'add-ons-not-ended':
@@ -370,8 +393,7 @@ export const tenantsMessages = defineMessages(
                     'identity-incomplete': 'The subscriber’s address is incomplete. Complete it.',
                     'tax-not-supported':
                         'The tax rate cannot be determined for this subscriber. Check country and VAT number.',
-                    'replacement-not-bookable':
-                        'The new plan version cannot be booked. Check in the catalogue that it is published and priced for this billing period.',
+                    'replacement-not-bookable': 'The new plan version cannot be booked.',
                     'no-contract': 'No contract was in force at the last attempt.',
                     'not-recorded':
                         'No attempt is on record. Check that the job which makes due changes is running and finds this tenant.',
@@ -387,6 +409,14 @@ export const tenantsMessages = defineMessages(
                         'The add-on “{bundleName}” has no {billingCycle} price for the {planKey} plan.',
                     BUNDLE_CYCLE_EXCEEDS_PLAN:
                         'The add-on “{bundleName}” is billed yearly and cannot run beside a monthly plan: it would still be committed on every day the plan could end.',
+                },
+                whatHelps: {
+                    choosingAgain:
+                        'Neither the catalogue nor ending a booking helps any more. The tenant can choose their plan again. Otherwise the data has to be corrected in the application itself.',
+                    onceEnded:
+                        'The subscription has ended. Neither the catalogue nor ending a booking helps any more. Correct the data in the application itself, or delete the tenant by hand.',
+                    theApplication:
+                        'If it stays that way, it has to be put right in the application.',
                 },
                 refusedForReasonInLog:
                     'The contract for the new plan was refused. The audit log says why.',
@@ -507,6 +537,18 @@ export const tenantsMessages = defineMessages(
                     exportTaken: 'Downloaded on {moment}, {size}, by: {by}.',
                     exportNotTaken:
                         'The tenant has not downloaded its export yet. Once you confirm, it cannot any more.',
+                    uncharged: {
+                        owed: 'Not charged yet: {amount} net. The deletion loses this amount. It is only charged if billing runs successfully before the deletion.',
+                        owedBeforeChange:
+                            'For the time before the change of plan that is due, {amount} net is not charged yet. The deletion loses this amount as well. It is only charged if billing runs successfully before the deletion.',
+                        credit: 'Not credited yet: {amount} net. The deletion loses this credit of the subscriber’s. It is only written if billing runs successfully before the deletion.',
+                        creditBeforeChange:
+                            'For the time before the change of plan that is due, {amount} net is not credited yet. The deletion loses this credit of the subscriber’s as well. It is only written if billing runs successfully before the deletion.',
+                        notRenewed:
+                            'The subscription or an add-on was not renewed up to its end. For the time that is missing, {amount} net is not charged yet, and the deletion loses it. It is only charged if the renewal catches up before the deletion.',
+                        notRenewedBeforeChange:
+                            'The subscription or an add-on was not renewed even before the change of plan that is due. For that time, {amount} net is not charged yet, and the deletion loses it. It is only charged if the change of plan and the renewal are caught up on before the deletion.',
+                    },
                     category: 'Kind of reason',
                     categories: {
                         abuse: 'Abuse',

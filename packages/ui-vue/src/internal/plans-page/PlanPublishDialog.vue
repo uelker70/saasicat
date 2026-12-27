@@ -79,7 +79,6 @@ import { computed } from 'vue';
 import type { PlanRow, PlanVersionRow, VersionChange } from '@saasicat/core';
 
 import { toAdminError } from '../../client/admin-error.js';
-import { formatCurrency } from '../../client/i18n/currency.js';
 import { formatMessage } from '../../client/i18n/format.js';
 import { formatStoredDay, storedDayOf } from '../../client/installation-day.js';
 import { lastDayOfSale } from '../../client/plan-predecessor.js';
@@ -92,6 +91,7 @@ import KvBlock from '../../ui/data/KvBlock.vue';
 import AdminBanner from '../../ui/feedback/AdminBanner.vue';
 import AdminErrorBanner from '../../ui/feedback/AdminErrorBanner.vue';
 import AdminDialog from '../../ui/overlay/AdminDialog.vue';
+import { useInstallationCurrency } from '../../vue/use-installation-currency.js';
 import { useSaMessages, useSuperAdminI18n } from '../../vue/use-super-admin-i18n.js';
 
 // PlanPublishDialog — the last look before a plan's version is sold. It shows
@@ -127,7 +127,8 @@ const planEditor = useSaMessages('planEditor');
 const versionDraft = useSaMessages('versionDraft');
 const planVersions = useSaMessages('planVersions');
 const common = useSaMessages('common');
-const { locale, intlLocale } = useSuperAdminI18n();
+const { intlLocale } = useSuperAdminI18n();
+const currency = useInstallationCurrency();
 
 const bodyTail = computed(() =>
     formatMessage(msg.value.publishDialog.bodyTail, { version: props.draft.version }),
@@ -183,8 +184,8 @@ const facts = computed<Fact[]>(() => {
     const rows: Fact[] = [
         { label: text.labelValidFrom, value: written(draft.validFrom, '—') },
         { label: text.labelValidUntil, value: written(draft.validUntil, text.unlimited) },
-        { label: text.labelMonthlyPrice, value: formatCurrency(draft.monthlyNet, locale.value) },
-        { label: text.labelYearlyPrice, value: formatCurrency(draft.yearlyNet, locale.value) },
+        { label: text.labelMonthlyPrice, value: currency.money(draft.monthlyNet) },
+        { label: text.labelYearlyPrice, value: currency.money(draft.yearlyNet) },
     ];
     const note = draft.changeNote?.trim();
     if (note) rows.push({ label: text.cardChangeNote, value: note, wide: true });

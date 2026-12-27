@@ -63,7 +63,7 @@
             :label="
                 form.valueType === 'PERCENT'
                     ? msg.form.valuePercentLabel
-                    : msg.form.valueAbsoluteLabel
+                    : currency.named(msg.form.valueAbsoluteLabel)
             "
         >
             <q-input
@@ -240,7 +240,7 @@
                         :options="billingCycleOptions"
                     />
                 </AdminField>
-                <AdminField :label="msg.form.minAmountLabel">
+                <AdminField :label="currency.named(msg.form.minAmountLabel)">
                     <q-input
                         v-model.number="form.minimumPlanAmountGross"
                         outlined
@@ -260,7 +260,7 @@
                 <q-checkbox
                     v-model="form.allowZeroInvoice"
                     dense
-                    :label="msg.form.allowZeroInvoice"
+                    :label="formatMessage(msg.form.allowZeroInvoice, { amount: currency.money(0) })"
                 />
             </AdminFieldGrid>
             <AdminField :label="msg.form.revenueAccountLabel">
@@ -292,6 +292,7 @@ import AdminField from '../../ui/page/AdminField.vue';
 import AdminFieldGrid from '../../ui/page/AdminFieldGrid.vue';
 import { IDENTITY_NEUTRAL, identityChipStyle } from '../../client/identity-accents.js';
 import { formatMessage } from '../../client/i18n/format.js';
+import { useInstallationCurrency } from '../../vue/use-installation-currency.js';
 import { useSaMessages } from '../../vue/use-super-admin-i18n.js';
 import type { PromoCodeDurationType, PromoCodePlanOption, PromoCodeValueType } from './types.js';
 
@@ -356,6 +357,7 @@ const emit = defineEmits<{ (e: 'update:code', v: string): void }>();
 
 const msg = useSaMessages('promos');
 const common = useSaMessages('common');
+const currency = useInstallationCurrency();
 
 const typeOptions = computed<ReadonlyArray<{ k: PromoCodeValueType; label: string; sub: string }>>(
     () => [
@@ -366,8 +368,8 @@ const typeOptions = computed<ReadonlyArray<{ k: PromoCodeValueType; label: strin
         },
         {
             k: 'ABSOLUTE',
-            label: msg.value.form.valueTypeAbsolute,
-            sub: msg.value.form.valueTypeAbsoluteSub,
+            label: currency.named(msg.value.form.valueTypeAbsolute),
+            sub: currency.named(msg.value.form.valueTypeAbsoluteSub),
         },
     ],
 );
@@ -437,7 +439,7 @@ function planChipStyle(p: PromoCodePlanOption): Record<string, string> {
 
 const previewValue = computed(() => {
     if (form.value.valueType === 'PERCENT') return `\u2212${form.value.value || 0}%`;
-    return `\u2212${form.value.value || 0} \u20ac`;
+    return `\u2212${form.value.value || 0} ${currency.sign()}`;
 });
 
 const previewMeta = computed(() => {

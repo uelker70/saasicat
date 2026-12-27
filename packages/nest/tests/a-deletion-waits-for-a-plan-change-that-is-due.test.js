@@ -16,7 +16,16 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import 'reflect-metadata';
 
-import { anAccount, line, utc } from './helpers/charge-journal.js';
+import { anAccount, utc } from './helpers/charge-journal.js';
+import {
+    OCTOBER,
+    SEPTEMBER,
+    SUBSCRIPTION,
+    TENANT,
+    amountsOf,
+    anAccountThatWaits,
+    theChangeIsMade,
+} from './helpers/an-ended-tenant-and-its-account.js';
 import {
     CHANGE_DUE_AT,
     DAY,
@@ -26,15 +35,12 @@ import {
     anOperatorOver,
     contracted,
     ended,
-    endedAt,
     leaveAChangeDue,
     makeTheChange,
     recordOf,
     setUp,
 } from './helpers/tenant-deletion.js';
 
-const TENANT = 't1';
-const SUBSCRIPTION = `subscription-${TENANT}`;
 const NEXT_RUN = new Date(DAY.getTime() + 15 * 60_000);
 
 const HELD = { deleted: 0, halted: 1, failed: 0 };
@@ -174,64 +180,6 @@ describe('a change of plan that is scheduled when the deletion day comes', () =>
         assert.deepEqual(run.ends.ends[0].deletionHeld, { from: DAY, by: ['plan-change-due'] });
     });
 });
-
-/**
- * An ended tenant whose account is kept: STANDARD at 49 for September, a change
- * to STARTER at 9 that was due on 1 October and is still to be made, and the end
- * a month later. The run and the account read the same subscription.
- */
-async function anAccountThatWaits() {
-    const account = anAccount({
-        subscription: {
-            id: SUBSCRIPTION,
-            startedAt: utc('2026-09-01'),
-            currentPeriodStart: utc('2026-09-01'),
-            currentPeriodEnd: utc('2026-10-01'),
-            canceledAt: utc('2026-09-20'),
-            canceledEffectiveAt: utc('2026-11-01'),
-            pendingPlan: 'STARTER',
-            pendingBillingCycle: 'MONTHLY',
-            pendingEffectiveAt: utc('2026-10-01'),
-        },
-    });
-    await account.contract({
-        effectiveFrom: utc('2026-09-01'),
-        lineItems: [line('plan', 'STANDARD', 49)],
-    });
-    await account.charge(utc('2026-09-02'));
-    const run = await setUp({ charges: account.service });
-    await endedAt(run, TENANT, {
-        subscriptionId: SUBSCRIPTION,
-        endsAt: utc('2026-11-01'),
-        deletesOn: DELETES_ON,
-    });
-    await contracted(run, TENANT, utc('2026-09-01'), utc('2026-11-01'));
-    run.subscriptions.changes.set(SUBSCRIPTION, account.subscription);
-    return { run, account };
-}
-
-/** Makes the change `anAccountThatWaits` waits for, and charges nothing, as a run does whose charge failed. */
-async function theChangeIsMade(account) {
-    Object.assign(account.subscription, {
-        plan: 'STARTER',
-        currentPeriodStart: utc('2026-10-01'),
-        currentPeriodEnd: utc('2026-11-01'),
-        pendingPlan: null,
-        pendingBillingCycle: null,
-        pendingEffectiveAt: null,
-    });
-    await account.supersede(utc('2026-10-01'));
-    await account.contract({
-        effectiveFrom: utc('2026-10-01'),
-        until: utc('2026-11-01'),
-        lineItems: [line('plan', 'STARTER', 9)],
-    });
-}
-
-const amountsOf = (account) =>
-    account.ledger.rows.map((row) => [row.source, row.amountNet, row.periodStart]);
-const SEPTEMBER = ['plan', 49, utc('2026-09-01')];
-const OCTOBER = ['plan', 9, utc('2026-10-01')];
 
 // @requirement SC-PRIV-033 — A tenant is not deleted while a change of its plan is due and not made
 describe('what a tenant still owes when its deletion begins', () => {

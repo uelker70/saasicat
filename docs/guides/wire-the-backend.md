@@ -4495,8 +4495,11 @@ the region (`de` for `de-AT`), and otherwise `en`.
   tenant's page says so, and the operator may delete the tenant all the same and gives up what is
   owed. Where it can be read and only writing the charge fails, the run counts the tenant as
   `failed`, and the page still says that the next run deletes it. It writes only what your renewal
-  left out, and nothing for a tenant without a contract. A deletion the operator begins with their
-  own hand charges nothing first.
+  left out of the windows it opened, and nothing for a tenant without a contract. A period your
+  renewal never opened is not charged by the run either and is lost with the tenant, so keep the
+  ended subscriptions and bookings among the rows your renewal asks for. A deletion the operator
+  begins with their own hand charges nothing first; its preview
+  [names what is lost](#deleting-a-tenant-with-the-operators-own-hand).
 - **The brake first.** The run asks the installation's mark once
   ([Mark the installation before the first deletion](#mark-the-installation-before-the-first-deletion)).
   Where the database is not marked, or is marked as another installation, nothing begins — no
@@ -4690,19 +4693,40 @@ contract running past the end (`409 TENANT_DELETION_CONTRACT_STILL_RUNNING`).
 - **The preview**, `POST admin/tenants/:slug/deletion/preview`, writes nothing. It answers the
   tenant and its name, the announced day and whether it has come, what holds the deletion or would
   on its day, what a run first found holding it past the day (`heldPastDay`), when the export was
-  offered and each download of it, what the tenant keeps, the kinds of reason that can be given now
-  and a `digest` of all of it; or, where the operator cannot delete the tenant, the `refusal` the
-  confirmation would be refused with.
+  offered and each download of it, what the tenant keeps, what is not charged yet (`uncharged`), the
+  kinds of reason that can be given now and a `digest` of all of it; or, where the operator cannot
+  delete the tenant, the `refusal` the confirmation would be refused with.
+- **What is not charged yet is said with its amount** (`SC-ADM-077`), since a deletion by hand charges
+  nothing first. `uncharged` holds two lists of one net amount per currency,
+  `{ currency, amountNet }`, both empty where nothing is open or no charge journal is kept; it is
+  `null` where the account cannot be read, for then no amount is known.
+    - `due` is what `SubscriberChargeService.recordDueCharges` would charge for this tenant now,
+      under the contracts as they stand. Below zero it is a credit the tenant would still get. A
+      run of your charging job that succeeds before the deletion still charges it.
+    - `awaitingRenewal` is what comes on top once your renewal has caught up. `recordDueCharges`
+      charges no period past the window of a row, so where your renewal stopped, `due` leaves out the
+      periods it has not opened. Renew the tenant's rows before the deletion, and they are charged
+      ([The subscriber's account](#the-subscribers-account)).
+    - `upToPlanChange` is `true` while a change of plan is due and not made. Both amounts are then
+      those up to its date; the time after it is lost as well, and the page says both.
+    - **What waits for a contract is in neither amount.** Where a contract misses something, such as
+      an add-on whose contract could not be written, `recordDueCharges` writes the contract first
+      and then charges it. The preview writes nothing, so its amounts can be lower than what such a
+      run charges.
+
+    A run that charges one of them between the preview and the confirmation changes the preview, and
+    the confirmation is refused.
+
 - **The confirmation**, `POST admin/tenants/:slug/deletion` with
   `{ previewDigest, typedName, category, reason }` and the one-time code in `X-Mfa-Code`, begins the
   deletion ([Begun by the operator](#what-happens-on-the-day)) and answers `tenantId`, `deletesOn`
   and `startedAt`. It weighs everything again: where anything the preview showed has changed since —
-  the day, what holds it, what the tenant keeps, the export, the name — it is refused with
-  `409 TENANT_DELETION_PREVIEW_CHANGED` and the preview as it stands under `preview`. A preview holds
-  until something it shows changes, not for a set time. Then, each with `422`: the name typed is
-  not the tenant's (`TENANT_DELETION_NAME_NOT_MATCHING`) — compared after trimming, with runs of
-  white space as one space and in Unicode NFC, capitals counted —; the kind of reason is unknown
-  (`TENANT_DELETION_CATEGORY_NOT_KNOWN`) or `due` before the day
+  the day, what holds it, what the tenant keeps, what is not charged yet, the export, the name — it
+  is refused with `409 TENANT_DELETION_PREVIEW_CHANGED` and the preview as it stands under `preview`.
+  A preview holds until something it shows changes, not for a set time. Then, each with `422`: the
+  name typed is not the tenant's (`TENANT_DELETION_NAME_NOT_MATCHING`) — compared after trimming,
+  with runs of white space as one space and in Unicode NFC, capitals counted —; the kind of reason is
+  unknown (`TENANT_DELETION_CATEGORY_NOT_KNOWN`) or `due` before the day
   (`TENANT_DELETION_CATEGORY_NOT_DUE_YET`); the reason is missing, longer than
   `OPERATOR_DELETION_REASON_MAX_LENGTH` characters or holds a NUL character
   (`TENANT_DELETION_REASON_REQUIRED`, `…_TOO_LONG`, `…_INVALID_CHARACTER`).

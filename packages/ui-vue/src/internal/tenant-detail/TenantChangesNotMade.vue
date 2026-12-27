@@ -29,6 +29,7 @@
                         </p>
                     </component>
                 </component>
+                <p v-for="advice in change.whatHelps" :key="advice">{{ advice }}</p>
                 <p v-if="change.nextRun">{{ change.nextRun }}</p>
             </div>
         </AdminBanner>

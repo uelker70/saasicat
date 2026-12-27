@@ -76,6 +76,8 @@ export interface AdminChangeNotMade {
     readonly since: string;
     /** Null where nothing can be said about it, or where a move due beside it says what is charged. */
     readonly charging: ChangeNotMadeCharging | null;
+    /** Whether the subscription has ended, so that nobody can change its plan any more. */
+    readonly subscriptionEnded: boolean;
     /** The reasons recorded since it was due, each once, the newest first. */
     readonly reasons: readonly AdminChangeNotMadeReason[];
 }

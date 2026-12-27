@@ -59,9 +59,11 @@ export interface TenantDeletionRecordWriters extends TenantDeletionWriters {
     size: (bytes: number) => string;
 }
 
-/** How the page writes a day, a moment, the size of a file and a number of things. */
+/** How the page writes a day, a moment, the size of a file, a number of things and an amount. */
 export interface TenantDeletionPageWriters extends TenantDeletionRecordWriters {
     count: (value: number) => string;
+    /** `amount` in `currency`, an ISO 4217 code. */
+    money: (amount: number, currency: string) => string;
 }
 
 /** Where a deletion stands, in words. */

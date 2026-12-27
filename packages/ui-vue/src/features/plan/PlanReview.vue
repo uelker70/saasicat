@@ -236,9 +236,9 @@
 import { computed, ref, watch } from 'vue';
 import type { PlanRow, PlanVersionRow, StrictModeWarning } from '@saasicat/core';
 import { formatMessage } from '../../client/i18n/format.js';
-import { formatCurrency } from '../../client/i18n/currency.js';
 import { formatStoredDay, storedDayOf } from '../../client/installation-day.js';
 import type { HintLabels } from '../../client/strict-mode-hints.js';
+import { useInstallationCurrency } from '../../vue/use-installation-currency.js';
 import { useSaMessages, useSuperAdminI18n } from '../../vue/use-super-admin-i18n.js';
 // This view replaces the page hero while it is open: its actions hang on the
 // publish checklist and the force flags below, which live here.
@@ -307,7 +307,8 @@ const emit = defineEmits<{
 }>();
 
 const msg = useSaMessages('plans');
-const { locale, intlLocale } = useSuperAdminI18n();
+const { intlLocale } = useSuperAdminI18n();
+const currency = useInstallationCurrency();
 const common = useSaMessages('common');
 
 const forceRegressive = ref(false);
@@ -428,7 +429,7 @@ function formatMoney(raw: string | number): string {
     const num = typeof raw === 'string' ? Number(raw) : raw;
     if (!Number.isFinite(num)) return String(raw);
     if (num === 0) return msg.value.review.priceFree;
-    return formatCurrency(num, locale.value);
+    return currency.money(num);
 }
 
 interface Check {

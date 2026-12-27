@@ -80,7 +80,7 @@
                         ref="monthlyNetControl"
                         v-model="form.monthlyNet"
                         :label="msg.fields.monthlyPrice"
-                        :unit="msg.fields.perMonthUnit"
+                        :unit="currency.named(msg.fields.perMonthUnit)"
                         :error="messageAt('monthlyNet')"
                         @left="left.add('monthlyNet')"
                     />
@@ -88,7 +88,7 @@
                         ref="yearlyNetControl"
                         v-model="form.yearlyNet"
                         :label="msg.fields.yearlyPrice"
-                        :unit="msg.fields.perYearUnit"
+                        :unit="currency.named(msg.fields.perYearUnit)"
                         :error="messageAt('yearlyNet')"
                         @left="left.add('yearlyNet')"
                     />
@@ -228,6 +228,7 @@ import { formatDay, formatMessage } from '../../../client/i18n/format.js';
 import { isStoredPrice } from '../../../client/price-input.js';
 import { trimChar } from '../../../client/text-shape.js';
 import { useInstallationDays } from '../../../vue/use-installation-days.js';
+import { useInstallationCurrency } from '../../../vue/use-installation-currency.js';
 import {
     useAdminErrorText,
     useSaMessages,
@@ -281,6 +282,7 @@ const emit = defineEmits<{
 }>();
 
 const msg = useSaMessages('bundles');
+const currency = useInstallationCurrency();
 const common = useSaMessages('common');
 const draftMsg = useSaMessages('versionDraft');
 const errorText = useAdminErrorText();

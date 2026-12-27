@@ -427,6 +427,7 @@ describe('a discount as text', () => {
             promoDiscountText(valueType, value, {
                 locale,
                 intlLocale: locale === 'de' ? 'de-DE' : 'en-GB',
+                currency: 'EUR',
             }),
         );
 

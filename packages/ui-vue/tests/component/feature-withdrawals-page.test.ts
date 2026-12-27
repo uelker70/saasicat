@@ -14,10 +14,12 @@ import FeatureWithdrawalLiftDialog from '../../src/features/feature-withdrawal/F
 import FeatureWithdrawalsPage from '../../src/pages/FeatureWithdrawalsPage.vue';
 import { featureWithdrawalTargetKeyOf } from '../../src/client/feature-withdrawal.js';
 import { mountWithQuasar } from '../../src/testing/mount-with-quasar.js';
+import { SUPER_ADMIN_MANIFEST_KEY } from '../../src/vue/super-admin-context.js';
 import {
     useFeatureWithdrawalAnnouncement,
     type FeatureWithdrawalAnnouncementFlow,
 } from '../../src/vue/use-feature-withdrawal-announcement.js';
+import { manifestIn } from './support/manifest-of-pages.js';
 import { provideStubResources } from './support/stub-resources.js';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -177,7 +179,7 @@ function previewOf(blockers: unknown[] = []) {
 }
 
 /** Mounts the dialog on a flow of its own, and hands the flow back to drive it. */
-async function mountWithdrawDialog(preview: unknown) {
+async function mountWithdrawDialog(preview: unknown, currency = 'EUR') {
     let flow: FeatureWithdrawalAnnouncementFlow | undefined;
     const Host = defineComponent({
         setup() {
@@ -197,7 +199,10 @@ async function mountWithdrawDialog(preview: unknown) {
             return () => h(FeatureWithdrawDialog, { flow: own });
         },
     });
-    const wrapper = mountWithQuasar(Host as never, { attachTo: document.body });
+    const wrapper = mountWithQuasar(Host, {
+        attachTo: document.body,
+        global: { provide: { [SUPER_ADMIN_MANIFEST_KEY]: () => manifestIn(currency) } },
+    });
     mounted.push(wrapper);
     await flow!.open();
     await flow!.chooseFeature('EXPORT');
@@ -238,6 +243,15 @@ describe('withdrawing in the dialog', () => {
             /At most .*49.*the lowest price|Höchstens .*49.*der niedrigste Preis/,
         );
         expect(withdrawButton()?.hasAttribute('disabled')).toBe(true);
+    });
+
+    test('writes the lowest price in the currency the installation sells in', async () => {
+        await mountWithdrawDialog(previewOf(), 'CHF');
+
+        const text = document.body.textContent ?? '';
+        expect(text).toMatch(/(lowest price|niedrigster Preis)\D*49/);
+        expect(text).toContain('CHF');
+        expect(text).not.toContain('€');
     });
 
     test('a blocker is said in the operator’s words, with its date as they read one, and refuses the button', async () => {

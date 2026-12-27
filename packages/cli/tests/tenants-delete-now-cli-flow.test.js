@@ -30,6 +30,7 @@ import {
     DELETES_ON,
     ENDED_AT,
     leaveAChangeDue,
+    workedOut,
 } from '../../nest/tests/helpers/tenant-deletion.js';
 import { outcomeOf } from './helpers/operator-cli.js';
 import {
@@ -185,6 +186,78 @@ describe('looking at a deletion before it is begun', () => {
         assert.ok(kindsIn(stdout).includes('due'));
     });
 
+    // @requirement SC-ADM-077 — Before a deletion by hand the operator reads how much is not charged yet
+    const eur = (amountNet) => [{ currency: 'EUR', amountNet }];
+    const LOST_SINCE_THE_CHANGE =
+        'a change of its plan is due and not made, so nothing is charged since the date of the change';
+    for (const { what, open, prepare, says } of [
+        {
+            what: 'an amount is open',
+            open: { charges: eur(49.5) },
+            says: [
+                'Not charged yet: 49.50 EUR net. Deleting the tenant loses it',
+                'unless its account is charged before',
+            ],
+        },
+        {
+            what: 'a credit is open',
+            open: { charges: eur(-24.5) },
+            says: ['Not credited yet: 24.50 EUR net. Deleting the tenant loses it'],
+        },
+        {
+            what: 'an amount is open for a period no renewal opened',
+            open: { awaitingRenewal: eur(49) },
+            says: [
+                'Not renewed and so not charged yet: 49.00 EUR net. Deleting the tenant loses it',
+                'unless the renewal catches up before',
+            ],
+        },
+        {
+            what: 'an amount is open and a change of its plan is due',
+            open: { charges: eur(49.5), awaitingRenewal: eur(49), changeDueSince: new Date(0) },
+            prepare: (tenant) => leaveAChangeDue(tenant, TENANT.id),
+            says: [
+                `Held by: ${LOST_SINCE_THE_CHANGE}`,
+                'Not charged yet for the time before the change of its plan: 49.50 EUR net.',
+                'Not renewed and so not charged yet for the time before the change of its plan: 49.00 EUR net.',
+                'unless the change of its plan and the renewal are made up for before',
+            ],
+        },
+        {
+            what: 'an amount is open up to a change of its plan no hold names',
+            open: { charges: eur(49.5), changeDueSince: new Date(0) },
+            prepare: ({ subscriptions }) => {
+                subscriptions.listByIds = async () => [];
+            },
+            says: [
+                'Held by: whether its subscription is a pilot cannot be told',
+                `Besides, ${LOST_SINCE_THE_CHANGE}`,
+                'Not charged yet for the time before the change of its plan: 49.50 EUR net.',
+            ],
+        },
+    ]) {
+        test(`of a tenant of which ${what} says how much deleting it loses`, async () => {
+            const tenant = await anInstallation();
+            tenant.charges.workOutDueCharges = async () => workedOut(open);
+            await prepare?.(tenant);
+            const { command } = deletingIn(tenant);
+
+            const { stdout, error } = await outcomeOf(command, {}, [SLUG]);
+
+            assert.equal(error, null);
+            assertSays(stdout, says);
+        });
+    }
+
+    // @requirement SC-ADM-077 — Before a deletion by hand the operator reads how much is not charged yet
+    test('of a tenant of which nothing is open says nothing of it', async () => {
+        const { command } = deletingIn(await anInstallation());
+
+        const { stdout } = await outcomeOf(command, {}, [SLUG]);
+
+        assert.doesNotMatch(stdout, /Not (charged|credited|renewed)/);
+    });
+
     // @requirement SC-PRIV-033 — A tenant is not deleted while a change of its plan is due and not made
     test('of a tenant whose account cannot be read says that nobody knows what is lost', async () => {
         const tenant = await anInstallation();
@@ -198,6 +271,7 @@ describe('looking at a deletion before it is begun', () => {
             'what it still owes cannot be worked out',
             'nobody knows how much; the server log says why',
         ]);
+        assert.doesNotMatch(stdout, /Not (charged|credited|renewed)/, 'no amount is claimed');
         assert.ok(kindsIn(stdout).includes('due'));
     });
 
