@@ -628,7 +628,12 @@ export interface SaaSiCatModuleOptions {
     app?: DiscoveryAppInfo;
     /**
      * Optional — snapshot path for the DiscoveryScanner. Default:
-     * `var/discovery-snapshot.json`. `null` to disable.
+     * `var/discovery-snapshot.json`. `null` to disable. The application writes
+     * it when it starts with HTTP, and so do the headless scan and `<app>
+     * discovery scan`; any other start without HTTP leaves the file as it is.
+     * Where a start with HTTP holds only part of the modules, set `null` there,
+     * or it replaces the application's file with its part;
+     * `catalog.autoSyncDiscoveryAtBoot: false` keeps the catalogue from it.
      */
     discoverySnapshotPath?: string | null;
     /**

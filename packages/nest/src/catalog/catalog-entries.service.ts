@@ -10,7 +10,8 @@
 // as `pending`, missing ones become `obsolete` (capabilities: `retired`), an
 // existing approval status is preserved. For `approved` entries
 // the sync compares the persisted approval signature against the
-// snapshot — on drift the status flips to `outdated`.
+// snapshot — on drift the status flips to `outdated`. A snapshot of a part of
+// the application only adds the new keys (`SyncScope`).
 
 import {
     Inject,
@@ -21,6 +22,7 @@ import {
     UnprocessableEntityException,
     type OnApplicationBootstrap,
 } from '@nestjs/common';
+import { HttpAdapterHost } from '@nestjs/core';
 import { CATALOG_ERROR_CODES } from '@saasicat/core';
 import type {
     CapabilityCatalogEntryRow,
@@ -38,11 +40,18 @@ import type {
     SetCatalogEntryReviewData,
     SyncDiscoveryResult,
     UpdateCatalogEntryBaseData,
+    UpsertCapabilityEntryData,
+    UpsertFeatureEntryData,
+    UpsertQuotaEntryData,
 } from '@saasicat/core';
 
-import { DISCOVERY_SNAPSHOT_TOKEN } from '../discovery/discovery.tokens.js';
+import {
+    DISCOVERY_SNAPSHOT_TOKEN,
+    WHOLE_APPLICATION_START_TOKEN,
+} from '../discovery/discovery.tokens.js';
 import { DiscoveryScanner } from '../discovery/discovery.scanner.js';
 import { resolveDiscoverySnapshot } from '../core/discovery-snapshot-source.js';
+import { startHoldsTheWholeApplication } from '../core/whole-application-start.js';
 import { codedError } from '../errors/coded-error.js';
 import { featureApprovalSignature, quotaApprovalSignature } from './approval-signature.js';
 import type { CatalogServiceConfig } from './bundles.service.js';
@@ -51,6 +60,16 @@ import {
     CATALOG_SERVICE_CONFIG_TOKEN,
     CATALOG_FEATURE_UI_REGISTRY_TOKEN,
 } from './catalog.tokens.js';
+
+/**
+ * How much of a snapshot the sync takes over. `whole` is the application's own:
+ * what it lacks, the code no longer declares. `additions` may be the snapshot of
+ * a part, so it says nothing about an entry that is there: neither that it is
+ * gone, nor that its capabilities, `requires` or successor changed. The
+ * repository decides what is there as it writes: the application may start
+ * beside this one and enter it in between.
+ */
+type SyncScope = 'whole' | 'additions';
 
 /**
  * Allowed transitions of the approval state machine (#20, design sim):
@@ -130,6 +149,11 @@ export class CatalogEntriesService implements OnApplicationBootstrap {
         @Optional()
         @Inject(CATALOG_FEATURE_UI_REGISTRY_TOKEN)
         private readonly featureUiRegistry: FeatureUiRegistry | null = null,
+        @Inject(HttpAdapterHost)
+        private readonly httpHost: HttpAdapterHost | null = null,
+        @Optional()
+        @Inject(WHOLE_APPLICATION_START_TOKEN)
+        private readonly declaredWhole: boolean = false,
     ) {
         this.autoSyncAtBoot = config.autoSyncDiscoveryAtBoot ?? true;
     }
@@ -140,6 +164,10 @@ export class CatalogEntriesService implements OnApplicationBootstrap {
      * the kill switch `autoSyncDiscoveryAtBoot` is not set to `false`. A
      * sync error deliberately does not abort the boot — the manual endpoint
      * `POST /admin/catalog/discovery/sync` remains as a fallback.
+     *
+     * A start that may hold only part of the application adds entries and
+     * leaves the others alone. It still syncs, because a seed on an empty
+     * database reads from the new rows what a feature requires.
      */
     async onApplicationBootstrap(): Promise<void> {
         if (!this.autoSyncAtBoot) return;
@@ -155,7 +183,19 @@ export class CatalogEntriesService implements OnApplicationBootstrap {
             return;
         }
         try {
-            const result = await this.syncFromSnapshot(snapshot);
+            const scope = startHoldsTheWholeApplication(this.httpHost, this.declaredWhole)
+                ? 'whole'
+                : 'additions';
+            const result = await this.syncFromSnapshot(snapshot, scope);
+            if (scope === 'additions') {
+                this.logger.log(
+                    `Discovery-Auto-Sync (${snapshot.app.key}): started without HTTP, so only ` +
+                        `new entries were added — ${result.features.discovered} features, ` +
+                        `${result.quotas.discovered} quotas, ` +
+                        `${result.capabilities.discovered} capabilities`,
+                );
+                return;
+            }
             this.logger.log(
                 `Discovery-Auto-Sync (${snapshot.app.key}): ` +
                     `Features ${result.features.discovered}↑/${result.features.retired}↓/${result.features.outdated}⚠, ` +
@@ -314,9 +354,16 @@ export class CatalogEntriesService implements OnApplicationBootstrap {
     /**
      * Synchronizes the catalog entries from a discovery snapshot.
      * Idempotent — can run against the same snapshot any number of times.
+     *
+     * Without a `scope` the snapshot counts as the whole application's, as it
+     * does where the operator asks for the sync.
      */
-    async syncFromSnapshot(snapshot: DiscoverySnapshot): Promise<SyncDiscoveryResult> {
+    async syncFromSnapshot(
+        snapshot: DiscoverySnapshot,
+        scope: SyncScope = 'whole',
+    ): Promise<SyncDiscoveryResult> {
         const nowIso = new Date().toISOString();
+        const onlyAdditions = scope === 'additions';
 
         // ─── Capabilities (read-only code facts, #20) ───
         const existingCaps = await this.repo.listCapabilities({});
@@ -327,8 +374,8 @@ export class CatalogEntriesService implements OnApplicationBootstrap {
             if (cap.status === 'internal') continue;
             presentCaps.push(cap.capabilityKey);
             const existing = capByKey.get(cap.capabilityKey);
-            if (!existing || existing.codeStatus === 'retired') capDiscovered++;
-            await this.repo.upsertCapability({
+            if (existing && onlyAdditions) continue;
+            const entry: UpsertCapabilityEntryData = {
                 capabilityKey: cap.capabilityKey,
                 label: cap.label ?? cap.capabilityKey,
                 description: existing?.description ?? null,
@@ -344,9 +391,17 @@ export class CatalogEntriesService implements OnApplicationBootstrap {
                         : (existing?.deprecatedAt ?? null),
                 removalPlannedAt: cap.removalPlannedAt ?? existing?.removalPlannedAt ?? null,
                 reason: cap.reason ?? existing?.reason ?? null,
-            });
+            };
+            if (onlyAdditions) {
+                if (!(await this.repo.addCapability(entry))) continue;
+            } else {
+                await this.repo.upsertCapability(entry);
+            }
+            if (!existing || existing.codeStatus === 'retired') capDiscovered++;
         }
-        const capRetired = await this.repo.retireMissing('capability', presentCaps);
+        const capRetired = onlyAdditions
+            ? 0
+            : await this.repo.retireMissing('capability', presentCaps);
 
         // ─── Features ───
         const existingFeatures = await this.repo.listFeatures({});
@@ -357,7 +412,7 @@ export class CatalogEntriesService implements OnApplicationBootstrap {
         for (const feature of snapshot.features) {
             presentFeatures.push(feature.featureKey);
             const existing = featureByKey.get(feature.featureKey);
-            if (!existing) featureDiscovered++;
+            if (existing && onlyAdditions) continue;
             const resolved = withDrift(
                 resolveReviewStatus(existing?.discoveryStatus),
                 existing?.approvedSignature,
@@ -374,7 +429,7 @@ export class CatalogEntriesService implements OnApplicationBootstrap {
             // Only then seed from the registry — a real (≠ key) label counts as
             // SuperAdmin-/already-seeded and wins.
             const hasCuratedLabel = existing != null && existing.label !== feature.featureKey;
-            await this.repo.upsertFeature({
+            const entry: UpsertFeatureEntryData = {
                 featureKey: feature.featureKey,
                 label: hasCuratedLabel ? existing.label : (meta?.label ?? feature.featureKey),
                 description: existing?.description ?? meta?.description ?? null,
@@ -382,25 +437,35 @@ export class CatalogEntriesService implements OnApplicationBootstrap {
                 requires: feature.requires ?? [],
                 replaces: feature.replaces ?? [],
                 core: meta?.core ?? false,
-            });
+            };
+            if (onlyAdditions) {
+                if (!(await this.repo.addFeature(entry))) continue;
+            } else {
+                await this.repo.upsertFeature(entry);
+            }
+            if (!existing) featureDiscovered++;
             // Icon is not in the upsertFeature input → separate (partial
             // setFeatureBase), likewise only when the DB has no icon yet.
             if (meta?.icon && !existing?.icon) {
                 await this.repo.setFeatureBase(feature.featureKey, { icon: meta.icon });
             }
         }
-        const featureRetired = await this.repo.retireMissing('feature', presentFeatures);
-        const featureReplaced = await this.applySuccessorPointers(
-            'feature',
-            existingFeatures.map((f) => ({ key: f.featureKey, successorKey: f.successorKey })),
-            new Set(presentFeatures),
-            buildSuccessorIndex(
-                snapshot.features.map((f: DiscoveredFeature) => ({
-                    key: f.featureKey,
-                    replaces: f.replaces,
-                })),
-            ),
-        );
+        let featureRetired = 0;
+        let featureReplaced = 0;
+        if (!onlyAdditions) {
+            featureRetired = await this.repo.retireMissing('feature', presentFeatures);
+            featureReplaced = await this.applySuccessorPointers(
+                'feature',
+                existingFeatures.map((f) => ({ key: f.featureKey, successorKey: f.successorKey })),
+                new Set(presentFeatures),
+                buildSuccessorIndex(
+                    snapshot.features.map((f: DiscoveredFeature) => ({
+                        key: f.featureKey,
+                        replaces: f.replaces,
+                    })),
+                ),
+            );
+        }
 
         // ─── Quotas ───
         const existingQuotas = await this.repo.listQuotas({});
@@ -411,7 +476,7 @@ export class CatalogEntriesService implements OnApplicationBootstrap {
         for (const quota of snapshot.quotas) {
             presentQuotas.push(quota.quotaKey);
             const existing = quotaByKey.get(quota.quotaKey);
-            if (!existing) quotaDiscovered++;
+            if (existing && onlyAdditions) continue;
             const resolved = withDrift(
                 resolveReviewStatus(existing?.discoveryStatus),
                 existing?.approvedSignature,
@@ -420,7 +485,7 @@ export class CatalogEntriesService implements OnApplicationBootstrap {
             if (resolved === 'outdated' && existing?.discoveryStatus === 'approved') {
                 quotaOutdated++;
             }
-            await this.repo.upsertQuota({
+            const entry: UpsertQuotaEntryData = {
                 quotaKey: quota.quotaKey,
                 label: quota.label,
                 description: existing?.description ?? null,
@@ -430,20 +495,30 @@ export class CatalogEntriesService implements OnApplicationBootstrap {
                 enforcementMode: quota.policy === 'hardCap' ? 'hard' : 'soft',
                 discoveryStatus: resolved,
                 replaces: quota.replaces ?? [],
-            });
+            };
+            if (onlyAdditions) {
+                if (!(await this.repo.addQuota(entry))) continue;
+            } else {
+                await this.repo.upsertQuota(entry);
+            }
+            if (!existing) quotaDiscovered++;
         }
-        const quotaRetired = await this.repo.retireMissing('quota', presentQuotas);
-        const quotaReplaced = await this.applySuccessorPointers(
-            'quota',
-            existingQuotas.map((q) => ({ key: q.quotaKey, successorKey: q.successorKey })),
-            new Set(presentQuotas),
-            buildSuccessorIndex(
-                snapshot.quotas.map((q: DiscoveredQuota) => ({
-                    key: q.quotaKey,
-                    replaces: q.replaces,
-                })),
-            ),
-        );
+        let quotaRetired = 0;
+        let quotaReplaced = 0;
+        if (!onlyAdditions) {
+            quotaRetired = await this.repo.retireMissing('quota', presentQuotas);
+            quotaReplaced = await this.applySuccessorPointers(
+                'quota',
+                existingQuotas.map((q) => ({ key: q.quotaKey, successorKey: q.successorKey })),
+                new Set(presentQuotas),
+                buildSuccessorIndex(
+                    snapshot.quotas.map((q: DiscoveredQuota) => ({
+                        key: q.quotaKey,
+                        replaces: q.replaces,
+                    })),
+                ),
+            );
+        }
 
         return {
             capabilities: {

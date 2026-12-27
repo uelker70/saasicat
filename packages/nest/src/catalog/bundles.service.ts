@@ -83,8 +83,9 @@ export interface CatalogServiceConfig {
     strictModeCheckMode?: 'warn-only' | 'blocking';
     /**
      * Discovery→Catalog auto-sync at boot (#12). Default `true` — runs when a
-     * `DiscoverySnapshot` is available. Set to `false` to disable the boot
-     * sync; the manual `POST /admin/catalog/discovery/sync` is unaffected.
+     * `DiscoverySnapshot` is available; a start without HTTP only adds new
+     * entries. Set to `false` to disable the boot sync; the manual
+     * `POST /admin/catalog/discovery/sync` is unaffected.
      */
     autoSyncDiscoveryAtBoot?: boolean;
     /**

@@ -9629,6 +9629,42 @@ some reasons only; the catalogue says the others.
 
 There is no codemod step: whether you compare a text or word one is yours to find.
 
+### A start without HTTP withdraws nothing from the catalogue
+
+A command line, a seed or a job often loads only part of the application. Such a start used to mark
+the features it did not find `obsolete`, to send approved ones back for review and to overwrite
+`var/discovery-snapshot.json`. A start without HTTP now adds what the catalogue does not know yet
+and leaves everything else, the file included, as it is.
+
+1. **If a script of yours starts your `AppModule` with `createApplicationContext`** to write the
+   snapshot or to withdraw features, call `runHeadlessDiscoveryScan` instead:
+
+    ```ts
+    import { runHeadlessDiscoveryScan } from '@saasicat/nest';
+
+    import { AppModule } from './app.module';
+
+    void runHeadlessDiscoveryScan(AppModule);
+    ```
+
+    If it calls that already, there is nothing to change.
+
+2. **If a command line withdrew features before**, they stay withdrawn: on the administration's
+   **Features** page press **Reactivate**, then **Approve**. One it only sent back for review needs
+   **Approve again**.
+3. **If a test of yours expects a withdrawal** from a testing module it starts with `init()`, start
+   it with `createNestApplication()`. A testing module without an HTTP adapter only adds entries
+   too.
+4. **If your command line sets `discoverySnapshotPath: null` or `autoSyncDiscoveryAtBoot: false`**
+   only to keep the catalogue and the file from it, you can take both out. A process that
+   serves HTTP and loads only part of your modules needs both: it counts as the whole application.
+5. **Where you implement `CatalogEntryRepository` yourself**, add `addCapability`, `addFeature` and
+   `addQuota`. Each writes a new entry in one statement (`INSERT … ON CONFLICT DO NOTHING`), leaves
+   one whose key is taken as it is, and returns whether it wrote. Without them, a start without HTTP
+   adds nothing and logs that the sync failed. `@saasicat/adapter-prisma` has them.
+
+There is no codemod step: whether a script needs the full comparison is yours to say.
+
 ## What the codemod leaves to you
 
 1. **`FEATURE_UI_REGISTRY_TOKEN` imported from `@saasicat/nest`** — pick the entry you mean.

@@ -1204,6 +1204,10 @@ _Tested by:_
         - a marketing projection for a target and locale that has one is refused by code
         - a unique index of the application's own is not reported as a key taken
         - leaves the caller's transaction usable, where a failed insert would abort it
+    - an entry added to the catalogue
+        - is written where its key is free
+        - leaves the one that holds its key as it is, and says so
+        - is written once where two starts add it at the same moment
     - canonical schema structure
         - partial unique draft indexes exist
         - one draft per plan lineage is enforced by the database
@@ -1451,6 +1455,10 @@ _Tested by:_
         - a marketing projection for a target and locale that has one is refused by code
         - a unique index of the application's own is not reported as a key taken
         - leaves the caller's transaction usable, where a failed insert would abort it
+    - an entry added to the catalogue
+        - is written where its key is free
+        - leaves the one that holds its key as it is, and says so
+        - is written once where two starts add it at the same moment
     - canonical schema structure
         - partial unique draft indexes exist
         - one draft per plan lineage is enforced by the database

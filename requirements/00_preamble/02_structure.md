@@ -76,7 +76,7 @@ properties it has while doing it.
 | #   | Chapter                                      | Identifiers  | Entries |
 | --- | -------------------------------------------- | ------------ | ------- |
 | 1   | The product and its boundary                 | `SC-SCOPE-…` | 13      |
-| 2   | Capabilities, features and quotas            | `SC-CAT-…`   | 18      |
+| 2   | Capabilities, features and quotas            | `SC-CAT-…`   | 19      |
 | 3   | Plans and their versions                     | `SC-PLAN-…`  | 31      |
 | 4   | Add-on bundles                               | `SC-BUN-…`   | 101     |
 | 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 58      |
@@ -100,7 +100,7 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 910 entries: 🟢 736 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
+Of 911 entries: 🟢 737 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
 🔵 151 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),

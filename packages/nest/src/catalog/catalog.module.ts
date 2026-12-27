@@ -161,8 +161,15 @@ export interface CatalogModuleOptions {
     /**
      * Discovery→catalog auto-sync at boot (#12). Default `true` — as soon as a
      * `catalogEntryRepository` is wired and a DiscoverySnapshot is available,
-     * `CatalogEntriesService` mirrors the discovery into the DB at startup. `false`
-     * disables the boot sync; the manual sync endpoint remains usable.
+     * `CatalogEntriesService` mirrors the discovery into the DB at startup. A
+     * start without HTTP, which may hold only part of the application, adds new
+     * entries and leaves the others as they are. `false` disables the boot sync;
+     * the manual sync endpoint remains usable.
+     *
+     * A start with HTTP counts as the whole application. Where it holds only
+     * part of the modules, a worker with a health endpoint for one, set this to
+     * `false` and `discoverySnapshotPath` to `null`: this option keeps the
+     * catalogue from it, and that one the snapshot file.
      */
     autoSyncDiscoveryAtBoot?: boolean;
     /**

@@ -33,3 +33,10 @@ export const ENFORCE_QUOTA_KEY = 'discovery:enforce-quota';
  * all bundle copies. (#25)
  */
 export const DISCOVERY_SNAPSHOT_TOKEN = Symbol.for('saasicat/nest/DiscoverySnapshot');
+
+/**
+ * Bound to `true` by a start that serves no HTTP and yet holds the whole
+ * application: the headless scan. Internal, and not exported from the entry: a
+ * command line that claimed it would withdraw every feature it did not load.
+ */
+export const WHOLE_APPLICATION_START_TOKEN = Symbol.for('saasicat/nest/WholeApplicationStart');

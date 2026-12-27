@@ -16,13 +16,16 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 import { Inject, Injectable, Logger, OnApplicationBootstrap, Optional } from '@nestjs/common';
-import { DiscoveryService, MetadataScanner, Reflector } from '@nestjs/core';
+import { DiscoveryService, HttpAdapterHost, MetadataScanner, Reflector } from '@nestjs/core';
 import { canonicalJson } from '@saasicat/core';
+
+import { startHoldsTheWholeApplication } from '../core/whole-application-start.js';
 
 import {
     DEFINES_QUOTA_KEY,
     ENFORCE_QUOTA_KEY,
     IMPLEMENTS_CAPABILITY_KEY,
+    WHOLE_APPLICATION_START_TOKEN,
 } from './discovery.tokens.js';
 import type {
     DiscoveredCapability,
@@ -57,8 +60,9 @@ export const DISCOVERY_APP_INFO_TOKEN = Symbol.for('saasicat/nest/DiscoveryAppIn
 
 /**
  * DI token for an optional snapshot persistence path. Written by the
- * DiscoveryScanner at boot — consumers (e.g. CI gates, Preflight CLIs) can
- * read the JSON file without running a full module boot themselves.
+ * DiscoveryScanner when the whole application starts — consumers (e.g. CI
+ * gates, Preflight CLIs) can read the JSON file without running a full module
+ * boot themselves.
  */
 export const DISCOVERY_SNAPSHOT_PATH_TOKEN = Symbol.for('saasicat/nest/DiscoverySnapshotPath');
 
@@ -91,6 +95,11 @@ export class DiscoveryScanner implements OnApplicationBootstrap {
         @Optional()
         @Inject(DISCOVERY_SNAPSHOT_PATH_TOKEN)
         private readonly snapshotPath: string | null = null,
+        @Inject(HttpAdapterHost)
+        private readonly httpHost: HttpAdapterHost | null = null,
+        @Optional()
+        @Inject(WHOLE_APPLICATION_START_TOKEN)
+        private readonly declaredWhole: boolean = false,
     ) {}
 
     onApplicationBootstrap(): void {
@@ -100,7 +109,9 @@ export class DiscoveryScanner implements OnApplicationBootstrap {
                 `${this.snapshot.features.length} features, ` +
                 `${this.snapshot.quotas.length} quotas (hash=${this.snapshot.hash.slice(0, 12)}…)`,
         );
-        if (this.snapshotPath) {
+        // The file is the application's: a command line that loads part of it
+        // would leave a seed gate reading the rest as unknown.
+        if (this.snapshotPath && startHoldsTheWholeApplication(this.httpHost, this.declaredWhole)) {
             this.persistSnapshot(this.snapshotPath, this.snapshot);
         }
     }
@@ -131,8 +142,8 @@ export class DiscoveryScanner implements OnApplicationBootstrap {
     /**
      * Forces a re-scan (SuperAdmin "re-run discovery" or tests with
      * dynamically registered providers). `scannedAt` is set anew and the
-     * snapshot — as at boot — is persisted to disk so that the last scan
-     * actually performed is preserved.
+     * snapshot is persisted to disk in every start, one without HTTP included:
+     * somebody asked for this scan.
      */
     rebuildSnapshot(): DiscoverySnapshot {
         this.snapshot = this.buildSnapshot();

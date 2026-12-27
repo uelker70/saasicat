@@ -6,6 +6,10 @@
 // configured via `DiscoveryModule.forRoot({ snapshotPath })` and the
 // catalog auto-sync (idempotent) mirrors it into the catalog entries.
 //
+// A start without HTTP counts as part of the application: it writes no
+// snapshot and withdraws nothing from the catalogue. The scan is handed the
+// whole application and has to do both, so it declares itself as such.
+//
 // IMPORTANT: consumers pass their **full AppModule** — only it contains
 // all @ImplementsCapability/@DefinesQuota annotations. A partial-module scan
 // would wrongly sync missing features as obsolete.
@@ -16,11 +20,11 @@
 //   import { AppModule } from './app.module';
 //   void runHeadlessDiscoveryScan(AppModule);
 
-import type { INestApplicationContext, LogLevel, Type } from '@nestjs/common';
+import type { DynamicModule, INestApplicationContext, LogLevel, Type } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 
 import { DiscoveryScanner } from './discovery.scanner.js';
-import { DISCOVERY_SNAPSHOT_TOKEN } from './discovery.tokens.js';
+import { DISCOVERY_SNAPSHOT_TOKEN, WHOLE_APPLICATION_START_TOKEN } from './discovery.tokens.js';
 import type { DiscoverySnapshot } from './discovery.types.js';
 
 export interface HeadlessScanOptions {
@@ -31,6 +35,20 @@ export interface HeadlessScanOptions {
      * Seed-Gate/Preflight). Injectable in tests.
      */
     exit?: (code: number) => never;
+}
+
+class HeadlessScanRoot {}
+
+/** The application, in a start that says it holds all of it. */
+function declaredWhole(appModule: Type): DynamicModule {
+    return {
+        module: HeadlessScanRoot,
+        // Global, because the classes that ask sit in modules the application composes.
+        global: true,
+        imports: [appModule],
+        providers: [{ provide: WHOLE_APPLICATION_START_TOKEN, useValue: true }],
+        exports: [WHOLE_APPLICATION_START_TOKEN],
+    };
 }
 
 /**
@@ -45,7 +63,7 @@ export async function runHeadlessDiscoveryScan(
 ): Promise<DiscoverySnapshot> {
     const exit = options.exit ?? ((code: number): never => process.exit(code));
     try {
-        const app = await NestFactory.createApplicationContext(appModule, {
+        const app = await NestFactory.createApplicationContext(declaredWhole(appModule), {
             logger: options.logger ?? ['error', 'warn', 'log'],
         });
         try {
