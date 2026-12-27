@@ -139,7 +139,7 @@ describe('a refusal of the server', () => {
         await settle();
 
         const column = document.querySelector('.sa-bd-col');
-        expect(column?.textContent).toContain('3 bookings still move');
+        expect(column?.textContent).toContain('as a retirement told them: 3');
         expect(fieldNamed('Label', '.sa-bundles__form').value).toBe('Extra Plus');
     });
 
@@ -148,7 +148,9 @@ describe('a refusal of the server', () => {
         document.querySelector<HTMLElement>('.sa-bd-card__delete')?.click();
         await settle();
 
-        expect(document.querySelector('.sa-page')?.textContent).toContain('3 bookings still move');
+        expect(document.querySelector('.sa-page')?.textContent).toContain(
+            'as a retirement told them: 3',
+        );
         expect(document.querySelector('.sa-bd-card')).not.toBeNull();
     });
 });
