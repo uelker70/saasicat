@@ -1479,10 +1479,10 @@ nobody knows it.
 Where it stops: where a contract still misses something that the next charging writes first, that
 charging can come to more or less than the amounts named. It writes it only while the subscription
 runs or a change of its plan is due; after the end an add-on in no contract is lost without being
-named. In neither amount is a period no renewal opens any more, such as the time after a
-cancellation that was declared only once the period before it was over (`SC-PRIC-149`), since
-nothing would charge it without the deletion either, nor one of the plan from the date of a
-retirement's move that was not made (`SC-PRIV-033`).
+named. In neither amount is a period no renewal opens any more, such as the time before an end that
+was made at once after the period on the row was over (`SC-PRIC-150`), since nothing would charge it
+without the deletion either, nor one of the plan from the date of a retirement's move that was not
+made (`SC-PRIV-033`).
 
 The amounts are part of what the operator confirms (`SC-UI-017`): where one of them is another by
 then, the confirmation is refused with the preview as it stands.
@@ -1725,7 +1725,7 @@ invoices is open, a user of the tenant holding the billing permission (`SC-UI-02
 now (`SC-PRIC-128`) and replace the payment method (`SC-PRIC-030`), because the claim outlives the
 subscription (`SC-PRIV-032`) and nobody else can pay it. The second is leaving: the tenant's
 administrator can still declare the cancellation of its subscription (`SC-CANC-001`), cancel an
-add-on (`SC-BUN-073`), and end either at once while a feature it holds is withdrawn (`SC-CANC-024`,
+add-on (`SC-BUN-103`), and end either at once while a feature it holds is withdrawn (`SC-CANC-024`,
 `SC-BUN-062`), because a tenant is never told it may not leave and refusing would bill it for a
 period it does not want; whatever it owes stays owed, and it stays read-only for as long as its
 reason holds. The third is coming back: until the deletion day of its end, or after it as a pilot

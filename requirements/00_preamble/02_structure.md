@@ -78,12 +78,12 @@ properties it has while doing it.
 | 1   | The product and its boundary                 | `SC-SCOPE-…` | 13      |
 | 2   | Capabilities, features and quotas            | `SC-CAT-…`   | 19      |
 | 3   | Plans and their versions                     | `SC-PLAN-…`  | 31      |
-| 4   | Add-on bundles                               | `SC-BUN-…`   | 102     |
+| 4   | Add-on bundles                               | `SC-BUN-…`   | 103     |
 | 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 58      |
-| 6   | Changing a plan                              | `SC-CHG-…`   | 44      |
-| 7   | Cancelling                                   | `SC-CANC-…`  | 43      |
+| 6   | Changing a plan                              | `SC-CHG-…`   | 45      |
+| 7   | Cancelling                                   | `SC-CANC-…`  | 45      |
 | 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 13      |
-| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 149     |
+| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 150     |
 | 10  | What a tenant may do at runtime              | `SC-ENTL-…`  | 29      |
 | 11  | Promotional codes                            | `SC-PROMO-…` | 33      |
 | 12  | Self-registration                            | `SC-REG-…`   | 24      |
@@ -100,8 +100,8 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 914 entries: 🟢 739 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
-🔵 152 superseded, 🔴 8 withdrawn.
+Of 919 entries: 🟢 741 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
+🔵 155 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -124,6 +124,7 @@ Of 914 entries: 🟢 739 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-BUN-009](#sc-bun-009--an-add-on-can-be-cancelled-at-any-time-and-ends-with-the-period-it-is-in),
 [SC-BUN-063](#sc-bun-063--an-add-on-can-be-cancelled-at-any-time-and-ends-with-the-period-it-is-in),
 [SC-BUN-069](#sc-bun-069--an-add-on-can-be-cancelled-at-any-time-and-ends-with-the-period-it-is-in),
+[SC-BUN-073](#sc-bun-073--an-add-on-can-be-cancelled-at-any-time-and-ends-with-the-period-it-is-in),
 [SC-BUN-015](#sc-bun-015--ending-with-the-plan-is-not-a-cancellation),
 [SC-BUN-016](#sc-bun-016--a-tenant-reads-what-a-booking-commits-to-before-confirming-it),
 [SC-BUN-065](#sc-bun-065--a-tenant-reads-what-a-booking-commits-to-before-confirming-it),
@@ -166,6 +167,7 @@ Of 914 entries: 🟢 739 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-CHG-034](#sc-chg-034--the-contract-of-a-change-is-composed-from-what-runs-when-it-is-written),
 [SC-CHG-041](#sc-chg-041--a-tenant-who-acts-while-a-change-is-due-acts-on-the-plan-it-changes-to),
 [SC-CANC-004](#sc-canc-004--where-nothing-is-left-to-run-the-cancellation-lands-now-never-in-the-past),
+[SC-CANC-042](#sc-canc-042--where-nothing-is-left-to-run-the-cancellation-lands-now-not-on-a-day-gone-by),
 [SC-CANC-025](#sc-canc-025--a-cancellation-is-judged-by-the-notice-period-its-contract-recorded),
 [SC-CANC-020](#sc-canc-020--an-ended-subscription-leaves-the-tenant-a-period-to-read-and-export-before-its-deletion),
 [SC-CANC-022](#sc-canc-022--a-tenant-is-reminded-before-its-data-is-deleted),
@@ -183,6 +185,7 @@ Of 914 entries: 🟢 739 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-PRIC-016](#sc-pric-016--a-tax-rate-has-a-validity-window),
 [SC-PRIC-135](#sc-pric-135--an-offer-its-contract-and-its-invoices-name-a-discount-for-each-thing-it-is-on),
 [SC-PRIC-054](#sc-pric-054--every-period-of-a-subscription-is-charged-at-the-price-in-force-when-it-starts),
+[SC-PRIC-149](#sc-pric-149--every-period-of-a-subscription-is-charged-at-the-price-in-force-when-it-starts),
 [SC-PRIC-057](#sc-pric-057--a-discount-is-charged-for-the-periods-it-was-concluded-for-and-no-others),
 [SC-PRIC-130](#sc-pric-130--a-discount-runs-as-concluded-and-takes-no-more-than-what-it-is-on-costs),
 [SC-PRIC-131](#sc-pric-131--a-discount-runs-as-concluded-off-what-it-is-on-and-takes-no-more-than-that-costs),

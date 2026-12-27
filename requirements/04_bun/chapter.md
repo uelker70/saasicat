@@ -512,13 +512,26 @@ _Source:_ #239 · #212 · #357 · #539
 
 ### SC-BUN-073 — An add-on can be cancelled at any time and ends with the period it is in
 
-🟢 Up to the moment its next period begins. Cancelling pays nothing back: the tenant pays for the
-period they are in, and it ends normally. Ending a booking at once is a different act: open while a
-feature it grants is withdrawn (`SC-BUN-062`), and done where the plan or another add-on comes to
-hold every feature of the add-on (`SC-CHG-039`, `SC-CHG-030`, `SC-CHG-031`, `SC-BUN-085`,
-`SC-SUB-054`).
+🔵 _(Superseded on 2026-12-27 by `SC-BUN-103`.)_ Up to the moment its next period begins. Cancelling
+pays nothing back: the tenant pays for the period they are in, and it ends normally. Ending a
+booking at once is a different act: open while a feature it grants is withdrawn (`SC-BUN-062`), and
+done where the plan or another add-on comes to hold every feature of the add-on (`SC-CHG-039`,
+`SC-CHG-030`, `SC-CHG-031`, `SC-BUN-085`, `SC-SUB-054`).
 
 _Source:_ #239 · #212 · #357 · #539
+
+### SC-BUN-103 — An add-on can be cancelled at any time and ends with the period it is in
+
+🟢 💰 Through the whole of the period's last day, in the installation's time zone: where a month ended
+at 14:00 and nothing has opened or charged the next one yet, a cancellation at 15:00 still ends the
+add-on at 14:00, and the next month is never charged. From the next day on, or once a renewal has
+opened it or a change has charged it, even one then refused (`SC-PRIC-151`), the next period is the
+one it is in. Cancelling pays nothing back: the tenant pays for the period
+they are in, and it ends normally. Ending a booking at once is a different act: open while a feature
+it grants is withdrawn (`SC-BUN-062`), and done where the plan or another add-on comes to hold every
+feature of the add-on (`SC-CHG-039`, `SC-CHG-030`, `SC-CHG-031`, `SC-BUN-085`, `SC-SUB-054`).
+
+_Source:_ #239 · #212 · #357 · #539 · #339 (decided 2026-12-27)
 
 <!-- BEGIN proof -->
 
@@ -529,7 +542,19 @@ _Tested by:_
         - a monthly booking ends with its month, not with the plan’s year
         - a booking from before the columns existed still ends with the plan
         - a minimum term still outranks the period when it runs longer
+        - on the last day of its month it leaves with it, but not for a later day the caller names
         - and the parent’s end still caps both
+- `packages/nest/tests/a-cancellation-before-a-late-renewal-lands-as-after-one-on-time.test.js`
+    - an add-on cancelled before a late renewal
+        - ${when}, ${name}: ends on ${ends.toISOString().slice(0, 10)}, ${addOn}
+        - one that records no period of its own ends with the plan’s that runs
+        - and with the day the renewal counts from, where the row records no billing day
+    - an add-on cancelled on the last day of a period no renewal has followed
+        - ${what}, ${after}: ${ends.toISOString().slice(0, 10)}
+        - one without a period of its own, ${when}: with the plan’s, ${ends.toISOString().slice(0,
+          10)}
+        - whose next month a renewal opened that same afternoon ends with that one
+        - ${name}: neither pays for the month after
 - `packages/nest/tests/a-read-only-tenant-may-still-leave.test.js`
     - a read-only tenant leaving
         - is let through cancelling an add-on, an invoice unpaid notwithstanding
@@ -537,7 +562,7 @@ _Tested by:_
     - a monthly add-on beside a yearly plan
         - commits to nothing and runs to the plan’s billing day
         - cancelling lands at the end of the period it is in
-        - cancelling on the last day of the period still lands on that day
+        - cancelled ${when}, it runs to ${endsOn}
     - a yearly add-on beside a yearly plan
         - commits to nothing and ends with the plan period that pays for it
         - cancelling lands at that same end, not a year after the booking
@@ -580,12 +605,13 @@ _Tested by:_
         - a monthly booking ends with its month, not with the plan’s year
         - a booking from before the columns existed still ends with the plan
         - a minimum term still outranks the period when it runs longer
+        - on the last day of its month it leaves with it, but not for a later day the caller names
         - and the parent’s end still caps both
 - `packages/nest/tests/an-add-on-comes-out-at-its-period-end.test.js`
     - a monthly add-on beside a yearly plan
         - commits to nothing and runs to the plan’s billing day
         - cancelling lands at the end of the period it is in
-        - cancelling on the last day of the period still lands on that day
+        - cancelled ${when}, it runs to ${endsOn}
 - `packages/nest/tests/subscription-bundle-preview.test.js`
     - a bundle billed in its own rhythm
         - a monthly bundle on a yearly plan is quoted monthly, over its own month
@@ -653,6 +679,7 @@ _Tested by:_
         - a consumer without the bundle module is not blocked by bookings it cannot have
         - moving to a LONGER cycle with a monthly add-on is fine
         - where no period is stored, the date is the plan's period end or a longer commitment
+        - where its period is over and no renewal has come, the date is the end of the one that runs
     - a plan change, and an add-on told it continues on another version
         - is refused where the version it continues on cannot run beside the target plan, naming
           that version
@@ -2276,6 +2303,7 @@ _Tested by:_
         - a consumer without the bundle module is not blocked by bookings it cannot have
         - moving to a LONGER cycle with a monthly add-on is fine
         - where no period is stored, the date is the plan's period end or a longer commitment
+        - where its period is over and no renewal has come, the date is the end of the one that runs
     - a plan change, and an add-on told it continues on another version
         - is refused where the version it continues on cannot run beside the target plan, naming
           that version
@@ -3468,6 +3496,8 @@ _Tested by:_
         - that improves takes effect at once
         - that costs more for more takes effect at once
         - that takes something away takes effect at the end of the booking’s period
+        - that takes something away, asked for once the period is over, waits for the end of the one
+          that runs
         - names the days around when it takes effect, in the installation’s zone
         - that takes something away waits for a minimum term that outlasts the period
         - that takes something away from a booking billed with the plan waits for the plan’s term

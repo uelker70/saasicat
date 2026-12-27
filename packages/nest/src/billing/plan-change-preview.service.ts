@@ -39,7 +39,7 @@ import {
     listPriceNet,
     planNotSoldInCycle,
 } from './plan-helpers.js';
-import { initialPeriodWindow, termEndOf } from './billing-period.js';
+import { initialPeriodWindow } from './billing-period.js';
 import {
     continuationMisfitRefusal,
     heldAddOnMisfits,
@@ -69,7 +69,12 @@ import {
     type CycleDirection,
     type PlanDirection,
 } from './plan-change-direction.js';
-import { awaitsItsRenewal, periodRunningNow, type PeriodOfARow } from './period-running-now.js';
+import {
+    awaitsItsRenewal,
+    endOfTheTermRunningNow,
+    periodRunningNow,
+    type PeriodOfARow,
+} from './period-running-now.js';
 import { planPricePaid } from './plan-price-paid.js';
 import { computeNewPeriodCharge, computeProration, type ProrationDto } from './proration.js';
 import { subscriptionNotFound } from './subscription-not-found.js';
@@ -234,45 +239,6 @@ export interface PlanChangePreviewDto extends QuotedTaxView {
     earlierContractNet: number | null;
 }
 
-export interface PlanChangeContext {
-    /** Current period start time from the subscription, if present. */
-    currentPeriodStart: Date | null;
-    /** Current period end from the subscription, if present. */
-    currentPeriodEnd: Date | null;
-    /**
-     * End of what was committed to, which can outlast the period.
-     *
-     * They coincide until a notice period pushes one past the other. A change
-     * scheduled to the period end alone would then materialise inside the
-     * commitment this rule exists to protect — the customer keeps the plan they
-     * are bound to for eleven months and loses it in the twelfth.
-     */
-    minimumTermUntil: Date | null;
-    /** TRIAL end, if status === 'TRIAL'. */
-    trialEndsAt: Date | null;
-    /**
-     * The cancellation, because it decides what a change may still do.
-     *
-     * A cancellation was measured against the term of the cycle it was declared
-     * under, so that cycle cannot move while it is outstanding. The route
-     * refuses such a change; without the same answer here, a reader is walked
-     * through the whole wizard — the acknowledgement included — and meets the
-     * refusal only when they press confirm.
-     */
-    canceledAt: Date | null;
-    canceledEffectiveAt: Date | null;
-    /** Subscription status (TRIAL/ACTIVE/...). */
-    status: string;
-    /** Current cycle of the subscription (for cycle-change classification). */
-    currentBillingCycle: string;
-    /** Current plan of the subscription. */
-    currentPlan: string;
-    /** Subscription start, if present (for the periodEndAfter fallback). */
-    startedAt: Date | null;
-    /** The zone the window counts its periods in, or null for UTC (`billingCalendarOf`). */
-    billingTimeZone: string | null;
-}
-
 /**
  * What the version a subscription is bound to says about its plan. `none` where
  * nothing can be read — no repository that reads versions, or no version bound
@@ -387,20 +353,6 @@ export class PlanChangePreviewService {
         const targetPlanDef = findPlan(catalog, targetPlan);
         if (!targetPlanDef) throw planNotInCatalog(targetPlan);
 
-        const ctx: PlanChangeContext = {
-            currentPeriodStart: sub.currentPeriodStart,
-            currentPeriodEnd: sub.currentPeriodEnd,
-            minimumTermUntil: sub.minimumTermUntil ?? null,
-            trialEndsAt: sub.trialEndsAt,
-            canceledAt: sub.canceledAt ?? null,
-            canceledEffectiveAt: sub.canceledEffectiveAt ?? null,
-            status: sub.status,
-            currentBillingCycle: sub.billingCycle,
-            currentPlan: sub.plan,
-            startedAt: sub.startedAt,
-            billingTimeZone: sub.billingTimeZone,
-        };
-
         // The tenant's current entitlements come from the entitlement cache, up
         // to a minute old (`SC-PLAN-026`), rather than from the reading above.
         // Handing that reading on would bypass the cache and cost the
@@ -497,9 +449,11 @@ export class PlanChangePreviewService {
         // any other subscription.
         const planDirection = planDirectionOf(catalog, sub.plan, targetPlan);
         const cycleDirection = cycleDirectionOf(sub.billingCycle, targetCycle);
-        const commits = ctx.status !== 'TRIAL';
+        const commits = sub.status !== 'TRIAL';
         const isImmediate = planDirection === 'UP' && (!commits || cycleDirection !== 'SHORTER');
-        const effectiveAt = isImmediate ? null : termEndOf(ctx, now);
+        const effectiveAt = isImmediate
+            ? null
+            : endOfTheTermRunningNow({ ...sub, billingCycle: sub.billingCycle }, now);
 
         // When the change lands: today where the caller applies it itself
         // (`appliedAt`). Everything asked of the add-ons beside it is asked
@@ -562,7 +516,7 @@ export class PlanChangePreviewService {
 
         const billed = { ...sub, billingCycle: sub.billingCycle };
         const proration =
-            isImmediate && ctx.status !== 'TRIAL'
+            isImmediate && sub.status !== 'TRIAL'
                 ? this.computeProration(billed, now, cycleDirection, {
                       currentPriceNet:
                           (await planPricePaid(
@@ -591,7 +545,7 @@ export class PlanChangePreviewService {
         // that has ENDED refuses every plan change, not only a cycle change —
         // so a same-cycle upgrade was previewed as an ordinary immediate change
         // and rejected on submit.
-        const landsAt = ctx.canceledEffectiveAt ?? ctx.canceledAt;
+        const landsAt = cancellationLandsAt(sub);
         if (landsAt !== null && landsAt <= now) {
             blockers.push(codedError(BILLING_ERROR_CODES.SUBSCRIPTION_ENDED));
         } else if (landsAt !== null && cycleDirection !== 'SAME') {
@@ -737,7 +691,7 @@ export class PlanChangePreviewService {
                 zone,
             }),
         );
-        const endsInAContract = !(madeNow && ctx.status === 'TRIAL');
+        const endsInAContract = !(madeNow && sub.status === 'TRIAL');
         const refusal = tax && endsInAContract ? this.subscribers!.refusalOfQuoted(tax) : null;
         if (refusal) blockers.push(refusal);
 
@@ -923,10 +877,7 @@ export class PlanChangePreviewService {
      * are being ignored.
      */
     private async bookingsTheTargetCannotCarry(
-        sub: Pick<
-            SubscriptionUsageRecord,
-            'id' | 'currentPeriodEnd' | 'canceledAt' | 'canceledEffectiveAt'
-        >,
+        sub: SubscriptionUsageRecord,
         target: PlanBeside,
         landsAt: Date,
         now: Date,

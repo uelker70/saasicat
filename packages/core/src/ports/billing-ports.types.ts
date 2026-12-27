@@ -2680,7 +2680,8 @@ export interface TenantSubscriptionWritePort {
      *
      * `terminateNow` flips the status immediately, and is set when the
      * cancellation is already effective: an operator ending a contract, or the
-     * rules finding nothing left to run — no period, no term, as on a trial.
+     * rules finding nothing left to run — no period, no term, as on a trial,
+     * or a term that ended earlier the same day, `effectiveAt` some hours back.
      * It is never a client's request. A tenant may always declare a
      * cancellation and may never shorten the term they are in; what decides
      * this flag is the date the rules returned, not the date they asked for.

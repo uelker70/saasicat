@@ -24,6 +24,7 @@ import {
     FakeMarketingProjectionRepository,
     FakePlanRepository,
 } from '../dist/testing/index.js';
+import { usageRecord } from './helpers/subscription-fixtures.js';
 import { tenantBillingRoutes } from './helpers/tenant-billing-routes.js';
 
 // Every case here stages the moment two requests pass the platform's check
@@ -187,6 +188,7 @@ describe('a tenant who cancels an add-on a moment after another request', () => 
         ).cancelBundleFromSubscription({
             subscriptionId: BOOKING.subscriptionId,
             subscriptionBundleId: BOOKING.id,
+            plan: usageRecord(),
             parentEndsAt: null,
         });
     }

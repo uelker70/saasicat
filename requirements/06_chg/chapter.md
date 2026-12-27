@@ -2069,3 +2069,28 @@ _Tested by:_
         - ${change} is asked for the rest of the period that runs by now
 
 <!-- END proof -->
+
+### SC-CHG-045 — A change that waits for the end of the term waits for the end of the period that runs
+
+🟢 💰 A period can be over while the application's renewal job has still to come. A downgrade, a
+shorter rhythm or a version that takes something away, asked for in between, takes effect at the end
+of the period that runs by then, not on the day that is over: with a month paid to 1 December, a
+downgrade on 10 December takes effect on 1 January, and December is charged at the plan the tenant
+was on. A longer commitment still counts (`SC-CHG-002`), and in a trial the end of the trial.
+
+_Source:_ #339 (decided 2026-12-27)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-change-that-waits-is-dated-to-the-period-that-runs.test.js`
+    - a change asked for in between waits for the end of the period that runs
+        - ${what}: ${expected.toISOString().slice(0, 10)}
+        - a version of the plan that takes something away: 2027-01-01
+    - the month that runs is charged at the plan the tenant was on
+        - BUSINESS to STANDARD, ${when}: 99 for November and December, 49 from January
+        - STANDARD by the month to the year, ${when}: 49 twice, the year from January
+        - cancelled to January before, then BUSINESS to STANDARD, ${when}: the end wins
+
+<!-- END proof -->

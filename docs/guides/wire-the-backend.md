@@ -1482,7 +1482,7 @@ which of your two jobs comes first: see
 [A scheduled plan change comes due](#a-scheduled-plan-change-comes-due). One case is the exception:
 where your renewal is behind and the change is made before `recordDueCharges` ran while it was due,
 the periods you skipped of an add-on the change ends, or of a rhythm it leaves, are not charged
-(`SC-PRIC-149`).
+(`SC-PRIC-150`).
 
 The windows to write are what `computeNextPeriod` answers for the subscription and
 `computeNextBundlePeriod` for each booking, both from `@saasicat/nest/billing`: the one period that
@@ -1499,11 +1499,15 @@ on. Pass the subscription's `canceledAt`, `canceledEffectiveAt`, `pendingEffecti
 `pendingBillingCycle` to the first, and `canceledAt`, `pendingEffectiveAt`, `pendingBillingCycle`
 and `endsAt` in the plan's context to the second, beside the plan's window, `currentPeriodStart` and
 `currentPeriodEnd`, which every call needs. A row stays where it is, and the months are not charged,
-where one of the dates is missing and where the end was declared only after the row's window was
-over. It stays as well where a plan change was due before the end and is not made yet: the run that
-makes it writes the last period and charges the months itself (`SC-PRIC-149`). A change into the
-year that the end settles (`SC-CANC-043`) is never made, so the row moves on past it;
-`pendingBillingCycle` is what tells the two apart, and without it the row stays there too.
+where one of the dates is missing and where the end was made at once, on the moment it was declared.
+A cancellation declared after the row's window was over, before your job came, is no such end: it
+takes effect at the end of the period that runs by then, and that period is charged (`SC-CANC-044`).
+Declared later on the day a period ended, where no notice is owed, it takes effect at that end, or
+at once where an add-on was booked since; no further period is opened (`SC-CANC-045`). A row stays
+as well where a plan change was due before the end and is not made yet: the run that makes it writes
+the last period and charges the months itself (`SC-PRIC-150`). A change into the year that the end
+settles (`SC-CANC-043`) is never made, so the row moves on past it; `pendingBillingCycle` is what
+tells the two apart, and without it the row stays there too.
 
 **Hand both functions the moment your job runs as `now`, not the start of the day.** An end that took
 effect between the two has not come yet at the start of the day. The subscription is then given a
@@ -1807,8 +1811,8 @@ What your code does for it:
     - Do not ask for a contract in force at the date of the change: an add-on booked since has
       replaced it, and it reads `superseded`.
 - **Renew a subscription that waits**, its add-ons included. Left out of your renewal, their windows
-  are over: an add-on cancelled meanwhile ends at once instead of at the end of its month, and where
-  the subscription ends before the change is made, the add-ons' last month is never charged.
+  stay behind: where the subscription ends before the change is made, the add-ons' last month is
+  never charged.
 - **Before a plan change or a billing window your own code writes**, call
   `SubscriberChargeService.recordChargesBefore(tenantId, movesAt)` with the moment the new window
   opens. It charges what the tenant owes on the plan they leave and, unlike `recordDueCharges`,
@@ -4516,8 +4520,8 @@ the region (`de` for `de-AT`), and otherwise `en`.
   delete the tenant all the same and gives up what is owed. Where it can be read and only writing
   the charge fails, the run counts the tenant as `failed`, and the page still says that the next run
   deletes it. It writes nothing for a tenant without a contract, and no period your renewal would
-  not open any more either, such as those after a cancellation declared only once the row's window
-  was over. A deletion the operator begins with their own hand charges nothing first; its preview
+  not open any more either, such as those before an end made at once after the row's window was over.
+  A deletion the operator begins with their own hand charges nothing first; its preview
   [names what is lost](#deleting-a-tenant-with-the-operators-own-hand).
 - **The brake first.** The run asks the installation's mark once
   ([Mark the installation before the first deletion](#mark-the-installation-before-the-first-deletion)).

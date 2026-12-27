@@ -174,9 +174,17 @@ export const RENEWAL_BEHIND = [
         awaitingRenewal: [eur(49)],
     },
     {
-        what: 'the end was declared once the month on the row was over: no renewal opens more',
+        what: 'the end was declared once the month on the row was over, before any renewal',
         prepare: ({ account }) => {
             account.subscription.canceledAt = utc('2026-10-01');
+        },
+        open: [],
+        awaitingRenewal: [eur(49)],
+    },
+    {
+        what: 'the end was made at once, with the month on the row over: no renewal opens more',
+        prepare: ({ account }) => {
+            account.subscription.canceledAt = account.subscription.canceledEffectiveAt;
         },
         open: [],
         awaitingRenewal: [],

@@ -66,10 +66,13 @@ import {
     type AddOnsOfAPlanChange,
 } from './add-ons-a-plan-change-ends.js';
 import { AddOnsBesideAChangeService } from './add-ons-beside-a-change.service.js';
-import { termEndOf } from './billing-period.js';
 import { standingNamesFrom, type NamesOfFeatures } from './coverage-by-todays-names.js';
 import { leftToTheRetirement } from './offer-beside-a-retirement.js';
-import { awaitsItsRenewal, periodRunningNow } from './period-running-now.js';
+import {
+    awaitsItsRenewal,
+    endOfTheTermRunningNow,
+    periodRunningNow,
+} from './period-running-now.js';
 import { listPriceNet } from './plan-helpers.js';
 import { planPricePaid } from './plan-price-paid.js';
 import { computeProration } from './proration.js';
@@ -258,16 +261,12 @@ export class VersionOfferService {
 
         const takesEffectAt =
             verdict.class === 'takes-something-away'
-                ? termEndOf(
-                      {
-                          status: sub.status,
-                          trialEndsAt: sub.trialEndsAt,
-                          currentPeriodEnd: sub.currentPeriodEnd,
-                          minimumTermUntil: sub.minimumTermUntil ?? null,
-                          startedAt: sub.startedAt,
-                          currentBillingCycle: sub.billingCycle,
-                          billingTimeZone: sub.billingTimeZone,
-                      },
+                ? endOfTheTermRunningNow(
+                      // SAFETY: the usage port types the rhythm as a string, but
+                      // the column behind it is the `BillingCycle` enum in the
+                      // canonical schema, so the database holds it to the two
+                      // values.
+                      { ...sub, billingCycle: sub.billingCycle as BillingCycle },
                       now,
                   )
                 : now;

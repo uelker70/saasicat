@@ -33,6 +33,7 @@ export * from './bundle-period.js';
 export type { WindowAChangeOpens } from './scheduled-change.js';
 export * from './bundle-price.js';
 export * from './cancellation.js';
+export type { PlanOfABooking } from './period-running-now.js';
 export * from './version-diff.js';
 export * from './version-publish.js';
 export * from './version-renewal.js';

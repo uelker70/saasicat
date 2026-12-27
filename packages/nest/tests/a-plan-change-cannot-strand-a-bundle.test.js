@@ -268,6 +268,22 @@ describe('moving to a shorter cycle with a longer add-on booked', () => {
         assert.equal(await untilWithCommitment(new Date('2026-12-01')), '2027-01-01');
         assert.equal(await untilWithCommitment(new Date('2027-03-01')), '2027-03-01');
     });
+
+    test('where its period is over and no renewal has come, the date is the end of the one that runs', async () => {
+        // The plan's year runs to 1 January; the add-on's ended two weeks ago,
+        // and the one that follows ends with the plan's.
+        const dto = await preview('MONTHLY', [
+            {
+                ...YEARLY_BOOKING,
+                currentPeriodStart: new Date('2025-06-01'),
+                currentPeriodEnd: new Date('2026-06-01'),
+            },
+        ]);
+        const { params } = dto.blockers.find(
+            (b) => b.code === 'BUNDLE_BOOKING_OUTLASTS_TARGET_CYCLE',
+        );
+        assert.deepEqual([params.until, params.lastDay], ['2027-01-01', '2026-12-31']);
+    });
 });
 
 // @requirement SC-BUN-044 — An add-on retirement's replacement has to fit every plan a booking meets from its date

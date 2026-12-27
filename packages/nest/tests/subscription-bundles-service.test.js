@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import { SubscriptionBundlesService } from '../dist/billing/index.js';
 import { FakeBundleRepository, FakeSubscriptionBundleRepository } from '../dist/testing/index.js';
+import { usageRecord } from './helpers/subscription-fixtures.js';
 
 // SubscriptionBundlesService — service tests against the in-memory adapters
 // (FakeBundleRepository + FakeSubscriptionBundleRepository). Covers:
@@ -279,7 +280,7 @@ describe('SubscriptionBundlesService — addBundleToSubscription', () => {
     });
 });
 
-// @requirement SC-BUN-073 — An add-on can be cancelled at any time and ends with the period it is in
+// @requirement SC-BUN-103 — An add-on can be cancelled at any time and ends with the period it is in
 // @requirement SC-BUN-010 — The period an add-on ends at is its own, not the plan's
 // @requirement SC-BUN-028 — A cancelled booking can be reinstated only before its cancellation takes effect
 describe('SubscriptionBundlesService — cancelBundleFromSubscription', () => {
@@ -309,7 +310,7 @@ describe('SubscriptionBundlesService — cancelBundleFromSubscription', () => {
             subscriptionId: SUB_A,
             subscriptionBundleId: row.id,
             canceledAt: new Date('2026-04-10T00:00:00Z'),
-            currentPeriodEnd: periodEnd,
+            plan: usageRecord({ currentPeriodEnd: periodEnd }),
             parentEndsAt: null,
         });
         assert.equal(canceled.canceledEffectiveAt?.toISOString(), periodEnd.toISOString());
@@ -335,7 +336,7 @@ describe('SubscriptionBundlesService — cancelBundleFromSubscription', () => {
             subscriptionId: SUB_A,
             subscriptionBundleId: row.id,
             canceledAt: new Date('2026-04-10T00:00:00Z'),
-            currentPeriodEnd: periodEnd,
+            plan: usageRecord({ currentPeriodEnd: periodEnd }),
             parentEndsAt: null,
         });
         assert.equal(canceled.canceledEffectiveAt?.toISOString(), '2027-01-01T00:00:00.000Z');
@@ -358,7 +359,7 @@ describe('SubscriptionBundlesService — cancelBundleFromSubscription', () => {
             subscriptionId: SUB_A,
             subscriptionBundleId: row.id,
             canceledAt: new Date(),
-            currentPeriodEnd: new Date('2099-01-01'),
+            plan: usageRecord({ currentPeriodEnd: new Date('2099-01-01') }),
             parentEndsAt: null,
         });
         await assert.rejects(
@@ -367,6 +368,7 @@ describe('SubscriptionBundlesService — cancelBundleFromSubscription', () => {
                     subscriptionId: SUB_A,
                     subscriptionBundleId: row.id,
                     canceledAt: new Date(),
+                    plan: usageRecord(),
                     parentEndsAt: null,
                 }),
             (err) => {
@@ -384,6 +386,7 @@ describe('SubscriptionBundlesService — cancelBundleFromSubscription', () => {
                     subscriptionId: SUB_A,
                     subscriptionBundleId: 'does-not-exist',
                     canceledAt: new Date(),
+                    plan: usageRecord(),
                     parentEndsAt: null,
                 }),
             (err) => {

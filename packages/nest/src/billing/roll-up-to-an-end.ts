@@ -33,9 +33,12 @@ export interface EndToRollUpTo {
  *
  * It is rolled only where a job on time would have written the same periods:
  *
- * - The end was declared while the window of the row still ran. One declared
- *   later, or made at once, may have a credit reckoned from what was charged by
- *   then, and a period charged afterwards would stand beside it.
+ * - The end was not made at once, which writes one moment as both dates: such
+ *   an end may have a credit reckoned from what was charged by then, and a
+ *   period charged afterwards would stand beside it. A cancellation gives
+ *   nothing back. It leaves at the end of the period that runs, also of one no
+ *   job had opened yet, or, on the day a period ended, at that end a few hours
+ *   before it was declared (`SC-CANC-044`).
  * - No plan change was due before the end. The run that makes it opens the last
  *   period itself, also after the end, and charges those from its date at its
  *   price; rolled meanwhile, they would stand at the price it replaces wherever
@@ -57,7 +60,9 @@ export function momentToRollUpTo({
     windowEnd,
     subscription,
 }: EndToRollUpTo): Date | null {
-    if (!declaredAt || windowEnd === null || declaredAt >= windowEnd) return null;
+    if (!declaredAt || windowEnd === null) return null;
+    const wasMadeAtOnce = declaredAt.getTime() === endsAt.getTime();
+    if (wasMadeAtOnce) return null;
     const { pendingEffectiveAt } = subscription;
     if (pendingEffectiveAt === undefined) return null;
     const isDueFirst = pendingEffectiveAt !== null && pendingEffectiveAt < endsAt;

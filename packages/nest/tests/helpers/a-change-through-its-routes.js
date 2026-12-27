@@ -182,12 +182,13 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         ...clearingTheChange(account, store),
         async cancelSubscription(
             _tenantId,
-            { canceledAt, effectiveAt: canceledEffectiveAt, minimumTermUntil },
+            { canceledAt, effectiveAt: canceledEffectiveAt, minimumTermUntil, terminateNow },
         ) {
             Object.assign(account.subscription, {
                 canceledAt,
                 canceledEffectiveAt,
                 ...(minimumTermUntil && { minimumTermUntil }),
+                ...(terminateNow && { status: 'CANCELED' }),
             });
             const { status } = account.subscription;
             return { canceledAt, canceledEffectiveAt, status, alreadyCanceled: false };
@@ -365,7 +366,7 @@ export async function aTenantChangingItsPlan(t, options = {}) {
             addOnsOnSale,
             {},
             null,
-            null,
+            routePorts.settings ?? null,
             null,
             entitlements,
             catalogEntries,
@@ -443,6 +444,13 @@ export async function aTenantChangingItsPlan(t, options = {}) {
                 REQUEST,
                 account.bookings.find((one) => one.bundleVersionId === id && !one.canceledAt).id,
             ),
+        /** What the page shows of cancelling its booking of `version` now. */
+        previewOfEnding: ({ id }) =>
+            addOnRoute.preview(REQUEST, {
+                subscriptionBundleId: account.bookings.find(
+                    (one) => one.bundleVersionId === id && !one.canceledAt,
+                ).id,
+            }),
         /** Undoes the cancellation of its booking of `version`, through its route. */
         undoesTheEndOf: ({ id }) =>
             addOnRoute.reactivate(

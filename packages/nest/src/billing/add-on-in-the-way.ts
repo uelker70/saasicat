@@ -1,18 +1,13 @@
-import {
-    dayInZone,
-    daysAround,
-    type SubscriptionBundleRecord,
-    type SubscriptionUsageRecord,
-} from '@saasicat/core';
+import { dayInZone, daysAround, type SubscriptionBundleRecord } from '@saasicat/core';
 
+import { cancellationLandsAt } from '../entitlement/landed-cancellation.js';
 import type { ContinuesOn, HeldAddOnMisfit } from './add-on-fits-plan.js';
+import {
+    endOfTheBookingsPeriodNow,
+    periodOfTheBookingEndedToday,
+    type PlanOfABooking,
+} from './period-running-now.js';
 import { resolveBundleCancelEffectiveAt } from './subscription-bundles.service.js';
-
-/** What of the subscription decides when one of its bookings can end. */
-type Parent = Pick<
-    SubscriptionUsageRecord,
-    'currentPeriodEnd' | 'canceledAt' | 'canceledEffectiveAt'
->;
 
 /**
  * How a refusal names a booking that stands in the way of a move, read at
@@ -33,18 +28,16 @@ type Parent = Pick<
  */
 export function addOnInTheWay(
     held: HeldAddOnMisfit,
-    sub: Parent,
+    sub: PlanOfABooking,
     now: Date,
     timeZone: string,
 ): { bundleName: string; until: string; lastDay: string; continuesOn: ContinuesOn | null } {
     const termLapses = Boolean(held.retirement && new Date(held.retirement.effectiveAt) > now);
     const endsAt = earliestEndOf(
         termLapses ? { ...held.booking, minimumTermEndsAt: null } : held.booking,
-        {
-            now,
-            planPeriodEnd: sub.currentPeriodEnd,
-            parentEndsAt: sub.canceledEffectiveAt ?? sub.canceledAt ?? null,
-        },
+        sub,
+        now,
+        timeZone,
     );
     const cancellingHelps =
         held.ahead && new Date(held.ahead.effectiveAt) > now && held.booking.canceledAt === null;
@@ -68,23 +61,26 @@ export function addOnInTheWay(
  * The earliest day a running booking can end: where its cancellation is
  * declared, the day that lands; otherwise the day a cancellation declared
  * `now` would land, as the cancel route computes it. Never past the end of the
- * subscription it hangs off. A booking from before bundles had periods ends
- * with the plan's period, as the cancellation reads it.
+ * subscription it hangs off, `sub`.
  */
 function earliestEndOf(
     booking: Pick<
         SubscriptionBundleRecord,
-        'canceledEffectiveAt' | 'currentPeriodEnd' | 'minimumTermEndsAt'
+        'billingCycle' | 'canceledEffectiveAt' | 'currentPeriodEnd' | 'minimumTermEndsAt'
     >,
-    at: { now: Date; planPeriodEnd: Date | null; parentEndsAt: Date | null },
+    sub: PlanOfABooking,
+    now: Date,
+    timeZone: string,
 ): Date {
+    const parentEndsAt = cancellationLandsAt(sub);
     const ends =
         booking.canceledEffectiveAt ??
         resolveBundleCancelEffectiveAt({
-            canceledAt: at.now,
-            currentPeriodEnd: booking.currentPeriodEnd ?? at.planPeriodEnd,
+            canceledAt: now,
+            currentPeriodEnd: endOfTheBookingsPeriodNow(booking, sub, now),
+            endedToday: periodOfTheBookingEndedToday(booking, sub, now, timeZone),
             minimumTermEndsAt: booking.minimumTermEndsAt,
-            parentEndsAt: at.parentEndsAt,
+            parentEndsAt,
         });
-    return at.parentEndsAt !== null && at.parentEndsAt < ends ? at.parentEndsAt : ends;
+    return parentEndsAt !== null && parentEndsAt < ends ? parentEndsAt : ends;
 }

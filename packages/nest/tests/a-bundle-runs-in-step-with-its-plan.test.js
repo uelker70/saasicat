@@ -12,6 +12,7 @@ import {
     retreatOneCycle,
     wholeCycleStart,
 } from '../dist/billing/index.js';
+import { usageRecord } from './helpers/subscription-fixtures.js';
 
 // A bundle ends on the day its plan does.
 //
@@ -863,9 +864,38 @@ describe('rolling a booking on, period after period', () => {
         const days = (window) =>
             window && [iso(window.currentPeriodStart), iso(window.currentPeriodEnd)];
 
-        for (const [whose, booking, planCtx] of [
-            ['the plan’s', {}, planEnds],
-            ['the booking’s own', cancelled, running],
+        const LATE = at('2026-03-10');
+        const LAST = ['2026-04-30', '2026-05-10'];
+        for (const [whose, booking, planCtx, expected] of [
+            ['the plan’s', {}, planEnds, LAST],
+            ['the booking’s own', cancelled, running, LAST],
+            // Declared once the window of the row was over, before the job came.
+            ['the plan’s, declared later', {}, { ...planEnds, canceledAt: LATE }, LAST],
+            // As one that lands on the date of a scheduled change, hours back.
+            [
+                'the plan’s, declared a moment after it took effect',
+                {},
+                { ...planEnds, canceledAt: new Date(planEnds.endsAt.getTime() + 1) },
+                LAST,
+            ],
+            [
+                'the booking’s own, declared later',
+                { ...cancelled, canceledAt: LATE },
+                running,
+                LAST,
+            ],
+            [
+                'the plan’s, declared later, ahead of its own',
+                { ...cancelled, canceledEffectiveAt: at('2026-06-10') },
+                { ...planEnds, canceledAt: LATE },
+                LAST,
+            ],
+            [
+                'the booking’s own, declared later, ahead of the plan’s',
+                { canceledAt: LATE, canceledEffectiveAt: at('2026-04-10') },
+                planEnds,
+                ['2026-03-31', '2026-04-10'],
+            ],
             [
                 'the plan’s, beside a change into the year this end settles',
                 {},
@@ -874,28 +904,32 @@ describe('rolling a booking on, period after period', () => {
                     pendingEffectiveAt: at('2026-04-30'),
                     pendingBillingCycle: 'YEARLY',
                 },
+                LAST,
             ],
         ]) {
             test(`${whose}: the last period, cut at the end, and once`, () => {
                 const last = roll(booking, planCtx, NOW);
-                assert.deepEqual(days(last), ['2026-04-30', '2026-05-10']);
+                assert.deepEqual(days(last), expected);
                 assert.equal(roll({ ...booking, ...last }, planCtx, NOW), null);
             });
         }
 
-        const LATE = at('2026-03-10');
         for (const [what, booking, planCtx] of [
-            ['the plan’s, declared later', {}, { ...planEnds, canceledAt: LATE }],
+            ['the plan’s, made at once', {}, { ...planEnds, canceledAt: planEnds.endsAt }],
             ['the plan’s, with no word of when', {}, { endsAt: at('2026-05-10') }],
-            ['its own, declared later', { ...cancelled, canceledAt: LATE }, running],
             [
-                'the plan’s, ahead of its own declared in time',
-                { ...cancelled, canceledEffectiveAt: at('2026-06-10') },
-                { ...planEnds, canceledAt: LATE },
+                'its own, made at once',
+                { ...cancelled, canceledAt: cancelled.canceledEffectiveAt },
+                running,
             ],
             [
-                'its own, ahead of the plan’s declared in time',
-                { canceledAt: LATE, canceledEffectiveAt: at('2026-04-10') },
+                'the plan’s, made at once, ahead of its own',
+                { ...cancelled, canceledEffectiveAt: at('2026-06-10') },
+                { ...planEnds, canceledAt: planEnds.endsAt },
+            ],
+            [
+                'its own, made at once, ahead of the plan’s',
+                { canceledAt: LATE, canceledEffectiveAt: LATE },
                 planEnds,
             ],
             [
@@ -959,7 +993,7 @@ describe('rolling a booking on, period after period', () => {
     });
 });
 
-// @requirement SC-BUN-073 — An add-on can be cancelled at any time and ends with the period it is in
+// @requirement SC-BUN-103 — An add-on can be cancelled at any time and ends with the period it is in
 // @requirement SC-BUN-010 — The period an add-on ends at is its own, not the plan's
 describe('cancelling one, against its own period', () => {
     // A cancellation takes effect at the end of the period being paid for. For
@@ -986,6 +1020,11 @@ describe('cancelling one, against its own period', () => {
         return { svc, cancelled };
     }
 
+    const YEAR_TO_JANUARY = usageRecord({
+        billingCycle: 'YEARLY',
+        currentPeriodStart: at('2026-01-01'),
+        currentPeriodEnd: at('2027-01-01'),
+    });
     const monthlyBookingOnYearlyPlan = {
         id: 'sb-1',
         subscriptionId: 'sub-1',
@@ -1005,7 +1044,7 @@ describe('cancelling one, against its own period', () => {
             subscriptionBundleId: 'sb-1',
             canceledAt: at('2026-03-05'),
             // What the plan would have said: eleven months later.
-            currentPeriodEnd: at('2027-01-01'),
+            plan: YEAR_TO_JANUARY,
             parentEndsAt: null,
         });
         assert.equal(iso(result.canceledEffectiveAt), '2026-03-31');
@@ -1024,7 +1063,7 @@ describe('cancelling one, against its own period', () => {
             subscriptionId: 'sub-1',
             subscriptionBundleId: 'sb-1',
             canceledAt: at('2026-03-05'),
-            currentPeriodEnd: at('2027-01-01'),
+            plan: YEAR_TO_JANUARY,
             parentEndsAt: null,
         });
         assert.equal(iso(result.canceledEffectiveAt), '2027-01-01');
@@ -1039,10 +1078,32 @@ describe('cancelling one, against its own period', () => {
             subscriptionId: 'sub-1',
             subscriptionBundleId: 'sb-1',
             canceledAt: at('2026-03-05'),
-            currentPeriodEnd: at('2027-01-01'),
+            plan: YEAR_TO_JANUARY,
             parentEndsAt: null,
         });
         assert.equal(iso(result.canceledEffectiveAt), '2026-08-31');
+    });
+
+    test('on the last day of its month it leaves with it, but not for a later day the caller names', async () => {
+        const { svc } = serviceFor({
+            ...monthlyBookingOnYearlyPlan,
+            currentPeriodEnd: new Date('2026-03-31T14:00:00.000Z'),
+        });
+        const landsAt = async (canceledAt) => {
+            const { canceledEffectiveAt } = await svc.cancelBundleFromSubscription({
+                subscriptionId: 'sub-1',
+                subscriptionBundleId: 'sb-1',
+                canceledAt,
+                now: new Date('2026-03-31T15:00:00.000Z'),
+                plan: YEAR_TO_JANUARY,
+                parentEndsAt: null,
+            });
+            return iso(canceledEffectiveAt);
+        };
+        for (const sameDay of ['15:00:00.000', '15:00:02.000', '23:59:59.999']) {
+            assert.equal(await landsAt(new Date(`2026-03-31T${sameDay}Z`)), '2026-03-31');
+        }
+        assert.equal(await landsAt(at('2026-04-10')), '2026-04-10');
     });
 
     test('and the parent’s end still caps both', async () => {
@@ -1054,7 +1115,7 @@ describe('cancelling one, against its own period', () => {
             subscriptionId: 'sub-1',
             subscriptionBundleId: 'sb-1',
             canceledAt: at('2026-03-05'),
-            currentPeriodEnd: at('2027-01-01'),
+            plan: YEAR_TO_JANUARY,
             parentEndsAt: at('2026-05-31'),
         });
         assert.equal(iso(result.canceledEffectiveAt), '2026-05-31');

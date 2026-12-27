@@ -348,8 +348,9 @@ export function unreadPlanMessage(unread: Iterable<readonly [string, string]>): 
 
 /**
  * The end of the booking's running term at `now`: the later of the end of the
- * period it is in and its minimum term, never after the subscription ends —
- * the moment a cancellation declared now would take effect. Null where the
+ * period it is in and its minimum term, never after the subscription ends.
+ * A cancellation declared on the last day of a period that is over already
+ * leaves with that one instead (`periodOfTheBookingEndedToday`). Null where the
  * booking carries no period an end can be counted from. `timeZone` is the
  * installation's (`bookingPeriodEndOf`).
  */
@@ -359,7 +360,9 @@ export function bookingTermEndOf(
     now: Date,
     timeZone: string,
 ): Date | null {
-    const periodEnd = bookingPeriodEndOf(booking, sub, now, timeZone);
+    // The first end past `now`: at the very moment one period ends, the
+    // booking is in the next.
+    const periodEnd = bookingPeriodEndOf(booking, sub, new Date(now.getTime() + 1), timeZone);
     if (!periodEnd) return null;
     return resolveBundleCancelEffectiveAt({
         canceledAt: now,

@@ -8798,9 +8798,8 @@ due change first, and the page is asked again where that moved what it showed.
 Composed through `SaaSiCatModule.forRoot` with the shipped adapters, points 1 to 3 are what is left.
 
 1. **Renew subscriptions that wait for their change like any other**, their add-ons included. A
-   renewal that leaves out rows whose `pendingEffectiveAt` has come leaves their windows behind: an
-   add-on cancelled then ends at once instead of at the end of its month, and where the subscription
-   ends before the change is made, the add-ons' last month is never charged.
+   renewal that leaves out rows whose `pendingEffectiveAt` has come leaves their windows behind:
+   where the subscription ends before the change is made, the add-ons' last month is never charged.
 2. **Name a change in `findDuePendingPlanChanges` until it is made**, also after the subscription or
    its contract has ended. A query that drops ended subscriptions leaves their last period
    uncharged. Where yours asks for a contract, see which one in step 3 of
@@ -9716,6 +9715,57 @@ as removed and asks for the confirmation, as before.
 
 [Change the feature vocabulary](change-the-feature-vocabulary.md) says what is sold until a version
 with the new key is published. There is no codemod step: which text a page needs is yours to say.
+
+### A late renewal no longer moves the day a tenant leaves or changes plan
+
+A period can be over while your renewal job has still to come: it stood still, or it runs in the
+morning and the tenant acts just after midnight. What the tenant asks for in between is now measured
+against the period that runs, as it is once the job has come (`SC-CHG-045`, `SC-CANC-044`).
+
+| a month paid to 1 December, no renewal yet, no notice owed | before                                     | now                                                   |
+| ---------------------------------------------------------- | ------------------------------------------ | ----------------------------------------------------- |
+| moves from 99 to 49 a month on 10 December                 | from 1 December: 99 for November, 49 since | from 1 January: 99 for November and December, then 49 |
+| cancels a plan at 49 a month on 10 December                | ends that moment, nothing for December     | ends on 1 January, 49 for December                    |
+| cancels an add-on at 5 a month on 10 December              | ends that moment, nothing for December     | ends on 1 January, 5 for December                     |
+
+The last day still counts in full and costs nothing further, as before. Where no notice is owed, a
+month that ended at 14:00 on 1 December and is cancelled at 15:00, before your nightly job came, used
+to end at 15:00 and now ends at 14:00; December is charged in neither case. So it does at any hour of
+that day, for a plan paid by the year and for an add-on as well (`SC-CANC-045`, `SC-BUN-103`). A
+subscription whose tenant booked an add-on since 14:00 still ends at 15:00, because that add-on is
+charged from its booking on. From 2 December on the next month is the one that runs. Where your job
+has opened the next period on that very day already, that one counts, as before.
+
+The notice counts from the end of that period too. With 14 days of notice, a cancellation on
+20 December ends the subscription on 1 February. The page shows the day before the tenant confirms,
+and a page that showed another one is asked again, as before.
+
+An end made at once, by you under a withdrawn feature for example, a trial and a subscription without
+a billing window are not affected.
+
+1. **Look at your renewal job.** It asks for the rows whose `currentPeriodEnd` is over, the ended ones
+   included, and passes `canceledAt` and `canceledEffectiveAt`
+   ([The Subscriber's Account](wire-the-backend.md#the-subscribers-account)). `computeNextPeriod`
+   and `computeNextBundlePeriod` now open the last period of a cancellation declared after the row's
+   window was over, too, and the account charges it. A job that does not visit such a row again
+   leaves that month uncharged.
+2. **If your server calls `SubscriptionBundlesService.cancelBundleFromSubscription` itself**, pass the
+   subscription's row as `plan` in place of `currentPeriodEnd`. It is required. `now`, optional, is
+   the moment by your server's clock where `canceledAt` is a date the caller chose.
+   `SubscriptionBundlePreviewService.previewCancel` requires the same `plan`.
+3. **If your code calls `decideCancellationFor`**, hand it `canceledAt` and `canceledEffectiveAt` as
+   well where a cancellation may stand on the row already; without them it takes the subscription for
+   one that runs on. `currentPeriodEnd` in `decideCancellation` is the end of the period that runs,
+   and `endedUnrenewedAt`, optional, where the one before it ended while no renewal has come;
+   `decideCancellationFor` fills in both.
+4. **If you import the type `PlanChangeContext`**, remove the import. Nothing took it.
+
+There is no codemod step and no migration: the compiler names the calls of step 2 and 4, and a
+cancellation or a change recorded before the update keeps its day.
+
+**Requirement identifiers** you wrote down: `SC-CHG-045` and `SC-CANC-044` are new, `SC-CANC-045`
+supersedes `SC-CANC-042`, `SC-BUN-103` supersedes `SC-BUN-073`, and `SC-PRIC-150` supersedes
+`SC-PRIC-149`: a month skipped before a cancellation that was declared late is charged as well.
 
 ## What the codemod leaves to you
 

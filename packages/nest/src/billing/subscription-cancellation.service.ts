@@ -40,6 +40,7 @@ import {
     type CalendarDay,
     type CancelSubscriptionResult,
     type PlanCatalogSettings,
+    type SubscriptionBundleRepository,
     type SubscriptionContractRepository,
     type SubscriptionUsagePort,
     type SubscriptionUsageRecord,
@@ -59,6 +60,7 @@ import { BookingLock, SUBSCRIPTION_CHANGED } from './booking-lock.js';
 import {
     decideCancellationFor,
     NO_NOTICE_PERIOD,
+    notBeforeABookingSince,
     noticeDaysFor,
     type CancellableSubscription,
     type CancellationDecision,
@@ -82,6 +84,7 @@ import {
     SubscriptionEndService,
     type DeletionOnConfirming,
 } from './subscription-end.service.js';
+import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from './subscription-bundles.tokens.js';
 import {
     CANCELLATION_NOTICE_DAYS_TOKEN,
     SUBSCRIPTION_USAGE_PORT_TOKEN,
@@ -251,6 +254,13 @@ export class SubscriptionCancellationService {
         private readonly dueChanges: Pick<
             PendingPlanMaterializationService,
             'makeDueChangeOf'
+        > | null = null,
+        // Without add-ons there is none a cancellation could reach back past.
+        @Optional()
+        @Inject(SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN)
+        private readonly bookings: Pick<
+            SubscriptionBundleRepository,
+            'listBySubscription'
         > | null = null,
     ) {}
 
@@ -492,8 +502,9 @@ export class SubscriptionCancellationService {
         //
         // `terminateNow` follows the DATE the rules returned, not a flag: it is
         // true exactly when they found nothing left to run — no period, no term,
-        // as on a trial or a subscription still waiting for sales — and there
-        // `effectiveAt` is `now`. Without it the row keeps saying ACTIVE for
+        // as on a trial or a subscription still waiting for sales, where
+        // `effectiveAt` is `now`, or a term that ended earlier today, where it
+        // is that end. Without it the row keeps saying ACTIVE for
         // good, because nothing downstream would ever transition it:
         // `computeNextPeriod` returns early on a subscription whose period end
         // is null, and there is no other materialisation path.
@@ -699,6 +710,8 @@ export class SubscriptionCancellationService {
             trialEndsAt: sub.trialEndsAt ?? null,
             billingAnchorDay: sub.billingAnchorDay ?? null,
             billingTimeZone: sub.billingTimeZone,
+            canceledAt: sub.canceledAt,
+            canceledEffectiveAt: sub.canceledEffectiveAt,
             pendingPlan: sub.pendingPlan,
             pendingBillingCycle: sub.pendingBillingCycle,
             pendingEffectiveAt: sub.pendingEffectiveAt,
@@ -716,7 +729,7 @@ export class SubscriptionCancellationService {
             const decision = retirement
                 ? decideCancellationFor({ ...on, minimumTermUntil: null }, now, 0, timeZone)
                 : decideCancellationFor(on, now, noticeDays, timeZone);
-            return { decision, retirement };
+            return { decision: await this.notBeforeABooking(sub, decision, now), retirement };
         };
 
         const asItStands = await decided(read, sub.planVersion, notice.asItStands);
@@ -728,6 +741,26 @@ export class SubscriptionCancellationService {
             versionOnceTheChangeIsMade(sub),
             notice.onceTheDueChangeIsMade,
         );
+    }
+
+    /**
+     * `decision` of `sub` at `now`, held to the add-ons booked since the end it
+     * reaches back to (`notBeforeABookingSince`); they are read only where it
+     * does. Not where a change of plan is due: only a cancellation that takes
+     * effect by its date settles it, and landing later would make the change and
+     * buy its first period, a year at worst.
+     */
+    private async notBeforeABooking(
+        sub: SubscriptionUsageRecord,
+        decision: CancellationDecision,
+        now: Date,
+    ): Promise<CancellationDecision> {
+        const isChangeDue = sub.pendingEffectiveAt !== null && sub.pendingEffectiveAt <= now;
+        if (decision.effectiveAt >= now || isChangeDue || !this.bookings || !sub.id) {
+            return decision;
+        }
+        const bookings = await this.bookings.listBySubscription(sub.id);
+        return notBeforeABookingSince(decision, bookings, now);
     }
 
     /**

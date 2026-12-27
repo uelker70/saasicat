@@ -74,7 +74,9 @@ describe('computeNextPeriod', () => {
 
         for (const [what, overrides, moves] of [
             ['declared just before the window ended', { canceledAt: justBefore(16) }, true],
-            ['declared as the window ended', { canceledAt: new Date('2026-03-16') }, false],
+            ['declared as the window ended', { canceledAt: new Date('2026-03-16') }, true],
+            ['declared just before it landed', { canceledAt: justBefore(26, 4) }, true],
+            ['declared as it landed, at once', { canceledAt: new Date('2026-04-26') }, false],
             ['with no declaration on the row', { canceledAt: null }, false],
             [
                 'on a row that holds the end as the declaration',

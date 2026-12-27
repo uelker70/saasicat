@@ -14,7 +14,7 @@
 //   - Self-service policy: sales-only bundles (SelfServiceBlockedBundles)
 //
 // Cancel preview returns the effective date
-// (`max(currentPeriodEnd, minimumTermEndsAt)`, shared with the mutation via
+// (`max(end of the period that runs, minimumTermEndsAt)`, shared with the mutation via
 // `resolveBundleCancelEffectiveAt`) and the savings from the next period on.
 // Deliberately no prorated credit: cancellations take effect at the earliest
 // at period end, the booking stays active until then.
@@ -87,6 +87,11 @@ import { shareOfWholeCycle } from './bundle-period-share.js';
 import type { BillingCalendar } from './billing-period.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN, PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
 import type { PlanCatalogSource } from './plan-catalog-source.js';
+import {
+    endOfTheBookingsPeriodNow,
+    periodOfTheBookingEndedToday,
+    type PlanOfABooking,
+} from './period-running-now.js';
 import { computeProration, type ProrationDto } from './proration.js';
 import { noAddOnsOf, type AddOnsOfAPlanChange } from './add-ons-a-plan-change-ends.js';
 import { refusalBesideTheContract } from './contract-ahead.js';
@@ -263,7 +268,7 @@ export interface SubscriptionBundleCancelPreviewDto {
     subscriptionBundleId: string;
     bundle: BundlePreviewSnapshot;
     billingCycle: string;
-    /** Effective date = max(currentPeriodEnd, minimumTermEndsAt). */
+    /** Effective date = max(end of the period that runs, minimumTermEndsAt). */
     effectiveAt: Date;
     /**
      * What the first period no longer paid for would have cost, net: from the
@@ -592,6 +597,13 @@ export class SubscriptionBundlePreviewService {
         ctx: SubscriptionBundlePreviewContext,
         input: {
             subscriptionBundleId: string;
+            /**
+             * The subscription as its row stands, which the cancellation reads
+             * too (`CancelBundleFromSubscriptionInput`). The billing day of
+             * `ctx.planCalendar` is resolved where the row records none, and
+             * counted with it the day shown could be another than the one recorded.
+             */
+            plan: PlanOfABooking;
             /** As for the cancellation itself (`CancelBundleFromSubscriptionInput`). */
             minimumTermLapses?: boolean;
         },
@@ -625,12 +637,18 @@ export class SubscriptionBundlePreviewService {
         // written before bundles had one. Quoting the plan's boundary for a
         // monthly bundle beside a yearly plan named a date up to a year past
         // the one the cancellation would actually land on.
-        const bookingPeriodEnd = existing.currentPeriodEnd ?? ctx.currentPeriodEnd;
+        const bookingPeriodEnd = endOfTheBookingsPeriodNow(existing, input.plan, now);
         const minimumTermEndsAt = input.minimumTermLapses ? null : existing.minimumTermEndsAt;
         const effectiveAt = resolveBundleCancelEffectiveAt({
             parentEndsAt: ctx.parentEndsAt,
             canceledAt: now,
             currentPeriodEnd: bookingPeriodEnd,
+            endedToday: periodOfTheBookingEndedToday(
+                { ...existing, minimumTermEndsAt },
+                input.plan,
+                now,
+                installationZoneOf(this.settings),
+            ),
             minimumTermEndsAt,
         });
         const periodEnd = bookingPeriodEnd ?? now;

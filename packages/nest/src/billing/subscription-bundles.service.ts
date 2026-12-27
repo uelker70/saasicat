@@ -12,12 +12,12 @@
 //      either names); sets the minimum-term default (none, configurable via
 //      token).
 //   2. `cancelBundleFromSubscription`: computes
-//      `canceledEffectiveAt = max(currentPeriodEnd, minimumTermEndsAt)`
+//      `canceledEffectiveAt = max(end of the period that runs, minimumTermEndsAt)`
 //      — the booking thus stays active until the later of the two limits.
 //
 // Deliberately free of the Subscription repo: the caller (tenant self-service
 // controller, onboarding service, admin endpoint) provides the domain
-// data (`currentPlanKey`, `currentPeriodEnd`) itself. This keeps the
+// data (`currentPlanKey`, the subscription's row) itself. This keeps the
 // service trivially isolatable in tests and without a tenant lookup.
 
 import {
@@ -75,6 +75,12 @@ import {
     type WhatLiesAhead,
 } from './add-on-fits-plan.js';
 import { resolveBundlePriceNet } from './bundle-price.js';
+import {
+    endedEarlierToday,
+    endOfTheBookingsPeriodNow,
+    periodOfTheBookingEndedToday,
+    type PlanOfABooking,
+} from './period-running-now.js';
 import {
     coveredBundlesInSelection,
     standingNamesFrom,
@@ -230,12 +236,22 @@ export interface CancelBundleFromSubscriptionInput {
      */
     minimumTermLapses?: boolean;
     /**
-     * Period end of the subscription from which the cancellation could take effect.
-     * Effective date = `max(currentPeriodEnd, minimumTermEndsAt)`.
-     * If not set, `canceledAt` is interpreted as the period end
-     * (= immediate effect, provided the minimum term has already expired).
+     * The subscription the booking runs beside, as its row stands. The
+     * cancellation takes effect at the end of the period the booking is in at
+     * `now` (`endOfTheBookingsPeriodNow`), or of its minimum term where that is
+     * later; immediately where neither has one. On the day a period ended, and
+     * before a renewal opened the next, at that end
+     * (`periodOfTheBookingEndedToday`).
+     *
+     * Required: without it, a cancellation made before a late renewal would land
+     * on a period that is over, and nothing would say so.
      */
-    currentPeriodEnd?: Date;
+    plan: PlanOfABooking;
+    /**
+     * The moment by the server's clock, which says what period runs, whatever
+     * date the cancellation is declared for. Default = `canceledAt`.
+     */
+    now?: Date;
     /**
      * When the parent subscription ends, or null while it runs on.
      *
@@ -525,6 +541,21 @@ export class SubscriptionBundlesService {
         }
 
         const canceledAt = input.canceledAt ?? new Date();
+        const now = input.now ?? canceledAt;
+        const minimumTermEndsAt = input.minimumTermLapses ? null : existing.minimumTermEndsAt;
+        const timeZone = installationZoneOf(this.settings);
+        const endedToday = periodOfTheBookingEndedToday(
+            { ...existing, minimumTermEndsAt },
+            input.plan,
+            now,
+            timeZone,
+        );
+        // A date the caller names for a later day is not that period's last one.
+        // Later on the same day it still is: a browser's clock may run ahead.
+        const namesALaterDay =
+            endedToday !== null &&
+            canceledAt > now &&
+            !endedEarlierToday(endedToday, canceledAt, timeZone);
         const canceledEffectiveAt = resolveBundleCancelEffectiveAt({
             canceledAt,
             // The booking's own period, not the plan's. A monthly bundle beside
@@ -533,8 +564,9 @@ export class SubscriptionBundlesService {
             // and billed — until the annual renewal. The plan's boundary is the
             // fallback for a booking made before bundles had periods, which is
             // what those were billed against.
-            currentPeriodEnd: existing.currentPeriodEnd ?? input.currentPeriodEnd ?? null,
-            minimumTermEndsAt: input.minimumTermLapses ? null : existing.minimumTermEndsAt,
+            currentPeriodEnd: endOfTheBookingsPeriodNow(existing, input.plan, now),
+            endedToday: namesALaterDay ? null : endedToday,
+            minimumTermEndsAt,
             parentEndsAt: input.parentEndsAt,
         });
 
@@ -840,20 +872,25 @@ function whereItCannotRun(
 
 /**
  * Effective date of a bundle cancellation:
- * `max(currentPeriodEnd, minimumTermEndsAt)` — missing values fall back to
- * `canceledAt` (= immediate effect). Shared between the
- * cancellation mutation and the preview (#37).
+ * `max(currentPeriodEnd, minimumTermEndsAt)`, the first being the end of the
+ * period the booking is in (`endOfTheBookingsPeriodNow`) — missing values fall
+ * back to `canceledAt` (= immediate effect). On the last day of a period no
+ * renewal has followed yet it is that period's end, `endedToday`. Shared
+ * between the cancellation mutation and the preview (#37).
  */
 export function resolveBundleCancelEffectiveAt(input: {
     canceledAt: Date;
     currentPeriodEnd: Date | null;
+    /** Where the period ended earlier today (`periodOfTheBookingEndedToday`); null or left out for none. */
+    endedToday?: Date | null;
     minimumTermEndsAt: Date | null;
     /** When the parent subscription ends, or null while it runs on. */
     parentEndsAt: Date | null;
 }): Date {
     const periodEnd = input.currentPeriodEnd ?? input.canceledAt;
     const minTermEnd = input.minimumTermEndsAt ?? input.canceledAt;
-    const later = periodEnd.getTime() >= minTermEnd.getTime() ? periodEnd : minTermEnd;
+    const laterOfTheTwo = periodEnd.getTime() >= minTermEnd.getTime() ? periodEnd : minTermEnd;
+    const later = input.endedToday ?? laterOfTheTwo;
     // Read here rather than pinned at booking, and that is the point: a
     // cancellation declared AFTER the bundle was booked cannot change a term
     // already written, but it can be read now. Otherwise a booking made a

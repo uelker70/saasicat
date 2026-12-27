@@ -110,12 +110,12 @@ properties it has while doing it.
 | 1   | The product and its boundary                 | `SC-SCOPE-…` | 13      |
 | 2   | Capabilities, features and quotas            | `SC-CAT-…`   | 19      |
 | 3   | Plans and their versions                     | `SC-PLAN-…`  | 31      |
-| 4   | Add-on bundles                               | `SC-BUN-…`   | 102     |
+| 4   | Add-on bundles                               | `SC-BUN-…`   | 103     |
 | 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 58      |
-| 6   | Changing a plan                              | `SC-CHG-…`   | 44      |
-| 7   | Cancelling                                   | `SC-CANC-…`  | 43      |
+| 6   | Changing a plan                              | `SC-CHG-…`   | 45      |
+| 7   | Cancelling                                   | `SC-CANC-…`  | 45      |
 | 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 13      |
-| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 149     |
+| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 150     |
 | 10  | What a tenant may do at runtime              | `SC-ENTL-…`  | 29      |
 | 11  | Promotional codes                            | `SC-PROMO-…` | 33      |
 | 12  | Self-registration                            | `SC-REG-…`   | 24      |
@@ -132,8 +132,8 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 914 entries: 🟢 739 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
-🔵 152 superseded, 🔴 8 withdrawn.
+Of 919 entries: 🟢 741 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
+🔵 155 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -156,6 +156,7 @@ Of 914 entries: 🟢 739 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-BUN-009](#sc-bun-009--an-add-on-can-be-cancelled-at-any-time-and-ends-with-the-period-it-is-in),
 [SC-BUN-063](#sc-bun-063--an-add-on-can-be-cancelled-at-any-time-and-ends-with-the-period-it-is-in),
 [SC-BUN-069](#sc-bun-069--an-add-on-can-be-cancelled-at-any-time-and-ends-with-the-period-it-is-in),
+[SC-BUN-073](#sc-bun-073--an-add-on-can-be-cancelled-at-any-time-and-ends-with-the-period-it-is-in),
 [SC-BUN-015](#sc-bun-015--ending-with-the-plan-is-not-a-cancellation),
 [SC-BUN-016](#sc-bun-016--a-tenant-reads-what-a-booking-commits-to-before-confirming-it),
 [SC-BUN-065](#sc-bun-065--a-tenant-reads-what-a-booking-commits-to-before-confirming-it),
@@ -198,6 +199,7 @@ Of 914 entries: 🟢 739 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-CHG-034](#sc-chg-034--the-contract-of-a-change-is-composed-from-what-runs-when-it-is-written),
 [SC-CHG-041](#sc-chg-041--a-tenant-who-acts-while-a-change-is-due-acts-on-the-plan-it-changes-to),
 [SC-CANC-004](#sc-canc-004--where-nothing-is-left-to-run-the-cancellation-lands-now-never-in-the-past),
+[SC-CANC-042](#sc-canc-042--where-nothing-is-left-to-run-the-cancellation-lands-now-not-on-a-day-gone-by),
 [SC-CANC-025](#sc-canc-025--a-cancellation-is-judged-by-the-notice-period-its-contract-recorded),
 [SC-CANC-020](#sc-canc-020--an-ended-subscription-leaves-the-tenant-a-period-to-read-and-export-before-its-deletion),
 [SC-CANC-022](#sc-canc-022--a-tenant-is-reminded-before-its-data-is-deleted),
@@ -215,6 +217,7 @@ Of 914 entries: 🟢 739 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-PRIC-016](#sc-pric-016--a-tax-rate-has-a-validity-window),
 [SC-PRIC-135](#sc-pric-135--an-offer-its-contract-and-its-invoices-name-a-discount-for-each-thing-it-is-on),
 [SC-PRIC-054](#sc-pric-054--every-period-of-a-subscription-is-charged-at-the-price-in-force-when-it-starts),
+[SC-PRIC-149](#sc-pric-149--every-period-of-a-subscription-is-charged-at-the-price-in-force-when-it-starts),
 [SC-PRIC-057](#sc-pric-057--a-discount-is-charged-for-the-periods-it-was-concluded-for-and-no-others),
 [SC-PRIC-130](#sc-pric-130--a-discount-runs-as-concluded-and-takes-no-more-than-what-it-is-on-costs),
 [SC-PRIC-131](#sc-pric-131--a-discount-runs-as-concluded-off-what-it-is-on-and-takes-no-more-than-that-costs),
@@ -313,7 +316,7 @@ Of 914 entries: 🟢 739 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-ADM-006](#sc-adm-006--two-actions-require-a-written-reason-before-they-run),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 914 requirements. Do not edit by hand:
+Generated from `requirements/` — 919 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -3284,13 +3287,25 @@ _Source:_ #239 · #212 · #357 · #539
 
 ### SC-BUN-073 — An add-on can be cancelled at any time and ends with the period it is in
 
-🟢 Up to the moment its next period begins. Cancelling pays nothing back: the tenant pays for the
-period they are in, and it ends normally. Ending a booking at once is a different act: open while a
-feature it grants is withdrawn (`SC-BUN-062`), and done where the plan or another add-on comes to
-hold every feature of the add-on (`SC-CHG-039`, `SC-CHG-030`, `SC-CHG-031`, `SC-BUN-085`,
-`SC-SUB-054`).
+🔵 _(Superseded on 2026-12-27 by `SC-BUN-103`.)_ Up to the moment its next period begins. Cancelling
+pays nothing back: the tenant pays for the period they are in, and it ends normally. Ending a
+booking at once is a different act: open while a feature it grants is withdrawn (`SC-BUN-062`), and
+done where the plan or another add-on comes to hold every feature of the add-on (`SC-CHG-039`,
+`SC-CHG-030`, `SC-CHG-031`, `SC-BUN-085`, `SC-SUB-054`).
 
 _Source:_ #239 · #212 · #357 · #539
+
+### SC-BUN-103 — An add-on can be cancelled at any time and ends with the period it is in
+
+🟢 💰 Through the whole of the period's last day, in the installation's time zone: where a month ended
+at 14:00 and nothing has opened the next one yet, a cancellation at 15:00 still ends the add-on at
+14:00, and the next month is never charged. From the next day on, or once a renewal has opened it,
+the next period is the one it is in. Cancelling pays nothing back: the tenant pays for the period
+they are in, and it ends normally. Ending a booking at once is a different act: open while a feature
+it grants is withdrawn (`SC-BUN-062`), and done where the plan or another add-on comes to hold every
+feature of the add-on (`SC-CHG-039`, `SC-CHG-030`, `SC-CHG-031`, `SC-BUN-085`, `SC-SUB-054`).
+
+_Source:_ #239 · #212 · #357 · #539 · #339 (decided 2026-12-27)
 
 <!-- BEGIN proof -->
 
@@ -3301,7 +3316,19 @@ _Tested by:_
         - a monthly booking ends with its month, not with the plan’s year
         - a booking from before the columns existed still ends with the plan
         - a minimum term still outranks the period when it runs longer
+        - on the last day of its month it leaves with it, but not for a later day the caller names
         - and the parent’s end still caps both
+- `packages/nest/tests/a-cancellation-before-a-late-renewal-lands-as-after-one-on-time.test.js`
+    - an add-on cancelled before a late renewal
+        - ${when}, ${name}: ends on ${ends.toISOString().slice(0, 10)}, ${addOn}
+        - one that records no period of its own ends with the plan’s that runs
+        - and with the day the renewal counts from, where the row records no billing day
+    - an add-on cancelled on the last day of a period no renewal has followed
+        - ${what}, ${after}: ${ends.toISOString().slice(0, 10)}
+        - one without a period of its own, ${when}: with the plan’s, ${ends.toISOString().slice(0,
+          10)}
+        - whose next month a renewal opened that same afternoon ends with that one
+        - ${name}: neither pays for the month after
 - `packages/nest/tests/a-read-only-tenant-may-still-leave.test.js`
     - a read-only tenant leaving
         - is let through cancelling an add-on, an invoice unpaid notwithstanding
@@ -3309,7 +3336,7 @@ _Tested by:_
     - a monthly add-on beside a yearly plan
         - commits to nothing and runs to the plan’s billing day
         - cancelling lands at the end of the period it is in
-        - cancelling on the last day of the period still lands on that day
+        - cancelled ${when}, it runs to ${endsOn}
     - a yearly add-on beside a yearly plan
         - commits to nothing and ends with the plan period that pays for it
         - cancelling lands at that same end, not a year after the booking
@@ -3352,12 +3379,13 @@ _Tested by:_
         - a monthly booking ends with its month, not with the plan’s year
         - a booking from before the columns existed still ends with the plan
         - a minimum term still outranks the period when it runs longer
+        - on the last day of its month it leaves with it, but not for a later day the caller names
         - and the parent’s end still caps both
 - `packages/nest/tests/an-add-on-comes-out-at-its-period-end.test.js`
     - a monthly add-on beside a yearly plan
         - commits to nothing and runs to the plan’s billing day
         - cancelling lands at the end of the period it is in
-        - cancelling on the last day of the period still lands on that day
+        - cancelled ${when}, it runs to ${endsOn}
 - `packages/nest/tests/subscription-bundle-preview.test.js`
     - a bundle billed in its own rhythm
         - a monthly bundle on a yearly plan is quoted monthly, over its own month
@@ -3425,6 +3453,7 @@ _Tested by:_
         - a consumer without the bundle module is not blocked by bookings it cannot have
         - moving to a LONGER cycle with a monthly add-on is fine
         - where no period is stored, the date is the plan's period end or a longer commitment
+        - where its period is over and no renewal has come, the date is the end of the one that runs
     - a plan change, and an add-on told it continues on another version
         - is refused where the version it continues on cannot run beside the target plan, naming
           that version
@@ -5048,6 +5077,7 @@ _Tested by:_
         - a consumer without the bundle module is not blocked by bookings it cannot have
         - moving to a LONGER cycle with a monthly add-on is fine
         - where no period is stored, the date is the plan's period end or a longer commitment
+        - where its period is over and no renewal has come, the date is the end of the one that runs
     - a plan change, and an add-on told it continues on another version
         - is refused where the version it continues on cannot run beside the target plan, naming
           that version
@@ -6240,6 +6270,8 @@ _Tested by:_
         - that improves takes effect at once
         - that costs more for more takes effect at once
         - that takes something away takes effect at the end of the booking’s period
+        - that takes something away, asked for once the period is over, waits for the end of the one
+          that runs
         - names the days around when it takes effect, in the installation’s zone
         - that takes something away waits for a minimum term that outlasts the period
         - that takes something away from a booking billed with the plan waits for the plan’s term
@@ -12271,6 +12303,31 @@ _Tested by:_
 
 <!-- END proof -->
 
+### SC-CHG-045 — A change that waits for the end of the term waits for the end of the period that runs
+
+🟢 💰 A period can be over while the application's renewal job has still to come. A downgrade, a
+shorter rhythm or a version that takes something away, asked for in between, takes effect at the end
+of the period that runs by then, not on the day that is over: with a month paid to 1 December, a
+downgrade on 10 December takes effect on 1 January, and December is charged at the plan the tenant
+was on. A longer commitment still counts (`SC-CHG-002`), and in a trial the end of the trial.
+
+_Source:_ #339 (decided 2026-12-27)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-change-that-waits-is-dated-to-the-period-that-runs.test.js`
+    - a change asked for in between waits for the end of the period that runs
+        - ${what}: ${expected.toISOString().slice(0, 10)}
+        - a version of the plan that takes something away: 2027-01-01
+    - the month that runs is charged at the plan the tenant was on
+        - BUSINESS to STANDARD, ${when}: 99 for November and December, 49 from January
+        - STANDARD by the month to the year, ${when}: 49 twice, the year from January
+        - cancelled to January before, then BUSINESS to STANDARD, ${when}: the end wins
+
+<!-- END proof -->
+
 ## 7. Cancelling
 
 Cancelling is the part of a subscription a customer is most likely to dispute, so the rules are
@@ -12538,8 +12595,8 @@ _Source:_ release 1.0.0-rc.6
 
 ### SC-CANC-042 — Where nothing is left to run, the cancellation lands now, not on a day gone by
 
-🟢 Deferring to a period end that has already gone would report a date the reader has to reason about
-backwards.
+🔵 _(Superseded on 2026-12-27 by `SC-CANC-045`.)_ Deferring to a period end that has already gone
+would report a date the reader has to reason about backwards.
 
 Where it stops: the last day to cancel counts in full (`SC-CANC-035`). Where no notice is owed and a
 plan change is scheduled for the end of the term, a cancellation declared later on that same day
@@ -12548,10 +12605,35 @@ the plan the tenant is cancelling before it began.
 
 _Source:_ release 1.0.0-rc.6 · #339 (decided 2026-12-25)
 
+### SC-CANC-045 — Where nothing is left to run, the cancellation lands now, not on a day gone by
+
+🟢 💰 Deferring to a period end that has already gone would report a date the reader has to reason
+about backwards.
+
+Where it stops: the last day to cancel counts in full (`SC-CANC-035`). Where no notice is owed, a
+cancellation declared later on the day a period ended lands on that end, some hours back, as long
+as nothing has opened the next period yet: neither the renewal nor a plan change scheduled for that
+end. With a month that ended at 14:00 on 1 December, one declared at 15:00 ends the subscription at
+14:00, and December is never charged; from 2 December on the next month runs (`SC-CANC-044`).
+Landing later, it would buy a whole period, a year where the plan is paid by the year, of a plan the
+tenant is cancelling on its last day. Where an add-on was booked since that end and no plan change
+was due on it, the cancellation lands now as well: the add-on is charged from its booking on, so the
+subscription is not over before it. The plan's next period is never charged then either.
+
+_Source:_ release 1.0.0-rc.6 · #339 (decided 2026-12-27)
+
 <!-- BEGIN proof -->
 
 _Tested by:_
 
+- `packages/nest/tests/a-cancellation-before-a-late-renewal-lands-as-after-one-on-time.test.js`
+    - cancelled an hour after the date of a change asked for in between
+        - ${what}, ${when}: ends on that date, December paid once
+    - a subscription cancelled on the last day of a period no renewal has followed
+        - ${what}, ${after}: ${ends.toISOString().slice(0, 10)}, ${plan}
+        - after a downgrade asked for that same afternoon: the period that ended, and the change is
+          never made
+        - ${what} since the period ended: ${ends.toISOString()}, ${JSON.stringify(charged)}
 - `packages/nest/tests/a-cancellation-lands-at-the-term-end.test.js`
     - when nothing is left to run
         - a term already past lands the cancellation now
@@ -12572,10 +12654,13 @@ _Tested by:_
         - cancels immediately, because nothing was ever committed
         - and one that did get a period keeps it
 - `packages/nest/tests/the-last-day-to-cancel-counts-in-full.test.js`
+    - without notice, the last day of a term no renewal has followed yet
+        - ${what}: ${expected.slice(0, 10)}
     - the last day of a term a scheduled change was to follow
-        - is in time until midnight, and lands where the term ended
+        - is in time until midnight, and lands where the term ended; the next day the month that
+          runs counts
         - is not the last day to cancel where notice is owed
-        - counts for no change scheduled before the term ended, and for none in a trial
+        - is the term’s own for a change scheduled before its end or past it, and counts in no trial
 
 <!-- END proof -->
 
@@ -12593,10 +12678,17 @@ _Source:_ #212 · #217
 
 _Tested by:_
 
+- `packages/nest/tests/a-cancellation-before-a-late-renewal-lands-as-after-one-on-time.test.js`
+    - a subscription cancelled before a late renewal
+        - ${when}, ${name}: ends on ${ends.toISOString().slice(0, 10)}, ${plan}
+        - with an add-on beside it, ${name}: both pay the month that runs, once
 - `packages/nest/tests/a-cancellation-lands-at-the-term-end.test.js`
     - with no notice period, which is the default
         - a cancellation lands at the end of the term
         - the last day of the term is still in time
+- `packages/nest/tests/the-last-day-to-cancel-counts-in-full.test.js`
+    - without notice, the last day of a term no renewal has followed yet
+        - ${what}: ${expected.slice(0, 10)}
 
 <!-- END proof -->
 
@@ -12918,6 +13010,12 @@ _Tested by:_
         - ${what}
     - the moment the notice window closes
         - ${what}
+- `packages/nest/tests/a-cancellation-before-a-late-renewal-lands-as-after-one-on-time.test.js`
+    - a subscription cancelled on the last day of a period no renewal has followed
+        - ${what}, ${after}: ${ends.toISOString().slice(0, 10)}, ${plan}
+        - after a downgrade asked for that same afternoon: the period that ended, and the change is
+          never made
+        - ${what} since the period ended: ${ends.toISOString()}, ${JSON.stringify(charged)}
 - `packages/nest/tests/a-cancellation-lands-at-the-term-end.test.js`
     - with a notice period configured
         - on the last day to cancel, to its last moment, still in time
@@ -12935,10 +13033,13 @@ _Tested by:_
     - a missed day asks the same question of the next end
         - each end is served exactly when its own last day has not passed
         - after a change of rhythm scheduled for the term end, in the window it opens
+    - without notice, the last day of a term no renewal has followed yet
+        - ${what}: ${expected.slice(0, 10)}
     - the last day of a term a scheduled change was to follow
-        - is in time until midnight, and lands where the term ended
+        - is in time until midnight, and lands where the term ended; the next day the month that
+          runs counts
         - is not the last day to cancel where notice is owed
-        - counts for no change scheduled before the term ended, and for none in a trial
+        - is the term’s own for a change scheduled before its end or past it, and counts in no trial
     - the days are the installation’s
         - a window billed in UTC is told its last day in Berlin, and stepped in its own calendar
         - an installation that names no zone counts in UTC
@@ -14458,6 +14559,67 @@ _Tested by:_
         - is said by the plan section in place of the way back
         - is not said of any other refusal, which the reasons above already say
         - found while the dialog is open: the preview says it and the confirmation is locked
+
+<!-- END proof -->
+
+### SC-CANC-044 — A cancellation declared before a late renewal lands where it would after one on time
+
+🟢 💰 A period can be over while the application's renewal job has still to come. A tenant who cancels
+in between leaves at the end of the period that runs by then, not at once: with a month at 49 paid to
+1 December and no notice owed, a cancellation on 10 December takes effect on 1 January, and December
+is charged, whether the renewal comes before the cancellation, after it or only after the end. The
+notice is measured against the period that runs as well: where its last day to cancel has gone by,
+the cancellation takes effect one period later. An add-on cancelled on its own ends with its period
+that runs in the same way (`SC-BUN-103`).
+
+Where it stops: a trial, a subscription without a period and an end made at once are not moved by a
+renewal that is late, and the month such an end cuts short stays uncharged where no renewal had
+opened it (`SC-PRIC-150`). A commitment the application wrote past the period counts until a renewal
+writes its own, which ends with the period it opens (`SC-SUB-003`): before that renewal the tenant
+leaves at the end of the longer commitment, after it at the end of the period.
+
+The last day counts in full, where no notice is owed: on the day a period ended, at any hour, the
+tenant still leaves with that period, also where a plan change was scheduled for its end
+(`SC-CANC-045`), and pays nothing for the next. Every month up to that end is charged. Where an
+add-on was booked since that end, the subscription ends as the cancellation is declared, an end made
+at once (`SC-CANC-045`), and pays nothing for the next month either. This holds until something
+opens the next period: where the renewal has come on that very day already, or a plan change that
+was due earlier is made first, the period it opened runs and counts. An add-on is cancelled in the
+same way (`SC-BUN-103`).
+
+_Source:_ #339 (decided 2026-12-27)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-cancellation-before-a-late-renewal-lands-as-after-one-on-time.test.js`
+    - a subscription cancelled before a late renewal
+        - ${when}, ${name}: ends on ${ends.toISOString().slice(0, 10)}, ${plan}
+        - with an add-on beside it, ${name}: both pay the month that runs, once
+    - cancelled an hour after the date of a change asked for in between
+        - ${what}, ${when}: ends on that date, December paid once
+    - an add-on cancelled before a late renewal
+        - ${when}, ${name}: ends on ${ends.toISOString().slice(0, 10)}, ${addOn}
+        - one that records no period of its own ends with the plan’s that runs
+        - and with the day the renewal counts from, where the row records no billing day
+    - a subscription cancelled on the last day of a period no renewal has followed
+        - ${what}, ${after}: ${ends.toISOString().slice(0, 10)}, ${plan}
+        - after a downgrade asked for that same afternoon: the period that ended, and the change is
+          never made
+        - ${what} since the period ended: ${ends.toISOString()}, ${JSON.stringify(charged)}
+    - an add-on cancelled on the last day of a period no renewal has followed
+        - ${what}, ${after}: ${ends.toISOString().slice(0, 10)}
+        - one without a period of its own, ${when}: with the plan’s, ${ends.toISOString().slice(0,
+          10)}
+        - whose next month a renewal opened that same afternoon ends with that one
+        - ${name}: neither pays for the month after
+    - what ends at once in between, as at any other time
+        - ${what}
+        - one the operator ends under a withdrawal: that moment, and December stays uncharged
+- `packages/nest/tests/a-late-run-writes-what-a-daily-run-wrote.test.js`
+    - an end declared after the row’s window was over, before the job came
+        - ${what}: every month up to it, once
 
 <!-- END proof -->
 
@@ -16036,9 +16198,10 @@ _Source:_ #276
 
 ### SC-PRIC-149 — Every period of a subscription is charged, at the price in force when it starts
 
-🟢 💰 One by one, a period the application's renewal job skipped as well: the next call charges it,
-a cycle at a time, from where the account left off. A price a later contract states applies to the
-periods that start under it, and never to one already charged.
+🔵 _(Superseded on 2026-12-27 by `SC-PRIC-150`.)_ 💰 One by one, a period the application's renewal
+job skipped as well: the next call charges it, a cycle at a time, from where the account left off. A
+price a later contract states applies to the periods that start under it, and never to one already
+charged.
 
 Where it stops: a period the renewal job skipped stays uncharged
 
@@ -16050,10 +16213,30 @@ Where it stops: a period the renewal job skipped stays uncharged
 
 _Source:_ #276 · #339 (decided 2026-12-25)
 
+### SC-PRIC-150 — Every period of a subscription is charged, at the price in force when it starts
+
+🟢 💰 One by one, a period the application's renewal job skipped as well: the next call charges it,
+a cycle at a time, from where the account left off. So it is where a cancellation was declared in
+the gap: every period up to the day it takes effect is charged (`SC-CANC-044`). A price a later
+contract states applies to the periods that start under it, and never to one already charged.
+
+Where it stops: a period the renewal job skipped stays uncharged
+
+- where the subscription or the add-on ended in the gap at once, on the moment its end was made, or,
+  in an installation that makes no scheduled changes, a plan change was due before the end that the
+  end does not settle (`SC-CANC-043`);
+- of an add-on that ended before it had a period of its own;
+- where a change into another rhythm was made in the gap, or a plan change that ended the add-on.
+
+_Source:_ #276 · #339 (decided 2026-12-27)
+
 <!-- BEGIN proof -->
 
 _Tested by:_
 
+- `packages/nest/tests/a-cancellation-before-a-late-renewal-lands-as-after-one-on-time.test.js`
+    - what ends at once in between, as at any other time
+        - one the operator ends under a withdrawal: that moment, and December stays uncharged
 - `packages/nest/tests/a-late-renewal-charges-every-period.test.js`
     - a renewal job that runs late
         - on time, charges the one period that began
@@ -16103,7 +16286,6 @@ _Tested by:_
         - on an account nothing was charged to yet: from the window of its row to the end
     - what a late run leaves uncharged once the end is over
         - an end at once ${what}, after the row’s window was over: no month and no credit
-        - an end declared after the row’s window was over
         - an end recorded as its date alone, as older rows hold it
         - a plan change due before the end in an installation that makes none: neither price from
           the row’s window on
@@ -16396,7 +16578,7 @@ for it are moments apart, in either order. So an account that holds no charge ye
 window its subscription is in, and an add-on booked before that is charged from there. An add-on
 booked later is charged from its booking, a first charge that was missed included. A window that
 moved on before anything charged it is not charged afterwards, which is why a renewal job charges a
-window before it moves it (`SC-PRIC-149`).
+window before it moves it (`SC-PRIC-150`).
 
 _Source:_ #276 · #318
 
@@ -22552,7 +22734,7 @@ Where it stops:
   first contract, that contract begins on the date, and the account with the period that runs as the
   change is made, or with the last one where the subscription has ended. The periods between the
   date and that one are not charged.
-- A period from before the date that the renewal job skipped is charged as `SC-PRIC-149` says.
+- A period from before the date that the renewal job skipped is charged as `SC-PRIC-150` says.
 - Before a change made at once, the account is brought up to that moment and waits for nothing: that
   is what the tenant owes on the plan they leave.
 - An add-on booked between the date and a late run costs for its first period what the tenant was
@@ -27672,10 +27854,10 @@ nobody knows it.
 Where it stops: where a contract still misses something that the next charging writes first, that
 charging can come to more or less than the amounts named. It writes it only while the subscription
 runs or a change of its plan is due; after the end an add-on in no contract is lost without being
-named. In neither amount is a period no renewal opens any more, such as the time after a
-cancellation that was declared only once the period before it was over (`SC-PRIC-149`), since
-nothing would charge it without the deletion either, nor one of the plan from the date of a
-retirement's move that was not made (`SC-PRIV-033`).
+named. In neither amount is a period no renewal opens any more, such as the time before an end that
+was made at once after the period on the row was over (`SC-PRIC-150`), since nothing would charge it
+without the deletion either, nor one of the plan from the date of a retirement's move that was not
+made (`SC-PRIV-033`).
 
 The amounts are part of what the operator confirms (`SC-UI-017`): where one of them is another by
 then, the confirmation is refused with the preview as it stands.
@@ -27918,7 +28100,7 @@ invoices is open, a user of the tenant holding the billing permission (`SC-UI-02
 now (`SC-PRIC-128`) and replace the payment method (`SC-PRIC-030`), because the claim outlives the
 subscription (`SC-PRIV-032`) and nobody else can pay it. The second is leaving: the tenant's
 administrator can still declare the cancellation of its subscription (`SC-CANC-001`), cancel an
-add-on (`SC-BUN-073`), and end either at once while a feature it holds is withdrawn (`SC-CANC-024`,
+add-on (`SC-BUN-103`), and end either at once while a feature it holds is withdrawn (`SC-CANC-024`,
 `SC-BUN-062`), because a tenant is never told it may not leave and refusing would bill it for a
 period it does not want; whatever it owes stays owed, and it stays read-only for as long as its
 reason holds. The third is coming back: until the deletion day of its end, or after it as a pilot
@@ -40652,7 +40834,7 @@ not waited for, since it is never made; an installation without a run that makes
 holds nothing; a tenant that never had a contract is not held, since it was charged nothing; a
 retirement's move that is due and not made does not hold, and the plan's periods from its date on
 are lost; an installation without a journal charges nothing; a period no renewal opens any more
-(`SC-PRIC-149`) is not charged by this run either; what a contract still misses at the end of the
+(`SC-PRIC-150`) is not charged by this run either; what a contract still misses at the end of the
 subscription is not written any more, so an add-on in no contract is not charged, and a withdrawn
 feature whose reduction is missing is charged in full; a charge that can be worked out and not be
 written keeps the deletion from beginning without being named on the page, only in the server log;

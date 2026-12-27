@@ -53,6 +53,23 @@ function buildService({ catalogEntryRepo = null, blockedBundles = null, ...confi
     );
 }
 
+/** The preview of a cancellation, handed the row of the subscription `ctx` describes. */
+const previewOfCancelling = (ctx, input) =>
+    buildService().previewCancel(
+        ctx,
+        {
+            ...input,
+            plan: {
+                ...ctx,
+                billingAnchorDay: ctx.planCalendar.anchorDay,
+                billingTimeZone: ctx.planCalendar.timeZone,
+                canceledAt: null,
+                canceledEffectiveAt: null,
+            },
+        },
+        NOW,
+    );
+
 function catalogEntryRepoWith(requiresByFeature) {
     return {
         listFeatures: async () =>
@@ -299,7 +316,7 @@ describe('SubscriptionBundlePreviewService — previewAdd', () => {
     });
 });
 
-// @requirement SC-BUN-073 — An add-on can be cancelled at any time and ends with the period it is in
+// @requirement SC-BUN-103 — An add-on can be cancelled at any time and ends with the period it is in
 // @requirement SC-BUN-028 — A cancelled booking can be reinstated only before its cancellation takes effect
 describe('SubscriptionBundlePreviewService — previewCancel', () => {
     test('effectiveAt = period end when minimum term expired', async () => {
@@ -311,11 +328,7 @@ describe('SubscriptionBundlePreviewService — previewCancel', () => {
             minimumTermEndsAt: new Date('2026-01-01T00:00:00Z'),
         });
 
-        const dto = await buildService().previewCancel(
-            CTX,
-            { subscriptionBundleId: booking.id },
-            NOW,
-        );
+        const dto = await previewOfCancelling(CTX, { subscriptionBundleId: booking.id });
         assert.equal(dto.action, 'cancel');
         assert.equal(dto.effectiveAt.toISOString(), '2026-06-01T00:00:00.000Z');
         assert.equal(dto.nextPeriodSavingsNet, 31);
@@ -337,11 +350,7 @@ describe('SubscriptionBundlePreviewService — previewCancel', () => {
     test('minimum term binds beyond period end → effectiveAt + warning', async () => {
         const booking = await bookedWithATerm();
 
-        const dto = await buildService().previewCancel(
-            CTX,
-            { subscriptionBundleId: booking.id },
-            NOW,
-        );
+        const dto = await previewOfCancelling(CTX, { subscriptionBundleId: booking.id });
         assert.equal(dto.effectiveAt.toISOString(), '2027-03-01T00:00:00.000Z');
         assert.ok(dto.warnings.some((w) => w.code === 'MINIMUM_TERM_BINDS'));
     });
@@ -350,11 +359,10 @@ describe('SubscriptionBundlePreviewService — previewCancel', () => {
     test('a retirement told for the booking lets it go at the period end, with no term to warn of', async () => {
         const booking = await bookedWithATerm();
 
-        const dto = await buildService().previewCancel(
-            CTX,
-            { subscriptionBundleId: booking.id, minimumTermLapses: true },
-            NOW,
-        );
+        const dto = await previewOfCancelling(CTX, {
+            subscriptionBundleId: booking.id,
+            minimumTermLapses: true,
+        });
         assert.equal(dto.effectiveAt.toISOString(), '2026-06-01T00:00:00.000Z');
         assert.deepEqual(dto.warnings, []);
     });
@@ -372,11 +380,7 @@ describe('SubscriptionBundlePreviewService — previewCancel', () => {
             canceledEffectiveAt: CTX.currentPeriodEnd,
         });
 
-        const dto = await buildService().previewCancel(
-            CTX,
-            { subscriptionBundleId: booking.id },
-            NOW,
-        );
+        const dto = await previewOfCancelling(CTX, { subscriptionBundleId: booking.id });
         assert.ok(dto.blockers.some((b) => b.code === 'SUBSCRIPTION_BUNDLE_ALREADY_CANCELLED'));
     });
 
@@ -389,7 +393,7 @@ describe('SubscriptionBundlePreviewService — previewCancel', () => {
             minimumTermEndsAt: null,
         });
         await assert.rejects(
-            () => buildService().previewCancel(CTX, { subscriptionBundleId: booking.id }, NOW),
+            () => previewOfCancelling(CTX, { subscriptionBundleId: booking.id }),
             /not found/,
         );
     });
@@ -605,11 +609,7 @@ describe('what a cancellation preview quotes', () => {
             currentPeriodEnd: new Date('2026-06-01T00:00:00Z'),
         });
 
-        const dto = await buildService().previewCancel(
-            YEARLY_CTX,
-            { subscriptionBundleId: booking.id },
-            NOW,
-        );
+        const dto = await previewOfCancelling(YEARLY_CTX, { subscriptionBundleId: booking.id });
         assert.equal(dto.effectiveAt.toISOString(), '2026-06-01T00:00:00.000Z');
         // …and the saving is a month of it, not a year.
         assert.equal(dto.nextPeriodSavingsNet, 31);
@@ -624,11 +624,7 @@ describe('what a cancellation preview quotes', () => {
             minimumTermEndsAt: null,
         });
 
-        const dto = await buildService().previewCancel(
-            YEARLY_CTX,
-            { subscriptionBundleId: booking.id },
-            NOW,
-        );
+        const dto = await previewOfCancelling(YEARLY_CTX, { subscriptionBundleId: booking.id });
         assert.equal(dto.effectiveAt.toISOString(), '2027-01-01T00:00:00.000Z');
         assert.equal(dto.nextPeriodSavingsNet, 310);
     });
@@ -645,11 +641,7 @@ describe('what a cancellation preview quotes', () => {
             currentPeriodEnd: new Date('2026-06-01T00:00:00Z'),
         });
 
-        const dto = await buildService().previewCancel(
-            YEARLY_CTX,
-            { subscriptionBundleId: booking.id },
-            NOW,
-        );
+        const dto = await previewOfCancelling(YEARLY_CTX, { subscriptionBundleId: booking.id });
         assert.equal(dto.effectiveAt.toISOString(), '2026-09-01T00:00:00.000Z');
         assert.ok(
             dto.warnings.some((w) => w.code === 'MINIMUM_TERM_BINDS'),
@@ -686,11 +678,7 @@ describe('what a cancellation preview quotes', () => {
                     currentPeriodStart: on(from),
                     currentPeriodEnd: on(until),
                 });
-                const dto = await buildService().previewCancel(
-                    MOVED,
-                    { subscriptionBundleId: booking.id },
-                    NOW,
-                );
+                const dto = await previewOfCancelling(MOVED, { subscriptionBundleId: booking.id });
                 assert.deepEqual(dto.effectiveAt, on(effectiveAt));
                 assert.equal(dto.nextPeriodSavingsNet, savedNet);
             });

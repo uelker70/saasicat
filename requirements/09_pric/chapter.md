@@ -1192,9 +1192,10 @@ _Source:_ #276
 
 ### SC-PRIC-149 — Every period of a subscription is charged, at the price in force when it starts
 
-🟢 💰 One by one, a period the application's renewal job skipped as well: the next call charges it,
-a cycle at a time, from where the account left off. A price a later contract states applies to the
-periods that start under it, and never to one already charged.
+🔵 _(Superseded on 2026-12-27 by `SC-PRIC-150`.)_ 💰 One by one, a period the application's renewal
+job skipped as well: the next call charges it, a cycle at a time, from where the account left off. A
+price a later contract states applies to the periods that start under it, and never to one already
+charged.
 
 Where it stops: a period the renewal job skipped stays uncharged
 
@@ -1206,10 +1207,30 @@ Where it stops: a period the renewal job skipped stays uncharged
 
 _Source:_ #276 · #339 (decided 2026-12-25)
 
+### SC-PRIC-150 — Every period of a subscription is charged, at the price in force when it starts
+
+🟢 💰 One by one, a period the application's renewal job skipped as well: the next call charges it,
+a cycle at a time, from where the account left off. So it is where a cancellation was declared in
+the gap: every period up to the day it takes effect is charged (`SC-CANC-044`). A price a later
+contract states applies to the periods that start under it, and never to one already charged.
+
+Where it stops: a period the renewal job skipped stays uncharged
+
+- where the subscription or the add-on ended in the gap at once, on the moment its end was made, or,
+  in an installation that makes no scheduled changes, a plan change was due before the end that the
+  end does not settle (`SC-CANC-043`);
+- of an add-on that ended before it had a period of its own;
+- where a change into another rhythm was made in the gap, or a plan change that ended the add-on.
+
+_Source:_ #276 · #339 (decided 2026-12-27)
+
 <!-- BEGIN proof -->
 
 _Tested by:_
 
+- `packages/nest/tests/a-cancellation-before-a-late-renewal-lands-as-after-one-on-time.test.js`
+    - what ends at once in between, as at any other time
+        - one the operator ends under a withdrawal: that moment, and December stays uncharged
 - `packages/nest/tests/a-late-renewal-charges-every-period.test.js`
     - a renewal job that runs late
         - on time, charges the one period that began
@@ -1259,7 +1280,6 @@ _Tested by:_
         - on an account nothing was charged to yet: from the window of its row to the end
     - what a late run leaves uncharged once the end is over
         - an end at once ${what}, after the row’s window was over: no month and no credit
-        - an end declared after the row’s window was over
         - an end recorded as its date alone, as older rows hold it
         - a plan change due before the end in an installation that makes none: neither price from
           the row’s window on
@@ -1552,7 +1572,7 @@ for it are moments apart, in either order. So an account that holds no charge ye
 window its subscription is in, and an add-on booked before that is charged from there. An add-on
 booked later is charged from its booking, a first charge that was missed included. A window that
 moved on before anything charged it is not charged afterwards, which is why a renewal job charges a
-window before it moves it (`SC-PRIC-149`).
+window before it moves it (`SC-PRIC-150`).
 
 _Source:_ #276 · #318
 
@@ -7708,7 +7728,7 @@ Where it stops:
   first contract, that contract begins on the date, and the account with the period that runs as the
   change is made, or with the last one where the subscription has ended. The periods between the
   date and that one are not charged.
-- A period from before the date that the renewal job skipped is charged as `SC-PRIC-149` says.
+- A period from before the date that the renewal job skipped is charged as `SC-PRIC-150` says.
 - Before a change made at once, the account is brought up to that moment and waits for nothing: that
   is what the tenant owes on the plan they leave.
 - An add-on booked between the date and a late run costs for its first period what the tenant was

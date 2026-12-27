@@ -51,5 +51,6 @@ export function subscriptionHasEnded(
  * the cache either.
  */
 export function cancellationLandsAt(sub: CancellationDates): Date | null {
-    return sub.canceledEffectiveAt ?? sub.canceledAt;
+    // A store that leaves the columns out of its answer has recorded none.
+    return sub.canceledEffectiveAt ?? sub.canceledAt ?? null;
 }

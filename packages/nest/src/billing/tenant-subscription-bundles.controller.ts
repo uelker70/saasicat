@@ -7,7 +7,7 @@
 //   - `POST   /preview` → add/cancel preview with proration, redundancy
 //     hint and requires check (#37) — exactly one of bundleVersionId
 //     (add) or subscriptionBundleId (cancel) in the body
-//   - `DELETE /:id` → cancellation with effective date = max(currentPeriodEnd, minimumTermEndsAt)
+//   - `DELETE /:id` → cancellation with effective date = max(end of the period that runs, minimumTermEndsAt)
 //   - `POST   /:id/retirement/switch` → the early switch to a retirement's replacement
 //   - `POST   /:id/version-offer/accept` → taking a newer version offered beside the booking
 //
@@ -531,6 +531,7 @@ export function buildTenantSubscriptionBundlesController(
                 : withDays(
                       await this.previewService.previewCancel(ctx, {
                           subscriptionBundleId: dto.subscriptionBundleId!,
+                          plan: sub,
                           minimumTermLapses: await this.minimumTermLapses(
                               ctx.subscriptionId,
                               dto.subscriptionBundleId!,
@@ -555,23 +556,26 @@ export function buildTenantSubscriptionBundlesController(
             const tenantId = this.requireTenantId(req);
             const sub = await this.requireSubscription(tenantId);
             const subscriptionId = this.requireSubscriptionPk(sub);
-            const canceledAt = dto.canceledAt ? new Date(dto.canceledAt) : undefined;
+            // By the server's clock: a date the caller sends would let a
+            // cancellation declared after a date claim it, or leave with a
+            // period that is over.
+            const now = new Date();
+            const canceledAt = dto.canceledAt ? new Date(dto.canceledAt) : now;
             const result = await this.service.cancelBundleFromSubscription({
                 tenantId,
                 subscriptionId,
                 subscriptionBundleId,
                 canceledAt,
-                // By the server's clock: a date the caller sends would let a
-                // cancellation declared after the date claim it.
+                now,
                 minimumTermLapses: await this.minimumTermLapses(
                     subscriptionId,
                     subscriptionBundleId,
-                    new Date(),
+                    now,
                 ),
                 // A bundle cannot be held past the plan that pays for it, and
                 // the plan may have been cancelled since this was booked.
                 parentEndsAt: sub.canceledEffectiveAt ?? sub.canceledAt ?? null,
-                currentPeriodEnd: sub.currentPeriodEnd ?? undefined,
+                plan: sub,
             });
             const at = new Date();
             if (await this.followedByAContractAhead(tenantId, subscriptionId)) {
