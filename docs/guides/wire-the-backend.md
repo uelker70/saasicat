@@ -1490,14 +1490,14 @@ Ask for every row whose `currentPeriodEnd` is over, the ended subscriptions and 
 Where an end took effect while your job did not run, the two functions answer once with the last
 period before it, which lets the account charge the months up to the end, and with `null` from then
 on. Pass the subscription's `canceledAt`, `canceledEffectiveAt`, `pendingEffectiveAt` and
-`pendingBillingCycle` to the first, and `canceledAt`, `pendingEffectiveAt`, `pendingBillingCycle` and
-`endsAt` in the plan's context to the second, beside the plan's window, `currentPeriodStart` and
+`pendingBillingCycle` to the first, and `canceledAt`, `pendingEffectiveAt`, `pendingBillingCycle`
+and `endsAt` in the plan's context to the second, beside the plan's window, `currentPeriodStart` and
 `currentPeriodEnd`, which every call needs. A row stays where it is, and the months are not charged,
-where a field is missing and where the end was declared only after the row's window was over. It
-stays as well where a plan change was due before the end and is not made yet: the run that makes it
-writes the last period and charges the months itself (`SC-PRIC-149`). A change into the year that the
-end settles (`SC-CANC-043`) is never made, so the row moves on past it; `pendingBillingCycle` is what
-tells the two apart.
+where one of the dates is missing and where the end was declared only after the row's window was
+over. It stays as well where a plan change was due before the end and is not made yet: the run that
+makes it writes the last period and charges the months itself (`SC-PRIC-149`). A change into the
+year that the end settles (`SC-CANC-043`) is never made, so the row moves on past it;
+`pendingBillingCycle` is what tells the two apart, and without it the row stays there too.
 
 **Hand both functions the moment your job runs as `now`, not the start of the day.** An end that took
 effect between the two has not come yet at the start of the day. The subscription is then given a

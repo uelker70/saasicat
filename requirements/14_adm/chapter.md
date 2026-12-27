@@ -1481,7 +1481,8 @@ charging can come to more or less than the amounts named. It writes it only whil
 runs or a change of its plan is due; after the end an add-on in no contract is lost without being
 named. In neither amount is a period no renewal opens any more, such as the time after a
 cancellation that was declared only once the period before it was over (`SC-PRIC-149`), since
-nothing would charge it without the deletion either.
+nothing would charge it without the deletion either, nor one of the plan from the date of a
+retirement's move that was not made (`SC-PRIV-033`).
 
 The amounts are part of what the operator confirms (`SC-UI-017`): where one of them is another by
 then, the confirmation is refused with the preview as it stands.

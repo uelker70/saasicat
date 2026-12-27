@@ -9230,7 +9230,9 @@ nobody charged them. Both now open them, where you pass `pendingBillingCycle` (s
 9. **Where your renewal job calls `computeNextPeriod` and `computeNextBundlePeriod`**, pass
    `pendingBillingCycle` beside `pendingEffectiveAt`: to the first with the subscription, to the
    second in the plan's context. Without it both answer as before, and the last months before such an
-   end are charged only by the run that deletes the tenant.
+   end are charged only by the run that deletes the tenant. The first run that passes it may charge
+   the last months of subscriptions that ended long ago: look at the ended rows with such a change
+   before you deploy.
 
 - **An older version does not read `plan-change-due`.** Once an end carries it, the deletion run of
   an older version fails for every tenant — its log says that a row of `subscription_ends` holds
