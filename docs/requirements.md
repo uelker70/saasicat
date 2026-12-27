@@ -119,7 +119,7 @@ properties it has while doing it.
 | 10  | What a tenant may do at runtime              | `SC-ENTL-…`  | 29      |
 | 11  | Promotional codes                            | `SC-PROMO-…` | 33      |
 | 12  | Self-registration                            | `SC-REG-…`   | 24      |
-| 13  | The public catalogue, checkout and contracts | `SC-MKT-…`   | 38      |
+| 13  | The public catalogue, checkout and contracts | `SC-MKT-…`   | 40      |
 | 14  | Administration and access to it              | `SC-ADM-…`   | 77      |
 | 15  | Working in the interface                     | `SC-UI-…`    | 41      |
 | 16  | Configuring and running an installation      | `SC-CFG-…`   | 39      |
@@ -132,8 +132,8 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 911 entries: 🟢 737 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
-🔵 151 superseded, 🔴 8 withdrawn.
+Of 913 entries: 🟢 738 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
+🔵 152 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -262,6 +262,7 @@ Of 911 entries: 🟢 737 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-MKT-003](#sc-mkt-003--a-plan-or-add-on-with-no-marketing-entry-or-one-marked-hidden-is-not-shown),
 [SC-MKT-009](#sc-mkt-009--at-most-one-plan-is-marked-as-the-recommended-one),
 [SC-MKT-011](#sc-mkt-011--the-public-catalogue-shows-base-prices-only),
+[SC-MKT-015](#sc-mkt-015--an-offer-whose-selection-does-not-cover-its-own-dependencies-is-refused),
 [SC-MKT-023](#sc-mkt-023--an-offers-amounts-are-computed-from-the-catalogue-never-taken-from-the-request),
 [SC-MKT-028](#sc-mkt-028--a-checkout-offer-concludes-a-first-contract-and-is-refused-beside-a-running-one),
 [SC-MKT-032](#sc-mkt-032--a-concluded-offers-contract-names-the-add-ons-beside-it-those-it-includes-end),
@@ -312,7 +313,7 @@ Of 911 entries: 🟢 737 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-ADM-006](#sc-adm-006--two-actions-require-a-written-reason-before-they-run),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 911 requirements. Do not edit by hand:
+Generated from `requirements/` — 913 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -349,6 +350,7 @@ _Tested by:_
         - composes setup, admin stats, checkout offer and subscription contract
         - setup and subscription contract can derive their adapters from persistence
         - the centrally composed optional services resolve in a real Nest container
+        - an application that only sells knows what its code replaced, with no entitlements to ask
         - without defaultPlanId & without planResolver: no entitlement stack
         - with defaultPlanId: StaticPlanResolver + Guard + Interceptor auto-registered
         - with quotaProviders: classes become providers + aggregated in the registry token
@@ -473,6 +475,7 @@ _Tested by:_
         - composes setup, admin stats, checkout offer and subscription contract
         - setup and subscription contract can derive their adapters from persistence
         - the centrally composed optional services resolve in a real Nest container
+        - an application that only sells knows what its code replaced, with no entitlements to ask
         - without defaultPlanId & without planResolver: no entitlement stack
         - with defaultPlanId: StaticPlanResolver + Guard + Interceptor auto-registered
         - with quotaProviders: classes become providers + aggregated in the registry token
@@ -22573,6 +22576,10 @@ _Tested by:_
         - is granted at most a minute longer, the time a cached answer may be old
         - a caller that read the catalogue gets the answer computed from that reading
         - a reading handed in does not become the answer for everybody else
+- `packages/nest/tests/saasicat-module.test.js`
+    - what a plan grants where the plan catalogue alone decides
+        - ${what}: granted ${granted.join(' and ')}
+        - in a composed application the default guard opens what the public catalogue names
 
 <!-- END proof -->
 
@@ -23146,6 +23153,12 @@ _Tested by:_
         - currency comes from the optional currency token, default EUR
         - priceless bundle (pricing override only) yields priceMonthlyNet null and ranks last
         - empty featureKeys → no offers, no repo access
+    - what is offered where a feature was replaced
+        - an add-on on sale under the old name is offered for the new feature
+        - an add-on on sale under the old name is offered for the old name too
+        - it is not offered where nothing says what was replaced
+        - none is offered for a feature planned only, which buying it would not grant
+        - one that brings what the new feature needs under its old name ranks first
 - `packages/nest/tests/feature-guard.test.js`
     - FeatureGuard — upsell response (#36)
         - structured 403 body: code, featureKey, featureKeys, offers, message
@@ -24683,6 +24696,13 @@ _Tested by:_
     - listFeatureRegistry overlays the DB icon over the static registry icon (#13)
     - listBundles returns requiresFeatures from the FeatureCatalogEntries (#35)
     - listBundles without a CatalogEntry repo: requiresFeatures stays empty (graceful)
+    - what /billing/plans and /billing/bundles call a feature that was replaced
+        - a plan names it by the new name, and keeps one planned only
+        - a plan keeps the old name while the new feature is planned only
+        - an add-on names it by the new name and needs what the new feature needs
+        - an add-on that holds what it needs under the old name needs nothing more
+        - an add-on that names one planned only still needs it
+        - ${what}: an add-on is listed by the names its version holds
 
 <!-- END proof -->
 
@@ -25043,6 +25063,59 @@ _Tested by:_
 
 <!-- END proof -->
 
+### SC-MKT-040 — The public catalogue names a feature as it is granted today
+
+🟢 A plan or an add-on on sale may still hold a feature under the name it had when its version was
+written. `/billing/plans`, `/billing/bundles` and the marketing catalogue name it by the ones that
+replaced it, each once, on the terms of `SC-MKT-039`. What they say an add-on lacks is what an offer
+of that add-on is refused for where neither the plan nor another add-on brings it, so a sign-up page
+that marks an add-on as unavailable and the offer agree.
+
+Where it stops: a feature that a plan or an add-on advertises as planned only is named with it and
+supplies nothing, so another add-on that needs it looks available beside it and is refused by the
+offer alone. The top features an operator writes for a plan keep the key and the words given there,
+and rows an application builds itself keep its keys. A contract keeps the names it was concluded
+under.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-feature-is-named-as-it-is-granted.test.js`
+    - the names a catalogue shows features by
+        - ${what}: named as granted, and the same when named again
+- `packages/nest/tests/public-catalog-controller.test.js`
+    - what /billing/plans and /billing/bundles call a feature that was replaced
+        - a plan names it by the new name, and keeps one planned only
+        - a plan keeps the old name while the new feature is planned only
+        - an add-on names it by the new name and needs what the new feature needs
+        - an add-on that holds what it needs under the old name needs nothing more
+        - an add-on that names one planned only still needs it
+        - ${what}: an add-on is listed by the names its version holds
+- `packages/nest/tests/public-marketing-catalog-bundles.test.js`
+    - what the marketing catalogue calls a feature that was replaced
+        - a plan and its row of the comparison carry the new name and its label
+        - a plan ${what}
+        - an add-on ${what}
+- `packages/nest/tests/saasicat-module.test.js`
+    - SaaSiCatModule.forRoot
+        - an application that only sells knows what its code replaced, with no entitlements to ask
+    - what a plan grants where the plan catalogue alone decides
+        - ${what}: granted ${granted.join(' and ')}
+        - in a composed application the default guard opens what the public catalogue names
+- `packages/nest/tests/the-catalogue-quotes-what-the-contract-takes.test.js`
+    - an add-on the catalogue marks as lacking a feature, and the offer of it
+        - agree for every plan with every add-on, alone and beside another
+        - read alike in the marketing catalogue and in /billing/plans and /billing/bundles
+        - differ where the plan itself lacks something: no offer of it is made
+        - an add-on the plan holds whole is included on the page, and refused as covered
+        - differ over a feature a plan names as planned only: the offer alone refuses
+        - differ over a feature an add-on names as planned only: the offer alone refuses
+
+<!-- END proof -->
+
 ### SC-MKT-012 — The public catalogue answers even when something behind it is unavailable
 
 🟢 It falls back to what it can still say rather than failing, because it is the page a prospective
@@ -25062,6 +25135,13 @@ _Tested by:_
     - listFeatureRegistry overlays the DB icon over the static registry icon (#13)
     - listBundles returns requiresFeatures from the FeatureCatalogEntries (#35)
     - listBundles without a CatalogEntry repo: requiresFeatures stays empty (graceful)
+    - what /billing/plans and /billing/bundles call a feature that was replaced
+        - a plan names it by the new name, and keeps one planned only
+        - a plan keeps the old name while the new feature is planned only
+        - an add-on names it by the new name and needs what the new feature needs
+        - an add-on that holds what it needs under the old name needs nothing more
+        - an add-on that names one planned only still needs it
+        - ${what}: an add-on is listed by the names its version holds
 - `packages/nest/tests/public-route.test.js`
     - SaaSiCat public route metadata
         - ${controller.name} is recognized by global auth guards
@@ -25121,10 +25201,24 @@ _Tested by:_
 
 ### SC-MKT-015 — An offer whose selection does not cover its own dependencies is refused
 
+🔵 _(Superseded on 2026-12-27 by `SC-MKT-039`.)_ If a chosen feature needs another one, the plan and
+the selected add-ons together have to supply it. A customer is not sold a combination that cannot
+work.
+
+_Source:_ `docs/reference/error-codes.md`
+
+### SC-MKT-039 — An offer whose selection is not granted what it needs is refused
+
 🟢 If a chosen feature needs another one, the plan and the selected add-ons together have to supply
 it. A customer is not sold a combination that cannot work.
 
-_Source:_ `docs/reference/error-codes.md`
+What counts is what the selection is granted as: a feature that was replaced counts as the ones that
+replaced it, once every one of them has code or was itself replaced by ones that have, and as itself
+until then; one marked as planned only supplies nothing. So a plan still on sale under the old name
+of a feature carries an add-on that needs the new one, and a selection under an old name is refused
+for what the new one needs. What was agreed for one tenant alone does not count here.
+
+_Source:_ `docs/reference/error-codes.md`, #339
 
 <!-- BEGIN proof -->
 
@@ -25137,6 +25231,20 @@ _Tested by:_
         - create accepts when the plan covers the requires
         - update validates the changed bundle selection against requires
         - without a CatalogEntryRepository no validation happens (graceful)
+    - an offer counts a feature that was replaced as what it is granted as
+        - ${what}: offered at ${monthlyNet} a month
+        - ${what}: refused, naming it
+- `packages/nest/tests/saasicat-module.test.js`
+    - SaaSiCatModule.forRoot
+        - an application that only sells knows what its code replaced, with no entitlements to ask
+- `packages/nest/tests/the-catalogue-quotes-what-the-contract-takes.test.js`
+    - an add-on the catalogue marks as lacking a feature, and the offer of it
+        - agree for every plan with every add-on, alone and beside another
+        - read alike in the marketing catalogue and in /billing/plans and /billing/bundles
+        - differ where the plan itself lacks something: no offer of it is made
+        - an add-on the plan holds whole is included on the page, and refused as covered
+        - differ over a feature a plan names as planned only: the offer alone refuses
+        - differ over a feature an add-on names as planned only: the offer alone refuses
 
 <!-- END proof -->
 
@@ -25853,7 +25961,7 @@ _Tested by:_
 🟢 💰 `CheckoutOfferPricing.price` is what an application shows before an offer is created: injected
 from the checkout offer module like any other service, it gives the amounts an offer created from
 the same selection at the same moment carries (`SC-MKT-027`), and refuses what creating that offer
-would refuse, its feature dependencies included (`SC-MKT-015`). It stores no offer, holds no slot of
+would refuse, its feature dependencies included (`SC-MKT-039`). It stores no offer, holds no slot of
 a promo code and redeems nothing; a promo code it checks is recorded as an attempt, as every check of
 a code is (`SC-PROMO-017`). Where a tax adapter decides, the preview shows the rate for a subscriber
 in the issuer's country, as the offer does, and the contract takes the rate decided for the
@@ -25878,7 +25986,7 @@ _Tested by:_
     - the preview refuses what creating the offer refuses
         - ${what}: both refuse alike
         - the unmet dependency is named
-        - a selection that brings the needed feature is priced
+        - a selection that brings ${what} is priced
 
 <!-- END proof -->
 

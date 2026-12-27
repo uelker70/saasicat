@@ -198,6 +198,8 @@ export function buildOfferService(overrides = {}) {
         promotions: fakePromotionRepo(),
         promoCodes: fakePromoCodes(),
         catalogEntries: null,
+        discovery: null,
+        planCatalogs: null,
         contracts: null,
         transactions: null,
         subscribers: null,
@@ -217,6 +219,8 @@ export function buildOfferService(overrides = {}) {
         deps.promoCodes,
         deps.taxes,
         deps.catalogEntries,
+        deps.discovery,
+        deps.planCatalogs,
     );
     const service = new CheckoutOfferService(
         deps.repo,

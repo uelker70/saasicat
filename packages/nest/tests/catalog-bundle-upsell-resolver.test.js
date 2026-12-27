@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 
 import { CatalogBundleUpsellResolver } from '../dist/billing/index.js';
 import { FakeBundleRepository } from '../dist/testing/index.js';
+import { catalogueWhere, discoveryWhere } from './helpers/features-of-the-code.js';
 
 // CatalogBundleUpsellResolver (#36) — default implementation of the
 // UpsellOfferResolver port against published+marketed catalog bundles.
@@ -32,17 +33,6 @@ async function createLiveBundle({ bundleKey, features, monthlyNet, marketed = tr
         validFrom: new Date('2026-01-01T00:00:00Z'),
         validUntil: null,
     });
-}
-
-function catalogEntryRepoWith(requiresByFeature) {
-    return {
-        async listFeatures() {
-            return Object.entries(requiresByFeature).map(([featureKey, requires]) => ({
-                featureKey,
-                requires,
-            }));
-        },
-    };
 }
 
 describe('CatalogBundleUpsellResolver', () => {
@@ -132,7 +122,7 @@ describe('CatalogBundleUpsellResolver', () => {
 
         const resolver = new CatalogBundleUpsellResolver(
             bundleRepo,
-            catalogEntryRepoWith({ TOURNAMENT_MANAGEMENT: ['RESOURCE_MANAGEMENT'] }),
+            catalogueWhere({ TOURNAMENT_MANAGEMENT: ['RESOURCE_MANAGEMENT'] }),
         );
         const offers = await resolver.resolveOffers(['TOURNAMENT_MANAGEMENT'], 't1');
         assert.deepEqual(
@@ -150,7 +140,7 @@ describe('CatalogBundleUpsellResolver', () => {
 
         const resolver = new CatalogBundleUpsellResolver(
             bundleRepo,
-            catalogEntryRepoWith({ TOURNAMENT_MANAGEMENT: ['RESOURCE_MANAGEMENT'] }),
+            catalogueWhere({ TOURNAMENT_MANAGEMENT: ['RESOURCE_MANAGEMENT'] }),
         );
         assert.deepEqual(await resolver.resolveOffers(['TOURNAMENT_MANAGEMENT'], 't1'), []);
     });
@@ -192,5 +182,53 @@ describe('CatalogBundleUpsellResolver', () => {
     test('empty featureKeys → no offers, no repo access', async () => {
         const resolver = new CatalogBundleUpsellResolver(bundleRepo);
         assert.deepEqual(await resolver.resolveOffers([], 't1'), []);
+    });
+});
+
+describe('what is offered where a feature was replaced', () => {
+    /** The add-ons offered to a tenant refused for `missing`, where NEW replaces OLD. */
+    async function offeredFor(missing, { entries = null, discovery } = {}) {
+        const resolver = new CatalogBundleUpsellResolver(
+            bundleRepo,
+            entries,
+            null,
+            discovery === undefined ? discoveryWhere({ NEW: 'OLD' }) : discovery,
+        );
+        return (await resolver.resolveOffers([missing], 't1')).map((offer) => offer.bundleKey);
+    }
+
+    beforeEach(async () => {
+        await createLiveBundle({ bundleKey: 'HOLDS_OLD', features: ['OLD'], monthlyNet: '5.00' });
+        await createLiveBundle({ bundleKey: 'OTHER', features: ['EXPORT'], monthlyNet: '1.00' });
+    });
+
+    test('an add-on on sale under the old name is offered for the new feature', async () => {
+        assert.deepEqual(await offeredFor('NEW'), ['HOLDS_OLD']);
+    });
+
+    test('an add-on on sale under the old name is offered for the old name too', async () => {
+        assert.deepEqual(await offeredFor('OLD'), ['HOLDS_OLD']);
+    });
+
+    test('it is not offered where nothing says what was replaced', async () => {
+        assert.deepEqual(await offeredFor('NEW', { discovery: null }), []);
+    });
+
+    test('none is offered for a feature planned only, which buying it would not grant', async () => {
+        const entries = catalogueWhere({}, ['EXPORT']);
+        assert.deepEqual(await offeredFor('EXPORT', { entries }), []);
+    });
+
+    test('one that brings what the new feature needs under its old name ranks first', async () => {
+        await createLiveBundle({
+            bundleKey: 'BRINGS_BOTH',
+            features: ['OLD', 'OLD_X'],
+            monthlyNet: '9.00',
+        });
+        const offered = await offeredFor('NEW', {
+            entries: catalogueWhere({ NEW: ['X'] }),
+            discovery: discoveryWhere({ NEW: 'OLD', X: 'OLD_X' }),
+        });
+        assert.deepEqual(offered, ['BRINGS_BOTH', 'HOLDS_OLD']);
     });
 });

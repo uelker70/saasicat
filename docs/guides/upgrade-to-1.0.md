@@ -9665,6 +9665,29 @@ and leaves everything else, the file included, as it is.
 
 There is no codemod step: whether a script needs the full comparison is yours to say.
 
+### The public catalogue names a feature by its new key
+
+This concerns you only if a feature of yours declares `replaces` or is marked `plannedOnly`. Where a
+plan or an add-on on sale still holds the old key, `/billing/plans`, `/billing/bundles` and the
+marketing catalogue name the feature that replaced it, and a checkout offer judges the selection by
+it. A `plannedOnly` feature supplies nothing to an offer.
+
+1. **If a page of yours words features by key**, give it the text for the new key.
+2. **If a plan on sale holds an old key**, check that the plan holds what the new feature `requires`.
+   Where it does not, an offer of the plan is refused with
+   `CHECKOUT_OFFER_FEATURE_DEPENDENCY_UNSATISFIED`, as the same plan under the new key is already.
+   Publish a version that holds it.
+3. **If you build `CatalogBundleUpsellResolver` by hand**, pass the discovery snapshot
+   (`DISCOVERY_SNAPSHOT_TOKEN`) as its last argument. Without it, an add-on on sale under the old key
+   is not offered for the new one. Where Nest builds it, there is nothing to change.
+4. **If a route behind the default feature guard requires a `plannedOnly` feature**, take the mark off
+   once the feature is built. The guard and the tenant manifest no longer grant it to a plan that
+   names it, as `EntitlementService` does not either. They grant the new key to a plan that holds the
+   old one.
+
+[Change the feature vocabulary](change-the-feature-vocabulary.md) says what is sold until a version
+with the new key is published. There is no codemod step: which text a page needs is yours to say.
+
 ## What the codemod leaves to you
 
 1. **`FEATURE_UI_REGISTRY_TOKEN` imported from `@saasicat/nest`** — pick the entry you mean.

@@ -8,8 +8,6 @@
 
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import {
-    buildFeatureRequiresIndex,
-    collectUnsatisfiedRequires,
     promotionOnPrice,
     promotionTextsFor,
     translatedText,
@@ -17,7 +15,7 @@ import {
     type BundleRow,
     type BundleVersionRow,
     type CatalogEntryRepository,
-    type FeatureRequiresIndex,
+    type DiscoverySnapshot,
     type MarketingProjectionRepository,
     type MarketingProjectionRow,
     type MarketingTopFeature,
@@ -43,9 +41,16 @@ import {
     PLAN_REPOSITORY_TOKEN,
     PROMOTION_REPOSITORY_TOKEN,
 } from './catalog.tokens.js';
+import {
+    missingInSelection,
+    needsBeforeATenant,
+    type FeatureNeeds,
+} from '../billing/add-on-dependencies.js';
 import { addOnMisfits } from '../billing/add-on-fits-plan.js';
 import { resolveBundlePriceNet } from '../billing/bundle-price.js';
 import { versionOnSale } from '../billing/version-on-sale.js';
+import { DISCOVERY_SNAPSHOT_TOKEN } from '../discovery/discovery.tokens.js';
+import { standingNamesOf } from '../entitlement/feature-aliases.js';
 import { TAX_TREATMENTS_TOKEN } from '../tax/tax.tokens.js';
 import type { TaxTreatments } from '../tax/tax-treatments.js';
 
@@ -72,6 +77,8 @@ interface FeatureMeta {
     sortOrder: number;
     /** Code-discovered feature dependencies (#35) from the FeatureCatalogEntry. */
     requires: string[];
+    /** Advertised, without code yet. */
+    plannedOnly: boolean;
 }
 interface QuotaMeta {
     label: string;
@@ -98,7 +105,7 @@ interface BundleCardContext {
     asOf: Date;
     /** Whether a day was asked for, rather than what is on sale at this moment. */
     dayAskedFor: boolean;
-    requiresIndex: FeatureRequiresIndex;
+    needs: FeatureNeeds;
     labelMeta: LabelMeta;
 }
 
@@ -158,6 +165,11 @@ export class PublicMarketingCatalogService {
         @Optional()
         @Inject(TAX_TREATMENTS_TOKEN)
         private readonly taxes: TaxTreatments | null = null,
+        // What the code replaces each feature by. Without it a plan and an
+        // add-on name their features as their version was written.
+        @Optional()
+        @Inject(DISCOVERY_SNAPSHOT_TOKEN)
+        private readonly discovery: Pick<DiscoverySnapshot, 'features'> | null = null,
     ) {}
 
     /**
@@ -228,6 +240,11 @@ export class PublicMarketingCatalogService {
             this.loadLabelMeta(locale),
             this.loadMarketedBundles(asOf),
         ]);
+        const needs = needsBeforeATenant(
+            [...labelMeta.features].map(([featureKey, { requires }]) => ({ featureKey, requires })),
+            this.discovery,
+            (key) => labelMeta.features.get(key)?.plannedOnly === true,
+        );
         const out: PublicMarketingPlan[] = [];
 
         // Which plans were described in the language that was asked for, rather
@@ -275,7 +292,7 @@ export class PublicMarketingCatalogService {
                     { monthlyNet, yearlyNet },
                     asOf,
                 ),
-                features: [...(live.features ?? [])],
+                features: standingNamesOf(live.features ?? [], needs),
                 quotas: { ...live.quotas },
             });
         }
@@ -285,21 +302,13 @@ export class PublicMarketingCatalogService {
         // for decides which — the rule is in `@saasicat/core` because the
         // SuperAdmin's preview of this page answers the same question.
         keepOneRecommended(out, inRequestedLocale);
-        // requiresFeatures (#35): index built once per request from the loaded
-        // FeatureCatalogEntries — empty without a CatalogEntryRepository → [].
-        const requiresIndex = buildFeatureRequiresIndex(
-            [...labelMeta.features].map(([featureKey, meta]) => ({
-                featureKey,
-                requires: meta.requires,
-            })),
-        );
         const cardContext: BundleCardContext = {
             plans: out,
             promotions,
             locale,
             asOf,
             dayAskedFor: day !== undefined,
-            requiresIndex,
+            needs,
             labelMeta,
         };
         const publicBundles = (
@@ -382,7 +391,7 @@ export class PublicMarketingCatalogService {
         { stem, version: bv }: AddOnOnSale,
         context: BundleCardContext,
     ): Promise<PublicMarketingBundle | null> {
-        const { promotions, locale, asOf, requiresIndex, labelMeta } = context;
+        const { promotions, locale, asOf, needs, labelMeta } = context;
         const { own, inherited } = await this.addOnEntries(bv.id, locale);
         const marketing = own ?? inherited;
         if (marketing?.visible === false) return null;
@@ -393,8 +402,8 @@ export class PublicMarketingCatalogService {
             writtenIsPublic && locale !== DEFAULT_LOCALE
                 ? translatedText(stem.i18n, locale, field)
                 : undefined;
-        const features = [...(bv.features ?? [])];
-        const requiresFeatures = collectUnsatisfiedRequires(features, requiresIndex);
+        const features = standingNamesOf(bv.features ?? [], needs);
+        const requiresFeatures = missingInSelection(bv.features ?? [], needs);
         const besidePlans = context.plans.flatMap((plan) => {
             const priced = this.priceBesidePlan(bv, plan, context);
             return priced ? [priced] : [];
@@ -519,6 +528,7 @@ export class PublicMarketingCatalogService {
                 label: translatedText(f.i18n, locale, 'label') || f.label || f.featureKey,
                 sortOrder: f.sortOrder ?? 0,
                 requires: f.requires ?? [],
+                plannedOnly: f.plannedOnly ?? false,
             });
         }
         for (const q of quotaRows) {

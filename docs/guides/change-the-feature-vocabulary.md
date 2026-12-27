@@ -40,6 +40,26 @@ the old key on each successor. The old code can be deleted in the same commit.
 
 This is the route for a rename. It costs one line, and there is nothing to run.
 
+### What is sold until the plan is published again
+
+A plan or an add-on on sale keeps the old key until you publish a version with the new one. It is
+sold as what it grants meanwhile: `/billing/plans`, `/billing/bundles` and the marketing catalogue
+name `ATLAS_AES` where the version holds `ATLAS`, a split names every successor, and a checkout offer
+judges what a feature needs by the new keys. An add-on that needs `ATLAS_AES` can be chosen beside a
+plan that holds `ATLAS`, and a plan that holds `ATLAS` is not sold while it lacks what `ATLAS_AES`
+needs. A successor marked `plannedOnly` does not count yet: the old key stays until every successor
+of it is built.
+
+Two things keep what was written (`SC-MKT-040`):
+
+- **The top features of a plan's marketing entry** keep the key and the words an operator gave them,
+  and rows your application builds itself keep its keys. Change those yourself.
+- **A feature that a plan or an add-on names and that is `plannedOnly`** stays in its list and
+  supplies nothing. Another add-on that needs it looks available beside it on the sign-up page, and
+  the offer refuses the two together.
+
+A page that words features by key needs the text for the new key.
+
 ## Second choice: carry the vocabulary into the contracts
 
 Some changes have no old key to replace:

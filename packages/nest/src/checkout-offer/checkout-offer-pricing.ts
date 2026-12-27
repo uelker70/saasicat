@@ -29,6 +29,7 @@ import type {
     CheckoutOfferPromoCodeSnapshot,
     CheckoutOfferPromotionSnapshot,
     CheckoutOfferRow,
+    DiscoverySnapshot,
     PlanCatalogSettings,
     PlanRepository,
     PlanVersionRow,
@@ -36,22 +37,23 @@ import type {
     PromotionRow,
     TransactionContext,
 } from '@saasicat/core';
-import {
-    CONTRACT_ERROR_CODES,
-    buildFeatureRequiresIndex,
-    collectUnsatisfiedRequires,
-    promotionOnPrice,
-    promotionTextsFor,
-} from '@saasicat/core';
+import { CONTRACT_ERROR_CODES, promotionOnPrice, promotionTextsFor } from '@saasicat/core';
 
 import { resolveBundlePriceNet } from '../billing/bundle-price.js';
-import { PLAN_CATALOG_SETTINGS_TOKEN } from '../billing/plan-catalog.module.js';
+import { missingInSelection, needsBeforeATenant } from '../billing/add-on-dependencies.js';
+import {
+    PLAN_CATALOG_SETTINGS_TOKEN,
+    PLAN_CATALOG_SOURCE_TOKEN,
+} from '../billing/plan-catalog.module.js';
+import type { PlanCatalogSource } from '../billing/plan-catalog-source.js';
+import { isFeaturePlannedOnly } from '../billing/plan-helpers.js';
 import {
     BUNDLE_REPOSITORY_TOKEN,
     CATALOG_ENTRY_REPOSITORY_TOKEN,
     PLAN_REPOSITORY_TOKEN,
     PROMOTION_REPOSITORY_TOKEN,
 } from '../catalog/catalog.tokens.js';
+import { DISCOVERY_SNAPSHOT_TOKEN } from '../discovery/discovery.tokens.js';
 import { codedError } from '../errors/coded-error.js';
 import { promoCodeDiscountNet } from '../promo/calculator.js';
 import { discountOnPlan, payableBasisOf } from '../promo/code-rules.js';
@@ -137,6 +139,15 @@ export class CheckoutOfferPricing {
         @Optional()
         @Inject(CATALOG_ENTRY_REPOSITORY_TOKEN)
         private readonly catalogEntries: CatalogEntryRepository | null = null,
+        // What the code replaces each feature by, and which features it does not
+        // have yet: a selection is judged by what it would be granted. Without
+        // them each feature counts as itself.
+        @Optional()
+        @Inject(DISCOVERY_SNAPSHOT_TOKEN)
+        private readonly discovery: Pick<DiscoverySnapshot, 'features'> | null = null,
+        @Optional()
+        @Inject(PLAN_CATALOG_SOURCE_TOKEN)
+        private readonly planCatalogs: PlanCatalogSource | null = null,
     ) {
         // Checkout prices the version on sale and nothing else; a repository
         // that cannot name it would refuse every checkout as not offered.
@@ -372,21 +383,30 @@ export class CheckoutOfferPricing {
 
     /**
      * A feature the plan or a selected add-on brings may need another one; the
-     * plan and the add-ons together have to bring it (`SC-MKT-015`), or the
-     * tenant would be sold a combination that cannot work.
+     * plan and the add-ons together have to bring it (`SC-MKT-039`), or the
+     * tenant would be sold a combination that cannot work. What they bring is
+     * what they are granted as, so a feature that was replaced counts as the
+     * ones that replaced it, and one planned only counts for nothing.
      */
     private async assertFeatureDependenciesMet(
         planVersion: PlanVersionRow,
         bundleVersions: BundleVersionRow[],
     ): Promise<void> {
         if (!this.catalogEntries) return;
-        const requiresIndex = buildFeatureRequiresIndex(await this.catalogEntries.listFeatures({}));
-        if (requiresIndex.size === 0) return;
-        const selected = new Set([
+        const [entries, catalog] = await Promise.all([
+            this.catalogEntries.listFeatures({}),
+            this.planCatalogs?.current(),
+        ]);
+        const needs = needsBeforeATenant(
+            entries,
+            this.discovery,
+            (key) => catalog !== undefined && isFeaturePlannedOnly(catalog, key),
+        );
+        const selected = [
             ...(planVersion.features ?? []),
             ...bundleVersions.flatMap((version) => version.features ?? []),
-        ]);
-        const missingRequires = collectUnsatisfiedRequires([...selected], requiresIndex);
+        ];
+        const missingRequires = missingInSelection(selected, needs);
         if (missingRequires.length > 0) {
             const { code, message } = codedError(
                 CONTRACT_ERROR_CODES.CHECKOUT_OFFER_FEATURE_DEPENDENCY_UNSATISFIED,

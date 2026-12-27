@@ -4,6 +4,8 @@ import {
     collectUnsatisfiedRequires,
     type BundleFeatureShape,
     type CatalogEntryRepository,
+    type DiscoverySnapshot,
+    type FeatureCatalogEntryRow,
     type FeatureRequiresIndex,
 } from '@saasicat/core';
 
@@ -11,6 +13,7 @@ import type {
     EntitlementService,
     GrantsBesideThePlan,
 } from '../entitlement/entitlement.service.js';
+import { buildReplacedByIndex, featuresAsGranted } from '../entitlement/feature-aliases.js';
 import { codedError } from '../errors/coded-error.js';
 import type { PlanBeside } from './add-on-fits-plan.js';
 import type { BundleBookingRefusal } from './bundle-version-not-on-sale.js';
@@ -54,6 +57,25 @@ export async function featureNeedsOf(
 }
 
 /**
+ * The needs a selection is judged by before a tenant is known: as `entries` say
+ * them, with nothing agreed, and each feature granted as the code in `discovery`
+ * replaces it. Read there rather than from the entitlements, which an
+ * installation that only sells may run without. Without a snapshot no feature is
+ * replaced.
+ */
+export function needsBeforeATenant(
+    entries: readonly Pick<FeatureCatalogEntryRow, 'featureKey' | 'requires'>[],
+    discovery: Pick<DiscoverySnapshot, 'features'> | null,
+    isPlannedOnly: (key: string) => boolean,
+): FeatureNeeds {
+    return {
+        requires: buildFeatureRequiresIndex(entries),
+        agreed: [],
+        ...featuresAsGranted(buildReplacedByIndex(discovery?.features ?? []), isPlannedOnly),
+    };
+}
+
+/**
  * The features `addOn` needs that the tenant would not be granted beside it,
  * sorted: neither by it, nor by `beside`, nor by what was agreed for the tenant.
  * An add-on cancelled for later still brings its own until it ends.
@@ -80,6 +102,15 @@ export function missingDependenciesOf(
     return [...new Set(needed)]
         .filter((key) => !granted.has(key))
         .sort((a, b) => a.localeCompare(b));
+}
+
+/**
+ * The features that `features`, taken together, need and are not granted,
+ * sorted: what an offer of them is refused for, and what a catalogue says an
+ * add-on needs from outside itself.
+ */
+export function missingInSelection(features: readonly string[], needs: FeatureNeeds): string[] {
+    return missingDependenciesOf({ features }, { plan: { features: [] }, addOns: [] }, needs);
 }
 
 /**

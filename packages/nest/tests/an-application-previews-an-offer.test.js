@@ -24,6 +24,7 @@ import {
     fakePlanRepo,
     fakePromotionRepo,
 } from './helpers/checkout-catalogue.js';
+import { catalogueWhere, discoveryWhere } from './helpers/features-of-the-code.js';
 import { MemoryPromoCodes, promoCodesOver } from './helpers/promo-slots.js';
 import { TAX_SETTINGS, taxesDeciding } from './helpers/tax-adapter.js';
 
@@ -291,13 +292,29 @@ describe('the preview refuses what creating the offer refuses', () => {
         features: ['RESOURCE_MANAGEMENT'],
     };
     /** Tournaments need resources, which neither the plan nor the tournaments add-on has. */
-    const catalogEntries = {
-        listFeatures: async () => [
-            { featureKey: 'TOURNAMENT_MANAGEMENT', requires: ['RESOURCE_MANAGEMENT'] },
-        ],
+    const catalogEntries = catalogueWhere({ TOURNAMENT_MANAGEMENT: ['RESOURCE_MANAGEMENT'] });
+    /** Both add-ons again, on sale under the names their features had before. */
+    const TOURNAMENTS_OLD = {
+        ...TOURNAMENTS,
+        id: 'bv-cups',
+        bundleId: 'b-cups',
+        features: ['CUPS'],
+    };
+    const RESOURCES_OLD = {
+        ...RESOURCES,
+        id: 'bv-rooms',
+        bundleId: 'b-rooms',
+        features: ['ROOMS'],
     };
     const built = () =>
-        buildOfferService({ bundles: fakeBundleRepo([TOURNAMENTS, RESOURCES]), catalogEntries });
+        buildOfferService({
+            bundles: fakeBundleRepo([TOURNAMENTS, RESOURCES, TOURNAMENTS_OLD, RESOURCES_OLD]),
+            catalogEntries,
+            discovery: discoveryWhere({
+                TOURNAMENT_MANAGEMENT: 'CUPS',
+                RESOURCE_MANAGEMENT: 'ROOMS',
+            }),
+        });
 
     /** The refusal `run` throws, as a response body. */
     async function refusalOf(run) {
@@ -313,6 +330,11 @@ describe('the preview refuses what creating the offer refuses', () => {
         [
             'an add-on whose feature needs one the selection lacks',
             selection({ bundleVersionIds: [TOURNAMENTS.id] }),
+            'CHECKOUT_OFFER_FEATURE_DEPENDENCY_UNSATISFIED',
+        ],
+        [
+            'an add-on under the old name of a feature that needs one the selection lacks',
+            selection({ bundleVersionIds: [TOURNAMENTS_OLD.id] }),
             'CHECKOUT_OFFER_FEATURE_DEPENDENCY_UNSATISFIED',
         ],
         [
@@ -348,14 +370,19 @@ describe('the preview refuses what creating the offer refuses', () => {
         assert.deepEqual(refusal.missingRequires, ['RESOURCE_MANAGEMENT']);
     });
 
-    test('a selection that brings the needed feature is priced', async () => {
-        const { pricing, service } = built();
-        const chosen = selection({ bundleVersionIds: [TOURNAMENTS.id, RESOURCES.id] });
+    for (const [what, resources] of [
+        ['the needed feature', RESOURCES],
+        ['the needed feature under its old name', RESOURCES_OLD],
+    ]) {
+        test(`a selection that brings ${what} is priced`, async () => {
+            const { pricing, service } = built();
+            const chosen = selection({ bundleVersionIds: [TOURNAMENTS.id, resources.id] });
 
-        const preview = await pricing.price(previewOf(chosen));
-        const offer = await service.create(chosen);
+            const preview = await pricing.price(previewOf(chosen));
+            const offer = await service.create(chosen);
 
-        assert.deepEqual(preview.bundleVersionIds, [TOURNAMENTS.id, RESOURCES.id]);
-        assert.equal(offer.status, 'open');
-    });
+            assert.deepEqual(preview.bundleVersionIds, [TOURNAMENTS.id, resources.id]);
+            assert.equal(offer.status, 'open');
+        });
+    }
 });

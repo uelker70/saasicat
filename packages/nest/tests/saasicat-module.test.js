@@ -1,3 +1,5 @@
+import 'reflect-metadata';
+
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Module } from '@nestjs/common';
@@ -17,8 +19,38 @@ import {
     QUOTA_PROVIDERS_TOKEN,
     StaticPlanResolver,
 } from '../dist/platform/index.js';
-import { givenPlanCatalogSource } from '../dist/billing/index.js';
+import {
+    CatalogBundleUpsellResolver,
+    PUBLIC_CATALOG_BUNDLE_REPOSITORY_TOKEN,
+    PublicCatalogController,
+    PublicCatalogModule,
+    RequireFeature,
+    givenPlanCatalogSource,
+} from '../dist/billing/index.js';
+import { CatalogModule, PublicMarketingCatalogService } from '../dist/catalog/index.js';
+import { CheckoutOfferPricing } from '../dist/checkout-offer/index.js';
+import { ImplementsCapability } from '../dist/discovery/index.js';
+import { FakeBundleRepository, FakePlanRepository } from '../dist/testing/index.js';
+import { BUNDLE_VERSION, PLAN, PLAN_VERSION } from './helpers/checkout-catalogue.js';
+import {
+    catalogueWhere,
+    discoveryWhere,
+    planCatalogWhere,
+} from './helpers/features-of-the-code.js';
 import { storeSecretsInPlainText } from '../dist/index.js';
+
+/** A provider that implements NEW, in place of OLD. */
+function codeOfNewInPlaceOfOld() {
+    class Signing {
+        sign() {}
+    }
+    ImplementsCapability('signing.sign', { feature: 'NEW', replaces: ['OLD'] })(
+        Signing.prototype,
+        'sign',
+        Object.getOwnPropertyDescriptor(Signing.prototype, 'sign'),
+    );
+    return Signing;
+}
 
 // Platform safety tests for the quickstart mega-module.
 
@@ -297,6 +329,121 @@ describe('SaaSiCatModule.forRoot', () => {
         await moduleRef.close();
     });
 
+    // @requirement SC-MKT-039 — An offer whose selection is not granted what it needs is refused
+    // @requirement SC-MKT-040 — The public catalogue names a feature as it is granted today
+    test('an application that only sells knows what its code replaced, with no entitlements to ask', async () => {
+        const planRepository = new FakePlanRepository();
+        await planRepository.create({ planKey: PLAN.planKey, label: PLAN.label });
+        const sold = { ...PLAN_VERSION, features: ['OLD', 'P'] };
+        planRepository.seedVersion(sold);
+        const bundleRepository = new FakeBundleRepository();
+        const sell = async (id, features) => {
+            const { id: bundleId } = await bundleRepository.create({ bundleKey: id, label: id });
+            bundleRepository.seedVersion({
+                ...BUNDLE_VERSION,
+                id,
+                bundleId,
+                bundleKey: id,
+                features,
+            });
+        };
+        await sell('SIGNING', ['SIGN']);
+        await sell('PRINTING', ['PRINT']);
+        const catalogEntryRepository = catalogueWhere({ SIGN: ['NEW'], PRINT: ['P'] });
+
+        class ShopModule {}
+        Module({
+            providers: [
+                codeOfNewInPlaceOfOld(),
+                CatalogBundleUpsellResolver,
+                { provide: PUBLIC_CATALOG_BUNDLE_REPOSITORY_TOKEN, useValue: bundleRepository },
+            ],
+        })(ShopModule);
+
+        const moduleRef = await Test.createTestingModule({
+            imports: [
+                SaaSiCatModule.forRoot({
+                    planCatalog: {
+                        ...MINIMAL_CATALOG,
+                        features: [{ key: 'P', label: 'Soon', plannedOnly: true }],
+                        plans: [
+                            {
+                                id: 'STANDARD',
+                                name: 'Standard',
+                                features: sold.features,
+                                quotas: {},
+                            },
+                        ],
+                    },
+                    controller: { guards: [FakeJwtGuard] },
+                    discoverySnapshotPath: null,
+                    adapters: {
+                        secretSealer: storeSecretsInPlainText(),
+                        mfa: new FakeMfaPort(),
+                        audit: new FakeAuditPort(),
+                        rlsBypass: new FakeRlsBypassPort(),
+                    },
+                    checkoutOffer: {
+                        checkoutOfferRepository: {},
+                        planRepository,
+                        bundleRepository,
+                        catalogEntryRepository,
+                    },
+                }),
+                PublicCatalogModule.forRoot({
+                    featureUiRegistry: {},
+                    bundleRepository,
+                    catalogEntryRepository,
+                }),
+                CatalogModule.forRoot({
+                    bundleRepository,
+                    planRepository,
+                    catalogEntryRepository,
+                    marketingProjectionRepository: {
+                        findByTarget: async (type) =>
+                            type === 'PLAN' ? { displayLabel: '' } : null,
+                    },
+                    promotionRepository: { list: async () => [] },
+                    publicMarketingCatalog: { guards: [], currency: 'EUR', vatRate: 19 },
+                }),
+                ShopModule,
+            ],
+        }).compile();
+
+        const priceBeside = (id) =>
+            moduleRef.get(CheckoutOfferPricing, { strict: false }).price({
+                planKey: 'STANDARD',
+                billingCycle: 'monthly',
+                bundleVersionIds: [id],
+                promoCode: null,
+                locale: 'de',
+            });
+        assert.equal((await priceBeside('SIGNING')).priceBreakdown.effectiveNet, 61);
+        await assert.rejects(priceBeside('PRINTING'), (error) => {
+            assert.deepEqual(error.getResponse().missingRequires, ['P']);
+            return true;
+        });
+
+        const [listed] = await moduleRef
+            .get(PublicCatalogController, { strict: false })
+            .listPlans();
+        assert.deepEqual(listed.features, ['NEW', 'P']);
+        const { plans } = await moduleRef
+            .get(PublicMarketingCatalogService, { strict: false })
+            .getCatalog('de', 'EUR', 19);
+        assert.deepEqual(plans[0].features, ['NEW', 'P']);
+
+        await sell('ARCHIVE', ['OLD']);
+        const offers = await moduleRef
+            .get(CatalogBundleUpsellResolver, { strict: false })
+            .resolveOffers(['NEW'], 't1');
+        assert.deepEqual(
+            offers.map((offer) => offer.bundleKey),
+            ['ARCHIVE'],
+        );
+        await moduleRef.close();
+    });
+
     test('without defaultPlanId & without planResolver: no entitlement stack', () => {
         const dyn = SaaSiCatModule.forRoot({
             planCatalog: MINIMAL_CATALOG,
@@ -449,5 +596,78 @@ describe('StaticEntitlementService (via StaticPlanResolver)', () => {
         const snap = await svc.snapshot('any');
         assert.equal(snap.planId, null);
         assert.deepEqual(snap.features, []);
+    });
+});
+
+// @requirement SC-ENTL-003 — A feature declared as not yet rolled out is never granted
+// @requirement SC-MKT-040 — The public catalogue names a feature as it is granted today
+describe('what a plan grants where the plan catalogue alone decides', () => {
+    for (const [what, features, granted, { planned = [], replacing = { NEW: 'OLD' } } = {}] of [
+        ['a feature that was replaced, with the one that replaced it', ['OLD'], ['OLD', 'NEW']],
+        ['a feature that is not built yet', ['NOTES', 'P'], ['NOTES'], { planned: ['P'] }],
+        ['one whose successor is not built yet', ['OLD'], ['OLD'], { planned: ['NEW'] }],
+        ['one that was renamed before it was built', ['OLD'], ['NEW'], { planned: ['OLD'] }],
+        ['one nothing replaced', ['OLD'], ['OLD'], { replacing: {} }],
+    ]) {
+        test(`${what}: granted ${granted.join(' and ')}`, async () => {
+            const entitlements = new StaticEntitlementService(
+                givenPlanCatalogSource(
+                    planCatalogWhere(planned, [{ id: 'STANDARD', features, quotas: {} }]),
+                ),
+                new StaticPlanResolver('STANDARD'),
+                null,
+                discoveryWhere(replacing),
+            );
+            assert.deepEqual((await entitlements.snapshot('t1')).features, granted);
+        });
+    }
+
+    test('in a composed application the default guard opens what the public catalogue names', async () => {
+        class ShopModule {}
+        Module({ providers: [codeOfNewInPlaceOfOld()] })(ShopModule);
+        const moduleRef = await Test.createTestingModule({
+            imports: [
+                SaaSiCatModule.forRoot({
+                    planCatalog: {
+                        ...MINIMAL_CATALOG,
+                        ...planCatalogWhere(
+                            ['P'],
+                            [{ id: 'STANDARD', features: ['OLD', 'P'], quotas: {} }],
+                        ),
+                    },
+                    defaultPlanId: 'STANDARD',
+                    controller: { guards: [FakeJwtGuard] },
+                    discoverySnapshotPath: null,
+                    adapters: {
+                        secretSealer: storeSecretsInPlainText(),
+                        mfa: new FakeMfaPort(),
+                        audit: new FakeAuditPort(),
+                        rlsBypass: new FakeRlsBypassPort(),
+                    },
+                }),
+                PublicCatalogModule.forRoot({ featureUiRegistry: {} }),
+                ShopModule,
+            ],
+        }).compile();
+
+        const [plan] = await moduleRef.get(PublicCatalogController, { strict: false }).listPlans();
+        assert.deepEqual(plan.features, ['NEW', 'P']);
+
+        const guard = moduleRef.get(StaticFeatureGuard, { strict: false });
+        const opened = (feature) => {
+            const handler = () => {};
+            RequireFeature(feature)(handler);
+            return guard.canActivate({
+                switchToHttp: () => ({ getRequest: () => ({ user: { tenantId: 't1' } }) }),
+                getHandler: () => handler,
+                getClass: () => ShopModule,
+            });
+        };
+        assert.equal(await opened('NEW'), true);
+        await assert.rejects(opened('P'), (error) => {
+            assert.equal(error.getResponse().code, 'FEATURE_NOT_LICENSED');
+            return true;
+        });
+        await moduleRef.close();
     });
 });

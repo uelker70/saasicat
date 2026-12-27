@@ -105,6 +105,10 @@ _Tested by:_
         - is granted at most a minute longer, the time a cached answer may be old
         - a caller that read the catalogue gets the answer computed from that reading
         - a reading handed in does not become the answer for everybody else
+- `packages/nest/tests/saasicat-module.test.js`
+    - what a plan grants where the plan catalogue alone decides
+        - ${what}: granted ${granted.join(' and ')}
+        - in a composed application the default guard opens what the public catalogue names
 
 <!-- END proof -->
 
@@ -678,6 +682,12 @@ _Tested by:_
         - currency comes from the optional currency token, default EUR
         - priceless bundle (pricing override only) yields priceMonthlyNet null and ranks last
         - empty featureKeys → no offers, no repo access
+    - what is offered where a feature was replaced
+        - an add-on on sale under the old name is offered for the new feature
+        - an add-on on sale under the old name is offered for the old name too
+        - it is not offered where nothing says what was replaced
+        - none is offered for a feature planned only, which buying it would not grant
+        - one that brings what the new feature needs under its old name ranks first
 - `packages/nest/tests/feature-guard.test.js`
     - FeatureGuard — upsell response (#36)
         - structured 403 body: code, featureKey, featureKeys, offers, message

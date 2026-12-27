@@ -34,6 +34,7 @@ _Tested by:_
         - composes setup, admin stats, checkout offer and subscription contract
         - setup and subscription contract can derive their adapters from persistence
         - the centrally composed optional services resolve in a real Nest container
+        - an application that only sells knows what its code replaced, with no entitlements to ask
         - without defaultPlanId & without planResolver: no entitlement stack
         - with defaultPlanId: StaticPlanResolver + Guard + Interceptor auto-registered
         - with quotaProviders: classes become providers + aggregated in the registry token
@@ -158,6 +159,7 @@ _Tested by:_
         - composes setup, admin stats, checkout offer and subscription contract
         - setup and subscription contract can derive their adapters from persistence
         - the centrally composed optional services resolve in a real Nest container
+        - an application that only sells knows what its code replaced, with no entitlements to ask
         - without defaultPlanId & without planResolver: no entitlement stack
         - with defaultPlanId: StaticPlanResolver + Guard + Interceptor auto-registered
         - with quotaProviders: classes become providers + aggregated in the registry token

@@ -26,14 +26,9 @@ import { ENTITLEMENT_SERVICE_TOKEN } from '../dist/entitlement/index.js';
 import { CHANGE, DECEMBER, NOVEMBER, SIGNING } from './helpers/a-change-composed-ahead.js';
 import { aTenantChangingItsPlan } from './helpers/a-change-through-its-routes.js';
 import { ADD_ONS, cancellationOf } from './helpers/covered-add-ons.js';
+import { catalogueWhere, discoveryWhere } from './helpers/features-of-the-code.js';
 
 Logger.overrideLogger(false);
-
-/** The catalogue in which each feature needs those `needs` names for it. */
-const catalogueWhere = (needs) => ({
-    listFeatures: async () =>
-        Object.entries(needs).map(([featureKey, requires]) => ({ featureKey, requires })),
-});
 
 const SIGNING_NEEDS_DMS = { SIGN: ['DMS'] };
 
@@ -51,14 +46,6 @@ const DMS_WITHDRAWN = {
     liftedBy: null,
     toldAt: NOVEMBER,
 };
-
-/** What the code says where each feature of `replacing` replaces the one named for it. */
-const discoveryWhere = (replacing) => ({
-    features: Object.entries(replacing).map(([featureKey, old]) => ({
-        featureKey,
-        replaces: [old],
-    })),
-});
 
 /** What a booking of an add-on that needs `features`, held by nothing, is refused with. */
 const lacking = (features) => ({

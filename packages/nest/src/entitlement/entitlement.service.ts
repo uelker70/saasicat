@@ -63,7 +63,8 @@ import {
 import {
     buildReplacedByIndex,
     expandReplacedFeatures,
-    namesOfToday,
+    featuresAsGranted,
+    type FeaturesAsGranted,
     type ReplacedByIndex,
 } from './feature-aliases.js';
 import { LimitExceededError } from './limit-exceeded-error.js';
@@ -127,13 +128,9 @@ export interface ChangeOfThePlan {
  * What a tenant is granted that neither its plan nor an add-on brings, and how
  * any feature reads as a grant.
  */
-export interface GrantsBesideThePlan {
+export interface GrantsBesideThePlan extends FeaturesAsGranted {
     /** The features agreed for the tenant alone (`customLimits`). */
     readonly agreed: readonly string[];
-    /** What holding `features` grants. */
-    readonly asGranted: (features: ReadonlySet<string>) => ReadonlySet<string>;
-    /** The features that do today what `key` did: `key` itself unless it is replaced. */
-    readonly namesOfToday: (key: string) => readonly string[];
 }
 
 interface AnswerOptions {
@@ -465,11 +462,7 @@ export class EntitlementService {
         const sub = tenantId === null ? null : await this.subscriptions.findByTenantId(tenantId);
         return {
             agreed: sub?.customLimits?.features ?? [],
-            asGranted: (features) =>
-                this.asGrantable(catalog, { plan: '', quotas: {}, features: new Set(features) })
-                    .features,
-            namesOfToday: (key) =>
-                namesOfToday(key, this.replacedBy(), (one) => !isFeaturePlannedOnly(catalog, one)),
+            ...featuresAsGranted(this.replacedBy(), (key) => isFeaturePlannedOnly(catalog, key)),
         };
     }
 

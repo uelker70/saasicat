@@ -84,6 +84,46 @@ export function namesOfToday(
     return [...new Set(names)];
 }
 
+/** How any feature reads as a grant. */
+export interface FeaturesAsGranted {
+    /** What holding `features` grants. */
+    readonly asGranted: (features: ReadonlySet<string>) => ReadonlySet<string>;
+    /** The features that do today what `key` did: `key` itself unless it is replaced. */
+    readonly namesOfToday: (key: string) => readonly string[];
+}
+
+/**
+ * How features read as grants where `index` says what replaced each: with their
+ * successors, and without those that have no code yet. The successors come
+ * first, since one that is built is granted by way of one that never was.
+ */
+export function featuresAsGranted(
+    index: ReplacedByIndex,
+    isPlannedOnly: (key: string) => boolean,
+): FeaturesAsGranted {
+    return {
+        asGranted: (features) =>
+            new Set(
+                [...expandReplacedFeatures(features, index)].filter((key) => !isPlannedOnly(key)),
+            ),
+        namesOfToday: (key) => namesOfToday(key, index, (one) => !isPlannedOnly(one)),
+    };
+}
+
+/**
+ * The names a catalogue shows `features` by: those each goes by today and those
+ * it grants beside them, each once, without any that was replaced. A split of
+ * which one part is not built yet is shown as the old feature and the part that
+ * is. A feature planned only stays, since it is advertised without being granted.
+ */
+export function standingNamesOf(features: readonly string[], granted: FeaturesAsGranted): string[] {
+    const names = new Set([
+        ...features.flatMap(granted.namesOfToday),
+        ...granted.asGranted(new Set(features)),
+    ]);
+    return [...names].filter((name) => granted.namesOfToday(name).includes(name));
+}
+
 /**
  * DFS cycle detection over the replaces edges. A cycle means: two
  * features replace each other — the alias resolution could not be defined
