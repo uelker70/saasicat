@@ -51,11 +51,14 @@ wording, in German and in English, is `TEST_OPERATION_TITLE` and
 `TEST_OPERATION_NOTICE` from `@saasicat/core`, which an application's own
 renderer can read too.
 
-A name or an address line wider than its column goes on in the next line, and
-what follows moves down with it. A character the font has no glyph for is shown
-as `?`; the XML keeps it as it was written, unless XML cannot hold it at all, as
-a control character pasted into an address, which is `?` there too. A carriage
-return is written as the line feed every XML parser reads it as.
+A name, an address line, a title or a fact wider than its place goes on in the
+next line, and what follows moves down with it. A word that is itself wider, as
+a long invoice number can be, is broken behind the last hyphen that fits, or,
+where none does, after the last character that fits. A character the font has no
+glyph for is shown as `?`; the XML keeps it as it was written, unless XML cannot
+hold it at all, as a control character pasted into an address, which is `?`
+there too. A carriage return is written as the line feed every XML parser reads
+it as.
 
 ### What the XML says
 
@@ -148,8 +151,9 @@ subscriber keeps it, on the same letter, labelled the same way — the parties, 
 (its id, the day it was written in the installation's time zone, the customer number, its start and
 rhythm), its lines with their rhythm, minimum term and price, what it costs per billing period with
 its tax, the treatment's note, the notice period, and the version of the terms it was concluded
-under, which the mail attaches. A plain PDF: there is no XML for a program to read, and the
-format's validators have nothing to check. One made in a test operation
+under, which the mail attaches. A title, a fact, a rhythm or a column head wider than its place goes
+on in the next line here too. A plain PDF: there is no XML for a program to read, and the format's
+validators have nothing to check. One made in a test operation
 (`ContractToConfirm.testOperation`) is titled a test contract confirmation and carries a notice
 that it confirms no contract under its title and at the foot of every page, in the wording of
 `TEST_OPERATION_TITLE.confirmation` and `TEST_OPERATION_NOTICE.confirmation`.

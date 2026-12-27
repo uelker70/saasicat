@@ -37,13 +37,18 @@ import {
     letterhead,
     titleBaseline,
     writeFacts,
+    writeFollowingHeading,
+    writeTitle,
     writeUnderTitle,
     type Fonts,
 } from './letter.js';
 
 /** The columns of the table of lines, as left edges; the net column ends at `RIGHT`. */
-const COLUMNS = { description: LEFT, billing: 105 * MM, term: 130 * MM, net: RIGHT };
+const COLUMNS = { description: LEFT, billing: 105 * MM, term: 138 * MM, net: RIGHT };
 const DESCRIPTION_WIDTH = COLUMNS.billing - COLUMNS.description - 3 * MM;
+const BILLING_WIDTH = COLUMNS.term - COLUMNS.billing - 3 * MM;
+/** Leaves the net column room for its head with the widest currency code, and for amounts in the millions. */
+const TERM_WIDTH = 27 * MM;
 const ROW_LEADING = 11;
 const PARAGRAPH_SIZE = 8.5;
 
@@ -72,8 +77,7 @@ export function layOutConfirmation(
     let page = newPage();
     const head = letterhead(page, pen, contract.issuer, contract.subscriber);
     const lastFact = writeFacts(page, pen, factsOf(contract, day), head.side);
-    const title = titleBaseline(head, lastFact);
-    pen.write(page, heading, LEFT, title, 15, { bold: true });
+    const title = writeTitle(page, pen, heading, titleBaseline(head, lastFact));
     const below = writeUnderTitle(
         page,
         pen,
@@ -83,15 +87,18 @@ export function layOutConfirmation(
     let y = tableHeader(page, pen, contract, below);
     for (const entry of contract.lineItems) {
         const description = pen.wrap(entry.titleSnapshot, DESCRIPTION_WIDTH, 9);
-        const height = description.length * ROW_LEADING + 4;
+        const rhythm = pen.wrap(rhythmOf(entry.billingCycle), BILLING_WIDTH, 9);
+        const height = Math.max(description.length, rhythm.length) * ROW_LEADING + 4;
         if (y - height < foot.top + 10 * MM) {
             page = newPage();
-            y = tableHeader(page, pen, contract, followingPage(page, pen, heading));
+            y = tableHeader(page, pen, contract, writeFollowingHeading(page, pen, heading));
         }
         description.forEach((text, index) =>
             pen.write(page, text, COLUMNS.description, y - index * ROW_LEADING, 9),
         );
-        pen.write(page, rhythmOf(entry.billingCycle), COLUMNS.billing, y, 9);
+        rhythm.forEach((text, index) =>
+            pen.write(page, text, COLUMNS.billing, y - index * ROW_LEADING, 9),
+        );
         const term = entry.minimumTermUntil ? day(entry.minimumTermUntil) : '–';
         pen.write(page, term, COLUMNS.term, y, 9);
         pen.write(page, pageAmount(entry.priceNet), COLUMNS.net, y, 9, { alignRight: true });
@@ -101,7 +108,7 @@ export function layOutConfirmation(
     const closing = closingLines(pen, contract);
     if (y - closing.height < foot.top + 5 * MM) {
         page = newPage();
-        y = followingPage(page, pen, heading);
+        y = writeFollowingHeading(page, pen, heading);
     }
     closing.draw(page, y);
 
@@ -132,13 +139,7 @@ function factsOf(
     ];
 }
 
-/** A page the table runs on to: the confirmation named at its head, as its title names it. */
-function followingPage(page: PDFPage, pen: Pen, heading: string): number {
-    const y = PAGE.height - 20 * MM;
-    pen.write(page, heading, LEFT, y, 10, { bold: true });
-    return y - 12 * MM;
-}
-
+/** The heads of the table's columns, one wider than its column going on in the next line. */
 function tableHeader(
     page: PDFPage,
     pen: Pen,
@@ -147,23 +148,30 @@ function tableHeader(
 ): number {
     const currency = contract.priceSnapshot.currency;
     pen.write(page, bilingual(LABELS.description), COLUMNS.description, y, 7.5, { bold: true });
-    pen.write(page, bilingual(CONFIRMATION_LABELS.billing), COLUMNS.billing, y, 7.5, {
-        bold: true,
-    });
-    pen.write(page, bilingual(CONFIRMATION_LABELS.minimumTerm), COLUMNS.term, y, 7.5, {
-        bold: true,
-    });
+    const billing = pen.writeWrapped(
+        page,
+        bilingual(CONFIRMATION_LABELS.billing),
+        { x: COLUMNS.billing, y, size: 7.5, width: BILLING_WIDTH, leading: 9 },
+        { bold: true },
+    );
+    const term = pen.writeWrapped(
+        page,
+        bilingual(CONFIRMATION_LABELS.minimumTerm),
+        { x: COLUMNS.term, y, size: 7.5, width: TERM_WIDTH, leading: 9 },
+        { bold: true },
+    );
     pen.write(page, `${bilingual(LABELS.net)} (${currency})`, COLUMNS.net, y, 7.5, {
         bold: true,
         alignRight: true,
     });
+    const last = Math.min(billing, term);
     page.drawLine({
-        start: { x: LEFT, y: y - 5 },
-        end: { x: RIGHT, y: y - 5 },
+        start: { x: LEFT, y: last - 5 },
+        end: { x: RIGHT, y: last - 5 },
         thickness: 0.6,
         color: BLACK,
     });
-    return y - 18;
+    return last - 18;
 }
 
 /**

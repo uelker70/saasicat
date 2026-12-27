@@ -3805,6 +3805,10 @@ _Tested by:_
     - where the page sets its text
         - (${name}) keeps every run of text between the margins, clear of every other
         - (${name}) leaves 5 mm at least between the foot and the text above it
+        - (${name}) keeps the title and the facts to their place under the prefix ${prefix}, and all
+          of them
+        - goes on in the next line with a following page’s heading that an application’s wider
+          typeface takes past the margin
     - a figure
         - of ${amount} reads ${page} on the page and ${xml} in the XML
         - taken off at the smallest amount reads -0,01, as one unit taken back at 0.01
@@ -5859,6 +5863,10 @@ _Tested by:_
     - where the page sets its text
         - (${name}) keeps every run of text between the margins, clear of every other
         - (${name}) leaves 5 mm at least between the foot and the text above it
+        - (${name}) keeps the title and the facts to their place under the prefix ${prefix}, and all
+          of them
+        - goes on in the next line with a following page’s heading that an application’s wider
+          typeface takes past the margin
     - a figure
         - of ${amount} reads ${page} on the page and ${xml} in the XML
         - taken off at the smallest amount reads -0,01, as one unit taken back at 0.01
@@ -6018,6 +6026,10 @@ _Tested by:_
     - where the page sets its text
         - (${name}) keeps every run of text between the margins, clear of every other
         - (${name}) leaves 5 mm at least between the foot and the text above it
+        - (${name}) keeps the title and the facts to their place under the prefix ${prefix}, and all
+          of them
+        - goes on in the next line with a following page’s heading that an application’s wider
+          typeface takes past the margin
     - a figure
         - of ${amount} reads ${page} on the page and ${xml} in the XML
         - taken off at the smallest amount reads -0,01, as one unit taken back at 0.01

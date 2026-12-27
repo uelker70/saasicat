@@ -103,7 +103,11 @@ export class Pen {
         return y - (lines.length - 1) * leading;
     }
 
-    /** `text` broken into lines no wider than `width`, a word longer than that broken where it must. */
+    /**
+     * `text` broken into lines no wider than `width`. A word wider than that
+     * goes on behind the last hyphen that fits, and where it has none, after
+     * the last character that does.
+     */
     wrap(text: string, width: number, size: number, bold = false): string[] {
         const lines: string[] = [];
         let current = '';
@@ -114,17 +118,28 @@ export class Pen {
                 continue;
             }
             if (current !== '') lines.push(current);
-            current = '';
-            for (const char of word) {
-                if (current !== '' && this.width(current + char, size, bold) > width) {
-                    lines.push(current);
-                    current = '';
-                }
-                current += char;
+            current = word;
+            while (this.width(current, size, bold) > width) {
+                const part = this.partThatFits(current, width, size, bold);
+                lines.push(part);
+                current = current.slice(part.length);
             }
         }
         if (current !== '') lines.push(current);
         return lines.length > 0 ? lines : [''];
+    }
+
+    /** What a line holds of a `word` wider than itself: one character at least. */
+    private partThatFits(word: string, width: number, size: number, bold: boolean): string {
+        let fits = '';
+        let hyphenated = '';
+        for (const char of word) {
+            if (fits !== '' && this.width(fits + char, size, bold) > width) break;
+            // Behind a hyphen the word begins with, the line would hold nothing else.
+            if (char === '-' && fits !== '') hyphenated = fits + char;
+            fits += char;
+        }
+        return hyphenated || fits;
     }
 }
 
@@ -221,7 +236,8 @@ export function letterhead(
 
 /**
  * The document's facts beside the address field, from below the issuer's
- * block down; answers the baseline of the last one.
+ * block down, a fact wider than its column going on in the next line; answers
+ * the baseline of the last one.
  */
 export function writeFacts(
     page: PDFPage,
@@ -232,15 +248,49 @@ export function writeFacts(
     let y = Math.min(PAGE.height - 55 * MM, side - 8 * MM);
     for (const [label, value] of facts) {
         pen.write(page, bilingual(label), SIDE, y, 7.5, { grey: true });
-        pen.write(page, value, SIDE, y - 10, 9.5, { bold: true });
-        y -= 23;
+        const last = pen.writeWrapped(
+            page,
+            value,
+            { x: SIDE, y: y - 10, size: 9.5, width: RIGHT - SIDE, leading: 11 },
+            { bold: true },
+        );
+        y = last - 13;
     }
-    return y + 23 - 10;
+    return y + 13;
 }
 
 /** Where a document's title stands: below the address field and the facts, whichever ends lower. */
 export function titleBaseline(head: { address: number }, lastFact: number): number {
     return Math.min(PAGE.height - 110 * MM, Math.min(head.address, lastFact) - 15 * MM);
+}
+
+/**
+ * The document's title, from the baseline `y` down. It ends in the document's
+ * number or id, which may take it past the width of the page: it then goes on
+ * in the next line. Answers the baseline of its last line.
+ */
+export function writeTitle(page: PDFPage, pen: Pen, title: string, y: number): number {
+    return pen.writeWrapped(
+        page,
+        title,
+        { x: LEFT, y, size: 15, width: RIGHT - LEFT, leading: 18 },
+        { bold: true },
+    );
+}
+
+/**
+ * The head of a page the table runs on to: the document named as its title
+ * names it, going on in the next line where it is wider than the page.
+ * Answers where what follows it begins.
+ */
+export function writeFollowingHeading(page: PDFPage, pen: Pen, title: string): number {
+    const last = pen.writeWrapped(
+        page,
+        title,
+        { x: LEFT, y: PAGE.height - 20 * MM, size: 10, width: RIGHT - LEFT, leading: 12 },
+        { bold: true },
+    );
+    return last - 12 * MM;
 }
 
 /** A paragraph under a document's title. */
@@ -251,7 +301,8 @@ export interface UnderTitle {
 
 /**
  * The paragraphs under the title, each broken to the width of the page, from
- * the title's baseline down; answers where what follows them begins.
+ * the baseline of the title's last line down; answers where what follows them
+ * begins.
  */
 export function writeUnderTitle(
     page: PDFPage,
