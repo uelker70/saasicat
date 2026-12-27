@@ -214,13 +214,11 @@ describe('looking at a deletion before it is begun', () => {
         },
         {
             what: 'an amount is open and a change of its plan is due',
-            open: { charges: eur(49.5), awaitingRenewal: eur(49), changeDueSince: new Date(0) },
+            open: { charges: eur(49.5), changeDueSince: new Date(0) },
             prepare: (tenant) => leaveAChangeDue(tenant, TENANT.id),
             says: [
                 `Held by: ${LOST_SINCE_THE_CHANGE}`,
                 'Not charged yet for the time before the change of its plan: 49.50 EUR net.',
-                'Not renewed and so not charged yet for the time before the change of its plan: 49.00 EUR net.',
-                'unless the change of its plan and the renewal are made up for before',
             ],
         },
         {

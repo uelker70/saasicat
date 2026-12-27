@@ -378,7 +378,7 @@ describe('the page of one promo code', () => {
             'davon zurückgenommen': '2',
             'davon beendet': '3',
             Reserviert: '0',
-            'Erlösminderung brutto': '240,50 €',
+            'Erlösminderung brutto': '240,50',
         });
     });
 

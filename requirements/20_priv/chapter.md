@@ -1687,25 +1687,26 @@ _Tested by:_
 
 ### SC-PRIV-033 — A tenant is not deleted while a change of its plan is due and not made
 
-🟢 💰 A subscriber chose a plan from 1 December, the change cannot be made, and the subscription
-ends. From that date on nothing is charged until the change is made (`SC-PRIC-147`), and once the
-tenant is deleted nothing can be charged any more. So the deletion waits from its day on, says so in
-the server log once a day, and keeps with the end from when a run first found the hold and by what
+🟢 💰 A subscriber chose a plan from 1 December, the change cannot be made, and the subscription ends.
+From that date on nothing is charged until the change is made (`SC-PRIC-147`), and once the tenant
+is deleted nothing can be charged any more. So the deletion waits from its day on, says so in the
+server log once a day, and keeps with the end from when a run first found the hold and by what
 (`SC-PRIV-029`). Before it begins the deletion of a tenant nothing holds, the run charges what the
-tenant still owes; where that fails it does not begin, and the next run tries again. An account that
-cannot be read, so that nobody can tell what is owed, holds the deletion as well. The operator's
-page names either hold, and the operator may delete the tenant all the same (`SC-ADM-075`). The day
-and the reminders stay as announced: a run finds the hold gone and deletes, with nobody deciding
-anything in between.
+tenant still owes, the periods included that the application's renewal never opened; where that
+fails it does not begin, and the next run tries again. An account that cannot be read, so that
+nobody can tell what is owed, holds the deletion as well. The operator's page names either hold, and
+the operator may delete the tenant all the same (`SC-ADM-075`). The day and the reminders stay as
+announced: a run finds the hold gone and deletes, with nobody deciding anything in between.
 
 Where it stops: a change that the end of the subscription settles, or that belongs to a trial, is
 not waited for, since it is never made; an installation without a run that makes scheduled changes
 holds nothing; a tenant that never had a contract is not held, since it was charged nothing; a
 retirement's move that is due and not made does not hold; an installation without a journal charges
-nothing; a charge that can be worked out and not be written keeps the deletion from beginning
-without being named on the page, only in the server log; and where the operator deletes the tenant,
-what is not charged by then is lost. The wait has no end of its own: a change that can never be
-made, or an account that can never be read, holds the tenant until the operator deletes it.
+nothing; a period no renewal opens any more (`SC-PRIC-149`) is not charged by this run either; a
+charge that can be worked out and not be written keeps the deletion from beginning without being
+named on the page, only in the server log; and where the operator deletes the tenant, what is not
+charged by then is lost. The wait has no end of its own: a change that can never be made, or an
+account that can never be read, holds the tenant until the operator deletes it.
 
 _Source:_ #339 (decided 2026-12-26)
 
@@ -1743,6 +1744,7 @@ _Tested by:_
         - is charged first, once, and stays charged after the deletion
         - and cannot be charged this once: nothing begins, the log says why, and the next run
           charges and deletes
+        - is charged where the renewal is behind too — ${what}: ${JSON.stringify(owed)}
         - of one tenant, not charged, holds up no other
         - is asked for only of a tenant nothing holds, and only when its deletion begins
         - ${what}: the deletion begins as on any day, and nothing is charged for it
@@ -1787,8 +1789,8 @@ _Tested by:_
         - while a change of plan is due and not made: what is open up to its date, beside the hold
         - where the account cannot be read, no amount is claimed: null beside the hold that says so
     - what the renewal has not opened yet is said as well, with its amount
-        - before a change of plan that is due: the month the change will open, charged once it is
-          made
+        - before a change of plan that is due: with what is open, since a charge waits for no
+          renewal there
     - an amount that ends at a change of plan says so, whatever holds the deletion
         - ${what}: the hold does not name the change, the amount does
         - a tenant that never had a contract is charged nothing before or after it

@@ -4930,8 +4930,9 @@ components:
             type: object
             description: >-
                 What a tenant's account comes to that nobody has charged yet,
-                net and per currency. What waits for a contract that the next
-                charging writes first is in neither amount.
+                net and per currency. Where a contract misses something that
+                the next charging writes first, that charging can come to more
+                or less.
             required: [due, awaitingRenewal, upToPlanChange]
             properties:
                 due:
@@ -4943,14 +4944,14 @@ components:
                     description: >-
                         What is open beyond that for periods no renewal has
                         opened, which a charge writes only once the renewal has
-                        caught up.
+                        caught up. Empty while a change of plan is due.
                     items: { $ref: '#/components/schemas/TenantUnchargedAmount' }
                 upToPlanChange:
                     type: boolean
                     description: >-
-                        Whether a change of plan is due and not made: both
-                        amounts are then those of the time before it, and what
-                        is owed from its date on is in neither.
+                        Whether a change of plan is due and not made: `due` is
+                        then what is open for the time before it, without what
+                        is owed from its date on.
 
         TenantUnchargedAmount:
             type: object

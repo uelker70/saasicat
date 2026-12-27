@@ -188,9 +188,10 @@ export interface TenantUnchargedAmount {
 
 /**
  * What a tenant's account comes to that nobody has charged yet. The contracts
- * are read as they stand: what waits for one that the next charging writes
- * first, such as an add-on whose contract could not be written, is in neither
- * amount.
+ * are read as they stand, though the next charging first writes what they lack,
+ * so what it charges can differ from both amounts: more where the contract of an
+ * add-on could not be written, less where the reduction for a withdrawn feature
+ * could not.
  */
 export interface TenantUncharged {
     /** What a charge of the account would write now, per currency; empty where nothing is open. */
@@ -199,12 +200,13 @@ export interface TenantUncharged {
      * What is open beyond that, per currency, for periods no renewal has opened:
      * the subscription's row, or a booking's, still names an earlier one. A
      * charge writes it only once the renewal has caught up. Empty where every
-     * period is open.
+     * period is open, and while a change of plan is due: the time before it is
+     * charged whether a renewal opened it or not, and is in `due`.
      */
     readonly awaitingRenewal: readonly TenantUnchargedAmount[];
     /**
-     * Whether a change of plan is due and not made. Both amounts are then those
-     * of the time before it, and what is owed from its date on is in neither:
+     * Whether a change of plan is due and not made. `due` is then what is open
+     * for the time before it, and does not hold what is owed from its date on:
      * nothing is charged there until the change is made, so nobody can name it.
      */
     readonly upToPlanChange: boolean;

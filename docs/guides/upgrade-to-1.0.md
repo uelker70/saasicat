@@ -9125,11 +9125,16 @@ tenant all the same, giving up what is not charged (`SC-ADM-075`). The day the t
 its reminders stay as they are.
 
 **The run also charges first what a tenant still owes.** Before it begins the deletion of a tenant
-nothing holds, it calls `SubscriberChargeService.recordDueCharges` for it, and begins nothing where
-that fails. So a charge that could not be written when the change was made is written here, and one
-your renewal never asked for as well. Expect such charges, and the invoice for them, for a tenant
-whose account was left behind. Where the account cannot be read at all, the deletion is held as
-`account-unreadable`: the page says so, and the operator may delete the tenant all the same.
+nothing holds, it calls `SubscriberChargeService.recordChargesBeforeErasing` for it, and begins
+nothing where that fails. So a charge that could not be written when the change was made is written
+here, and the periods your renewal never opened as well. Expect such charges, and the invoice for
+them, for a tenant whose account was left behind. Where the account cannot be read at all, the
+deletion is held as `account-unreadable`: the page says so, and the operator may delete the tenant
+all the same.
+
+**While a change is due, `recordDueCharges` charges everything before its date**, also a period your
+renewal has not opened. Until now it passed over such a period, and once the change was made, one of
+an add-on that ended with it, or in the rhythm the change left, could not be charged any more.
 
 | before                                                          | after                                                                                                                        |
 | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |

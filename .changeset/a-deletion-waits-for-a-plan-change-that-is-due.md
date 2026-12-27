@@ -20,10 +20,12 @@ tenant was told and its reminders stay as they are. An installation without
 nor is a tenant held that never had a contract, since it was charged nothing.
 
 **The deletion run charges first.** Before it begins a deletion it brings the
-tenant's account up to date, and begins none where that fails: once the
-subscription is erased, nothing can be charged from it any more. An account that
-cannot be read holds the deletion as `account-unreadable`, which the operator
-sees and may delete past.
+tenant's account up to date, the periods included that your renewal never
+opened, and begins none where that fails: once the subscription is erased,
+nothing can be charged from it any more. An account that cannot be read holds the
+deletion as `account-unreadable`, which the operator sees and may delete past.
+While a change is due, `SubscriberChargeService.recordDueCharges` charges every
+period before its date as well, whether your renewal opened it or not.
 
 **The operator** reads the reason on the tenant's page and with
 `tenants delete-now`, together with what deleting the tenant loses, and can

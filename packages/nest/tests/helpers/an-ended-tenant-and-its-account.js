@@ -3,6 +3,8 @@
 // (`./tenant-deletion.js`) and the journal (`./charge-journal.js`) over the same
 // subscription.
 
+import { sumToCents } from '@saasicat/core';
+
 import { anAccount, line, utc } from './charge-journal.js';
 import { DELETES_ON, contracted, endedAt, setUp } from './tenant-deletion.js';
 
@@ -95,3 +97,90 @@ export const amountsOf = (account) =>
     account.ledger.rows.map((row) => [row.source, row.amountNet, row.periodStart]);
 export const SEPTEMBER = ['plan', 49, utc('2026-09-01')];
 export const OCTOBER = ['plan', 9, utc('2026-10-01')];
+
+export const eur = (amountNet) => ({ currency: 'EUR', amountNet });
+
+/** The account of a tenant that never had a contract, as a pilot has none. */
+export const withoutAContract = ({ account }) => {
+    account.contracts.list = async () => [];
+};
+
+/** What `charges` come to per currency, as the test adds them. */
+export function sumsOf(charges) {
+    const codes = [...new Set(charges.map(({ currency }) => currency))].sort();
+    return codes.map((currency) => ({
+        currency,
+        amountNet: sumToCents(
+            ...charges
+                .filter((charge) => charge.currency === currency)
+                .map(({ amountNet }) => amountNet),
+        ),
+    }));
+}
+
+/**
+ * How far the renewal can be behind on an ended tenant (`anAccountNoRenewalCameTo`
+ * with `given`, then `prepare`): what is `open` of the periods it opened, and
+ * what comes to it once it has caught up.
+ */
+export const RENEWAL_BEHIND = [
+    {
+        what: 'the last month is not opened, the one before it charged',
+        open: [],
+        awaitingRenewal: [eur(49)],
+    },
+    {
+        what: 'the month before is open too: each amount by itself',
+        given: { openSeptemberAt: 49.5 },
+        open: [eur(49.5)],
+        awaitingRenewal: [eur(49.5)],
+    },
+    {
+        what: 'two months are not opened, the end having been declared before them',
+        given: { openSeptemberAt: 49 },
+        prepare: ({ account }) => {
+            account.subscription.canceledAt = utc('2026-08-20');
+            account.roll(utc('2026-08-01'), utc('2026-09-01'));
+        },
+        open: [],
+        awaitingRenewal: [eur(98)],
+    },
+    {
+        what: 'the add-on is behind with its plan',
+        given: { addOn: true },
+        open: [],
+        awaitingRenewal: [eur(54)],
+    },
+    {
+        what: 'only the add-on is behind',
+        given: { addOn: true },
+        prepare: async ({ account }) => {
+            account.roll(utc('2026-10-01'), utc('2026-11-01'));
+            await account.charge(utc('2026-10-02'));
+        },
+        open: [],
+        awaitingRenewal: [eur(5)],
+    },
+    {
+        what: 'the end was declared once the month on the row was over: no renewal opens more',
+        prepare: ({ account }) => {
+            account.subscription.canceledAt = utc('2026-10-01');
+        },
+        open: [],
+        awaitingRenewal: [],
+    },
+    {
+        what: 'the end is that of the month on the row',
+        prepare: ({ account }) => {
+            account.subscription.canceledEffectiveAt = utc('2026-10-01');
+        },
+        open: [],
+        awaitingRenewal: [],
+    },
+    {
+        what: 'no contract was ever written',
+        prepare: withoutAContract,
+        open: [],
+        awaitingRenewal: [],
+    },
+];

@@ -319,7 +319,7 @@ export const workedOut = (given = {}) => ({
  */
 export function accountsOwingNothing() {
     const readable = {
-        recordDueCharges: async () => [],
+        recordChargesBeforeErasing: async () => [],
         workOutDueCharges: async () => workedOut(),
     };
     const accounts = {
@@ -328,7 +328,7 @@ export function accountsOwingNothing() {
             const fail = async () => {
                 throw error;
             };
-            Object.assign(accounts, { recordDueCharges: fail, workOutDueCharges: fail });
+            Object.assign(accounts, { recordChargesBeforeErasing: fail, workOutDueCharges: fail });
         },
         mend: () => void Object.assign(accounts, readable),
     };

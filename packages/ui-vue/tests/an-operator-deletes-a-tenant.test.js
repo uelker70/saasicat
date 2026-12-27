@@ -323,17 +323,6 @@ describe('what the operator reads before confirming', () => {
             ],
         },
         {
-            what: 'a period no renewal opened before a change of plan that is due',
-            uncharged: { awaitingRenewal: [eur(49)], upToPlanChange: true },
-            heldBy: [PLAN_CHANGE_DUE],
-            en: [
-                'The subscription or an add-on was not renewed even before the change of plan that is due. For that time, 49 EUR net is not charged yet, and the deletion loses it. It is only charged if the change of plan and the renewal are caught up on before the deletion.',
-            ],
-            de: [
-                'Schon vor dem fälligen Planwechsel wurde das Abonnement oder ein Zusatzpaket nicht verlängert. Für diese Zeit sind 49 EUR netto noch nicht berechnet und gehen mit der Löschung verloren. Sie werden nur noch berechnet, wenn Planwechsel und Verlängerung vor der Löschung nachgeholt werden.',
-            ],
-        },
-        {
             what: 'an amount nobody can work out: none is claimed, the hold says it',
             uncharged: null,
             heldBy: [UNREADABLE],

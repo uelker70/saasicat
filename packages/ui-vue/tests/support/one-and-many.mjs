@@ -38,7 +38,7 @@ export const NEVER_A_COUNT = new Set(
         'dimension email end envVar feature featureKey featureKeys field from given gross id ' +
         'invoiceId issued key kind lastDay latest legalName marked moment monthly name net number ' +
         'offeredVersion on open opened owed paidOn paymentMethodId plan planId planKey planName ' +
-        'position price promoCode readOnlyUntil refusal rendered replacementVersion requested ' +
+        'position price promoCode readOnlyUntil rendered replacementVersion requested ' +
         'reversalRef service since slug standing standsAt status subscriberId tax taxRate ' +
         'tenantId through title to unit until validFrom version who withdrawalId yearly'
     ).split(' '),

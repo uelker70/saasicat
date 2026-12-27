@@ -19,11 +19,14 @@ import 'reflect-metadata';
 import { anAccount, utc } from './helpers/charge-journal.js';
 import {
     OCTOBER,
+    RENEWAL_BEHIND,
     SEPTEMBER,
     SUBSCRIPTION,
     TENANT,
     amountsOf,
+    anAccountNoRenewalCameTo,
     anAccountThatWaits,
+    sumsOf,
     theChangeIsMade,
 } from './helpers/an-ended-tenant-and-its-account.js';
 import {
@@ -227,9 +230,23 @@ describe('what a tenant still owes when its deletion begins', () => {
         assert.deepEqual(amountsOf(account), [SEPTEMBER, OCTOBER]);
     });
 
+    for (const { what, given, prepare, open, awaitingRenewal } of RENEWAL_BEHIND) {
+        const owed = sumsOf([...open, ...awaitingRenewal]);
+        test(`is charged where the renewal is behind too — ${what}: ${JSON.stringify(owed)}`, async () => {
+            const world = await anAccountNoRenewalCameTo(given);
+            await prepare?.(world);
+            const { run, account } = world;
+            const alreadyWritten = account.ledger.rows.length;
+
+            assert.deepEqual(await run.service.deleteDue(DAY), DELETED);
+
+            assert.deepEqual(sumsOf(account.ledger.rows.slice(alreadyWritten)), owed);
+        });
+    }
+
     test('of one tenant, not charged, holds up no other', async () => {
         const run = await anEndedTenant();
-        run.charges.recordDueCharges = async (tenantId) => {
+        run.charges.recordChargesBeforeErasing = async (tenantId) => {
             if (tenantId === TENANT) throw new Error('the journal is away');
             return [];
         };
@@ -251,7 +268,8 @@ describe('what a tenant still owes when its deletion begins', () => {
                 },
             },
         });
-        run.charges.recordDueCharges = async (tenantId, now) => void asked.push([tenantId, now]);
+        run.charges.recordChargesBeforeErasing = async (tenantId, now) =>
+            void asked.push([tenantId, now]);
         await leaveAChangeDue(run, TENANT);
         await run.service.deleteDue(DAY);
         assert.deepEqual(asked, [], 'held');

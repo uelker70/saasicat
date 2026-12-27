@@ -247,8 +247,6 @@ export const tenantsMessages = defineMessages(
                             'Für die Zeit vor dem fälligen Planwechsel sind {amount} netto noch nicht gutgeschrieben. Auch diese Gutschrift für den Vertragspartner geht mit der Löschung verloren. Sie wird nur noch erstellt, wenn die Abrechnung vor der Löschung erfolgreich läuft.',
                         notRenewed:
                             'Das Abonnement oder ein Zusatzpaket wurde nicht bis zum Ende verlängert. Für die fehlende Zeit sind {amount} netto noch nicht berechnet und gehen mit der Löschung verloren. Sie werden nur noch berechnet, wenn die Verlängerung vor der Löschung nachgeholt wird.',
-                        notRenewedBeforeChange:
-                            'Schon vor dem fälligen Planwechsel wurde das Abonnement oder ein Zusatzpaket nicht verlängert. Für diese Zeit sind {amount} netto noch nicht berechnet und gehen mit der Löschung verloren. Sie werden nur noch berechnet, wenn Planwechsel und Verlängerung vor der Löschung nachgeholt werden.',
                     },
                     category: 'Art des Grundes',
                     categories: {
@@ -546,8 +544,6 @@ export const tenantsMessages = defineMessages(
                             'For the time before the change of plan that is due, {amount} net is not credited yet. The deletion loses this credit of the subscriber’s as well. It is only written if billing runs successfully before the deletion.',
                         notRenewed:
                             'The subscription or an add-on was not renewed up to its end. For the time that is missing, {amount} net is not charged yet, and the deletion loses it. It is only charged if the renewal catches up before the deletion.',
-                        notRenewedBeforeChange:
-                            'The subscription or an add-on was not renewed even before the change of plan that is due. For that time, {amount} net is not charged yet, and the deletion loses it. It is only charged if the change of plan and the renewal are caught up on before the deletion.',
                     },
                     category: 'Kind of reason',
                     categories: {

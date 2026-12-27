@@ -361,7 +361,8 @@ export class TenantDeletionService implements OnModuleInit {
         @Optional()
         @Inject(SubscriberChargeService)
         private readonly charges:
-            (Pick<SubscriberChargeService, 'recordDueCharges'> & AccountsWorkedOut) | null = null,
+            | (Pick<SubscriberChargeService, 'recordChargesBeforeErasing'> & AccountsWorkedOut)
+            | null = null,
     ) {}
 
     /**
@@ -618,19 +619,19 @@ export class TenantDeletionService implements OnModuleInit {
 
     /**
      * Charges what the records of `tenantId` give rise to by `now` and nobody
-     * has written yet; what that threw, or null where it went through. Written
-     * before the deletion begins because the account is derived from the
-     * subscription, which the application erases: what is left out here is never
-     * charged (`SC-PRIV-033`). A tenant that owes nothing more, has no contract,
-     * or whose subscription the application does not find for it gives rise to
-     * nothing.
+     * has written yet, the periods no renewal has opened included; what that
+     * threw, or null where it went through. Written before the deletion begins
+     * because the account is derived from the subscription, which the application
+     * erases: what is left out here is never charged (`SC-PRIV-033`). A tenant
+     * that owes nothing more, has no contract, or whose subscription the
+     * application does not find for it gives rise to nothing.
      */
     private async chargeWhatIsOwed(
         tenantId: string,
         now: Date,
     ): Promise<{ readonly error: unknown } | null> {
         try {
-            await this.charges?.recordDueCharges(tenantId, now);
+            await this.charges?.recordChargesBeforeErasing(tenantId, now);
             return null;
         } catch (error) {
             return { error };

@@ -151,9 +151,6 @@ function unchargedLines({ uncharged, heldBy }: AdminTenantDeletionPreviewAllowed
     const { due, awaitingRenewal, upToPlanChange } = uncharged;
     const holdSaysIt = heldBy.some(({ reason }) => reason === 'plan-change-due');
     const forWhen = upToPlanChange ? ' for the time before the change of its plan' : '';
-    const catchesUp = upToPlanChange
-        ? 'the change of its plan and the renewal are made up for before'
-        : 'the renewal catches up before';
     return [
         ...(upToPlanChange && !holdSaysIt ? [`Besides, ${HELD_BY['plan-change-due']}.`] : []),
         ...due.map(
@@ -164,9 +161,8 @@ function unchargedLines({ uncharged, heldBy }: AdminTenantDeletionPreviewAllowed
         ),
         ...awaitingRenewal.map(
             ({ currency, amountNet }) =>
-                `Not renewed and so not charged yet${forWhen}: ` +
-                `${moneyInFixedForm(amountNet, currency)} net. Deleting the tenant loses it, ` +
-                `unless ${catchesUp}.`,
+                `Not renewed and so not charged yet: ${moneyInFixedForm(amountNet, currency)} ` +
+                'net. Deleting the tenant loses it, unless the renewal catches up before.',
         ),
     ];
 }

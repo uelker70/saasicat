@@ -15852,6 +15852,12 @@ _Tested by:_
         - stored without a window, the plan’s boundaries moved from half past two to three by the
           clocks: no period of minutes
         - booked inside a month: its share of that month, then whole months
+    - a scheduled change comes due while the renewal is behind
+        - ${when}: ${JSON.stringify(charged)}
+        - ${first} before the change is made: the add-on it ends has cost its last month, once
+        - a year no renewal opened is charged before the change into months closes it
+        - where no run makes scheduled changes, the account waits for none and charges nothing ahead
+          of the renewal
 - `packages/nest/tests/a-late-run-writes-what-a-daily-run-wrote.test.js`
     - an end declared before the renewal job stood still, taking effect while it does
         - of the subscription, on a boundary: both months of the plan and of the add-on that ends
@@ -15868,7 +15874,8 @@ _Tested by:_
         - an end at once ${what}, after the row’s window was over: no month and no credit
         - an end declared after the row’s window was over
         - an end recorded as its date alone, as older rows hold it
-        - a plan change due before the end ${where}: neither price from the row’s window on
+        - a plan change due before the end in an installation that makes none: neither price from
+          the row’s window on
         - an application that moves no window: the window of the row, and no more
 - `packages/nest/tests/a-subscriber-account-records-its-charges.test.js`
     - every period is charged, at the price in force when it starts
@@ -22345,6 +22352,16 @@ _Tested by:_
         - ${what}: February ${february}, March ${march}
     - the plan a charged period is said to be of
         - it is the one of the change made late, not of a contract written in between: ${name}
+- `packages/nest/tests/a-late-renewal-charges-every-period.test.js`
+    - a scheduled change comes due while the renewal is behind
+        - ${when}: ${JSON.stringify(charged)}
+        - ${first} before the change is made: the add-on it ends has cost its last month, once
+        - a year no renewal opened is charged before the change into months closes it
+        - where no run makes scheduled changes, the account waits for none and charges nothing ahead
+          of the renewal
+- `packages/nest/tests/a-late-run-writes-what-a-daily-run-wrote.test.js`
+    - a plan change due before the end that no run has made yet: the months before its date, and
+      none from it on
 - `packages/nest/tests/a-scheduled-change-is-charged-when-it-is-made.test.js`
     - the run charges the change it makes
         - its first period is on the account at the new price once the change is made, and no period
@@ -27284,16 +27301,17 @@ Where the application's renewal is behind, that charging passes over the periods
 though the deletion loses them too. What they come to is named as a second amount, taken from the
 same charges once the renewal has caught up, with the words that only then it is charged.
 
-While a change of the plan is due and not made, nothing is charged from its date on: both amounts
-are what is open for the time before it, and are named so. That more is lost is said beside them: by
-the hold, or, where it is not known whether the subscription is a pilot and so the hold is not named,
-in a sentence of its own. Where the account cannot be read, no amount is named; the hold says that
+While a change of the plan is due and not made, nothing is charged from its date on: the amount is
+what is open for the time before it, and is named so. It holds the periods no renewal opened, since
+up to that date the charging does not wait for one. That more is lost is said beside it: by the
+hold, or, where it is not known whether the subscription is a pilot and so the hold is not named, in
+a sentence of its own. Where the account cannot be read, no amount is named; the hold says that
 nobody knows it.
 
-Where it stops: where a contract still misses something that the next charging writes first, what
-waits for that is in neither amount; nor is a period no renewal opens any more, such as the time
-after a cancellation that was declared only once the period before it was over (`SC-PRIC-149`), since
-nothing would charge it without the deletion either.
+Where it stops: where a contract still misses something that the next charging writes first, that
+charging can come to more or less than the amounts named; in neither of them is a period no renewal
+opens any more, such as the time after a cancellation that was declared only once the period before
+it was over (`SC-PRIC-149`), since nothing would charge it without the deletion either.
 
 The amounts are part of what the operator confirms (`SC-UI-017`): where one of them is another by
 then, the confirmation is refused with the preview as it stands.
@@ -27318,8 +27336,8 @@ _Tested by:_
     - what the renewal has not opened yet is said as well, with its amount
         - ${what}: ${JSON.stringify([open, awaitingRenewal])}, which is what the renewal then
           charges
-        - before a change of plan that is due: the month the change will open, charged once it is
-          made
+        - before a change of plan that is due: with what is open, since a charge waits for no
+          renewal there
     - an amount that ends at a change of plan says so, whatever holds the deletion
         - ${what}: the hold does not name the change, the amount does
         - a tenant that never had a contract is charged nothing before or after it
@@ -40253,25 +40271,26 @@ _Tested by:_
 
 ### SC-PRIV-033 — A tenant is not deleted while a change of its plan is due and not made
 
-🟢 💰 A subscriber chose a plan from 1 December, the change cannot be made, and the subscription
-ends. From that date on nothing is charged until the change is made (`SC-PRIC-147`), and once the
-tenant is deleted nothing can be charged any more. So the deletion waits from its day on, says so in
-the server log once a day, and keeps with the end from when a run first found the hold and by what
+🟢 💰 A subscriber chose a plan from 1 December, the change cannot be made, and the subscription ends.
+From that date on nothing is charged until the change is made (`SC-PRIC-147`), and once the tenant
+is deleted nothing can be charged any more. So the deletion waits from its day on, says so in the
+server log once a day, and keeps with the end from when a run first found the hold and by what
 (`SC-PRIV-029`). Before it begins the deletion of a tenant nothing holds, the run charges what the
-tenant still owes; where that fails it does not begin, and the next run tries again. An account that
-cannot be read, so that nobody can tell what is owed, holds the deletion as well. The operator's
-page names either hold, and the operator may delete the tenant all the same (`SC-ADM-075`). The day
-and the reminders stay as announced: a run finds the hold gone and deletes, with nobody deciding
-anything in between.
+tenant still owes, the periods included that the application's renewal never opened; where that
+fails it does not begin, and the next run tries again. An account that cannot be read, so that
+nobody can tell what is owed, holds the deletion as well. The operator's page names either hold, and
+the operator may delete the tenant all the same (`SC-ADM-075`). The day and the reminders stay as
+announced: a run finds the hold gone and deletes, with nobody deciding anything in between.
 
 Where it stops: a change that the end of the subscription settles, or that belongs to a trial, is
 not waited for, since it is never made; an installation without a run that makes scheduled changes
 holds nothing; a tenant that never had a contract is not held, since it was charged nothing; a
 retirement's move that is due and not made does not hold; an installation without a journal charges
-nothing; a charge that can be worked out and not be written keeps the deletion from beginning
-without being named on the page, only in the server log; and where the operator deletes the tenant,
-what is not charged by then is lost. The wait has no end of its own: a change that can never be
-made, or an account that can never be read, holds the tenant until the operator deletes it.
+nothing; a period no renewal opens any more (`SC-PRIC-149`) is not charged by this run either; a
+charge that can be worked out and not be written keeps the deletion from beginning without being
+named on the page, only in the server log; and where the operator deletes the tenant, what is not
+charged by then is lost. The wait has no end of its own: a change that can never be made, or an
+account that can never be read, holds the tenant until the operator deletes it.
 
 _Source:_ #339 (decided 2026-12-26)
 
@@ -40309,6 +40328,7 @@ _Tested by:_
         - is charged first, once, and stays charged after the deletion
         - and cannot be charged this once: nothing begins, the log says why, and the next run
           charges and deletes
+        - is charged where the renewal is behind too — ${what}: ${JSON.stringify(owed)}
         - of one tenant, not charged, holds up no other
         - is asked for only of a tenant nothing holds, and only when its deletion begins
         - ${what}: the deletion begins as on any day, and nothing is charged for it
@@ -40353,8 +40373,8 @@ _Tested by:_
         - while a change of plan is due and not made: what is open up to its date, beside the hold
         - where the account cannot be read, no amount is claimed: null beside the hold that says so
     - what the renewal has not opened yet is said as well, with its amount
-        - before a change of plan that is due: the month the change will open, charged once it is
-          made
+        - before a change of plan that is due: with what is open, since a charge waits for no
+          renewal there
     - an amount that ends at a change of plan says so, whatever holds the deletion
         - ${what}: the hold does not name the change, the amount does
         - a tenant that never had a contract is charged nothing before or after it

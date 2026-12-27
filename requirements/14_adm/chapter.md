@@ -1468,16 +1468,17 @@ Where the application's renewal is behind, that charging passes over the periods
 though the deletion loses them too. What they come to is named as a second amount, taken from the
 same charges once the renewal has caught up, with the words that only then it is charged.
 
-While a change of the plan is due and not made, nothing is charged from its date on: both amounts
-are what is open for the time before it, and are named so. That more is lost is said beside them: by
-the hold, or, where it is not known whether the subscription is a pilot and so the hold is not named,
-in a sentence of its own. Where the account cannot be read, no amount is named; the hold says that
+While a change of the plan is due and not made, nothing is charged from its date on: the amount is
+what is open for the time before it, and is named so. It holds the periods no renewal opened, since
+up to that date the charging does not wait for one. That more is lost is said beside it: by the
+hold, or, where it is not known whether the subscription is a pilot and so the hold is not named, in
+a sentence of its own. Where the account cannot be read, no amount is named; the hold says that
 nobody knows it.
 
-Where it stops: where a contract still misses something that the next charging writes first, what
-waits for that is in neither amount; nor is a period no renewal opens any more, such as the time
-after a cancellation that was declared only once the period before it was over (`SC-PRIC-149`), since
-nothing would charge it without the deletion either.
+Where it stops: where a contract still misses something that the next charging writes first, that
+charging can come to more or less than the amounts named; in neither of them is a period no renewal
+opens any more, such as the time after a cancellation that was declared only once the period before
+it was over (`SC-PRIC-149`), since nothing would charge it without the deletion either.
 
 The amounts are part of what the operator confirms (`SC-UI-017`): where one of them is another by
 then, the confirmation is refused with the preview as it stands.
@@ -1502,8 +1503,8 @@ _Tested by:_
     - what the renewal has not opened yet is said as well, with its amount
         - ${what}: ${JSON.stringify([open, awaitingRenewal])}, which is what the renewal then
           charges
-        - before a change of plan that is due: the month the change will open, charged once it is
-          made
+        - before a change of plan that is due: with what is open, since a charge waits for no
+          renewal there
     - an amount that ends at a change of plan says so, whatever holds the deletion
         - ${what}: the hold does not name the change, the amount does
         - a tenant that never had a contract is charged nothing before or after it

@@ -1239,6 +1239,12 @@ _Tested by:_
         - stored without a window, the plan’s boundaries moved from half past two to three by the
           clocks: no period of minutes
         - booked inside a month: its share of that month, then whole months
+    - a scheduled change comes due while the renewal is behind
+        - ${when}: ${JSON.stringify(charged)}
+        - ${first} before the change is made: the add-on it ends has cost its last month, once
+        - a year no renewal opened is charged before the change into months closes it
+        - where no run makes scheduled changes, the account waits for none and charges nothing ahead
+          of the renewal
 - `packages/nest/tests/a-late-run-writes-what-a-daily-run-wrote.test.js`
     - an end declared before the renewal job stood still, taking effect while it does
         - of the subscription, on a boundary: both months of the plan and of the add-on that ends
@@ -1255,7 +1261,8 @@ _Tested by:_
         - an end at once ${what}, after the row’s window was over: no month and no credit
         - an end declared after the row’s window was over
         - an end recorded as its date alone, as older rows hold it
-        - a plan change due before the end ${where}: neither price from the row’s window on
+        - a plan change due before the end in an installation that makes none: neither price from
+          the row’s window on
         - an application that moves no window: the window of the row, and no more
 - `packages/nest/tests/a-subscriber-account-records-its-charges.test.js`
     - every period is charged, at the price in force when it starts
@@ -7732,6 +7739,16 @@ _Tested by:_
         - ${what}: February ${february}, March ${march}
     - the plan a charged period is said to be of
         - it is the one of the change made late, not of a contract written in between: ${name}
+- `packages/nest/tests/a-late-renewal-charges-every-period.test.js`
+    - a scheduled change comes due while the renewal is behind
+        - ${when}: ${JSON.stringify(charged)}
+        - ${first} before the change is made: the add-on it ends has cost its last month, once
+        - a year no renewal opened is charged before the change into months closes it
+        - where no run makes scheduled changes, the account waits for none and charges nothing ahead
+          of the renewal
+- `packages/nest/tests/a-late-run-writes-what-a-daily-run-wrote.test.js`
+    - a plan change due before the end that no run has made yet: the months before its date, and
+      none from it on
 - `packages/nest/tests/a-scheduled-change-is-charged-when-it-is-made.test.js`
     - the run charges the change it makes
         - its first period is on the account at the new price once the change is made, and no period

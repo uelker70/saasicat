@@ -222,7 +222,6 @@ function unchargedLinesOf(
     const words = messages.byOperator.uncharged;
     const owed = upToPlanChange ? words.owedBeforeChange : words.owed;
     const credit = upToPlanChange ? words.creditBeforeChange : words.credit;
-    const notRenewed = upToPlanChange ? words.notRenewedBeforeChange : words.notRenewed;
     const holdSaysIt = heldBy.some(({ reason }) => reason === 'plan-change-due');
     return [
         ...(upToPlanChange && !holdSaysIt ? [messages.reasons['plan-change-due']] : []),
@@ -232,7 +231,7 @@ function unchargedLinesOf(
             }),
         ),
         ...awaitingRenewal.map(({ currency, amountNet }) =>
-            formatMessage(notRenewed, { amount: write.money(amountNet, currency) }),
+            formatMessage(words.notRenewed, { amount: write.money(amountNet, currency) }),
         ),
     ];
 }

@@ -128,6 +128,13 @@ async function addOns(): Promise<VueWrapper> {
     return page.wrapper;
 }
 
+const promoCode = (): VueWrapper =>
+    mountAt(
+        PromoCodeDetailPage,
+        { id: 'c-1', options: {} },
+        { detail: async () => ({ promo: PROMO, redemptions: [], stats: STATS }) },
+    );
+
 describe('an installation that sells in francs reads francs', () => {
     test.each<[string, () => Promise<VueWrapper>, string[]]>([
         ['in the list of plans', async () => shown(await openPlans(FRANCS)), ['CHF 1,234']],
@@ -208,13 +215,8 @@ describe('an installation that sells in francs reads francs', () => {
         ],
         [
             'on the page of a promo code',
-            async () =>
-                mountAt(
-                    PromoCodeDetailPage,
-                    { id: 'c-1', options: {} },
-                    { detail: async () => ({ promo: PROMO, redemptions: [], stats: STATS }) },
-                ),
-            ['CHF 7.50', 'CHF 49', '(CHF gross)', 'Allow CHF 0 invoice', 'CHF 240.50'],
+            async () => promoCode(),
+            ['CHF 7.50', 'CHF 49', '(CHF gross)', 'Allow CHF 0 invoice'],
         ],
     ])('%s', async (_where, open, prices) => {
         const wrapper = await open();
@@ -223,6 +225,18 @@ describe('an installation that sells in francs reads francs', () => {
         const screen = screenOf(wrapper);
         for (const price of prices) expect(screen).toContain(price);
         expect(screen).not.toContain('€');
+    });
+
+    test('what a promo code has cost comes without a currency and is written without one', async () => {
+        const wrapper = promoCode();
+        await settle();
+
+        const { text } = wrapper
+            .findAllComponents({ name: 'KvBlock' })
+            .map((fact) => ({ label: fact.props('label'), text: plain(fact.text()) }))
+            .find(({ label }) => label === 'Revenue deduction, gross')!;
+        expect(text).toContain('240.50');
+        expect(text).not.toMatch(/CHF|€/);
     });
 
     test('in the form of a promo code, at its kind, its fields and its preview', async () => {

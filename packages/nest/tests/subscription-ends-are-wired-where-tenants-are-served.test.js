@@ -531,7 +531,7 @@ describe("the application's stores a tenant is erased from, which the ends canno
         const reasonsOf = (heldBy = []) => heldBy.map(({ reason }) => reason);
         const charged = t.mock.method(
             find(SubscriberChargeService),
-            'recordDueCharges',
+            'recordChargesBeforeErasing',
             async () => [],
         );
         t.mock.method(find(SubscriberChargeService), 'workOutDueCharges', workOutDueCharges);

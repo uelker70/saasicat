@@ -1471,7 +1471,8 @@ export class RenewalJob {
 
 Renew a subscription whose scheduled plan change is due and not made yet like any other, its add-ons
 included. `recordDueCharges` charges nothing from the date of such a change on until the change is
-made, so it does not matter which of your two jobs comes first: see
+made, and everything before that date, also a period you have not renewed yet. So it does not matter
+which of your two jobs comes first: see
 [A scheduled plan change comes due](#a-scheduled-plan-change-comes-due).
 
 The windows to write are what `computeNextPeriod` answers for the subscription and
@@ -4487,18 +4488,18 @@ the region (`de` for `de-AT`), and otherwise `en`.
   subscription settles, one of a trial, and a retirement's move that is due hold nothing. The wait
   has no end of its own.
 - **What is still owed is charged first.** Before the run begins the deletion of a tenant nothing
-  holds, it brings the tenant's account up to date with `SubscriberChargeService.recordDueCharges`,
-  since the charges are derived from the subscription your erasers remove. Where that fails, the
-  deletion does not begin, the server log says why, and the next run tries again. Where the account
-  cannot even be read — a row of it holds a value this version does not know, or a store does not
-  answer —, the platform holds the deletion for it (`account-unreadable`, counted as held): the
-  tenant's page says so, and the operator may delete the tenant all the same and gives up what is
-  owed. Where it can be read and only writing the charge fails, the run counts the tenant as
-  `failed`, and the page still says that the next run deletes it. It writes only what your renewal
-  left out of the windows it opened, and nothing for a tenant without a contract. A period your
-  renewal never opened is not charged by the run either and is lost with the tenant, so keep the
-  ended subscriptions and bookings among the rows your renewal asks for. A deletion the operator
-  begins with their own hand charges nothing first; its preview
+  holds, it brings the tenant's account up to date with
+  `SubscriberChargeService.recordChargesBeforeErasing`, since the charges are derived from the
+  subscription your erasers remove. That writes what `recordDueCharges` writes, and the periods your
+  renewal never opened as well. Where that fails, the deletion does not begin, the server log says
+  why, and the next run tries again. Where the account cannot even be read — a row of it holds a
+  value this version does not know, or a store does not answer —, the platform holds the deletion
+  for it (`account-unreadable`, counted as held): the tenant's page says so, and the operator may
+  delete the tenant all the same and gives up what is owed. Where it can be read and only writing
+  the charge fails, the run counts the tenant as `failed`, and the page still says that the next run
+  deletes it. It writes nothing for a tenant without a contract, and no period your renewal would
+  not open any more either, such as those after a cancellation declared only once the row's window
+  was over. A deletion the operator begins with their own hand charges nothing first; its preview
   [names what is lost](#deleting-a-tenant-with-the-operators-own-hand).
 - **The brake first.** The run asks the installation's mark once
   ([Mark the installation before the first deletion](#mark-the-installation-before-the-first-deletion)).
@@ -4707,12 +4708,13 @@ contract running past the end (`409 TENANT_DELETION_CONTRACT_STILL_RUNNING`).
       charges no period past the window of a row, so where your renewal stopped, `due` leaves out the
       periods it has not opened. Renew the tenant's rows before the deletion, and they are charged
       ([The subscriber's account](#the-subscribers-account)).
-    - `upToPlanChange` is `true` while a change of plan is due and not made. Both amounts are then
-      those up to its date; the time after it is lost as well, and the page says both.
-    - **What waits for a contract is in neither amount.** Where a contract misses something, such as
-      an add-on whose contract could not be written, `recordDueCharges` writes the contract first
-      and then charges it. The preview writes nothing, so its amounts can be lower than what such a
-      run charges.
+    - `upToPlanChange` is `true` while a change of plan is due and not made. `due` is then what is
+      open up to its date, the periods your renewal has not opened included, and `awaitingRenewal` is
+      empty. The time after that date is lost as well, and the page says both.
+    - **What a contract misses can move both amounts.** `recordDueCharges` first writes what a
+      contract lacks and then charges by it; the preview writes nothing. So a run can charge more than
+      the preview names, where the contract of an add-on could not be written, or less, where the
+      reduction for a withdrawn feature could not.
 
     A run that charges one of them between the preview and the confirmation changes the preview, and
     the confirmation is refused.

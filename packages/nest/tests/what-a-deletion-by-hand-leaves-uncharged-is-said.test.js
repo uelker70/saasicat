@@ -10,17 +10,19 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import 'reflect-metadata';
 
-import { sumToCents } from '@saasicat/core';
-
 import { utc } from './helpers/charge-journal.js';
 import {
     OCTOBER,
+    RENEWAL_BEHIND,
     SEPTEMBER,
     TENANT,
     amountsOf,
     anAccountNoRenewalCameTo,
     anAccountThatWaits,
+    eur,
+    sumsOf,
     theChangeIsMade,
+    withoutAContract,
 } from './helpers/an-ended-tenant-and-its-account.js';
 import {
     OPERATOR,
@@ -39,7 +41,6 @@ import {
     workedOut,
 } from './helpers/tenant-deletion.js';
 
-const eur = (amountNet) => ({ currency: 'EUR', amountNet });
 /** What a preview says of an account of which `due` is open and every period opened, unless `given`. */
 const uncharged = (due = [], given = {}) => ({
     due,
@@ -65,24 +66,6 @@ async function octoberOpen(given = {}, options = {}) {
 const isAPilot = ({ account }) => {
     account.subscription.isPilot = true;
 };
-
-/** The account of a tenant that never had a contract, as a pilot has none. */
-const withoutAContract = ({ account }) => {
-    account.contracts.list = async () => [];
-};
-
-/** What `charges` come to per currency, as the test adds them. */
-function sumsOf(charges) {
-    const codes = [...new Set(charges.map(({ currency }) => currency))].sort();
-    return codes.map((currency) => ({
-        currency,
-        amountNet: sumToCents(
-            ...charges
-                .filter((charge) => charge.currency === currency)
-                .map(({ amountNet }) => amountNet),
-        ),
-    }));
-}
 
 // @requirement SC-ADM-077 — Before a deletion by hand the operator reads how much is not charged yet
 describe('what is not charged yet of a tenant the operator deletes by hand', () => {
@@ -221,67 +204,7 @@ describe('what is not charged yet of a tenant the operator deletes by hand', () 
 
 // @requirement SC-ADM-077 — Before a deletion by hand the operator reads how much is not charged yet
 describe('what the renewal has not opened yet is said as well, with its amount', () => {
-    for (const { what, given, prepare, open, awaitingRenewal } of [
-        {
-            what: 'the last month is not opened, the one before it charged',
-            open: [],
-            awaitingRenewal: [eur(49)],
-        },
-        {
-            what: 'the month before is open too: each amount by itself',
-            given: { openSeptemberAt: 49.5 },
-            open: [eur(49.5)],
-            awaitingRenewal: [eur(49.5)],
-        },
-        {
-            what: 'two months are not opened, the end having been declared before them',
-            given: { openSeptemberAt: 49 },
-            prepare: ({ account }) => {
-                account.subscription.canceledAt = utc('2026-08-20');
-                account.roll(utc('2026-08-01'), utc('2026-09-01'));
-            },
-            open: [],
-            awaitingRenewal: [eur(98)],
-        },
-        {
-            what: 'the add-on is behind with its plan',
-            given: { addOn: true },
-            open: [],
-            awaitingRenewal: [eur(54)],
-        },
-        {
-            what: 'only the add-on is behind',
-            given: { addOn: true },
-            prepare: async ({ account }) => {
-                account.roll(utc('2026-10-01'), utc('2026-11-01'));
-                await account.charge(utc('2026-10-02'));
-            },
-            open: [],
-            awaitingRenewal: [eur(5)],
-        },
-        {
-            what: 'the end was declared once the month on the row was over: no renewal opens more',
-            prepare: ({ account }) => {
-                account.subscription.canceledAt = utc('2026-10-01');
-            },
-            open: [],
-            awaitingRenewal: [],
-        },
-        {
-            what: 'the end is that of the month on the row',
-            prepare: ({ account }) => {
-                account.subscription.canceledEffectiveAt = utc('2026-10-01');
-            },
-            open: [],
-            awaitingRenewal: [],
-        },
-        {
-            what: 'no contract was ever written',
-            prepare: withoutAContract,
-            open: [],
-            awaitingRenewal: [],
-        },
-    ]) {
+    for (const { what, given, prepare, open, awaitingRenewal } of RENEWAL_BEHIND) {
         test(`${what}: ${JSON.stringify([open, awaitingRenewal])}, which is what the renewal then charges`, async () => {
             const world = await anAccountNoRenewalCameTo(given);
             await prepare?.(world);
@@ -302,20 +225,17 @@ describe('what the renewal has not opened yet is said as well, with its amount',
     }
 
     // @requirement SC-PRIV-033 — A tenant is not deleted while a change of its plan is due and not made
-    test('before a change of plan that is due: the month the change will open, charged once it is made', async () => {
-        const world = await anAccountThatWaits({ openSeptemberAt: 49 });
+    test('before a change of plan that is due: with what is open, since a charge waits for no renewal there', async () => {
+        const world = await anAccountThatWaits({ openSeptemberAt: 49, addOn: true });
         const { account } = world;
         account.roll(utc('2026-08-01'), utc('2026-09-01'));
 
         const preview = await operatorOf(world).operator.preview(NAMED, WEEKS_AFTER);
 
-        assert.deepEqual(
-            preview.uncharged,
-            uncharged([], { awaitingRenewal: [eur(49)], upToPlanChange: true }),
-        );
-        await theChangeIsMade(account);
+        assert.deepEqual(preview.uncharged, uncharged([eur(54)], { upToPlanChange: true }));
+        const alreadyWritten = account.ledger.rows.length;
         await account.charge(WEEKS_AFTER);
-        assert.deepEqual(amountsOf(account).slice(1), [SEPTEMBER, OCTOBER]);
+        assert.deepEqual(sumsOf(account.ledger.rows.slice(alreadyWritten)), [eur(54)]);
     });
 });
 

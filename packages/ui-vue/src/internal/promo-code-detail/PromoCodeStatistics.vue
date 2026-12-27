@@ -8,15 +8,17 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 
+import { writePrice } from '../../client/price-input.js';
 import type { PromoDetail } from '../../client/resources/promo-codes.resource.js';
 import KvBlock from '../../ui/data/KvBlock.vue';
 import AdminEmptyState from '../../ui/feedback/AdminEmptyState.vue';
-import { useInstallationCurrency } from '../../vue/use-installation-currency.js';
 import { useSaMessages, useSuperAdminI18n } from '../../vue/use-super-admin-i18n.js';
 
 // How often a promo code was checked and redeemed, and what it cost. The route
 // is the application's, so a figure it does not send is left out rather than
-// shown as nought.
+// shown as nought. What the code cost is a sum the application worked out over
+// what was billed, and it names no currency, so it is written as a bare amount:
+// the installation's own currency may not be the one it was billed in.
 
 const props = defineProps<{
     stats: PromoDetail['stats'] | null | undefined;
@@ -25,7 +27,6 @@ const props = defineProps<{
 const msg = useSaMessages('promos');
 const common = useSaMessages('common');
 const { intlLocale } = useSuperAdminI18n();
-const currency = useInstallationCurrency();
 
 const facts = computed<Array<{ label: string; value: string }>>(() => {
     const labels = msg.value.detail.statistics;
@@ -50,7 +51,7 @@ const facts = computed<Array<{ label: string; value: string }>>(() => {
             ? [
                   {
                       label: labels.revenueDeductionGross,
-                      value: currency.money(deduction),
+                      value: writePrice(String(deduction), intlLocale.value),
                   },
               ]
             : []),
