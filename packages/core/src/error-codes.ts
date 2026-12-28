@@ -106,6 +106,14 @@ export const CATALOG_ERROR_CODES = {
     BUNDLE_VERSION_VALID_UNTIL_INVALID: 'BUNDLE_VERSION_VALID_UNTIL_INVALID',
     BUNDLE_VERSION_VALID_UNTIL_BEFORE_FROM: 'BUNDLE_VERSION_VALID_UNTIL_BEFORE_FROM',
 
+    /**
+     * The code says of features that they replace each other in a circle, so
+     * none of them has a name of today by which two versions could be compared.
+     * Carries the circle, `A → B → A`. It is corrected in the code: no
+     * confirmation of the operator's answers it.
+     */
+    FEATURE_REPLACES_CYCLE: 'FEATURE_REPLACES_CYCLE',
+
     /** Publish blocked by strict mode. Carries `warnings[]` with own codes. */
     STRICT_MODE_VIOLATIONS: 'STRICT_MODE_VIOLATIONS',
 

@@ -8,13 +8,14 @@ import assert from 'node:assert/strict';
 import {
     buildReplacedByIndex,
     featuresAsGranted,
+    replacesCycleIn,
     standingNamesOf,
-} from '../dist/entitlement/index.js';
-import { discoveryWhere } from './helpers/features-of-the-code.js';
+} from '../dist/index.js';
+import { declaring } from '../../ui-vue/tests/support/versions-that-rename.mjs';
 
-const RENAMED = { NEW: 'OLD' };
-const CHAIN = { B: 'A', C: 'B' };
-const SPLIT = { A: 'OLD', B: 'OLD' };
+const RENAMED = { NEW: ['OLD'] };
+const CHAIN = { B: ['A'], C: ['B'] };
+const SPLIT = { A: ['OLD'], B: ['OLD'] };
 
 // @requirement SC-MKT-040 — The public catalogue names a feature as it is granted today
 describe('the names a catalogue shows features by', () => {
@@ -48,15 +49,43 @@ describe('the names a catalogue shows features by', () => {
         ['no feature at all', [], []],
     ]) {
         test(`${what}: named as granted, and the same when named again`, () => {
-            const granted = featuresAsGranted(
-                buildReplacedByIndex(discoveryWhere(replacing).features),
-                (key) => planned.includes(key),
+            const granted = featuresAsGranted(buildReplacedByIndex(declaring(replacing)), (key) =>
+                planned.includes(key),
             );
 
             const named = standingNamesOf(features, granted);
 
             assert.deepEqual(named, names);
             assert.deepEqual(standingNamesOf(named, granted), names);
+        });
+    }
+});
+
+describe('features that replace each other in a circle', () => {
+    for (const [what, replacing, cycle] of [
+        ['two that were renamed there and back', { B: ['A'], A: ['B'] }, ['A', 'B', 'A']],
+        [
+            'three in a row, reached from outside',
+            { A: ['OLD', 'C'], B: ['A'], C: ['B'] },
+            ['A', 'B', 'C', 'A'],
+        ],
+        ['a chain', CHAIN, null],
+        ['a split that is merged again', { A: ['OLD'], B: ['OLD'], C: ['A', 'B'] }, null],
+        ['a feature that names itself', { A: ['A'] }, null],
+        ['none at all', {}, null],
+    ]) {
+        test(`${what}: ${cycle ? 'named, and refused as an index' : 'no circle'}`, () => {
+            const declared = declaring(replacing);
+
+            assert.deepEqual(replacesCycleIn(declared), cycle);
+            if (cycle) {
+                assert.throws(
+                    () => buildReplacedByIndex(declared),
+                    (error) => error.message.includes(cycle.join(' → ')),
+                );
+            } else {
+                assert.doesNotThrow(() => buildReplacedByIndex(declared));
+            }
         });
     }
 });

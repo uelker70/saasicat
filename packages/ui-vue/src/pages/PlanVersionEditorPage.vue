@@ -10,6 +10,7 @@
         :available-quotas="area.availableQuotas.value"
         :available-bundles="area.availableBundles.value"
         :feature-registry="area.featureRegistry.value"
+        :standing-names="area.standingNames.value"
         :plan-display-name="area.plan.value.label"
         :save-error="area.saveError.value"
         :predecessor-version="predecessor"

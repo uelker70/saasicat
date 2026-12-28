@@ -37,6 +37,7 @@ import type { VersionChange } from '@saasicat/core';
 import { formatMessage } from '../../client/i18n/format.js';
 import type { KeyLabels } from '../../client/strict-mode-hints.js';
 import { quotaKeyOfField } from '../../client/version-change-fields.js';
+import { featuresWithKeys } from '../../client/version-changes.js';
 import { useInstallationCurrency } from '../../vue/use-installation-currency.js';
 import { useSaMessages, useSuperAdminI18n } from '../../vue/use-super-admin-i18n.js';
 
@@ -59,9 +60,12 @@ const msg = useSaMessages('planVersions');
 const { intlLocale } = useSuperAdminI18n();
 const currency = useInstallationCurrency();
 
+const RENAMED = 'features.renamed';
+
 const defaultFieldLabels = computed<Record<string, string>>(() => ({
     'features.added': msg.value.diffFields.featuresAdded,
     'features.removed': msg.value.diffFields.featuresRemoved,
+    [RENAMED]: msg.value.diffFields.featuresRenamed,
     monthlyNet: msg.value.diffFields.monthlyNet,
     yearlyNet: msg.value.diffFields.yearlyNet,
     unitSize: msg.value.diffFields.unitSize,
@@ -106,7 +110,10 @@ function formatValue(field: string, value: unknown): string {
     if (value === null || value === undefined) return '–';
     if (Array.isArray(value)) {
         if (value.length === 0) return '–';
-        return value.map((key) => props.valueLabels?.[String(key)] ?? String(key)).join(', ');
+        const keys = value.map(String);
+        const nameOf = (key: string) => props.valueLabels?.[key];
+        if (field === RENAMED) return featuresWithKeys(keys, nameOf);
+        return keys.map((key) => nameOf(key) ?? key).join(', ');
     }
     if (PRICE_FIELDS.has(field)) return currency.money(String(value));
     if (typeof value === 'number') return value.toLocaleString(intlLocale.value);
@@ -192,6 +199,10 @@ function formatValue(field: string, value: unknown): string {
 .sa-diff-preview__values .old {
     color: var(--sa-color-fg-secondary);
     text-decoration: line-through;
+}
+/* What a neutral line had before is still there, so it is not struck out. */
+.sa-diff-preview__row--neutral .old {
+    text-decoration: none;
 }
 .sa-diff-preview__values .new {
     color: inherit;

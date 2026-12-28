@@ -16,8 +16,7 @@ taking it away. One that brings more for a higher price can be taken at once ins
 of the term, and one that changes nothing else is not offered. The preview of a plan change, the
 offer of a newer version and the notice of a retirement name the feature by its new key, and the
 rename neither as lost nor as gained; a retirement announced before the rename does so too, on the
-customer's page and in its reminder. Publishing a version still compares the keys as written and
-asks you to confirm.
+customer's page and in its reminder.
 
 A page that takes an offer can send the kind of offer it showed, as `class`. Where the kind changed
 meanwhile, the switch is refused with `VERSION_OFFER_CHANGED` or `BUNDLE_VERSION_OFFER_CHANGED` and

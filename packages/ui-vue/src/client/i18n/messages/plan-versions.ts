@@ -12,6 +12,7 @@ export const planVersionsMessages = defineMessages(
         diffFields: {
             featuresAdded: 'Hinzugefügte Funktionen',
             featuresRemoved: 'Entfernte Funktionen',
+            featuresRenamed: 'Umbenannte Funktionen',
             quota: 'Kontingent „{key}“',
             monthlyNet: 'Monatspreis (netto)',
             yearlyNet: 'Jahrespreis (netto)',
@@ -31,6 +32,7 @@ export const planVersionsMessages = defineMessages(
         diffFields: {
             featuresAdded: 'Added features',
             featuresRemoved: 'Removed features',
+            featuresRenamed: 'Renamed features',
             quota: 'Quota “{key}”',
             monthlyNet: 'Monthly price (net)',
             yearlyNet: 'Yearly price (net)',

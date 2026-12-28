@@ -57,9 +57,20 @@ as taking `ATLAS` away: if it changes nothing else, nobody is offered it, and ev
 feature. A retirement they were told of before names the new key too, on their page and in its
 reminder.
 
-The publish step itself compares the keys as written. It lists `ATLAS` as removed and asks you to
-confirm, and the route refuses with `PLAN_VERSION_REGRESSION` or `BUNDLE_VERSION_REGRESSION` until
-the request says `forceRegressive: true`. For a rename, confirm it.
+The publish step compares by the new keys as well (`SC-PLAN-032`). A version that only renames is
+published without a confirmation, and the admin names the change on a line of its own, "Renamed
+features: Vehicle search (ATLAS) → Vehicle search (ATLAS_AES)". The route still refuses with
+`PLAN_VERSION_REGRESSION` or `BUNDLE_VERSION_REGRESSION`, until the request says
+`forceRegressive: true`, where the version really takes something away or costs more:
+
+- another feature is missing, a quota is lower or a price is higher;
+- a split leaves out one of its parts;
+- a successor is still `plannedOnly`, so the old key is what was sold. The mark counts in the
+  catalogue's entries and in the plan catalogue your application grants by.
+
+Two features cannot replace each other: rename one there and back, and leave both declarations in the
+code, and publishing a further version is refused with `FEATURE_REPLACES_CYCLE`, which names the
+circle. Take out the `replaces` that no longer holds.
 
 Two things keep what was written (`SC-MKT-040`):
 

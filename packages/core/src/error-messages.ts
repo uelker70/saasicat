@@ -114,6 +114,8 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
         '“Valid until” ({validUntil}) is not a date in the form YYYY-MM-DD.',
     BUNDLE_VERSION_VALID_UNTIL_BEFORE_FROM:
         '“Valid until” ({validUntil}) must be after “Valid from” ({validFrom}).',
+    FEATURE_REPLACES_CYCLE:
+        'In the application, features replace each other in a circle: {cycle}. Versions cannot be compared until this is corrected in the code of the application.',
     STRICT_MODE_VIOLATIONS:
         'The check found something in this version that does not exist in the application or the catalogue, or is not approved.',
     PLAN_NOT_FOUND: 'Plan “{planId}” was not found.',

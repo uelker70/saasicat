@@ -180,6 +180,38 @@ describe('the dialog on the page of a plan', () => {
         expect(dialogText()).toContain('Yes, the price of 0.00 is meant');
     });
 
+    test('names the price the refusal names, where the draft was made dearer meanwhile', async () => {
+        const app = keep(
+            await openThePlan({
+                ...versions(FIRST, draft({ monthlyNet: '12.00' })),
+                refuses: () => {
+                    app.server.versions = [FIRST, draft({ monthlyNet: '52.00' })];
+                    return {
+                        status: 422,
+                        body: {
+                            code: 'PLAN_VERSION_REGRESSION',
+                            changes: [
+                                {
+                                    field: 'monthlyNet',
+                                    oldValue: '10.00',
+                                    newValue: '52.00',
+                                    direction: 'REGRESSION',
+                                },
+                            ],
+                        },
+                    };
+                },
+            }),
+        );
+        await press(app, PUBLISH);
+        expect(dialogText()).toContain('€12');
+
+        await confirmWithTheCode();
+
+        expect(dialogText()).not.toContain('€12');
+        expect(document.querySelector('.ppd__facts')?.textContent).toContain('€52');
+    });
+
     test('lists what a refused version takes away in the words of the reader', async () => {
         const app = keep(
             await openThePlan({

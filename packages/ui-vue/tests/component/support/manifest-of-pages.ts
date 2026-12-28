@@ -32,8 +32,21 @@ export function manifestOf(
     };
 }
 
-/** The manifest of an installation that sells in `currency`; EUR is what `manifestOf` names. */
-export function manifestIn(currency: string, pages: string[] = []): AdminManifest {
+/** The features of the plan catalogue, as they are granted. */
+export type GrantedFeature = NonNullable<AdminManifest['planCatalogSnapshot']['features']>[number];
+
+/**
+ * The manifest of an installation that sells in `currency` and grants
+ * `features`; EUR and none named are what `manifestOf` has.
+ */
+export function manifestIn(
+    currency: string,
+    pages: string[] = [],
+    features?: GrantedFeature[],
+): AdminManifest {
     const served = manifestOf(pages);
-    return { ...served, planCatalogSnapshot: { ...served.planCatalogSnapshot, currency } };
+    return {
+        ...served,
+        planCatalogSnapshot: { ...served.planCatalogSnapshot, currency, features },
+    };
 }

@@ -18,6 +18,8 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { computed, defineComponent, h, ref } from 'vue';
 import { createMemoryHistory, createRouter } from 'vue-router';
 
+import { namesAsWritten } from '@saasicat/core';
+
 import PlanReview from '../../src/features/plan/PlanReview.vue';
 import PlanVersionEditor from '../../src/features/plan/PlanVersionEditor.vue';
 import PlanReviewPage from '../../src/pages/PlanReviewPage.vue';
@@ -112,6 +114,7 @@ function mountArea(outcome: { save?: boolean; publish?: boolean } = {}) {
                 availableQuotas: { value: [] } as never,
                 availableBundles: { value: [] } as never,
                 featureRegistry: { value: {} } as never,
+                standingNames: computed(() => namesAsWritten),
                 tenantCounts: { value: { PRO: 3 } } as never,
                 saving: { value: false } as never,
                 publishing: { value: false } as never,

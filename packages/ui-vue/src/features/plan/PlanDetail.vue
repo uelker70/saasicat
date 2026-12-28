@@ -73,9 +73,16 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { isVersionEditable, type PlanRow, type PlanVersionRow } from '@saasicat/core';
+import {
+    compareFeatures,
+    isVersionEditable,
+    type PlanRow,
+    type PlanVersionRow,
+    type StandingNames,
+} from '@saasicat/core';
 import { formatStoredDay, storedDayOf } from '../../client/installation-day.js';
 import { versionOnSale, versionSale } from '../../client/version-sale.js';
+import { featuresWithKeys } from '../../client/version-changes.js';
 import { useInstallationCurrency } from '../../vue/use-installation-currency.js';
 import {
     useAdminErrorText,
@@ -119,6 +126,8 @@ const props = withDefaults(
         availableQuotas?: DiscoveryQuota[];
         availableBundles?: BundleEntry[];
         featureRegistry?: Record<string, FeatureMeta>;
+        /** The names features go by today, which two versions are compared by; as written without. */
+        standingNames?: StandingNames;
         /**
          * Optional callback for `POST /admin/catalog/plan-versions/:id/terminate`.
          * The platform component delegates the HTTP wiring to the consumer
@@ -141,6 +150,7 @@ const props = withDefaults(
         availableQuotas: () => [],
         availableBundles: () => [],
         featureRegistry: () => ({}),
+        standingNames: undefined,
         submitTerminate: undefined,
         retirement: undefined,
     },
@@ -275,14 +285,14 @@ const diff = computed<PlanVersionDiff>(() => {
         return {
             featuresAdded: [] as string[],
             featuresRemoved: [] as string[],
+            featuresRenamed: [],
             quotasAdded: [] as Array<{ key: string; value: number }>,
             quotasRemoved: [] as Array<{ key: string; value: number }>,
             quotasChanged: [] as Array<{ key: string; from: number; to: number }>,
             priceChanged: false,
         };
     }
-    const featuresAdded = to.features.filter((f) => !from.features.includes(f));
-    const featuresRemoved = from.features.filter((f) => !to.features.includes(f));
+    const features = compareFeatures(from.features, to.features, props.standingNames);
     const fromQ = quotasOf(from);
     const toQ = quotasOf(to);
     const quotasAdded: Array<{ key: string; value: number }> = [];
@@ -297,8 +307,9 @@ const diff = computed<PlanVersionDiff>(() => {
             quotasChanged.push({ key: k, from: fv, to: tv });
     }
     return {
-        featuresAdded,
-        featuresRemoved,
+        featuresAdded: features.added,
+        featuresRemoved: features.removed,
+        featuresRenamed: features.renamed,
         quotasAdded,
         quotasRemoved,
         quotasChanged,
@@ -332,6 +343,16 @@ const diffRows = computed<DiffRow[]>(() => {
             tag: msg.value.diff.tagRemoved,
             label: featureLabel(f),
             key: f,
+        });
+    for (const { from, to } of diff.value.featuresRenamed)
+        out.push({
+            id: 'nf-' + from.join('+'),
+            kind: 'renamed',
+            sign: '=',
+            tag: msg.value.diff.tagRenamed,
+            label: msg.value.diff.featureLabel,
+            from: featuresWithKeys(from, featureLabel),
+            to: featuresWithKeys(to, featureLabel),
         });
     for (const q of diff.value.quotasChanged) {
         out.push({
@@ -758,6 +779,11 @@ async function executeTerminate(): Promise<void> {
     hyphens: auto;
     overflow-wrap: anywhere;
 }
+/* The tint of a selected row leaves the subtle shade too faint to read in the
+ * dark theme. */
+.pd-vrow.is-selected :is(.pd-arrow-inf, .pd-validity-sub, .pd-pricing-y, .pd-change-note) {
+    color: var(--sa-color-fg-secondary);
+}
 .pd-row-actions {
     display: flex;
     gap: var(--sa-space-2);
@@ -915,16 +941,22 @@ async function executeTerminate(): Promise<void> {
 }
 .pd-diff-vals {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: var(--sa-space-2);
+    gap: var(--sa-space-1) var(--sa-space-2);
     font: 500 var(--sa-text-sm) var(--sa-font-mono);
+}
+/* A rename holds feature keys, which offer no place to break. */
+.pd-diff-vals > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 .pd-diff-strike {
     text-decoration: line-through;
     color: var(--sa-color-fg-subtle);
 }
 .pd-diff-arrow {
-    color: var(--sa-color-fg-disabled);
+    color: var(--sa-color-fg-subtle);
 }
 .pd-diff-new {
     color: var(--sa-color-positive-fg);

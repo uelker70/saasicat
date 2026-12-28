@@ -103,6 +103,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
+import { compareFeatures, type StandingNames } from '@saasicat/core';
 import { formatMessage } from '../../client/i18n/format.js';
 import { formatStoredDay, storedDayOf } from '../../client/installation-day.js';
 import {
@@ -114,6 +115,7 @@ import {
 } from '../../client/plan-first-day.js';
 import { lastDayOfSale } from '../../client/plan-predecessor.js';
 import { isStoredPrice, storedPrice } from '../../client/price-input.js';
+import { featuresWithKeys } from '../../client/version-changes.js';
 import { useInstallationCurrency } from '../../vue/use-installation-currency.js';
 import { useInstallationDays } from '../../vue/use-installation-days.js';
 import { useSaMessages, useSuperAdminI18n } from '../../vue/use-super-admin-i18n.js';
@@ -169,6 +171,8 @@ const props = withDefaults(
         availableQuotas: DiscoveryQuota[];
         availableBundles: BundleEntry[];
         featureRegistry?: Record<string, FeatureMeta>;
+        /** The names features go by today, which two versions are compared by; as written without. */
+        standingNames?: StandingNames;
         /** Display name of the plan for the live preview (default: planKey). */
         planDisplayName?: string;
         /** Whether the version is published already, and only not on sale yet. */
@@ -183,6 +187,7 @@ const props = withDefaults(
     }>(),
     {
         planDisplayName: undefined,
+        standingNames: undefined,
         published: false,
         saveError: null,
         predecessorVersion: null,
@@ -588,12 +593,21 @@ const DIFF_STYLE = {
         color: 'var(--sa-color-warning-fg)',
         sign: '~',
     },
+    renamed: {
+        bg: 'var(--sa-color-bg-sunken)',
+        border: 'var(--sa-color-border-strong)',
+        color: 'var(--sa-color-fg-secondary)',
+        sign: '=',
+        signBg: 'var(--sa-color-inverse-surface)',
+        keepsFrom: true,
+    },
 } as const;
 
 const diffStyles = computed(() => ({
     added: { ...DIFF_STYLE.added, tag: msg.value.editor.diffTagAdded },
     removed: { ...DIFF_STYLE.removed, tag: msg.value.editor.diffTagRemoved },
     changed: { ...DIFF_STYLE.changed, tag: msg.value.editor.diffTagChanged },
+    renamed: { ...DIFF_STYLE.renamed, tag: msg.value.editor.diffTagRenamed },
 }));
 
 const diffRows = computed<EditorDiffRow[]>(() => {
@@ -604,29 +618,34 @@ const diffRows = computed<EditorDiffRow[]>(() => {
     const out: EditorDiffRow[] = [];
 
     // Features
-    const prevFeatures = new Set(prev.features);
-    const curFeatures = new Set(form.features);
-    for (const f of form.features) {
-        if (!prevFeatures.has(f)) {
-            out.push({
-                id: `add-f-${f}`,
-                section: sections.features,
-                label: featureLabel(f),
-                sub: f,
-                ...style.added,
-            });
-        }
+    const features = compareFeatures(prev.features, form.features, props.standingNames);
+    for (const f of features.added) {
+        out.push({
+            id: `add-f-${f}`,
+            section: sections.features,
+            label: featureLabel(f),
+            sub: f,
+            ...style.added,
+        });
     }
-    for (const f of prev.features) {
-        if (!curFeatures.has(f)) {
-            out.push({
-                id: `rem-f-${f}`,
-                section: sections.features,
-                label: featureLabel(f),
-                sub: f,
-                ...style.removed,
-            });
-        }
+    for (const f of features.removed) {
+        out.push({
+            id: `rem-f-${f}`,
+            section: sections.features,
+            label: featureLabel(f),
+            sub: f,
+            ...style.removed,
+        });
+    }
+    for (const { from, to } of features.renamed) {
+        out.push({
+            id: `ren-f-${from.join('+')}`,
+            section: sections.features,
+            label: msg.value.editor.diffRenamedLabel,
+            from: featuresWithKeys(from, featureLabel),
+            to: featuresWithKeys(to, featureLabel),
+            ...style.renamed,
+        });
     }
 
     // Quotas
@@ -1049,7 +1068,7 @@ function emitSave(): void {
     color: var(--sa-color-fg-muted);
 }
 .pve-pool-card-dot {
-    color: var(--sa-color-fg-disabled);
+    color: var(--sa-color-fg-subtle);
 }
 
 .pve-empty {
@@ -1508,10 +1527,16 @@ function emitSave(): void {
 }
 .pve-diff-change {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: var(--sa-space-3);
+    gap: var(--sa-space-1) var(--sa-space-3);
     margin-top: var(--sa-space-1);
     font-size: var(--sa-text-sm);
+}
+/* A rename holds feature keys, which offer no place to break. */
+.pve-diff-change > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 .pve-diff-from {
     text-decoration: line-through;

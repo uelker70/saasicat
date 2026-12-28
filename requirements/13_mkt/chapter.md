@@ -411,7 +411,7 @@ _Source:_ #339
 
 _Tested by:_
 
-- `packages/nest/tests/a-feature-is-named-as-it-is-granted.test.js`
+- `packages/core/tests/a-feature-is-named-as-it-is-granted.test.js`
     - the names a catalogue shows features by
         - ${what}: named as granted, and the same when named again
 - `packages/nest/tests/public-catalog-controller.test.js`

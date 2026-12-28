@@ -346,6 +346,17 @@ export const VISUAL_CASES: readonly VisualCase[] = [
         { id: 'plans-list-cards', width: 768 },
         { id: 'plans-list-phone', width: 390 },
     ].map((form) => visualCase({ ...form, load: () => import('./plan-list-case.js') })),
+    // A renamed feature, which only its long keys tell apart: on the plan's page,
+    // and in the comparison the editor of the draft opens.
+    visualCase({
+        id: 'plan-renames',
+        load: async () => ({ default: (await import('./plan-renames-case.js')).planPage }),
+    }),
+    visualCase({
+        id: 'plan-draft-renames',
+        load: async () => ({ default: (await import('./plan-renames-case.js')).draftEditor }),
+        revealBy: ['.sa-page-head__actions .q-btn:first-child'],
+    }),
     visualCase({
         id: 'login',
         load: () => import('../../../src/auth/SuperAdminLoginPage.vue'),

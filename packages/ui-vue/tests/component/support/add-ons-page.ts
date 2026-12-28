@@ -25,7 +25,7 @@ import {
     SUPER_ADMIN_I18N_KEY,
 } from '../../../src/vue/use-super-admin-i18n.js';
 import { settle } from './dialog-flow.js';
-import { manifestIn } from './manifest-of-pages.js';
+import { manifestIn, type GrantedFeature } from './manifest-of-pages.js';
 import { provideStubResources } from './stub-resources.js';
 
 export const ADD_ON = {
@@ -103,11 +103,15 @@ export interface CatalogueOptions {
     refuseMasterData?: () => unknown;
     refuseDelete?: () => unknown;
     warnings?: StrictModeWarning[];
+    /** The features the code declares and the catalogue names; an export and an import by default. */
+    features?: KnownFeature[];
     /** Holds every save back until it resolves. */
     holdSave?: Promise<void>;
     locale?: 'de' | 'en';
     /** The currency the manifest names; EUR by default. */
     currency?: string;
+    /** The features the manifest carries, as they are granted. */
+    granted?: GrantedFeature[];
 }
 
 const PLAN_ON_SALE = {
@@ -122,10 +126,21 @@ const PLAN_ON_SALE = {
     validUntil: null,
 };
 
-const FEATURES = [
-    ['export', 'Export'],
-    ['import', 'Import'],
-] as const;
+/** A feature as the code declares it and the catalogue words it. */
+export interface KnownFeature {
+    featureKey: string;
+    /** The operator's name for it; the key where the catalogue has none of its own. */
+    label?: string;
+    /** The keys it replaces in the code. */
+    replaces?: string[];
+    /** Whether the catalogue says it has no code yet. */
+    plannedOnly?: boolean;
+}
+
+const FEATURES: KnownFeature[] = [
+    { featureKey: 'export', label: 'Export' },
+    { featureKey: 'import', label: 'Import' },
+];
 
 export function mountAddOnsPage(options: CatalogueOptions) {
     const sent: Sent[] = [];
@@ -141,6 +156,8 @@ export function mountAddOnsPage(options: CatalogueOptions) {
         if (!found) throw new Error(`the catalogue holds no version ${id}`);
         return found;
     }
+
+    const features = options.features ?? FEATURES;
 
     const stubs = {
         bundles: {
@@ -198,7 +215,12 @@ export function mountAddOnsPage(options: CatalogueOptions) {
         },
         catalog: {
             features: async () =>
-                FEATURES.map(([featureKey, label]) => ({ featureKey, label, i18n: {} })),
+                features.map(({ featureKey, label = featureKey, plannedOnly = false }) => ({
+                    featureKey,
+                    label,
+                    plannedOnly,
+                    i18n: {},
+                })),
             quotas: async () => [
                 { quotaKey: 'notes', label: 'Notes a month', unit: 'pcs', i18n: {} },
             ],
@@ -219,7 +241,11 @@ export function mountAddOnsPage(options: CatalogueOptions) {
             read: async () => ({
                 status: 'loaded',
                 snapshot: {
-                    features: FEATURES.map(([featureKey]) => ({ featureKey, capabilityKeys: [] })),
+                    features: features.map(({ featureKey, replaces = [] }) => ({
+                        featureKey,
+                        capabilityKeys: [],
+                        replaces,
+                    })),
                     quotas: [{ quotaKey: 'notes', label: 'notes', unit: 'pcs' }],
                 },
             }),
@@ -233,7 +259,8 @@ export function mountAddOnsPage(options: CatalogueOptions) {
         global: {
             provide: {
                 [SUPER_ADMIN_I18N_KEY]: i18n,
-                [SUPER_ADMIN_MANIFEST_KEY]: () => manifestIn(options.currency ?? 'EUR'),
+                [SUPER_ADMIN_MANIFEST_KEY]: () =>
+                    manifestIn(options.currency ?? 'EUR', [], options.granted),
                 // Every question before an irreversible step is answered with yes.
                 [SUPER_ADMIN_CONFIRM_KEY]: async () => ({ ok: true }),
                 [SUPER_ADMIN_NOTIFY_KEY]: (_kind: string, message: string) => {

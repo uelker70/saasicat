@@ -24,6 +24,8 @@ export const planEditorMessages = defineMessages(
             diffTagAdded: 'neu',
             diffTagRemoved: 'entfernt',
             diffTagChanged: 'geändert',
+            diffTagRenamed: 'umbenannt',
+            diffRenamedLabel: 'Umbenannt',
         },
         header: {
             planKicker: 'PLAN',
@@ -118,6 +120,8 @@ export const planEditorMessages = defineMessages(
             diffTagAdded: 'new',
             diffTagRemoved: 'removed',
             diffTagChanged: 'changed',
+            diffTagRenamed: 'renamed',
+            diffRenamedLabel: 'Renamed',
         },
         header: {
             planKicker: 'PLAN',

@@ -38,6 +38,8 @@ drift test rejects an edit made here.
 | `promo-code.types.ts`     | `PromoCode`, `CreatePromoCodeRequest`, `PromoCodeRedemption`, validation result enum, `BillingCycle` |
 | `audit-event.types.ts`    | `AuditEntry`, `AuditQuery`, `ActorTag`                                                               |
 | `subscription.types.ts`   | `Subscription`, `PlanVersion`, `SubscriptionBundleRecord`, `VersionChange`                           |
+| `feature-names.ts`        | `standingNamesOfCatalogue`, `featuresAsGranted` — the names features go by once others replace them  |
+| `version-diff.ts`         | `classifyPlanDiff`, `classifyBundleVersionDiff`, `compareFeatures` — what a newer version changes    |
 | `ports/*.types.ts`        | `TenantPort`, `UserPort`, `QuotaProvider`, `MfaPort`, `SecretSealer` (adapter interfaces)            |
 
 ## Usage

@@ -109,7 +109,7 @@ properties it has while doing it.
 | --- | -------------------------------------------- | ------------ | ------- |
 | 1   | The product and its boundary                 | `SC-SCOPE-…` | 13      |
 | 2   | Capabilities, features and quotas            | `SC-CAT-…`   | 19      |
-| 3   | Plans and their versions                     | `SC-PLAN-…`  | 31      |
+| 3   | Plans and their versions                     | `SC-PLAN-…`  | 32      |
 | 4   | Add-on bundles                               | `SC-BUN-…`   | 104     |
 | 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 58      |
 | 6   | Changing a plan                              | `SC-CHG-…`   | 47      |
@@ -132,7 +132,7 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 923 entries: 🟢 742 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
+Of 924 entries: 🟢 743 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
 🔵 158 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
@@ -319,7 +319,7 @@ Of 923 entries: 🟢 742 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-ADM-006](#sc-adm-006--two-actions-require-a-written-reason-before-they-run),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 923 requirements. Do not edit by hand:
+Generated from `requirements/` — 924 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -2775,6 +2775,72 @@ _Tested by:_
         - holds the plan and its versions, the newest first
         - of a plan that was left meanwhile is not shown at the next one
         - that cannot be read is said to be that, not to be empty
+
+<!-- END proof -->
+
+### SC-PLAN-032 — A version that only renames a feature is published without a confirmation
+
+🟢 Where the code says that one feature replaces another, two versions of a plan or of an add-on are
+compared by the names features go by today. A version that writes the feature with its new key takes
+nothing away and adds nothing, so publishing it asks for no confirmation; the comparison names the
+rename on a line of its own, with both keys. The server and the administration judge the same two
+versions alike.
+
+Where it stops: a feature split into several is renamed only as far as the version names its parts,
+and one left out is missing. A successor without code yet replaces nothing, so the old key is missed;
+the platform goes by the entries of the catalogue and by the plan catalogue the grants are read from,
+and one of them saying so is enough. Whatever else the version takes away or makes dearer is
+confirmed as before, and named without the rename. Where the platform is given no snapshot of the
+code, it compares the keys as written, and so does a page that cannot read what the catalogue says
+of features. Features that replace each other in a circle have no name of today: publishing a further
+version is refused with the circle named, whatever is confirmed.
+
+_Source:_ `docs/guides/change-the-feature-vocabulary.md` · #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/core/tests/a-rename-is-neither-a-loss-nor-a-gain.test.js`
+    - what a newer version is said to change
+        - of ${kind}: ${version.what}
+        - without the names, the keys are compared as they were written
+        - a new key that ${what} mark as planned only replaces nothing
+        - where nothing is known of the code, a feature goes by the name it was written with
+- `packages/nest/tests/a-rename-is-published-without-a-confirmation.test.js`
+    - publishing a version of ${kind} that names features by other keys
+        - ${version.what}: ${version.asks ? 'refused until confirmed' : 'published, and written
+          down'}
+        - without a snapshot of the code the keys are compared as written
+        - the plan catalogue ${what} says that the new key has no code yet: refused
+        - where nothing says that the new key has no code, it is a rename
+        - features that replace each other in a circle are refused with the circle
+    - an application wired without catalogue entries reads the plan catalogue it grants by
+- `packages/ui-vue/tests/component/a-rename-needs-no-confirmation.test.ts`
+    - the dialog that publishes an add-on
+        - ${version.what}: ${version.asks ? 'asks to confirm, as the server does' : 'asks for
+          nothing'}
+        - says a rename as such, with both keys: %s
+        - names a feature the catalogue has no word for by its key alone
+        - asks where only the plan catalogue says that the new key has no code yet
+        - where the server finds more than the page › a new key was marked as not built yet: it
+          shows the loss and asks
+        - where the server finds more than the page › the draft was made dearer: the facts name the
+          price the change names
+        - where the server finds more than the page › a draft that cannot be read again still shows
+          what the server found
+        - where the server finds more than the page › opened again, it judges for itself again
+    - a plan version that renames a feature
+        - is published without a tick
+        - reads so on the plan’s page: one line, neither added nor removed
+        - reads so in the comparison of the editor
+        - takes the old one away in both while the new one is not built yet
+- `packages/ui-vue/tests/what-a-version-changes-is-read-back.test.js`
+    - what a refused publish found
+        - is every change it names
+        - is nothing in ${what}
+    - the features of a rename
+        - are read ${what}
 
 <!-- END proof -->
 
@@ -7565,8 +7631,7 @@ another by now, the switch is refused with the offer as it stands.
 
 Where it stops: the contract keeps the names it was concluded under, and an add-on that runs already
 ends only where one of these steps weighs it. Concluding the same offer again ends no add-on its
-contract names on a line. Publishing a version compares the keys as written, so an operator confirms
-a rename.
+contract names on a line. What publishing a version asks an operator is SC-PLAN-032.
 
 _Source:_ `docs/guides/change-the-feature-vocabulary.md` · #339
 
@@ -25768,7 +25833,7 @@ _Source:_ #339
 
 _Tested by:_
 
-- `packages/nest/tests/a-feature-is-named-as-it-is-granted.test.js`
+- `packages/core/tests/a-feature-is-named-as-it-is-granted.test.js`
     - the names a catalogue shows features by
         - ${what}: named as granted, and the same when named again
 - `packages/nest/tests/public-catalog-controller.test.js`
@@ -32666,6 +32731,10 @@ _Tested by:_
 - `packages/ui-vue/tests/component/a-pricing-field-is-saved-when-it-is-left.test.ts`
     - versions that cannot be read are said to be that, not to be missing
     - versions of one plan that cannot be read leave the other to be worked on
+- `packages/ui-vue/tests/component/a-rename-needs-no-confirmation.test.ts`
+    - features that the code says replace each other in a circle
+        - are named on the plan’s page, which compares the keys as written
+        - are named on the add-ons page, which asks to confirm
 - `packages/ui-vue/tests/component/an-add-on-refused-says-why.test.ts`
     - a finding of the check
         - of a save that went through stands below the editor, with names for the keys
@@ -33378,6 +33447,7 @@ _Tested by:_
 - `packages/ui-vue/tests/e2e/german-texts-fit.spec.ts`
     - the form of a promo code keeps its controls inside the dialog
     - the tiles of ${caseId} hold their labels
+    - the line of ${caseId} holds both keys, in ${locale}
     - the rows of ${caseId} keep their parts apart, in ${locale}
     - ${caseId} stays inside the window, in ${locale}
     - words without a break stay in their row of ${caseId}
@@ -35612,6 +35682,7 @@ _Tested by:_
         - speaks of a version before only where there is one
         - says how long the version before is sold: one %s
         - asks for a word on a price of zero only where a price is zero
+        - names the price the refusal names, where the draft was made dearer meanwhile
         - lists what a refused version takes away in the words of the reader
     - the review of a version
         - stores what was reviewed before it publishes

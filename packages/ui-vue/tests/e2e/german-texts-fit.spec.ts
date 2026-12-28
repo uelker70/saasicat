@@ -88,6 +88,46 @@ for (const caseId of ['promo-code-detail', 'subscriber-record']) {
     });
 }
 
+/** The words of a row that leave it, or stand where it cuts them off. */
+const READ_WORDS_OUTSIDE = (rows: Element[]) =>
+    rows.flatMap((row) => {
+        const SLACK = 1;
+        const room = row.getBoundingClientRect();
+        const words = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+        const outside: string[] = [];
+        while (words.nextNode()) {
+            const range = document.createRange();
+            range.selectNodeContents(words.currentNode);
+            const by = Math.max(
+                ...[...range.getClientRects()].map((line) => line.right - room.right),
+            );
+            if (by > SLACK)
+                outside.push(`"${range.toString().trim()}" ends ${Math.round(by)}px past its row`);
+        }
+        return outside;
+    });
+
+for (const [caseId, row] of [
+    ['plan-renames', '.pd-diff-row'],
+    ['plan-draft-renames', '.pve-diff-row'],
+]) {
+    for (const locale of ['de', 'en'] as const) {
+        // @requirement SC-UI-012 — The interface works on desktop, tablet and phone
+        test(`the line of ${caseId} holds both keys, in ${locale}`, async ({ page }) => {
+            await openIn(page, locale, caseId);
+            const line = page.locator(row);
+            await expect(line).toHaveCount(1);
+            await expect(line).toContainText('(ACCOUNTING_EXPORT)');
+            await expect(line).toContainText('(ACCOUNTING_EXPORT_DATEV)');
+
+            const widths = Array.from({ length: 33 }, (_, step) => 320 + step * 40);
+            const found = await atEach(page, widths, () => line.evaluateAll(READ_WORDS_OUTSIDE));
+
+            expect(found).toEqual([]);
+        });
+    }
+}
+
 /**
  * What the head of a row gets wrong: two of its parts lying on each other, or a
  * part that leaves the row. A part is a button, the row's mark, or the outermost

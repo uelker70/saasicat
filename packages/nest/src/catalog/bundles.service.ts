@@ -45,6 +45,8 @@ import {
 } from '@saasicat/core';
 
 import { classifyBundleVersionDiff } from '../billing/version-diff.js';
+import { PLAN_CATALOG_SOURCE_TOKEN } from '../billing/plan-catalog.module.js';
+import type { PlanCatalogSource } from '../billing/plan-catalog-source.js';
 import { cyclesSoldFor, resolveBundlePriceNet } from '../billing/bundle-price.js';
 import {
     BUNDLE_VERSION_WINDOW_CODES,
@@ -73,6 +75,7 @@ import {
 import { answeringRefusals } from '../errors/answering-refusals.js';
 import { codedError } from '../errors/coded-error.js';
 import { loadApprovedCatalogKeys } from './approved-keys.js';
+import { namesOfFeatures } from './names-of-features.js';
 import { blockingStrictModeWarnings, validateBundleDraft } from './strict-mode-check.js';
 
 /**
@@ -134,6 +137,10 @@ export class BundlesService {
         @Optional()
         @Inject(BUNDLE_DELETION_CHECK_TOKEN)
         private readonly deletionCheck: BundleDeletionCheck | null = null,
+        // Says as well which features have no code yet; the grants read it there.
+        @Optional()
+        @Inject(PLAN_CATALOG_SOURCE_TOKEN)
+        private readonly catalogs: PlanCatalogSource | null = null,
     ) {
         this.mode = config.strictModeCheckMode ?? 'blocking';
         this.marketedOnly = new Set(config.marketedOnlyFeatures ?? []);
@@ -485,6 +492,10 @@ export class BundlesService {
                       monthlyNet: draft.monthlyNet,
                       yearlyNet: draft.yearlyNet,
                   },
+                  await namesOfFeatures(resolveDiscoverySnapshot(this.snapshot, this.scanner), {
+                      entries: this.catalogEntries,
+                      catalogs: this.catalogs,
+                  }),
               )
             : { changes: [], nonRegressive: true };
 

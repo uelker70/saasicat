@@ -9710,8 +9710,11 @@ it. A `plannedOnly` feature supplies nothing to an offer.
    `acceptBundleVersionOffer` of `useTenantBilling`, and `acceptVersionOffer` of
    `useTenantSubscriptionBundles`, take it as their last argument.
 
-Publishing a version still compares the keys as written: one that renames a feature lists the old key
-as removed and asks for the confirmation, as before.
+Publishing a version compares the same way (`SC-PLAN-032`): one that only renames a feature is
+published without `forceRegressive`. `changes` of a refusal and `publishedChanges` of a version name
+the rename in an entry of its own, `field: 'features.renamed'` with the direction `NEUTRAL`; if a page
+of yours words these fields, give it a text for this one. Features that replace each other in a circle
+are refused with the new code `FEATURE_REPLACES_CYCLE`.
 
 [Change the feature vocabulary](change-the-feature-vocabulary.md) says what is sold until a version
 with the new key is published. There is no codemod step: which text a page needs is yours to say.

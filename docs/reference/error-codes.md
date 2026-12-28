@@ -19,7 +19,7 @@ a promo code is refused for, is written by its name with
 are the names that ship. The names of plans, quotas and features are
 yours to give, and so is how a month (`2026-07`) is written.
 
-Generated from `@saasicat/core` — 403 codes. Do not edit by hand:
+Generated from `@saasicat/core` — 404 codes. Do not edit by hand:
 `node scripts/gen-docs/index.mjs --write`.
 
 ## Setup
@@ -104,6 +104,7 @@ Plans, versions, bundles, marketing entries.
 | `DISCOVERY_NOT_INITIALIZED`                    | Approving is possible only once the features have been read from the code.                                                                                                                                                        |
 | `DISCOVERY_STATUS_TRANSITION_INVALID`          | Transition '{from}' → '{to}' is not allowed                                                                                                                                                                                       |
 | `FEATURE_NOT_FOUND`                            | Feature '{featureKey}' not found                                                                                                                                                                                                  |
+| `FEATURE_REPLACES_CYCLE`                       | In the application, features replace each other in a circle: {cycle}. Versions cannot be compared until this is corrected in the code of the application.                                                                         |
 | `MARKETING_PROJECTION_ALREADY_EXISTS`          | Details for the pricing page already exist here ({targetType}/{targetVersionId}/{locale}). Reload the page and change the existing ones.                                                                                          |
 | `MARKETING_PROJECTION_NOT_FOUND`               | The details for the pricing page ({projectionId}) were not found.                                                                                                                                                                 |
 | `PLAN_ALREADY_EXISTS`                          | The key “{planKey}” already exists.                                                                                                                                                                                               |

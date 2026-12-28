@@ -15,6 +15,7 @@
 
         <AdminBody>
             <AdminErrorBanner :error="error" />
+            <AdminErrorBanner :error="namesRefusal" />
 
             <AdminSection>
                 <BundlesKpis
@@ -119,7 +120,7 @@
             :warnings="warningsAbout(publishDraft.id)"
             :labels="hintLabels"
             :quota-units="quotaUnits"
-            :classify-diff="classifyBundleVersionDiff"
+            :classify-diff="classifyDiff"
             :submit="onPublishSubmit"
             @submitted="onPublishSubmitted"
         />
@@ -156,6 +157,7 @@ import {
     type HintLabels,
     type KeyLabels,
 } from '../client/strict-mode-hints.js';
+import { versionChangesIn } from '../client/version-changes.js';
 import AdminBanner from '../ui/feedback/AdminBanner.vue';
 import AdminErrorBanner from '../ui/feedback/AdminErrorBanner.vue';
 import type {
@@ -177,6 +179,7 @@ import BundleVersionPublishDialog from '../features/bundle/BundleVersionPublishD
 import StrictModeHints from '../features/version-draft/StrictModeHints.vue';
 import MfaPromptDialog from '../ui/overlay/MfaPromptDialog.vue';
 import { useMfaPrompt } from '../vue/use-mfa-prompt.js';
+import { useStandingNames } from '../vue/use-standing-names.js';
 import {
     provideBundleVersionRetirement,
     useBundleVersionRetirement,
@@ -877,6 +880,13 @@ const publishPrevious = computed<BundleVersionRow | null>(() => {
     );
 });
 
+const { names: standingNames, refusal: namesRefusal } = useStandingNames({
+    declared: () => snapshot.value?.features ?? [],
+    catalogued: () => featureCatalog.value,
+});
+const classifyDiff = (previous: BundleVersionRow, draft: BundleVersionRow) =>
+    classifyBundleVersionDiff(previous, draft, standingNames.value);
+
 /**
  * Asks for the word that puts a version on sale, on exactly what is stored: the
  * server publishes the draft it has, never what stands in a form. `unsaved` is
@@ -911,23 +921,36 @@ async function onPublishSubmit(opts: {
     if (!draft) {
         throw new Error('BundlesPage: publish submit without draft context');
     }
-    // Publishing requires the second factor on the server.
-    const outcome = await mfa.run(
-        formatMessage(msg.value.publishDialog.mfaDescription, {
-            bundleKey: detailBundle.value?.bundleKey ?? '',
-            version: draft.version,
-        }),
-        shell.value.mfa.invalidCode,
-        async (code) => {
-            try {
-                return await versionsOps.publish(draft.id, opts, code);
-            } catch (err) {
-                rememberRefusedCheck(draft.id, err);
-                throw err;
-            }
-        },
-    );
-    return outcome.done ? outcome.value : null;
+    try {
+        // Publishing requires the second factor on the server.
+        const outcome = await mfa.run(
+            formatMessage(msg.value.publishDialog.mfaDescription, {
+                bundleKey: detailBundle.value?.bundleKey ?? '',
+                version: draft.version,
+            }),
+            shell.value.mfa.invalidCode,
+            (code) => versionsOps.publish(draft.id, opts, code),
+        );
+        return outcome.done ? outcome.value : null;
+    } catch (err) {
+        rememberRefusedCheck(draft.id, err);
+        if (versionChangesIn(err).length > 0) await readRefusedDraft(draft);
+        throw err;
+    }
+}
+
+/**
+ * Reads a draft again whose changes the server named in its refusal, so that
+ * what the dialog says of the draft is what those changes were found in.
+ */
+async function readRefusedDraft({ id, bundleId }: BundleVersionRow): Promise<void> {
+    const place = placeOf(bundleId, id);
+    try {
+        const stored = (await refreshVersions(bundleId)).find((row) => row.id === id);
+        if (stored && publishDraft.value?.id === id) publishDraft.value = stored;
+    } catch (err) {
+        sayWhyNot(place, errorText(err));
+    }
 }
 
 async function onPublishSubmitted(result: BundleVersionMutationResult): Promise<void> {

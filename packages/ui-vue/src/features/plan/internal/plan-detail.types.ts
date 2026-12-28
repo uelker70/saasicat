@@ -1,5 +1,5 @@
 import type { VersionSaleKind } from '../../../client/version-sale.js';
-import type { PlanVersionRow } from '@saasicat/core';
+import type { FeatureRename, PlanVersionRow } from '@saasicat/core';
 
 export interface AuditRow {
     id: string;
@@ -41,6 +41,7 @@ export interface PlanVersionEditability {
 export interface PlanVersionDiff {
     featuresAdded: string[];
     featuresRemoved: string[];
+    featuresRenamed: FeatureRename[];
     quotasAdded: Array<{ key: string; value: number }>;
     quotasRemoved: Array<{ key: string; value: number }>;
     quotasChanged: Array<{ key: string; from: number; to: number }>;
@@ -49,7 +50,7 @@ export interface PlanVersionDiff {
 
 export interface DiffRow {
     id: string;
-    kind: 'add' | 'rm' | 'mod';
+    kind: 'add' | 'rm' | 'mod' | 'renamed';
     sign: string;
     tag: string;
     label: string;

@@ -4787,8 +4787,7 @@ another by now, the switch is refused with the offer as it stands.
 
 Where it stops: the contract keeps the names it was concluded under, and an add-on that runs already
 ends only where one of these steps weighs it. Concluding the same offer again ends no add-on its
-contract names on a line. Publishing a version compares the keys as written, so an operator confirms
-a rename.
+contract names on a line. What publishing a version asks an operator is SC-PLAN-032.
 
 _Source:_ `docs/guides/change-the-feature-vocabulary.md` · #339
 

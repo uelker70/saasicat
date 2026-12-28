@@ -19,7 +19,7 @@ import { inject, provide, type ComputedRef, type InjectionKey, type Ref } from '
 
 import type { RouteLocationMatched, RouteLocationNormalizedLoaded } from 'vue-router';
 
-import type { PlanRow, PlanVersionRow, StrictModeWarning } from '@saasicat/core';
+import type { PlanRow, PlanVersionRow, StandingNames, StrictModeWarning } from '@saasicat/core';
 import type {
     BundleEntry,
     DiscoveryFeature,
@@ -91,6 +91,8 @@ export interface PlanAreaContext {
     availableQuotas: Ref<DiscoveryQuota[]>;
     availableBundles: Ref<BundleEntry[]>;
     featureRegistry: ComputedRef<Record<string, { label?: string; group?: string }>>;
+    /** The names features go by today, which the editor compares two versions by. */
+    standingNames: ComputedRef<StandingNames>;
     /** Tenants per plan key, for the review's impact count. */
     tenantCounts: ComputedRef<Record<string, number>>;
     /** True while a draft is being written. */

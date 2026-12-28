@@ -19,23 +19,19 @@
             <div v-for="d in diffRows" :key="d.id" :class="['pd-diff-row', d.kind]">
                 <div class="pd-diff-icon">{{ d.sign }}</div>
                 <div class="pd-diff-body">
-                    <span class="pd-diff-kind">
-                        {{
-                            d.kind === 'add'
-                                ? msg.diff.kindAdded
-                                : d.kind === 'rm'
-                                  ? msg.diff.kindRemoved
-                                  : msg.diff.kindChanged
-                        }}
-                    </span>
+                    <span class="pd-diff-kind">{{ kindWords[d.kind] }}</span>
                     <span class="pd-diff-label">{{ d.label }}</span>
                     <code v-if="d.key" class="pd-diff-key">{{ d.key }}</code>
                     <span v-if="d.from !== undefined" class="pd-diff-vals">
-                        <span class="pd-diff-strike">{{ d.from }}</span>
+                        <span :class="{ 'pd-diff-strike': d.kind !== 'renamed' }">{{
+                            d.from
+                        }}</span>
                         <span class="pd-diff-arrow">→</span>
-                        <span class="pd-diff-new">{{ d.to }}</span>
+                        <span :class="{ 'pd-diff-new': d.kind !== 'renamed' }">{{ d.to }}</span>
                     </span>
-                    <span :class="['pd-diff-tag', d.kind]">{{ d.tag }}</span>
+                    <span :class="['pd-diff-tag', d.kind === 'renamed' ? 'mod' : d.kind]">{{
+                        d.tag
+                    }}</span>
                 </div>
             </div>
             <div v-if="diffRows.length === 0" class="pd-diff-empty">
@@ -171,6 +167,13 @@ const panelSubtitle = computed(() => {
               to: selected.version,
           });
 });
+
+const kindWords = computed<Record<DiffRow['kind'], string>>(() => ({
+    add: msg.value.diff.kindAdded,
+    rm: msg.value.diff.kindRemoved,
+    mod: msg.value.diff.kindChanged,
+    renamed: msg.value.diff.kindRenamed,
+}));
 
 const featuresChanged = computed(() =>
     formatMessage(msg.value.diff.chipFeaturesChanged, {

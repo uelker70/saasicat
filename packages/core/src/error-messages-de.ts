@@ -120,6 +120,8 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
         '„Gültig bis“ ({validUntil}) ist kein Datum in der Form JJJJ-MM-TT.',
     BUNDLE_VERSION_VALID_UNTIL_BEFORE_FROM:
         '„Gültig bis“ ({validUntil}) muss nach „Gültig ab“ ({validFrom}) liegen.',
+    FEATURE_REPLACES_CYCLE:
+        'In der Anwendung ersetzen Funktionen einander im Kreis: {cycle}. Versionen lassen sich nicht vergleichen, bis das im Code der Anwendung berichtigt ist.',
     STRICT_MODE_VIOLATIONS:
         'Die Prüfung hat in dieser Version etwas gefunden, das es in der Anwendung oder im Katalog nicht gibt oder das nicht freigegeben ist.',
     PLAN_NOT_FOUND: 'Der Plan „{planId}“ wurde nicht gefunden.',
