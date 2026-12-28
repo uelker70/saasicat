@@ -16,7 +16,8 @@ import { fileURLToPath } from 'node:url';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
 const MAKES = /\bmkdtemp(?:Sync)?\(/;
-const REMOVES = /\brm(?:Sync)?\(/;
+// Without `recursive`, `rm` deletes a file and leaves the folder it lay in.
+const REMOVES = /\brm(?:Sync)?\([^;]*\brecursive: true/;
 
 const leavesItsFolders = (source) => MAKES.test(source) && !REMOVES.test(source);
 
@@ -44,6 +45,16 @@ describe('a test that makes a folder', () => {
         [
             'made, and only its file deleted',
             "const out = mkdtempSync('x-');\nunlinkSync(join(out, 'a'));",
+            true,
+        ],
+        [
+            'made, and only its file removed',
+            "const out = mkdtempSync('x-');\nrmSync(join(out, 'a'));",
+            true,
+        ],
+        [
+            'made, its file removed, and another folder made with its parents',
+            "const out = mkdtempSync('x-');\nrmSync(join(out, 'a'));\nmkdirSync(join(out, 'b'), { recursive: true });",
             true,
         ],
         [
