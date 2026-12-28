@@ -93,12 +93,19 @@ export function priceHoldKeyOf(
         : key;
 }
 
+/** What the key of a price held reads of a contract line's record, which may hold anything. */
+interface RecordedHold {
+    readonly besidePlan?: unknown;
+    readonly subscriptionBundleId?: unknown;
+    readonly bundleVersionId?: unknown;
+}
+
 /**
  * The key of the price `hold` records for `retirementId`, as a contract line
  * names it (`metadata.priceHold`): of its own for an add-on held beside the
  * replacement of its plan.
  */
-export function keyOfAHold(retirementId: string, hold: Readonly<Record<string, unknown>>): string {
+export function keyOfAHold(retirementId: string, hold: RecordedHold): string {
     const { besidePlan, subscriptionBundleId, bundleVersionId } = hold;
     return typeof besidePlan === 'string' &&
         typeof subscriptionBundleId === 'string' &&

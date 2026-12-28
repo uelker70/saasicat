@@ -116,14 +116,14 @@ export function refusalMessage(
         );
     // A code nobody worded resolves to itself, which is not a sentence.
     if (!reason || reason === body.code) return i18n.requestFailed;
-    const planKey = scheduledPlanOf(body);
+    const planKey = scheduledPlanOf(body.scheduledChange);
     if (planKey === null) return reason;
     const plan = i18n.issueNames?.plan?.(planKey) ?? planKey;
     return messageText(i18n.scheduledChangeNotMade, { plan, reason });
 }
 
-/** The plan of the scheduled change a refusal is about, or null where it is about what was asked for. */
-function scheduledPlanOf({ scheduledChange }: Record<string, unknown>): string | null {
+/** The plan of the scheduled change a refusal names, or null where it is about what was asked for. */
+function scheduledPlanOf(scheduledChange: unknown): string | null {
     if (typeof scheduledChange !== 'object' || scheduledChange === null) return null;
     const planKey = 'planKey' in scheduledChange ? scheduledChange.planKey : undefined;
     return typeof planKey === 'string' ? planKey : null;
