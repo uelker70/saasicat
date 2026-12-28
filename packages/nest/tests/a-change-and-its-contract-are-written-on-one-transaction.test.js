@@ -568,18 +568,32 @@ describe('a change that ends in no contract, or keeps no account', () => {
         assert.deepEqual(tenant.account.ledger.rows, []);
     });
 
-    test('in a trial, a store that fails is answered as it threw, and nothing stands', async (t) => {
-        const tenant = await about(t, BY_THE_TENANT['a plan change'], {
-            subscription: { status: 'TRIAL', trialEndsAt: DECEMBER },
-            charged: false,
-        });
-        const before = await tenant.stands();
-        tenant.failAt('end', STORE_DOWN);
+    for (const [what, options, make] of [
+        [
+            'made in a trial',
+            { subscription: { status: 'TRIAL', trialEndsAt: DECEMBER }, charged: false },
+            (tenant) => tenant.change('BUSINESS'),
+        ],
+        ['scheduled for the end of the term', {}, (tenant) => tenant.change('ECO')],
+    ]) {
+        for (const place of ['change', 'commit']) {
+            test(`${what}, failing at the ${place}: answered with its code, nothing stands, and made when it is asked for again`, async (t) => {
+                const tenant = await about(t, BY_THE_TENANT['a plan change'], options);
+                const before = await tenant.stands();
+                tenant.failAt(place, STORE_DOWN);
 
-        await assert.rejects(tenant.change('BUSINESS'), STORE_DOWN);
+                await assert.rejects(make(tenant), (error) => {
+                    assert.equal(error.getStatus?.(), 503, String(error));
+                    return refusedWith('PLAN_CHANGE_CONTRACT_NOT_WRITTEN')(error);
+                });
 
-        assert.deepEqual(await tenant.stands(), before);
-    });
+                assert.deepEqual(await tenant.stands(), before);
+
+                await make(tenant);
+                assert.notDeepEqual(await tenant.stands(), before);
+            });
+        }
+    }
 
     test('without an account: made with its contract', async (t) => {
         const way = BY_THE_TENANT['a plan change'];

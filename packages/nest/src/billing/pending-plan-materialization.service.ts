@@ -590,6 +590,10 @@ export class PendingPlanMaterializationService {
                         planVersionId: change.pendingChangeVersionId ?? null,
                         boundAt: scheduledFor,
                         addOnsEnding: addOns.addOnsEnding,
+                        addOnsEndAt: scheduledFor,
+                        addOnMoved: null,
+                        terms: null,
+                        onlyAsSuccessor: false,
                     },
                     // The due change was declined (`apply`) when the cancellation
                     // had landed by its date, so anything reaching here ran on

@@ -646,7 +646,12 @@ export class TenantBillingController {
         // the account read them at the same instant, so the charge and the
         // credits stand on one invoice.
         const { decided, written } = await writeWithItsContract(
-            { lock: this.bookingLock, logger: this.logger, what: 'a plan change' },
+            {
+                lock: this.bookingLock,
+                logger: this.logger,
+                what: 'a plan change',
+                notWritten: BILLING_ERROR_CODES.PLAN_CHANGE_CONTRACT_NOT_WRITTEN,
+            },
             tenantId,
             new Date(),
             async (at, moved) => {

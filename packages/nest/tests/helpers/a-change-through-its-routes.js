@@ -207,6 +207,12 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         return answer;
     };
 
+    const { schedulePlanChange } = writes;
+    writes.schedulePlanChange = async (...args) => {
+        failsAt('change');
+        return schedulePlanChange(...args);
+    };
+
     const usage = {
         findForTenant: async () => ({ ...account.subscription }),
         listBoundToVersion: async (id) =>

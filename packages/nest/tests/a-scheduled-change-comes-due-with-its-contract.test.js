@@ -172,7 +172,16 @@ describe('a scheduled change whose contract is written', () => {
 
         assert.deepEqual(calls.composed[0], [
             't1',
-            { plan: 'STARTER', planVersionId: 'pv-starter-2', boundAt: NOW, addOnsEnding: [] },
+            {
+                plan: 'STARTER',
+                planVersionId: 'pv-starter-2',
+                boundAt: NOW,
+                addOnsEnding: [],
+                addOnsEndAt: NOW,
+                addOnMoved: null,
+                terms: null,
+                onlyAsSuccessor: false,
+            },
             { effectiveFrom: NOW, cycle: 'MONTHLY', endsAt: null },
         ]);
     });

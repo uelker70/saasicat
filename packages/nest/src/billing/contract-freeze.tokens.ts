@@ -16,6 +16,7 @@ import type {
     TransactionContext,
 } from '@saasicat/core';
 
+import type { SuccessorAgreement } from '../subscription-contract/contract-agreement.js';
 import type { PricedContractLineItem } from '../subscription-contract/contract-line-item-money.js';
 import type { IntendedContract } from '../subscription-contract/subscription-contract.service.js';
 import type { CoveredAddOn } from './end-covered-add-ons.js';
@@ -97,9 +98,11 @@ export interface ContractFreezePort {
      * before anything of the change is written, for the subscription as the
      * change leaves it, with the contract whose place it takes — for
      * `writeOfAChange` to write on the change's own transaction. Refused as
-     * `assertContractFor` refuses. `null` where the version the change names
-     * cannot be read, or no version of the plan can that it would bind: then no
-     * contract can name it.
+     * `assertContractFor` refuses, and, where the change is one a run makes
+     * (`onlyAsSuccessor`), with `SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED` where no
+     * contract is in force as it begins. `null` where the version the change
+     * names cannot be read, or no version of the plan can that it would bind:
+     * then no contract can name it.
      *
      * Reads through ports that take no transaction, so it is asked before the
      * lock the change is written under.
@@ -114,7 +117,9 @@ export interface ContractFreezePort {
      * Writes `contract` in place of the one it was composed beside, on `tx`,
      * the transaction its change is written on, so that the two land together
      * or not at all (`SC-CHG-036`). `agreed` is what the subscriber agreed to
-     * when they scheduled the change; left out, they agree now.
+     * when they scheduled the change, or `kept` for one they did not ask for:
+     * the contract then records what the one it replaces does. Left out, they
+     * agree now.
      *
      * `false`, with nothing written, where what the contract was composed from
      * moved since: another contract took the place of the one it replaces, the
@@ -128,7 +133,7 @@ export interface ContractFreezePort {
     writeOfAChange(
         contract: ContractOfAChange,
         tx: TransactionContext,
-        agreed?: ContractAgreement,
+        agreed?: SuccessorAgreement,
     ): Promise<boolean>;
 
     /**
@@ -216,20 +221,48 @@ export interface ContractTarget {
     readonly startsAgain?: boolean;
 }
 
-/** A change of plan, of version or of rhythm, as its contract is composed before it is written. */
+/**
+ * A change of plan, of version or of rhythm, or of the version an add-on runs
+ * on, as its contract is composed before it is written. Every field is asked
+ * for: one left out would be a contract that says less than the change does.
+ */
 export interface ChangeOfAContract extends Pick<ContractTarget, 'plan' | 'planVersionId'> {
     /**
-     * Where the period the change opens begins, or its moment where it keeps
-     * the period: when it takes effect. A version that cannot be booked then is
-     * not the one bound. The contract may begin later, where one that began
-     * since is in force. The platform then records on its plan line that it
-     * prices from here (`metadata.pricedFrom`), and the account reads it so: a
-     * port has nothing to say of it.
+     * From when its lines, its prices, its discounts and what it grants count:
+     * where the period the change opens begins, or, where it keeps the period,
+     * where its contract does. A version that cannot be booked then is not the
+     * one bound, unless a retirement names it (`terms`).
+     *
+     * The contract may begin later, where one that began since is in force. The
+     * platform then records on its plan line that it prices from here
+     * (`metadata.pricedFrom`), which takes what was in force in between out of
+     * the account: a port has nothing to say of it. So a date that passed
+     * before a run came is not named here but in `addOnsEndAt` and `terms`,
+     * unless the plan itself is priced from it.
      */
     readonly boundAt: Date;
     /** The add-ons it ends, as its preview named them. */
     readonly addOnsEnding: readonly CoveredAddOn[];
+    /** When those end: the moment the change writes, which may be long before its contract begins. */
+    readonly addOnsEndAt: Date;
+    /** The booking it moves onto another version of its add-on, which the contract reads it on; null where it moves none. */
+    readonly addOnMoved: {
+        readonly subscriptionBundleId: string;
+        readonly to: string;
+    } | null;
+    /** The retirement or the switch of an add-on it makes, as its lines record it; null for any other change. */
+    readonly terms: MarksOfAChange | null;
+    /** Whether it is made only in place of a contract in force, as a run makes one (`SuccessorOnlyContractTerms`). */
+    readonly onlyAsSuccessor: boolean;
 }
+
+/**
+ * What the lines of a contract record of the change it is written with. What
+ * was agreed is said as the contract is written (`writeOfAChange`), and which
+ * add-ons end beside it (`addOnsEnding`).
+ */
+export type MarksOfAChange =
+    RetirementContractTerms | Pick<AddOnSwitchContractTerms, 'addOnSwitch'>;
 
 /** The contract of a change that is not written yet, and what it was composed beside. */
 export interface ContractOfAChange {

@@ -6,6 +6,7 @@ import { Inject, Injectable, Optional } from '@nestjs/common';
 import type {
     FeatureWithdrawalRepository,
     SubscriberLedgerRepository,
+    SubscriptionBundleRecord,
     SubscriptionBundleRepository,
     SubscriptionContractRecord,
     SubscriptionUsagePort,
@@ -51,6 +52,13 @@ export interface DiscountsComposed {
     readonly added: readonly PricedContractLineItem[];
     /** Whether it continues the contract in force as it begins, or is an agreement of its own. */
     readonly continues: boolean;
+    /**
+     * The bookings of the subscription as the change the contract is for leaves
+     * them, ended ones included. Handed over, because a contract composed
+     * before its change is written would find them on record as they were: an
+     * add-on on the version it leaves, and a price held for it on none.
+     */
+    readonly bookings: readonly SubscriptionBundleRecord[];
 }
 
 /** The discounts of a contract composed anew, as it names them. */
@@ -149,7 +157,8 @@ export class DiscountsAsCharged {
      * account still takes off, whichever contract named them last, and then
      * those it adds. The account takes them off in that order, and as much of
      * each in the first period the contract prices, which for the contract of
-     * a change made late begins before the contract does (`pricesFrom`).
+     * a change made late begins before the contract does (`pricesFrom`). Its
+     * bookings are those handed over, not those on record.
      */
     async inContractComposed(
         tenantId: string,
@@ -166,11 +175,14 @@ export class DiscountsAsCharged {
         return this.inPlaceOf(replaced, tenantId, discounts, { cycle, from: pricesFrom });
     }
 
-    /** `inContractComposed` for a contract that takes the place of `replaced`, or of none. */
+    /**
+     * `inContractComposed` for a contract that takes the place of `replaced`,
+     * or of none; without `bookings`, beside those on record.
+     */
     private async inPlaceOf(
         replaced: SubscriptionContractRecord | null,
         tenantId: string,
-        { beside, added }: Omit<DiscountsComposed, 'continues'>,
+        { beside, added, bookings }: DiscountsInPlace,
         { cycle, from }: Pick<ContractWritten, 'cycle' | 'from'>,
         tx?: TransactionContext,
     ): Promise<DiscountsNamed> {
@@ -194,7 +206,7 @@ export class DiscountsAsCharged {
         const contract: ContractPriced = {
             ...written,
             counted,
-            ...(await this.ofTheSubscription(subscription, lines, { from, counted }, tx)),
+            ...(await this.ofTheSubscription(subscription, lines, { from, counted, bookings }, tx)),
         };
         const runningOn = discountsRunningOn(agreed, beside, priced, contract);
         const named = discountsBeside([...runningOn, ...added], beside, priced, contract);
@@ -244,20 +256,31 @@ export class DiscountsAsCharged {
         );
     }
 
+    /** The bookings of `subscription`, ended ones included; none where the installation reads none. */
+    private async bookingsOnRecord(
+        subscription: SubscriptionUsageRecord | null,
+        tx?: TransactionContext,
+    ): Promise<readonly SubscriptionBundleRecord[]> {
+        if (!subscription?.id || !this.bookings) return [];
+        return this.bookings.listBySubscription(subscription.id, tx);
+    }
+
     /**
      * What the prices held and the reductions among `lines` count by beside
-     * the durations of discounts (`counted`): the bookings, and the features
-     * withdrawn.
+     * the durations of discounts (`counted`): the bookings, those on record
+     * where none are handed over, and the features withdrawn.
      */
     private async ofTheSubscription(
         subscription: SubscriptionUsageRecord | null,
         lines: readonly PricedContractLineItem[],
-        { from, counted }: { from: Date; counted: DiscountsCounted | null },
+        {
+            from,
+            counted,
+            bookings: handedOver,
+        }: Pick<DiscountsInPlace, 'bookings'> & { from: Date; counted: DiscountsCounted | null },
         tx?: TransactionContext,
     ): Promise<Pick<ContractPriced, 'bookings' | 'reductions'>> {
-        const bookings = subscription?.id
-            ? ((await this.bookings?.listBySubscription(subscription.id, tx)) ?? [])
-            : [];
+        const bookings = handedOver ?? (await this.bookingsOnRecord(subscription, tx));
         if (!this.withdrawals || !lines.some(withdrawalReductionOf)) return { bookings };
         const { installationZone } = this.contracts;
         return {
@@ -270,6 +293,10 @@ export class DiscountsAsCharged {
         };
     }
 }
+
+/** The lines of `DiscountsComposed`, and the bookings where they are handed over. */
+type DiscountsInPlace = Pick<DiscountsComposed, 'beside' | 'added'> &
+    Partial<Pick<DiscountsComposed, 'bookings'>>;
 
 /** Whether a discount is one that `lines` name, by its key; `priced` say what each promotion is on. */
 function keyIn(

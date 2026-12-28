@@ -160,7 +160,12 @@ export class VersionSwitchService {
     ): Promise<VersionSwitchResult> {
         const { decided } = await this.unlessUnclaimed(tenantId, now, () =>
             writeWithItsContract(
-                { lock: this.lock, logger: this.logger, what: 'a version switch' },
+                {
+                    lock: this.lock,
+                    logger: this.logger,
+                    what: 'a version switch',
+                    notWritten: BILLING_ERROR_CODES.PLAN_CHANGE_CONTRACT_NOT_WRITTEN,
+                },
                 tenantId,
                 now,
                 (_at, moved) =>
@@ -235,6 +240,10 @@ export class VersionSwitchService {
                 planVersionId: offer.offered.planVersionId,
                 boundAt: now,
                 addOnsEnding,
+                addOnsEndAt: now,
+                addOnMoved: null,
+                terms: null,
+                onlyAsSuccessor: false,
             },
             contractUnlessTrialOf(sub, now),
         );

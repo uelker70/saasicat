@@ -11,6 +11,7 @@
 
 import type { SubscriptionBundleRecord } from '@saasicat/core';
 
+import type { ChangeOfAContract } from './contract-freeze.tokens.js';
 import type { CoveredAddOnEnd } from './covered-add-on-lines.js';
 import { endOf, type CoveredAddOn } from './end-covered-add-ons.js';
 import { runsPast, type BookingToConvert } from './trial-conversion.js';
@@ -27,9 +28,9 @@ export interface BookingsLeft {
 }
 
 /**
- * `bookings` as a change that takes effect at `at` leaves them once it has
- * ended those `ending` names: each of these ended as the change writes it, at
- * that moment or when it began, where that is later (`endOf`).
+ * `bookings` as a change that ends those `ending` names at `at` leaves them:
+ * each of these ended as the change writes it, at that moment or when it began,
+ * where that is later (`endOf`).
  */
 export function endedByTheChange(
     bookings: readonly SubscriptionBundleRecord[],
@@ -41,6 +42,19 @@ export function endedByTheChange(
         const endedAt = endOf(booking, at);
         return { ...booking, canceledAt: endedAt, canceledEffectiveAt: endedAt };
     });
+}
+
+/** `bookings` with the one a change moves on the version it moves it `to`; all as they are where it moves none. */
+export function movedByTheChange(
+    bookings: readonly SubscriptionBundleRecord[],
+    moved: ChangeOfAContract['addOnMoved'],
+): readonly SubscriptionBundleRecord[] {
+    if (!moved) return bookings;
+    return bookings.map((booking) =>
+        booking.id === moved.subscriptionBundleId
+            ? { ...booking, bundleVersionId: moved.to }
+            : booking,
+    );
 }
 
 /** When a change takes effect, and when the contract it ends in begins: then, or later where one began since. */
