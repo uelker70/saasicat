@@ -934,7 +934,14 @@ describe('the move a tenant’s action has made first', () => {
         const { service, audited } = mover(world, options);
         const subscription = await world.usage.findForTenant('t1');
         const [booking] = world.bookingRepository.rows;
-        const answer = await service.makeDueMoveOf('t1', subscription, booking, now);
+        const making = {
+            clock: () => now,
+            unread: new Map(),
+            named: async () => new Set(),
+            passesThePlan: true,
+            endsAt: null,
+        };
+        const answer = await service.makeDueMoveOf('t1', subscription, booking, now, { making });
         return [answer, versionOf(world, 'sb-t1'), failuresIn(audited).map(([, why]) => why)];
     };
 

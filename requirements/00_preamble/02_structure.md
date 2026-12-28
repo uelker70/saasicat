@@ -80,10 +80,10 @@ properties it has while doing it.
 | 3   | Plans and their versions                     | `SC-PLAN-…`  | 32      |
 | 4   | Add-on bundles                               | `SC-BUN-…`   | 116     |
 | 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 62      |
-| 6   | Changing a plan                              | `SC-CHG-…`   | 54      |
+| 6   | Changing a plan                              | `SC-CHG-…`   | 55      |
 | 7   | Cancelling                                   | `SC-CANC-…`  | 45      |
 | 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 13      |
-| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 154     |
+| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 155     |
 | 10  | What a tenant may do at runtime              | `SC-ENTL-…`  | 29      |
 | 11  | Promotional codes                            | `SC-PROMO-…` | 33      |
 | 12  | Self-registration                            | `SC-REG-…`   | 24      |
@@ -100,8 +100,8 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 951 entries: 🟢 748 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
-🔵 180 superseded, 🔴 8 withdrawn.
+Of 953 entries: 🟢 749 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
+🔵 181 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -248,6 +248,7 @@ Of 951 entries: 🟢 748 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-PRIC-111](#sc-pric-111--a-gross-amount-due-is-quoted-only-where-it-is-the-total-of-its-invoice),
 [SC-PRIC-073](#sc-pric-073--a-line-that-loses-a-withdrawn-feature-is-charged-less-for-the-time-without-it),
 [SC-PRIC-146](#sc-pric-146--the-period-a-scheduled-plan-change-opens-is-charged-as-the-run-makes-the-change),
+[SC-PRIC-147](#sc-pric-147--from-its-date-a-scheduled-change-costs-its-own-price-whichever-job-is-first),
 [SC-ENTL-004](#sc-entl-004--once-a-contract-is-agreed-it-is-the-truth-about-what-the-tenant-may-do),
 [SC-ENTL-021](#sc-entl-021--a-commercial-edit-does-not-reach-a-running-contract-a-feature-losing-its-code-does),
 [SC-ENTL-023](#sc-entl-023--an-operator-carries-a-changed-vocabulary-into-running-contracts-seeing-it-first),

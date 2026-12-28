@@ -634,7 +634,7 @@ test('a window that begins in days charged already is charged for its rest alone
 });
 
 // @requirement SC-PRIC-153 — Every period of a subscription is charged, at the price in force when it starts
-// @requirement SC-PRIC-147 — From its date a scheduled change costs its own price, whichever job is first
+// @requirement SC-PRIC-155 — From its date a scheduled change costs its own price, whichever job is first
 describe('a scheduled change comes due while the renewal is behind', () => {
     const DUE = JANUARY;
     const A_MS = 1;

@@ -78,6 +78,7 @@ import { SubscriberChargeService } from './charges/subscriber-charge.service.js'
 import { CONTRACT_FREEZE_PORT_TOKEN, type ContractFreezePort } from './contract-freeze.tokens.js';
 import { scheduledChangeKeepsTheVersion } from './features-the-change-binds.js';
 import { endContractAfter } from './freeze-contract-after.js';
+import { BundleVersionSwitchRunService } from './bundle-version-switch-run.service.js';
 import { makesWhatWasDue } from './make-what-was-due.js';
 import { PendingPlanMaterializationService } from './pending-plan-materialization.service.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN } from './plan-catalog.module.js';
@@ -296,6 +297,14 @@ export class SubscriptionCancellationService {
             RetirementMoveService,
             'makeDueMoveOf' | 'weighWhatWasLeftToAChange'
         > | null = null,
+        // Present where add-ons are sold and notices kept: an add-on's step due
+        // before a cancellation that has landed comes first, for the same reason.
+        @Optional()
+        @Inject(BundleVersionSwitchRunService)
+        private readonly dueAddOnSteps: Pick<
+            BundleVersionSwitchRunService,
+            'makeDueStepsOf'
+        > | null = null,
     ) {}
 
     /**
@@ -493,9 +502,9 @@ export class SubscriptionCancellationService {
      * of the period before it: no day of the new plan is left, and making it
      * would commit the subscriber to a period they are leaving before.
      *
-     * So too whether the move of a retirement was made: only where the
-     * subscription ends by now, for otherwise a run always finds the contract
-     * to make it under. It moves no date of the cancellation.
+     * So too whether the move of a retirement or a step of an add-on was made:
+     * only where the subscription ends by now, for otherwise a run always finds
+     * the contract to make it under. Neither moves a date of the cancellation.
      */
     private async madeWhatWasDue(
         tenantId: string,
@@ -509,6 +518,7 @@ export class SubscriptionCancellationService {
         const makers = {
             dueChanges: isSettled ? null : this.dueChanges,
             dueMoves: endsAt ? this.dueMoves : null,
+            dueAddOnSteps: endsAt ? this.dueAddOnSteps : null,
         };
         return makesWhatWasDue(makers, tenantId, sub, now, { endsAt });
     }

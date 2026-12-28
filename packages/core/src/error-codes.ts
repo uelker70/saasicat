@@ -325,7 +325,8 @@ export const BILLING_ERROR_CODES = {
      * refused for a reason of its own — the subscriber, the tax, the rhythm —
      * is answered with that reason's code instead. A plan chosen, or a return
      * after an end, is refused in the same two ways where the change the tenant
-     * scheduled before it is due and cannot be made (`SC-CHG-051`).
+     * scheduled before it is due and cannot be made, or waits for a
+     * retirement's move that cannot (`SC-CHG-051`).
      */
     PLAN_CHANGE_CONTRACT_NOT_WRITTEN: 'PLAN_CHANGE_CONTRACT_NOT_WRITTEN',
     /**
@@ -1942,9 +1943,10 @@ export interface PlatformErrorBody {
     moneyParams?: readonly string[];
     /**
      * Set where a plan chosen, or a return after an end, is refused because the
-     * change the tenant scheduled before it is due and its contract is refused:
-     * the plan that change leads to. `code` and `params` are then the contract's,
-     * and say what has to be put right first.
+     * change the tenant scheduled before it is due and its contract is refused,
+     * or that of a retirement's move the change waits for: the plan that change
+     * leads to. `code` and `params` are then the contract's, and say what has to
+     * be put right first.
      */
     scheduledChange?: { readonly planKey: string };
 }

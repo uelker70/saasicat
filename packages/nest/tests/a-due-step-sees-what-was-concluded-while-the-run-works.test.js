@@ -120,7 +120,7 @@ describe('a tenant changes the plan while what is due is made', () => {
         tenant.schedule({ plan: 'STANDARD', names: null, at: DECEMBER });
         await tenant.tellsOfTheRetirement('pv-standard', 'pv-standard-3', JANUARY);
         tenant.at(at('2026-12-05T09:00'));
-        await tenant.book(SIGNING);
+        await tenant.booksPastWhatIsDue(SIGNING);
         tenant.at(at('2027-01-05T09:00'));
         tenant.passes();
 

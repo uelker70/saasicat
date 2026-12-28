@@ -1,5 +1,5 @@
 // A tenant whose change of plan is due and could not be made is charged nothing
-// from the date of the change on (`SC-PRIC-147`), and once it is deleted nothing
+// from the date of the change on (`SC-PRIC-155`), and once it is deleted nothing
 // can be charged any more. So its deletion waits until the change is made, and
 // what waited with it is charged before the deletion begins (`SC-PRIV-033`).
 //

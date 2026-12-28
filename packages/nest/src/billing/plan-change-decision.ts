@@ -9,9 +9,9 @@
 // account charges what the window that ends still owes. It reads through the
 // application's ports, so it runs before the lock on the subscription the
 // change is written under (`BookingLock.writeAsDecided`), and writes nothing
-// but what is due and not made yet, the move of a retirement and the change
-// scheduled before: they are made first, and the tenant shown where that
-// leaves them.
+// but what is due and not made yet, the move of a retirement, the change
+// scheduled before and the steps of the add-ons: they are made first, and the
+// tenant shown where that leaves them.
 
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import type {
@@ -108,10 +108,11 @@ export async function decidePlanChange(
         });
     }
 
-    // A retirement's move and a change scheduled before that are due and not
-    // made yet hold from their date, so this one is decided on the subscription
-    // they leave. The page showed what the change costs beside the plan before
-    // them, which is no answer any more: it is asked again, once for both. A
+    // A retirement's move, a change scheduled before and the steps of the
+    // add-ons that are due and not made yet hold from their date, so this one is
+    // decided on what they leave. The page showed what the change costs beside
+    // the plan and the add-ons before them, which is no answer any more: it is
+    // asked again, once for all of them. A
     // change scheduled that cannot be made refuses this one: beside the plan it
     // leaves, a tenant who moved from the year to the month would be told, and
     // charged, one more year. Where a move was made before it, the page is asked

@@ -322,7 +322,7 @@ describe('a cancellation while a change is due', () => {
     // 20 December would put the end on 1 March.
     for (const [what, addOns, acts] of [
         ['cancelled', [WAREHOUSE], (tenant) => tenant.endsAddOn(WAREHOUSE)],
-        ['booked', [], (tenant) => tenant.book(WAREHOUSE)],
+        ['booked', [], (tenant) => tenant.booksPastWhatIsDue(WAREHOUSE)],
     ]) {
         // @requirement SC-CANC-026 — A cancellation is judged by the notice period the subscriber agreed to
         test(`with an add-on ${what} since its date, it owes the notice of the contract the change leaves`, async (t) => {

@@ -19,6 +19,13 @@
 // after the end where the booking ends, whose write holds the booking to the
 // switch it was read with (`bookingIsStillOn`).
 //
+// A step waits for one of the plan due by its moment that a run is still to make
+// (`SC-CHG-055`): made ahead of it, the contract of that one would already name
+// the version the add-on reached later, and price the time between the two with
+// it. Waiting is no failure, and no audit entry says it: what holds the step of
+// the plan up is recorded with that one. Something the tenant does has the step
+// made all the same (`passesThePlan`).
+//
 // The step counts from its date, however late the run comes. The contract
 // begins when it is written, in place of one agreed until then, and records what
 // the subscriber agreed to by scheduling the switch; else what that one does,
@@ -36,6 +43,9 @@ import type {
 
 import { cancellationLandsAt } from '../entitlement/landed-cancellation.js';
 import {
+    asItsEndLeavesIt,
+    countingOnFrom,
+    lastMomentRunning,
     lateContractBeginsAt,
     whyNotConcluded,
     type NotConcluded,
@@ -44,6 +54,7 @@ import { heldAtItsDate, type HeldAtItsDateSources } from './add-on-held-at-its-d
 import { StandingMoved, type BookingLock, type UnderTheBookingLock } from './booking-lock.js';
 import { bookingOverBy } from './bundle-retirement-reach.js';
 import type { UnreadPlans } from './bundle-version-offer.service.js';
+import type { NamedAsDue } from './changes-named-as-due.js';
 import type {
     ContractFreezePort,
     ContractOfAChange,
@@ -57,6 +68,7 @@ import {
 } from './contract-of-a-change.js';
 import type { CoveredAddOn, CoveredAddOnEndService } from './end-covered-add-ons.js';
 import { contractUnlessTrialOf, wouldWriteAFirstContract } from './freeze-contract-after.js';
+import type { PlanStepsWaitedForService } from './plan-steps-waited-for.service.js';
 
 /** What a step is decided from and written with. */
 export interface AddOnStepSources extends Omit<HeldAtItsDateSources, 'bookings' | 'bundles'> {
@@ -64,6 +76,8 @@ export interface AddOnStepSources extends Omit<HeldAtItsDateSources, 'bookings' 
     readonly bookings: SubscriptionBundleRepository;
     readonly subscriptions: Pick<SubscriptionUsagePort, 'findForTenant'>;
     readonly contractFreeze: ContractFreezePort | null;
+    /** Null only for a run built by hand: its steps then wait for none of the plan. */
+    readonly planSteps: Pick<PlanStepsWaitedForService, 'dueStepsOf'> | null;
     /** Null, as `bundles`, only for a run built by hand: it then moves every booking. */
     readonly addOnEnds: CoveredAddOnEndService | null;
     readonly bundles: HeldAtItsDateSources['bundles'] | null;
@@ -97,6 +111,35 @@ export interface MakingAddOnSteps {
     readonly clock: () => Date;
     /** The bookings whose step was not made because what holds the version cannot be read, said once a run. */
     readonly unread: UnreadPlans;
+    /** Whose scheduled change the application's query names as due, asked once a run. */
+    readonly named: NamedAsDue;
+    /**
+     * Whether a step is made though one of the plan due before it is not: what a
+     * tenant does waits for none, and has made first what could be made.
+     */
+    readonly passesThePlan: boolean;
+    /** Where what the tenant does ends the subscription, by now; null where nothing does. */
+    readonly endsAt: Date | null;
+}
+
+/** What a run begun at `now` makes its steps with, which a tenant's action has made as `does` says. */
+export function makingAt(
+    now: Date,
+    planSteps: Pick<PlanStepsWaitedForService, 'namedBy'> | null,
+    does: Partial<Omit<MakingAddOnSteps, 'unread'>> = {},
+): MakingAddOnSteps {
+    return {
+        clock: does.clock ?? countingOnFrom(now),
+        unread: new Map(),
+        named: does.named ?? planSteps?.namedBy(now) ?? (async () => new Set()),
+        passesThePlan: does.passesThePlan ?? false,
+        endsAt: does.endsAt ?? null,
+    };
+}
+
+/** Whether a step of `at` is due by `now` and comes before `before`, where something else comes then. */
+export function isDueBefore(at: Date, before: Date | null, now: Date): boolean {
+    return at <= now && (before === null || at < before);
 }
 
 /** Why a step was not made, as its audit entry and the log say it. */
@@ -160,6 +203,22 @@ export async function makeTheStepOfAnAddOn(
 }
 
 /**
+ * Whether `step` waits for one of the plan of `sub`, due by its moment, that a
+ * run is still to make at `now`; on the same day the plan's comes first.
+ */
+export async function waitsForThePlan(
+    planSteps: AddOnStepSources['planSteps'],
+    { tenantId, at }: Pick<AddOnStep, 'tenantId' | 'at'>,
+    sub: SubscriptionUsageRecord,
+    now: Date,
+    { named, passesThePlan }: Pick<MakingAddOnSteps, 'named' | 'passesThePlan'>,
+): Promise<boolean> {
+    if (passesThePlan || !planSteps) return false;
+    const { waitedForSince } = await planSteps.dueStepsOf(tenantId, sub, now, named);
+    return waitedForSince !== null && waitedForSince <= at;
+}
+
+/**
  * Decides `step` at the time it is, before the lock: the subscription and the
  * booking read again, whether the booking ends in place of moving, and the
  * contract the step ends in. A step that cannot be made throws `StepNotMade`;
@@ -169,11 +228,11 @@ export async function makeTheStepOfAnAddOn(
 async function decide(
     sources: AddOnStepSources,
     step: AddOnStep,
-    { clock, unread }: MakingAddOnSteps,
+    making: MakingAddOnSteps,
 ): Promise<StepDecided | StepNotMade> {
     const { contractFreeze } = sources;
     const { tenantId, at } = step;
-    const now = clock();
+    const now = making.clock();
     const sub = await sources.subscriptions.findForTenant(tenantId);
     const booking = await sources.bookings.findById(step.subscriptionBundleId);
     if (
@@ -184,14 +243,21 @@ async function decide(
     ) {
         throw new StepNotMade(null);
     }
+    if (await waitsForThePlan(sources.planSteps, step, sub, now, making)) {
+        throw new StepNotMade(null);
+    }
+    const ending = await asItsEndLeavesIt(contractFreeze, tenantId, sub, making);
     // With none to succeed, the contract would be one nobody concluded
     // (`SC-BUN-092`).
-    if (await wouldWriteAFirstContract(contractFreeze, tenantId, sub, now)) {
+    if (await wouldWriteAFirstContract(contractFreeze, tenantId, ending, now)) {
         throw new StepNotMade({ reason: 'no-contract' });
     }
-    const held = await heldInstead(sources, step, sub, booking, unread);
+    const held = await heldInstead(sources, step, sub, booking, making.unread);
     if (held === 'unread') throw new StepNotMade({ reason: 'held-not-read' });
-    const begins = await lateContractBeginsAt(contractFreeze, tenantId, sub, { from: now, now });
+    const begins = await lateContractBeginsAt(contractFreeze, tenantId, ending, {
+        from: lastMomentRunning(ending, now),
+        now,
+    });
     try {
         const contract = await composeTheContract(
             contractFreeze,

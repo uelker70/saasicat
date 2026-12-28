@@ -19,7 +19,8 @@ const MONTHS = ['2026-11', '2026-12', '2027-01', '2027-02'];
 export const ON_THE_DATE = '2026-12-01T00:15';
 
 export const at = (moment) => new Date(`${moment}:00.000Z`);
-export const books = (version) => (tenant) => tenant.book(version);
+/** Books `version` whatever is due, so what a late run then finds booked is known. */
+export const books = (version) => (tenant) => tenant.booksPastWhatIsDue(version);
 export const cancels = (version) => (tenant) => tenant.endsAddOn(version);
 
 /** How each kind of step comes due, on 1 December unless told otherwise, and the run that makes it. */

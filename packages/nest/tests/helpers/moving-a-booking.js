@@ -47,7 +47,9 @@ export function movingBookings(bookings, write = () => {}) {
             return { ...booking };
         },
         listScheduledVersionsDue: async (asOf) =>
-            rows((one) => one.pendingBundleVersionId && one.pendingVersionEffectiveAt <= asOf),
+            rows((one) => one.pendingBundleVersionId && one.pendingVersionEffectiveAt <= asOf).sort(
+                (one, other) => one.pendingVersionEffectiveAt - other.pendingVersionEffectiveAt,
+            ),
         listOfVersion: async (versionId) => rows((one) => one.bundleVersionId === versionId),
     };
 }

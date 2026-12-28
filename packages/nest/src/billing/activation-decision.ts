@@ -1,11 +1,13 @@
 // What an activation at onboarding decides before it is written: the plan
 // chosen, read against the subscription and the preview at one moment, refused
 // where the subscription has ended, where it was concluded through an offer
-// whose agreement still runs, where the preview blocks it, or where its contract could not be
-// written; otherwise the window it opens and the add-ons the plan includes,
-// which end with it. It reads through the application's ports and writes
-// nothing, so it runs before the lock on the subscription the activation is
-// written under (`BookingLock.writeAsDecided`).
+// whose agreement still runs, where the change scheduled before it is due and
+// cannot be made, where the preview blocks it, or where its contract could not
+// be written; otherwise the window it opens and the add-ons the plan includes,
+// which end with it. It reads through the application's ports, so it runs before
+// the lock on the subscription the activation is written under
+// (`BookingLock.writeAsDecided`), and writes nothing but what is due and not
+// made yet: that is made first, and the tenant asked again.
 
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import {
@@ -18,15 +20,17 @@ import {
 import { cancellationHasLanded } from '../entitlement/landed-cancellation.js';
 import { codedError } from '../errors/coded-error.js';
 import { initialPeriodWindow } from './billing-period.js';
+import { SUBSCRIPTION_CHANGED } from './booking-lock.js';
 import type { ContractFreezePort } from './contract-freeze.tokens.js';
 import { agreementFromAnOffer } from '../subscription-contract/agreement-from-an-offer.js';
 import type { CompleteOnboardingSubscriptionDto } from './dto/onboarding-subscription.dto.js';
 import type { CoveredAddOn } from './end-covered-add-ons.js';
+import { makesWhatItStandsOn, type MakesWhatIsDue } from './make-what-was-due.js';
 import type { PlanChangePreviewService } from './plan-change-preview.service.js';
 import { subscriptionNotFound } from './subscription-not-found.js';
 
 /** What an activation is decided over. */
-export interface ActivationDeciders {
+export interface ActivationDeciders extends MakesWhatIsDue {
     readonly subscriptionUsage: SubscriptionUsagePort;
     readonly planPreview: PlanChangePreviewService;
     readonly contractFreeze: ContractFreezePort | null;
@@ -102,6 +106,14 @@ export async function decideActivation(
             }),
         );
     }
+
+    // What was due and not made yet holds from its date, and no run makes it
+    // once the plan chosen is bound: the time since would be charged by nobody.
+    // As before a plan change, it is made first and the page asked again, once,
+    // and a change that cannot be made refuses this one.
+    const due = await makesWhatItStandsOn(ports, tenantId, sub, at);
+    if (due.isMoved) throw new ConflictException(SUBSCRIPTION_CHANGED);
+    if (due.refusal) throw due.refusal;
 
     // Plan-change blockers (defense-in-depth, as in changePlan). Asked
     // about today: onboarding sets the plan at once, whatever day the

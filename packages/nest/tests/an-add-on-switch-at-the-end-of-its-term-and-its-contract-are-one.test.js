@@ -227,7 +227,9 @@ describe('what the months cost once the switch of an add-on and its contract are
 
     test('Signing booked in another tab as the run decides: switched in the same run, beside it', async (t) => {
         const tenant = await aTenantWhoTook(t, DMS_TAKEN);
-        tenant.beforeAnAddOnSwitchLocks((attempt) => (attempt === 1 ? tenant.book(SIGNING) : null));
+        tenant.beforeAnAddOnSwitchLocks((attempt) =>
+            attempt === 1 ? tenant.booksPastWhatIsDue(SIGNING) : null,
+        );
 
         assert.deepEqual(await runs(tenant, ON_TIME), SWITCHED);
 
@@ -321,7 +323,7 @@ describe('what the tenant does to the booking around its switch', () => {
         const tenant = await untilTheRun(t, both, NINE_NIGHTS_LATE);
         cancelled(tenant.bookingOn(DMS), utc('2026-12-05'));
         tenant.at(at('2026-12-06T09:00'));
-        await tenant.book(DMS);
+        await tenant.booksPastWhatIsDue(DMS);
 
         assert.deepEqual(await runs(tenant, NINE_NIGHTS_LATE), SWITCHED);
 
@@ -399,7 +401,7 @@ describe('a switch that cannot be written leaves nothing of it, and the next run
         const tenant = await aTenantWhoTook(t, DMS_TAKEN);
         const booked = [SIGNING, STORAGE, CALENDAR];
         tenant.beforeAnAddOnSwitchLocks((attempt) =>
-            attempt <= booked.length ? tenant.book(booked[attempt - 1]) : null,
+            attempt <= booked.length ? tenant.booksPastWhatIsDue(booked[attempt - 1]) : null,
         );
 
         assert.deepEqual(await runs(tenant, ON_TIME), FAILED);
@@ -570,14 +572,13 @@ describe('a switch beside the retirement of the version it leaves', () => {
         );
     });
 
-    // @requirement SC-CHG-051 — While a change is due, acting and cancelling go by the plan it changes to
-    test('switched for a day before its retirement and neither run came: a version its tenant asks for leaves both to the runs, in the order of their days', async (t) => {
+    // @requirement SC-CHG-055 — What is due on the plan and on an add-on is made in the order of its dates
+    test('switched for a day before its retirement and neither run came: a version its tenant asks for has the switch made, and nothing is left to move', async (t) => {
         const tenant = await aTenantWhoTook(t, { addOns: [DMS], taken: [[DMS, DMS_AT_10]] });
         tenant.tellsOfTheAddOns(DMS, DMS_AT_20, JANUARY);
         await renews(tenant, at('2026-12-01T03:00'));
         await renews(tenant, at('2027-01-01T03:00'));
         tenant.at(at('2027-01-02T09:00'));
-        const before = await tenant.stands();
 
         await assert.rejects(tenant.takes(DMS, DMS_AT_10), (error) => {
             const { code, offer } = error.getResponse();
@@ -585,11 +586,11 @@ describe('a switch beside the retirement of the version it leaves', () => {
             return true;
         });
 
-        assert.deepEqual(await tenant.stands(), before);
+        assert.deepEqual(recorded(tenant), [['SWITCH', null]]);
         const later = at('2027-01-02T09:15');
         tenant.at(later);
         assert.deepEqual(await tenant.runsTheMovesOfAddOns(later), { moved: 0, failed: 0 });
-        assert.deepEqual(await runs(tenant, later), SWITCHED);
+        assert.deepEqual(await runs(tenant, later), NOTHING_SWITCHED);
         assert.deepEqual(recorded(tenant), [['SWITCH', null]]);
         assert.deepEqual(await tenant.chargedBy(MONTHS), [64, 59, 59, 59]);
     });
@@ -779,7 +780,7 @@ describe('a retirement and the tenant’s own switch both due, made late as on t
                 alsoSold: [BY_THE_YEAR],
             });
             tenant.at(at('2026-02-01T00:01'));
-            await tenant.book(BY_THE_YEAR, 'YEARLY');
+            await tenant.booksPastWhatIsDue(BY_THE_YEAR, 'YEARLY');
             tenant.sells(YEARLY_AT_200);
             tenant.sells(YEARLY_AT_100);
             tenant.at(CHANGE);

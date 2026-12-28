@@ -62,6 +62,8 @@ const VERSIONS_OF_DMS = [
 const PLAN_CHANGES = 'BUNDLE_RETIREMENT_SWITCH_PLAN_CHANGES';
 const NOT_PENDING = 'RETIREMENT_SWITCH_NOT_PENDING';
 const OFFER_CHANGED = 'BUNDLE_VERSION_OFFER_CHANGED';
+/** What is due was made first, and the offer stands: the tenant is asked again, once. */
+const ASKED_AGAIN = 'SUBSCRIPTION_CHANGED';
 const DOWN = () => new Error('the store is down');
 
 const changeTo =
@@ -179,7 +181,10 @@ async function asks(tenant, way, now) {
     tenant.at(now);
     const shown = await WAYS[way].shows(tenant);
     const answer = await answerOf(WAYS[way].take(tenant));
-    assert.equal(shown === null, answer !== 'made', 'the page shows it exactly where it is open');
+    if (answer !== ASKED_AGAIN) {
+        const isOpen = answer === 'made';
+        assert.equal(shown !== null, isOpen, 'the page shows it exactly where it is open');
+    }
     return answer;
 }
 
@@ -325,7 +330,7 @@ for (const { way, due, given = 'on 1 December', late, onTheDay, months, ...optio
     {
         way: NEWER,
         due: MOVED_TO_52,
-        late: ['made'],
+        late: [ASKED_AGAIN, 'made'],
         onTheDay: ['made'],
         months: [64, 69.74, 72, 72],
     },
@@ -333,7 +338,7 @@ for (const { way, due, given = 'on 1 December', late, onTheDay, months, ...optio
     {
         way: NEWER,
         due: TO_ECO,
-        late: [OFFER_CHANGED, 'made'],
+        late: [ASKED_AGAIN, 'made'],
         onTheDay: ['made'],
         months: [64, 46.74, 49, 49],
     },
@@ -341,7 +346,7 @@ for (const { way, due, given = 'on 1 December', late, onTheDay, months, ...optio
     {
         way: NEWER_WITH_A_QUOTA,
         due: TO_52_WITH_DMS,
-        late: ['made'],
+        late: [ASKED_AGAIN, 'made'],
         onTheDay: ['made'],
         months: [64, 69.74, 72, 72],
         addOns: [ADDS_TO_A_QUOTA],
@@ -397,13 +402,18 @@ for (const [way, due, code, months] of [
             const tenant = await aTenant(t, way, { due });
             await renews(tenant, at('2026-12-01T03:00'));
             const before = await tenant.stands();
+            // What a tenant asks for may have it tried first: that fails too.
+            const asksInVain = (now) => {
+                tenant.failAt('change', DOWN());
+                return asks(tenant, way, now);
+            };
 
-            assert.equal(await asks(tenant, way, THE_FIFTEENTH), code);
+            assert.equal(await asksInVain(THE_FIFTEENTH), code);
             assert.deepEqual(await tenant.stands(), before);
             await runs(tenant, THE_NEXT_RUN, { fails: true });
             await runs(tenant, at('2027-01-01T00:15'), { fails: true });
             await renews(tenant, at('2027-01-01T03:00'));
-            assert.equal(await asks(tenant, way, at('2027-01-05T09:00')), code);
+            assert.equal(await asksInVain(at('2027-01-05T09:00')), code);
 
             await runs(tenant, at('2027-01-10T00:15'));
             await runs(tenant, at('2027-02-01T00:15'));
@@ -654,15 +664,16 @@ const A_MOVE_ON = (on) => ({
         effectiveAt: on.toISOString(),
     },
 });
-const NEVER_CALLED = { moveDue: () => assert.fail('it only asks') };
+/** The platform's retirements, which the service only looks for. */
+const RETIREMENTS = { pendingFor: () => assert.fail('it only asks whether there are any') };
 
 /** What becomes of the steps of a plan that are due, read through the platform's service. */
 function dueSteps(
     subscription,
     {
         now = THE_FIFTEENTH,
-        changes = { findDuePendingPlanChanges: async () => [] },
-        moves = NEVER_CALLED,
+        changes = { findDuePendingPlanChanges: async () => [{ tenantId: 't1' }] },
+        retirements = RETIREMENTS,
         records = async () => [],
         inForce = async () => true,
     } = {},
@@ -670,7 +681,7 @@ function dueSteps(
     const service = new PlanStepsWaitedForService(
         { timeZone: 'UTC' },
         changes,
-        moves,
+        retirements,
         { listForSubscription: records },
         inForce && { hasContractInForce: inForce },
     );
@@ -717,7 +728,9 @@ describe('since when a plan waits for a step that is due', () => {
         assert.equal(await waitsSince({ status: 'TRIAL' }, { records }), null);
         assert.equal(await waitsSince({ ...A_CHANGE, status: 'TRIAL' }), null);
         assert.equal(await waitsSince(A_CHANGE, { changes: null }), null);
-        assert.equal(await waitsSince({}, { records, moves: null }), null);
+        const namesNobody = { findDuePendingPlanChanges: async () => [] };
+        assert.equal(await waitsSince(A_CHANGE, { changes: namesNobody }), null);
+        assert.equal(await waitsSince({}, { records, retirements: null }), null);
         assert.equal(await waitsSince({}, { records, inForce: async () => false }), null);
     });
 
@@ -738,6 +751,31 @@ describe('since when a plan waits for a step that is due', () => {
 
     test('is that day too in an installation that keeps no contracts', async () => {
         assert.deepEqual(await waitsSince(A_CHANGE, { inForce: null }), DECEMBER);
+    });
+
+    // @requirement SC-CHG-055 — What is due on the plan and on an add-on is made in the order of its dates
+    test('asks the application which changes are due once for however many tenants a run comes to', async () => {
+        let asked = 0;
+        const changes = {
+            findDuePendingPlanChanges: async () => ((asked += 1), [{ tenantId: 't1' }]),
+        };
+        const isKept = { listForSubscription: async () => [] };
+        const service = new PlanStepsWaitedForService(
+            { timeZone: 'UTC' },
+            changes,
+            RETIREMENTS,
+            isKept,
+            null,
+        );
+        const named = service.namedBy(THE_FIFTEENTH);
+        const sinceWhen = async (tenantId) => {
+            const sub = { ...A_CHANGE, id: `sub-of-${tenantId}`, status: 'ACTIVE' };
+            const due = await service.dueStepsOf(tenantId, sub, THE_FIFTEENTH, named);
+            return due.waitedForSince;
+        };
+
+        assert.deepEqual([await sinceWhen('t1'), await sinceWhen('t2')], [DECEMBER, null]);
+        assert.equal(asked, 1);
     });
 
     test('is refused, not answered as none, where it cannot be read', async () => {

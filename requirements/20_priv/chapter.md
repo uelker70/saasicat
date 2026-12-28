@@ -1688,7 +1688,7 @@ _Tested by:_
 ### SC-PRIV-033 — A tenant is not deleted while a change of its plan is due and not made
 
 🟢 💰 A subscriber chose a plan from 1 December, the change cannot be made, and the subscription ends.
-From that date on nothing is charged until the change is made (`SC-PRIC-147`), and once the tenant
+From that date on nothing is charged until the change is made (`SC-PRIC-155`), and once the tenant
 is deleted nothing can be charged any more. So the deletion waits from its day on, says so in the
 server log once a day, and keeps with the end from when a run first found the hold and by what
 (`SC-PRIV-029`). Before it begins the deletion of a tenant nothing holds, the run charges what the

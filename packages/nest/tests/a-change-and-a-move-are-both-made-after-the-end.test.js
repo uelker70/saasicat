@@ -80,7 +80,7 @@ const MOVE_ALONE = {
 async function ended(tenant, booked, { endsItsContract = true } = {}) {
     for (const [day, version] of booked) {
         tenant.at(at(`${day}T09:00`));
-        await tenant.book(version);
+        await tenant.booksPastWhatIsDue(version);
     }
     tenant.at(at('2027-01-15T09:00'));
     Object.assign(tenant.account.subscription, {

@@ -1506,6 +1506,10 @@ function contractsPricing(
  *   period began, not the one it ran on.
  * - It names none the period could be priced from: the move of a retirement
  *   wrote that line, and marked it, in a contract that began in between.
+ *
+ * The second holds as well where the contract of the change begins on its date,
+ * though written later: once the subscription was ended at once, none is in
+ * force that it would have to begin after.
  */
 function lineOfABookingsPeriod(
     input: ChargeDerivationInput,
@@ -1528,17 +1532,23 @@ function lineOfABookingsPeriod(
         ({ contract, pricesFrom }) =>
             pricesFrom <= period.start && period.start < contract.effectiveFrom,
     );
-    if (!late) return priced;
-    const isMovedToLater = ({ sourceVersionId }: ContractLineItemRecord) =>
-        leaves.some(
+    const isReachedLater = ({ sourceVersionId }: ContractLineItemRecord) => {
+        const ledTo = leaves.filter(
             (leave) =>
                 leave.replacementBundleVersionId === sourceVersionId &&
-                leave.bundleVersionId !== sourceVersionId &&
-                leave.from > period.start,
+                leave.bundleVersionId !== sourceVersionId,
         );
-    const isBookedSince = bookedAt !== null && bookedAt >= late.pricesFrom;
-    if (priced && !isBookedSince && !isMovedToLater(priced.line)) return priced;
-    return lineFor(contracts, period, matches, retiredBy);
+        // Two may lead there, a switch and the move of a retirement: the
+        // booking runs on it from the first of them.
+        return ledTo.length > 0 && ledTo.every(({ from }) => from > period.start);
+    };
+    const isBookedSince = late && bookedAt !== null && bookedAt >= late.pricesFrom;
+    if (priced && !isBookedSince && !isReachedLater(priced.line)) return priced;
+    if (late) return lineFor(contracts, period, matches, retiredBy);
+    if (!priced) return null;
+    const others = contracts.filter(({ id }) => id !== priced.contract.id);
+    const ranOn = lineFor(others, period, matches, retiredBy);
+    return ranOn && !isReachedLater(ranOn.line) ? ranOn : priced;
 }
 
 /**

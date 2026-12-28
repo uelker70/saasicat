@@ -65,7 +65,11 @@ async function throughMarch(t, { order, day, steps = [] }) {
         pendingAgreement: null,
     });
     const timeline = [
-        ...order.map((name, index) => [`${day}T00:1${index}`, RUNS[name]]),
+        // Twice, for one that waited for another: the runs come again a quarter
+        // of an hour later.
+        ...['1', '2'].flatMap((round) =>
+            order.map((name, index) => [`${day}T00:${round}${index}`, RUNS[name]]),
+        ),
         ...['2026-12', '2027-01', '2027-02', '2027-03'].map((month) => [
             `${month}-01T03:00`,
             ({ account }) => account.renew(new Date()),

@@ -367,7 +367,7 @@ export class SubscriberChargeService {
      * And while a scheduled change or the move of a retirement is due and not
      * made yet, no period that starts on or after its date is charged, the
      * add-ons' included: from there the subscriber was shown another price, and
-     * the run that makes the step charges what waited (`SC-PRIC-147`,
+     * the run that makes the step charges what waited (`SC-PRIC-155`,
      * `SC-PRIC-154`). So it does not matter whether the renewal or that run
      * comes first, nor how often the run fails in between. A step no run makes
      * (`planStepWaitedForSince`) is not waited for, but a move is that lost its

@@ -109,7 +109,7 @@ const GAPS = {
 
 // @requirement SC-PRIC-154 — From a retirement's date an add-on costs what it costs beside the replacement
 // @requirement SC-SUB-055 — A retirement reaches nobody who has no contract
-// @requirement SC-PRIC-147 — From its date a scheduled change costs its own price, whichever job is first
+// @requirement SC-PRIC-155 — From its date a scheduled change costs its own price, whichever job is first
 // @requirement SC-CHG-040 — A scheduled change counts from its date, and leaves the tenant in the period that runs
 describe('a step made late, whose tenant lost their contract after its date', () => {
     for (const due of [MOVE, CHANGE]) {

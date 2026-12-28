@@ -342,7 +342,7 @@ describe('the one reminder of a retirement', () => {
         assert.deepEqual(sentInside, [true]);
     });
 
-    test('the quarter-hour run reminds after the notices and before the moves, and pauses under maintenance', async () => {
+    test('the quarter-hour run reminds after the notices and the moves, and pauses under maintenance', async () => {
         const calls = [];
         const notices = { sendDue: async () => (calls.push('notices'), { told: 0, failed: 0 }) };
         const retirements = {
@@ -364,11 +364,11 @@ describe('the one reminder of a retirement', () => {
         await running.sendDueNotices();
         await locked.sendDueNotices();
 
-        assert.deepEqual(calls, ['notices', 'retirement notices', 'reminders', 'moves']);
+        assert.deepEqual(calls, ['notices', 'retirement notices', 'moves', 'reminders']);
     });
 
     test('a step of the quarter-hour run that fails holds up none of the others', async () => {
-        const order = ['notices', 'retirement notices', 'reminders', 'moves'];
+        const order = ['notices', 'retirement notices', 'moves', 'reminders'];
         for (const failing of order) {
             const calls = [];
             const step = (name, result) => async () => {

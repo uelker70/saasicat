@@ -15,6 +15,7 @@ import { describe, test } from 'node:test';
 
 import { Logger } from '@nestjs/common';
 
+import { REFUSED, chooses } from './helpers/a-choice-beside-a-due-change.js';
 import {
     byTheYear,
     onStandard,
@@ -108,17 +109,17 @@ describe('a move that cannot be made on the day of the change', () => {
         assert.equal(tenant.account.subscription.billingCycle, 'MONTHLY');
     });
 
-    // Nobody tried the change, so nothing refuses what takes its place.
-    test('a choice goes through while the change waits for a move due the day before', async (t) => {
+    // The change is not made for the reason of the move, so what would take its place is refused.
+    test('a choice is refused while the change waits for a move due the day before', async (t) => {
         const tenant = await through(t, onAYear(), [
             isTold('2026-11-30T00:00'),
             TO_THE_MONTH,
             ['2026-11-29T23:00', (reached) => bindsTo(reached, 'pv-gone')],
-            choosesBusiness('2026-12-10T09:00'),
+            chooses('BUSINESS', 'MONTHLY', '2026-12-10T09:00'),
         ]);
 
-        assert.deepEqual(tenant.answers.at(-1), { dueNet: 0, immediate: false });
-        assert.equal(tenant.account.subscription.pendingPlan, 'BUSINESS');
+        assert.deepEqual(tenant.answers.at(-1), REFUSED);
+        assert.equal(tenant.account.subscription.pendingPlan, 'STANDARD');
         assert.deepEqual(byMonth(tenant), [490, 0, 0, 0, 0, 0], 'the account waits for the move');
     });
 

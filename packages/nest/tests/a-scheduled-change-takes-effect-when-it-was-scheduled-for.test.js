@@ -498,7 +498,7 @@ describe('what the tenant was shown before a scheduled change', () => {
     });
 });
 
-// @requirement SC-PRIC-147 — From its date a scheduled change costs its own price, whichever job is first
+// @requirement SC-PRIC-155 — From its date a scheduled change costs its own price, whichever job is first
 describe('a scheduled change, its contract and the journal', () => {
     /** The account of a STANDARD subscription at 30 a month, its first period charged. */
     async function anAccountWithADowngradeDue() {

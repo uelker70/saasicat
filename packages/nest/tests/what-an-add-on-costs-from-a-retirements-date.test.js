@@ -66,7 +66,7 @@ const movesInVain = async (tenant) => {
     assert.deepEqual(await moves(tenant), { moved: 0, failed: 1 });
 };
 const makesTheChange = (tenant) => tenant.run(new Date());
-const books = (version) => (tenant) => tenant.book(version);
+const books = (version) => (tenant) => tenant.booksPastWhatIsDue(version);
 
 /**
  * The tenant with `addOns`, told that `to` replaces its version from `from`, renewed at
@@ -278,7 +278,8 @@ describe('what comes due beside the move', () => {
                 addOns: [SCAN],
                 steps: [
                     ['2026-11-02T09:00', (one) => one.tellsOfTheAddOns(SCAN, SCAN_2, DECEMBER)],
-                    ...runs.map((run, index) => [`2027-01-10T00:1${index}`, run]),
+                    // Twice: the add-on waits for the plan, and moves with the next run.
+                    ...[...runs, ...runs].map((run, index) => [`2027-01-10T00:1${index}`, run]),
                 ],
             });
 
@@ -584,13 +585,16 @@ describe('an add-on that ends beside another while the move is due', () => {
         }
     }
 
-    test('one that ends no other is made at once, and leaves the move to its run', async (t) => {
+    // @requirement SC-CHG-055 — What is due on the plan and on an add-on is made in the order of its dates
+    test('one that ends no other has the move made first too, and is made when asked again', async (t) => {
         const tenant = await aTenantMoved(t, { addOns: [SCAN], until: '2026-12-19T00:00' });
         tenant.at(at('2026-12-20T09:00'));
 
-        await tenant.book(WAREHOUSE);
+        await assert.rejects(tenant.book(WAREHOUSE), refusedWith('SUBSCRIPTION_CHANGED'));
+        assert.deepEqual([isBoundTo(tenant), tenant.account.bookings.length], ['pv-business', 1]);
 
-        assert.equal(isBoundTo(tenant), 'pv-standard');
+        await tenant.book(WAREHOUSE);
+        assert.equal(tenant.account.bookings.length, 2);
     });
 });
 

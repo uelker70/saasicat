@@ -6,7 +6,7 @@
 // Framework-free, so it is tested without a browser.
 
 import {
-    BILLING_ERROR_CODES,
+    REFUSED_FOR_PUBLISHED_TERMS,
     type AdminChangeNotMade,
     type AdminChangeNotMadeReason,
 } from '@saasicat/core';
@@ -79,19 +79,6 @@ const NO_RUN_TO_NAME: Reasons = new Set([
     'query-disagrees',
 ]);
 
-/**
- * Refusals the terms of a published version cause. The administration edits no
- * version that is published, and an add-on ran on the date whenever its booking
- * ends, so from the date on only the application moves them, or another choice
- * where nothing the tenant scheduled themselves refuses that.
- */
-const REFUSED_FOR_WHAT_IS_PUBLISHED: ReadonlySet<string> = new Set([
-    BILLING_ERROR_CODES.BUNDLE_INCOMPATIBLE_WITH_PLAN,
-    BILLING_ERROR_CODES.BUNDLE_NOT_PRICED_FOR_THIS_PLAN,
-    BILLING_ERROR_CODES.BUNDLE_CYCLE_EXCEEDS_PLAN,
-    BILLING_ERROR_CODES.PLAN_NOT_SOLD_IN_CYCLE,
-]);
-
 export function changeNotMadeWording(
     { kind, since, charging, subscriptionEnded, reasons }: AdminChangeNotMade,
     messages: ChangeNotMadeMessages,
@@ -150,7 +137,11 @@ function chargingText(
         : detail.changesNotMade.charging[charging];
 }
 
-/** Null where the reason says it itself, or where the refusal is only in a log. */
+/**
+ * Null where the reason says it itself, or where the refusal is only in a log.
+ * Terms already published are past the catalogue: the application corrects them, or
+ * the tenant chooses another plan, where no change they scheduled refuses that.
+ */
 function whatHelps(
     { reason, code }: AdminChangeNotMadeReason,
     refusal: string | null,
@@ -161,7 +152,7 @@ function whatHelps(
     const pastTheCatalogue = subscriptionEnded ? helps.onceEnded : whileItRuns;
     if (reason === 'replacement-not-bookable') return pastTheCatalogue;
     if (refusal === null || code === null) return null;
-    return REFUSED_FOR_WHAT_IS_PUBLISHED.has(code) ? pastTheCatalogue : helps.theApplication;
+    return REFUSED_FOR_PUBLISHED_TERMS.has(code) ? pastTheCatalogue : helps.theApplication;
 }
 
 /**

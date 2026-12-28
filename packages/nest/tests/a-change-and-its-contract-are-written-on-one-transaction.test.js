@@ -248,7 +248,7 @@ const redeemsACode = async (tenant) =>
         redeemedAt: new Date(),
     });
 const BEFORE_THE_LOCK = {
-    'Signing booked': (tenant) => tenant.book(SIGNING),
+    'Signing booked': (tenant) => tenant.booksPastWhatIsDue(SIGNING),
     'DMS cancelled': cancelsDms,
     'the contract written again': writtenAgain,
     'a code redeemed': redeemsACode,
@@ -305,7 +305,9 @@ describe('what another request writes between the decision and the lock', () => 
     test('Signing booked beside an upgrade costs what it does once the upgrade is asked for again', async (t) => {
         const way = BY_THE_TENANT['a plan change'];
         const tenant = await about(t, way);
-        tenant.beforeTheLock((attempt) => (attempt === 1 ? tenant.book(SIGNING) : null));
+        tenant.beforeTheLock((attempt) =>
+            attempt === 1 ? tenant.booksPastWhatIsDue(SIGNING) : null,
+        );
         await assert.rejects(way.make(tenant), refusedWith('SUBSCRIPTION_CHANGED'));
 
         tenant.at(new Date(CHANGE.getTime() + 1));
@@ -448,7 +450,7 @@ describe('a contract written again while a change holds the lock, by a request t
 describe('an add-on the plan covers, booked while the change composes its contract', () => {
     test('is no refusal of the change: the tenant is asked to look again', async (t) => {
         const tenant = await about(t, BY_THE_TENANT['a plan change']);
-        tenant.beforeItComposes(() => tenant.book(CALENDAR));
+        tenant.beforeItComposes(() => tenant.booksPastWhatIsDue(CALENDAR));
 
         await assert.rejects(tenant.change('BUSINESS'), refusedWith('SUBSCRIPTION_CHANGED'));
 
@@ -459,7 +461,7 @@ describe('an add-on the plan covers, booked while the change composes its contra
 
     test('ends with the change the run makes', async (t) => {
         const tenant = await about(t, BY_THE_RUN['a scheduled change']);
-        tenant.beforeItComposes(() => tenant.book(CALENDAR));
+        tenant.beforeItComposes(() => tenant.booksPastWhatIsDue(CALENDAR));
         tenant.beforeTheLock(() => tenant.at(new Date(Date.now() + 5)));
 
         assert.deepEqual(await tenant.run(QUARTER_PAST), { applied: 1 });
@@ -487,7 +489,7 @@ describe('a booking made while a change holds the lock', () => {
             const settled = await race(
                 tenant.locks,
                 { who: 'change', run: () => way.make(tenant) },
-                { who: 'booking', run: () => tenant.book(SIGNING) },
+                { who: 'booking', run: () => tenant.booksPastWhatIsDue(SIGNING) },
             );
 
             assert.deepEqual(
@@ -507,7 +509,7 @@ describe('a booking made while a change holds the lock', () => {
 // the run comes: on the date itself at a quarter past midnight, or six days
 // late, when 26 of the 31 days of December are left (4.19). The contract of
 // that booking began after the date, so the contract of the late change begins
-// with the run; the plan is billed from the date all the same (`SC-PRIC-147`),
+// with the run; the plan is billed from the date all the same (`SC-PRIC-155`),
 // and Storage from January on by the month.
 // @requirement SC-CHG-037 — A scheduled plan change is made with its contract in one step, or stays due
 describe('Storage booked while the run makes a scheduled change', () => {
@@ -524,7 +526,7 @@ describe('Storage booked while the run makes a scheduled change', () => {
             });
             tenant.schedule(change);
             tenant.beforeTheLock(async (attempt) => {
-                if (attempt === 1) await tenant.book(STORAGE);
+                if (attempt === 1) await tenant.booksPastWhatIsDue(STORAGE);
                 tenant.at(new Date(Date.now() + 5));
             });
 

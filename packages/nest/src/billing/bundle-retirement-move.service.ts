@@ -4,9 +4,11 @@
 // replacement from its date. As for a plan version, nothing moves it at that
 // moment: a run every quarter of an hour finds every booking whose date has
 // come and that is still on the version retired, and moves it — so a run that
-// did not happen is caught up by the next. A newer version a tenant takes before
-// that run came, or a switch of theirs due since, has the booking moved first
-// (`makeDueMoveOf`).
+// did not happen is caught up by the next. A step of the plan due after that
+// date, a switch of theirs due since, or something the tenant does before that
+// run came has the booking moved first
+// (`BundleVersionSwitchRunService.makeDueStepsOf`), and the move itself waits for
+// a step of the plan due by its date (`SC-CHG-055`).
 // What the booking pays for the time between the date and the move is the
 // replacement's price all the same: the charge journal prices no period of it
 // from the date until the move has written the contract with the replacement
@@ -56,11 +58,13 @@ import { BUNDLE_REPOSITORY_TOKEN, PLAN_REPOSITORY_TOKEN } from '../catalog/catal
 import { cancellationLandsAt } from '../entitlement/landed-cancellation.js';
 import { EntitlementService } from '../entitlement/entitlement.service.js';
 import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
-import { countingOnFrom, failureToldApart, type DueChangeFirst } from './a-change-a-run-makes.js';
+import { failureToldApart, type DueChangeFirst } from './a-change-a-run-makes.js';
 import type { AddOnsAhead } from './add-on-fits-plan.js';
 import { unreadAtItsDateMessage } from './add-on-held-at-its-date.js';
 import {
+    isDueBefore,
     makeTheStepOfAnAddOn,
+    makingAt,
     type AddOnStepFailure,
     type AddOnStepMade,
     type AddOnStepSources,
@@ -76,6 +80,7 @@ import { CONTRACT_FREEZE_PORT_TOKEN, type ContractFreezePort } from './contract-
 import { CoveredAddOnEndService } from './end-covered-add-ons.js';
 import type { PlanCatalogSource } from './plan-catalog-source.js';
 import { PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
+import { PlanStepsWaitedForService } from './plan-steps-waited-for.service.js';
 import {
     bundleRetirementNoticesDue,
     groupByRetiredBundleVersion,
@@ -158,13 +163,20 @@ export class BundleRetirementMoveService {
         // provides it.
         @Inject(BookingLock)
         private readonly lock: BookingLock,
+        // The steps of the plan a move waits for; the module always provides
+        // it. Null only for a run built by hand, whose moves wait for none.
+        @Inject(PlanStepsWaitedForService)
+        private readonly planSteps: Pick<
+            PlanStepsWaitedForService,
+            'dueStepsOf' | 'namedBy'
+        > | null = null,
     ) {}
 
     /** Moves every booking whose add-on retirement has taken effect by `now`. */
     async moveDue(now: Date): Promise<RetirementMoveRun> {
         return readAcrossTenants(this.rlsBypass, async () => {
             const due = await bundleRetirementNoticesDue(this.notices, now);
-            const making = makingAt(countingOnFrom(now));
+            const making = makingAt(now, this.planSteps);
             let moved = 0;
             let failed = 0;
             for (const [retiredId, notices] of groupByRetiredBundleVersion(due)) {
@@ -204,10 +216,12 @@ export class BundleRetirementMoveService {
 
     /**
      * Moves `booking` of `tenantId` where the date it was told has come and no
-     * run has moved it yet, by the path of the run, before a newer version is
-     * taken for it: `sub` and `booking` as read for that. `made` where the
-     * booking no longer stands as read — moved or ended here, or moved by a run
-     * or a request at the same moment —, so it has to be read again.
+     * run has moved it yet, by the path of the run, before its own switch, a
+     * step of the plan due after that date or something the tenant does takes
+     * its place: `sub` and `booking` as read for that, and `told` the moves its
+     * subscription was told of, read here where they are not given. `made`
+     * where the booking no longer stands as read — moved or ended here, or moved
+     * by a run or a request at the same moment —, so it has to be read again.
      *
      * The period from that date waits for the contract the move writes. Once
      * the booking is off the version retired no run moves it, and nothing
@@ -217,50 +231,61 @@ export class BundleRetirementMoveService {
      *
      * A move told for a later day than a switch the booking has scheduled is
      * `none-due` as well: that switch comes first, however late its run, and
-     * takes the booking off the version retired (`isSwitchedBefore`). `clock` is
-     * that of the run asking, counted on from `now` unless given.
+     * takes the booking off the version retired (`isSwitchedBefore`). Nor is one
+     * told for `before` or later, where that is given: what comes then comes
+     * first.
      *
      * Never throws: a move that cannot be made is recorded as the run records
-     * it, and answered as `not-made`.
+     * it, and answered as `not-made`. One that waits for a step of the plan, or
+     * whose booking stands otherwise by now, is `left-due`: a later run asks
+     * afresh, and nothing failed. What cannot be read is noted in `making`, for
+     * whoever began it to say.
      */
     async makeDueMoveOf(
         tenantId: string,
         sub: SubscriptionUsageRecord,
         booking: SubscriptionBundleRecord,
         now: Date,
-        { clock = countingOnFrom(now) }: { readonly clock?: () => Date } = {},
-    ): Promise<DueChangeFirst> {
+        {
+            making,
+            before = null,
+            told = null,
+        }: {
+            readonly making: MakingAddOnSteps;
+            readonly before?: Date | null;
+            readonly told?: readonly BundleVersionRetiredNotice[] | null;
+        },
+    ): Promise<DueChangeFirst | 'left-due'> {
         if (sub.status === 'TRIAL' || !sub.id) return 'none-due';
         if (bookingOverBy(booking, cancellationLandsAt(sub), now)) return 'none-due';
         try {
-            const due = toldBundleRetirementNotices(
-                await this.notices.listForSubscription(sub.id),
-            ).filter(
+            const moves =
+                told ?? toldBundleRetirementNotices(await this.notices.listForSubscription(sub.id));
+            const due = moves.filter(
                 (notice) =>
                     notice.subscriptionBundleId === booking.id &&
                     notice.retired.bundleVersionId === booking.bundleVersionId &&
-                    new Date(notice.effectiveAt) <= now &&
+                    isDueBefore(new Date(notice.effectiveAt), before, now) &&
                     !isSwitchedBefore(booking, notice),
             );
             if (due.length === 0) return 'none-due';
-            const making = makingAt(clock);
             let staysDue = false;
+            let isLeft = false;
             for (const notice of due) {
                 const made = await this.move(notice, making);
                 if (made.outcome === 'moved' || made.outcome === 'ended') return 'made';
-                if (made.outcome === 'left-due' || made.failure.reason !== 'no-contract') {
-                    staysDue = true;
-                }
+                if (made.outcome === 'left-due') isLeft = true;
+                else if (made.failure.reason !== 'no-contract') staysDue = true;
             }
-            this.sayWhatWasUnread(making);
             const stands = await this.bookings.findById(booking.id);
             if (!stands) return 'none-due';
             if (stands.bundleVersionId !== booking.bundleVersionId) return 'made';
-            return staysDue ? 'not-made' : 'none-due';
+            if (staysDue) return 'not-made';
+            return isLeft ? 'left-due' : 'none-due';
         } catch (error) {
             this.logger.error(
                 `The retirement move of booking ${booking.id} of tenant ${tenantId} could not be ` +
-                    `made before the version they asked for: ${String(error)}`,
+                    `made before what comes after it: ${String(error)}`,
             );
             return 'not-made';
         }
@@ -322,6 +347,7 @@ export class BundleRetirementMoveService {
             bookings: this.bookings,
             subscriptions: this.subscriptions,
             contractFreeze: this.contractFreeze,
+            planSteps: this.planSteps,
             addOnEnds: this.addOnEnds,
             bundles: this.bundles,
             notices: this.notices,
@@ -453,9 +479,4 @@ function isSwitchedBefore(
     { effectiveAt }: BundleVersionRetiredNotice,
 ): boolean {
     return switchesAt !== null && switchesAt < new Date(effectiveAt);
-}
-
-/** What the moves of a run, or the one another change has made first, are made with. */
-function makingAt(clock: MakingAddOnSteps['clock']): MakingAddOnSteps {
-    return { clock, unread: new Map() };
 }

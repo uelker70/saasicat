@@ -57,7 +57,12 @@ nothing written (`SC-CHG-051`). At 490 a year, with the month at 49 chosen from
 second year: 980 for the two before, and 871.48 now for the first year and December
 to March, 84.48 of it for December. The contract's own code says what to put right,
 with `scheduledChange` beside it, and `503 PLAN_CHANGE_CONTRACT_NOT_WRITTEN` that
-something failed, be it only the reading of what is due. A retirement's move that
+something failed, be it only the reading of what is due. A change that waits for a
+retirement's move that was due before it and could not be made refuses them too, with
+the reason of the move. With STANDARD replaced by 52 a month and 520 a year from 30
+November, that tenant paid 1,010 for the first year and up to March, and pays 872.35
+now, as after moves on time. Where nobody removes the reason, as where the
+replacement has ended, the choice goes through. A retirement's move that
 cannot be made on the very day of a change holds that change up no more
 (`SC-CHG-052`).
 
@@ -94,7 +99,10 @@ period agreed, not the one configured.
   on it where one is given.
 - `PendingPlanMaterializationService.makeDueChangeOf` answers `'made'`, `'stands'`
   or `{ refusal, isMoved }`, a change tried in vain; `RetirementMoveService.makeDueMoveOf`
-  answers `'unread'` where a store failed as it was asked what is due.
+  answers `'unread'` where a store failed as it was asked what is due, and
+  `{ refusal }` where the move was tried and its cause can be removed.
+- New in `@saasicat/core`: `REFUSED_FOR_PUBLISHED_TERMS`, the codes a contract is
+  refused with for terms of a published version.
 - `TenantPlanSectionI18n` and `PlanChangeWizardI18n` require
   `scheduledChangeNotMade`, and `PlatformErrorBody` has the optional
   `scheduledChange`.

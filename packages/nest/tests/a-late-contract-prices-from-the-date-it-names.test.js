@@ -65,7 +65,7 @@ const ENDED_IN_JANUARY = contractFrom('2026-01-01', 99, {
 const priced = { pricedFrom: instant('2026-02-01') };
 const moved = { ...priced, retirementId: 'ret-1' };
 
-// @requirement SC-PRIC-147 — From its date a scheduled change costs its own price, whichever job is first
+// @requirement SC-PRIC-155 — From its date a scheduled change costs its own price, whichever job is first
 describe('which contract prices a period where one says it prices from before it began', () => {
     for (const [what, contracts, february, march] of [
         ['one contract that says nothing', [OLD], 99, 99],
@@ -189,7 +189,7 @@ describe('which contract prices a period where one says it prices from before it
     }
 });
 
-// @requirement SC-PRIC-147 — From its date a scheduled change costs its own price, whichever job is first
+// @requirement SC-PRIC-155 — From its date a scheduled change costs its own price, whichever job is first
 describe('the plan a charged period is said to be of', () => {
     for (const [name, order] of Object.entries(failingFor(9))) {
         test(`it is the one of the change made late, not of a contract written in between: ${name}`, async (t) => {

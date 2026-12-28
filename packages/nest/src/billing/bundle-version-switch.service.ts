@@ -50,8 +50,8 @@ import {
 import { codedError } from '../errors/coded-error.js';
 import { refusesWith } from '../errors/refuses-with.js';
 import { BookingLock, StandingMoved, SUBSCRIPTION_CHANGED } from './booking-lock.js';
-import { BundleRetirementMoveService } from './bundle-retirement-move.service.js';
 import { BundleVersionOfferService } from './bundle-version-offer.service.js';
+import { BundleVersionSwitchRunService } from './bundle-version-switch-run.service.js';
 import { recordChargesAfter } from './charges/record-charges-after.js';
 import { SubscriberChargeService } from './charges/subscriber-charge.service.js';
 import { ContractAheadService, type ContractAhead } from './contract-ahead.service.js';
@@ -67,7 +67,10 @@ import {
     writeWithItsContract,
 } from './contract-of-a-change.js';
 import { contractUnlessTrialOf, intendedContractOf } from './freeze-contract-after.js';
+import { makesWhatWasDue } from './make-what-was-due.js';
 import type { OfferedClass } from './offer-class-shown.js';
+import { PendingPlanMaterializationService } from './pending-plan-materialization.service.js';
+import { RetirementMoveService } from './retirement-move.service.js';
 import { subscriptionNotFound } from './subscription-not-found.js';
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from './subscription-bundles.tokens.js';
 import { SUBSCRIPTION_USAGE_PORT_TOKEN } from './tenant-billing.tokens.js';
@@ -135,14 +138,28 @@ export class BundleVersionSwitchService {
         @Optional()
         @Inject(ContractAheadService)
         private readonly contractsAhead: ContractAheadService | null = null,
-        // Present where add-on versions are retired: a move that is due is
-        // made before a switch is decided.
+        // Present where notices are kept: a step that is due on an add-on is made
+        // before a switch is decided.
         @Optional()
-        @Inject(BundleRetirementMoveService)
-        private readonly dueMoves: Pick<BundleRetirementMoveService, 'makeDueMoveOf'> | null = null,
+        @Inject(BundleVersionSwitchRunService)
+        private readonly dueAddOnSteps: Pick<
+            BundleVersionSwitchRunService,
+            'makeDueStepsOf'
+        > | null = null,
         // The lock a switch is written under; the module always provides it.
         @Inject(BookingLock)
         private readonly lock: BookingLock,
+        // Present where a run makes the changes subscribers schedule, and where
+        // plan versions are retired: what is due on the plan comes first too.
+        @Optional()
+        @Inject(PendingPlanMaterializationService)
+        private readonly dueChanges: Pick<
+            PendingPlanMaterializationService,
+            'makeDueChangeOf'
+        > | null = null,
+        @Optional()
+        @Inject(RetirementMoveService)
+        private readonly dueMoves: Pick<RetirementMoveService, 'makeDueMoveOf'> | null = null,
     ) {}
 
     /**
@@ -165,7 +182,7 @@ export class BundleVersionSwitchService {
         classShown?: OfferedClass,
     ): Promise<BundleVersionSwitchResult> {
         const shown = { subscriptionBundleId, bundleVersionId, classShown };
-        await this.makeTheMoveThatIsDue(tenantId, shown, now);
+        await this.makeWhatWasDue(tenantId, shown, now);
         const { sub, offer, atTermEnd, ahead } = await this.decidedAndWritten(tenantId, shown, now);
         if (atTermEnd) return resultOf(offer, false, new Date(offer.takesEffectAt));
         // A trial is charged nothing; a contract that has not begun is charged
@@ -182,24 +199,22 @@ export class BundleVersionSwitchService {
     }
 
     /**
-     * Makes a retirement's move of the booking that is due and not made yet.
-     * It holds from its date, and nothing makes it once the booking is on the
-     * version offered. What was shown compares that version with the one
-     * retired, so the switch is then asked again, beside the replacement.
+     * Makes what is due on the plan and the add-ons and not made yet
+     * (`SC-CHG-055`). A retirement's move of the booking holds from its date, and
+     * nothing makes it once the booking is on the version offered; the new
+     * contract of a switch would price the time since a step of the plan beside
+     * that version. What was shown compares it with the one booked before, so
+     * the switch is then asked again, once for all of it.
      *
-     * Before the switch is decided: the move takes the lock itself, and what it
+     * Before the switch is decided: each step takes the lock itself, and what it
      * wrote would read as another request's.
      */
-    private async makeTheMoveThatIsDue(
-        tenantId: string,
-        shown: OfferShown,
-        now: Date,
-    ): Promise<void> {
-        if (!this.dueMoves) return;
-        const { sub, booking } = await this.read(tenantId, shown.subscriptionBundleId);
-        const move = await this.dueMoves.makeDueMoveOf(tenantId, sub, booking, now);
+    private async makeWhatWasDue(tenantId: string, shown: OfferShown, now: Date): Promise<void> {
+        const { sub } = await this.read(tenantId, shown.subscriptionBundleId);
+        const { dueChanges, dueMoves, dueAddOnSteps } = this;
+        const makers = { dueChanges, dueMoves, dueAddOnSteps };
         // One that could not be made keeps nobody from taking the version.
-        if (move === 'made') {
+        if (await makesWhatWasDue(makers, tenantId, sub, now, { aheadOfItsChange: false })) {
             throw await this.refusedAfterTheRead(tenantId, shown, now);
         }
     }

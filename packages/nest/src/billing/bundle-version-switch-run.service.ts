@@ -24,6 +24,14 @@
 // from the retirement's date: no run moves a booking that left the version
 // retired. Where the move cannot be made, the switch waits for it.
 //
+// What is due on a plan and on the add-ons beside it is made in the order of the
+// dates, on the same day the plan's first (`SC-CHG-055`), so a switch waits for a
+// step of the plan due by its moment (`waitsForThePlan`). The other way round, a
+// step of the plan has the add-ons' steps due before it made first, and so has
+// something the tenant does (`makeDueStepsOf`): a plan that includes an add-on
+// ends it, and nothing would move that booking any more, though it cost another
+// price from an earlier date on.
+//
 // A booking that has ended by the time the run comes — or whose subscription
 // has — never reaches the version taken, even where the run missed the moment:
 // its switch is cleared, and the run asks the journal to charge it at the
@@ -45,6 +53,7 @@
 import { Inject, Injectable, Logger, type OnModuleInit, Optional } from '@nestjs/common';
 import type {
     BundleRepository,
+    BundleVersionRetiredNotice,
     PlanRepository,
     RlsBypassPort,
     SubscriptionBundleRecord,
@@ -61,13 +70,16 @@ import { readAcrossTenants } from '../admin/read-across-tenants.js';
 import { BUNDLE_REPOSITORY_TOKEN, PLAN_REPOSITORY_TOKEN } from '../catalog/catalog.tokens.js';
 import { EntitlementService } from '../entitlement/entitlement.service.js';
 import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
-import { cancellationLandsAt } from '../entitlement/landed-cancellation.js';
-import { countingOnFrom, failureToldApart } from './a-change-a-run-makes.js';
+import { cancellationLandsAt, subscriptionHasEnded } from '../entitlement/landed-cancellation.js';
+import { asItsEndLeavesIt, failureToldApart, momentAfter } from './a-change-a-run-makes.js';
 import type { AddOnsAhead } from './add-on-fits-plan.js';
 import { unreadAtItsDateMessage } from './add-on-held-at-its-date.js';
 import {
+    isDueBefore,
     isScheduledAs,
     makeTheStepOfAnAddOn,
+    makingAt,
+    waitsForThePlan,
     type AddOnStep,
     type AddOnStepFailure,
     type AddOnStepMade,
@@ -83,8 +95,11 @@ import { recordChargesAfter } from './charges/record-charges-after.js';
 import { SubscriberChargeService } from './charges/subscriber-charge.service.js';
 import { CONTRACT_FREEZE_PORT_TOKEN, type ContractFreezePort } from './contract-freeze.tokens.js';
 import { CoveredAddOnEndService } from './end-covered-add-ons.js';
+import { wouldWriteAFirstContract } from './freeze-contract-after.js';
 import type { PlanCatalogSource } from './plan-catalog-source.js';
 import { PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
+import { PlanStepsWaitedForService } from './plan-steps-waited-for.service.js';
+import { toldBundleRetirementNotices } from './retirement-notices.js';
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from './subscription-bundles.tokens.js';
 import {
     ADD_ONS_AHEAD_TOKEN,
@@ -122,6 +137,28 @@ interface Running extends MakingAddOnSteps {
 
 /** What became of a switch due: only `switched` and `failed` are counted. */
 type SwitchOutcome = 'switched' | 'ended' | 'left-due' | 'cleared' | 'failed';
+
+/** The first step still to come on a booking, and its date. */
+interface FirstStep {
+    readonly booking: SubscriptionBundleRecord;
+    readonly at: Date;
+}
+
+/** What became of the add-ons' steps that were due before something else. */
+export interface AddOnStepsFirst {
+    /** Whether a booking no longer stands as it was, so that whoever read the subscription reads it again. */
+    readonly isMoved: boolean;
+    /** Whether one was tried and could not be made. One that waits, or is gone by now, is none. */
+    readonly isNotMade: boolean;
+}
+
+/** What the add-ons' steps due before something else are made with. */
+export interface AddOnStepsBefore extends Partial<
+    Pick<MakingAddOnSteps, 'clock' | 'named' | 'passesThePlan' | 'endsAt'>
+> {
+    /** What comes at this moment comes first: only a step due before it is made. */
+    readonly before?: Date | null;
+}
 
 @Injectable()
 export class BundleVersionSwitchRunService implements OnModuleInit {
@@ -191,6 +228,13 @@ export class BundleVersionSwitchRunService implements OnModuleInit {
         // provides it.
         @Inject(BookingLock)
         private readonly lock: BookingLock,
+        // The steps of the plan a switch waits for; the module always provides
+        // it. Null only for a run built by hand, whose switches wait for none.
+        @Inject(PlanStepsWaitedForService)
+        private readonly planSteps: Pick<
+            PlanStepsWaitedForService,
+            'dueStepsOf' | 'namedBy'
+        > | null = null,
     ) {}
 
     /**
@@ -225,7 +269,7 @@ export class BundleVersionSwitchRunService implements OnModuleInit {
         return readAcrossTenants(this.rlsBypass, async () => {
             const due = await this.bookings.listScheduledVersionsDue!(now);
             const owners = await ownersOf(this.subscriptions, due);
-            const running: Running = { now, clock: countingOnFrom(now), unread: new Map() };
+            const running: Running = { ...makingAt(now, this.planSteps), now };
             let switched = 0;
             let failed = 0;
             for (const booking of due) {
@@ -235,9 +279,154 @@ export class BundleVersionSwitchRunService implements OnModuleInit {
                 if (outcome === 'switched') switched += 1;
                 if (outcome === 'failed') failed += 1;
             }
-            if (running.unread.size > 0) this.logger.error(unreadAtItsDateMessage(running.unread));
+            this.sayWhatWasUnread(running);
             return { switched, failed };
         });
+    }
+
+    /**
+     * Makes what is due by `now` on the add-ons of `tenantId`, by the path of the
+     * runs: the switches scheduled, and the moves of a retirement, in the order
+     * of their dates. Asked before a step of the plan, which comes at `before`,
+     * and before something the tenant does, which `endsAt` may end the
+     * subscription at.
+     *
+     * Here and not beside the steps of the plan, because this run has the moves
+     * and knows how the two are ordered on one booking. Where the ports cannot
+     * carry a switch, only the moves are made. The order holds between two
+     * add-ons as well: a step ends its booking where another add-on includes the
+     * version it leads to, and one already on a version it reaches later would
+     * end it from a day on which it did not include it yet. What is due on a
+     * booking after a step that is not made is left.
+     *
+     * None is due in a trial, once the subscription has ended, or while no
+     * contract is in force. A step of an add-on waits for that contract, and the
+     * change of plan that would write the first must not wait for the step.
+     *
+     * Never throws: a step that cannot be made is recorded as its run records it.
+     */
+    async makeDueStepsOf(
+        tenantId: string,
+        now: Date,
+        { before = null, ...does }: AddOnStepsBefore = {},
+    ): Promise<AddOnStepsFirst> {
+        const running: Running = { ...makingAt(now, this.planSteps, does), now };
+        const outcomes = { isMoved: false, isNotMade: false };
+        try {
+            const subscription = await this.withStepsToMake(tenantId, running);
+            if (!subscription) return outcomes;
+            const { id } = subscription;
+            const { endsAt } = running;
+            const until = before && endsAt ? earlierOf(before, endsAt) : (before ?? endsAt);
+            const told = this.dueMoves
+                ? toldBundleRetirementNotices(await this.notices.listForSubscription(id))
+                : [];
+            const tried = new Set<string>();
+            for (;;) {
+                // Read again after each: a step moves its booking, or ends it.
+                const bookings = await this.bookings.listActiveBySubscription(id, now);
+                const [first] = bookings
+                    .flatMap((booking) => this.firstStepOf(booking, told) ?? [])
+                    .filter((step) => isDueBefore(step.at, until, now) && !tried.has(keyOf(step)))
+                    .sort((one, other) => one.at.getTime() - other.at.getTime());
+                if (!first) break;
+                tried.add(keyOf(first));
+                const { isMoved, isNotMade } = await this.makeTheStepsOf(
+                    first.booking,
+                    { tenantId, subscription },
+                    { running, until: momentAfter(first.at), told },
+                );
+                outcomes.isMoved ||= isMoved;
+                outcomes.isNotMade ||= isNotMade;
+            }
+        } catch (error) {
+            this.logger.error(
+                `What is due on the add-ons of tenant ${tenantId} could not be read: ` +
+                    String(error),
+            );
+            outcomes.isNotMade = true;
+        }
+        this.sayWhatWasUnread(running);
+        return outcomes;
+    }
+
+    /** The first step still to come on `booking`, its switch or a move it was told of, or null. */
+    private firstStepOf(
+        booking: SubscriptionBundleRecord,
+        told: readonly BundleVersionRetiredNotice[],
+    ): FirstStep | null {
+        const { pendingBundleVersionId, pendingVersionEffectiveAt } = booking;
+        const moves = told.filter(
+            (notice) =>
+                notice.subscriptionBundleId === booking.id &&
+                notice.retired.bundleVersionId === booking.bundleVersionId,
+        );
+        const dates = moves.map(({ effectiveAt }) => new Date(effectiveAt));
+        if (this.canRun() && pendingBundleVersionId && pendingVersionEffectiveAt) {
+            dates.push(pendingVersionEffectiveAt);
+        }
+        if (dates.length === 0) return null;
+        return { booking, at: dates.reduce(earlierOf) };
+    }
+
+    /** The subscription of `tenantId` where a run makes the steps due on its add-ons (`makeDueStepsOf`), or null. */
+    private async withStepsToMake(
+        tenantId: string,
+        { now, clock, endsAt }: Running,
+    ): Promise<TenantSubscriptionUsage['subscription'] | null> {
+        const subscription = await this.subscriptions.findForTenant(tenantId);
+        if (!subscription || subscription.status === 'TRIAL') return null;
+        const { id } = subscription;
+        if (!id || subscriptionHasEnded(subscription, now)) return null;
+        const ending = await asItsEndLeavesIt(this.contractFreeze, tenantId, subscription, {
+            clock,
+            endsAt,
+        });
+        const isWithoutContract = await wouldWriteAFirstContract(
+            this.contractFreeze,
+            tenantId,
+            ending,
+            clock(),
+        );
+        return isWithoutContract ? null : { ...subscription, id };
+    }
+
+    /** Makes the switch of `booking` due before `until`, which has a move due before it made first, or that move. */
+    private async makeTheStepsOf(
+        booking: SubscriptionBundleRecord,
+        owner: TenantSubscriptionUsage,
+        {
+            running,
+            until,
+            told,
+        }: {
+            readonly running: Running;
+            readonly until: Date;
+            readonly told: readonly BundleVersionRetiredNotice[];
+        },
+    ): Promise<AddOnStepsFirst> {
+        const { now } = running;
+        const switchesAt = booking.pendingBundleVersionId && booking.pendingVersionEffectiveAt;
+        if (this.canRun() && switchesAt && isDueBefore(switchesAt, until, now)) {
+            const outcome = await this.switchOrRecord(booking, owner, running);
+            if (outcome !== 'failed' && outcome !== 'left-due') {
+                return { isMoved: true, isNotMade: false };
+            }
+            // The move due before the switch may have been made, or a run beside
+            // this one made the switch while this one waited for the lock.
+            const stands = await this.bookings.findById(booking.id);
+            const isMoved =
+                stands?.bundleVersionId !== booking.bundleVersionId ||
+                stands.pendingBundleVersionId !== booking.pendingBundleVersionId;
+            return { isMoved, isNotMade: outcome === 'failed' };
+        }
+        const { tenantId, subscription } = owner;
+        const move = await this.dueMoves?.makeDueMoveOf(tenantId, subscription, booking, now, {
+            making: running,
+            before: until,
+            told,
+        });
+        return { isMoved: move === 'made', isNotMade: move === 'not-made' };
     }
 
     /** What became of the switch of `booking`: a store that fails fails this one, and the run goes on. */
@@ -259,7 +448,7 @@ export class BundleVersionSwitchRunService implements OnModuleInit {
         owner: TenantSubscriptionUsage,
         running: Running,
     ): Promise<SwitchOutcome> {
-        const { now, clock } = running;
+        const { now } = running;
         const { tenantId, subscription } = owner;
         const due = dueSwitchOf(booking, tenantId);
         // Over by now — and so by its moment, which has come — it never moves:
@@ -287,9 +476,13 @@ export class BundleVersionSwitchRunService implements OnModuleInit {
             await this.clear(due);
             return 'cleared';
         }
+        if (await waitsForThePlan(this.planSteps, due, subscription, now, running)) {
+            return 'left-due';
+        }
         const first = await this.dueMoves?.makeDueMoveOf(tenantId, subscription, booking, now, {
-            clock,
+            making: running,
         });
+        if (first === 'left-due') return 'left-due';
         if (first === 'not-made') return this.failed(due, { reason: 'retirement-move-not-made' });
         if (first === 'made') {
             const stands = await this.bookings.findById(booking.id);
@@ -344,6 +537,7 @@ export class BundleVersionSwitchRunService implements OnModuleInit {
             bookings: this.bookings,
             subscriptions: this.subscriptions,
             contractFreeze: this.contractFreeze,
+            planSteps: this.planSteps,
             addOnEnds: this.addOnEnds,
             bundles: this.bundles,
             notices: this.notices,
@@ -352,6 +546,10 @@ export class BundleVersionSwitchRunService implements OnModuleInit {
             addOnsAhead: this.addOnsAhead,
             entitlements: this.entitlements,
         };
+    }
+
+    private sayWhatWasUnread({ unread }: Running): void {
+        if (unread.size > 0) this.logger.error(unreadAtItsDateMessage(unread));
     }
 
     /** Clears the switch of a booking that is not made any more, where it is still the one read. */
@@ -424,6 +622,15 @@ export class BundleVersionSwitchRunService implements OnModuleInit {
             return false;
         }
     }
+}
+
+/** What tells a step from the others of its subscription: the booking, the version it leaves and its date. */
+function keyOf({ booking, at }: FirstStep): string {
+    return JSON.stringify([booking.id, booking.bundleVersionId, at.toISOString()]);
+}
+
+function earlierOf(one: Date, other: Date): Date {
+    return one <= other ? one : other;
 }
 
 /** The switch `booking` is due to make; listed because it has one scheduled, which sets both. */

@@ -1,12 +1,28 @@
 // What the operator is told of a change of plan that is due and was not made
 // (`SC-ADM-078`): on the tenant's page, for as long as it stays due.
 
+import { BILLING_ERROR_CODES } from './error-codes.js';
+
 /**
  * The manifest capability that announces which changes of a tenant's plan are
  * due and not made. The platform sets it where it serves the route, and the
  * tenant's page asks only where it is set.
  */
 export const CHANGES_NOT_MADE_CAPABILITY = 'subscriptions.changesNotMade';
+
+/**
+ * The codes a contract is refused with for the terms of a version that is
+ * published: what an add-on or a plan is sold beside, in which rhythm and at
+ * which price. The administration edits none of them any more, and an add-on ran
+ * on the date of a change whenever its booking ends, so from that date on only
+ * the application itself moves them.
+ */
+export const REFUSED_FOR_PUBLISHED_TERMS: ReadonlySet<string> = new Set([
+    BILLING_ERROR_CODES.BUNDLE_INCOMPATIBLE_WITH_PLAN,
+    BILLING_ERROR_CODES.BUNDLE_NOT_PRICED_FOR_THIS_PLAN,
+    BILLING_ERROR_CODES.BUNDLE_CYCLE_EXCEEDS_PLAN,
+    BILLING_ERROR_CODES.PLAN_NOT_SOLD_IN_CYCLE,
+]);
 
 /** Why a run could not make a change, as its entry in the audit log names it. */
 export const RECORDED_CHANGE_FAILURES = [
@@ -22,6 +38,7 @@ export const RECORDED_CHANGE_FAILURES = [
     'replacement-not-bookable',
     'no-contract',
     'retirement-move-not-made',
+    'add-on-step-not-made',
 ] as const;
 
 export type RecordedChangeFailure = (typeof RECORDED_CHANGE_FAILURES)[number];

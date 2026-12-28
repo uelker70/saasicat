@@ -10,8 +10,10 @@ import assert from 'node:assert/strict';
 import { Logger } from '@nestjs/common';
 
 import { SIGNING, WAREHOUSE } from './helpers/a-change-composed-ahead.js';
+import { byMonth } from './helpers/a-choice-beside-a-due-change.js';
 import { aTenantChangingItsPlan } from './helpers/a-change-through-its-routes.js';
 import { addOn } from './helpers/covered-add-ons.js';
+import { DMS, DMS_10, DMS_20 } from './helpers/steps-due-by-date.js';
 
 Logger.overrideLogger(false);
 
@@ -171,7 +173,7 @@ describe('December costs 52 where a cancellation has landed as it is declared', 
     });
 
     for (const [what, options, does, lands] of [
-        ['an add-on was booked', {}, (tenant) => tenant.book(SIGNING), AN_HOUR_LATER],
+        ['an add-on was booked', {}, (tenant) => tenant.booksPastWhatIsDue(SIGNING), AN_HOUR_LATER],
         [
             'an add-on was cancelled',
             { addOns: [WAREHOUSE] },
@@ -217,7 +219,7 @@ describe('December costs 52 where a cancellation has landed as it is declared', 
         });
         tenant.schedule({ plan: 'ECO', names: 'pv-eco', at: MONTH_ENDS });
         tenant.at(HALF_AN_HOUR_LATER);
-        await tenant.book(PLANNER);
+        await tenant.booksPastWhatIsDue(PLANNER);
 
         await tenant.cancelsAt(AN_HOUR_LATER);
         await tenant.runsTheJobs();
@@ -346,4 +348,39 @@ test('a move and a later change are both due as the tenant cancels: made by thei
     // The change opens the month that runs, as a renewal does, and the
     // cancellation then ends that one, as the page named.
     assert.deepEqual([endOf(tenant), planChargedBy(tenant)], [NEXT_END, [49, 29, 29]]);
+});
+
+// @requirement SC-CHG-055 — What is due on the plan and on an add-on is made in the order of its dates
+describe('a step due on an add-on where a cancellation has landed as it is declared', () => {
+    for (const [step, makesItDue, price] of [
+        [
+            'its switch to 10',
+            (tenant) =>
+                Object.assign(tenant.bookingOn(DMS), {
+                    pendingBundleVersionId: DMS_10.id,
+                    pendingVersionEffectiveAt: RETIRED_FROM,
+                    pendingAgreement: null,
+                }),
+            10,
+        ],
+        ['its move to 20', (tenant) => tenant.tellsOfTheAddOns(DMS, DMS_20, RETIRED_FROM), 20],
+    ]) {
+        test(`${step} is made first, and December costs ${49 + price}`, async (t) => {
+            const tenant = await aTenantNotMoved(t, {
+                retiredFrom: null,
+                addOns: [DMS],
+                alsoSold: [DMS_10, DMS_20],
+                isRenewed: false,
+            });
+            await makesItDue(tenant);
+
+            await tenant.cancelsAt(AN_HOUR_LATER);
+
+            assert.equal(actionsOf(tenant).length, 1, 'premise: the cancellation made it');
+            tenant.at(at('2027-01-05T00:15'));
+            await tenant.account.renew(new Date());
+            const months = byMonth(tenant, ['2026-11', '2026-12', '2027-01']);
+            assert.deepEqual([endOf(tenant), months], [MONTH_ENDS, [64, 49 + price, 0]]);
+        });
+    }
 });

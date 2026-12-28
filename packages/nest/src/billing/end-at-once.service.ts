@@ -70,6 +70,7 @@ import {
 import { FeatureWithdrawalService } from './feature-withdrawal.service.js';
 import { contractUnlessTrialOf, intendedContractOf } from './freeze-contract-after.js';
 import { lastMomentRunning } from './a-change-a-run-makes.js';
+import { BundleVersionSwitchRunService } from './bundle-version-switch-run.service.js';
 import { makesWhatWasDue } from './make-what-was-due.js';
 import { PendingPlanMaterializationService } from './pending-plan-materialization.service.js';
 import { RetirementMoveService } from './retirement-move.service.js';
@@ -174,6 +175,13 @@ export class EndAtOnceService {
         @Optional()
         @Inject(RetirementMoveService)
         private readonly dueMoves: Pick<RetirementMoveService, 'makeDueMoveOf'> | null = null,
+        // Present where add-ons are sold and notices kept: makes what is due on them.
+        @Optional()
+        @Inject(BundleVersionSwitchRunService)
+        private readonly dueAddOnSteps: Pick<
+            BundleVersionSwitchRunService,
+            'makeDueStepsOf'
+        > | null = null,
     ) {}
 
     /** The installation's zone, which every day handed out here is read in. */
@@ -235,9 +243,9 @@ export class EndAtOnceService {
      * (`SC-BUN-067`). Otherwise the end has happened and cannot be repeated,
      * so a step that fails there is logged instead.
      *
-     * Refused with nothing ended where a change of plan, or the move of a
-     * retirement, was due and is made first: the credit shown was reckoned
-     * before it.
+     * Refused with nothing ended where a change of plan, the move of a
+     * retirement or a step of an add-on was due and is made first: the credit
+     * shown was reckoned before it.
      */
     async end(
         tenantId: string,
@@ -392,9 +400,9 @@ export class EndAtOnceService {
     /**
      * Whether what was due on `subscription` at `now` was made before the end
      * asked for: the change of plan, not where the subscription ends at the very
-     * moment of it, which settles it, and the move of a retirement. The end of
-     * an add-on alone settles no change, so the move does not come ahead of one
-     * due before it, as in the run.
+     * moment of it, which settles it, the move of a retirement, and the steps of
+     * the add-ons. The end of an add-on alone settles no change, so the move does
+     * not come ahead of one due before it, as in the run.
      */
     private async madeWhatWasDue(
         tenantId: string,
@@ -407,6 +415,7 @@ export class EndAtOnceService {
         const makers = {
             dueChanges: endsAtItsDate ? null : this.dueChanges,
             dueMoves: this.dueMoves,
+            dueAddOnSteps: this.dueAddOnSteps,
         };
         return makesWhatWasDue(makers, tenantId, subscription, now, {
             aheadOfItsChange: !booking,

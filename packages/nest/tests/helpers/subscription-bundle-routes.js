@@ -69,5 +69,7 @@ export function subscriptionBundleRoutes(ports) {
         ports.contractsAhead,
         ports.dueChanges,
         ports.dueMoves,
+        ports.dueAddOnSteps,
+        ports.planSteps,
     );
 }

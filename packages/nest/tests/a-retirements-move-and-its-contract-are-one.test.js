@@ -102,7 +102,9 @@ describe('what the months cost once the move and its contract are one', () => {
 
     test('Signing booked in another tab as the run decides: moved in the same run, beside it', async (t) => {
         const tenant = await aTenantTold(t);
-        tenant.beforeAMoveLocks((attempt) => (attempt === 1 ? tenant.book(SIGNING) : null));
+        tenant.beforeAMoveLocks((attempt) =>
+            attempt === 1 ? tenant.booksPastWhatIsDue(SIGNING) : null,
+        );
 
         assert.deepEqual(await runs(tenant, ON_TIME), MOVED);
         assert.deepEqual(await runs(tenant, NEXT_RUN), NOTHING_DUE);
@@ -253,7 +255,7 @@ describe('a move that cannot be written leaves nothing of it, and the next run m
         const tenant = await aTenantTold(t, { addOns: [] });
         const booked = [SIGNING, STORAGE, ADD_ONS.calendar];
         tenant.beforeAMoveLocks((attempt) =>
-            attempt <= booked.length ? tenant.book(booked[attempt - 1]) : null,
+            attempt <= booked.length ? tenant.booksPastWhatIsDue(booked[attempt - 1]) : null,
         );
 
         assert.deepEqual(await runs(tenant, ON_TIME), FAILED);

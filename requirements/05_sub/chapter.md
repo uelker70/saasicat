@@ -1381,19 +1381,21 @@ term. A run every quarter of an hour finds the subscriptions whose date has come
 on the retired version, so a run that did not happen — under a maintenance lock, on a stopped server
 — is caught up by the next. It leaves alone a subscription that has ended by its date and one whose
 own scheduled change takes it off the version by then; a change of the rhythm alone that was due
-before the date comes first, and the move waits for it (`SC-CHG-052`). A change the subscriber
-scheduled for later survives the move, and one that only moves the rhythm follows the subscription
-to the replacement's plan. A move, the add-ons it ends and the contract that records it are written
-together, or none of them is, so no subscription runs on the replacement under the retired version's
-contract. The contract keeps the notice period and the terms the subscriber agreed to. Each move is
-written to the audit log as the platform's job. A move that cannot be made — no party for the
-contract, a replacement that no longer takes bookings, a contract that cannot be written — is
-recorded there once and tried again by every run, and the account waits for it, the add-ons included
-(`SC-PRIC-062`, `SC-PRIC-154`). A run that comes only after the subscription has ended still makes
-the move, and the period from the date is charged at the replacement's price, and the add-ons at
-what they cost beside it; its contract begins before the end and ends with the subscription, and
-none begins after it. Where it stops: a subscription ended at once has no contract left to succeed,
-and is not moved. A tenant who ends it so themselves has a due move made first (`SC-CHG-051`).
+before the date comes first, and the move waits for it (`SC-CHG-052`), as for a step due on an
+add-on before the date (`SC-CHG-055`). A change the subscriber scheduled for later survives the
+move, and one that only moves the rhythm follows the subscription to the replacement's plan. A move,
+the add-ons it ends and the contract that records it are written together, or none of them is, so no
+subscription runs on the replacement under the retired version's contract. The contract keeps the
+notice period and the terms the subscriber agreed to. Each move is written to the audit log as the
+platform's job. A move that cannot be made — no party for the contract, a replacement that no longer
+takes bookings, a contract that cannot be written, an account that cannot be charged up to the date
+— is recorded there once and tried again by every run, and the account waits for it, the add-ons
+included (`SC-PRIC-062`, `SC-PRIC-154`). A run that comes only after the subscription has ended
+still makes the move, and the period from the date is charged at the replacement's price, and the
+add-ons at what they cost beside it; its contract begins before the end and ends with the
+subscription, and none begins after it. Where it stops: a subscription ended at once has no contract
+left to succeed, and is not moved. A tenant who ends it so themselves has a due move made first
+(`SC-CHG-051`).
 
 _Source:_ #357, #339
 
@@ -1405,8 +1407,10 @@ _Tested by:_
     - a retirement’s move on its date, against PostgreSQL
         - a contract the database refuses: nothing stands, and the next run writes the move whole
         - two runs at once: one moves and charges once, the other waits and finds nothing due
-        - an add-on booked first: the run waits, decides again, and its contract names it
-        - the move first: an add-on booked waits, and joins the contract of the replacement
+        - an add-on booked just before the date: the run waits, decides again, and its contract
+          names it
+        - the move first: an add-on booked waits, is asked again, and joins the contract of the
+          replacement
         - a run after the subscription ended: the last month is charged at the replacement, once
         - two renewals before the run: an add-on costs what it costs beside the replacement
         - the account charged at the moment of the run: each month once, and at that price
@@ -1418,8 +1422,10 @@ _Tested by:_
     - a retirement’s move on its date, against PostgreSQL
         - a contract the database refuses: nothing stands, and the next run writes the move whole
         - two runs at once: one moves and charges once, the other waits and finds nothing due
-        - an add-on booked first: the run waits, decides again, and its contract names it
-        - the move first: an add-on booked waits, and joins the contract of the replacement
+        - an add-on booked just before the date: the run waits, decides again, and its contract
+          names it
+        - the move first: an add-on booked waits, is asked again, and joins the contract of the
+          replacement
         - a run after the subscription ended: the last month is charged at the replacement, once
         - two renewals before the run: an add-on costs what it costs beside the replacement
         - the account charged at the moment of the run: each month once, and at that price
@@ -2250,8 +2256,7 @@ _Tested by:_
         - a reminder the application could not send is sent by the next run
         - a reminder that cannot be put together fails for that subscription alone
         - runs across tenants: the reminder is sent inside the bypass
-        - the quarter-hour run reminds after the notices and before the moves, and pauses under
-          maintenance
+        - the quarter-hour run reminds after the notices and the moves, and pauses under maintenance
         - a step of the quarter-hour run that fails holds up none of the others
         - the operator sees how many were reminded: reminders that reached somebody
     - the day of the reminder

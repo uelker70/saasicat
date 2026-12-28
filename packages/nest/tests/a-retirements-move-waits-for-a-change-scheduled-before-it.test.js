@@ -68,7 +68,7 @@ const endsOn = (tenant, day) => {
 const namesItOtherwise = (found) => found.map((change) => ({ ...change, pendingPlan: 'ECO' }));
 
 // @requirement SC-CHG-052 — A scheduled change waits for a retirement's move that is due before it
-// @requirement SC-PRIC-147 — From its date a scheduled change costs its own price, whichever job is first
+// @requirement SC-PRIC-155 — From its date a scheduled change costs its own price, whichever job is first
 describe('a change of rhythm due before the move, and neither made', () => {
     test('the run of the moves comes first: it leaves the move, which is no failure, to the run after the change', async (t) => {
         const tenant = await aTenantWithBoth(t);

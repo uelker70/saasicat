@@ -82,7 +82,7 @@ async function aTenant(t, { due, addOns = [DMS], acts = async () => {}, madeAt }
     return tenant;
 }
 
-const books = (version) => (tenant) => tenant.book(version);
+const books = (version) => (tenant) => tenant.booksPastWhatIsDue(version);
 /** Books what ends another add-on: asked again, for what is due is made first. */
 const booksAskedAgain = (version) => async (tenant) => {
     await assert.rejects(tenant.book(version), refusedWith('SUBSCRIPTION_CHANGED'));
@@ -153,9 +153,9 @@ for (const due of ['a move onto 52 with DMS', 'a change to 52 with DMS']) {
     describe(`add-ons booked after the date of ${due}`, () => {
         test('count each from its own booking: one is held whole with the next', async (t) => {
             const booksBoth = async (tenant) => {
-                await tenant.book(OFFICE);
+                await tenant.booksPastWhatIsDue(OFFICE);
                 tenant.at(THE_TWENTIETH);
-                await tenant.book(PLANNER);
+                await tenant.booksPastWhatIsDue(PLANNER);
             };
             const late = await aTenant(t, {
                 due,
@@ -171,7 +171,7 @@ for (const due of ['a move onto 52 with DMS', 'a change to 52 with DMS']) {
 
         test('end none where one was cancelled since, which is gone on a day of its own', async (t) => {
             const cancelsAgain = async (tenant) => {
-                await tenant.book(PLANNER);
+                await tenant.booksPastWhatIsDue(PLANNER);
                 await tenant.endsAddOn(PLANNER);
             };
             const late = await aTenant(t, {
@@ -518,6 +518,14 @@ const changesTo = (plan, confirmsAt) => async (tenant) => {
     }
     await tenant.change(plan);
 };
+/** Activates STANDARD on the 20th, and again at `confirmsAt` where what was due had to be made first. */
+const activatesStandard = (confirmsAt) => async (tenant) => {
+    if (confirmsAt > THE_TWENTIETH) {
+        await assert.rejects(tenant.activates('STANDARD'), refusedWith('SUBSCRIPTION_CHANGED'));
+        tenant.at(confirmsAt);
+    }
+    await tenant.activates('STANDARD');
+};
 /** What the months cost once the change they chose for the new year is made. */
 const chargedFromNewYear = async (tenant) => {
     await tenant.run(minutesAfter(JANUARY, 15));
@@ -700,18 +708,19 @@ describe('a tenant who takes the place of a due change that no run makes', () =>
         'in place of ECO chosen again': {
             steps: [...LATE, [at('2026-12-18T09:00'), ({ change }) => change('ECO')]],
         },
-        'before any run made the move': { steps: [] },
+        'before any run made the move, asked again': { steps: [], chosenAt: A_MINUTE_LATER },
     })) {
         test(`pays Office until they activate the plan they stay on: ${what}`, async (t) => {
+            const { chosenAt = THE_TWENTIETH } = options;
             const tenant = await actsWhileNoRunMakesEco(t, {
                 ...options,
                 onSale: { ...ON_SALE, STANDARD: 'pv-standard-5' },
-                act: ({ activates }) => activates('STANDARD'),
+                act: activatesStandard(chosenAt),
             });
 
             assert.equal(tenant.account.subscription.planVersion.id, 'pv-standard-5');
             assert.equal(tenant.account.subscription.pendingPlan, null);
-            assert.deepEqual(bookingOf(tenant, OFFICE).canceledEffectiveAt, THE_TWENTIETH);
+            assert.deepEqual(bookingOf(tenant, OFFICE).canceledEffectiveAt, chosenAt);
             assert.deepEqual(credits(tenant.account), [[bookingOf(tenant, OFFICE).id, -5.81]]);
         });
     }

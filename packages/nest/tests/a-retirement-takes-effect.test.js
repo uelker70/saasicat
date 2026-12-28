@@ -76,6 +76,7 @@ function sideEffects({ auditFailures = 0 } = {}) {
                 recorded.push(tenantId);
                 return [];
             },
+            recordChargesBefore: async () => [],
             recordChargesOfAddOnsBefore: async () => [],
         },
         entitlements: { invalidateTenant: (tenantId) => invalidated.push(tenantId) },
@@ -280,13 +281,13 @@ describe('the move of one tenant, made before what they ask for', () => {
         );
     });
 
-    test('one whose contract cannot be written is not made, and answers that it stays due', async () => {
+    test('one whose contract cannot be written is not made, and answers that it was tried in vain', async () => {
         const run = await aRun({
             freeze: async () => {
                 throw new Error('the store is down');
             },
         });
-        assert.equal(await moveOf(run), 'not-made');
+        assert.deepEqual(await moveOf(run), { refusal: null });
         assert.equal(run.subs[0].planVersion.id, 'pv-1');
     });
 
@@ -369,22 +370,22 @@ describe('the move at the date', () => {
                 },
             },
         ]);
-        assert.deepEqual(composed, [
-            [
-                't1',
-                {
-                    plan: 'PLUS',
-                    planVersionId: 'pv-9',
-                    boundAt: DATE,
-                    addOnsEnding: [],
-                    addOnsEndAt: DATE,
-                    addOnMoved: null,
-                    terms: { retirementId: 'ret-1', kind: 'move' },
-                    onlyAsSuccessor: true,
-                },
-                { effectiveFrom: DATE, cycle: 'MONTHLY', endsAt: null },
-            ],
-        ]);
+        const asked = [
+            't1',
+            {
+                plan: 'PLUS',
+                planVersionId: 'pv-9',
+                boundAt: DATE,
+                addOnsEnding: [],
+                addOnsEndAt: DATE,
+                addOnMoved: null,
+                terms: { retirementId: 'ret-1', kind: 'move' },
+                onlyAsSuccessor: true,
+            },
+            { effectiveFrom: DATE, cycle: 'MONTHLY', endsAt: null },
+        ];
+        // Composed again once the account is charged up to the date.
+        assert.deepEqual(composed, [asked, asked]);
         assert.deepEqual(frozen, [['t1', 'PLUS', 'MONTHLY', DATE, null, 'kept']]);
         assert.deepEqual(recorded, ['t1']);
         assert.deepEqual(invalidated, ['t1']);
@@ -587,7 +588,9 @@ describe('the move at the date', () => {
         await service.moveDue(DATE);
 
         const [, , cycle, effectiveFrom, endsAt] = frozen[0];
-        assert.deepEqual(asked, [['t1', { effectiveFrom, cycle, endsAt }]]);
+        const written = ['t1', { effectiveFrom, cycle, endsAt }];
+        // Asked again once the account is charged up to the date.
+        assert.deepEqual(asked, [written, written]);
         assert.equal(cycle, 'YEARLY');
     });
 

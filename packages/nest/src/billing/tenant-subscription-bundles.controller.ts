@@ -76,11 +76,7 @@ import { CONTRACT_FREEZE_PORT_TOKEN, type ContractFreezePort } from './contract-
 import { freezeHealedByTheJournal, intendedContractOf } from './freeze-contract-after.js';
 import type { IntendedContract } from '../subscription-contract/subscription-contract.service.js';
 import { recordChargesAfter } from './charges/record-charges-after.js';
-import {
-    addOnsViewOf,
-    endsTheAddOnsShown,
-    type AddOnsOfAPlanChange,
-} from './add-ons-a-plan-change-ends.js';
+import { addOnsViewOf, endsTheAddOnsShown } from './add-ons-a-plan-change-ends.js';
 import { makesWhatWasDue } from './make-what-was-due.js';
 import { PendingPlanMaterializationService } from './pending-plan-materialization.service.js';
 import { RetirementMoveService } from './retirement-move.service.js';
@@ -114,6 +110,9 @@ import { BundleRetirementSwitchService } from './bundle-retirement-switch.servic
 import { BundleVersionOfferService } from './bundle-version-offer.service.js';
 import { AddOnListTaxService, type AddOnListRow } from './add-on-list-tax.service.js';
 import { BundleVersionSwitchService } from './bundle-version-switch.service.js';
+import { BundleVersionSwitchRunService } from './bundle-version-switch-run.service.js';
+import { plansStillAheadOf } from './plan-steps-waited-for.js';
+import { PlanStepsWaitedForService } from './plan-steps-waited-for.service.js';
 import { bookingOverBy } from './bundle-retirement-reach.js';
 import { AdminAuditService } from '../admin/admin-audit.service.js';
 import { requireTenantUserId, tenantActorOf } from './tenant-audit-actor.js';
@@ -272,8 +271,8 @@ export function buildTenantSubscriptionBundlesController(
             @Inject(ContractAheadService)
             private readonly contractsAhead: ContractAheadService | null = null,
             // Present where a run makes the changes subscribers schedule, and
-            // where plan versions are retired: what is due is made before a
-            // booking ends another add-on.
+            // where plan versions are retired: what is due is made before an
+            // add-on is booked.
             @Optional()
             @Inject(PendingPlanMaterializationService)
             private readonly dueChanges: Pick<
@@ -283,6 +282,18 @@ export function buildTenantSubscriptionBundlesController(
             @Optional()
             @Inject(RetirementMoveService)
             private readonly dueMoves: Pick<RetirementMoveService, 'makeDueMoveOf'> | null = null,
+            // Present where notices are kept: makes what is due on the add-ons.
+            @Optional()
+            @Inject(BundleVersionSwitchRunService)
+            private readonly dueAddOnSteps: Pick<
+                BundleVersionSwitchRunService,
+                'makeDueStepsOf'
+            > | null = null,
+            // Exported by `TenantBillingModule`, like the plans ahead: which
+            // steps of the plan are still to come. Null only in a controller
+            // constructed directly, for which every one is.
+            @Inject(PlanStepsWaitedForService)
+            private readonly planSteps: Pick<PlanStepsWaitedForService, 'dueStepsOf'> | null = null,
         ) {}
 
         /** The installation's zone, which every day handed out here is read in. */
@@ -439,6 +450,7 @@ export function buildTenantSubscriptionBundlesController(
          */
         private async decideABooking(tenantId: string, dto: AddSubscriptionBundleDto, at: Date) {
             const sub = await this.requireRunningSubscription(tenantId);
+            await this.assertNothingWasDue(tenantId, sub, at);
             // One moment for the booking's start, the end of every add-on it
             // holds whole and the contract it re-freezes: the add-on's first
             // charge and their credits are then one invoice.
@@ -450,7 +462,6 @@ export function buildTenantSubscriptionBundlesController(
             const beside = this.besideABooking(tenantId, sub, at);
             const addOns =
                 (await this.addOnBookings?.ofBooking(beside, dto.bundleVersionId, 0)) ?? null;
-            await this.assertNothingWasDue(tenantId, sub, addOns, at);
             // Checked before anything is written: the subscriber is credited
             // only as the page they agreed on said.
             if (addOns && dto.addOnsEnding && !endsTheAddOnsShown(addOns, dto.addOnsEnding)) {
@@ -476,7 +487,7 @@ export function buildTenantSubscriptionBundlesController(
                 // quote a different day from the one booked.
                 planCalendar: resolvePlanCalendar(sub),
                 billingCycle: dto.billingCycle,
-                plansAhead: await this.plansAheadOf(sub),
+                plansAhead: await this.plansAheadOf(tenantId, sub, at),
                 featureNeeds: await this.service.featureNeedsOf(tenantId),
                 standingNames: await this.service.standingNames(),
                 startedAt: at,
@@ -537,7 +548,7 @@ export function buildTenantSubscriptionBundlesController(
                 parentEndsAt: sub.canceledEffectiveAt ?? sub.canceledAt ?? null,
                 planCalendar: resolvePlanCalendar(sub),
                 // Asked only about a purchase: a cancellation has no plan to fit.
-                plansAhead: hasAdd ? await this.plansAheadOf(sub) : [],
+                plansAhead: hasAdd ? await this.plansAheadOf(tenantId, sub, now) : [],
                 subscription: sub,
             };
             const preview = hasAdd
@@ -783,7 +794,7 @@ export function buildTenantSubscriptionBundlesController(
                 planFeatures: sub.planVersion.features,
                 planCycle: planCycleOf(sub),
                 parentEndsAt: sub.canceledEffectiveAt ?? sub.canceledAt ?? null,
-                plansAhead: await this.plansAheadOf(sub),
+                plansAhead: await this.plansAheadOf(tenantId, sub, at),
                 featureNeeds: await this.service.featureNeedsOf(tenantId),
                 standingNames: await this.service.standingNames(),
             };
@@ -792,10 +803,11 @@ export function buildTenantSubscriptionBundlesController(
         }
 
         /**
-         * Has what is due on the plan of `sub` made before `addOns` end beside
-         * the one booked at `at`, and refuses where any was: the account waits
-         * for it from its date on, so the page showed no rest of an add-on that
-         * it credits once that is made. One that cannot be made holds nobody up.
+         * Has what is due on the plan of `sub` and its add-ons made before one is
+         * booked at `at`, and refuses where any was (`SC-CHG-055`): the page
+         * showed the price beside the plan before it, no rest of an add-on that
+         * is credited once it is made, or the end of one that then runs on. One
+         * that cannot be made holds nobody up.
          * A cancellation undone asks for none of it: the add-on it keeps has run
          * since that date, from which the step ends what it includes, so there
          * is no rest to credit.
@@ -803,11 +815,10 @@ export function buildTenantSubscriptionBundlesController(
         private async assertNothingWasDue(
             tenantId: string,
             sub: SubscriptionUsageRecord,
-            addOns: AddOnsOfAPlanChange | null,
             at: Date,
         ): Promise<void> {
-            if (!addOns || addOns.addOnsEnding.length === 0) return;
-            const makers = { dueChanges: this.dueChanges, dueMoves: this.dueMoves };
+            const { dueChanges, dueMoves, dueAddOnSteps } = this;
+            const makers = { dueChanges, dueMoves, dueAddOnSteps };
             const beside = { aheadOfItsChange: false };
             if (await makesWhatWasDue(makers, tenantId, sub, at, beside)) {
                 throw new ConflictException(SUBSCRIPTION_CHANGED);
@@ -883,9 +894,25 @@ export function buildTenantSubscriptionBundlesController(
             return Boolean(pending);
         }
 
-        /** The plans the subscription is already set to move to. */
-        private plansAheadOf(sub: SubscriptionUsageRecord): Promise<readonly PlanAhead[]> {
-            return this.plansAhead.of(sub);
+        /**
+         * The plans the subscription still gets to from `now` on: not one it
+         * was due to reach by then with nobody to take it there.
+         */
+        private async plansAheadOf(
+            tenantId: string,
+            sub: SubscriptionUsageRecord,
+            now: Date,
+        ): Promise<readonly PlanAhead[]> {
+            const steps = (await this.planSteps?.dueStepsOf(tenantId, sub, now)) ?? {
+                areStillToCome: true,
+            };
+            const { ahead } = await plansStillAheadOf(
+                (subscription) => this.plansAhead.of(subscription),
+                sub,
+                now,
+                steps,
+            );
+            return ahead;
         }
 
         private requireTenantId(req: RequestLike): string {

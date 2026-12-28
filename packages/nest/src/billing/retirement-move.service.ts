@@ -22,6 +22,13 @@
 // is no failure: the change is what an operator has to look at, and its own run
 // records why it is not made.
 //
+// The steps due on the add-ons before the date are made before the move
+// (`BundleVersionSwitchRunService.makeDueStepsOf`, `SC-CHG-055`): an add-on the
+// replacement includes ends with the move, and nothing would charge it for the
+// time it had moved to another price. Where one of them cannot be made the move
+// stays due in the run, recorded as `add-on-step-not-made`. Something the tenant
+// does goes past it.
+//
 // A subscription that has ended since the date is moved all the same, and its
 // last period charged. One ended at once has no contract left to succeed, and
 // is not moved.
@@ -63,8 +70,16 @@
 // running at the date and those booked since; what the notice said is an
 // announcement. A tenant that fails is named in the log, and the run goes on.
 
-import { ConflictException, Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
+    ConflictException,
+    HttpException,
+    Inject,
+    Injectable,
+    Logger,
+    Optional,
+} from '@nestjs/common';
+import {
+    REFUSED_FOR_PUBLISHED_TERMS,
     assertBillingCycle,
     installationZoneOf,
     type PlanCatalogSettings,
@@ -84,7 +99,8 @@ import { RLS_BYPASS_PORT_TOKEN } from '../admin/admin.tokens.js';
 import { readAcrossTenants } from '../admin/read-across-tenants.js';
 import { cancellationHasLanded } from '../entitlement/landed-cancellation.js';
 import { recordChargesAfter } from './charges/record-charges-after.js';
-import { SubscriberChargeService } from './charges/subscriber-charge.service.js';
+import { recordChargesBefore } from './charges/record-charges-before.js';
+import { SubscriberChargeService, type BookingMoved } from './charges/subscriber-charge.service.js';
 import {
     CONTRACT_FREEZE_PORT_TOKEN,
     type ContractFreezePort,
@@ -96,14 +112,18 @@ import {
     RefusedByItsContract,
     writeTheContract,
 } from './contract-of-a-change.js';
+import { BundleVersionSwitchRunService } from './bundle-version-switch-run.service.js';
+import { namedAsDueBy, type NamedAsDue } from './changes-named-as-due.js';
 import {
+    asItsEndLeavesIt,
     countingOnFrom,
+    endedAt,
     failureToldApart,
-    hasContractToSucceed,
     lateContractBeginsAt,
     whyNotConcluded,
     type DueMoveFirst,
     type NotConcluded,
+    type TriedInVain,
 } from './a-change-a-run-makes.js';
 import { contractUnlessTrialOf, wouldWriteAFirstContract } from './freeze-contract-after.js';
 import { scheduledChangeKeepsTheVersion } from './features-the-change-binds.js';
@@ -136,21 +156,65 @@ const JOB = 'retirement-moves';
 /** Why a move was not made, as its audit entry and the log say it. */
 type MoveFailure =
     | NotConcluded
-    | { readonly reason: 'replacement-not-bookable' | 'subscription-moved' }
+    | {
+          readonly reason:
+              'replacement-not-bookable' | 'subscription-moved' | 'add-on-step-not-made';
+      }
     | { readonly reason: 'add-ons-not-ended'; readonly error: string };
+
+/** A move that was tried and not made, and recorded. */
+interface MoveFailed {
+    readonly failure: MoveFailure;
+    /** What its contract refused it with, where that is why. */
+    readonly refusal: HttpException | null;
+}
 
 /**
  * What became of one move: made, left to a later run because the subscription
- * changed or a change of its own comes first, or why it was not made, recorded.
+ * changed or a change of its own comes first, or why it was not made.
  */
-type MoveOutcome = 'moved' | 'left-due' | MoveFailure['reason'];
+type MoveOutcome = 'moved' | 'left-due' | MoveFailed;
+
+/**
+ * Whether somebody can remove what a move failed for: the tenant, who completes
+ * their address, whoever runs the application, or the next attempt. While they
+ * can, a tenant whose own change waits for the move is refused what would take
+ * its place (`TriedInVain`). Nobody makes a version that has ended take bookings
+ * again, and nobody has to conclude a contract for one who has none. A step of
+ * an add-on holds a tenant up in nothing they do, whatever it failed for.
+ */
+const CAN_BE_REMOVED: Readonly<Record<MoveFailure['reason'], boolean>> = {
+    'contract-refused': true,
+    'contract-not-written': true,
+    'no-party': true,
+    'identity-incomplete': true,
+    'tax-not-supported': true,
+    'add-ons-not-ended': true,
+    'subscription-moved': true,
+    failed: true,
+    'replacement-not-bookable': false,
+    'add-on-step-not-made': false,
+    'no-contract': false,
+};
+
+/**
+ * The move of `failed` as tried in vain; null where nobody removes its cause
+ * (`CAN_BE_REMOVED`), which goes for terms already published as well.
+ */
+function triedInVain({ failure, refusal }: MoveFailed): TriedInVain | null {
+    const isForPublishedTerms =
+        failure.reason === 'contract-refused' &&
+        failure.code !== null &&
+        REFUSED_FOR_PUBLISHED_TERMS.has(failure.code);
+    return CAN_BE_REMOVED[failure.reason] && !isForPublishedTerms ? { refusal } : null;
+}
 
 /** What a run, or a tenant's action that has a move made first, makes moves with. */
 interface Moving {
     /** The time it is by then, counted on from the moment it was asked at. */
     readonly clock: () => Date;
     /** Whose due changes the application's query names, asked when first needed and once. */
-    readonly named: () => Promise<ReadonlySet<string>>;
+    readonly named: NamedAsDue;
     /**
      * Whether what the tenant does takes the place of the change they
      * scheduled, or settles it, so that the move does not wait for it.
@@ -158,6 +222,10 @@ interface Moving {
     readonly aheadOfItsChange: boolean;
     /** Where what the tenant does ends the subscription, by now; null where nothing does. */
     readonly endsAt: Date | null;
+    /** Whether the move is made though a step due before it on an add-on is not. */
+    readonly passesAddOnSteps: boolean;
+    /** Told that such a step moved a booking, which it did also where the move itself fails. */
+    readonly onAddOnStepMade: () => void;
 }
 
 /** What a move is composed for: the add-ons weighed from `at` on, those booked before `until`. */
@@ -166,6 +234,11 @@ interface WeighedBesideTheReplacement {
     readonly moving: Moving;
     readonly at: Date;
     readonly until: Date | null;
+    /**
+     * Charges what came before `at`, once the contract refuses nothing; left out
+     * where `at` has only just come. Throws where the account cannot be written.
+     */
+    readonly chargesFirst?: () => Promise<void>;
 }
 
 /** A move as decided before the lock: the subscription read for it, the add-ons it ends and its contract. */
@@ -184,9 +257,18 @@ interface MoveDecided {
  * subscription changed, or a change of its own comes first.
  */
 class MoveNotMade extends Error {
-    constructor(readonly failure: MoveFailure | null) {
+    constructor(
+        readonly failure: MoveFailure | null,
+        /** What its contract refused it with, where that is why. */
+        readonly refusal: HttpException | null = null,
+    ) {
         super('The move was not made.');
     }
+}
+
+/** `MoveNotMade` where the contract of the move was refused, or not written, for `error`. */
+function notConcluded(error: unknown): MoveNotMade {
+    return new MoveNotMade(whyNotConcluded(error), error instanceof HttpException ? error : null);
 }
 
 @Injectable()
@@ -241,6 +323,14 @@ export class RetirementMoveService {
         @Optional()
         @Inject(PENDING_PLAN_QUERY_PORT_TOKEN)
         private readonly scheduledChanges: PendingPlanQueryPort | null = null,
+        // Makes what was due on the add-ons before a move. Absent where none
+        // are sold or no notices are kept, and none has a step due then.
+        @Optional()
+        @Inject(BundleVersionSwitchRunService)
+        private readonly dueAddOnSteps: Pick<
+            BundleVersionSwitchRunService,
+            'makeDueStepsOf'
+        > | null = null,
     ) {}
 
     /** Moves every subscription whose retirement has taken effect by `now`. */
@@ -305,9 +395,16 @@ export class RetirementMoveService {
      * contract of any other begins while the subscription still runs, so that a
      * period it prices can be charged later too.
      *
+     * `passesAddOnSteps` makes the move though a step due before it on an
+     * add-on is not made, as something the tenant does has it. `onAddOnStepMade`
+     * is called where one was: the add-ons as read stand no more then, whatever
+     * becomes of the move.
+     *
      * Never throws: a move that cannot be made is recorded as the run records
-     * it, and answered as `not-made`; `unread` where a store failed that says
-     * whether one is due.
+     * it, and answered as tried in vain, with what its contract refused it with;
+     * as `not-made` where it stays due and nobody removes the cause
+     * (`CAN_BE_REMOVED`), or where it was left to a later run; and as `unread`
+     * where a store failed that says whether one is due.
      */
     async makeDueMoveOf(
         tenantId: string,
@@ -316,29 +413,28 @@ export class RetirementMoveService {
         {
             clock = countingOnFrom(now),
             dueBy = now,
-            aheadOfItsChange = false,
             endsAt = null,
-        }: {
-            readonly clock?: () => Date;
-            readonly dueBy?: Date;
-            readonly aheadOfItsChange?: boolean;
-            readonly endsAt?: Date | null;
-        } = {},
+            ...does
+        }: Partial<Omit<Moving, 'named'>> & { readonly dueBy?: Date } = {},
     ): Promise<DueMoveFirst> {
         try {
             const due = await this.dueMovesOn(endsAt ? endedAt(read, endsAt) : read, dueBy);
             if (due.length === 0) return 'none-due';
-            const moving = this.movingAt(now, clock, { aheadOfItsChange, endsAt });
+            const moving = this.movingAt(now, clock, { ...does, endsAt });
             let staysDue = false;
+            let inVain: TriedInVain | null = null;
             for (const notice of due) {
                 const outcome = await this.moveOrName(notice, moving);
                 if (outcome === 'moved') return 'made';
-                if (outcome !== 'no-contract') staysDue = true;
+                const failed = outcome === 'left-due' ? null : outcome;
+                if (failed?.failure.reason === 'no-contract') continue;
+                staysDue = true;
+                inVain ??= failed && triedInVain(failed);
             }
             const stands = await this.subscriptions.findForTenant(tenantId);
             if (!stands) return 'none-due';
             if (stands.planVersion?.id !== read.planVersion?.id) return 'made';
-            return staysDue ? 'not-made' : 'none-due';
+            return inVain ?? (staysDue ? 'not-made' : 'none-due');
         } catch (error) {
             this.logger.error(
                 `Whether a retirement still moves tenant ${tenantId} before the change asked for ` +
@@ -471,47 +567,16 @@ export class RetirementMoveService {
     private movingAt(
         now: Date,
         clock: Moving['clock'],
-        {
-            aheadOfItsChange = false,
-            endsAt = null,
-        }: Partial<Pick<Moving, 'aheadOfItsChange' | 'endsAt'>> = {},
+        does: Partial<Omit<Moving, 'clock' | 'named'>> = {},
     ): Moving {
-        let named: Promise<ReadonlySet<string>> | null = null;
         return {
             clock,
-            named: () => (named ??= this.namedAsDue(now)),
-            aheadOfItsChange,
-            endsAt,
+            named: namedAsDueBy(this.scheduledChanges, this.rlsBypass, now),
+            aheadOfItsChange: does.aheadOfItsChange ?? false,
+            endsAt: does.endsAt ?? null,
+            passesAddOnSteps: does.passesAddOnSteps ?? false,
+            onAddOnStepMade: does.onAddOnStepMade ?? (() => {}),
         };
-    }
-
-    /**
-     * `sub` as what the tenant does leaves it, where that ends it by now: the
-     * move succeeds the contract in force at that end. Not where that contract
-     * was replaced since, as by the cancellation of an add-on between the end
-     * and now: nothing succeeds it any more, and the move takes the place of the
-     * one in force now.
-     */
-    private async asItEnds(
-        tenantId: string,
-        sub: SubscriptionUsageRecord,
-        { clock, endsAt }: Moving,
-    ): Promise<SubscriptionUsageRecord> {
-        if (!endsAt || !this.contractFreeze) return sub;
-        const ended = endedAt(sub, endsAt);
-        const isInForce = await hasContractToSucceed(this.contractFreeze, tenantId, ended, clock());
-        return isInForce ? ended : sub;
-    }
-
-    /** The tenants whose change is due by `now`, as the application's query names them. */
-    private async namedAsDue(now: Date): Promise<ReadonlySet<string>> {
-        const query = this.scheduledChanges;
-        if (!query) return new Set();
-        // It answers for every tenant, so it is asked inside the bypass.
-        const due = await readAcrossTenants(this.rlsBypass, () =>
-            query.findDuePendingPlanChanges(now),
-        );
-        return new Set(due.map(({ tenantId }) => tenantId));
     }
 
     /**
@@ -561,23 +626,47 @@ export class RetirementMoveService {
     }
 
     /**
-     * Moves one subscription: decided before the lock on it, at the time
-     * `moving` says at each attempt, and written under it with the add-ons the
-     * replacement includes and its contract.
+     * Whether a step due before the move of `notice` on an add-on stands in its
+     * way, once every such step was tried. One due that very day comes after the
+     * move. What of the plan was due before them is made by now, or passed over
+     * with this move, so none of them waits for it. Throws `MoveNotMade` where
+     * the move itself is not to be made now.
+     */
+    private async waitsForAnAddOn(notice: VersionRetiredNotice, moving: Moving): Promise<boolean> {
+        if (!this.dueAddOnSteps) return false;
+        await this.standingToBeMoved(notice, moving);
+        const first = await this.dueAddOnSteps.makeDueStepsOf(notice.tenantId, moving.clock(), {
+            clock: moving.clock,
+            endsAt: moving.endsAt,
+            before: new Date(notice.effectiveAt),
+            passesThePlan: true,
+        });
+        if (first.isMoved) moving.onAddOnStepMade();
+        return first.isNotMade && !moving.passesAddOnSteps;
+    }
+
+    /**
+     * Moves one subscription, once what was due before on its add-ons is made:
+     * decided before the lock on it, at the time `moving` says at each attempt,
+     * and written under it with the add-ons the replacement includes and its
+     * contract.
      */
     private async move(notice: VersionRetiredNotice, moving: Moving): Promise<MoveOutcome> {
         const { tenantId } = notice;
         let underTheLock;
         try {
+            if (await this.waitsForAnAddOn(notice, moving)) {
+                throw new MoveNotMade({ reason: 'add-on-step-not-made' });
+            }
             underTheLock = await this.lock.decideUntilItHolds(
                 tenantId,
                 new Date(notice.effectiveAt),
-                () => this.decide(notice, moving),
+                (_at, moved) => this.decide(notice, moving, moved),
                 (decided, tx, running) => this.write(notice, decided, { tx, running }),
             );
         } catch (error) {
             if (!(error instanceof MoveNotMade)) throw error;
-            return error.failure ? this.failed(notice, error.failure) : 'left-due';
+            return error.failure ? this.failed(notice, error.failure, error.refusal) : 'left-due';
         }
         if (!underTheLock) return this.failed(notice, { reason: 'subscription-moved' });
         const { sub, ended } = underTheLock.written;
@@ -604,21 +693,14 @@ export class RetirementMoveService {
     }
 
     /**
-     * Decides the move `notice` announced at the time it is, before the lock: the
-     * subscription read again — the run listed it before the lock read what a
-     * decision stands on — still on the version retired and still the
-     * platform's to move, with no change of its own to come first, the add-ons
-     * the replacement includes at the date, and the contract the move ends in,
-     * in place of one the subscriber concluded (`SC-SUB-055`). A move that
-     * cannot be made throws `MoveNotMade`; one whose contract cannot be
-     * composed answers it instead, which is final only under the lock
-     * (`RefusedByItsContract`): a subscription or an add-on moved since it was
-     * read refuses a contract the move decided afresh would conclude.
+     * The subscription of `notice`, read again, where the move is to be made
+     * now: still on the version retired and still the platform's to move, with no
+     * change of its own to come first. Throws `MoveNotMade` otherwise.
      */
-    private async decide(
+    private async standingToBeMoved(
         notice: VersionRetiredNotice,
         moving: Moving,
-    ): Promise<MoveDecided | MoveNotMade> {
+    ): Promise<SubscriptionUsageRecord> {
         const { tenantId } = notice;
         const now = moving.clock();
         const sub = await this.subscriptions.findForTenant(tenantId);
@@ -631,9 +713,42 @@ export class RetirementMoveService {
             throw new MoveNotMade(null);
         }
         if (await this.comesAfterAChange(notice, sub, now, moving)) throw new MoveNotMade(null);
+        return sub;
+    }
+
+    /**
+     * Decides the move `notice` announced at the time it is, before the lock: the
+     * subscription read again — the run listed it before the lock read what a
+     * decision stands on — where the move is still to be made, the add-ons
+     * the replacement includes at the date, and the contract the move ends in,
+     * in place of one the subscriber concluded (`SC-SUB-055`). A move that
+     * cannot be made throws `MoveNotMade`; one whose contract cannot be
+     * composed answers it instead, which is final only under the lock
+     * (`RefusedByItsContract`): a subscription or an add-on moved since it was
+     * read refuses a contract the move decided afresh would conclude.
+     *
+     * The periods begun before the date are charged first. The contract of the
+     * move prices from there, so one a step of an add-on wrote late is in force on
+     * no day beside it, and nothing would price the time before the date that
+     * waited for that one any more. Where the account cannot be written, the move
+     * stays due.
+     */
+    private async decide(
+        notice: VersionRetiredNotice,
+        moving: Moving,
+        moved: BookingMoved,
+    ): Promise<MoveDecided | MoveNotMade> {
+        const now = moving.clock();
+        const sub = await this.standingToBeMoved(notice, moving);
         const until = this.leftToTheChangeFrom(sub, now);
         const at = new Date(notice.effectiveAt);
-        return this.composed(notice, sub, { now, moving, at, until });
+        return this.composed(notice, sub, {
+            now,
+            moving,
+            at,
+            until,
+            chargesFirst: () => recordChargesBefore(this.charges, notice.tenantId, at, moved),
+        });
     }
 
     /**
@@ -648,10 +763,10 @@ export class RetirementMoveService {
     private async composed(
         notice: VersionRetiredNotice,
         sub: SubscriptionUsageRecord,
-        { now, moving, at, until }: WeighedBesideTheReplacement,
+        { now, moving, at, until, chargesFirst }: WeighedBesideTheReplacement,
     ): Promise<MoveDecided | MoveNotMade> {
         const { tenantId } = notice;
-        const ending = await this.asItEnds(tenantId, sub, moving);
+        const ending = await asItsEndLeavesIt(this.contractFreeze, tenantId, sub, moving);
         if (await wouldWriteAFirstContract(this.contractFreeze, tenantId, ending, now)) {
             throw new MoveNotMade({ reason: 'no-contract' });
         }
@@ -666,30 +781,38 @@ export class RetirementMoveService {
             now,
         });
         const { replacement } = notice;
-        try {
-            const contract = await composeTheContract(
-                this.contractFreeze,
-                tenantId,
-                {
-                    plan: replacement.planKey,
-                    planVersionId: replacement.planVersionId,
-                    // Where the contract cannot begin then, it says that it
-                    // prices from that moment, the add-ons included.
-                    boundAt: at,
-                    addOnsEnding: addOns.addOnsEnding,
-                    addOnsEndAt: at,
-                    addOnMoved: null,
-                    terms: { retirementId: notice.retirementId, kind: 'move' },
-                    onlyAsSuccessor: true,
-                },
-                contractUnlessTrialOf(sub, begins),
-            );
-            return { sub, at, addOns, contract };
-        } catch (error) {
-            return new MoveNotMade(
-                whyNotConcluded(error instanceof RefusedByItsContract ? error.refusal : error),
-            );
+        const compose = async (): Promise<ContractOfAChange | MoveNotMade | null> => {
+            try {
+                return await composeTheContract(
+                    this.contractFreeze,
+                    tenantId,
+                    {
+                        plan: replacement.planKey,
+                        planVersionId: replacement.planVersionId,
+                        // Where the contract cannot begin then, it says that it
+                        // prices from that moment, the add-ons included.
+                        boundAt: at,
+                        addOnsEnding: addOns.addOnsEnding,
+                        addOnsEndAt: at,
+                        addOnMoved: null,
+                        terms: { retirementId: notice.retirementId, kind: 'move' },
+                        onlyAsSuccessor: true,
+                    },
+                    contractUnlessTrialOf(sub, begins),
+                );
+            } catch (error) {
+                return notConcluded(error instanceof RefusedByItsContract ? error.refusal : error);
+            }
+        };
+        let contract = await compose();
+        // A trial is charged nothing.
+        if (chargesFirst && !(contract instanceof MoveNotMade) && sub.status !== 'TRIAL') {
+            await chargesFirst();
+            // Composed again: a discount runs on for the periods the account has
+            // not charged with it yet.
+            contract = await compose();
         }
+        return contract instanceof MoveNotMade ? contract : { sub, at, addOns, contract };
     }
 
     /**
@@ -738,7 +861,7 @@ export class RetirementMoveService {
             await writeTheContract(this.contractFreeze, decided.contract, lock.tx, 'kept');
         } catch (error) {
             if (error instanceof ContractMoved) throw new StandingMoved();
-            throw new MoveNotMade(whyNotConcluded(error));
+            throw notConcluded(error);
         }
         return ended;
     }
@@ -817,7 +940,8 @@ export class RetirementMoveService {
     private async failed(
         notice: VersionRetiredNotice,
         failure: MoveFailure,
-    ): Promise<MoveFailure['reason']> {
+        refusal: HttpException | null = null,
+    ): Promise<MoveFailed> {
         this.logger.error(
             `Subscription ${notice.subscriptionId} of tenant ${notice.tenantId} could not be ` +
                 `moved to version ${notice.replacement.version} of ${notice.replacement.planKey}: ` +
@@ -836,7 +960,7 @@ export class RetirementMoveService {
             });
             if (!written) this.auditedFailures.delete(key);
         }
-        return failure.reason;
+        return { failure, refusal };
     }
 
     /** Writes the audit entry; whether it was written, or there is no audit log to write it to. */
@@ -879,11 +1003,6 @@ function auditKeyOf(
     failure: MoveFailure,
 ): string {
     return JSON.stringify([subscriptionId, retirementId, ...failureToldApart(failure)]);
-}
-
-/** `sub`, ended at `endsAt`. */
-function endedAt(sub: SubscriptionUsageRecord, endsAt: Date): SubscriptionUsageRecord {
-    return { ...sub, canceledAt: endsAt, canceledEffectiveAt: endsAt };
 }
 
 function sameInstant(a: Date | null, b: Date | null): boolean {

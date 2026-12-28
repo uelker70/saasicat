@@ -135,7 +135,7 @@ describe('a tenant of the notes app whose plan change waits is due for deletion,
     });
 
     // @requirement SC-ADM-078 — The operator is shown a change of plan that is due and was not made
-    // @requirement SC-PRIC-147 — From its date a scheduled change costs its own price, whichever job is first
+    // @requirement SC-PRIC-155 — From its date a scheduled change costs its own price, whichever job is first
     // @requirement SC-PRIV-033 — A tenant is not deleted while a change of its plan is due and not made
     test('once the add-on has a price, the month is charged and the next run deletes it', async () => {
         await priceTheAddOnBesideStarter(prisma, waiting.bundleVersionId);

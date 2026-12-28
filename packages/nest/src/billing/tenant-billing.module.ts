@@ -1021,7 +1021,7 @@ export class TenantBillingModule {
             PlansAheadService,
             { provide: PLANS_AHEAD_TOKEN, useExisting: PlansAheadService },
             // What of a tenant's plan is due and still made by a run, for the
-            // switches of an add-on that wait for it.
+            // steps of an add-on that wait for it and for the bookings.
             PlanStepsWaitedForService,
         ];
 
@@ -1486,6 +1486,7 @@ export class TenantBillingModule {
                 TenantAdminGuard,
                 PlanChangePreviewService,
                 PLANS_AHEAD_TOKEN,
+                PlanStepsWaitedForService,
                 AddOnsBesideAChangeService,
                 BookingLock,
                 TrialConversionService,

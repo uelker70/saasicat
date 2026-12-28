@@ -368,7 +368,7 @@ test('without an account, a code for two years counts from the date a change to 
     tenant.at(at('2026-11-10T09:00'));
     await tenant.change('STANDARD', 'YEARLY');
     tenant.at(at('2026-12-05T09:00'));
-    await tenant.book(SIGNING);
+    await tenant.booksPastWhatIsDue(SIGNING);
     tenant.at(at('2026-12-06T09:00'));
     tenant.redeems({
         ...NEXT,

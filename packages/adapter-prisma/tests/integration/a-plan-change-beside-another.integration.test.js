@@ -176,10 +176,10 @@ for (const way of Object.keys(WAYS_OF_AN_ADD_ON_STEP)) {
         test('a contract the database refuses: nothing stands, and the next run writes the move whole', (t) =>
             assertAFailedAddOnStepLeavesTheVersion(t, installation, way));
 
-        test('an add-on booked first: the run waits, decides again, and its contract names it', (t) =>
+        test('an add-on booked just before the date: the run waits, decides again, and its contract names it', (t) =>
             assertAnAddOnStepFollowsABooking(t, installation, way));
 
-        test('the move first: an add-on booked waits, and joins the contract of the new version', (t) =>
+        test('the move first: an add-on booked waits, is asked again, and joins the contract of the new version', (t) =>
             assertABookingWaitsForAnAddOnStep(t, installation, way));
     });
 }
@@ -203,10 +203,10 @@ describe('a retirement’s move on its date, against PostgreSQL', () => {
     test('two runs at once: one moves and charges once, the other waits and finds nothing due', (t) =>
         assertASecondRunMovesNothing(t, installation));
 
-    test('an add-on booked first: the run waits, decides again, and its contract names it', (t) =>
+    test('an add-on booked just before the date: the run waits, decides again, and its contract names it', (t) =>
         assertTheMoveFollowsABooking(t, installation));
 
-    test('the move first: an add-on booked waits, and joins the contract of the replacement', (t) =>
+    test('the move first: an add-on booked waits, is asked again, and joins the contract of the replacement', (t) =>
         assertABookingWaitsForTheMove(t, installation));
 
     // @requirement SC-PRIC-062 — A period from a retirement's date is charged at the replacement's price

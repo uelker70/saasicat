@@ -235,7 +235,7 @@ describe('a return after a pause charges nothing for the pause', () => {
     });
 });
 
-// @requirement SC-PRIC-147 — From its date a scheduled change costs its own price, whichever job is first
+// @requirement SC-PRIC-155 — From its date a scheduled change costs its own price, whichever job is first
 describe('a change dated inside a period already charged', () => {
     /** On time, and with the run failing until 5 nights, one and two periods after the date. */
     const LATE = {

@@ -478,7 +478,7 @@ describe('a subscription cancelled on the last day of a period no renewal has fo
     // An add-on booked after the period ended is charged at once, for a period of
     // its own: the subscription cannot have been over before it. Nothing of an
     // upgrade is charged before the period it is made in opens.
-    const books = (tenant) => tenant.book(WAREHOUSE);
+    const books = (tenant) => tenant.booksPastWhatIsDue(WAREHOUSE);
     const AN_HOUR_AFTER = (end) => new Date(end.getTime() + 3_600_000);
     const HALF_AN_HOUR_AFTER = (end) => new Date(end.getTime() + 1_800_000);
     for (const { what, options, ended = DECEMBER_AT_TWO, does = books, ends, charged } of [

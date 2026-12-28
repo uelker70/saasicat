@@ -25,27 +25,32 @@ import { partyRefusalByCode, partyRefusalOf, type PartyRefusal } from './party-r
 export type DueChangeFirst = 'none-due' | 'made' | 'not-made';
 
 /**
- * What became of a retirement's move that was due before a change of plan:
- * `unread` where a store failed before it was known whether one is due still.
- * No move is waited for then, and none is known to be out of the way.
+ * A step due on a subscription that the platform tried to make and could not,
+ * though it can be made once its cause is removed: a retirement's move, or the
+ * change a subscriber scheduled, which waits for a move due before it and is
+ * tried in vain with it. A store that failed as it was asked what is due counts
+ * as well.
+ *
+ * Not a step nobody tried: a change no run of the installation makes, or one the
+ * application does not name as due or describes otherwise. Nor a move whose
+ * cause nobody removes: whoever is refused for it would be refused for good.
  */
-export type DueMoveFirst = DueChangeFirst | 'unread';
-
-/**
- * A change a subscriber scheduled that is due, and that the platform tried to
- * make and could not, a store that failed as it asked what is due included. Not
- * one nobody tried: a change no run of the installation makes, one the
- * application does not name as due or describes otherwise, or one that waits
- * for a retirement's move.
- */
-export interface ChangeTriedInVain {
+export interface TriedInVain {
     /**
-     * What its contract refused it with, the change named beside it
-     * (`scheduledChange`); null where something failed, so that trying again
-     * may help.
+     * What its contract refused it with, for a scheduled change with that change
+     * named beside it (`scheduledChange`); null where something failed, so that
+     * trying again may help.
      */
     readonly refusal: HttpException | null;
 }
+
+/**
+ * What became of a retirement's move that was due before a change of plan:
+ * tried in vain, `not-made` where it stays due and refuses nothing, and `unread`
+ * where a store failed before it was known whether one is due still. No move is
+ * waited for then, and none is known to be out of the way.
+ */
+export type DueMoveFirst = DueChangeFirst | TriedInVain | 'unread';
 
 /**
  * What became of the change a subscriber scheduled, tried before something they
@@ -54,8 +59,7 @@ export interface ChangeTriedInVain {
  * That one says whether the subscription moved all the same: the move of a
  * retirement due before the change may have been made, and stays made.
  */
-export type ChangeTriedFirst =
-    'stands' | 'made' | (ChangeTriedInVain & { readonly isMoved: boolean });
+export type ChangeTriedFirst = 'stands' | 'made' | (TriedInVain & { readonly isMoved: boolean });
 
 /** Whether the subscription no longer stands as it was read, once `tried` was. */
 export function hasMoved(tried: ChangeTriedFirst): boolean {
@@ -126,6 +130,30 @@ export function hasContractToSucceed(
     now: Date,
 ): Promise<boolean> {
     return contractFreeze.hasContractInForce(tenantId, lastMomentRunning(cancellation, now));
+}
+
+/**
+ * `sub` as something its tenant does leaves it, which ends it at `endsAt`, by
+ * now: what is made before that succeeds the contract in force at that end. Not
+ * where that contract was replaced since, as by the cancellation of an add-on
+ * between the end and now: nothing succeeds it any more, and what is made takes
+ * the place of the one in force now.
+ */
+export async function asItsEndLeavesIt<S extends CancellationDates>(
+    contractFreeze: Pick<ContractFreezePort, 'hasContractInForce'> | null,
+    tenantId: string,
+    sub: S,
+    { clock, endsAt }: { readonly clock: () => Date; readonly endsAt: Date | null },
+): Promise<S> {
+    if (!endsAt || !contractFreeze) return sub;
+    const ended = endedAt(sub, endsAt);
+    const isInForce = await hasContractToSucceed(contractFreeze, tenantId, ended, clock());
+    return isInForce ? ended : sub;
+}
+
+/** `sub`, ended at `endsAt`. */
+export function endedAt<S extends CancellationDates>(sub: S, endsAt: Date): S {
+    return { ...sub, canceledAt: endsAt, canceledEffectiveAt: endsAt };
 }
 
 /**

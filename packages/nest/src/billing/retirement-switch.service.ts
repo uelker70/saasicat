@@ -38,6 +38,10 @@
 // the page that showed it may name the ones it showed, and a switch that ends
 // others by now is refused with the terms as they stand, before anything is
 // written — the subscriber is credited what they were shown, or nothing.
+//
+// What is due on the plan or an add-on and was not made yet is made before the
+// switch is decided (`SC-CHG-055`), and the switch asked again: it ends an add-on
+// at what that cost since, and no run finds the booking any more.
 
 import {
     ConflictException,
@@ -112,11 +116,20 @@ import {
     type AddOnsOfAPlanChange,
 } from './add-ons-a-plan-change-ends.js';
 import { AddOnsBesideAChangeService } from './add-ons-beside-a-change.service.js';
-import { BookingLock, StandingMoved, type UnderTheBookingLock } from './booking-lock.js';
+import {
+    BookingLock,
+    StandingMoved,
+    SUBSCRIPTION_CHANGED,
+    type UnderTheBookingLock,
+} from './booking-lock.js';
+import { BundleVersionSwitchRunService } from './bundle-version-switch-run.service.js';
 import { CoveredAddOnEndService } from './end-covered-add-ons.js';
+import { makesWhatWasDue } from './make-what-was-due.js';
+import { PendingPlanMaterializationService } from './pending-plan-materialization.service.js';
 import { periodRunningNow } from './period-running-now.js';
 import { bookingOverBy } from './bundle-retirement-reach.js';
 import { bindReplacement } from './retirement-binding.js';
+import { RetirementMoveService } from './retirement-move.service.js';
 import { SELF_SERVICE_BLOCKED_PLANS_TOKEN } from './self-service-policy.js';
 import { subscriptionNotFound } from './subscription-not-found.js';
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from './subscription-bundles.tokens.js';
@@ -212,6 +225,24 @@ export class RetirementSwitchService {
         @Optional()
         @Inject(SUBSCRIPTION_CONTRACT_REPOSITORY_TOKEN)
         private readonly contracts: SubscriptionContractRepository | null = null,
+        // Present where a run makes the changes subscribers schedule.
+        @Optional()
+        @Inject(PendingPlanMaterializationService)
+        private readonly dueChanges: Pick<
+            PendingPlanMaterializationService,
+            'makeDueChangeOf'
+        > | null = null,
+        // Makes a move that is due by now; this module provides both.
+        @Optional()
+        @Inject(RetirementMoveService)
+        private readonly dueMoves: Pick<RetirementMoveService, 'makeDueMoveOf'> | null = null,
+        // Present where add-ons are sold and notices kept: makes what is due on them.
+        @Optional()
+        @Inject(BundleVersionSwitchRunService)
+        private readonly dueAddOnSteps: Pick<
+            BundleVersionSwitchRunService,
+            'makeDueStepsOf'
+        > | null = null,
     ) {}
 
     /** The switch the subscription could take now, or null where it can take none. */
@@ -304,7 +335,8 @@ export class RetirementSwitchService {
      * the add-ons it ends and the contract that records it, while the
      * subscription, the add-ons running and the contracts are as the decision
      * read them (`BookingLock.writeAsDecided`); otherwise refused with
-     * `SUBSCRIPTION_CHANGED`, nothing written.
+     * `SUBSCRIPTION_CHANGED`, nothing written. Refused with it as well where
+     * something was due and is made first.
      */
     async switchNow(
         tenantId: string,
@@ -312,6 +344,7 @@ export class RetirementSwitchService {
         now = new Date(),
         addOnsShown?: readonly string[],
     ): Promise<RetirementSwitchResult> {
+        await this.makeWhatWasDue(tenantId, now);
         const { decided } = await writeWithItsContract(
             {
                 lock: this.lock,
@@ -333,6 +366,21 @@ export class RetirementSwitchService {
             planVersionId: notice.replacement.planVersionId,
             heldUntilDay: terms.held?.lastDay ?? null,
         };
+    }
+
+    /**
+     * Makes what is due at `now` on the plan and the add-ons of `tenantId`, and
+     * refuses where anything was. The switch takes the place of no change
+     * scheduled, which keeps it closed, so the move comes ahead of none.
+     */
+    private async makeWhatWasDue(tenantId: string, now: Date): Promise<void> {
+        const sub = await this.subscriptions.findForTenant(tenantId);
+        if (!sub?.id) throw subscriptionNotFound(tenantId);
+        const { dueChanges, dueMoves, dueAddOnSteps } = this;
+        const makers = { dueChanges, dueMoves, dueAddOnSteps };
+        if (await makesWhatWasDue(makers, tenantId, sub, now, { aheadOfItsChange: false })) {
+            throw new ConflictException(SUBSCRIPTION_CHANGED);
+        }
     }
 
     /** The switch to `planVersionId` decided at `now`, before the lock, or its refusal, thrown. */

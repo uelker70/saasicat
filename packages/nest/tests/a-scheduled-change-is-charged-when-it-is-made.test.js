@@ -80,7 +80,7 @@ function journalFailing(t, tenant, failsAt) {
     }
 }
 
-// @requirement SC-PRIC-147 — From its date a scheduled change costs its own price, whichever job is first
+// @requirement SC-PRIC-155 — From its date a scheduled change costs its own price, whichever job is first
 describe('the run charges the change it makes', () => {
     test('its first period is on the account at the new price once the change is made, and no period of the old one beside it', async (t) => {
         const tenant = await dueForBusiness(t);
@@ -156,7 +156,7 @@ describe('the run charges the change it makes', () => {
     });
 });
 
-// @requirement SC-PRIC-147 — From its date a scheduled change costs its own price, whichever job is first
+// @requirement SC-PRIC-155 — From its date a scheduled change costs its own price, whichever job is first
 describe('a change made late for a tenant that never had a contract', () => {
     const JANUARY_AT_99 = ['2027-01-01', 99];
     const FEBRUARY_AT_99 = ['2027-02-01', 99];
@@ -271,7 +271,7 @@ describe('the run charges the window it ends before it moves it', () => {
     });
 });
 
-// @requirement SC-PRIC-147 — From its date a scheduled change costs its own price, whichever job is first
+// @requirement SC-PRIC-155 — From its date a scheduled change costs its own price, whichever job is first
 // @requirement SC-PRIC-148 — A change that opens a billing window first charges what came before it
 describe('where the platform keeps the account, the run of its scheduled changes reaches it', () => {
     test('started through the platform module, it asks the journal for what came before the change', async (t) => {

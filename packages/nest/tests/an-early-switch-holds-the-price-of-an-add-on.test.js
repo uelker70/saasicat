@@ -26,6 +26,7 @@ import { aTenantChangingItsPlan } from './helpers/a-change-through-its-routes.js
 import { BILLING_RUNS } from './helpers/billing-runs-beside-a-change.js';
 import { discountLine, utc } from './helpers/charge-journal.js';
 import { addOn, refusedWith } from './helpers/covered-add-ons.js';
+import { askedAgainWhereItMoved } from './helpers/nights-around-a-change.js';
 
 Logger.overrideLogger(false);
 
@@ -229,10 +230,14 @@ const COSTS = {
         charged: [61, 61, 61 + 6.39 + 1.03, 132, 132],
         without: [61, 61, 61 + 4.97 + 1.03, 132, 132],
     },
-    'Scan, whose switch of 10 November is made the day after the early one': {
+    'Scan, whose switch of 10 November no run made before the early one': {
         given: {
             before: [schedulesScan(SCAN_2, utc('2026-11-10'))],
-            steps: [['2026-11-17T00:16', (one) => one.runsTheSwitchesOfAddOns(new Date())]],
+            theSwitch: (one) =>
+                askedAgainWhereItMoved(one, (moved) => {
+                    if (moved) one.at(at('2026-11-16T09:01'));
+                    return switches(one);
+                }),
         },
         charged: [62.4, 63, 63, 123, 123],
     },

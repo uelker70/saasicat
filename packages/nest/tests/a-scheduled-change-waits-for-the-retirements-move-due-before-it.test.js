@@ -23,6 +23,7 @@ import { DECEMBER, JANUARY, NOVEMBER } from './helpers/a-change-composed-ahead.j
 import { aTenantChangingItsPlan } from './helpers/a-change-through-its-routes.js';
 import { comesBackTo } from './helpers/a-return-beside-a-due-change.js';
 import { utc } from './helpers/charge-journal.js';
+import { refusedWith } from './helpers/covered-add-ons.js';
 
 Logger.overrideLogger(false);
 
@@ -75,7 +76,7 @@ async function aTenantWithBoth(t, { due = THE_SECOND, ...options } = {}) {
 }
 
 // @requirement SC-CHG-052 — A scheduled change waits for a retirement's move that is due before it
-// @requirement SC-PRIC-147 — From its date a scheduled change costs its own price, whichever job is first
+// @requirement SC-PRIC-155 — From its date a scheduled change costs its own price, whichever job is first
 describe('what the months cost where the move was due before the change', () => {
     for (const { what, due = THE_SECOND, run, charged } of [
         { what: 'on 2 December', run: ITS_RUN, charged: BOTH_CHARGED },
@@ -157,7 +158,7 @@ describe('a move that cannot be made keeps the change due', () => {
         );
     });
 
-    test('the tenant changes the plan themselves at the first request', async (t) => {
+    test('the tenant chooses another plan themselves: refused, and recorded as by the run', async (t) => {
         const tenant = await aTenantWithBoth(t);
         tenant.at(at('2026-12-10T09:00'));
         // The store fails the move at every attempt the request makes.
@@ -165,7 +166,10 @@ describe('a move that cannot be made keeps the change due', () => {
             throw DOWN();
         });
 
-        await tenant.change('STANDARD');
+        await assert.rejects(
+            tenant.change('STANDARD'),
+            refusedWith('PLAN_CHANGE_CONTRACT_NOT_WRITTEN'),
+        );
 
         assert.deepEqual(recorded(tenant), [moveFailed('failed'), CHANGE_WAITS]);
     });

@@ -16,7 +16,13 @@ import {
     SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN,
 } from '../../dist/billing/index.js';
 import { renewedAt } from './a-due-change-made-late.js';
-import { aPaidMonth, assertAccountHolds, monthOf } from './a-plan-change-beside-another.js';
+import {
+    CHANGED_MEANWHILE,
+    aPaidMonth,
+    assertAccountHolds,
+    codeOf,
+    monthOf,
+} from './a-plan-change-beside-another.js';
 import {
     CALENDAR_2,
     TENANT,
@@ -37,6 +43,8 @@ const BOOKING = bookingOf(CALENDAR);
 const THE_DATE = '2026-12-16';
 /** The quarter-hourly run that comes first on the date. */
 const FIRST_RUN = new Date(utc(THE_DATE).getTime() + 15 * 60_000);
+/** Nothing is due yet, so what the tenant does then is asked no second time. */
+export const LAST_SECOND_BEFORE = new Date(utc(THE_DATE).getTime() - 1_000);
 
 /** Schedules the calendar's switch to `onto` for the date, as the tenant takes it. */
 export async function switchScheduled(world, onto = CALENDAR_2) {
@@ -75,21 +83,22 @@ export const WAYS = {
 /**
  * The tenant whose add-on is due to move by `way`; `runs()` makes the moves due
  * by the time it is. It has booked `addOns`, versions of `alsoSold` among them,
- * and what `due` says is due.
+ * and what `due` says is due. The clock stands at `now`, and `aSecondLater()`
+ * after the first run on the date.
  */
 export async function aStepDue(
     t,
     installation,
     way,
-    { addOns = [CALENDAR], alsoSold = [], due = WAYS[way].due } = {},
+    { addOns = [CALENDAR], alsoSold = [], due = WAYS[way].due, now = FIRST_RUN } = {},
 ) {
     const { run } = WAYS[way];
     const options = { retiresVersions: true, alsoSold };
     const world = await aPaidMonth(t, installation, addOns, options);
     await due(world);
     const at = (moment) => t.mock.timers.setTime(moment.getTime());
-    at(FIRST_RUN);
-    await renewedAt(world, FIRST_RUN);
+    at(now);
+    await renewedAt(world, now);
     return {
         ...world,
         runs: () => run(world),
@@ -158,9 +167,9 @@ export async function assertAFailedAddOnStepLeavesTheVersion(t, installation, wa
     await assertAccountHolds(world, CHARGED);
 }
 
-/** An add-on booked first: the move waits, is decided again in the same run, and its contract names it. */
+/** An add-on booked in the last second before the date: the move waits, is decided again in the same run, and its contract names it. */
 export async function assertAnAddOnStepFollowsABooking(t, installation, way) {
-    const world = await aStepDue(t, installation, way);
+    const world = await aStepDue(t, installation, way, { now: LAST_SECOND_BEFORE });
 
     const { earlier, later } = await secondWaitsForFirst(
         world,
@@ -178,7 +187,7 @@ export async function assertAnAddOnStepFollowsABooking(t, installation, way) {
     await assertMovedOnce(world, [DMS]);
 }
 
-/** The move first: an add-on booked waits, is decided beside the new version, and joins its contract. */
+/** The move first: an add-on booked waits, is refused with nothing booked, and booked again joins its contract. */
 export async function assertABookingWaitsForAnAddOnStep(t, installation, way) {
     const world = await aStepDue(t, installation, way);
 
@@ -186,13 +195,13 @@ export async function assertABookingWaitsForAnAddOnStep(t, installation, way) {
         world,
         'contract_line_items',
         world.runs,
-        () => {
-            world.aSecondLater();
-            return world.book(DMS);
-        },
+        () => world.book(DMS),
     );
 
     assert.deepEqual(await valueOf(earlier), WAYS[way].made);
-    assert.equal((await valueOf(later)).bundleVersionId, DMS.id);
+    assert.deepEqual(await codeOf(later), CHANGED_MEANWHILE);
+    await assertMovedOnce(world);
+    world.aSecondLater();
+    assert.equal((await world.book(DMS)).bundleVersionId, DMS.id);
     await assertMovedOnce(world, [DMS]);
 }

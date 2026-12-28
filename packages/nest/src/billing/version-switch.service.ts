@@ -77,9 +77,12 @@ import {
 import { endsTheAddOnsShown } from './add-ons-a-plan-change-ends.js';
 import { AddOnsBesideAChangeService } from './add-ons-beside-a-change.service.js';
 import { BookingLock, SUBSCRIPTION_CHANGED, type UnderTheBookingLock } from './booking-lock.js';
+import { BundleVersionSwitchRunService } from './bundle-version-switch-run.service.js';
 import { CoveredAddOnEndService, type CoveredAddOn } from './end-covered-add-ons.js';
 import { contractUnlessTrialOf, intendedContractOf } from './freeze-contract-after.js';
+import { makesWhatWasDue } from './make-what-was-due.js';
 import type { OfferedClass } from './offer-class-shown.js';
+import { PendingPlanMaterializationService } from './pending-plan-materialization.service.js';
 import { quotaOverTargetBlockers } from './quota-over-target.js';
 import { RetirementMoveService } from './retirement-move.service.js';
 import { subscriptionNotFound } from './subscription-not-found.js';
@@ -136,6 +139,20 @@ export class VersionSwitchService {
         @Optional()
         @Inject(RetirementMoveService)
         private readonly dueMoves: Pick<RetirementMoveService, 'makeDueMoveOf'> | null = null,
+        // Present where a run makes the changes subscribers schedule.
+        @Optional()
+        @Inject(PendingPlanMaterializationService)
+        private readonly dueChanges: Pick<
+            PendingPlanMaterializationService,
+            'makeDueChangeOf'
+        > | null = null,
+        // Present where add-ons are sold and notices kept: makes what is due on them.
+        @Optional()
+        @Inject(BundleVersionSwitchRunService)
+        private readonly dueAddOnSteps: Pick<
+            BundleVersionSwitchRunService,
+            'makeDueStepsOf'
+        > | null = null,
     ) {}
 
     /**
@@ -196,11 +213,13 @@ export class VersionSwitchService {
         if (!sub) {
             throw subscriptionNotFound(tenantId);
         }
-        // A retirement's move that is due and not made yet holds from its
-        // date, and nothing makes it once the subscription is on the version
-        // offered. What was shown compares that version with the one retired,
-        // so the switch is asked again, beside the replacement.
-        if ((await this.dueMoves?.makeDueMoveOf(tenantId, sub, now)) === 'made') {
+        // What is due and not made yet holds from its date, and nothing makes a
+        // retirement's move once the subscription is on the version offered.
+        // What was shown compares that version with the one retired, or names
+        // what it does to an add-on as it stood before, so the switch is asked
+        // again, once for all of it.
+        const { dueChanges, dueMoves, dueAddOnSteps } = this;
+        if (await makesWhatWasDue({ dueChanges, dueMoves, dueAddOnSteps }, tenantId, sub, now)) {
             const moved = await this.subscriptions.findForTenant(tenantId);
             throw offerChanged(
                 planVersionId,

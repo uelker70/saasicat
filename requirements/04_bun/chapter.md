@@ -3262,13 +3262,17 @@ _Tested by:_
 - `packages/adapter-drizzle/tests/integration/a-plan-change-beside-another.integration.test.js`
     - an add-on’s move on its date to ${way}, against PostgreSQL
         - a contract the database refuses: nothing stands, and the next run writes the move whole
-        - an add-on booked first: the run waits, decides again, and its contract names it
-        - the move first: an add-on booked waits, and joins the contract of the new version
+        - an add-on booked just before the date: the run waits, decides again, and its contract
+          names it
+        - the move first: an add-on booked waits, is asked again, and joins the contract of the new
+          version
 - `packages/adapter-prisma/tests/integration/a-plan-change-beside-another.integration.test.js`
     - an add-on’s move on its date to ${way}, against PostgreSQL
         - a contract the database refuses: nothing stands, and the next run writes the move whole
-        - an add-on booked first: the run waits, decides again, and its contract names it
-        - the move first: an add-on booked waits, and joins the contract of the new version
+        - an add-on booked just before the date: the run waits, decides again, and its contract
+          names it
+        - the move first: an add-on booked waits, is asked again, and joins the contract of the new
+          version
 - `packages/nest/tests/a-late-move-charges-no-time-without-a-contract.test.js`
     - the move of an add-on alone, with none from 20 November to 5 January
         - charges nothing of December, and January at the 8 of its replacement: moved ${when}
@@ -3285,7 +3289,7 @@ _Tested by:_
         - waits for nothing in another booking on the version, which the notice did not reach
         - is charged as before where the notice reached nobody: nothing moves it
 - `packages/nest/tests/an-add-on-a-change-ends-before-a-late-renewal-is-charged-to-that-day.test.js`
-    - ${way} that ends an add-on whose own move is due and not made
+    - ${way} that ends an add-on whose own move is due and cannot be made
         - ${step}: names the month and credits its rest, as without it, and charges both
         - ${step} a month later: names the month before it and the one that waits
         - ${step}, the change refused by the store: the month waits on, and is named again
@@ -3542,8 +3546,9 @@ _Tested by:_
         - an add-on booked first: the switch waits, is refused as changed, and made again names it
         - the switch first: an add-on booked waits, and joins the contract of the new version
 - `packages/nest/tests/a-due-change-is-made-where-a-run-is-wired.test.js`
-    - since when a tenant’s plan waits, for the switches of an add-on
+    - since when a tenant’s plan waits, for the steps of an add-on
         - is the day of a change, where a run makes changes
+        - is no day of a change the application does not name
         - is no day of a change where nothing makes it
         - is the day of a retirement’s move
         - is no day of a move without a contract to succeed, and that of a change all the same
@@ -3745,7 +3750,7 @@ _Tested by:_
         - runs across tenants: the reminder is sent inside the bypass
         - the operator sees how many were reminded: reminders that reached somebody
     - the quarter-hour run and the add-on reminders
-        - reminds add-on bookings after the plans and before any move
+        - reminds last, the add-on bookings after the plans, once everything due is made
     - the day of an add-on reminder
         - is counted in the installation’s zone: from midnight in Berlin, 14 days before the day of
           the date
@@ -4075,8 +4080,8 @@ _Source:_ #357 · #539
 
 ### SC-BUN-110 — A switch taken for the end of a booking's term is made at that moment
 
-🟢 💰 The quarter-hourly run makes every switch whose moment has come — unless the plan and the
-other add-ons already include the version taken on that day, where the booking ends instead
+🟢 💰 The quarter-hourly run makes every switch whose moment has come — unless the plan and the other
+add-ons already include the version taken on that day, where the booking ends instead
 (`SC-BUN-113`): it moves the booking onto the version taken, keeps its period, terms and rhythm,
 writes the contract that marks the booking's new line, and records the switch in the audit trail. A
 run that did not happen is caught up by the next. Until the switch is made, the journal charges no
@@ -4089,11 +4094,12 @@ version with the switch still scheduled, recorded once as failed, and the next r
 contract records what the tenant agreed to when they scheduled the switch, and otherwise keeps what
 the contract before it recorded. A retirement's move of the booking that is due by the switch's
 moment is made first, and where it cannot be made the switch stays due, so no period in between is
-left uncharged; a switch due before such a move is made before it. A booking a retirement moved
-meanwhile is switched from the version it is on, as a subscription's scheduled change is carried
-along (`SC-SUB-060`), and an add-on retirement does not reach a booking whose switch lands by its
-date. The two columns that hold a switch are both set or both empty, and the migration that adds
-them changes nothing when it runs a second time.
+left uncharged; a switch due before such a move is made before it. A switch waits for a step of the
+plan due by its moment (`SC-CHG-055`). A booking a retirement moved meanwhile is switched from the
+version it is on, as a subscription's scheduled change is carried along (`SC-SUB-060`), and an
+add-on retirement does not reach a booking whose switch lands by its date. The two columns that hold
+a switch are both set or both empty, and the migration that adds them changes nothing when it runs a
+second time.
 
 _Source:_ #357 · #539 · #339
 
@@ -4104,13 +4110,17 @@ _Tested by:_
 - `packages/adapter-drizzle/tests/integration/a-plan-change-beside-another.integration.test.js`
     - an add-on’s move on its date to ${way}, against PostgreSQL
         - a contract the database refuses: nothing stands, and the next run writes the move whole
-        - an add-on booked first: the run waits, decides again, and its contract names it
-        - the move first: an add-on booked waits, and joins the contract of the new version
+        - an add-on booked just before the date: the run waits, decides again, and its contract
+          names it
+        - the move first: an add-on booked waits, is asked again, and joins the contract of the new
+          version
 - `packages/adapter-prisma/tests/integration/a-plan-change-beside-another.integration.test.js`
     - an add-on’s move on its date to ${way}, against PostgreSQL
         - a contract the database refuses: nothing stands, and the next run writes the move whole
-        - an add-on booked first: the run waits, decides again, and its contract names it
-        - the move first: an add-on booked waits, and joins the contract of the new version
+        - an add-on booked just before the date: the run waits, decides again, and its contract
+          names it
+        - the move first: an add-on booked waits, is asked again, and joins the contract of the new
+          version
 - `packages/nest/tests/a-late-run-writes-what-a-daily-run-wrote.test.js`
     - an add-on that ended before the run that makes switches made the one it had scheduled
         - ${first} back first: a renewal charges the version it ran on, on time or late
@@ -4149,14 +4159,14 @@ _Tested by:_
         - leaves a booking whose subscription ended since the run listed it to the next run
         - does nothing where the store cannot carry a switch, and says so at start-up
 - `packages/nest/tests/an-add-on-a-change-ends-before-a-late-renewal-is-charged-to-that-day.test.js`
-    - ${way} that ends an add-on whose own move is due and not made
+    - ${way} that ends an add-on whose own move is due and cannot be made
         - ${step}: names the month and credits its rest, as without it, and charges both
         - ${step} a month later: names the month before it and the one that waits
         - ${step}, the change refused by the store: the month waits on, and is named again
         - ${step}, the change refused and never made: December costs ${price}, once
 - `packages/nest/tests/an-add-on-booking-is-reminded-once.test.js`
     - the quarter-hour run and the add-on reminders
-        - reminds add-on bookings after the plans and before any move
+        - reminds last, the add-on bookings after the plans, once everything due is made
 - `packages/nest/tests/an-add-on-switch-at-the-end-of-its-term-and-its-contract-are-one.test.js`
     - what the months cost once the switch of an add-on and its contract are one
         - ${when}: DMS is switched, and December costs the version taken
@@ -4191,7 +4201,7 @@ _Tested by:_
         - a move that cannot be made keeps the switch due, and the next run makes both
         - retired for a later day than its switch, it is switched first, however late both runs
         - switched for a day before its retirement and neither run came: a version its tenant asks
-          for leaves both to the runs, in the order of their days
+          for has the switch made, and nothing is left to move
     - a retirement and the tenant’s own switch both due, made late as on time
         - ${what} (${when})
         - a switch that cannot be made keeps the later move waiting, recorded once, and every month
@@ -4252,7 +4262,7 @@ _Tested by:_
         - starts over ports that have both
 - `packages/nest/tests/an-add-on-booking-is-reminded-once.test.js`
     - the quarter-hour run and the add-on reminders
-        - reminds add-on bookings after the plans and before any move
+        - reminds last, the add-on bookings after the plans, once everything due is made
 
 <!-- END proof -->
 

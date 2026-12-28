@@ -80,6 +80,8 @@ export const tenantsMessages = defineMessages(
                     'no-contract': 'Beim letzten Versuch galt kein Vertrag.',
                     'retirement-move-not-made':
                         'Die Umstellung auf die neue Planversion war vorher fällig und wurde nicht ausgeführt. Erst danach kann der Wechsel folgen.',
+                    'add-on-step-not-made':
+                        'Die Umstellung eines Zusatzpakets auf seine neue Version war vorher fällig und wurde nicht ausgeführt. Erst danach kann der Wechsel des Plans folgen. Warum sie nicht gelang, nennt das Protokoll.',
                     'not-recorded':
                         'Es ist kein Versuch festgehalten. Prüfen Sie, ob der Lauf, der fällige Wechsel ausführt, eingerichtet ist und diesen Mandanten findet.',
                     'log-not-read':
@@ -397,6 +399,8 @@ export const tenantsMessages = defineMessages(
                     'no-contract': 'No contract was in force at the last attempt.',
                     'retirement-move-not-made':
                         'The move to the new plan version was due first and was not made. The change can only follow it.',
+                    'add-on-step-not-made':
+                        'The move of an add-on to its new version was due first and was not made. The change of the plan can only follow it. The audit log names why it was not made.',
                     'not-recorded':
                         'No attempt is on record. Check that the job which makes due changes is running and finds this tenant.',
                     'log-not-read':

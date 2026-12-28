@@ -3956,7 +3956,7 @@ _Tested by:_
 ### SC-ADM-076 — The operator is shown a change of plan that is due and was not made
 
 🔵 _(Superseded on 2026-12-28 by `SC-ADM-078`.)_ 💰 While a scheduled change of plan is due and not
-made, the account charges nothing from its date on (`SC-PRIC-147`), and while the move of a
+made, the account charges nothing from its date on (`SC-PRIC-155`), and while the move of a
 retirement is, it does not charge the plan (`SC-PRIC-062`). The tenant's page in the administration
 says so above everything else: which of the two was not made and since what day, what that means for
 what is charged, and why, with what the operator can do. A refusal is told in the words of the
@@ -3997,7 +3997,7 @@ _Source:_ #339
 ### SC-ADM-078 — The operator is shown a change of plan that is due and was not made
 
 🟢 💰 While a scheduled change of plan or the move of a retirement is due and not made, the account
-charges nothing from its date on, the add-ons included (`SC-PRIC-147`, `SC-PRIC-154`). The tenant's
+charges nothing from its date on, the add-ons included (`SC-PRIC-155`, `SC-PRIC-154`). The tenant's
 page in the administration says so above everything else: which of the two was not made and since
 what day, what that means for what is charged, and why, with what the operator can do. A refusal is
 told in the words of the refusal (`SC-LANG-005`), and no code is shown. One for an add-on that does
@@ -4122,6 +4122,7 @@ _Tested by:_
         - ${language}: ${kind}, ${charging}: a title with its day and nothing left unsaid
         - ${language}: ${reason} is told in words
     - a change that waits for the move to a new version says which of the two comes first
+    - a change of the plan that waits for an add-on says so, whichever change it is
     - a contract that was refused
         - ${code}: names what it was refused for, and what still helps from the date on
         - two add-ons refused for the same are two reasons, and what helps is said once

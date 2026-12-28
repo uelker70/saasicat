@@ -15,15 +15,23 @@ import 'reflect-metadata';
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import {
-    ConflictException,
-    HttpException,
-    Logger,
-    UnprocessableEntityException,
-} from '@nestjs/common';
+import { ConflictException, Logger } from '@nestjs/common';
 
+import {
+    AFTER_IT,
+    DOWN,
+    INCOMPLETE,
+    REFUSED,
+    WINTER,
+    answerTo,
+    byMonth,
+    chooses,
+    comesBack,
+    concludes,
+    endsOn,
+    recorded as failures,
+} from './helpers/a-choice-beside-a-due-change.js';
 import { WAREHOUSE } from './helpers/a-change-composed-ahead.js';
-import { ACTOR, theReturnOf } from './helpers/a-return-beside-a-due-change.js';
 import { anOfferBesideADueChange } from './helpers/an-offer-beside-a-due-change.js';
 import { utc } from './helpers/charge-journal.js';
 import { ADD_ONS, addOn } from './helpers/covered-add-ons.js';
@@ -39,13 +47,6 @@ import {
 Logger.overrideLogger(false);
 
 const at = (moment) => new Date(`${moment}:00.000Z`);
-const DOWN = () => new Error('the store is down');
-const INCOMPLETE = () =>
-    new UnprocessableEntityException({
-        code: 'SUBSCRIBER_IDENTITY_INCOMPLETE',
-        message: 'The billing address is not complete yet.',
-        params: { missing: ['street', 'city'] },
-    });
 /** A renewal each night at three, and the run of the changes at twenty past, failing for `nights`. */
 const failingFor = (nights) => ({ first: 'renewal', fails: nights });
 /** The nights of a change due on 1 December up to the morning of the 10th. */
@@ -57,33 +58,10 @@ const TO_THE_YEAR = schedules('STANDARD', 'YEARLY');
 const onAYear = (more) => byTheYear('2025-12-01', more);
 const onAYearOfBusiness = () => ({ cycle: 'YEARLY', startedAt: utc('2025-12-01') });
 
-/** What `account` charges for the periods that begin in each month of `months`. */
-const byMonth = ({ account }, months) =>
-    months.map((month) => {
-        const cents = account.ledger.rows
-            .filter((row) => row.periodStart.toISOString().startsWith(month))
-            .reduce((sum, row) => sum + Math.round(Number(row.amountNet) * 100), 0);
-        return cents / 100;
-    });
-const WINTER = ['2025-12', '2026-11', '2026-12', '2027-01', '2027-02', '2027-03'];
 const inSum = (tenant) => {
     const cents = byMonth(tenant, WINTER).reduce((sum, net) => sum + Math.round(net * 100), 0);
     return cents / 100;
 };
-const failures = ({ audited }) =>
-    audited.map(({ action, changes }) => [action, changes.reason ?? null]);
-
-/** What `ask` answered: `'made'`, `'scheduled'`, or the status and code it was refused with. */
-async function answerTo(ask) {
-    try {
-        const { immediate } = await ask();
-        return immediate === false ? 'scheduled' : 'made';
-    } catch (error) {
-        if (!(error instanceof HttpException)) throw error;
-        return `${error.getStatus()} ${error.getResponse().code}`;
-    }
-}
-
 /** The store fails at `place`, once. */
 const failsAt = (place, error) => (tenant) => tenant.failAt(place, error());
 /** What is due on a tenant is read from two stores: either may be down as they click. */
@@ -97,26 +75,6 @@ const UNREAD = {
     },
     'which changes are due': (tenant) => tenant.queryFailsOnce(),
 };
-
-/**
- * Chooses `plan` at `moment` as its page does, which asks again where something
- * moved, and answers what each click came to. `breaks(tenant)` has something
- * fail for the first of them.
- */
-const chooses = (plan, billingCycle, moment, { breaks = null } = {}) => [
-    moment,
-    async (tenant) => {
-        breaks?.(tenant);
-        const answers = [];
-        do {
-            answers.push(await answerTo(() => tenant.change(plan, billingCycle)));
-        } while (answers.at(-1) === '409 SUBSCRIPTION_CHANGED' && answers.length < 3);
-        return answers;
-    },
-];
-
-const REFUSED = ['503 PLAN_CHANGE_CONTRACT_NOT_WRITTEN'];
-const AFTER_IT = ['409 SUBSCRIPTION_CHANGED', 'made'];
 
 const throughTheWinter = (t, { tenant, steps, order = UNTIL_THE_TENTH }) =>
     throughTheNights(t, { tenant, steps, order, until: '2027-03-10' });
@@ -498,40 +456,8 @@ describe('what is left to a tenant whose change is refused at every try', () => 
     });
 });
 
-/** Ends the subscription on `day`, declared at `moment`, a day no route names while the change is due. */
-const endsOn = (moment, day) => [
-    moment,
-    ({ account: { subscription }, freeze }) => {
-        Object.assign(subscription, { canceledAt: new Date(), canceledEffectiveAt: utc(day) });
-        return freeze.endOnCancellation('t1');
-    },
-];
-
 // @requirement SC-CHG-051 — While a change is due, acting and cancelling go by the plan it changes to
 describe('a return beside a change that cannot be made', () => {
-    /**
-     * Comes back to a year of BUSINESS as the page does, once `breaks(tenant)`
-     * had something fail; `compares: false` is a page that names no amount.
-     */
-    const comesBack = (moment, { breaks = null, compares = true } = {}) => [
-        moment,
-        async (tenant) => {
-            const { service, audited } = await theReturnOf(tenant);
-            const choice = {
-                plan: 'BUSINESS',
-                billingCycle: 'YEARLY',
-                planVersionId: tenant.onSale('BUSINESS'),
-            };
-            const { dueNet } = await service.preview('t1', choice, new Date());
-            breaks?.(tenant);
-            const before = await tenant.stands();
-            const shown = compares ? { expectedDueNet: dueNet } : {};
-            const answer = await answerTo(() =>
-                service.takeOut('t1', { ...choice, ...shown }, ACTOR, new Date()),
-            );
-            return { answer, untouched: isDeepEqual(await tenant.stands(), before), audited };
-        },
-    ];
     /** On a year from December 2025, the month from 1 December, and ended to 1 January. */
     const THEY_LEFT = [TO_THE_MONTH, endsOn('2026-12-10T09:00', '2027-01-01')];
 
@@ -580,19 +506,6 @@ describe('a return beside a change that cannot be made', () => {
         }
         assert.deepEqual(byMonth(tenant, WINTER), [490, 0, 0, 0, 0, 0]);
     });
-
-    /** Concludes a new offer of STANDARD by the month, once `breaks(tenant)` had something fail. */
-    const concludes = (moment, breaks = null) => [
-        moment,
-        async (tenant) => {
-            const offered = await anOfferBesideADueChange(tenant);
-            breaks?.(tenant);
-            const before = await tenant.stands();
-            const answer = await answerTo(() => offered.concludes());
-            const untouched = isDeepEqual(await tenant.stands(), before);
-            return { answer, untouched, status: offered.statusOf(), owed: offered.owed };
-        },
-    ];
 
     test('an offer is refused as well, and stays open', async (t) => {
         const tenant = await throughTheWinter(t, {
@@ -772,12 +685,3 @@ describe('a return beside a change that cannot be made', () => {
         });
     });
 });
-
-function isDeepEqual(one, other) {
-    try {
-        assert.deepEqual(one, other);
-        return true;
-    } catch {
-        return false;
-    }
-}

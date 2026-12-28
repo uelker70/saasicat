@@ -366,9 +366,9 @@ const CASES = [
         when: 'early, with the add-on by the year too: 345 of the 365 days of its second year left',
         act: toTheReplacement(),
         async earlier(tenant) {
-            await toldOf('pv-standard-5')(tenant);
             tenant.at(new Date(A_YEAR_BEFORE.getTime() + 1000));
             await tenant.book(DMS_BY_THE_YEAR, 'YEARLY');
+            await toldOf('pv-standard-5')(tenant);
         },
         now: at9('2027-01-21'),
         cycle: 'YEARLY',
@@ -670,11 +670,12 @@ for (const { way, act, earlier, due, withoutAccount, takesTrials, options } of W
 /** The versions DMS moves to, by its retirement at 20 and by the switch its tenant took at 10. */
 const DMS_AT_20 = nextOf(DMS, ['DMS'], 20, { id: 'bv-dms-20' });
 const DMS_AT_10 = nextOf(DMS, ['DMS'], 10, { id: 'bv-dms-10', version: 3 });
-/** What DMS is to move to on a date, where no run has made it do so. */
+/** What DMS is to move to on a date, where the store fails to make it do so. */
 const STEPS = [
     {
         step: 'its retirement',
         moves: (tenant, date) => tenant.tellsOfTheAddOns(DMS, DMS_AT_20, date),
+        whereItLocks: 'beforeAnAddOnMoveLocks',
         price: 20,
     },
     {
@@ -685,6 +686,7 @@ const STEPS = [
                 pendingVersionEffectiveAt: date,
                 pendingAgreement: null,
             }),
+        whereItLocks: 'beforeAnAddOnSwitchLocks',
         price: 10,
     },
 ];
@@ -705,9 +707,9 @@ for (const { way, act, earlier, options, plan = 0 } of [...WAYS, TO_THE_YEAR]) {
     // @requirement SC-CHG-053 — A change made at once names what is still charged for the time before
     // @requirement SC-BUN-109 — A booking's move and its contract are one, and its periods from the date wait for both
     // @requirement SC-BUN-110 — A switch taken for the end of a booking's term is made at that moment
-    describe(`${way} that ends an add-on whose own move is due and not made`, () => {
-        /** That tenant, DMS to move by `moves` on `date`. */
-        const due = (t, moves, { date = DECEMBER, now = NOW } = {}) =>
+    describe(`${way} that ends an add-on whose own move is due and cannot be made`, () => {
+        /** That tenant, DMS to move by `step` on `date`, and the store failing each time it is to. */
+        const due = (t, { moves, whereItLocks }, { date = DECEMBER, now = NOW } = {}) =>
             pastTheMonth(
                 t,
                 { ...options, alsoSold: [DMS_AT_20, DMS_AT_10] },
@@ -716,6 +718,9 @@ for (const { way, act, earlier, options, plan = 0 } of [...WAYS, TO_THE_YEAR]) {
                     async earlier(tenant) {
                         await earlier?.(tenant);
                         await moves(tenant, date);
+                        tenant[whereItLocks](() => {
+                            throw new Error('the store is down');
+                        });
                     },
                 },
             );
@@ -727,9 +732,9 @@ for (const { way, act, earlier, options, plan = 0 } of [...WAYS, TO_THE_YEAR]) {
             await tenant.account.renew(now);
         };
 
-        for (const { step, moves, price } of STEPS) {
+        for (const { step, price, ...made } of STEPS) {
             test(`${step}: names the month and credits its rest, as without it, and charges both`, async (t) => {
-                const tenant = await due(t, moves);
+                const tenant = await due(t, made);
 
                 const shown = await act(tenant);
 
@@ -745,7 +750,7 @@ for (const { way, act, earlier, options, plan = 0 } of [...WAYS, TO_THE_YEAR]) {
             });
 
             test(`${step} a month later: names the month before it and the one that waits`, async (t) => {
-                const tenant = await due(t, moves, { date: JANUARY, now: at9('2027-01-10') });
+                const tenant = await due(t, made, { date: JANUARY, now: at9('2027-01-10') });
 
                 const shown = await act(tenant);
 
@@ -757,7 +762,7 @@ for (const { way, act, earlier, options, plan = 0 } of [...WAYS, TO_THE_YEAR]) {
             });
 
             test(`${step}, the change refused by the store: the month waits on, and is named again`, async (t) => {
-                const tenant = await due(t, moves);
+                const tenant = await due(t, made);
                 tenant.failAt('change', new Error('the store is down'));
 
                 await assert.rejects(act(tenant));
@@ -770,9 +775,10 @@ for (const { way, act, earlier, options, plan = 0 } of [...WAYS, TO_THE_YEAR]) {
             });
 
             test(`${step}, the change refused and never made: December costs ${price}, once`, async (t) => {
-                const tenant = await due(t, moves);
+                const tenant = await due(t, made);
                 tenant.failAt('change', new Error('the store is down'));
                 await assert.rejects(act(tenant));
+                tenant[made.whereItLocks](null);
 
                 await theRunsCome(tenant, at9('2026-12-22'));
                 await theRunsCome(tenant, at9('2026-12-23'));

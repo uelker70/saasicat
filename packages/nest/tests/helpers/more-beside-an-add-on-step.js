@@ -21,6 +21,7 @@ import {
     monthOf,
     versionBound,
 } from './a-plan-change-beside-another.js';
+import { renewedAt } from './a-due-change-made-late.js';
 import {
     CALENDAR_2,
     TENANT,
@@ -31,6 +32,7 @@ import {
 import { PLANS } from './a-trial-to-convert.js';
 import {
     CHARGED,
+    LAST_SECOND_BEFORE,
     WAYS,
     aStepDue,
     assertBilledOnce,
@@ -90,8 +92,8 @@ async function assertASecondRunFindsNothing(t, installation, way) {
 }
 
 /** The add-on's move due, and the plan retired from February for BUSINESS, taken early by `switchesEarly()`. */
-async function aStepDueAndThePlanRetired(t, installation, way) {
-    const world = await aStepDue(t, installation, way);
+async function aStepDueAndThePlanRetired(t, installation, way, options) {
+    const world = await aStepDue(t, installation, way, options);
     await toldOfTheRetirement(world, {
         retired: STANDARD,
         replacement: BUSINESS,
@@ -100,15 +102,23 @@ async function aStepDueAndThePlanRetired(t, installation, way) {
     const switches = world.provided(RetirementSwitchService);
     return { ...world, switchesEarly: () => switches.switchNow(TENANT, BUSINESS.id) };
 }
-async function assertBothMade(world) {
+async function assertBothMade(world, charged = CHARGED) {
     assert.equal(await versionBound(world), BUSINESS.id);
     await assertMovedOnce(world, [], BUSINESS);
-    await assertAccountHolds(world, CHARGED);
+    await assertAccountHolds(world, charged);
 }
+/** The month from the date at 89 less the 40 held until February, once the plan switched before it. */
+const CHARGED_ON_BUSINESS = [
+    ...CHARGED.filter(([source, , from]) => source !== 'plan' || from !== DATE),
+    nextMonthOf('plan', BUSINESS),
+    ['discount', STANDARD.monthlyNet - BUSINESS.monthlyNet, DATE, MONTH_END],
+];
 
-/** The early switch of the plan first: the run waits, decides again, and its contract names both. */
+/** The early switch of the plan in the last second before the date: the run waits, decides again, and its contract names both. */
 async function assertAStepFollowsAnEarlySwitch(t, installation, way) {
-    const world = await aStepDueAndThePlanRetired(t, installation, way);
+    const world = await aStepDueAndThePlanRetired(t, installation, way, {
+        now: LAST_SECOND_BEFORE,
+    });
 
     const { earlier, later } = await secondWaitsForFirst(
         world,
@@ -123,7 +133,8 @@ async function assertAStepFollowsAnEarlySwitch(t, installation, way) {
     assert.equal((await valueOf(earlier)).planVersionId, BUSINESS.id);
     assert.deepEqual(await valueOf(later), WAYS[way].made);
     assert.deepEqual(await recorded(world, way), [[WAYS[way].action, null]]);
-    await assertBothMade(world);
+    await renewedAt(world, new Date());
+    await assertBothMade(world, CHARGED_ON_BUSINESS);
 }
 
 /** The run first: the early switch waits, is refused with nothing of it written, and made again names both. */
@@ -324,7 +335,7 @@ const BY_EITHER_WAY = [
         assertASecondRunFindsNothing,
     ],
     [
-        'the early switch of the plan first: the run waits, decides again, and its contract names both',
+        'the early switch of the plan just before the date: the run waits, decides again, and its contract names both',
         assertAStepFollowsAnEarlySwitch,
     ],
     [

@@ -283,6 +283,20 @@ export async function aTenantWithAContractAhead(
         null,
         lock,
     );
+    const dueAddOnSteps = new BundleVersionSwitchRunService(
+        store,
+        usage,
+        entitlements,
+        null,
+        freezeOfJournal.freeze,
+        account.service,
+        // No audit log, and nothing that holds the version.
+        ...Array(3).fill(null),
+        account.notices,
+        ...Array(3).fill(null),
+        retirementMoves,
+        lock,
+    );
 
     const at = (moment) => t.mock.timers.setTime(moment.getTime());
     const all = () => account.contracts.list({ tenantId: 't1' });
@@ -348,7 +362,7 @@ export async function aTenantWithAContractAhead(
                 account.service,
                 settings,
                 contractsAhead,
-                retirementMoves,
+                dueAddOnSteps,
                 lock,
             );
             return switches.take('t1', booking.id, version.id);
@@ -364,18 +378,7 @@ export async function aTenantWithAContractAhead(
                 pendingAgreement: null,
             });
             t.mock.timers.setTime(at.getTime());
-            return new BundleVersionSwitchRunService(
-                store,
-                usage,
-                entitlements,
-                null,
-                freezeOfJournal.freeze,
-                account.service,
-                // No audit log, and nothing that holds the version.
-                ...Array(7).fill(null),
-                retirementMoves,
-                lock,
-            ).switchDue(at);
+            return dueAddOnSteps.switchDue(at);
         },
         /** Tells the tenant that `booking` moves off its version onto `replacement` on `on`. */
         tellsOfTheRetirement(booking, replacement, on) {

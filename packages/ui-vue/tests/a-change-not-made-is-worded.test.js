@@ -122,6 +122,20 @@ test('a change that waits for the move to a new version says which of the two co
     ]);
 });
 
+// @requirement SC-CHG-055 — What is due on the plan and on an add-on is made in the order of its dates
+test('a change of the plan that waits for an add-on says so, whichever change it is', () => {
+    for (const kind of ['scheduled-change', 'retirement-move']) {
+        const waiting = (language) =>
+            textsOf(worded(language, { kind, reasons: [recorded('add-on-step-not-made')] }));
+        assert.deepEqual(waiting('de'), [
+            'Die Umstellung eines Zusatzpakets auf seine neue Version war vorher fällig und wurde nicht ausgeführt. Erst danach kann der Wechsel des Plans folgen. Warum sie nicht gelang, nennt das Protokoll.',
+        ]);
+        assert.deepEqual(waiting('en'), [
+            'The move of an add-on to its new version was due first and was not made. The change of the plan can only follow it. The audit log names why it was not made.',
+        ]);
+    }
+});
+
 /** What helps from the date of a change they scheduled on, which refuses every other choice until it is made. */
 const MAKING_THE_CHANGE = {
     de: 'Weder der Katalog noch das Ende einer Buchung hilft jetzt noch. Bis der Wechsel ausgeführt ist, kann der Mandant kündigen, aber keinen anderen Plan wählen. Berichtigen Sie die Daten in der Anwendung selbst.',
@@ -393,6 +407,7 @@ describe('nothing is said twice, and nothing that is not known', () => {
         { reasons: [NO_PRICE, recorded('query-disagrees')], tries: true },
         { reasons: [recorded('query-disagrees'), NO_PRICE], tries: false },
         { reasons: [recorded('retirement-move-not-made')], tries: true },
+        { reasons: [recorded('add-on-step-not-made')], tries: true },
         { reasons: [unrecorded('not-recorded')], tries: false },
         { reasons: [unrecorded('no-run')], tries: false },
         { reasons: [unrecorded('log-not-read')], tries: false },

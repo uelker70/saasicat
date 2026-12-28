@@ -32,15 +32,16 @@ import { VersionRetirementService } from './version-retirement.service.js';
  * `BundleVersionNoticeService.sendDue`,
  * `VersionRetirementService.sendUndelivered`,
  * `BundleVersionRetirementService.sendUndelivered`,
- * `RetirementReminderService.remindDue`,
- * `BundleRetirementReminderService.remindDue`, `RetirementMoveService.moveDue`,
- * `BundleRetirementMoveService.moveDue` and
- * `BundleVersionSwitchRunService.switchDue` and
- * `FeatureWithdrawalService.sendUndelivered` from a scheduler of its own. A
- * retirement whose notice is not sent waits for it (`SC-SUB-038`), so a
- * scheduler that leaves out a `sendUndelivered` leaves those retirements
- * waiting, and one that leaves out `switchDue` leaves the switches taken for
- * the end of a term unmade.
+ * `FeatureWithdrawalService.sendUndelivered`, `RetirementMoveService.moveDue`,
+ * `BundleRetirementMoveService.moveDue`,
+ * `BundleVersionSwitchRunService.switchDue`,
+ * `RetirementReminderService.remindDue` and
+ * `BundleRetirementReminderService.remindDue` from a scheduler of its own, the
+ * reminders last: they name what the tenant can still do, on the plan and the
+ * add-ons they have once what was due is made. A retirement whose notice is
+ * not sent waits for it (`SC-SUB-038`), so a scheduler that leaves out a
+ * `sendUndelivered` leaves those retirements waiting, and one that leaves out
+ * `switchDue` leaves the switches taken for the end of a term unmade.
  */
 @Injectable()
 export class VersionNoticeCron {
@@ -145,23 +146,6 @@ export class VersionNoticeCron {
                         `${withdrawn.failed} to try again.`,
                 );
             }
-            const reminded = await this.step('Retirement reminders', () =>
-                this.reminders?.remindDue(new Date()),
-            );
-            if (reminded && (reminded.told > 0 || reminded.failed > 0)) {
-                this.logger.log(
-                    `Retirement reminders: ${reminded.told} sent, ${reminded.failed} to try again.`,
-                );
-            }
-            const addOnsReminded = await this.step('Add-on retirement reminders', () =>
-                this.bundleReminders?.remindDue(new Date()),
-            );
-            if (addOnsReminded && (addOnsReminded.told > 0 || addOnsReminded.failed > 0)) {
-                this.logger.log(
-                    `Add-on retirement reminders: ${addOnsReminded.told} sent, ` +
-                        `${addOnsReminded.failed} to try again.`,
-                );
-            }
             const moves = await this.step('Retirement moves', () =>
                 this.moves?.moveDue(new Date()),
             );
@@ -191,6 +175,25 @@ export class VersionNoticeCron {
                 this.logger.log(
                     `Add-on version switches: ${addOnSwitches.switched} made, ` +
                         `${addOnSwitches.failed} to try again.`,
+                );
+            }
+            // After everything that is made on its date: a reminder names what the
+            // tenant can still do, on the plan and the add-ons they have by then.
+            const reminded = await this.step('Retirement reminders', () =>
+                this.reminders?.remindDue(new Date()),
+            );
+            if (reminded && (reminded.told > 0 || reminded.failed > 0)) {
+                this.logger.log(
+                    `Retirement reminders: ${reminded.told} sent, ${reminded.failed} to try again.`,
+                );
+            }
+            const addOnsReminded = await this.step('Add-on retirement reminders', () =>
+                this.bundleReminders?.remindDue(new Date()),
+            );
+            if (addOnsReminded && (addOnsReminded.told > 0 || addOnsReminded.failed > 0)) {
+                this.logger.log(
+                    `Add-on retirement reminders: ${addOnsReminded.told} sent, ` +
+                        `${addOnsReminded.failed} to try again.`,
                 );
             }
         } finally {

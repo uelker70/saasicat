@@ -1313,7 +1313,7 @@ where a cancellation was declared in the gap: every period up to the day it take
 charged (`SC-CANC-044`). A price a later contract states applies to the periods that start under
 it, and never to one already charged. The contract of a scheduled change or of a retirement's move
 that is made late prices the periods from the date the subscriber was told; they wait for it
-uncharged (`SC-PRIC-147`, `SC-PRIC-154`). Nothing is charged for the time between an end and a
+uncharged (`SC-PRIC-155`, `SC-PRIC-154`). Nothing is charged for the time between an end and a
 return.
 
 Where it stops: a period the renewal job skipped stays uncharged
@@ -1884,7 +1884,7 @@ written, a plan change, an activation and a return are refused with nothing writ
 change stays due. A first activation, before which no contract of the tenant began, owes nothing and
 does not wait for it, so nobody is kept from starting. Where the journal had to write a contract the
 account lacked, a plan change or an activation is refused once as changed, to be made again. A
-scheduled change is preceded by the charges up to its date, and by none after it (`SC-PRIC-147`).
+scheduled change is preceded by the charges up to its date, and by none after it (`SC-PRIC-155`).
 
 Where it stops: a window the application moves itself is charged by the application, before it moves
 it, and an account that holds no charge yet begins with the window its subscription is in.
@@ -6897,11 +6897,11 @@ _Tested by:_
 that starts on or after the date the subscriber was told, whether the application renews the period
 before the move or after it, and however late the move is made. While the move is due and not made,
 the account charges nothing from its date on, the add-ons included, as it does for a scheduled
-change (`SC-PRIC-147`); the move then charges each period since the date once. So it is with a trial
-that ends on that date and is converted before the move: its first periods are charged with the move,
-the add-ons at what they cost beside the replacement. With the plan at 49
-replaced by one at 99 on 1 December, and an add-on at 5 beside the first and 3 beside the second,
-November costs 54 and every month from December 102.
+change (`SC-PRIC-155`); the move then charges each period since the date once. So it is with a trial
+that ends on that date and is converted before the move: its first periods are charged with the
+move, the add-ons at what they cost beside the replacement. With the plan at 49 replaced by one at
+99 on 1 December, and an add-on at 5 beside the first and 3 beside the second, November costs 54 and
+every month from December 102.
 
 Where it stops:
 
@@ -6918,8 +6918,8 @@ Where it stops:
   the plan not at all;
 - an add-on booked between the date and a late move costs for its first period what the tenant was
   shown;
-- an add-on that moves to a newer version between the date and a late move is charged at its price
-  beside the version retired for each period from that date until it moved;
+- an add-on the tenant moves to a newer version themselves between the date and a late move is
+  charged at its price beside the version retired for each period from that date until it moved;
 - a move that fails at every run leaves the tenant uncharged, add-ons included, until somebody
   removes the cause;
 - a change made at once brings the account up to that moment and waits for nothing.
@@ -6984,7 +6984,7 @@ _Tested by:_
         - a booking has the move to ${to} made first, and credits the rest when asked again
         - a booking is not held up by a move to ${to} that cannot be made, which credits it later
         - an end undone costs the same with the move to ${to} made ${when}
-        - one that ends no other is made at once, and leaves the move to its run
+        - one that ends no other has the move made first too, and is made when asked again
     - what a move left to a change that is never made is written when the tenant acts
         - each month is charged once and at its price: moved ${moved}, choosing ${chosen} on
           ${on.slice(0, 10)}
@@ -8233,14 +8233,15 @@ _Source:_ #339
 
 ### SC-PRIC-147 — From its date a scheduled change costs its own price, whichever job is first
 
-🟢 💰 A tenant who was shown that Standard at 49 a month replaces Business at 99 on 1 December pays
-49 from that day, whether the application renews the period before the platform makes the change or
-after it, and however late the change is made. While a change is due and not made, the account
-charges nothing from its date on. The run that makes it then charges each period since the date
-once, at the new price: made on 5 January, it charges December and January at 49 each. An add-on the
-new plan includes costs nothing from the date, and one that runs on costs what it costs beside the
-new plan. The server log says at each attempt to charge which tenant's account waits and since when;
-why the change was not made is in the audit log (`SC-CHG-037`).
+🔵 _(Superseded on 2026-12-28 by `SC-PRIC-155`.)_ 💰 A tenant who was shown that Standard at 49 a
+month replaces Business at 99 on 1 December pays 49 from that day, whether the application renews
+the period before the platform makes the change or after it, and however late the change is made.
+While a change is due and not made, the account charges nothing from its date on. The run that makes
+it then charges each period since the date once, at the new price: made on 5 January, it charges
+December and January at 49 each. An add-on the new plan includes costs nothing from the date, and
+one that runs on costs what it costs beside the new plan. The server log says at each attempt to
+charge which tenant's account waits and since when; why the change was not made is in the audit log
+(`SC-CHG-037`).
 
 Where that charge cannot be written, the change stands and is charged by the next call that brings
 the account up to date.
@@ -8273,6 +8274,52 @@ Where it stops:
   taken off by the month.
 
 _Source:_ #339 (decided 2026-12-25)
+
+### SC-PRIC-155 — From its date a scheduled change costs its own price, whichever job is first
+
+🟢 💰 A tenant who was shown that Standard at 49 a month replaces Business at 99 on 1 December pays
+49 from that day, whether the application renews the period before the platform makes the change or
+after it, and however late the change is made. While a change is due and not made, the account
+charges nothing from its date on. The run that makes it then charges each period since the date
+once, at the new price: made on 5 January, it charges December and January at 49 each. An add-on the
+new plan includes costs nothing from the date, and one that runs on costs what it costs beside the
+new plan. The server log says at each attempt to charge which tenant's account waits and since when;
+why the change was not made is in the audit log (`SC-CHG-037`).
+
+Where that charge cannot be written, the change stands and is charged by the next call that brings
+the account up to date.
+
+Where it stops:
+
+- The account waits as long as the change stays due. One that is refused at every run leaves its
+  tenant uncharged, add-ons included, until somebody removes the cause; the run that makes it then
+  charges all of it.
+- An installation that does not say which changes are due (`pendingPlanQueryPort`) makes none, and
+  its account waits for none.
+- A period in which the tenant was under no contract at any moment is not charged, unless the change
+  took effect in that very gap (`SC-CHG-040`).
+- A tenant that never had a contract was charged nothing before. Where a change made late writes its
+  first contract, that contract begins on the date, and the account with the period that runs as the
+  change is made, or with the last one where the subscription has ended. The periods between the
+  date and that one are not charged.
+- A period from before the date that the renewal job skipped is charged as `SC-PRIC-153` says.
+- Before a change made at once, the account is brought up to that moment and waits for nothing: that
+  is what the tenant owes on the plan they leave.
+- An add-on booked between the date and a late run costs for its first period what the tenant was
+  shown as they booked it, beside the plan before.
+- An add-on the tenant moves to a newer version themselves between the date and a late run is
+  charged at its price beside the plan before for each period from that date until it moved. One the
+  platform moves waits for the change (`SC-CHG-055`).
+- Where the change moves the billing day, the add-ons' months are shortened to the new day. Which
+  month that is depends on which job came first, and with it, by a few days' share, what the add-on
+  costs. No day is charged twice or left out.
+- A change of rhythm alone that is made only after the version of the plan was retired is charged at
+  the price of the version bound by then.
+- A promo code counts in the rhythm of the first contract that names it. Redeemed while the plan ran
+  by the month, and named by a contract written before a late change into the year is made, it is
+  taken off by the month.
+
+_Source:_ #339 (decided 2026-12-25 and 2026-12-28)
 
 <!-- BEGIN proof -->
 

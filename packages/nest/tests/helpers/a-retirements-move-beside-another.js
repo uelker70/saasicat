@@ -13,7 +13,13 @@ import assert from 'node:assert/strict';
 
 import { RetirementMoveService, SubscriberChargeService } from '../../dist/billing/index.js';
 import { renewedAt } from './a-due-change-made-late.js';
-import { assertAccountHolds, endingAtEight, monthOf } from './a-plan-change-beside-another.js';
+import {
+    CHANGED_MEANWHILE,
+    assertAccountHolds,
+    codeOf,
+    endingAtEight,
+    monthOf,
+} from './a-plan-change-beside-another.js';
 import {
     TENANT,
     bookingOf,
@@ -53,14 +59,20 @@ const nextMonthOf = (source, { monthlyNet }) => [
     NEXT_END,
 ];
 
-/** The tenant told of the retirement for `replacement`; `runs()` makes the moves due by the time it is. */
-async function aMoveDue(t, installation, addOns, replacement = BUSINESS) {
+/** The last second before the date: nothing is due yet. */
+const LAST_SECOND_BEFORE = new Date(utc(RETIRED_FROM).getTime() - 1_000);
+
+/**
+ * The tenant told of the retirement for `replacement`, at `now`; `runs()` makes
+ * the moves due by the time it is.
+ */
+async function aMoveDue(t, installation, addOns, replacement = BUSINESS, now = FIRST_RUN) {
     const told = { replacement, retiredFrom: utc(RETIRED_FROM), alsoSold: [WAREHOUSE] };
     const world = await aTenantTold(t, installation, addOns, told);
     const moves = world.provided(RetirementMoveService);
     const at = (moment) => t.mock.timers.setTime(moment.getTime());
-    at(FIRST_RUN);
-    await renewedAt(world, FIRST_RUN);
+    at(now);
+    await renewedAt(world, now);
     return { ...world, at, runs: () => moves.moveDue(new Date()) };
 }
 
@@ -196,9 +208,9 @@ export async function assertASecondRunMovesNothing(t, installation) {
     await assertAccountHolds(world, [...PAID_BEFORE, ...PAID_AFTER]);
 }
 
-/** An add-on booked first: the move waits, is decided again, and its contract names the add-on. */
+/** An add-on booked in the last second before the date: the move waits, is decided again, and its contract names the add-on. */
 export async function assertTheMoveFollowsABooking(t, installation) {
-    const world = await aMoveDue(t, installation, []);
+    const world = await aMoveDue(t, installation, [], BUSINESS, LAST_SECOND_BEFORE);
 
     const { earlier, later } = await secondWaitsForFirst(
         world,
@@ -216,7 +228,7 @@ export async function assertTheMoveFollowsABooking(t, installation) {
     await assertMovedOnce(world, CALENDAR);
 }
 
-/** The move first: an add-on booked waits, is decided on the replacement, and joins its contract. */
+/** The move first: an add-on booked waits, is refused with nothing booked, and booked again joins the contract. */
 export async function assertABookingWaitsForTheMove(t, installation) {
     const world = await aMoveDue(t, installation, []);
 
@@ -224,14 +236,14 @@ export async function assertABookingWaitsForTheMove(t, installation) {
         world,
         'contract_line_items',
         world.runs,
-        () => {
-            world.at(new Date(FIRST_RUN.getTime() + 1_000));
-            return world.book(CALENDAR);
-        },
+        () => world.book(CALENDAR),
     );
 
     assert.deepEqual(await valueOf(earlier), MOVED);
-    assert.equal((await valueOf(later)).bundleVersionId, CALENDAR.id);
+    assert.deepEqual(await codeOf(later), CHANGED_MEANWHILE);
+    await assertMovedOnce(world);
+    world.at(new Date(FIRST_RUN.getTime() + 1_000));
+    assert.equal((await world.book(CALENDAR)).bundleVersionId, CALENDAR.id);
     await assertMovedOnce(world, CALENDAR);
 }
 

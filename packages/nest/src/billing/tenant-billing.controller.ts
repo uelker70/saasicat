@@ -126,6 +126,8 @@ import {
     promoRefusalIn,
 } from './onboarding-warnings.js';
 import { PendingPlanMaterializationService } from './pending-plan-materialization.service.js';
+import { BundleVersionSwitchRunService } from './bundle-version-switch-run.service.js';
+import type { MakesWhatIsDue } from './make-what-was-due.js';
 import { decidePlanChange, type PlanChangeDeciders } from './plan-change-decision.js';
 import { dueChangeOf } from './scheduled-change.js';
 import {
@@ -383,6 +385,14 @@ export class TenantBillingController {
         private readonly dueMoves: Pick<
             RetirementMoveService,
             'makeDueMoveOf' | 'weighWhatWasLeftToAChange'
+        > | null = null,
+        // Appended last for the same reason. Present where add-ons are sold and
+        // notices kept: a step due on one is made before the plan is decided.
+        @Optional()
+        @Inject(BundleVersionSwitchRunService)
+        private readonly dueAddOnSteps: Pick<
+            BundleVersionSwitchRunService,
+            'makeDueStepsOf'
         > | null = null,
     ) {}
 
@@ -777,6 +787,15 @@ export class TenantBillingController {
         return { plan: result.plan, billingCycle: result.billingCycle, immediate: true };
     }
 
+    /** Who makes what was due before a plan is changed or activated. */
+    private makersOfWhatIsDue(): MakesWhatIsDue {
+        return {
+            dueChanges: this.dueChanges,
+            dueMoves: this.dueMoves,
+            dueAddOnSteps: this.dueAddOnSteps,
+        };
+    }
+
     /** What a plan change is decided over (`decidePlanChange`). */
     private planDeciders(): PlanChangeDeciders {
         return {
@@ -786,8 +805,7 @@ export class TenantBillingController {
             contractFreeze: this.contractFreeze,
             trialProjection: this.trialProjection,
             settings: this.settings,
-            dueChanges: this.dueChanges,
-            dueMoves: this.dueMoves,
+            ...this.makersOfWhatIsDue(),
         };
     }
 
@@ -999,6 +1017,7 @@ export class TenantBillingController {
             planPreview: this.planPreview,
             contractFreeze: this.contractFreeze,
             contracts: this.contracts,
+            ...this.makersOfWhatIsDue(),
         };
     }
 

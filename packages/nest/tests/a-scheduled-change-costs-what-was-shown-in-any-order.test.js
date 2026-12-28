@@ -35,7 +35,7 @@ const dateMovedBy = (milliseconds) => [
     },
 ];
 
-// @requirement SC-PRIC-147 — From its date a scheduled change costs its own price, whichever job is first
+// @requirement SC-PRIC-155 — From its date a scheduled change costs its own price, whichever job is first
 // @requirement SC-CHG-037 — A scheduled plan change is made with its contract in one step, or stays due
 describe('a scheduled change costs the same whichever job comes first and however late its run is', () => {
     costsInEveryOrder(
@@ -150,7 +150,7 @@ describe('a scheduled change whose date no route writes', () => {
     );
 });
 
-// @requirement SC-PRIC-147 — From its date a scheduled change costs its own price, whichever job is first
+// @requirement SC-PRIC-155 — From its date a scheduled change costs its own price, whichever job is first
 describe('a contract written again after the date and before the run changes nothing the change costs', () => {
     costsInEveryOrder(
         'from the year to the month',

@@ -222,7 +222,9 @@ describe('what the months cost once the step of an add-on and its contract are o
 
     test('Signing booked in another tab as the run decides: moved in the same run, beside it', async (t) => {
         const tenant = await aTenantTold(t, DMS_RETIRED);
-        tenant.beforeAnAddOnMoveLocks((attempt) => (attempt === 1 ? tenant.book(SIGNING) : null));
+        tenant.beforeAnAddOnMoveLocks((attempt) =>
+            attempt === 1 ? tenant.booksPastWhatIsDue(SIGNING) : null,
+        );
 
         assert.deepEqual(await runs(tenant, ON_TIME), MOVED);
 
@@ -288,7 +290,7 @@ describe('what the tenant does to the booking around its move', () => {
         const tenant = await untilTheRun(t, RETIRED, NINE_NIGHTS_LATE);
         cancelled(tenant.bookingOn(DMS), utc('2026-12-05'));
         tenant.at(at('2026-12-06T09:00'));
-        await tenant.book(DMS);
+        await tenant.booksPastWhatIsDue(DMS);
 
         assert.deepEqual(await runs(tenant, NINE_NIGHTS_LATE), MOVED);
 
@@ -331,7 +333,7 @@ describe('a step that cannot be written leaves nothing of it, and the next run m
         const tenant = await aTenantTold(t, DMS_RETIRED);
         const booked = [SIGNING, STORAGE, CALENDAR];
         tenant.beforeAnAddOnMoveLocks((attempt) =>
-            attempt <= booked.length ? tenant.book(booked[attempt - 1]) : null,
+            attempt <= booked.length ? tenant.booksPastWhatIsDue(booked[attempt - 1]) : null,
         );
 
         assert.deepEqual(await runs(tenant, ON_TIME), FAILED);

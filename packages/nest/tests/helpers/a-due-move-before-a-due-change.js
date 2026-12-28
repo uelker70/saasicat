@@ -24,12 +24,14 @@ import { renewedAt } from './a-due-change-made-late.js';
 import {
     TENANT,
     aTrialInTheDatabase,
+    charged,
     contractsOf,
     day,
     planOnSale,
     withEveryRowRefused,
 } from './a-trial-in-the-database.js';
 import { PLANS } from './a-trial-to-convert.js';
+import { refusedWith } from './covered-add-ons.js';
 import { toldOfTheRetirement } from './an-early-switch-beside-another.js';
 import { utc } from './charge-journal.js';
 
@@ -195,6 +197,43 @@ export async function assertAReturnMakesBoth(t, installation) {
         COVERED_BY_IT,
         ['plan', 49, '2027-01-20', '2027-02-20'],
     ]);
+}
+
+/**
+ * The database refuses the contract of the replacement as the tenant chooses
+ * BUSINESS again: the change to STANDARD waits for that move, so the choice is
+ * refused with nothing written. Asked again, both are made and charged first, as
+ * after runs on time, and BUSINESS begins at once.
+ */
+export async function assertAChoiceIsRefusedWithTheMove(t, installation) {
+    const world = await bothDue(t, installation);
+    const stands = async () => [
+        await world.rows('subscriptions', TENANT),
+        await contractsOf(world),
+        await charged(world),
+    ];
+    const chooses = () => {
+        world.at('2026-12-20');
+        return world.routes('TenantBillingController').changePlan(world.request, {
+            plan: BUSINESS.key,
+            billingCycle: 'MONTHLY',
+            planVersionId: BUSINESS_2.id,
+        });
+    };
+    const before = await stands();
+
+    await withEveryRowRefused(world, 'contract_line_items', () =>
+        assert.rejects(chooses(), refusedWith('PLAN_CHANGE_CONTRACT_NOT_WRITTEN')),
+    );
+    assert.deepEqual(await stands(), before);
+
+    await assert.rejects(chooses(), refusedWith('SUBSCRIPTION_CHANGED'));
+    await assertBothMade(world, [
+        'PLAN_VERSION_RETIREMENT_MOVE_FAILED',
+        'SCHEDULED_PLAN_CHANGE_FAILED',
+    ]);
+    await assertAccountHolds(world, [PAID_BEFORE, PAID_ON_THE_REPLACEMENT, COVERED_BY_IT]);
+    assert.equal((await chooses()).immediate, true);
 }
 
 /**

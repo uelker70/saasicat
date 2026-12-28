@@ -49,7 +49,7 @@ function logOf({ service }) {
     return said;
 }
 
-// @requirement SC-PRIC-147 — From its date a scheduled change costs its own price, whichever job is first
+// @requirement SC-PRIC-155 — From its date a scheduled change costs its own price, whichever job is first
 describe('what the account charges while a scheduled change is due', () => {
     for (const [when, now] of [
         ['a millisecond before the date', byMilliseconds(DATE, -1)],
@@ -119,9 +119,9 @@ describe('what the account charges while a scheduled change is due', () => {
     }
 
     test('an add-on booked meanwhile is charged with the change, for the days from its booking', async (t) => {
-        const { account, book, at, run } = await rolledIntoDecember(t);
+        const { account, booksPastWhatIsDue, at, run } = await rolledIntoDecember(t);
         at(utc('2026-12-02'));
-        await book(ADD_ONS.storage);
+        await booksPastWhatIsDue(ADD_ONS.storage);
         assert.deepEqual(chargedFor(account), { plan: 99 });
 
         assert.deepEqual(await run(utc('2026-12-03')), { applied: 1 });
@@ -301,7 +301,7 @@ describe('a cancellation that takes effect while a scheduled change is still due
         const { account } = await throughNewYear(t, {
             steps: [
                 cancelledTo(utc('2027-02-01')),
-                ['2027-01-05T09:00', (tenant) => tenant.book(ADD_ONS.storage)],
+                ['2027-01-05T09:00', (tenant) => tenant.booksPastWhatIsDue(ADD_ONS.storage)],
             ],
             until: '2027-04-05',
             nights: 35,

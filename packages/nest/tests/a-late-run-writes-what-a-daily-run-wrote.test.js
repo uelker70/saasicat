@@ -275,7 +275,7 @@ describe('an add-on that ended before the run that makes switches made the one i
     }
 });
 
-// @requirement SC-PRIC-147 — From its date a scheduled change costs its own price, whichever job is first
+// @requirement SC-PRIC-155 — From its date a scheduled change costs its own price, whichever job is first
 test('a plan change due before the end that no run has made yet: the months before its date, and none from it on', async () => {
     const account = await theSameBothWays({ rows: { subscription: A_CHANGE_DUE_BEFORE_THE_END } });
 

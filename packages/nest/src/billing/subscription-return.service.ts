@@ -888,7 +888,12 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
         subscription: SubscriptionUsageRecord,
         now: Date,
     ): Promise<WhatItStandsOn> {
-        const makers = { dueChanges: this.dueChanges, dueMoves: this.dueMoves };
+        // The add-ons are over with the subscription, and no step is due on them.
+        const makers = {
+            dueChanges: this.dueChanges,
+            dueMoves: this.dueMoves,
+            dueAddOnSteps: null,
+        };
         // Gone past, a change that cannot be made would leave the time since its
         // date charged at the plan they gave up, or a year of that running on.
         return makesWhatItStandsOn(makers, tenantId, subscription, now);

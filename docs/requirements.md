@@ -112,10 +112,10 @@ properties it has while doing it.
 | 3   | Plans and their versions                     | `SC-PLAN-…`  | 32      |
 | 4   | Add-on bundles                               | `SC-BUN-…`   | 116     |
 | 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 62      |
-| 6   | Changing a plan                              | `SC-CHG-…`   | 54      |
+| 6   | Changing a plan                              | `SC-CHG-…`   | 55      |
 | 7   | Cancelling                                   | `SC-CANC-…`  | 45      |
 | 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 13      |
-| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 154     |
+| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 155     |
 | 10  | What a tenant may do at runtime              | `SC-ENTL-…`  | 29      |
 | 11  | Promotional codes                            | `SC-PROMO-…` | 33      |
 | 12  | Self-registration                            | `SC-REG-…`   | 24      |
@@ -132,8 +132,8 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 951 entries: 🟢 748 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
-🔵 180 superseded, 🔴 8 withdrawn.
+Of 953 entries: 🟢 749 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
+🔵 181 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -280,6 +280,7 @@ Of 951 entries: 🟢 748 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-PRIC-111](#sc-pric-111--a-gross-amount-due-is-quoted-only-where-it-is-the-total-of-its-invoice),
 [SC-PRIC-073](#sc-pric-073--a-line-that-loses-a-withdrawn-feature-is-charged-less-for-the-time-without-it),
 [SC-PRIC-146](#sc-pric-146--the-period-a-scheduled-plan-change-opens-is-charged-as-the-run-makes-the-change),
+[SC-PRIC-147](#sc-pric-147--from-its-date-a-scheduled-change-costs-its-own-price-whichever-job-is-first),
 [SC-ENTL-004](#sc-entl-004--once-a-contract-is-agreed-it-is-the-truth-about-what-the-tenant-may-do),
 [SC-ENTL-021](#sc-entl-021--a-commercial-edit-does-not-reach-a-running-contract-a-feature-losing-its-code-does),
 [SC-ENTL-023](#sc-entl-023--an-operator-carries-a-changed-vocabulary-into-running-contracts-seeing-it-first),
@@ -341,7 +342,7 @@ Of 951 entries: 🟢 748 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-ADM-006](#sc-adm-006--two-actions-require-a-written-reason-before-they-run),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 951 requirements. Do not edit by hand:
+Generated from `requirements/` — 953 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -6128,13 +6129,17 @@ _Tested by:_
 - `packages/adapter-drizzle/tests/integration/a-plan-change-beside-another.integration.test.js`
     - an add-on’s move on its date to ${way}, against PostgreSQL
         - a contract the database refuses: nothing stands, and the next run writes the move whole
-        - an add-on booked first: the run waits, decides again, and its contract names it
-        - the move first: an add-on booked waits, and joins the contract of the new version
+        - an add-on booked just before the date: the run waits, decides again, and its contract
+          names it
+        - the move first: an add-on booked waits, is asked again, and joins the contract of the new
+          version
 - `packages/adapter-prisma/tests/integration/a-plan-change-beside-another.integration.test.js`
     - an add-on’s move on its date to ${way}, against PostgreSQL
         - a contract the database refuses: nothing stands, and the next run writes the move whole
-        - an add-on booked first: the run waits, decides again, and its contract names it
-        - the move first: an add-on booked waits, and joins the contract of the new version
+        - an add-on booked just before the date: the run waits, decides again, and its contract
+          names it
+        - the move first: an add-on booked waits, is asked again, and joins the contract of the new
+          version
 - `packages/nest/tests/a-late-move-charges-no-time-without-a-contract.test.js`
     - the move of an add-on alone, with none from 20 November to 5 January
         - charges nothing of December, and January at the 8 of its replacement: moved ${when}
@@ -6151,7 +6156,7 @@ _Tested by:_
         - waits for nothing in another booking on the version, which the notice did not reach
         - is charged as before where the notice reached nobody: nothing moves it
 - `packages/nest/tests/an-add-on-a-change-ends-before-a-late-renewal-is-charged-to-that-day.test.js`
-    - ${way} that ends an add-on whose own move is due and not made
+    - ${way} that ends an add-on whose own move is due and cannot be made
         - ${step}: names the month and credits its rest, as without it, and charges both
         - ${step} a month later: names the month before it and the one that waits
         - ${step}, the change refused by the store: the month waits on, and is named again
@@ -6408,8 +6413,9 @@ _Tested by:_
         - an add-on booked first: the switch waits, is refused as changed, and made again names it
         - the switch first: an add-on booked waits, and joins the contract of the new version
 - `packages/nest/tests/a-due-change-is-made-where-a-run-is-wired.test.js`
-    - since when a tenant’s plan waits, for the switches of an add-on
+    - since when a tenant’s plan waits, for the steps of an add-on
         - is the day of a change, where a run makes changes
+        - is no day of a change the application does not name
         - is no day of a change where nothing makes it
         - is the day of a retirement’s move
         - is no day of a move without a contract to succeed, and that of a change all the same
@@ -6611,7 +6617,7 @@ _Tested by:_
         - runs across tenants: the reminder is sent inside the bypass
         - the operator sees how many were reminded: reminders that reached somebody
     - the quarter-hour run and the add-on reminders
-        - reminds add-on bookings after the plans and before any move
+        - reminds last, the add-on bookings after the plans, once everything due is made
     - the day of an add-on reminder
         - is counted in the installation’s zone: from midnight in Berlin, 14 days before the day of
           the date
@@ -6941,8 +6947,8 @@ _Source:_ #357 · #539
 
 ### SC-BUN-110 — A switch taken for the end of a booking's term is made at that moment
 
-🟢 💰 The quarter-hourly run makes every switch whose moment has come — unless the plan and the
-other add-ons already include the version taken on that day, where the booking ends instead
+🟢 💰 The quarter-hourly run makes every switch whose moment has come — unless the plan and the other
+add-ons already include the version taken on that day, where the booking ends instead
 (`SC-BUN-113`): it moves the booking onto the version taken, keeps its period, terms and rhythm,
 writes the contract that marks the booking's new line, and records the switch in the audit trail. A
 run that did not happen is caught up by the next. Until the switch is made, the journal charges no
@@ -6955,11 +6961,12 @@ version with the switch still scheduled, recorded once as failed, and the next r
 contract records what the tenant agreed to when they scheduled the switch, and otherwise keeps what
 the contract before it recorded. A retirement's move of the booking that is due by the switch's
 moment is made first, and where it cannot be made the switch stays due, so no period in between is
-left uncharged; a switch due before such a move is made before it. A booking a retirement moved
-meanwhile is switched from the version it is on, as a subscription's scheduled change is carried
-along (`SC-SUB-060`), and an add-on retirement does not reach a booking whose switch lands by its
-date. The two columns that hold a switch are both set or both empty, and the migration that adds
-them changes nothing when it runs a second time.
+left uncharged; a switch due before such a move is made before it. A switch waits for a step of the
+plan due by its moment (`SC-CHG-055`). A booking a retirement moved meanwhile is switched from the
+version it is on, as a subscription's scheduled change is carried along (`SC-SUB-060`), and an
+add-on retirement does not reach a booking whose switch lands by its date. The two columns that hold
+a switch are both set or both empty, and the migration that adds them changes nothing when it runs a
+second time.
 
 _Source:_ #357 · #539 · #339
 
@@ -6970,13 +6977,17 @@ _Tested by:_
 - `packages/adapter-drizzle/tests/integration/a-plan-change-beside-another.integration.test.js`
     - an add-on’s move on its date to ${way}, against PostgreSQL
         - a contract the database refuses: nothing stands, and the next run writes the move whole
-        - an add-on booked first: the run waits, decides again, and its contract names it
-        - the move first: an add-on booked waits, and joins the contract of the new version
+        - an add-on booked just before the date: the run waits, decides again, and its contract
+          names it
+        - the move first: an add-on booked waits, is asked again, and joins the contract of the new
+          version
 - `packages/adapter-prisma/tests/integration/a-plan-change-beside-another.integration.test.js`
     - an add-on’s move on its date to ${way}, against PostgreSQL
         - a contract the database refuses: nothing stands, and the next run writes the move whole
-        - an add-on booked first: the run waits, decides again, and its contract names it
-        - the move first: an add-on booked waits, and joins the contract of the new version
+        - an add-on booked just before the date: the run waits, decides again, and its contract
+          names it
+        - the move first: an add-on booked waits, is asked again, and joins the contract of the new
+          version
 - `packages/nest/tests/a-late-run-writes-what-a-daily-run-wrote.test.js`
     - an add-on that ended before the run that makes switches made the one it had scheduled
         - ${first} back first: a renewal charges the version it ran on, on time or late
@@ -7015,14 +7026,14 @@ _Tested by:_
         - leaves a booking whose subscription ended since the run listed it to the next run
         - does nothing where the store cannot carry a switch, and says so at start-up
 - `packages/nest/tests/an-add-on-a-change-ends-before-a-late-renewal-is-charged-to-that-day.test.js`
-    - ${way} that ends an add-on whose own move is due and not made
+    - ${way} that ends an add-on whose own move is due and cannot be made
         - ${step}: names the month and credits its rest, as without it, and charges both
         - ${step} a month later: names the month before it and the one that waits
         - ${step}, the change refused by the store: the month waits on, and is named again
         - ${step}, the change refused and never made: December costs ${price}, once
 - `packages/nest/tests/an-add-on-booking-is-reminded-once.test.js`
     - the quarter-hour run and the add-on reminders
-        - reminds add-on bookings after the plans and before any move
+        - reminds last, the add-on bookings after the plans, once everything due is made
 - `packages/nest/tests/an-add-on-switch-at-the-end-of-its-term-and-its-contract-are-one.test.js`
     - what the months cost once the switch of an add-on and its contract are one
         - ${when}: DMS is switched, and December costs the version taken
@@ -7057,7 +7068,7 @@ _Tested by:_
         - a move that cannot be made keeps the switch due, and the next run makes both
         - retired for a later day than its switch, it is switched first, however late both runs
         - switched for a day before its retirement and neither run came: a version its tenant asks
-          for leaves both to the runs, in the order of their days
+          for has the switch made, and nothing is left to move
     - a retirement and the tenant’s own switch both due, made late as on time
         - ${what} (${when})
         - a switch that cannot be made keeps the later move waiting, recorded once, and every month
@@ -7118,7 +7129,7 @@ _Tested by:_
         - starts over ports that have both
 - `packages/nest/tests/an-add-on-booking-is-reminded-once.test.js`
     - the quarter-hour run and the add-on reminders
-        - reminds add-on bookings after the plans and before any move
+        - reminds last, the add-on bookings after the plans, once everything due is made
 
 <!-- END proof -->
 
@@ -9841,19 +9852,21 @@ term. A run every quarter of an hour finds the subscriptions whose date has come
 on the retired version, so a run that did not happen — under a maintenance lock, on a stopped server
 — is caught up by the next. It leaves alone a subscription that has ended by its date and one whose
 own scheduled change takes it off the version by then; a change of the rhythm alone that was due
-before the date comes first, and the move waits for it (`SC-CHG-052`). A change the subscriber
-scheduled for later survives the move, and one that only moves the rhythm follows the subscription
-to the replacement's plan. A move, the add-ons it ends and the contract that records it are written
-together, or none of them is, so no subscription runs on the replacement under the retired version's
-contract. The contract keeps the notice period and the terms the subscriber agreed to. Each move is
-written to the audit log as the platform's job. A move that cannot be made — no party for the
-contract, a replacement that no longer takes bookings, a contract that cannot be written — is
-recorded there once and tried again by every run, and the account waits for it, the add-ons included
-(`SC-PRIC-062`, `SC-PRIC-154`). A run that comes only after the subscription has ended still makes
-the move, and the period from the date is charged at the replacement's price, and the add-ons at
-what they cost beside it; its contract begins before the end and ends with the subscription, and
-none begins after it. Where it stops: a subscription ended at once has no contract left to succeed,
-and is not moved. A tenant who ends it so themselves has a due move made first (`SC-CHG-051`).
+before the date comes first, and the move waits for it (`SC-CHG-052`), as for a step due on an
+add-on before the date (`SC-CHG-055`). A change the subscriber scheduled for later survives the
+move, and one that only moves the rhythm follows the subscription to the replacement's plan. A move,
+the add-ons it ends and the contract that records it are written together, or none of them is, so no
+subscription runs on the replacement under the retired version's contract. The contract keeps the
+notice period and the terms the subscriber agreed to. Each move is written to the audit log as the
+platform's job. A move that cannot be made — no party for the contract, a replacement that no longer
+takes bookings, a contract that cannot be written, an account that cannot be charged up to the date
+— is recorded there once and tried again by every run, and the account waits for it, the add-ons
+included (`SC-PRIC-062`, `SC-PRIC-154`). A run that comes only after the subscription has ended
+still makes the move, and the period from the date is charged at the replacement's price, and the
+add-ons at what they cost beside it; its contract begins before the end and ends with the
+subscription, and none begins after it. Where it stops: a subscription ended at once has no contract
+left to succeed, and is not moved. A tenant who ends it so themselves has a due move made first
+(`SC-CHG-051`).
 
 _Source:_ #357, #339
 
@@ -9865,8 +9878,10 @@ _Tested by:_
     - a retirement’s move on its date, against PostgreSQL
         - a contract the database refuses: nothing stands, and the next run writes the move whole
         - two runs at once: one moves and charges once, the other waits and finds nothing due
-        - an add-on booked first: the run waits, decides again, and its contract names it
-        - the move first: an add-on booked waits, and joins the contract of the replacement
+        - an add-on booked just before the date: the run waits, decides again, and its contract
+          names it
+        - the move first: an add-on booked waits, is asked again, and joins the contract of the
+          replacement
         - a run after the subscription ended: the last month is charged at the replacement, once
         - two renewals before the run: an add-on costs what it costs beside the replacement
         - the account charged at the moment of the run: each month once, and at that price
@@ -9878,8 +9893,10 @@ _Tested by:_
     - a retirement’s move on its date, against PostgreSQL
         - a contract the database refuses: nothing stands, and the next run writes the move whole
         - two runs at once: one moves and charges once, the other waits and finds nothing due
-        - an add-on booked first: the run waits, decides again, and its contract names it
-        - the move first: an add-on booked waits, and joins the contract of the replacement
+        - an add-on booked just before the date: the run waits, decides again, and its contract
+          names it
+        - the move first: an add-on booked waits, is asked again, and joins the contract of the
+          replacement
         - a run after the subscription ended: the last month is charged at the replacement, once
         - two renewals before the run: an add-on costs what it costs beside the replacement
         - the account charged at the moment of the run: each month once, and at that price
@@ -10710,8 +10727,7 @@ _Tested by:_
         - a reminder the application could not send is sent by the next run
         - a reminder that cannot be put together fails for that subscription alone
         - runs across tenants: the reminder is sent inside the bypass
-        - the quarter-hour run reminds after the notices and before the moves, and pauses under
-          maintenance
+        - the quarter-hour run reminds after the notices and the moves, and pauses under maintenance
         - a step of the quarter-hour run that fails holds up none of the others
         - the operator sees how many were reminded: reminders that reached somebody
     - the day of the reminder
@@ -13243,12 +13259,12 @@ _Source:_ #339 (decided 2026-12-25)
 
 🟢 💰 Whoever cancels, changes plan or comes back does so on the subscription they were told they
 have. Where a scheduled change is due and not made, it is made first: before a change of plan the
-tenant asks for, before they cancel, before they end the subscription or an add-on at once under a
-withdrawal (`SC-PRIC-075`), before they book an add-on that ends another it includes, and before
-they come back after an end, on their own or through a checkout offer. Where that moved what the
-page showed, nothing of what was asked for is done, and the tenant is asked again with what now
-holds. An offer is concluded all the same: it states its own price, and what was owed before it is
-charged at the price of the change.
+tenant asks for or an activation at onboarding, before they cancel, before they end the subscription
+or an add-on at once under a withdrawal (`SC-PRIC-075`), before they book an add-on, and before they
+come back after an end, on their own or through a checkout offer. Where that moved what the page
+showed, nothing of what was asked for is done, and the tenant is asked again with what now holds. An
+offer is concluded all the same: it states its own price, and what was owed before it is charged at
+the price of the change.
 
 A cancellation is shown and decided from the date of the change, whether it is made by then or not:
 in the period of the new plan that runs, and with the notice agreed for it. Cancelled on 10
@@ -13256,12 +13272,13 @@ December, a subscription that moved from the year to the month on the 1st ends o
 that moved from the month to the year ends on 1 December of the next year.
 
 The same holds for a version of the plan or of an add-on that was retired and whose date has come: a
-tenant who changes the plan, or takes a version offered to them, is moved to the replacement first,
-whose contract prices the period from that date (`SC-PRIC-062`, `SC-BUN-109`) — after a change that
-was due before that date (`SC-CHG-052`). So is a tenant on a retired version of the plan who ends
-the subscription at once or comes back after its end, on their own or through a checkout offer. At
-49 a month, replaced by 52 from 1 January and back after an end on 1 February, they pay 52 for
-January, whether or not a run came. So is one whose cancellation has landed as it is declared
+tenant who changes or activates a plan, books an add-on, or takes a version offered to them, is
+moved to the replacement first, whose contract prices the period from that date (`SC-PRIC-062`,
+`SC-BUN-109`) — after a change that was due before that date (`SC-CHG-052`), and in the order of the
+dates of the plan and the add-ons (`SC-CHG-055`). So is a tenant on a retired version of the plan
+who ends the subscription at once or comes back after its end, on their own or through a checkout
+offer. At 49 a month, replaced by 52 from 1 January and back after an end on 1 February, they pay 52
+for January, whether or not a run came. So is one whose cancellation has landed as it is declared
 (`SC-CANC-045`): at 49, replaced by 52 from 1 December and cancelled an hour after a month that
 ended on 1 January, they pay 52 for December.
 
@@ -13271,15 +13288,18 @@ it, another plan they choose, or a return after the end, on their own or through
 is refused with the reason, nothing is changed or charged, and they can try again. At 490 a year,
 with the month at 49 chosen from 1 December and the plan at 99 chosen on the 10th, they pay 84.48
 for December and not another year. A store that fails as the platform asks what is due counts as
-such a failure. They can still cancel or end the subscription; another plan, or a return, waits
-until the cause is removed, however long that takes.
+such a failure. So does the move of a retirement due on an earlier day, where the change waits for
+it (`SC-CHG-052`) and the platform tried it and could not make it: they are refused with the reason
+of the move. With that year replaced by one at 520, and the month by one at 52, from 30 November,
+they pay 85.35 for December and not 520 for another year. They can still cancel or end the
+subscription; another plan, or a return, waits until the cause is removed, however long that takes.
 
-Any other change, or a move, that cannot be made holds nobody up. Whatever else the tenant asked
-for is decided on the subscription as it stands, and the change stays due unless what was asked for
-settles or replaces it. Where it is replaced or settled, or the tenant comes back after the end, the
-periods that waited for it are charged at the price of the plan that ran. The early switch of an add-on
-takes the place of neither, so it waits for them (`SC-BUN-106`), and so does a newer version of an
-add-on that ends with them (`SC-BUN-107`).
+Any other change, or a move without such a change after it, that cannot be made holds nobody up.
+Whatever else the tenant asked for is decided on the subscription as it stands, and the change stays
+due unless what was asked for settles or replaces it. Where it is replaced or settled, or the tenant
+comes back after the end, the periods that waited for it are charged at the price of the plan that
+ran. The early switch of an add-on takes the place of neither, so it waits for them (`SC-BUN-106`),
+and so does a newer version of an add-on that ends with them (`SC-BUN-107`).
 
 Where it stops:
 
@@ -13289,8 +13309,11 @@ Where it stops:
 - A cancellation that takes effect by the date of the change is decided first, and the change is not
   made (`SC-CANC-043`).
 - A change nobody tried refuses nothing, and another plan or a return takes its place: one the
-  application does not name or describes otherwise than it is scheduled, and one that waits for the
-  move of a retirement due on an earlier day (`SC-CHG-052`).
+  application does not name or describes otherwise than it is scheduled.
+- Nor does a change that waits for the move of a retirement whose cause nobody removes: the
+  replacement has ended, or is not sold in their rhythm or beside an add-on that ran on the date.
+  Refused for it, the tenant would be held back for good. What they choose is decided on the
+  subscription as it stands.
 - The move of a retirement that was due before the change, and is made as the tenant asks, stands
   where the change after it cannot be made: at 49, replaced by 52 from 1 December, a tenant refused
   for a change due on 1 January pays 52 for December.
@@ -13304,12 +13327,13 @@ Where it stops:
   end and the cancellation, as for an add-on cancelled in those hours. After any other end a run
   still makes the move (`SC-SUB-060`), also where it could not be made as a cancellation landed on
   the end of a period just over.
-- A cancellation that takes effect later leaves the move to its run, and so does the booking of an
-  add-on that ends no other. The end of an add-on alone, at once or beside another booked that
-  includes it, has it made first, but not ahead of a change due before it. Where it cannot be made,
-  the rest of that add-on is shown as nothing and credited once it is.
+- A cancellation that takes effect later leaves the move to its run. The end of an add-on alone, at
+  once or beside another booked that includes it, has it made first, but not ahead of a change due
+  before it. Where it cannot be made, the rest of that add-on is shown as nothing and credited once
+  it is. What is due on that add-on itself is made first as well (`SC-CHG-055`).
 - A cancellation of an add-on taken back makes nothing first. That add-on has run since the date of
-  what is due, which therefore ends from there what the two include together, and charges none of it.
+  what is due, which therefore ends from there what the two include together, and charges none of
+  it.
 
 _Source:_ #339 (decided 2026-12-25)
 
@@ -13325,6 +13349,8 @@ _Tested by:_
           written, and made when asked again
         - no run yet, and the tenant books an add-on that holds theirs: the change is made first,
           and theirs is credited once
+        - both due, and the database refuses the move as the tenant chooses a plan: refused with
+          nothing written, and both are made when asked again
 - `packages/adapter-drizzle/tests/integration/a-plan-change-beside-another.integration.test.js`
     - a retirement’s move on its date, against PostgreSQL
         - a cancellation on the last day beside the run, ${order}: one move, the last month charged
@@ -13337,6 +13363,8 @@ _Tested by:_
           written, and made when asked again
         - no run yet, and the tenant books an add-on that holds theirs: the change is made first,
           and theirs is credited once
+        - both due, and the database refuses the move as the tenant chooses a plan: refused with
+          nothing written, and both are made when asked again
 - `packages/adapter-prisma/tests/integration/a-plan-change-beside-another.integration.test.js`
     - a retirement’s move on its date, against PostgreSQL
         - a cancellation on the last day beside the run, ${order}: one move, the last month charged
@@ -13409,14 +13437,31 @@ _Tested by:_
           asked again for each of the two that moved it
         - that comes after the move of a retirement, made as they come back › refused by its
           contract, it names the plan the move carried the change over to
+- `packages/nest/tests/a-choice-is-refused-where-the-move-before-its-change-fails.test.js`
+    - a plan chosen while the change before it waits for a move that fails
+        - ${what}: what the months cost with both made on their dates
+        - ${what}, where ${why}: refused, and the same once it is removed
+        - refused at every try while it fails, and the run after makes both
+        - nothing of it is written, and the reason names the change it holds up
+        - before the date of their change nothing is refused
+        - nor where only the move is due, and no change of theirs
+    - a return while the change before the end waits for a move that fails
+        - ${way} is refused where ${why}, and December is charged once it is removed
+    - a reason of the move that lasts
+        - ${what}: nobody removes that, so the choice goes through
+        - no contract is in force: the change does not wait, and the choice stands on it
+        - the store no longer holds the replacement: refused until the application brings it back
+        - while they are refused, they can cancel
+        - while they are refused, they can end the subscription at once
+        - while they are refused, they can book an add-on
+    - a move or a change nobody tried refuses nothing
+        - ${what}
 - `packages/nest/tests/a-due-change-is-made-where-a-run-is-wired.test.js`
     - started through the platform module with the port that names due changes
         - ${action} asks the run for the change due before it
         - the start says nothing about it
     - a retirement whose move is due
         - ${action} asks for the move, where versions are retired
-    - an add-on retirement whose move is due
-        - taking the newer version offered asks for the move, where add-on versions are retired
 - `packages/nest/tests/a-due-move-is-made-before-what-ends-the-subscription.test.js`
     - a move that is due and not made, ${where}
         - is made before the tenant comes back, and January charged, ${what}
@@ -13486,6 +13531,13 @@ _Tested by:_
         - cancels: both are made, and it lands on the day shown
         - comes back after the end: both are made, and December is charged at the replacement
         - where the move is made and the change is not, what was read for them no longer stands
+- `packages/nest/tests/a-tenant-acts-while-steps-of-a-plan-and-its-add-ons-are-due.test.js`
+    - a tenant who chooses BUSINESS while a step cannot be made
+        - their own change: refused, and nothing is written, the step due later on their add-on
+          included
+        - their own change, which the application does not name: it holds up nothing
+        - the switch of their add-on: passed, and it is charged at the version it ran on
+        - the move of their add-on: passed by the move and the change of their plan too
 - `packages/nest/tests/a-tenant-acts-while-their-change-is-due.test.js`
     - a change of plan while the one before it is due
         - the due one is made from its date, and the page is asked again
@@ -13528,10 +13580,6 @@ _Tested by:_
         - is none before the date, in a trial, for a booking that is over, and without a contract in
           force
         - is not made where it stays due, and nothing is thrown
-- `packages/nest/tests/an-add-on-switch-at-the-end-of-its-term-and-its-contract-are-one.test.js`
-    - a switch beside the retirement of the version it leaves
-        - switched for a day before its retirement and neither run came: a version its tenant asks
-          for leaves both to the runs, in the order of their days
 - `packages/nest/tests/an-add-on-switch-waits-for-what-is-due-first.test.js`
     - ${way}, with ${due} due ${given}
         - costs ${months.join(' / ')} where the runs come on the day
@@ -13542,6 +13590,7 @@ _Tested by:_
         - is no day where no run makes the step
         - is the day of a change without a contract too, which its run makes, but not of a move
         - is that day too in an installation that keeps no contracts
+        - asks the application which changes are due once for however many tenants a run comes to
         - is refused, not answered as none, where it cannot be read
 - `packages/nest/tests/an-add-on-version-taken-makes-the-move-that-was-due-first.test.js`
     - a version of an add-on taken between the date of its retirement and the run
@@ -13574,7 +13623,7 @@ _Tested by:_
         - a booking has the move to ${to} made first, and credits the rest when asked again
         - a booking is not held up by a move to ${to} that cannot be made, which credits it later
         - an end undone costs the same with the move to ${to} made ${when}
-        - one that ends no other is made at once, and leaves the move to its run
+        - one that ends no other has the move made first too, and is made when asked again
 - `packages/ui-vue-tenant/tests/component/a-refusal-names-what-the-page-shows.test.ts`
     - a refusal the tenant reads
         - about the change scheduled before says which one, and that nothing was changed
@@ -13588,7 +13637,7 @@ plan at 29 from 2 December, pays each from its own date, however late the platfo
 run that makes a scheduled change first makes the move of a retirement that was due before it. Where
 a move due on an earlier day cannot be made, the change stays due with the audit reason
 `retirement-move-not-made`, and the next run tries both: made first, the change would leave the days
-in between charged by nobody.
+in between charged by nobody. An add-on's step due before either is made before it (`SC-CHG-055`).
 Where no contract is in force, nothing is charged for those days, and the change does not wait.
 
 The same holds the other way round. A tenant on a year at 490 who chose the month at 49 from 1
@@ -13607,8 +13656,9 @@ otherwise than it is scheduled, while they change the plan or come back, the mov
 it: what they ask for takes the place of that change, and no run makes the move afterwards. A tenant
 who then leaves it at that, and whose change can be made later, pays the replacement's price for the
 days in between. Where the change was tried and failed, another plan or a return is refused
-(`SC-CHG-051`), and no move is made ahead of it. A plan chosen while the change waits for a move due
-on an earlier day takes the place of that change, since nobody tried it.
+(`SC-CHG-051`), and no move is made ahead of it. So it is while the change waits for a move due on
+an earlier day that was tried and failed, with the reason of the move, unless nobody removes that
+reason.
 
 _Source:_ #339 (decided 2026-12-28)
 
@@ -13651,7 +13701,7 @@ _Tested by:_
     - a move that cannot be made on the day of the change
         - ${what}, the move made ${when}: each month is charged at the replacement
         - the year that is over does not hold who chooses BUSINESS while the move still fails
-        - a choice goes through while the change waits for a move due the day before
+        - a choice is refused while the change waits for a move due the day before
         - one that is due the day before holds the change up, and so does one that cannot be read
 - `packages/nest/tests/a-change-not-made-is-shown.test.js`
     - the move of a retirement that is due and not made
@@ -13716,7 +13766,7 @@ _Tested by:_
     - a move that cannot be made keeps the change due
         - failing twice: recorded once each, and both are made by the run after
         - the account waits for both, however often it is brought up to date
-        - the tenant changes the plan themselves at the first request
+        - the tenant chooses another plan themselves: refused, and recorded as by the run
     - a change that has no move to wait for
         - without a contract in force it is made, and the move is recorded as the run records it
         - on the very day of the move it takes the subscription off the version itself
@@ -13747,7 +13797,7 @@ _Tested by:_
 ### SC-CHG-043 — A due change that the application's query describes otherwise is recorded
 
 🟢 💰 Which changes are due is what the application's own query says, and a tenant's account waits
-for the one their subscription schedules (`SC-PRIC-147`). Where the query names that change but
+for the one their subscription schedules (`SC-PRIC-155`). Where the query names that change but
 describes it so differently that it cannot be made — the rhythm left out, the moment rounded to the
 day, a cancellation the subscription does not have —, it would stay due at each run and the tenant
 would get no invoice, with nothing to say why. It is written to the audit log as
@@ -13837,6 +13887,130 @@ Where the charge cannot be written, the change is refused and nothing of the cha
 period charged before the refusal stays charged, and is charged once.
 
 _Source:_ #339 (decided 2026-12-25)
+
+### SC-CHG-055 — What is due on the plan and on an add-on is made in the order of its dates
+
+🟢 💰 A step that is due and was not made on its day — a change of plan or an add-on switch the tenant
+scheduled, the move of a retired version of either — is made in the order of the dates, however late
+the platform's jobs come and whichever comes first; on the same date, the plan's before the
+add-on's. So a tenant pays each from its own date: with DMS at 15 a month switching to a version at
+10 on 1 December, and the plan changing to one at 99 that includes it on 1 January, both made on 5
+January, December costs 59 beside a plan at 49. A tenant who changes or activates a plan, takes a
+version offered or the early switch of a retired plan version, books an add-on, ends one or the
+subscription at once, or cancels on an end that has passed has all of it made first, and is asked
+again once for all of it.
+
+Where it stops:
+
+- In a run, a step waits for one due before it. Where that one cannot be made, the later one stays
+  due, a change or a move of the plan with the audit reason `add-on-step-not-made`, and the next run
+  tries both. One that fails at every run holds up the later one until somebody removes the cause.
+- What a tenant asks for waits for no step that cannot be made, except as `SC-CHG-051` says of their
+  own change. The steps due on their add-ons are made all the same, and an add-on whose own step
+  cannot be made is charged at the version it ran on. Where the tenant takes a newer version of that
+  very add-on, nobody charges it for the time from the date of its step until then: with DMS at 15,
+  its move of 1 December failing and a version at 30 taken on 10 January, December and January cost
+  the plan alone.
+- Between two add-ons, the platform's own jobs make the moves of retired versions before the
+  switches, and all moves off one version before those off another. An add-on that another includes
+  only from a later date on may then end from the date of its own step already. A step of the plan
+  that comes after both, and what a tenant does, have them made by date.
+- Of the changes of plan a tenant scheduled, an add-on waits only for one the application names as
+  due (`pendingPlanQueryPort`). Nothing waits in a trial. While no contract is in force, a step of
+  the plan waits for none of an add-on's: that time is charged by nobody.
+- An add-on or a subscription that ended before its step was made is charged at the version it ran
+  on (`SC-BUN-109`, `SC-BUN-110`). So coming back after an end makes first what is due on the plan
+  alone.
+- The early switch of an add-on makes nothing first. It is closed while something is due on the plan
+  (`SC-BUN-106`).
+
+_Source:_ #339 (decided 2026-12-28)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/adapter-drizzle/tests/integration/a-due-change-made-late.integration.test.js`
+    - a scheduled plan change made after its date, against PostgreSQL
+        - the switch of an add-on due a month before the change that includes it: the run of the
+          change makes both, each charged from its date
+        - the move of an add-on due a month before that of the plan: the run of the plans makes
+          both, each charged from its date
+        - the run of the add-ons beside that of the change: it waits, and finds its step made
+        - the run of the plans beside that of the add-ons: it waits, and each step is made once
+- `packages/adapter-prisma/tests/integration/a-due-change-made-late.integration.test.js`
+    - a scheduled plan change made after its date, against PostgreSQL
+        - the switch of an add-on due a month before the change that includes it: the run of the
+          change makes both, each charged from its date
+        - the move of an add-on due a month before that of the plan: the run of the plans makes
+          both, each charged from its date
+        - the run of the add-ons beside that of the change: it waits, and finds its step made
+        - the run of the plans beside that of the add-ons: it waits, and each step is made once
+- `packages/nest/tests/a-cancellation-that-has-landed-makes-the-move-that-was-due-first.test.js`
+    - a step due on an add-on where a cancellation has landed as it is declared
+        - ${step} is made first, and December costs ${49 + price}
+- `packages/nest/tests/a-due-change-is-made-where-a-run-is-wired.test.js`
+    - a step due on an add-on
+        - ${action} has it made first, once the plan’s are
+        - the run that makes scheduled changes has it made before one
+        - the run that makes the moves of plan versions has it made before one
+- `packages/nest/tests/a-tenant-acts-while-steps-of-a-plan-and-its-add-ons-are-due.test.js`
+    - what a tenant does while steps are due
+        - ${what}: asked again once, then made
+        - ${what}: the same where every job came on its day
+    - a tenant who chooses BUSINESS while a step cannot be made
+        - their own change: refused, and nothing is written, the step due later on their add-on
+          included
+        - their own change, which the application does not name: it holds up nothing
+        - the switch of their add-on: passed, and it is charged at the version it ran on
+        - the move of their add-on: passed by the move and the change of their plan too
+    - a tenant who chooses ECO for February while a step of each of two add-ons is due
+        - the ${what} are made by date, though the later one was booked first: DMS runs on beside
+          Pack until it includes it
+    - a tenant who ends the subscription at once while their change cannot be made
+        - DMS at 15 ${what} a month after it: made after the end, the change prices each month
+          beside the version of that month
+    - an add-on booked while a change of the plan is due
+        - ends the add-ons the plan of that day holds, and no other: made ${when}
+        - is not refused for a plan that never comes, ${what}
+        - is refused where the plan that is due already includes it
+    - what a click asks again for is all that was made: it wrote nothing of its own
+- `packages/nest/tests/an-add-on-booking-is-reminded-once.test.js`
+    - the quarter-hour run and the add-on reminders
+        - reminds last, the add-on bookings after the plans, once everything due is made
+- `packages/nest/tests/an-add-on-switch-at-the-end-of-its-term-and-its-contract-are-one.test.js`
+    - a switch beside the retirement of the version it leaves
+        - switched for a day before its retirement and neither run came: a version its tenant asks
+          for has the switch made, and nothing is left to move
+- `packages/nest/tests/an-add-on-switch-waits-for-what-is-due-first.test.js`
+    - since when a plan waits for a step that is due
+        - asks the application which changes are due once for however many tenants a run comes to
+- `packages/nest/tests/what-an-add-on-costs-from-a-retirements-date.test.js`
+    - an add-on that ends beside another while the move is due
+        - one that ends no other has the move made first too, and is made when asked again
+- `packages/nest/tests/what-is-due-on-a-plan-and-its-add-ons-is-made-by-date.test.js`
+    - a step of the plan and one of an add-on, both made late
+        - ${what}: made on its day
+        - ${what}: made ten days after the last, ${order}
+    - an add-on moved to 20 and a month later the plan to one with it, where the account lags behind
+        - it cannot be written once, after the move of the add-on: December is charged all the same
+        - it cannot be written either as the plan is to move: the plan stays due until it can
+        - the jobs of both begin at one moment
+    - a step of the add-on beside a change of the plan on the same date
+        - at the same moment, the plan comes first: DMS ends with it, and is switched no more
+        - a millisecond before it, the add-on does: DMS is switched, and then ends
+    - a step of the plan after one of the add-on that cannot be made
+        - ${what} waits for the ${kind}, and the audit log says so once
+        - ${what} is made after the ${kind} once the store is back, each month at its price
+    - what a step of an add-on waits for
+        - a change of plan the application names as due, which cannot be made
+        - what
+        - one taken back as its run is about to make it is left, and nothing is recorded
+    - while no contract is in force, no step of an add-on holds up the change that writes the next
+- `packages/ui-vue/tests/a-change-not-made-is-worded.test.js`
+    - a change of the plan that waits for an add-on says so, whichever change it is
+
+<!-- END proof -->
 
 ### SC-CHG-053 — A change made at once names what is still charged for the time before
 
@@ -13934,7 +14108,7 @@ _Tested by:_
         - an installation that keeps no account names nothing and credits nothing
         - the add-on cancelled the day its period ended, ${what}
         - the subscription cancelled the day its period ended, ${what}
-    - ${way} that ends an add-on whose own move is due and not made
+    - ${way} that ends an add-on whose own move is due and cannot be made
         - ${step}: names the month and credits its rest, as without it, and charges both
         - ${step} a month later: names the month before it and the one that waits
         - ${step}, the change refused by the store: the month waits on, and is named again
@@ -18392,7 +18566,7 @@ where a cancellation was declared in the gap: every period up to the day it take
 charged (`SC-CANC-044`). A price a later contract states applies to the periods that start under
 it, and never to one already charged. The contract of a scheduled change or of a retirement's move
 that is made late prices the periods from the date the subscriber was told; they wait for it
-uncharged (`SC-PRIC-147`, `SC-PRIC-154`). Nothing is charged for the time between an end and a
+uncharged (`SC-PRIC-155`, `SC-PRIC-154`). Nothing is charged for the time between an end and a
 return.
 
 Where it stops: a period the renewal job skipped stays uncharged
@@ -18963,7 +19137,7 @@ written, a plan change, an activation and a return are refused with nothing writ
 change stays due. A first activation, before which no contract of the tenant began, owes nothing and
 does not wait for it, so nobody is kept from starting. Where the journal had to write a contract the
 account lacked, a plan change or an activation is refused once as changed, to be made again. A
-scheduled change is preceded by the charges up to its date, and by none after it (`SC-PRIC-147`).
+scheduled change is preceded by the charges up to its date, and by none after it (`SC-PRIC-155`).
 
 Where it stops: a window the application moves itself is charged by the application, before it moves
 it, and an account that holds no charge yet begins with the window its subscription is in.
@@ -23976,11 +24150,11 @@ _Tested by:_
 that starts on or after the date the subscriber was told, whether the application renews the period
 before the move or after it, and however late the move is made. While the move is due and not made,
 the account charges nothing from its date on, the add-ons included, as it does for a scheduled
-change (`SC-PRIC-147`); the move then charges each period since the date once. So it is with a trial
-that ends on that date and is converted before the move: its first periods are charged with the move,
-the add-ons at what they cost beside the replacement. With the plan at 49
-replaced by one at 99 on 1 December, and an add-on at 5 beside the first and 3 beside the second,
-November costs 54 and every month from December 102.
+change (`SC-PRIC-155`); the move then charges each period since the date once. So it is with a trial
+that ends on that date and is converted before the move: its first periods are charged with the
+move, the add-ons at what they cost beside the replacement. With the plan at 49 replaced by one at
+99 on 1 December, and an add-on at 5 beside the first and 3 beside the second, November costs 54 and
+every month from December 102.
 
 Where it stops:
 
@@ -23997,8 +24171,8 @@ Where it stops:
   the plan not at all;
 - an add-on booked between the date and a late move costs for its first period what the tenant was
   shown;
-- an add-on that moves to a newer version between the date and a late move is charged at its price
-  beside the version retired for each period from that date until it moved;
+- an add-on the tenant moves to a newer version themselves between the date and a late move is
+  charged at its price beside the version retired for each period from that date until it moved;
 - a move that fails at every run leaves the tenant uncharged, add-ons included, until somebody
   removes the cause;
 - a change made at once brings the account up to that moment and waits for nothing.
@@ -24063,7 +24237,7 @@ _Tested by:_
         - a booking has the move to ${to} made first, and credits the rest when asked again
         - a booking is not held up by a move to ${to} that cannot be made, which credits it later
         - an end undone costs the same with the move to ${to} made ${when}
-        - one that ends no other is made at once, and leaves the move to its run
+        - one that ends no other has the move made first too, and is made when asked again
     - what a move left to a change that is never made is written when the tenant acts
         - each month is charged once and at its price: moved ${moved}, choosing ${chosen} on
           ${on.slice(0, 10)}
@@ -25312,14 +25486,15 @@ _Source:_ #339
 
 ### SC-PRIC-147 — From its date a scheduled change costs its own price, whichever job is first
 
-🟢 💰 A tenant who was shown that Standard at 49 a month replaces Business at 99 on 1 December pays
-49 from that day, whether the application renews the period before the platform makes the change or
-after it, and however late the change is made. While a change is due and not made, the account
-charges nothing from its date on. The run that makes it then charges each period since the date
-once, at the new price: made on 5 January, it charges December and January at 49 each. An add-on the
-new plan includes costs nothing from the date, and one that runs on costs what it costs beside the
-new plan. The server log says at each attempt to charge which tenant's account waits and since when;
-why the change was not made is in the audit log (`SC-CHG-037`).
+🔵 _(Superseded on 2026-12-28 by `SC-PRIC-155`.)_ 💰 A tenant who was shown that Standard at 49 a
+month replaces Business at 99 on 1 December pays 49 from that day, whether the application renews
+the period before the platform makes the change or after it, and however late the change is made.
+While a change is due and not made, the account charges nothing from its date on. The run that makes
+it then charges each period since the date once, at the new price: made on 5 January, it charges
+December and January at 49 each. An add-on the new plan includes costs nothing from the date, and
+one that runs on costs what it costs beside the new plan. The server log says at each attempt to
+charge which tenant's account waits and since when; why the change was not made is in the audit log
+(`SC-CHG-037`).
 
 Where that charge cannot be written, the change stands and is charged by the next call that brings
 the account up to date.
@@ -25352,6 +25527,52 @@ Where it stops:
   taken off by the month.
 
 _Source:_ #339 (decided 2026-12-25)
+
+### SC-PRIC-155 — From its date a scheduled change costs its own price, whichever job is first
+
+🟢 💰 A tenant who was shown that Standard at 49 a month replaces Business at 99 on 1 December pays
+49 from that day, whether the application renews the period before the platform makes the change or
+after it, and however late the change is made. While a change is due and not made, the account
+charges nothing from its date on. The run that makes it then charges each period since the date
+once, at the new price: made on 5 January, it charges December and January at 49 each. An add-on the
+new plan includes costs nothing from the date, and one that runs on costs what it costs beside the
+new plan. The server log says at each attempt to charge which tenant's account waits and since when;
+why the change was not made is in the audit log (`SC-CHG-037`).
+
+Where that charge cannot be written, the change stands and is charged by the next call that brings
+the account up to date.
+
+Where it stops:
+
+- The account waits as long as the change stays due. One that is refused at every run leaves its
+  tenant uncharged, add-ons included, until somebody removes the cause; the run that makes it then
+  charges all of it.
+- An installation that does not say which changes are due (`pendingPlanQueryPort`) makes none, and
+  its account waits for none.
+- A period in which the tenant was under no contract at any moment is not charged, unless the change
+  took effect in that very gap (`SC-CHG-040`).
+- A tenant that never had a contract was charged nothing before. Where a change made late writes its
+  first contract, that contract begins on the date, and the account with the period that runs as the
+  change is made, or with the last one where the subscription has ended. The periods between the
+  date and that one are not charged.
+- A period from before the date that the renewal job skipped is charged as `SC-PRIC-153` says.
+- Before a change made at once, the account is brought up to that moment and waits for nothing: that
+  is what the tenant owes on the plan they leave.
+- An add-on booked between the date and a late run costs for its first period what the tenant was
+  shown as they booked it, beside the plan before.
+- An add-on the tenant moves to a newer version themselves between the date and a late run is
+  charged at its price beside the plan before for each period from that date until it moved. One the
+  platform moves waits for the change (`SC-CHG-055`).
+- Where the change moves the billing day, the add-ons' months are shortened to the new day. Which
+  month that is depends on which job came first, and with it, by a few days' share, what the add-on
+  costs. No day is charged twice or left out.
+- A change of rhythm alone that is made only after the version of the plan was retired is charged at
+  the price of the version bound by then.
+- A promo code counts in the rhythm of the first contract that names it. Redeemed while the plan ran
+  by the month, and named by a contract written before a late change into the year is made, it is
+  taken off by the month.
+
+_Source:_ #339 (decided 2026-12-25 and 2026-12-28)
 
 <!-- BEGIN proof -->
 
@@ -32955,7 +33176,7 @@ _Tested by:_
 ### SC-ADM-076 — The operator is shown a change of plan that is due and was not made
 
 🔵 _(Superseded on 2026-12-28 by `SC-ADM-078`.)_ 💰 While a scheduled change of plan is due and not
-made, the account charges nothing from its date on (`SC-PRIC-147`), and while the move of a
+made, the account charges nothing from its date on (`SC-PRIC-155`), and while the move of a
 retirement is, it does not charge the plan (`SC-PRIC-062`). The tenant's page in the administration
 says so above everything else: which of the two was not made and since what day, what that means for
 what is charged, and why, with what the operator can do. A refusal is told in the words of the
@@ -32996,7 +33217,7 @@ _Source:_ #339
 ### SC-ADM-078 — The operator is shown a change of plan that is due and was not made
 
 🟢 💰 While a scheduled change of plan or the move of a retirement is due and not made, the account
-charges nothing from its date on, the add-ons included (`SC-PRIC-147`, `SC-PRIC-154`). The tenant's
+charges nothing from its date on, the add-ons included (`SC-PRIC-155`, `SC-PRIC-154`). The tenant's
 page in the administration says so above everything else: which of the two was not made and since
 what day, what that means for what is charged, and why, with what the operator can do. A refusal is
 told in the words of the refusal (`SC-LANG-005`), and no code is shown. One for an add-on that does
@@ -33121,6 +33342,7 @@ _Tested by:_
         - ${language}: ${kind}, ${charging}: a title with its day and nothing left unsaid
         - ${language}: ${reason} is told in words
     - a change that waits for the move to a new version says which of the two comes first
+    - a change of the plan that waits for an add-on says so, whichever change it is
     - a contract that was refused
         - ${code}: names what it was refused for, and what still helps from the date on
         - two add-ons refused for the same are two reasons, and what helps is said once
@@ -43514,7 +43736,7 @@ _Tested by:_
 ### SC-PRIV-033 — A tenant is not deleted while a change of its plan is due and not made
 
 🟢 💰 A subscriber chose a plan from 1 December, the change cannot be made, and the subscription ends.
-From that date on nothing is charged until the change is made (`SC-PRIC-147`), and once the tenant
+From that date on nothing is charged until the change is made (`SC-PRIC-155`), and once the tenant
 is deleted nothing can be charged any more. So the deletion waits from its day on, says so in the
 server log once a day, and keeps with the end from when a run first found the hold and by what
 (`SC-PRIV-029`). Before it begins the deletion of a tenant nothing holds, the run charges what the
