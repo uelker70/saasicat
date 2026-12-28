@@ -584,6 +584,23 @@ export class SubscriptionCancellationService {
     }
 
     /**
+     * Whether the contract of `tenantId`, whose subscription has ended by
+     * `now`, is still in force then: the cancellation never ended it. One that
+     * cannot be read is taken as ended, which leaves what is due to its run.
+     */
+    private async leftItsContractOpen(tenantId: string, now: Date): Promise<boolean> {
+        try {
+            return (await this.contractFreeze?.hasContractInForce(tenantId, now)) ?? false;
+        } catch (err) {
+            this.logger.error(
+                `The contract of tenant ${tenantId} could not be read for a repeated ` +
+                    `cancellation, and what is due is left to its run: ${String(err)}`,
+            );
+            return false;
+        }
+    }
+
+    /**
      * The answer of a declaration that came second to another at the same
      * moment: what the winner recorded. It neither audits a cancellation that
      * did not happen nor explains its own decision, which was never applied,
@@ -645,10 +662,12 @@ export class SubscriptionCancellationService {
         // contract, because only the request that wins the cancellation
         // write reaches the call below, so a repeat ends it. Ending it again
         // changes nothing: the lookup asks as of the effective date, and a
-        // contract already capped there is gone. What is due and would succeed
-        // that contract comes first, as before a first declaration: the change
-        // with the move, in the order of their dates (`SC-CHG-052`).
-        if (existing <= now) {
+        // contract already capped there is gone. Where this repeat ends it, what
+        // is due and would succeed it comes first, as before a first
+        // declaration. A contract that ended with the subscription still has
+        // successors: the runs make what is due, and in the order of the dates
+        // (`SC-CHG-052`), which one step made here could turn round.
+        if (existing <= now && (await this.leftItsContractOpen(tenantId, now))) {
             const makers = { dueChanges: this.dueChanges, dueMoves: this.dueMoves };
             await makesWhatWasDue(makers, tenantId, sub, now, existing);
         }

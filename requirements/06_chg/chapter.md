@@ -1973,7 +1973,8 @@ _Tested by:_
     - both runs come only after the subscription ended
         - ${what}: both are made, each month at its price, and once
     - the tenant sends the cancellation again after the end, before any run came
-        - ${what}, where the contract ${contract}: both by their dates
+        - ${what}, where the contract ${contract}, by their dates
+        - and the contract cannot be read: they are answered, and the runs make both
 - `packages/nest/tests/a-change-not-made-is-shown.test.js`
     - the move of a retirement that is due and not made
         - is shown beside the change that waits for it, each with its own reason
