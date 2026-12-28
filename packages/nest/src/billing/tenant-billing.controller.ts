@@ -844,14 +844,30 @@ export class TenantBillingController {
                 }
                 return decision;
             },
-            async (decision, tx, running) => ({
-                ...(await this.writeActivation(tenantId, dto, decision, zone, userEmail, tx)),
+            async (decision, tx, running) => {
+                const activated = await this.writeActivation(
+                    tenantId,
+                    dto,
+                    decision,
+                    zone,
+                    userEmail,
+                    tx,
+                );
+                // The store binds the version on sale as it writes. Another one
+                // than the add-ons were weighed beside may lack what an ended
+                // one brought, or include one that runs on.
+                if (
+                    decision.planVersionId !== null &&
+                    this.subscriptionWrite.bindsPlanVersion !== false
+                ) {
+                    await this.bookingLock.assertBoundTo(tenantId, decision.planVersionId, tx);
+                }
                 // The add-ons the plan includes end with it, on its
                 // transaction. Its contract is not taken back (below), so
                 // neither are they; one that moved since the lock read it
                 // keeps running, and is named. A store that fails rolls the
                 // activation back with them.
-                ends: (await this.coveredAddOnEnds?.endEachUnderTheLock(
+                const ends = (await this.coveredAddOnEnds?.endEachUnderTheLock(
                     {
                         tenantId,
                         subscriptionId: decision.sub.id ?? null,
@@ -861,8 +877,9 @@ export class TenantBillingController {
                         recorded: !decision.wasTrial,
                     },
                     { tx, running },
-                )) ?? { ended: [], changed: [] },
-            }),
+                )) ?? { ended: [], changed: [] };
+                return { ...activated, ends };
+            },
         );
         const { sub, at: appliedAt, wasTrial, period } = decided;
 
@@ -959,8 +976,8 @@ export class TenantBillingController {
         }
 
         await recordChargesAfter(this.charges, tenantId, 'onboarding', this.logger);
-        // An activation makes no change that was scheduled, and one of the plan
-        // that runs ends no add-on itself.
+        // The add-ons were weighed as it was decided; on the version bound
+        // already that ends none, and one a store could not end before runs on.
         await this.dueMoves?.weighWhatWasLeftToAChange(tenantId, appliedAt);
 
         return {

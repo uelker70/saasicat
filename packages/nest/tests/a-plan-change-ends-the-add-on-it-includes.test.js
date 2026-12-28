@@ -60,7 +60,7 @@ async function assertNothingWritten(account, writes) {
     assert.deepEqual(credits(account), []);
 }
 
-// @requirement SC-CHG-039 — Each add-on a new plan includes ends with the change to it, and its rest is credited
+// @requirement SC-CHG-054 — An add-on a change or an activation includes ends with it, its rest credited
 describe('the preview of a plan change made now names the add-ons it ends, and what each credits', () => {
     test('day 15 of 30: DMS ends with 7.50 credited, and 17.50 of the 25.00 is left to pay (Example A)', async (t) => {
         const { preview, account } = await aTenant(t);
@@ -173,7 +173,7 @@ async function aTenantCancelledToDecember(t, options = {}) {
     return tenant;
 }
 
-// @requirement SC-CHG-039 — Each add-on a new plan includes ends with the change to it, and its rest is credited
+// @requirement SC-CHG-054 — An add-on a change or an activation includes ends with it, its rest credited
 describe('what a plan change made now leaves running', () => {
     test('an activation on the plan it is on already keeps its version, and ends nothing held twice', async (t) => {
         // A change of rhythm on the route is never made now (the plan does not
@@ -335,7 +335,7 @@ describe('what a plan change made now leaves running', () => {
     });
 });
 
-// @requirement SC-CHG-039 — Each add-on a new plan includes ends with the change to it, and its rest is credited
+// @requirement SC-CHG-054 — An add-on a change or an activation includes ends with it, its rest credited
 describe('the route ends the add-ons the plan includes at the moment it changes it', () => {
     test('refuses a change its preview blocks, with the blockers of the preview, and ends nothing', async (t) => {
         const { change, account } = await aTenant(t, { addOns: [ADD_ONS.dmsStandardOnly] });
@@ -782,7 +782,7 @@ const PREMIUM_CHOSEN = {
     bundleName: ADD_ONS.premium.label,
 };
 
-// @requirement SC-CHG-039 — Each add-on a new plan includes ends with the change to it, and its rest is credited
+// @requirement SC-CHG-054 — An add-on a change or an activation includes ends with it, its rest credited
 describe('an activation ends the add-ons its plan includes', () => {
     test('outside a trial, DMS ends with the activation, its end is recorded and credited', async (t) => {
         const { onboard, account } = await aTenant(t);

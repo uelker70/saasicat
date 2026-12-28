@@ -1120,6 +1120,14 @@ _Tested by:_
           kept
         - is quoted a change at a version the change can name › none where nothing reads versions,
           priced from the catalogue
+        - is quoted an activation of the plan they are on at the version on sale, which it binds ›
+          priced from that version, with its quotas and features, and named by it
+        - is quoted an activation of the plan they are on at the version on sale, which it binds ›
+          at the version they are bound to where that is on sale
+        - is quoted an activation of the plan they are on at the version on sale, which it binds ›
+          as no change only where they are on that version already
+        - is quoted an activation of the plan they are on at the version on sale, which it binds ›
+          by the year, which that version is sold in or not: ${what}
         - is shown the price they pay › at the version they keep, in either rhythm, not the
           catalogue's
         - is shown the price they pay › as none in a rhythm the version they keep is not sold in,
@@ -1526,22 +1534,24 @@ _Source:_ #539
 🟢 💰 Where a retirement moves a subscription onto the replacement on its date, every add-on running
 beside the plan that the replacement holds whole together with the add-ons that stay ends on that
 date — also where the run that moves it comes later, and never before the booking began — chosen as
-a plan change made now chooses them (`SC-CHG-039`). An add-on booked after that date counts from its
+a plan change made now chooses them (`SC-CHG-054`). An add-on booked after that date counts from its
 booking: what it includes ends then, not on the date, and is credited as of then, not on the invoice
 of the move. Where a change of plan scheduled for a later day is due as well when the move is made,
 an add-on booked from that day on counts beside the plan it changes to, so the change weighs it and
 the move does not. So does another change of plan the subscriber schedules in its place, as it is
-made; a plan they move to at once ends what it includes itself (`SC-CHG-039`). Once no change of
+made; a plan they move to at once ends what it includes itself (`SC-CHG-054`). Once no change of
 plan is to come any more and they stay on the replacement — they chose their plan in place of the
-change, whether or not it was due and however often they chose in between, activated the plan they
-are on, or cancelled so that the change is never made — the add-ons count from that moment on beside
-the replacement, and one it includes ends then, not before. Where the subscriber replaced the change
-before the move was made, nothing is left to it: the move counts each booking since its date from
-that booking, as one made on the date does. One cancelled or ended since the date holds nothing any
-more when a later run weighs it, so another that only it included runs on, or ends with a later
-booking. The contract of the move names each end, and nothing of it is charged from that date,
-whenever the move is made (`SC-PRIC-154`): with DMS at 15 a month and a replacement at 55 from 1
-February, February costs 55.00. Of a period of the add-on that began before the date and was
+change, whether or not it was due and however often they chose in between, or cancelled so that the
+change is never made — the add-ons count from that moment on beside the replacement, and one it
+includes ends then, not before. Where the store cannot end it then, it runs on until they next
+choose their plan, activate it or cancel. Where they activate the plan they are on instead, the
+add-ons count beside the version the activation binds (`SC-CHG-054`). Where the subscriber replaced
+the change before the move was made, nothing is left to it: the move counts each booking since its
+date from that booking, as one made on the date does. One cancelled or ended since the date holds
+nothing any more when a later run weighs it, so another that only it included runs on, or ends with
+a later booking. The contract of the move names each end, and nothing of it is charged from that
+date, whenever the move is made (`SC-PRIC-154`): with DMS at 15 a month and a replacement at 55 from
+1 February, February costs 55.00. Of a period of the add-on that began before the date and was
 charged, the rest from the date is credited on the invoice of the move. An add-on cancelled for
 later ends on the date where the booking store can bring its end forward, and runs to its own day
 where it cannot. The operator's preview of a retirement counts the subscriptions that hold such an
@@ -1590,7 +1600,10 @@ _Tested by:_
         - has Office weighed at each choice: ${what}
         - keeps Office to its own day at every choice: ${what}
         - has Office weighed at the next choice where the store failed at the one before
+        - has Office weighed where they activate the version they are on after the store failed at a
+          choice
         - pays Office until they activate the plan they stay on: ${what}
+        - pays Office until they activate the plan they stay on, ${what}
         - pays Office until their cancellation settles the change to ECO they chose again: by
           ${rhythm}
         - has Office weighed by ECO where their cancellation lands after it: none ends

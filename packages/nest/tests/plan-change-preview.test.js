@@ -578,6 +578,76 @@ describe('a subscriber on an older version of the plan', () => {
         });
     });
 
+    // @requirement SC-CHG-054 — An add-on a change or an activation includes ends with it, its rest credited
+    // @requirement SC-CHG-019 — A plan is booked only in a rhythm it carries a price for
+    describe('is quoted an activation of the plan they are on at the version on sale, which it binds', () => {
+        const at = new Date('2026-05-15');
+        const V2 = {
+            ...V1,
+            id: 'pv2',
+            version: 2,
+            monthlyNet: '19.00',
+            yearlyNet: '190.00',
+            features: ['CORE_IDENTITY', 'ADDON_REPORTS'],
+            quotas: { users: 5, members: 250, storageGb: 2 },
+        };
+        /** The activation, with `sells` on sale; V1 is what they are bound to. */
+        const activation = (sells, cycle, bound = V1) =>
+            previewFor({
+                findVersionById: async (id) => (id === bound.id ? bound : null),
+                findActivePlanVersion: async () => sells,
+            }).preview('t1', 'STARTER', cycle, at, { appliedAt: at });
+
+        test('priced from that version, with its quotas and features, and named by it', async () => {
+            const { target } = await activation(V2, 'MONTHLY');
+
+            assert.equal(target.planVersionId, 'pv2');
+            assert.deepEqual([target.plan.monthlyNet, target.plan.yearlyNet], [19, 190]);
+            assert.deepEqual(target.plan.quotas, V2.quotas);
+            assert.deepEqual(target.plan.features, ['ADDON_REPORTS', 'CORE_IDENTITY']);
+        });
+
+        test('at the version they are bound to where that is on sale', async () => {
+            const { target } = await activation(V1, 'MONTHLY');
+
+            assert.deepEqual([target.planVersionId, target.plan.monthlyNet], ['pv1', 15]);
+        });
+
+        test('as no change only where they are on that version already', async () => {
+            const saysNoChange = async (sells) =>
+                (await activation(sells, 'MONTHLY')).warnings.some(
+                    ({ code }) => code === 'NO_CHANGE',
+                );
+
+            assert.equal(await saysNoChange(V1), true);
+            assert.equal(await saysNoChange(V2), false);
+        });
+
+        for (const [what, bound, sells, codes] of [
+            [
+                'refused where it is not, though the version bound is',
+                V1,
+                { ...V2, yearlyNet: null },
+                ['PLAN_NOT_SOLD_IN_CYCLE'],
+            ],
+            [
+                'not refused where it is, though the version bound is not',
+                { ...V1, yearlyNet: null },
+                V2,
+                [],
+            ],
+        ]) {
+            test(`by the year, which that version is sold in or not: ${what}`, async () => {
+                const { blockers } = await activation(sells, 'YEARLY', bound);
+
+                assert.deepEqual(
+                    blockers.map((blocker) => blocker.code),
+                    codes,
+                );
+            });
+        }
+    });
+
     // @requirement SC-SUB-019 — A subscriber is shown the price of the version they are bound to
     describe('is shown the price they pay', () => {
         const sub = (billingCycle, planVersion = { id: V1.id }) => ({

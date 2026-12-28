@@ -20,7 +20,7 @@
 // on one transaction or not at all (`SC-CHG-048`).
 //
 // An add-on the replacement includes whole ends with the switch, as it does
-// with a plan change made now (`SC-CHG-039`): its end is recorded and its
+// with a plan change made now (`SC-CHG-054`): its end is recorded and its
 // booking ended beside the switch, the contract names it, and the journal
 // credits its unused rest. The plan costs nothing more until the date. Where the
 // period of such an add-on is over and no renewal has opened the next, no renewal

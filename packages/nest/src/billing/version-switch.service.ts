@@ -25,7 +25,7 @@
 // since it could not be bound then.
 //
 // A switch made now ends the add-ons the version offered includes whole, as a
-// plan change made now does (`SC-CHG-039`): the switch, each end with its
+// plan change made now does (`SC-CHG-054`): the switch, each end with its
 // record and the contract naming them are written on one transaction or not at
 // all (`SC-CHG-048`), and the journal credits their rest on the invoice of the
 // switch.

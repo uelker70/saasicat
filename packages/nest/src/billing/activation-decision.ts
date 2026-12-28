@@ -41,7 +41,14 @@ export interface ActivationDecided {
     readonly wasTrial: boolean;
     /** The window it opens, in the installation's zone; null in a trial, which keeps the one it has. */
     readonly period: { readonly start: Date; readonly end: Date } | null;
-    /** The add-ons the plan includes, which end with it. */
+    /**
+     * The version of the plan it was decided beside, the one on sale; null
+     * where nothing reads plan versions. The store reads what is on sale
+     * itself as it writes, so the write is held to this one
+     * (`BookingLock.assertBoundTo`).
+     */
+    readonly planVersionId: string | null;
+    /** The add-ons that version includes, which end with it. */
     readonly addOnsEnding: readonly CoveredAddOn[];
     /**
      * Whether a contract of the tenant began before it, in force or ended. A
@@ -83,7 +90,7 @@ export async function decideActivation(
     // was concluded would otherwise replace it at the catalogue's prices. The
     // plan route is the way to change its plan. Any other contract does not
     // stop an activation — one on a subscription already charged ends the
-    // add-ons its plan includes and credits their rest (`SC-CHG-039`) — and a
+    // add-ons its plan includes and credits their rest (`SC-CHG-054`) — and a
     // return after an end begins a new agreement.
     const contracts = ports.contracts ? await ports.contracts.list({ tenantId }) : [];
     const fromAnOffer = agreementFromAnOffer(contracts, at);
@@ -109,6 +116,7 @@ export async function decideActivation(
         });
     }
 
+    const { planVersionId } = preview.target;
     const wasTrial = sub.status === 'TRIAL';
     // Outside a trial the activation ends in a contract: asked whole here,
     // while nothing has moved, at the version on sale it binds, as the plan
@@ -117,10 +125,7 @@ export async function decideActivation(
     if (!wasTrial) {
         await ports.contractFreeze?.assertContractFor(
             tenantId,
-            {
-                plan: dto.plan,
-                planVersionId: await ports.planPreview.versionOnSaleOf(dto.plan, at),
-            },
+            { plan: dto.plan, planVersionId },
             { effectiveFrom: at, cycle: dto.billingCycle, endsAt: null },
             { endsAddOns: preview.addOnsEnding.map((ending) => ending.subscriptionBundleId) },
         );
@@ -131,6 +136,7 @@ export async function decideActivation(
         at,
         wasTrial,
         period: wasTrial ? null : initialPeriodWindow(at, dto.billingCycle, zone),
+        planVersionId,
         addOnsEnding: preview.addOnsEnding,
         followsAContract: contracts.some((contract) => contract.effectiveFrom < at),
     };

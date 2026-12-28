@@ -566,7 +566,7 @@ opened it or a change has charged it, even one then refused (`SC-PRIC-153`), the
 one it is in. Cancelling pays nothing back: the tenant pays for the period
 they are in, and it ends normally. Ending a booking at once is a different act: open while a feature
 it grants is withdrawn (`SC-BUN-062`), and done where the plan or another add-on comes to hold every
-feature of the add-on (`SC-CHG-039`, `SC-CHG-049`, `SC-CHG-031`, `SC-BUN-085`, `SC-SUB-061`).
+feature of the add-on (`SC-CHG-054`, `SC-CHG-049`, `SC-CHG-031`, `SC-BUN-085`, `SC-SUB-061`).
 
 _Source:_ #239 · #212 · #357 · #539 · #339 (decided 2026-12-27)
 
@@ -963,7 +963,7 @@ discovered after it, and it is stated as a plain sentence rather than a warning,
 for every booking a tenant cancels and a warning that always fires teaches people to skip warnings.
 The two ends that are credited — ending at once while a feature the booking grants is withdrawn
 (`SC-BUN-062`), and the end of an add-on the plan or another add-on comes to hold whole
-(`SC-CHG-039`, `SC-CHG-049`, `SC-CHG-031`, `SC-BUN-085`, `SC-SUB-061`) — are not choices made when
+(`SC-CHG-054`, `SC-CHG-049`, `SC-CHG-031`, `SC-BUN-085`, `SC-SUB-061`) — are not choices made when
 booking. Where the booking itself ends another add-on, the tenant reads that too before confirming:
 which, and what it credits (`SC-BUN-085`).
 
@@ -1190,7 +1190,7 @@ over it for the time being: an add-on needed once a trial ends can be booked dur
 Quotas do not count, and an add-on without features is never covered. One that overlaps only in part
 is sold, and the tenant is told before they confirm which features they would pay for twice. An
 add-on that was running before stays in its contract and can be cancelled like any other, unless
-the plan or another add-on comes to hold every feature of it and ends it (`SC-CHG-039`,
+the plan or another add-on comes to hold every feature of it and ends it (`SC-CHG-054`,
 `SC-CHG-049`, `SC-CHG-031`, `SC-BUN-085`, `SC-SUB-061`), and the line of a cancelled add-on is never
 refused.
 
@@ -4273,7 +4273,7 @@ for; a booking both are true of counts with the latter. Undoing the cancellation
 retirement did not reach says that the plan and the add-ons already include the replacement, rather
 than pointing to it (`SC-BUN-078`). Where a plan version cannot be read, nothing fails for the
 others: that booking is not offered the version and is not counted, its notice waits, and the log
-says so once per run. Where a change ends the add-ons it includes (`SC-CHG-039`), a running booking
+says so once per run. Where a change ends the add-ons it includes (`SC-CHG-054`), a running booking
 is weighed by the version it runs on when the change takes effect: the one a switch of its own, or
 its version's retirement, moves it onto by then.
 
@@ -4857,7 +4857,7 @@ _Tested by:_
 ### SC-BUN-082 — An add-on holds for another only the features it keeps
 
 🟢 💰 Wherever an add-on ends, or a version of one is left out, because the plan and the other running
-add-ons hold every feature of it (`SC-CHG-039`, `SC-CHG-049`, `SC-CHG-031`, `SC-SUB-061`,
+add-ons hold every feature of it (`SC-CHG-054`, `SC-CHG-049`, `SC-CHG-031`, `SC-SUB-061`,
 `SC-BUN-085`, `SC-BUN-076`, `SC-BUN-113`), another add-on counts only with the features it keeps:
 those it brings on the version it runs on that day and on every version it is already set to move
 onto afterwards, by a switch of its own or a retirement it was told of. One whose next version

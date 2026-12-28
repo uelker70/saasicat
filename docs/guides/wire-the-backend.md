@@ -1915,6 +1915,11 @@ like a refusal: `code`, `message` in English, `params`, and `dayParams` where on
 | `ONBOARDING_ADD_ON_NOT_WRITTEN`                           | the store failed, so the chosen add-on is not booked; the log has why    | `bundleVersionId`, `bundleName`                    |
 | a booking's own refusal, such as `BUNDLE_ALREADY_COVERED` | the chosen add-on is refused as a booking of it would be                 | the refusal's own, `bundleVersionId`, `bundleName` |
 
+An add-on that ended because the version activated includes it is in none of these
+([below](#an-add-on-a-change-or-a-booking-comes-to-include)): the contract names it, and the invoice
+credits its rest. `OnboardingConfigurator` does not show it before the tenant confirms either; where
+your page offers an activation to a tenant with add-ons running, say it there.
+
 `OnboardingConfigurator` hands the answer on in `submitted` and shows none of it; your page does. Not
 every refusal's sentence names the add-on; put `bundleName` before one that does not:
 
@@ -1953,7 +1958,8 @@ tenant takes, or a change that comes on its date, comes to include an add-on the
 these ends every add-on running beside it that the result holds whole, and sets off what is left of
 a period already paid for it on the invoice of the step:
 
-- a plan change made now — `POST billing/plan`, or the plan chosen at onboarding (`SC-CHG-039`);
+- a plan change made now — `POST billing/plan` —, or a plan activated at onboarding, also the one the
+  tenant is on, at the version on sale (`SC-CHG-054`);
 - taking a newer version of the plan at once — `POST billing/version-offer/accept` —, or switching
   to a retired version's replacement before its date — `POST billing/retirement/switch`
   (`SC-CHG-049`);
@@ -2054,6 +2060,10 @@ those add-ons alone. They stand on:
 | a booking              | `POST billing/subscription-bundles/preview`; `addOnsKeptForTheirQuota` is always empty there |
 | undoing a cancellation | `GET billing/subscription-bundles`, in `reactivation` of the cancelled row                   |
 
+An activation at onboarding has no preview of its own, and `POST billing/plan/preview` does not stand
+in for one: for the plan the tenant is on, it answers with the version they are bound to, which a plan
+change keeps and an activation does not.
+
 `reactivation` is filled where the cancellation has not landed and the subscription runs, and is
 `null` otherwise. The previews also say it as hints: `ADD_ON_ENDS_WITH_CHANGE` and
 `ADD_ON_ENDS_WITH_BOOKING`, each with a `…_NOTHING_TO_CREDIT` form, and `ADD_ON_OVERLAPS_UNTIL`;
@@ -2105,9 +2115,10 @@ then. These run on:
 - an add-on that brings a quota, which the tenant keeps; where the result holds its features, the
   plan change preview says so with `ADD_ON_FEATURES_IN_PLAN`, and the offer and the switch name it
   in `addOnsKeptForTheirQuota`;
-- everything, where the change keeps the plan — a change of rhythm, or onboarding onto the plan the
-  subscription is on — or is refused, such as for an add-on that cannot run on the new plan
-  (`SC-CHG-024`), which is asked first;
+- everything, where the change keeps the version — a change of rhythm, or an activation at onboarding
+  where the subscription is on the version on sale already and no change to another version is
+  scheduled — or is refused, such as for an add-on that cannot run on the new plan (`SC-CHG-024`),
+  which is asked first;
 - everything, where a booking is refused: an add-on held whole itself is refused with
   `BUNDLE_ALREADY_COVERED` (`SC-BUN-075`) before anything ends;
 - everything, until a change scheduled for later is made: scheduling it cancels nothing (below);
@@ -2299,7 +2310,9 @@ depends on it:
 - **An activation** is written on the transaction that holds the lock, with the ends it makes, and
   stands where an add-on moved as it is ended: that one runs on, the others end, and the answer's
   `warnings` name it. Where a store fails, nothing of the activation is written — no plan, no end,
-  no code redeemed — and the request fails with that error.
+  no code redeemed — and the request fails with that error. The same holds where the store bound
+  another version than the one on sale when the activation was decided: then it answers
+  `409 SUBSCRIPTION_CHANGED`, and made again it is weighed beside the version on sale by then.
 - **The add-ons chosen at onboarding** are written together under the lock, each with its ends: one
   whose ends cannot all be written is not booked, the others are, and the answer's `warnings` name
   it; where a store fails, none of them is booked. The plan stands either way. Each warning is a code
@@ -5340,7 +5353,7 @@ version it runs on that day: a switch of its own, or a retirement it was told of
 holds only what it keeps past that day
 ([An add-on a change or a booking comes to include](#an-add-on-a-change-or-a-booking-comes-to-include)),
 and one whose version that day cannot be read holds nothing. The bookings due to move by that day are
-weighed together, as a change of plan weighs the add-ons it includes (`SC-CHG-039`): of two whose
+weighed together, as a change of plan weighs the add-ons it includes (`SC-CHG-054`): of two whose
 versions that day hold each other with the plan, the dearer per month ends and the other moves, the
 older ending where they cost the same, whichever run asks first. A booking with no step of its own
 by then never ends here and holds for those due — unless a change of plan scheduled for that very

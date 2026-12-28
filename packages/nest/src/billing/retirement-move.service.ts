@@ -53,13 +53,15 @@
 // the moment that became so: whatever they do that takes a change off their
 // subscription asks for it (`weighWhatWasLeftToAChange`), and the subscription
 // as it stands then decides, not which change it was or whether it was due. An
-// end is written with its record, and the contract names it. No period of such
-// an add-on that would begin on the date is charged, and the journal credits
-// what is left of one charged before: on the invoice of the move for an end on
-// the date, on one of its own, dated that day, for a later end. Which add-ons
-// end is decided at the run, from those running at the date and those booked
-// since; what the notice said is an announcement. A tenant that fails is named
-// in the log, and the run goes on.
+// activation binds a version itself and weighs beside that one, its ends
+// written with it (`PlanChangePreviewService.preview`); it asks for what a
+// store could not end before. An end is written with its record, and the
+// contract names it. No period of such an add-on that would begin on the date
+// is charged, and the journal credits what is left of one charged before: on
+// the invoice of the move for an end on the date, on one of its own, dated that
+// day, for a later end. Which add-ons end is decided at the run, from those
+// running at the date and those booked since; what the notice said is an
+// announcement. A tenant that fails is named in the log, and the run goes on.
 
 import { ConflictException, Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
@@ -352,15 +354,16 @@ export class RetirementMoveService {
      * the replacement includes would be paid for twice for good. What ends does
      * so at `at`, not before: until then they counted on the plan of the change.
      *
-     * Asked after everything that replaces, empties or settles a scheduled
-     * change and keeps the version bound, and decided from the subscription as it
-     * stands then alone (`decideWhatWasLeft`). Where no move left anything it
-     * ends nothing and takes no lock: a booking ends what it completes itself
+     * Asked after everything that replaces or settles a scheduled change and
+     * keeps the version bound, and decided from the subscription as it stands
+     * then alone (`decideWhatWasLeft`). Where no move left anything it ends
+     * nothing and takes no lock: a booking ends what it completes itself
      * (`addOnsABookingEnds`), so none runs on beside the replacement that it
      * includes.
      *
      * Never throws: what they did stands, and what cannot be ended runs on,
-     * which the log says. The next choice weighs it again.
+     * which the log says. The next plan they choose, an activation or their
+     * cancellation weighs it again.
      */
     async weighWhatWasLeftToAChange(tenantId: string, at: Date): Promise<void> {
         const moving = this.movingAt(at, countingOnFrom(at));

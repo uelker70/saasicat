@@ -6449,7 +6449,7 @@ paying for DMS beside it until they cancelled it, and then to the end of its per
 made now — `POST billing/plan`, or the plan chosen at onboarding — now ends every add-on running
 beside the plan, cancelled for later or not and whatever its minimum term, that the new plan holds
 whole together with the add-ons that stay, and sets off what is left of the period paid for it
-against what the change costs, on the invoice of the change (`SC-CHG-039`). Standard at 49 to
+against what the change costs, on the invoice of the change (`SC-CHG-054`). Standard at 49 to
 Business at 99 on day 15 of 30, with DMS at 15 a month, costs 25.00 less 7.50 for DMS; where the
 rest is more than the change costs, the difference becomes a credit the operator pays out
 (`SC-PRIC-083`). An add-on that brings a quota runs on. A change that keeps the plan or is refused
@@ -6457,6 +6457,19 @@ ends nothing, and one scheduled for later ends it on its day
 ([A change on a date or a concluded offer ends the add-ons it includes](#a-change-on-a-date-or-a-concluded-offer-ends-the-add-ons-it-includes)).
 What the tenant, the operator and the account see, and the limits:
 [An add-on a change or a booking comes to include](wire-the-backend.md#an-add-on-a-change-or-a-booking-comes-to-include).
+
+An activation at onboarding binds the version of the plan on sale, and ends what that version
+includes also where the tenant is on the plan already: Standard at 49 with DMS at 15, activated
+again on 20 December while a version at 52 that includes DMS is on sale, costs 52 a month from then
+on, not 67, and 5.81 is credited for DMS. It ends nothing only where the tenant is on the version on
+sale already, no change to another version is scheduled, and nothing is left over that a store could
+not end before. The answer of the route does not name what ended, so a page of your own that offers
+an activation to a tenant with add-ons running says it before they confirm. A write port of your own
+that binds plan versions has to bind, in `applyOnboardingSelection` and in `changePlanImmediate`
+without `quotedPlanVersionId`, the version on sale at the start of the period: an activation it
+binds to another one is refused with `409 SUBSCRIPTION_CHANGED`.
+`PlanChangePreviewService.versionOnSaleOf` is gone; `target.planVersionId` of the preview with
+`appliedAt` names that version.
 
 | before                                                                                     | after                                                                                                                                                                                      |
 | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -6843,7 +6856,7 @@ was charged beside Business for what Business holds. A retirement of version 1 o
 the same at its date. Now both runs ask on the date whether the plan of that day and the other
 add-ons running, each on the version it runs on that day, hold the version whole, as an offer is
 asked, and where they do the booking ends on the date instead of moving (`SC-BUN-079`). The bookings
-due to move that day are weighed together, as a change of plan weighs them (`SC-CHG-039`): of two
+due to move that day are weighed together, as a change of plan weighs them (`SC-CHG-054`): of two
 whose versions hold each other with the plan, the dearer ends and the other moves, the older ending
 where they cost the same, whichever run comes first. The end is recorded, the contract the run
 writes names it and no longer bills the booking, and nothing of it is charged from the date. The
@@ -10024,7 +10037,8 @@ left.
 `SC-CHG-036`, `SC-CHG-049` supersedes `SC-CHG-030`, `SC-CHG-050` supersedes `SC-CHG-038`,
 `SC-CHG-051` supersedes `SC-CHG-042`, `SC-SUB-059` supersedes `SC-SUB-032`, `SC-SUB-060` supersedes
 `SC-SUB-031`, `SC-SUB-061` supersedes `SC-SUB-054`, `SC-ADM-078` supersedes `SC-ADM-076`,
-`SC-CHG-053` supersedes `SC-CHG-046`, and `SC-PRIC-153` supersedes `SC-PRIC-151`.
+`SC-CHG-053` supersedes `SC-CHG-046`, `SC-CHG-054` supersedes `SC-CHG-039`, and `SC-PRIC-153`
+supersedes `SC-PRIC-151`.
 
 ### An add-on's switch to another version is written with its contract
 

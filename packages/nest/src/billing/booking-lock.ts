@@ -270,6 +270,23 @@ export class BookingLock {
     }
 
     /**
+     * Refuses as changed, on the transaction `tx` of a write under this lock,
+     * a write that left the subscription of `tenantId` on another plan version
+     * than `planVersionId`, the one it was decided beside. A version is put on
+     * sale without this lock, so a store that binds what is on sale as it
+     * writes may bind one nobody weighed. A subscription store that does not
+     * say which version is bound leaves nothing to compare.
+     */
+    async assertBoundTo(
+        tenantId: string,
+        planVersionId: string,
+        tx: TransactionContext,
+    ): Promise<void> {
+        const bound = (await this.subscriptions.findByTenantIdLocked(tenantId, tx))?.planVersionId;
+        if (bound && bound !== planVersionId) throw new StandingMoved();
+    }
+
+    /**
      * Decisions at the moment `momentOf` names for each attempt, each written
      * under the lock where what it stood on held, until one is written, or
      * `MOVED` after `BOOKING_ATTEMPTS` that were not.

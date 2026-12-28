@@ -103,7 +103,7 @@ _Source:_ #212 · release 1.0.0-rc.6 · #357 · #539
 of it is free rather than producing a credit, and a cancellation is never refunded pro rata. Two
 kinds of end credit the unused rest of what was charged: a subscription or a booking ended at once
 while a feature it holds is withdrawn (`SC-PRIC-075`), and an add-on ended because the plan or
-another add-on comes to hold every feature of it (`SC-CHG-039`, `SC-CHG-049`, `SC-CHG-031`,
+another add-on comes to hold every feature of it (`SC-CHG-054`, `SC-CHG-049`, `SC-CHG-031`,
 `SC-BUN-085`, `SC-SUB-061`), whose rest is set off on the invoice of what ended it, or credited on
 one of its own where a change made late ends it as of an add-on booked since. SaaSiCat itself
 never initiates a refund.
@@ -243,6 +243,14 @@ _Tested by:_
           kept
         - is quoted a change at a version the change can name › none where nothing reads versions,
           priced from the catalogue
+        - is quoted an activation of the plan they are on at the version on sale, which it binds ›
+          priced from that version, with its quotas and features, and named by it
+        - is quoted an activation of the plan they are on at the version on sale, which it binds ›
+          at the version they are bound to where that is on sale
+        - is quoted an activation of the plan they are on at the version on sale, which it binds ›
+          as no change only where they are on that version already
+        - is quoted an activation of the plan they are on at the version on sale, which it binds ›
+          by the year, which that version is sold in or not: ${what}
         - is shown the price they pay › at the version they keep, in either rhythm, not the
           catalogue's
         - is shown the price they pay › as none in a rhythm the version they keep is not sold in,

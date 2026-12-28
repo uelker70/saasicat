@@ -136,7 +136,6 @@ function routesIn(timeZone, writes, ports = {}) {
                 target: { planVersionId: null },
                 addOnsEnding: [],
             }),
-            versionOnSaleOf: async () => null,
         },
         subscriptionUsage: { findForTenant: async () => WITHOUT_A_PERIOD },
         usageSnapshot: { snapshot: async () => ({}) },

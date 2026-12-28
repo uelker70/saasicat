@@ -80,7 +80,7 @@ properties it has while doing it.
 | 3   | Plans and their versions                     | `SC-PLAN-…`  | 32      |
 | 4   | Add-on bundles                               | `SC-BUN-…`   | 115     |
 | 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 62      |
-| 6   | Changing a plan                              | `SC-CHG-…`   | 53      |
+| 6   | Changing a plan                              | `SC-CHG-…`   | 54      |
 | 7   | Cancelling                                   | `SC-CANC-…`  | 45      |
 | 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 13      |
 | 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 154     |
@@ -100,8 +100,8 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 949 entries: 🟢 747 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
-🔵 179 superseded, 🔴 8 withdrawn.
+Of 950 entries: 🟢 747 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
+🔵 180 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -182,6 +182,7 @@ Of 949 entries: 🟢 747 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-CHG-034](#sc-chg-034--the-contract-of-a-change-is-composed-from-what-runs-when-it-is-written),
 [SC-CHG-036](#sc-chg-036--a-plan-change-made-at-once-is-written-with-its-contract-or-not-at-all),
 [SC-CHG-038](#sc-chg-038--a-contract-is-composed-from-what-runs-when-it-is-written-or-not-written),
+[SC-CHG-039](#sc-chg-039--each-add-on-a-new-plan-includes-ends-with-the-change-to-it-and-its-rest-is-credited),
 [SC-CHG-041](#sc-chg-041--a-tenant-who-acts-while-a-change-is-due-acts-on-the-plan-it-changes-to),
 [SC-CHG-042](#sc-chg-042--while-a-change-is-due-acting-and-cancelling-go-by-the-plan-it-changes-to),
 [SC-CHG-044](#sc-chg-044--an-upgrade-made-before-a-late-renewal-is-quoted-for-the-period-that-runs-by-then),

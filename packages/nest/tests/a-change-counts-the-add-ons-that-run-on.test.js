@@ -655,6 +655,17 @@ describe('a change of rhythm alone', () => {
         assert.deepEqual(refusals(preview), []);
     });
 
+    test('nor where the version on sale, which it binds, allows less than is used', async (t) => {
+        const tenant = await aTenant(t, { offered: LESS_STORAGE, usage: { storageGb: 20 } });
+
+        const preview = await tenant.preview('STANDARD', 'YEARLY', { appliedAt: NOW });
+
+        assert.equal(preview.target.planVersionId, LESS_STORAGE.id);
+        assert.equal(preview.limitsCheck.storageGb.targetMax, 10);
+        assert.equal(preview.limitsCheck.storageGb.exceeded, true);
+        assert.deepEqual([refusals(preview), warnings(preview)], [[], []]);
+    });
+
     test('keeps what the version bound allows where the catalogue given as a file allows less', async (t) => {
         const tenant = await aTenant(t, {
             readsVersions: false,

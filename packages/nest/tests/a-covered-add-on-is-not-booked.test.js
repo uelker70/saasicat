@@ -825,8 +825,11 @@ describe('a sign-up choosing add-ons together', () => {
                 invalidateTenant() {},
             },
             planPreview: {
-                preview: async () => ({ blockers: [], addOnsEnding: [] }),
-                versionOnSaleOf: async () => null,
+                preview: async () => ({
+                    blockers: [],
+                    target: { planVersionId: null },
+                    addOnsEnding: [],
+                }),
             },
             subscriptionUsage: { findForTenant: async () => subscription },
             usageSnapshot: { snapshot: async () => ({}) },

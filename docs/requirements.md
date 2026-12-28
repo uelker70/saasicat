@@ -112,7 +112,7 @@ properties it has while doing it.
 | 3   | Plans and their versions                     | `SC-PLAN-…`  | 32      |
 | 4   | Add-on bundles                               | `SC-BUN-…`   | 115     |
 | 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 62      |
-| 6   | Changing a plan                              | `SC-CHG-…`   | 53      |
+| 6   | Changing a plan                              | `SC-CHG-…`   | 54      |
 | 7   | Cancelling                                   | `SC-CANC-…`  | 45      |
 | 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 13      |
 | 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 154     |
@@ -132,8 +132,8 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 949 entries: 🟢 747 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
-🔵 179 superseded, 🔴 8 withdrawn.
+Of 950 entries: 🟢 747 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
+🔵 180 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -214,6 +214,7 @@ Of 949 entries: 🟢 747 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-CHG-034](#sc-chg-034--the-contract-of-a-change-is-composed-from-what-runs-when-it-is-written),
 [SC-CHG-036](#sc-chg-036--a-plan-change-made-at-once-is-written-with-its-contract-or-not-at-all),
 [SC-CHG-038](#sc-chg-038--a-contract-is-composed-from-what-runs-when-it-is-written-or-not-written),
+[SC-CHG-039](#sc-chg-039--each-add-on-a-new-plan-includes-ends-with-the-change-to-it-and-its-rest-is-credited),
 [SC-CHG-041](#sc-chg-041--a-tenant-who-acts-while-a-change-is-due-acts-on-the-plan-it-changes-to),
 [SC-CHG-042](#sc-chg-042--while-a-change-is-due-acting-and-cancelling-go-by-the-plan-it-changes-to),
 [SC-CHG-044](#sc-chg-044--an-upgrade-made-before-a-late-renewal-is-quoted-for-the-period-that-runs-by-then),
@@ -340,7 +341,7 @@ Of 949 entries: 🟢 747 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-ADM-006](#sc-adm-006--two-actions-require-a-written-reason-before-they-run),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 949 requirements. Do not edit by hand:
+Generated from `requirements/` — 950 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -3431,7 +3432,7 @@ opened it or a change has charged it, even one then refused (`SC-PRIC-153`), the
 one it is in. Cancelling pays nothing back: the tenant pays for the period
 they are in, and it ends normally. Ending a booking at once is a different act: open while a feature
 it grants is withdrawn (`SC-BUN-062`), and done where the plan or another add-on comes to hold every
-feature of the add-on (`SC-CHG-039`, `SC-CHG-049`, `SC-CHG-031`, `SC-BUN-085`, `SC-SUB-061`).
+feature of the add-on (`SC-CHG-054`, `SC-CHG-049`, `SC-CHG-031`, `SC-BUN-085`, `SC-SUB-061`).
 
 _Source:_ #239 · #212 · #357 · #539 · #339 (decided 2026-12-27)
 
@@ -3828,7 +3829,7 @@ discovered after it, and it is stated as a plain sentence rather than a warning,
 for every booking a tenant cancels and a warning that always fires teaches people to skip warnings.
 The two ends that are credited — ending at once while a feature the booking grants is withdrawn
 (`SC-BUN-062`), and the end of an add-on the plan or another add-on comes to hold whole
-(`SC-CHG-039`, `SC-CHG-049`, `SC-CHG-031`, `SC-BUN-085`, `SC-SUB-061`) — are not choices made when
+(`SC-CHG-054`, `SC-CHG-049`, `SC-CHG-031`, `SC-BUN-085`, `SC-SUB-061`) — are not choices made when
 booking. Where the booking itself ends another add-on, the tenant reads that too before confirming:
 which, and what it credits (`SC-BUN-085`).
 
@@ -4055,7 +4056,7 @@ over it for the time being: an add-on needed once a trial ends can be booked dur
 Quotas do not count, and an add-on without features is never covered. One that overlaps only in part
 is sold, and the tenant is told before they confirm which features they would pay for twice. An
 add-on that was running before stays in its contract and can be cancelled like any other, unless
-the plan or another add-on comes to hold every feature of it and ends it (`SC-CHG-039`,
+the plan or another add-on comes to hold every feature of it and ends it (`SC-CHG-054`,
 `SC-CHG-049`, `SC-CHG-031`, `SC-BUN-085`, `SC-SUB-061`), and the line of a cancelled add-on is never
 refused.
 
@@ -7138,7 +7139,7 @@ for; a booking both are true of counts with the latter. Undoing the cancellation
 retirement did not reach says that the plan and the add-ons already include the replacement, rather
 than pointing to it (`SC-BUN-078`). Where a plan version cannot be read, nothing fails for the
 others: that booking is not offered the version and is not counted, its notice waits, and the log
-says so once per run. Where a change ends the add-ons it includes (`SC-CHG-039`), a running booking
+says so once per run. Where a change ends the add-ons it includes (`SC-CHG-054`), a running booking
 is weighed by the version it runs on when the change takes effect: the one a switch of its own, or
 its version's retirement, moves it onto by then.
 
@@ -7722,7 +7723,7 @@ _Tested by:_
 ### SC-BUN-082 — An add-on holds for another only the features it keeps
 
 🟢 💰 Wherever an add-on ends, or a version of one is left out, because the plan and the other running
-add-ons hold every feature of it (`SC-CHG-039`, `SC-CHG-049`, `SC-CHG-031`, `SC-SUB-061`,
+add-ons hold every feature of it (`SC-CHG-054`, `SC-CHG-049`, `SC-CHG-031`, `SC-SUB-061`,
 `SC-BUN-085`, `SC-BUN-076`, `SC-BUN-113`), another add-on counts only with the features it keeps:
 those it brings on the version it runs on that day and on every version it is already set to move
 onto afterwards, by a switch of its own or a retirement it was told of. One whose next version
@@ -9500,6 +9501,14 @@ _Tested by:_
           kept
         - is quoted a change at a version the change can name › none where nothing reads versions,
           priced from the catalogue
+        - is quoted an activation of the plan they are on at the version on sale, which it binds ›
+          priced from that version, with its quotas and features, and named by it
+        - is quoted an activation of the plan they are on at the version on sale, which it binds ›
+          at the version they are bound to where that is on sale
+        - is quoted an activation of the plan they are on at the version on sale, which it binds ›
+          as no change only where they are on that version already
+        - is quoted an activation of the plan they are on at the version on sale, which it binds ›
+          by the year, which that version is sold in or not: ${what}
         - is shown the price they pay › at the version they keep, in either rhythm, not the
           catalogue's
         - is shown the price they pay › as none in a rhythm the version they keep is not sold in,
@@ -9906,22 +9915,24 @@ _Source:_ #539
 🟢 💰 Where a retirement moves a subscription onto the replacement on its date, every add-on running
 beside the plan that the replacement holds whole together with the add-ons that stay ends on that
 date — also where the run that moves it comes later, and never before the booking began — chosen as
-a plan change made now chooses them (`SC-CHG-039`). An add-on booked after that date counts from its
+a plan change made now chooses them (`SC-CHG-054`). An add-on booked after that date counts from its
 booking: what it includes ends then, not on the date, and is credited as of then, not on the invoice
 of the move. Where a change of plan scheduled for a later day is due as well when the move is made,
 an add-on booked from that day on counts beside the plan it changes to, so the change weighs it and
 the move does not. So does another change of plan the subscriber schedules in its place, as it is
-made; a plan they move to at once ends what it includes itself (`SC-CHG-039`). Once no change of
+made; a plan they move to at once ends what it includes itself (`SC-CHG-054`). Once no change of
 plan is to come any more and they stay on the replacement — they chose their plan in place of the
-change, whether or not it was due and however often they chose in between, activated the plan they
-are on, or cancelled so that the change is never made — the add-ons count from that moment on beside
-the replacement, and one it includes ends then, not before. Where the subscriber replaced the change
-before the move was made, nothing is left to it: the move counts each booking since its date from
-that booking, as one made on the date does. One cancelled or ended since the date holds nothing any
-more when a later run weighs it, so another that only it included runs on, or ends with a later
-booking. The contract of the move names each end, and nothing of it is charged from that date,
-whenever the move is made (`SC-PRIC-154`): with DMS at 15 a month and a replacement at 55 from 1
-February, February costs 55.00. Of a period of the add-on that began before the date and was
+change, whether or not it was due and however often they chose in between, or cancelled so that the
+change is never made — the add-ons count from that moment on beside the replacement, and one it
+includes ends then, not before. Where the store cannot end it then, it runs on until they next
+choose their plan, activate it or cancel. Where they activate the plan they are on instead, the
+add-ons count beside the version the activation binds (`SC-CHG-054`). Where the subscriber replaced
+the change before the move was made, nothing is left to it: the move counts each booking since its
+date from that booking, as one made on the date does. One cancelled or ended since the date holds
+nothing any more when a later run weighs it, so another that only it included runs on, or ends with
+a later booking. The contract of the move names each end, and nothing of it is charged from that
+date, whenever the move is made (`SC-PRIC-154`): with DMS at 15 a month and a replacement at 55 from
+1 February, February costs 55.00. Of a period of the add-on that began before the date and was
 charged, the rest from the date is credited on the invoice of the move. An add-on cancelled for
 later ends on the date where the booking store can bring its end forward, and runs to its own day
 where it cannot. The operator's preview of a retirement counts the subscriptions that hold such an
@@ -9970,7 +9981,10 @@ _Tested by:_
         - has Office weighed at each choice: ${what}
         - keeps Office to its own day at every choice: ${what}
         - has Office weighed at the next choice where the store failed at the one before
+        - has Office weighed where they activate the version they are on after the store failed at a
+          choice
         - pays Office until they activate the plan they stay on: ${what}
+        - pays Office until they activate the plan they stay on, ${what}
         - pays Office until their cancellation settles the change to ECO they chose again: by
           ${rhythm}
         - has Office weighed by ECO where their cancellation lands after it: none ends
@@ -11629,6 +11643,14 @@ _Tested by:_
           kept
         - is quoted a change at a version the change can name › none where nothing reads versions,
           priced from the catalogue
+        - is quoted an activation of the plan they are on at the version on sale, which it binds ›
+          priced from that version, with its quotas and features, and named by it
+        - is quoted an activation of the plan they are on at the version on sale, which it binds ›
+          at the version they are bound to where that is on sale
+        - is quoted an activation of the plan they are on at the version on sale, which it binds ›
+          as no change only where they are on that version already
+        - is quoted an activation of the plan they are on at the version on sale, which it binds ›
+          by the year, which that version is sold in or not: ${what}
         - is shown the price they pay › at the version they keep, in either rhythm, not the
           catalogue's
         - is shown the price they pay › as none in a rhythm the version they keep is not sold in,
@@ -11794,6 +11816,15 @@ _Tested by:_
         - is not blocked in the rhythm it does carry a price for
         - a plan on request is blocked in either rhythm
         - a plan that is not marketed is left to the special contract that prices it
+    - a subscriber on an older version of the plan
+        - is quoted an activation of the plan they are on at the version on sale, which it binds ›
+          priced from that version, with its quotas and features, and named by it
+        - is quoted an activation of the plan they are on at the version on sale, which it binds ›
+          at the version they are bound to where that is on sale
+        - is quoted an activation of the plan they are on at the version on sale, which it binds ›
+          as no change only where they are on that version already
+        - is quoted an activation of the plan they are on at the version on sale, which it binds ›
+          by the year, which that version is sold in or not: ${what}
 - `packages/nest/tests/subscription-contract-freeze-service.test.js`
     - a plan without a price for the rhythm is refused before the previous contract is closed
 - `packages/ui-vue-tenant/tests/component/the-configurator-sells-what-is-priced.test.ts`
@@ -12004,7 +12035,7 @@ the term, cancel nothing when they are scheduled: an add-on the target will incl
 charged, until the new plan is there. The run that makes the change (`SC-CHG-037`) ends, with the
 day the change takes effect (`SC-CHG-040`) and never before the booking began, every add-on running
 beside the plan that the target then holds whole together with the add-ons that stay — chosen as a
-plan change made now chooses them (`SC-CHG-039`), and read on that day, not when the change was
+plan change made now chooses them (`SC-CHG-054`), and read on that day, not when the change was
 scheduled. Where the run comes late, an add-on booked after that day counts from its booking: what
 it includes ends then, and is credited as of then, not on the invoice of the change. One cancelled
 or ended since that day holds nothing any more, so another that only it included runs on, or ends
@@ -12197,6 +12228,11 @@ _Source:_ #338
 
 _Tested by:_
 
+- `packages/nest/tests/an-activation-weighs-the-add-ons-beside-the-version-it-binds.test.js`
+    - the contract of an activation that ends DMS
+        - refused before anything is written: DMS runs on beside the old version
+        - not written by the store: the activation stands, DMS has ended, and the account credits it
+          with the contract it writes
 - `packages/nest/tests/onboarding-subscription.test.js`
     - atomic path: successful non-trial plan change freezes the subscription contract
     - an activation whose contract is refused before it is written writes nothing, with the
@@ -12219,7 +12255,7 @@ and when the contract the agreement runs on took effect, and nothing is written.
 still changes such a plan. Where it stops: a contract of the agreement that ends by its date, or is
 terminated, rather than replaced ends the agreement, and a contract after it — even one beginning at
 that very moment — begins a new one, which does not stop an activation; neither does a contract not
-concluded from an offer (`SC-CHG-039`), nor anything in an installation that keeps no contracts.
+concluded from an offer (`SC-CHG-054`), nor anything in an installation that keeps no contracts.
 
 _Source:_ #339
 
@@ -12368,6 +12404,7 @@ _Tested by:_
         - shows what an add-on that ends by then leaves, and is neither refused nor blamed for it
         - is made where usage is above the limits of today already
         - an activation on the plan booked is not refused for usage either
+        - nor where the version on sale, which it binds, allows less than is used
         - keeps what the version bound allows where the catalogue given as a file allows less
     - what was agreed beside the plan
         - special limits and features are counted, higher or lower than the plan’s
@@ -12420,6 +12457,14 @@ _Tested by:_
           kept
         - is quoted a change at a version the change can name › none where nothing reads versions,
           priced from the catalogue
+        - is quoted an activation of the plan they are on at the version on sale, which it binds ›
+          priced from that version, with its quotas and features, and named by it
+        - is quoted an activation of the plan they are on at the version on sale, which it binds ›
+          at the version they are bound to where that is on sale
+        - is quoted an activation of the plan they are on at the version on sale, which it binds ›
+          as no change only where they are on that version already
+        - is quoted an activation of the plan they are on at the version on sale, which it binds ›
+          by the year, which that version is sold in or not: ${what}
         - is shown the price they pay › at the version they keep, in either rhythm, not the
           catalogue's
         - is shown the price they pay › as none in a rhythm the version they keep is not sold in,
@@ -12603,28 +12648,27 @@ _Source:_ #339
 
 ### SC-CHG-039 — Each add-on a new plan includes ends with the change to it, and its rest is credited
 
-🟢 💰 A tenant who moves to a plan that already includes an add-on they pay for does not pay for it
-twice, and need not cancel it first. Where a plan change made now — the tenant's change, or the plan
-chosen at onboarding — moves the subscription onto another plan, every add-on running beside it,
-cancelled for later or not, that the new plan holds whole together with the add-ons that stay ends
-at that moment, whatever its minimum term, also one that was held twice before. Where two add-ons
-are held whole only each with the other, the dearer per month ends and the other stays, the older
-ending where they cost the same, so no feature is lost. What is left of the period charged for an
-ended add-on is set off, as a line of its own, on the invoice of the change, or on one of its own
-where that period was charged in another currency: Standard at 49 to Business at 99 on day 15 of 30,
-with DMS at 15 a month running, costs 25.00 less 7.50 for DMS, so 17.50. A rest greater than what
-the change costs becomes a credit the operator pays out (`SC-PRIC-083`). The contract the change
-writes names each add-on it ended, and the preview names each with what it credits, what is left to
-pay and what goes to the account.
+🔵 _(Superseded on 2026-12-28 by `SC-CHG-054`.)_ 💰 A tenant who moves to a plan that already includes
+an add-on they pay for does not pay for it twice, and need not cancel it first. Where a plan change
+made now — the tenant's change, or the plan chosen at onboarding — moves the subscription onto
+another plan, every add-on running beside it, cancelled for later or not, that the new plan holds
+whole together with the add-ons that stay ends at that moment, whatever its minimum term, also one
+that was held twice before. Where two add-ons are held whole only each with the other, the dearer
+per month ends and the other stays, the older ending where they cost the same, so no feature is
+lost. What is left of the period charged for an ended add-on is set off, as a line of its own, on
+the invoice of the change, or on one of its own where that period was charged in another currency:
+Standard at 49 to Business at 99 on day 15 of 30, with DMS at 15 a month running, costs 25.00 less
+7.50 for DMS, so 17.50. A rest greater than what the change costs becomes a credit the operator pays
+out (`SC-PRIC-083`). The contract the change writes names each add-on it ended, and the preview
+names each with what it credits, what is left to pay and what goes to the account.
 
 An add-on runs on where it brings a feature the plan lacks, or a quota — then the preview says that
 the plan already includes its features. A change that keeps the plan — of rhythm, or an onboarding
 onto the plan the subscription is on — ends nothing, and neither does a change that is refused
-(`SC-CHG-024`); an add-on that a retirement's move had left to a change of plan it takes the place
-of is weighed all the same (`SC-SUB-061`).
+(`SC-CHG-024`).
 
 Where the contract of the change cannot be written, nothing of the change is: the plan is as it was,
-and the add-ons run on (`SC-CHG-048`). The plan chosen at onboarding stands where only writing its
+and the add-ons run on (`SC-CHG-036`). The plan chosen at onboarding stands where only writing its
 contract fails (`SC-CHG-027`). Where an add-on's cancellation moved between the preview and the
 change, nothing changes, and the tenant's plan change wizard asks for the preview again. Where the
 booking store cannot end an add-on cancelled for later early, it runs to its day, and the preview
@@ -12632,6 +12676,49 @@ names that day, paid for twice until then. Nothing is credited where nothing was
 trial, or where the installation keeps no account of charges.
 
 _Source:_ #539 (decided 2026-12-24)
+
+### SC-CHG-054 — An add-on a change or an activation includes ends with it, its rest credited
+
+🟢 💰 A tenant whose plan comes to include an add-on they pay for does not pay for it twice, and need
+not cancel it first. Where a plan change made now moves the subscription onto another plan, or an
+activation at onboarding binds another plan or another version of its plan, every add-on running
+beside it, cancelled for later or not, that the version bound holds whole together with the add-ons
+that stay ends at that moment, whatever its minimum term, also one that was held twice before. Where
+two add-ons are held whole only each with the other, the dearer per month ends and the other stays,
+the older ending where they cost the same, so no feature is lost. What is left of the period charged
+for an ended add-on is set off, as a line of its own, on the invoice of the change, or on one of its
+own where that period was charged in another currency: Standard at 49 to Business at 99 on day 15 of
+30, with DMS at 15 a month running, costs 25.00 less 7.50 for DMS, so 17.50. A rest greater than
+what the change costs becomes a credit the operator pays out (`SC-PRIC-083`). The contract the
+change writes names each add-on it ended, and the preview of a plan change names each with what it
+credits, what is left to pay and what goes to the account.
+
+An activation binds the version on sale, also of the plan the subscription is on, and weighs the
+add-ons beside that version: Standard at 49 with DMS at 15, activated again on 20 December while a
+version at 52 that includes DMS is on sale, costs 52 a month from then on, not 67, and 5.81 is
+credited for the 12 of 31 days left of DMS. Where another version goes on sale before the activation
+is written, it is refused as changed and nothing is written, so no add-on ends beside a version that
+lacks it. It ends nothing only where the subscription is on the version on sale already, no change
+to another version is scheduled, and nothing is left over that a store could not end before
+(`SC-SUB-061`). Such a change is taken off by the activation and made by nobody, so the add-ons it
+would have weighed are weighed beside the version the activation binds (`SC-SUB-061`). Where nothing
+reads plan versions, an activation of the plan the subscription is on binds no other version.
+
+An add-on runs on where it brings a feature the plan lacks, or a quota — then the preview says that
+the plan already includes its features. A change of rhythm keeps the version and ends nothing; an
+add-on that a retirement's move had left to a change of plan it takes the place of is weighed all
+the same (`SC-SUB-061`). A change or an activation that is refused ends nothing (`SC-CHG-024`).
+
+Where the contract of the change cannot be written, nothing of the change is: the plan is as it was,
+and the add-ons run on (`SC-CHG-048`). An activation asks its contract first, and refused, it ends
+nothing; where only writing the contract fails, the activation stands with the ends it made
+(`SC-CHG-027`). Where an add-on's cancellation moved between the preview and the change, nothing
+changes, and the tenant's plan change wizard asks for the preview again. Where the booking store
+cannot end an add-on cancelled for later early, it runs to its day, and the preview names that day,
+paid for twice until then. Nothing is credited where nothing was charged, as in a trial, or where
+the installation keeps no account of charges.
+
+_Source:_ #539 (decided 2026-12-24), #339 (decided 2026-12-28)
 
 <!-- BEGIN proof -->
 
@@ -12776,6 +12863,28 @@ _Tested by:_
         - where one of two add-ons moved as it is ended, the other ends and is recorded, and the one
           that moved runs on with no record
         - a booking another request cancelled first runs on, and the activation names it
+- `packages/nest/tests/an-activation-weighs-the-add-ons-beside-the-version-it-binds.test.js`
+    - an activation of the plan a tenant is on, at a newer version
+        - that includes DMS ends it, credits 5.81, and a month costs 52 instead of 67
+        - that does not include DMS leaves it running, and a month costs 67
+        - asks for it by the price, the quotas and the ends of the version it binds
+        - ends the dearer of two it includes only with each other, and the other stays
+        - leaves an add-on with a quota running, though it includes its features
+        - ends DMS, cancelled for 1 January, ${what}
+        - credits the month of DMS alike from ${from} to ${to}
+        - ends DMS in a trial, where nothing was charged and nothing is credited or recorded
+        - ends DMS and credits nothing where the installation keeps no account
+        - ends DMS once where it is asked for again a day later
+    - an activation at the version the tenant is on already, which includes DMS
+        - ends nothing, and a month goes on costing 67
+        - ${endsDms ? 'ends DMS' : 'ends nothing'} where it takes a change ${what} off
+    - a version put on sale while an activation is decided
+        - ${what}${when}: refused as changed, nothing written, and made at the next click
+        - is no matter to a store that binds no version
+    - the contract of an activation that ends DMS
+        - refused before anything is written: DMS runs on beside the old version
+        - not written by the store: the activation stands, DMS has ended, and the account credits it
+          with the contract it writes
 - `packages/nest/tests/an-add-on-is-weighed-by-the-names-of-today.test.js`
     - a plan change ends the add-on its plan holds under another name
         - made now: 25.00 for the plan, 7.50 credited, 17.50 left to pay, and nothing said to be new
@@ -12788,6 +12897,16 @@ _Tested by:_
         - from a plan that names the feature by its old key to one that names it by the new one,
           nothing is lost and nothing gained
         - where nothing was replaced, the change ends nothing and brings the feature as new: 25.00
+- `packages/nest/tests/plan-change-preview.test.js`
+    - a subscriber on an older version of the plan
+        - is quoted an activation of the plan they are on at the version on sale, which it binds ›
+          priced from that version, with its quotas and features, and named by it
+        - is quoted an activation of the plan they are on at the version on sale, which it binds ›
+          at the version they are bound to where that is on sale
+        - is quoted an activation of the plan they are on at the version on sale, which it binds ›
+          as no change only where they are on that version already
+        - is quoted an activation of the plan they are on at the version on sale, which it binds ›
+          by the year, which that version is sold in or not: ${what}
 - `packages/ui-vue-tenant/tests/component/an-upgrade-says-what-it-is-charged-for.test.ts`
     - a change says which add-ons it ends and what it credits for them
         - one add-on (Example A): what it is credited, and what is left to pay today
@@ -13130,7 +13249,10 @@ _Tested by:_
         - has Office weighed at each choice: ${what}
         - keeps Office to its own day at every choice: ${what}
         - has Office weighed at the next choice where the store failed at the one before
+        - has Office weighed where they activate the version they are on after the store failed at a
+          choice
         - pays Office until they activate the plan they stay on: ${what}
+        - pays Office until they activate the plan they stay on, ${what}
         - pays Office until their cancellation settles the change to ECO they chose again: by
           ${rhythm}
         - has Office weighed by ECO where their cancellation lands after it: none ends
@@ -13886,7 +14008,7 @@ _Tested by:_
 replacement of a retired version before its date (`SC-SUB-059`), does not pay twice for an add-on
 that version includes. Every add-on running beside the plan that the version taken holds whole
 together with the add-ons that stay ends at the moment the version is bound, chosen and credited as
-a plan change made now chooses and credits them (`SC-CHG-039`). Its rest is set off, on the invoice
+a plan change made now chooses and credits them (`SC-CHG-054`). Its rest is set off, on the invoice
 of the switch, against what the switch costs — the difference between what the contract in force
 bills for the plan and the price of the version taken, for what is left of the period: a version
 that costs 3.00 more for the rest of the period, taken with 7.50 left of DMS, leaves nothing to pay
@@ -16836,7 +16958,7 @@ _Source:_ #212 · release 1.0.0-rc.6 · #357 · #539
 of it is free rather than producing a credit, and a cancellation is never refunded pro rata. Two
 kinds of end credit the unused rest of what was charged: a subscription or a booking ended at once
 while a feature it holds is withdrawn (`SC-PRIC-075`), and an add-on ended because the plan or
-another add-on comes to hold every feature of it (`SC-CHG-039`, `SC-CHG-049`, `SC-CHG-031`,
+another add-on comes to hold every feature of it (`SC-CHG-054`, `SC-CHG-049`, `SC-CHG-031`,
 `SC-BUN-085`, `SC-SUB-061`), whose rest is set off on the invoice of what ended it, or credited on
 one of its own where a change made late ends it as of an add-on booked since. SaaSiCat itself
 never initiates a refund.
@@ -16976,6 +17098,14 @@ _Tested by:_
           kept
         - is quoted a change at a version the change can name › none where nothing reads versions,
           priced from the catalogue
+        - is quoted an activation of the plan they are on at the version on sale, which it binds ›
+          priced from that version, with its quotas and features, and named by it
+        - is quoted an activation of the plan they are on at the version on sale, which it binds ›
+          at the version they are bound to where that is on sale
+        - is quoted an activation of the plan they are on at the version on sale, which it binds ›
+          as no change only where they are on that version already
+        - is quoted an activation of the plan they are on at the version on sale, which it binds ›
+          by the year, which that version is sold in or not: ${what}
         - is shown the price they pay › at the version they keep, in either rhythm, not the
           catalogue's
         - is shown the price they pay › as none in a rhythm the version they keep is not sold in,

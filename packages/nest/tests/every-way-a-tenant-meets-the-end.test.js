@@ -158,6 +158,7 @@ function routes(subscription) {
                         isImmediate: false,
                         effectiveAt: null,
                         blockers: [],
+                        target: { planVersionId: null },
                         addOnsEnding: [],
                     };
                 },

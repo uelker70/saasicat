@@ -138,7 +138,7 @@ describe('an add-on the plan or another add-on holds under another name is not s
 });
 
 // @requirement SC-BUN-102 — What an add-on duplicates is weighed by the names features go by today
-// @requirement SC-CHG-039 — Each add-on a new plan includes ends with the change to it, and its rest is credited
+// @requirement SC-CHG-054 — An add-on a change or an activation includes ends with it, its rest credited
 describe('a plan change ends the add-on its plan holds under another name', () => {
     test('made now: 25.00 for the plan, 7.50 credited, 17.50 left to pay, and nothing said to be new', async (t) => {
         const tenant = await tenantOn(t, { addOns: [RENAMING.new] });

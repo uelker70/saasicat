@@ -679,6 +679,23 @@ describe('a tenant who takes the place of a due change that fails at every run',
         assert.deepEqual(await chargedFromNewYear(tenant), [64, 67.16, 62]);
     });
 
+    test('has Office weighed where they activate the version they are on after the store failed at a choice', async (t) => {
+        const tenant = await actsWhileEcoFails(t, {
+            steps: [...LATE, [THE_TWENTY_FIRST, ({ activates }) => activates('STANDARD')]],
+            onSale: { ...ON_SALE, STANDARD: 'pv-standard-5' },
+            async act(asked) {
+                asked.failAt('end', new Error('the store is down'));
+                await asked.change('STANDARD');
+                assert.equal(bookingOf(asked, OFFICE).canceledAt, null);
+            },
+        });
+
+        assert.equal(tenant.account.subscription.planVersion.id, 'pv-standard-5');
+        assert.deepEqual(bookingOf(tenant, OFFICE).canceledEffectiveAt, THE_TWENTY_FIRST);
+        assert.equal(bookingOf(tenant, PLANNER).canceledAt, null);
+        assert.deepEqual(credits(tenant.account), [[bookingOf(tenant, OFFICE).id, -5.32]]);
+    });
+
     for (const [what, options] of Object.entries({
         'in place of ECO due': { steps: LATE },
         'in place of ECO chosen again': {
@@ -695,6 +712,28 @@ describe('a tenant who takes the place of a due change that fails at every run',
 
             assert.equal(tenant.account.subscription.planVersion.id, 'pv-standard-5');
             assert.equal(tenant.account.subscription.pendingPlan, null);
+            assert.deepEqual(bookingOf(tenant, OFFICE).canceledEffectiveAt, THE_TWENTIETH);
+            assert.deepEqual(credits(tenant.account), [[bookingOf(tenant, OFFICE).id, -5.81]]);
+        });
+    }
+
+    for (const [what, options] of Object.entries({
+        'on a version at 47 on sale since, with DMS as well': {
+            onSale: { ...ON_SALE, STANDARD: 'pv-standard-2' },
+        },
+        'a day before the date of the move, onto the replacement': {
+            onSale: { ...ON_SALE, STANDARD: 'pv-standard-5' },
+            movesOn: at('2026-12-21T00:00'),
+        },
+    })) {
+        test(`pays Office until they activate the plan they stay on, ${what}`, async (t) => {
+            const tenant = await actsWhileEcoFails(t, {
+                steps: options.movesOn ? [] : LATE,
+                ...options,
+                act: ({ activates }) => activates('STANDARD'),
+            });
+
+            assert.equal(tenant.account.subscription.planVersion.id, options.onSale.STANDARD);
             assert.deepEqual(bookingOf(tenant, OFFICE).canceledEffectiveAt, THE_TWENTIETH);
             assert.deepEqual(credits(tenant.account), [[bookingOf(tenant, OFFICE).id, -5.81]]);
         });
