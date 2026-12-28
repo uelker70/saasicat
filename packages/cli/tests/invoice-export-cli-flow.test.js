@@ -9,9 +9,9 @@
 
 // @requirement SC-ADM-068 — The invoice register's export is one archive whose bytes repeat
 
-import { describe, test } from 'node:test';
+import { after, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -44,6 +44,10 @@ const ARCHIVE = {
 };
 const OPTIONS = { from: '2026-01', until: '2026-12', asOf: '2027-01-15T10:00', locale: 'de' };
 
+const scratch = mkdtempSync(join(tmpdir(), 'invoice-export-'));
+after(() => rmSync(scratch, { recursive: true, force: true }));
+const emptyFolder = () => mkdtempSync(join(scratch, 'out-'));
+
 function setUp({ refusal = null } = {}) {
     const asked = [];
     const exports = {
@@ -54,7 +58,7 @@ function setUp({ refusal = null } = {}) {
         },
     };
     const ctx = recordingContext();
-    const out = mkdtempSync(join(tmpdir(), 'invoice-export-'));
+    const out = emptyFolder();
     return { ctx, asked, out, flow: new InvoiceExportCliFlow(ctx, exports) };
 }
 
@@ -73,7 +77,7 @@ describe('an export the command writes', () => {
         const { flow, asked, out } = setUp();
 
         await flow.export({ ...OPTIONS, out });
-        await flow.export({ out: mkdtempSync(join(tmpdir(), 'invoice-export-')) });
+        await flow.export({ out: emptyFolder() });
 
         assert.deepEqual(asked, [
             OPTIONS,
