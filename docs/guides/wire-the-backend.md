@@ -5068,24 +5068,24 @@ the replacement's price once that contract exists, however late it comes (`SC-PR
 the notice period and the terms the subscriber agreed to. A run that comes only after the
 subscription has ended still makes the move: a version at 49 replaced by one at 52 from 1 February,
 on a subscription that ends on 1 March and is moved after it, charges 49 for January and 52 for
-February. Its contract begins just before the end and ends with the subscription. One ended at once
-has no contract left to succeed and is not moved; a tenant who ends it so under a feature withdrawal
-has a due move made first (`SC-CHG-051`). Each move is
-audited as `PLAN_VERSION_RETIREMENT_MOVE`, naming the add-ons it ended in `addOnsEnded`, by the
-actor `job:platform:retirement-moves`. The move, the add-ons it ends and its contract are written on
-one transaction: where one of them cannot be written, none is, and the subscription and its add-ons
-stay as they were. A move that cannot be made is audited as `PLAN_VERSION_RETIREMENT_MOVE_FAILED`,
-once per reason, tried again by every run, and shown as overdue beside the retired version in the
-plan cockpit, with the ones moved, waiting and ended (`SC-SUB-033`). One of them carries the reason
-`no-contract`: the subscription's contract ended after the announcement and none is in force, so the
-move would write one nobody concluded; it is made by the first run after one is (`SC-SUB-055`).
-`contract-refused` names the refusal in `code` and its values in `params`, such as the add-on that
-has no price beside the replacement, and is audited anew for the next code or add-on;
-`contract-not-written` carries the store's `error`. Of the ones not told yet it says why each notice
-waits — the retirement no longer reaches them, the replacement's plan could not carry their add-ons
-at the date, the twelve-month limit, or nobody has been reached yet, each counted by the first that
-holds it back (`SC-SUB-039`). With `versionNotices.includeCron: false`, call
-`VersionRetirementService.sendUndelivered(new Date())`,
+February. Its contract begins in place of the one in force at the end, on the date or, where that
+one began later, just after it did, and ends with the subscription. One ended at once has no
+contract left to succeed and is not moved; a tenant who ends it so under a feature withdrawal has a
+due move made first (`SC-CHG-051`). Each move is audited as `PLAN_VERSION_RETIREMENT_MOVE`, naming
+the add-ons it ended in `addOnsEnded`, by the actor `job:platform:retirement-moves`. The move, the
+add-ons it ends and its contract are written on one transaction: where one of them cannot be
+written, none is, and the subscription and its add-ons stay as they were. A move that cannot be made
+is audited as `PLAN_VERSION_RETIREMENT_MOVE_FAILED`, once per reason, tried again by every run, and
+shown as overdue beside the retired version in the plan cockpit, with the ones moved, waiting and
+ended (`SC-SUB-033`). One of them carries the reason `no-contract`: the subscription's contract
+ended after the announcement and none is in force, so the move would write one nobody concluded; it
+is made by the first run after one is (`SC-SUB-055`). `contract-refused` names the refusal in `code`
+and its values in `params`, such as the add-on that has no price beside the replacement, and is
+audited anew for the next code or add-on; `contract-not-written` carries the store's `error`. Of the
+ones not told yet it says why each notice waits — the retirement no longer reaches them, the
+replacement's plan could not carry their add-ons at the date, the twelve-month limit, or nobody has
+been reached yet, each counted by the first that holds it back (`SC-SUB-039`). With
+`versionNotices.includeCron: false`, call `VersionRetirementService.sendUndelivered(new Date())`,
 `RetirementReminderService.remindDue(new Date())` and `RetirementMoveService.moveDue(new Date())`
 from your own scheduler, as you call `VersionNoticeService.sendDue`. The first sends the notices an
 announcement could not send at once; a scheduler without it leaves those retirements waiting for

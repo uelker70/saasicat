@@ -9930,6 +9930,7 @@ December where the change was made only after the move. Now it is 49, and 52 fro
 | the constructor of `PendingPlanMaterializationService`                               | takes the `RetirementMoveService` as its last argument, optional                                                                                                                          |
 | the contract of the switch and of the move                                           | composed with `ContractFreezePort.composeForAChange`, whose `change.terms` name the retirement and the price held, and written with `writeOfAChange`; no longer with `freezeOnPlanChange` |
 | the constructors of `RetirementSwitchService` and `RetirementMoveService`            | without the `EntitlementService`, which was their fourth argument                                                                                                                         |
+| `ContractFreezePort`                                                                 | also `contractInForceSince(tenantId, at)`                                                                                                                                                 |
 | `ImmediatePlanChangeInput.restoresQuotedVersion`                                     | gone                                                                                                                                                                                      |
 | `SubscriptionBundleRepository.moveToVersion`, `scheduleVersion`, `unscheduleVersion` | take the caller's transaction last, optional, and write and read back on it where one is given                                                                                            |
 
@@ -9957,6 +9958,9 @@ left.
 5. **Where you implement `TenantSubscriptionWritePort` yourself**, delete what handles
    `restoresQuotedVersion`. A version that takes no bookings any more is refused as for every other
    change.
+6. **Where you implement `ContractFreezePort` yourself** — a stand-in in your tests included —
+   implement `contractInForceSince`: when the contract of the tenant in force at `at` began, or null
+   where none is. `SubscriptionContractFreezeService` implements it.
 
 **There is no migration, and no codemod step.** `SC-CHG-052` is new. `SC-CHG-048` supersedes
 `SC-CHG-036`, `SC-CHG-049` supersedes `SC-CHG-030`, `SC-CHG-050` supersedes `SC-CHG-038`,

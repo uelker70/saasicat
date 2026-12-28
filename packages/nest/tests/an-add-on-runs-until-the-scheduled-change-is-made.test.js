@@ -233,6 +233,7 @@ async function aTenant() {
             },
             writeOfAChange: (...args) => freeze.writeOfAChange(...args),
             hasContractInForce: (...args) => freeze.hasContractInForce(...args),
+            contractInForceSince: (...args) => freeze.contractInForceSince(...args),
         },
         usage: { findForTenant: async () => ({ ...subscription }) },
         settings: { timeZone: 'UTC' },

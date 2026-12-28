@@ -30,7 +30,12 @@ export type ContractFailure =
       }
     | { readonly reason: 'contract-not-written'; readonly error: string };
 
-/** The time it is while something begun at `now` works, counted on from that moment. */
+/**
+ * The time it is while something begun at `now` works, counted on from that
+ * moment. Begun once, and handed on to whatever is made on the way: a second one
+ * begun from the same `now` would start over there, and find no contract in
+ * force where one was concluded while the work went on.
+ */
 export function countingOnFrom(now: Date): () => Date {
     const began = Date.now();
     return () => new Date(now.getTime() + Math.max(0, Date.now() - began));
@@ -40,8 +45,13 @@ export function countingOnFrom(now: Date): () => Date {
  * The last moment before `moment` a contract's dates can name: they are
  * stored to the millisecond, and a JavaScript date holds no finer time.
  */
-export function momentBefore(moment: Date): Date {
+function momentBefore(moment: Date): Date {
     return new Date(moment.getTime() - 1);
+}
+
+/** The first moment after `moment` a contract's dates can name. */
+export function momentAfter(moment: Date): Date {
+    return new Date(moment.getTime() + 1);
 }
 
 /** `now`, or the last moment the subscription still ran where it has ended by then. */
@@ -49,8 +59,6 @@ export function lastMomentRunning(cancellation: CancellationDates, now: Date): D
     const endsAt = cancellationLandsAt(cancellation);
     return endsAt && endsAt <= now ? momentBefore(endsAt) : now;
 }
-
-type ContractsInForce = Pick<ContractFreezePort, 'hasContractInForce'>;
 
 /**
  * Whether a contract is in force for a change a run makes to succeed: now, or
@@ -60,7 +68,7 @@ type ContractsInForce = Pick<ContractFreezePort, 'hasContractInForce'>;
  * leaves none: its contract is over, whenever it is asked for.
  */
 export function hasContractToSucceed(
-    contractFreeze: ContractsInForce,
+    contractFreeze: Pick<ContractFreezePort, 'hasContractInForce'>,
     tenantId: string,
     cancellation: CancellationDates,
     now: Date,
@@ -69,30 +77,30 @@ export function hasContractToSucceed(
 }
 
 /**
- * When the contract of a change begins that a run makes after its date and that
- * keeps the subscription's period: at `now`, or just before the end where the
- * subscription has ended by then, so it ends with it. Never at the date itself:
- * what was agreed and charged since then stands. A contract cannot be ended at
- * the moment it began, so where one began in that very millisecond, a
- * millisecond later.
+ * When the contract of a change begins that a run makes at `now`, after its
+ * date: at `from`, unless the contract whose place it takes began then or
+ * since. Nothing can end a contract at the moment it began or before it, so it
+ * then begins as the run makes the change, a millisecond later where that
+ * contract began in this very one.
  *
- * Just before the end is the moment before the last one it ran: a change the
- * subscriber scheduled for after the date is made next, and its contract needs
- * a moment of its own between this one's beginning and the end.
+ * Where the subscription has ended by `now`, that is a millisecond after the
+ * contract in force at the end began, and not a moment counted back from the
+ * end. A change and a retirement's move can both be made after the end, in
+ * either order, each in place of the contract the one before wrote: however many
+ * there are, each begins after the last and leaves the next one room.
  */
 export async function lateContractBeginsAt(
-    contractFreeze: ContractsInForce | null,
+    contractFreeze: Pick<ContractFreezePort, 'contractInForceSince'> | null,
     tenantId: string,
     cancellation: CancellationDates,
-    now: Date,
+    { from, now }: { readonly from: Date; readonly now: Date },
 ): Promise<Date> {
     const latest = lastMomentRunning(cancellation, now);
-    const moment = latest < now ? momentBefore(latest) : now;
-    if (!contractFreeze) return moment;
-    const beganAtIt =
-        (await contractFreeze.hasContractInForce(tenantId, moment)) &&
-        !(await contractFreeze.hasContractInForce(tenantId, momentBefore(moment)));
-    return beganAtIt ? new Date(moment.getTime() + 1) : moment;
+    const since = (await contractFreeze?.contractInForceSince(tenantId, latest)) ?? null;
+    if (!since || since < from) return from;
+    const next = momentAfter(since);
+    const hasEnded = latest < now;
+    return hasEnded || next > now ? next : now;
 }
 
 /**

@@ -5,6 +5,7 @@
 
 import type { SubscriptionUsageRecord } from '@saasicat/core';
 
+import { countingOnFrom } from './a-change-a-run-makes.js';
 import type { PendingPlanMaterializationService } from './pending-plan-materialization.service.js';
 import type { RetirementMoveService } from './retirement-move.service.js';
 
@@ -29,7 +30,11 @@ export async function makesWhatWasDue(
     read: SubscriptionUsageRecord,
     now: Date,
 ): Promise<boolean> {
-    if (await dueChanges?.makeDueChangeOf(tenantId, read, now)) return true;
-    const move = await dueMoves?.makeDueMoveOf(tenantId, read, now, { aheadOfItsChange: true });
+    const clock = countingOnFrom(now);
+    if (await dueChanges?.makeDueChangeOf(tenantId, read, now, clock)) return true;
+    const move = await dueMoves?.makeDueMoveOf(tenantId, read, now, {
+        clock,
+        aheadOfItsChange: true,
+    });
     return move === 'made';
 }

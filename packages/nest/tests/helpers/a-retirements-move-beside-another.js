@@ -160,8 +160,8 @@ export async function assertTheMoveFollowsABooking(t, installation) {
 }
 
 /**
- * A run that comes four days after the subscription ended: its contract begins
- * and ends with the last day it ran, its last month is charged at 52 — 101 with
+ * A run that comes four days after the subscription ended: its contract
+ * begins on the date and ends with it, its last month is charged at 52 — 101 with
  * the one before —, and the next run finds nothing.
  */
 export async function assertAMoveAfterTheEndIsCharged(t, installation) {
@@ -180,7 +180,7 @@ export async function assertAMoveAfterTheEndIsCharged(t, installation) {
     assert.deepEqual(
         contracts.map(({ until, names }) => [until, names.find(([id]) => id !== null)]).sort(),
         [
-            ['2027-01-15', [STANDARD.id, 49]],
+            [RETIRED_FROM, [STANDARD.id, 49]],
             [NEXT_END, [STANDARD_2.id, 52]],
         ],
     );

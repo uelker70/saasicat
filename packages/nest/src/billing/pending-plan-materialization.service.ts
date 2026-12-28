@@ -41,7 +41,7 @@ import {
     countingOnFrom,
     failureOfTheContract,
     lastMomentRunning,
-    momentBefore,
+    lateContractBeginsAt,
     untilItsContractHolds,
     type ContractFailure,
     type DueChangeFirst,
@@ -276,6 +276,9 @@ export class PendingPlanMaterializationService {
      * A move due after the change waits for it, and is made here once the
      * change is.
      *
+     * `clock` is the time it is by then, where the caller has had something else
+     * made since `now`.
+     *
      * Asked of every action a tenant takes, so where `read` holds no change
      * that is due it reads nothing. What is due is the query port's to say:
      * a change it does not name yet is left as it is. It answers for every
@@ -289,20 +292,24 @@ export class PendingPlanMaterializationService {
         tenantId: string,
         read: SubscriptionUsageRecord,
         now: Date,
+        clock: () => Date = countingOnFrom(now),
     ): Promise<boolean> {
         const due = dueChangeOf(read, now, installationZoneOf(this.settings));
         if (!due) return false;
-        const isMoved = await this.settlesTheChangeOf(tenantId, due, now);
-        if (isMoved) await this.makeTheMoveAfter(tenantId, now);
+        const isMoved = await this.settlesTheChangeOf(tenantId, due, { now, clock });
+        if (isMoved) await this.makeTheMoveAfter(tenantId, { now, clock });
         return isMoved;
     }
 
     /** Makes the retirement's move of `tenantId` that was due after its change, now made. */
-    private async makeTheMoveAfter(tenantId: string, now: Date): Promise<void> {
+    private async makeTheMoveAfter(
+        tenantId: string,
+        { now, clock }: Pick<Making, 'now' | 'clock'>,
+    ): Promise<void> {
         if (!this.dueMoves) return;
         try {
             const read = await this.usage?.findForTenant(tenantId);
-            if (read) await this.dueMoves.makeDueMoveOf(tenantId, read, now);
+            if (read) await this.dueMoves.makeDueMoveOf(tenantId, read, now, { clock });
         } catch (error) {
             this.logger.error(
                 `The subscription of tenant ${tenantId} could not be read for a retirement's ` +
@@ -315,11 +322,15 @@ export class PendingPlanMaterializationService {
      * Makes the change of `tenantId` due since `due`, as the query names it, and
      * answers whether its subscription moved: the change, or a move before it.
      */
-    private async settlesTheChangeOf(tenantId: string, due: Date, now: Date): Promise<boolean> {
+    private async settlesTheChangeOf(
+        tenantId: string,
+        due: Date,
+        { now, clock }: Pick<Making, 'now' | 'clock'>,
+    ): Promise<boolean> {
         const timeZone = installationZoneOf(this.settings);
         const making: Making = {
             now,
-            clock: countingOnFrom(now),
+            clock,
             periodAt: () => now,
             named: () =>
                 readAcrossTenants(this.rlsBypass, () => this.query.findDuePendingPlanChanges(now)),
@@ -456,7 +467,7 @@ export class PendingPlanMaterializationService {
         if (!(scheduledFor instanceof Date)) return { outcome: scheduledFor, movedFirst: false };
         let first: DueChangeFirst;
         try {
-            first = await this.makeDueMoveBefore(found, scheduledFor, making.now);
+            first = await this.makeDueMoveBefore(found, scheduledFor, making);
         } catch (error) {
             return { outcome: await this.notMade(found, null, error), movedFirst: false };
         }
@@ -478,12 +489,15 @@ export class PendingPlanMaterializationService {
     private async makeDueMoveBefore(
         change: DuePendingPlanChange,
         scheduledFor: Date,
-        now: Date,
+        { now, clock }: Making,
     ): Promise<DueChangeFirst> {
         if (!this.dueMoves) return 'none-due';
         const read = await this.schedulingAsFound(change, scheduledFor);
         if (!read) return 'none-due';
-        return this.dueMoves.makeDueMoveOf(change.tenantId, read, now, { dueBy: scheduledFor });
+        return this.dueMoves.makeDueMoveOf(change.tenantId, read, now, {
+            clock,
+            dueBy: scheduledFor,
+        });
     }
 
     /** Makes the change of the tenant of `before`, as the query names it once a move was made. */
@@ -647,7 +661,7 @@ export class PendingPlanMaterializationService {
      * the lock: the window it opens, what the store writes, the add-ons it ends
      * then and the contract it concludes. Everything the subscriber was shown
      * counts from that moment, however late the run comes; only the contract
-     * may have to begin later (`contractBeginsAt`), at `now`, and the window is
+     * may have to begin later (`contractBeginsAt`), and the window is
      * the period that runs at `periodAt`, counted on from there: what the
      * subscriber does next is decided on the period they are in, and the
      * account charges those in between. A change that cannot be made throws
@@ -670,11 +684,10 @@ export class PendingPlanMaterializationService {
         const cancellation: CancellationDates = read ?? change;
         // Opened in the installation's zone, which the row records with it.
         const timeZone = installationZoneOf(this.settings);
-        const contractFrom = await this.contractBeginsAt(
-            change.tenantId,
-            scheduledFor,
-            lastMomentRunning(cancellation, now),
-        );
+        const contractFrom = await this.contractBeginsAt(change.tenantId, scheduledFor, {
+            cancellation,
+            now,
+        });
         const period = periodRunningAt(
             scheduledFor,
             cycle,
@@ -886,41 +899,33 @@ export class PendingPlanMaterializationService {
      *
      * Except where a contract that began at or after that moment is in force —
      * an add-on booked or a contract renewed while the change was due and not
-     * yet made, or one concluded to begin at that very moment. A contract
-     * cannot be ended before it began, nor at the moment it began, so the new
-     * one cannot reach back over it; it then begins when the run makes the
-     * change, and the log says so — a millisecond later where that contract
-     * began in this very one. Its plan line says that it prices from the
-     * moment scheduled for (`contractsAsPriced`), so the price does not wait
-     * with it. Where the subscription has ended by now, it begins at the last
-     * moment it was still running. Where no contract is in force at all,
-     * nothing stands in the way.
-     *
-     * The question is asked of the moment just before the one scheduled for:
-     * a contract in force then is the one the change ends, as long as it is
-     * still live. A contract that a successor replaced is in force at no
-     * moment, however early — the store reads which contract is live, not
-     * which one was.
+     * yet made, or one concluded to begin at that very moment. The new one
+     * cannot reach back over it; it then begins when the run makes the change,
+     * or, once the subscription has ended, just after that contract began
+     * (`lateContractBeginsAt`), and the log says so. Its plan line says that it
+     * prices from the moment scheduled for (`contractsAsPriced`), so the price
+     * does not wait with it. Where no contract is in force at all, nothing
+     * stands in the way.
      */
     private async contractBeginsAt(
         tenantId: string,
         scheduledFor: Date,
-        latest: Date,
+        { cancellation, now }: { readonly cancellation: CancellationDates; readonly now: Date },
     ): Promise<Date> {
-        if (!this.contractFreeze) return scheduledFor;
-        if (await this.contractFreeze.hasContractInForce(tenantId, momentBefore(scheduledFor))) {
-            return scheduledFor;
+        const begins = await lateContractBeginsAt(this.contractFreeze, tenantId, cancellation, {
+            from: scheduledFor,
+            now,
+        });
+        if (begins > scheduledFor) {
+            this.logger.log(
+                `The contract of the scheduled change of tenant ${tenantId} begins at ` +
+                    `${begins.toISOString()} rather than at ${scheduledFor.toISOString()}, the ` +
+                    'moment it was scheduled for: a contract that began at or after that moment ' +
+                    'is in force, and the new one cannot begin before it. The change is priced ' +
+                    'from the moment it was scheduled for.',
+            );
         }
-        if (!(await this.contractFreeze.hasContractInForce(tenantId, latest))) return scheduledFor;
-        this.logger.log(
-            `The contract of the scheduled change of tenant ${tenantId} begins now rather than ` +
-                `at ${scheduledFor.toISOString()}, the moment it was scheduled for: a contract ` +
-                'that began at or after that moment is in force, and the new one cannot begin ' +
-                'before it. The change is priced from the moment it was scheduled for.',
-        );
-        return (await this.contractFreeze.hasContractInForce(tenantId, momentBefore(latest)))
-            ? latest
-            : new Date(latest.getTime() + 1);
+        return begins;
     }
 
     /**

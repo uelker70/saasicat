@@ -145,6 +145,13 @@ export interface ContractFreezePort {
     hasContractInForce(tenantId: string, at: Date): Promise<boolean>;
 
     /**
+     * When the contract of the tenant in force at `at` began; null where none
+     * is. A run that makes a change after its date asks it, since the contract
+     * of the change can take that one's place only after it began.
+     */
+    contractInForceSince(tenantId: string, at: Date): Promise<Date | null>;
+
+    /**
      * Freezes the agreed service at `effectiveFrom` as the new active
      * `SubscriptionContract` (supersedes the previous one). Runs after the
      * change it records is written and committed: an add-on booked, ended or

@@ -6679,6 +6679,9 @@ _Tested by:_
 - `packages/adapter-prisma/tests/integration/a-plan-change-beside-another.integration.test.js`
     - a retirement’s move on its date, against PostgreSQL
         - a run after the subscription ended: the last month is charged at the replacement, once
+- `packages/nest/tests/a-change-and-a-move-are-both-made-after-the-end.test.js`
+    - both runs come only after the subscription ended
+        - ${what}: both are made, each month at its price, and once
 - `packages/nest/tests/a-due-move-is-made-before-what-ends-the-subscription.test.js`
     - a move that is due and not made, ${where}
         - is made before the tenant comes back, and January charged, ${what}

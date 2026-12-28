@@ -105,19 +105,20 @@ function dueOf(row) {
 /**
  * The run over one subscription, in an installation that names `settings`,
  * its row written as an adapter writes it. `inForceAt` answers whether a
- * contract of the tenant is in force at a moment; `freeze` is what writing the
- * contract does.
+ * contract of the tenant is in force at a moment, which began at `beganAt`;
+ * `freeze` is what writing the contract does.
  */
 function theRun({
     row = rowBefore(),
     settings = { timeZone: BERLIN },
     inForceAt = () => true,
+    beganAt,
     freeze,
     query = (state, now) =>
         state.row.pendingPlan && state.row.pendingEffectiveAt <= now ? [dueOf(state.row)] : [],
     usage = (state) => ({ ...state.row }),
 } = {}) {
-    const contractFreeze = freezeOfAChange({ write: freeze, inForceAt });
+    const contractFreeze = freezeOfAChange({ write: freeze, inForceAt, beganAt });
     const { composed, written: frozen } = contractFreeze.calls;
     const state = { row, written: [], composed, frozen, logged: [], errors: [] };
     const service = scheduledChangeRun({
@@ -405,7 +406,7 @@ describe('a scheduled change and a contract written after the moment it was sche
 
     test('opens its window at the moment it was scheduled for, and its contract begins when the run makes it', async (t) => {
         t.mock.timers.enable({ apis: ['Date'], now: at(AFTER_MIDNIGHT).getTime() });
-        const { state, service } = theRun({ inForceAt: (moment) => moment >= BOOKED });
+        const { state, service } = theRun({ beganAt: BOOKED });
 
         const { applied } = await service.materializeDuePlanChanges(at(AFTER_MIDNIGHT));
 

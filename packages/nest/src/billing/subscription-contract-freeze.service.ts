@@ -662,7 +662,11 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
     }
 
     async hasContractInForce(tenantId: string, at: Date): Promise<boolean> {
-        return (await this.contracts.findActiveByTenantId(tenantId, at)) !== null;
+        return (await this.contractInForceSince(tenantId, at)) !== null;
+    }
+
+    async contractInForceSince(tenantId: string, at: Date): Promise<Date | null> {
+        return (await this.contracts.findActiveByTenantId(tenantId, at))?.effectiveFrom ?? null;
     }
 
     /**

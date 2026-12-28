@@ -1541,9 +1541,9 @@ end of the period they are in.
 
 The contract that records the change begins at that moment as well, except where another contract
 began at it or since, by an add-on booked or cancelled, or a retirement's move made, in the
-meantime: nothing is written over what was agreed. It then begins as the change is made, and names
-on its plan line the day its price holds from, which the operator reads on the contract and the
-tenant in its confirmation.
+meantime: nothing is written over what was agreed. It then begins as the change is made, or, made
+once the subscription has ended, just after that contract did, and names on its plan line the day
+its price holds from, which the operator reads on the contract and the tenant in its confirmation.
 
 Where it stops: a change its subscription's cancellation settles is not made (`SC-CANC-043`). And
 what the tenant may use is what the contract in force grants, so it changes as the change is made,
@@ -1752,6 +1752,9 @@ _Tested by:_
     - a scheduled plan change made after its date, against PostgreSQL
         - no run yet, and the tenant cancels: the change is made first, and the end is that of its
           month
+- `packages/nest/tests/a-change-and-a-move-are-both-made-after-the-end.test.js`
+    - the tenant comes back after the end before any run came
+        - ${what}: both are made first, beside an add-on booked in between
 - `packages/nest/tests/a-change-of-plan-makes-the-retirement-move-that-was-due-first.test.js`
     - a change of plan between the date of a retirement and its run
         - ${what}, ${when}
@@ -1787,6 +1790,10 @@ _Tested by:_
         - comes back after one look at the notices, asked once
         - ends the subscription at once, asked once
     - an offer concluded on the application’s own transaction makes no move, and the log says so
+- `packages/nest/tests/a-due-step-sees-what-was-concluded-while-the-run-works.test.js`
+    - a tenant changes the plan while what is due is made
+        - the move follows the contract the change just wrote, and they are asked again once
+        - a change that cannot be made took a while: the move is made all the same
 - `packages/nest/tests/a-retirements-move-waits-for-a-change-scheduled-before-it.test.js`
     - a tenant who acts before either is made
         - changes the plan: both are made, and the page asks again once
@@ -1922,6 +1929,9 @@ _Tested by:_
           subscription
         - a retirement’s move due after it, and its run the first to come: the move waits, and each
           is charged from its date
+- `packages/nest/tests/a-change-and-a-move-are-both-made-after-the-end.test.js`
+    - both runs come only after the subscription ended
+        - ${what}: both are made, each month at its price, and once
 - `packages/nest/tests/a-change-not-made-is-shown.test.js`
     - the move of a retirement that is due and not made
         - is shown beside the change that waits for it, each with its own reason
@@ -1936,6 +1946,14 @@ _Tested by:_
 - `packages/nest/tests/a-due-change-is-made-where-a-run-is-wired.test.js`
     - the run that makes scheduled changes asks for the move due before one, where versions are
       retired
+- `packages/nest/tests/a-due-step-sees-what-was-concluded-while-the-run-works.test.js`
+    - a run of the changes that has worked for five minutes
+        - makes the move first in place of the contract concluded meanwhile, and December is charged
+        - finds a subscription without a contract as one without: the move is recorded, and the
+          change made
+    - a tenant changes the plan while what is due is made
+        - the move follows the contract the change just wrote, and they are asked again once
+        - a change that cannot be made took a while: the move is made all the same
 - `packages/nest/tests/a-retirement-takes-effect.test.js`
     - a run over several tenants asks once whose change is due, past the tenants’ policy, and holds
       up those alone

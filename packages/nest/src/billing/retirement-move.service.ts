@@ -92,7 +92,9 @@ import {
 import {
     countingOnFrom,
     failureOfTheContract,
+    lastMomentRunning,
     lateContractBeginsAt,
+    momentAfter,
     type ContractFailure,
     type DueChangeFirst,
 } from './a-change-a-run-makes.js';
@@ -223,7 +225,7 @@ export class RetirementMoveService {
     async moveDue(now: Date): Promise<RetirementMoveRun> {
         return readAcrossTenants(this.rlsBypass, async () => {
             const due = await retirementNoticesDue(this.notices, now);
-            const moving = this.movingAt(now);
+            const moving = this.movingAt(now, countingOnFrom(now));
             let moved = 0;
             let failed = 0;
             for (const [retiredId, notices] of groupByRetiredVersion(due)) {
@@ -260,6 +262,9 @@ export class RetirementMoveService {
      * makes the move until one is: that is `none-due`, or whoever waits for
      * the move would wait for good.
      *
+     * `clock` is the time it is by then, where the caller has worked since
+     * `now`: a contract concluded meanwhile is the one the move succeeds.
+     *
      * `dueBy` is the moment that change counts from, where that is not `now`: a
      * scheduled change made late comes before a move told for a later date than
      * its own, which is left to the run.
@@ -277,15 +282,20 @@ export class RetirementMoveService {
         read: SubscriptionUsageRecord,
         now: Date,
         {
+            clock = countingOnFrom(now),
             dueBy = now,
             aheadOfItsChange = false,
-        }: { readonly dueBy?: Date; readonly aheadOfItsChange?: boolean } = {},
+        }: {
+            readonly clock?: () => Date;
+            readonly dueBy?: Date;
+            readonly aheadOfItsChange?: boolean;
+        } = {},
     ): Promise<DueChangeFirst> {
         try {
             const due = await this.dueMovesOn(read, dueBy);
             if (due.length === 0) return 'none-due';
             const moving = {
-                ...this.movingAt(now),
+                ...this.movingAt(now, clock),
                 ...(aheadOfItsChange && { named: async () => new Set<string>() }),
             };
             let staysDue = false;
@@ -340,10 +350,10 @@ export class RetirementMoveService {
         return dueRetirementMovesOf(records, read, dueBy);
     }
 
-    private movingAt(now: Date): Moving {
+    private movingAt(now: Date, clock: Moving['clock']): Moving {
         let named: Promise<ReadonlySet<string>> | null = null;
         return {
-            clock: countingOnFrom(now),
+            clock,
             named: () => (named ??= this.namedAsDue(now)),
         };
     }
@@ -467,7 +477,15 @@ export class RetirementMoveService {
         } catch (error) {
             throw new MoveNotMade({ reason: 'add-ons-not-ended', error: String(error) });
         }
-        const begins = await lateContractBeginsAt(this.contractFreeze, tenantId, sub, now);
+        // It takes the place of a contract that runs from now on. After the end
+        // of the subscription it begins as a run on time writes it, just after
+        // the date: what the add-ons cost beside the replacement counts from the
+        // first period that starts after it.
+        const hasEnded = lastMomentRunning(sub, now) < now;
+        const begins = await lateContractBeginsAt(this.contractFreeze, tenantId, sub, {
+            from: hasEnded ? momentAfter(new Date(notice.effectiveAt)) : now,
+            now,
+        });
         const { replacement } = notice;
         try {
             const contract = await composeTheContract(

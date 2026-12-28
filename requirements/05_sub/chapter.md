@@ -1405,6 +1405,9 @@ _Tested by:_
         - two runs at once: one moves and charges once, the other waits and finds nothing due
         - an add-on booked first: the run waits, decides again, and its contract names it
         - a run after the subscription ended: the last month is charged at the replacement, once
+- `packages/nest/tests/a-change-and-a-move-are-both-made-after-the-end.test.js`
+    - both runs come only after the subscription ended
+        - ${what}: both are made, each month at its price, and once
 - `packages/nest/tests/a-due-move-is-made-before-what-ends-the-subscription.test.js`
     - what leaves a due move to its run
         - the end of an add-on alone

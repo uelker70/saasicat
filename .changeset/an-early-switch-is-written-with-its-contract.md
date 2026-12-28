@@ -73,6 +73,8 @@ switch taken for the end of the term, and nothing was changed.
   last, optional argument, as do `SubscriptionReturnService` and
   `EndAtOnceService`, and `RetirementMoveService` takes the
   `PendingPlanQueryPort`.
+- **Breaking:** `ContractFreezePort` gains `contractInForceSince(tenantId, at)`,
+  which says when the contract in force began. A port of your own implements it.
 - `SubscriptionBundleRepository.moveToVersion`, `scheduleVersion` and
   `unscheduleVersion` take the caller's transaction last, and write and read
   back on it where one is given.
