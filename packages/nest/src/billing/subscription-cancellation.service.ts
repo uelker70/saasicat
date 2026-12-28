@@ -22,8 +22,10 @@
 // before the cancellation is decided, unless the cancellation settles it: the
 // tenant leaves the plan they were shown from that date, at the end of its
 // period. The move of a retirement that is due is made first only where the
-// cancellation has landed as it is declared, for it ends the contract the move
-// would succeed; otherwise a run still makes it (`SC-SUB-060`). What follows
+// cancellation has landed as it is declared: a subscription that ends that very
+// moment, or whose contract was replaced since the period ended, leaves a run
+// none to succeed. Any other cancellation leaves the move to its run
+// (`SC-SUB-060`), and so does this one where the move fails. What follows
 // the cancellation — the end of its contract, the day announced, the audit
 // entry — comes once it committed, so none of it can undo it (`SC-CANC-019`).
 
@@ -285,8 +287,8 @@ export class SubscriptionCancellationService {
             'holdAccountOf' | 'holdsAPeriodFrom' | 'recordDueCharges'
         > | null = null,
         // Present where plan versions are retired: a cancellation that has
-        // landed as it is declared ends the contract a move that is due would
-        // succeed, so the move comes first.
+        // landed as it is declared can leave a run no contract to make a due
+        // move under, so the move comes first.
         @Optional()
         @Inject(RetirementMoveService)
         private readonly dueMoves: Pick<RetirementMoveService, 'makeDueMoveOf'> | null = null,
@@ -487,8 +489,8 @@ export class SubscriptionCancellationService {
      * would commit the subscriber to a period they are leaving before.
      *
      * So too whether the move of a retirement was made: only where the
-     * subscription ends by now, for otherwise a run still makes it. It moves no
-     * date of the cancellation.
+     * subscription ends by now, for otherwise a run always finds the contract
+     * to make it under. It moves no date of the cancellation.
      */
     private async madeWhatWasDue(
         tenantId: string,
@@ -584,23 +586,6 @@ export class SubscriptionCancellationService {
     }
 
     /**
-     * Whether the contract of `tenantId`, whose subscription has ended by
-     * `now`, is still in force then: the cancellation never ended it. One that
-     * cannot be read is taken as ended, which leaves what is due to its run.
-     */
-    private async leftItsContractOpen(tenantId: string, now: Date): Promise<boolean> {
-        try {
-            return (await this.contractFreeze?.hasContractInForce(tenantId, now)) ?? false;
-        } catch (err) {
-            this.logger.error(
-                `The contract of tenant ${tenantId} could not be read for a repeated ` +
-                    `cancellation, and what is due is left to its run: ${String(err)}`,
-            );
-            return false;
-        }
-    }
-
-    /**
      * The answer of a declaration that came second to another at the same
      * moment: what the winner recorded. It neither audits a cancellation that
      * did not happen nor explains its own decision, which was never applied,
@@ -662,15 +647,10 @@ export class SubscriptionCancellationService {
         // contract, because only the request that wins the cancellation
         // write reaches the call below, so a repeat ends it. Ending it again
         // changes nothing: the lookup asks as of the effective date, and a
-        // contract already capped there is gone. Where this repeat ends it, what
-        // is due and would succeed it comes first, as before a first
-        // declaration. A contract that ended with the subscription still has
-        // successors: the runs make what is due, and in the order of the dates
-        // (`SC-CHG-052`), which one step made here could turn round.
-        if (existing <= now && (await this.leftItsContractOpen(tenantId, now))) {
-            const makers = { dueChanges: this.dueChanges, dueMoves: this.dueMoves };
-            await makesWhatWasDue(makers, tenantId, sub, now, existing);
-        }
+        // contract already capped there is gone. What is due and not made yet
+        // stays with its runs: they make it under the contract ended here as
+        // under any other that ended with its subscription, and in the order of
+        // the dates (`SC-CHG-052`).
         await this.endContractAt(tenantId, existing, 'an existing cancellation', now);
         // A day this repeat records is audited, as made by whoever made
         // the request, and only then: a day on record already was audited

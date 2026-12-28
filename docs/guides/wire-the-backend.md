@@ -1871,8 +1871,9 @@ before they take a version offered, but after a change that was due before that 
 retired plan version, a tenant who ends the subscription at once is moved first as well
 (`409 CANCELLATION_TERMS_CHANGED`), and so is one who comes back after its end, on their own or
 through a checkout offer. So is one whose cancellation has landed as they declare it, as on the
-afternoon of the day their period ended: the day it lands on stays, and they are not asked again. No
-run could make that move afterwards; any other cancellation leaves it to its run. This needs no
+afternoon of the day their period ended: the day it lands on stays, and they are not asked again.
+Where the move fails then, a run makes it later, as after any other cancellation; only a subscription
+that ended the moment it was cancelled leaves a run no contract for it. This needs no
 `pendingPlanQueryPort`. A change or a move that cannot be made holds the tenant up in none of these.
 
 **A cancellation lands where it would after a change made on time**, and the account shows that day

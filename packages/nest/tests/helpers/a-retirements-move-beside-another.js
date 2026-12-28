@@ -239,9 +239,7 @@ export async function assertACancellationBesideTheRunIsChargedOnce(t, installati
     assert.equal(day(canceledEffectiveAt), NEXT_END);
     assert.deepEqual(await recorded(world), [['PLAN_VERSION_RETIREMENT_MOVE', null]]);
     const contracts = await contractsOf(world);
-    assert.deepEqual(
-        contracts.filter(({ status }) => status === 'active'),
-        [],
-    );
+    const outlivesTheSubscription = ({ until }) => until === null || until > NEXT_END;
+    assert.deepEqual(contracts.filter(outlivesTheSubscription), []);
     await assertAccountHolds(world, [monthOf('plan', STANDARD), nextMonthOf('plan', STANDARD_2)]);
 }

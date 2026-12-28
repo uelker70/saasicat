@@ -9900,7 +9900,10 @@ A tenant who ends the subscription at once under a withdrawal, or comes back aft
 any run came has the move made first. At 49, replaced by 52 on 1 January and back after an end on 1
 February, they were charged nothing for January, and are now charged 52. A cancellation that has
 landed as it is declared makes it first too: at 49, replaced by 52 on 1 December, and cancelled an
-hour after a month that ended at 14:00 on 1 January, December cost nothing and is now 52.
+hour after a month that ended at 14:00 on 1 January, December cost nothing and is now 52. The
+contract of such a subscription is no longer marked `terminated`, but keeps its status and its end,
+as after every other cancellation; `terminated` marks one that ended the moment it was cancelled or
+ended under a withdrawal.
 
 **The first run after the update also moves subscriptions that ended before it**: those that ended
 after the retirement's date, unless they ended the moment they were cancelled, and it charges their

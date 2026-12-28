@@ -970,6 +970,9 @@ _Tested by:_
         - and not one moment past it
     - a cancellation that lands at once
         - ends the contract now, status and all
+    - a contract ended after the end of its subscription
+        - ${what}: in force until the end and not after, and not closed
+        - declared at that very moment: closed
     - the end a contract is given
         - is read from the subscription under the lock, and the contract read and ended on its
           transaction

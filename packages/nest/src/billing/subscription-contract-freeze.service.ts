@@ -707,7 +707,7 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
                 // not found, and stays as it is.
                 const running = await this.contracts.toEndAt(tenantId, endsAt, tx);
                 if (!running) return;
-                const ended = await this.endWith(running, tenantId, endsAt, tx);
+                const ended = await this.endWith(running, tenantId, subscription, endsAt, tx);
                 if (ended) return;
             }
             throw contractChanged(tenantId);
@@ -718,27 +718,33 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
      * Ends `contract` where its subscription ends at `endsAt`; `null` where it
      * is over meanwhile. One that begins after the end was never in force, and
      * ends as it begins.
+     *
+     * The contract of a subscription ended at once is `terminated`: it leaves
+     * nothing to succeed (`hasContractToSucceed`). Any other cancellation lands
+     * on the end of a period the customer agreed to, and only its end is
+     * written: the invoice side has to keep finding the contract until then,
+     * the window in `findActiveByTenantId` stops it afterwards, and a run can
+     * still make under it what was due before that end. Which of the two it is
+     * says the row and not the clock: this may be written long after the
+     * cancellation, by a repeat of it.
      */
     private endWith(
         contract: SubscriptionContractRecord,
         tenantId: string,
+        { canceledAt }: { readonly canceledAt: Date | null },
         endsAt: Date,
         tx?: TransactionContext,
     ): Promise<SubscriptionContractRecord | null> {
         if (endsAt <= contract.effectiveFrom) {
             return this.contracts.endAsItBegins(contract, tenantId, tx);
         }
+        const isAtOnce = canceledAt?.getTime() === endsAt.getTime();
         return this.contracts.terminateAsRead(
             contract,
             {
                 tenantId,
                 effectiveUntil: endsAt,
-                // Only when it is already over. An ordinary cancellation lands
-                // at the term end, months out, and the customer is under this
-                // contract until then — the invoice side has to keep finding
-                // it, and the window in `findActiveByTenantId` is what stops it
-                // afterwards.
-                status: endsAt <= new Date() ? 'terminated' : null,
+                status: isAtOnce && endsAt <= new Date() ? 'terminated' : null,
             },
             tx,
         );

@@ -1715,9 +1715,9 @@ whose contract prices the period from that date (`SC-PRIC-062`, `SC-BUN-109`) â€
 was due before that date (`SC-CHG-052`). So is a tenant on a retired version of the plan who ends
 the subscription at once or comes back after its end, on their own or through a checkout offer. At
 49 a month, replaced by 52 from 1 January and back after an end on 1 February, they pay 52 for
-January, whether or not a run came. A cancellation that has landed as it is declared ends the
-subscription at once too (`SC-CANC-045`): at 49, replaced by 52 from 1 December and cancelled an
-hour after a month that ended on 1 January, they pay 52 for December.
+January, whether or not a run came. So is one whose cancellation has landed as it is declared
+(`SC-CANC-045`): at 49, replaced by 52 from 1 December and cancelled an hour after a month that
+ended on 1 January, they pay 52 for December.
 
 A change or a move that cannot be made holds nobody up. Whatever else the tenant asked for is
 decided on the subscription as it stands, and the change stays due unless what was asked for settles
@@ -1739,7 +1739,8 @@ Where it stops:
   Nor is it where something other than the tenant's own request ended the subscription at once
   before the move, or where no renewal had opened that period and a contract was written between the
   end and the cancellation, as for an add-on cancelled in those hours. After any other end a run
-  still makes the move (`SC-SUB-060`).
+  still makes the move (`SC-SUB-060`), also where it could not be made as a cancellation landed on
+  the end of a period just over.
 - The end of an add-on alone, and a cancellation that takes effect later, leave the move to its run.
 
 _Source:_ #339 (decided 2026-12-25)
@@ -1774,9 +1775,9 @@ _Tested by:_
         - and a change to ECO was scheduled for that end, which it settles
         - and it is declared twice at once: one move, and one charge
         - and the run of the moves comes at that moment, ${which}
-        - and the first declaration neither moved nor ended the contract: the second does both
+        - and only the second declaration ends the contract: a run makes the move
     - a cancellation that has landed as it is declared
-        - is not held up by a move that cannot be made, and December stays uncharged
+        - is not held up by a move that cannot be made, ${when}
         - makes no move told for the very end
         - changes nothing where no version was retired
 - `packages/nest/tests/a-change-and-a-move-are-both-made-after-the-end.test.js`
@@ -1973,8 +1974,7 @@ _Tested by:_
     - both runs come only after the subscription ended
         - ${what}: both are made, each month at its price, and once
     - the tenant sends the cancellation again after the end, before any run came
-        - ${what}, where the contract ${contract}, by their dates
-        - and the contract cannot be read: they are answered, and the runs make both
+        - ${what}, where the contract ${contract}: the runs make both
 - `packages/nest/tests/a-change-not-made-is-shown.test.js`
     - the move of a retirement that is due and not made
         - is shown beside the change that waits for it, each with its own reason

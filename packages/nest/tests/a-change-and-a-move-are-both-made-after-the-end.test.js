@@ -204,42 +204,24 @@ describe('the tenant sends the cancellation again after the end, before any run 
         ['the move, then the change', MOVE_THEN_CHANGE, [99, 94, 29, 0]],
     ]) {
         for (const endsItsContract of [true, false]) {
-            const contract = endsItsContract
-                ? 'ended with it: the runs make both'
-                : 'was left open: the tenant makes both before it ends';
-            test(`${what}, where the contract ${contract}, by their dates`, async (t) => {
+            const contract = endsItsContract ? 'ended with it' : 'was left open';
+            test(`${what}, where the contract ${contract}: the runs make both`, async (t) => {
                 const tenant = await ended(await kind.tenant(t), [], { endsItsContract });
                 tenant.at(at('2027-02-05T00:10'));
 
                 await tenant.cancels();
-                assert.deepEqual(recorded(tenant), endsItsContract ? [] : [MOVED]);
+                assert.deepEqual(contractsOf(tenant).at(-1).effectiveUntil, FEBRUARY);
+                assert.deepEqual(recorded(tenant), []);
                 await runs(tenant, '2027-02-05T00:15');
                 await runs(tenant, '2027-02-05T00:30');
 
                 assert.deepEqual(recorded(tenant), [MOVED]);
+                assertOneAfterTheOther(contractsOf(tenant));
                 assert.equal(contractsOf(tenant).at(-1).lineItems[0].sourceVersionId, kind.ends);
-                assert.deepEqual(contractsOf(tenant).at(-1).effectiveUntil, FEBRUARY);
                 assert.deepEqual(await chargedUpToNow(tenant, kind.months), charged);
             });
         }
     }
-
-    test('and the contract cannot be read: they are answered, and the runs make both', async (t) => {
-        const tenant = await ended(await CHANGE_THEN_MOVE.tenant(t), []);
-        tenant.at(at('2027-02-05T00:10'));
-        const read = t.mock.method(tenant.freeze, 'hasContractInForce', async () => {
-            throw new Error('the store is down');
-        });
-
-        const { canceledEffectiveAt } = await tenant.cancels();
-        assert.ok(read.mock.callCount() > 0, 'premise: the contract was asked for');
-        read.mock.restore();
-        assert.deepEqual([canceledEffectiveAt, recorded(tenant)], [FEBRUARY, []]);
-        await runs(tenant, '2027-02-05T00:15');
-        await runs(tenant, '2027-02-05T00:30');
-
-        assert.deepEqual(await chargedUpToNow(tenant, CHANGE_THEN_MOVE.months), [490, 49, 52, 0]);
-    });
 });
 
 /** A promotion on Warehouse, `months` months free, as the contract it was agreed in names it. */

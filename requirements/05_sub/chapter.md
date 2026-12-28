@@ -1417,6 +1417,10 @@ _Tested by:_
 - `packages/nest/tests/a-change-and-a-move-are-both-made-after-the-end.test.js`
     - both runs come only after the subscription ended
         - ${what}: both are made, each month at its price, and once
+- `packages/nest/tests/a-contract-ends-when-the-subscription-does.test.js`
+    - a contract ended after the end of its subscription
+        - ${what}: in force until the end and not after, and not closed
+        - declared at that very moment: closed
 - `packages/nest/tests/a-due-move-is-made-before-what-ends-the-subscription.test.js`
     - what leaves a due move to its run
         - the end of an add-on alone

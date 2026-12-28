@@ -209,6 +209,11 @@ export interface ContractFreezePort {
      * ends on or before the end read is left as it is, so an end moved later
      * is written into the contract with `terminate`, by whoever moves it.
      *
+     * The platform's freeze marks it `terminated` only where the subscription
+     * ended the moment that was declared. Any other end leaves the status as it
+     * is, however late it is written: what was due on the subscription before
+     * that end is still made under the contract.
+     *
      * Same mechanic as the supersession above and deliberately not the same
      * call: there is nothing to succeed it with.
      */

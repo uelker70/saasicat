@@ -28,7 +28,10 @@ What was charged by nobody before is charged now:
 - the time from a retirement's date to the end of a subscription that ended before
   the move came: at 49, replaced by 52 for the last of two months, 49 before and
   101 now, also where they cancelled on its last day, and for subscriptions that
-  ended before the update (`SC-CHG-051`, `SC-ADM-078`);
+  ended before the update (`SC-CHG-051`, `SC-ADM-078`). The contract of a
+  cancelled subscription is marked `terminated` only where it ended the moment it
+  was cancelled, or ended under a withdrawal, and no longer by the clock at which
+  its end was written;
 - the time between a retirement's move and a change scheduled for later, whichever
   run comes first: from 99, replaced by 94 on 1 December, to 29 from 2 December,
   215 before and 280 now for November to March (`SC-CHG-052`). The same holds for

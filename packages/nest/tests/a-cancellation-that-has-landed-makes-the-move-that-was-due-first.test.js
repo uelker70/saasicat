@@ -1,8 +1,8 @@
 // A tenant on STANDARD at 49 a month whose version is replaced by one at 52
 // from 1 December, 14:00, when their second month begins. No run made that move.
 // Without a notice period, a cancellation declared within the day after a month
-// ended lands on that end, some hours back, and ends the contract with it: the
-// move is made first, for no run makes it afterwards, and nobody would charge
+// ended lands on that end, some hours back: the move is made first, for a run
+// may find no contract to make it under afterwards, and nobody would charge
 // December. Any other cancellation leaves the move to its run.
 
 import { describe, test } from 'node:test';
@@ -230,7 +230,7 @@ describe('December costs 52 where a cancellation has landed as it is declared', 
         });
     }
 
-    test('and the first declaration neither moved nor ended the contract: the second does both', async (t) => {
+    test('and only the second declaration ends the contract: a run makes the move', async (t) => {
         const tenant = await aTenantNotMoved(t);
         Object.assign(tenant.account.subscription, {
             canceledAt: AN_HOUR_LATER,
@@ -249,20 +249,37 @@ describe('December costs 52 where a cancellation has landed as it is declared', 
 
 // @requirement SC-CHG-051 — While a change is due, acting and cancelling go by the plan it changes to
 describe('a cancellation that has landed as it is declared', () => {
-    test('is not held up by a move that cannot be made, and December stays uncharged', async (t) => {
-        const tenant = await aTenantNotMoved(t);
-        tenant.beforeAMoveLocks(() => {
-            throw DOWN();
+    // Declared as the month ends, it ends the subscription at once and leaves a
+    // run no contract to succeed (`SC-CANC-045`).
+    for (const { when, moment, moved, december } of [
+        {
+            when: 'an hour after the month ended: a run makes it later, and December costs 52',
+            moment: AN_HOUR_LATER,
+            moved: { moved: 1, failed: 0 },
+            december: 52,
+        },
+        {
+            when: 'as the month ends: no run can make it, and December stays uncharged',
+            moment: MONTH_ENDS,
+            moved: { moved: 0, failed: 1 },
+            december: null,
+        },
+    ]) {
+        test(`is not held up by a move that cannot be made, ${when}`, async (t) => {
+            const tenant = await aTenantNotMoved(t);
+            tenant.beforeAMoveLocks(() => {
+                throw DOWN();
+            });
+
+            await tenant.cancelsAt(moment);
+            tenant.beforeAMoveLocks(null);
+
+            assert.deepEqual(endOf(tenant), MONTH_ENDS);
+            assert.deepEqual(actionsOf(tenant), [MOVE_FAILED]);
+            assert.deepEqual(await tenant.runsTheJobs(), moved);
+            assert.deepEqual(planChargedBy(tenant), [49, december, null]);
         });
-
-        await tenant.cancelsAt(AN_HOUR_LATER);
-        tenant.beforeAMoveLocks(null);
-
-        assert.deepEqual(endOf(tenant), MONTH_ENDS);
-        assert.deepEqual(actionsOf(tenant), [MOVE_FAILED]);
-        assert.deepEqual(await tenant.runsTheJobs(), { moved: 0, failed: 1 });
-        assert.deepEqual(planChargedBy(tenant), [49, null, null]);
-    });
+    }
 
     test('makes no move told for the very end', async (t) => {
         const tenant = await aTenantNotMoved(t, { retiredFrom: MONTH_ENDS });

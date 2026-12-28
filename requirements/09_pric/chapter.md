@@ -6789,7 +6789,7 @@ _Tested by:_
         - and a change to ECO was scheduled for that end, which it settles
         - and it is declared twice at once: one move, and one charge
         - and the run of the moves comes at that moment, ${which}
-        - and the first declaration neither moved nor ended the contract: the second does both
+        - and only the second declaration ends the contract: a run makes the move
 - `packages/nest/tests/a-change-and-a-move-are-both-made-after-the-end.test.js`
     - both runs come only after the subscription ended
         - ${what}: both are made, each month at its price, and once

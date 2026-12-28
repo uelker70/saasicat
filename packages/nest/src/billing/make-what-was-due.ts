@@ -1,8 +1,8 @@
 // What is due on a subscription and not made yet, made before something a
 // tenant does takes its place: a change of plan, a return after the end, the
 // end of the whole subscription at once, or a cancellation that has landed as it
-// is declared. No run makes it afterwards, and the account charges nothing for
-// the days it waited.
+// is declared. Afterwards a run may find no contract to make it under, and the
+// account would charge nothing for the days it waited.
 
 import type { SubscriptionUsageRecord } from '@saasicat/core';
 

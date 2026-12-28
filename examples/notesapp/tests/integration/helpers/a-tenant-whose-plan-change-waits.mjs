@@ -178,12 +178,6 @@ export async function aTenantWhosePlanChangeWaits(prisma, platform) {
     // After the change's date: declared before it, the cancellation would land
     // on it and settle the change.
     await platform.cancellations.declare(TENANT, {}, actor, MOMENTS.cancelled);
-    // Ending the contract, the platform compares its end with its own clock, by
-    // which it is over; on the day of the cancellation it was still in force.
-    await prisma.subscriptionContract.updateMany({
-        where: { tenantId: TENANT, status: 'terminated' },
-        data: { status: 'active' },
-    });
     await platform.ends.recordEnded(MOMENTS.endRecorded);
     return { subscriptionId, bookingId, bundleVersionId: unpriced.id };
 }
