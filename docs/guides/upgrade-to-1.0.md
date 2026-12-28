@@ -6679,7 +6679,6 @@ What the tenant, the operator and the account see, and the limits:
 | `new PendingPlanMaterializationService(…)`, `new RetirementMoveService(…)`                              | two last arguments, `AddOnsBesideAChangeService` and `CoveredAddOnEndService`, which Nest requires                                                                                                                                    |
 | `new VersionRetirementService(…)`                                                                       | a last argument, `AddOnsBesideAChangeService`, which Nest requires                                                                                                                                                                    |
 | `new AddOnsBesideAChangeService(…)`                                                                     | an optional last argument, the plan repository (`PLAN_REPOSITORY_TOKEN`)                                                                                                                                                              |
-| `CoveredAddOnEndService.putBack(tenantId, ended, at)`                                                   | `putBack(tenantId, ended)`: each booking ended carries the moment it ended                                                                                                                                                            |
 | `UseTenantBillingResult.changePlan(plan, billingCycle, planVersionId)` (`@saasicat/ui-vue`)             | an optional fourth argument `addOnsEnding`, sent only where given; the prop `changePlan` of `PlanChangeWizard` likewise                                                                                                               |
 | `RetirePreviewView`, `RetireDialogTexts` of `VersionRetireDialog` (`@saasicat/ui-vue`)                  | `+ warnings?`; the catalogue `+ planDetail.retireDialog.warnings.RETIREMENT_REPLACEMENT_ENDS_ADD_ONS`                                                                                                                                 |
 | `TenantPlanSectionI18n` (`@saasicat/ui-vue-tenant`)                                                     | `+ addOnEndsWhenChangeTakesEffect`, `addOnEndsAtRetirement`                                                                                                                                                                           |
@@ -6737,7 +6736,6 @@ retirement's warning beside its blockers. `addOnCredits` and `AddOnCredits` take
    the plan repository a scheduled change that names a version stays due while an add-on runs
    beside it. Nest injects them; `SaaSiCatModule.forRoot` puts them in scope, and a
    `CheckoutOfferModule` composed without `TenantBillingModule` ends nothing a conclusion includes.
-   **Where your code calls `CoveredAddOnEndService.putBack`**, leave out `at`.
 8. **Where you write `TenantPlanSectionI18n`, `PlanChangeWizardI18n` or `AddOnCreditsI18n` whole**,
    add the new keys; the compiler names them. `defaultTenantPlanSectionI18n` carries them in German
    and English. **Where you implement `UseTenantBillingResult` yourself**, accept the optional
@@ -6748,11 +6746,9 @@ retirement's warning beside its blockers. `addOnCredits` and `AddOnCredits` take
 - **What it does not reach yet**: taking or moving onto a newer version of a running add-on ends no
   other add-on it comes to include.
 - **Requirement identifiers** you wrote down: `SC-CHG-031`, `SC-SUB-054` and `SC-MKT-032` are new.
-- **No codemod step**: the one mechanical change, the argument `putBack` no longer takes, is in code
-  few applications call; the rest is behaviour — when your own transaction commits, what your pages
-  show, how your stand-ins answer. The compiler names a fixture missing a field, a catalogue
-  missing a key and a `putBack` call with `at`; it does not name a conclusion on your `tx` that is
-  never followed by `endTheAddOnsIncluded`.
+- **No codemod step**: it is behaviour — when your own transaction commits, what your pages show,
+  how your stand-ins answer. The compiler names a fixture missing a field and a catalogue missing a
+  key; it does not name a conclusion on your `tx` that is never followed by `endTheAddOnsIncluded`.
 
 ### An add-on version the plan and the add-ons already include is not offered
 
@@ -6869,7 +6865,7 @@ the booking stays where it is and the step stays due. What the tenant and the op
 | `featuresHeldForOthers` (`@saasicat/core`)                                                     | new: `keeps`, or `features` where there is none                                                                                                                                                               |
 | the sentence of `BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED`                                 | says that the tenant need not do anything, and that `date` asks again: the add-on ends then instead of moving where the plan and the other add-ons still hold it                                              |
 | `POST billing/subscription-bundles/:id/retirement/switch` onto a held replacement with a quota | `422 BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED_ADDS_QUOTA` `{ bundleName, coveredBy, date }`, `dayParams: ['date']`: it moves on that date all the same                                                    |
-| `reason` of `BUNDLE_VERSION_RETIREMENT_MOVE_FAILED` and `BUNDLE_VERSION_SWITCH_FAILED`         | `+ 'held-not-read'`, `'add-on-not-ended'`; `'contract-not-written'` carries `ended: true` where the contract of an end failed                                                                                 |
+| `reason` of `BUNDLE_VERSION_RETIREMENT_MOVE_FAILED` and `BUNDLE_VERSION_SWITCH_FAILED`         | `+ 'held-not-read'`, `'add-on-not-ended'`                                                                                                                                                                     |
 | what a run answers (`{ moved, failed }`, `{ switched, failed }`)                               | unchanged; a booking ended at its date counts in neither number                                                                                                                                               |
 | `new BundleRetirementMoveService(…)`                                                           | four optional last arguments: `CoveredAddOnEndService`, the add-on repository (`BUNDLE_REPOSITORY_TOKEN`), the plan repository (`PLAN_REPOSITORY_TOKEN`) and the plan catalogue (`PLAN_CATALOG_SOURCE_TOKEN`) |
 | `new BundleVersionSwitchRunService(…)`                                                         | five: the same, with the notices (`SUBSCRIPTION_NOTICE_REPOSITORY_TOKEN`) after the add-on repository                                                                                                         |
@@ -7046,11 +7042,11 @@ With the shipped adapters there is nothing to do.
 - **The persistence contract** (`@saasicat/persistence-testing`) checks each of 1–3 against a store
   that declares `transactions` and `pessimisticLocking`, in "a booking written under the lock on its
   subscription" and "an end decided for where a booking was read".
-- **What does not take the lock**: the cancellation or version switch of an add-on takes no lock;
-  the run that ends add-ons with a change of plan on its date ends them without a version read. The
-  add-ons a booking or a withdrawal holds whole, and the add-ons chosen at onboarding, are written
-  under it — see the next section —, and so are a change of plan and the activation at onboarding —
-  see [A change of plan and an add-on booking take one lock](#a-change-of-plan-and-an-add-on-booking-take-one-lock).
+- **What does not take the lock**: the cancellation of an add-on takes no lock; the run that ends
+  add-ons with a change of plan on its date ends them without a version read. The add-ons a booking
+  or a withdrawal holds whole, and the add-ons chosen at onboarding, are written under it — see the
+  next section —, and so are a change of plan and the activation at onboarding — see [A change of
+  plan and an add-on booking take one lock](#a-change-of-plan-and-an-add-on-booking-take-one-lock).
 - **Requirement identifiers** you wrote down: `SC-BUN-083`, `SC-BUN-084`, `SC-COMP-022` and
   `SC-COMP-023` are new; none is superseded.
 - **No codemod step**: nothing here is mechanical — what a store of your own writes, and on which
@@ -7119,7 +7115,7 @@ Composed through `SaaSiCatModule.forRoot` with the shipped adapters, there is no
 
 - **The persistence contract** (`@saasicat/persistence-testing`) checks 1 against a store that
   declares `transactions`, in "a write to a booking on the caller's transaction".
-- **What does not take the lock**: the cancellation or version switch of an add-on; the add-ons a
+- **What does not take the lock**: the cancellation of an add-on; the add-ons a
   conclusion holds whole end after it lets the lock go. A change of plan and the activation at
   onboarding take it — see the next section.
 - **Requirement identifiers** you wrote down: `SC-BUN-085` supersedes `SC-BUN-072` and `SC-BUN-086`
@@ -7205,7 +7201,7 @@ Composed through `SaaSiCatModule.forRoot` with the shipped adapters, there is no
   declares `transactions` and `pessimisticLocking`, in "a change of the subscription written on the
   caller's transaction", and the contract list in "a tenant's contracts are listed on the
   transaction that wrote one, and not beside it".
-- **What does not take the lock**: the cancellation or version switch of an add-on takes no lock.
+- **What does not take the lock**: the cancellation of an add-on takes no lock.
   The charges of a change follow once the lock is let go, as before; its contract is written under
   it, with the change ([a plan change and its contract are written on one
   transaction](#a-plan-change-and-its-contract-are-written-on-one-transaction)). The runs that make
@@ -7282,10 +7278,8 @@ Composed through `SaaSiCatModule.forRoot` with the shipped adapters, there is no
   answers nothing, where it answered `null`. A change the run leaves because it is no longer
   scheduled as found is said in its log, so a query and a usage adapter that disagree run after run
   can be seen.
-- **What does not take the lock**: the runs that move or end an add-on on its date, and the
-  cancellation or version switch of an add-on. The contract of a retirement's move or early
-  switch and the write that takes it back where that contract cannot be written follow once the lock
-  is let go: a booking decided in between is decided against the plan that write then takes back.
+- **What does not take the lock**: the cancellation of an add-on, and its end at once under a
+  withdrawn feature.
 - **Requirement identifiers** you wrote down: `SC-BUN-089` supersedes `SC-BUN-088`, `SC-BUN-090`
   supersedes `SC-BUN-084`, and `SC-MKT-033` supersedes `SC-MKT-032`; `SC-CHG-033` is new.
   `SC-MKT-036` supersedes `SC-MKT-033` in turn: it says as well what becomes of an add-on set to
@@ -7380,16 +7374,13 @@ Composed through `SaaSiCatModule.forRoot` with the shipped adapters, there is no
    `canceledEffectiveAt` are both the ones it names, `null` where it names `null`, in the same
    statement, and answer `null` otherwise. Without it, write whatever the cancellation is. The
    compiler does not name a store that leaves it off; the persistence contract does. A store that
-   ignores it moves a booking that has ended where a run makes a switch taken for the end of the
-   term; outside a trial, the run then puts it back.
+   ignores it moves a booking that ended just as a run made the switch taken for the end of its
+   term.
 2. **Where you call `replaceActiveContract`**, answer `SUBSCRIPTION_CONTRACT_CHANGED` by deciding
    again: read the contract in force, compose yours beside it, and call it again.
 
 - **The persistence contract** (`@saasicat/persistence-testing`) checks 1 in "a version switch
   written for the cancellation a booking was read with".
-- **What moves a booking whatever its cancellation**: the write that puts one back where the
-  contract of its switch could not be written, and a retirement's move on its date, which takes
-  along an add-on cancelled for a later day.
 - **Requirement identifiers** you wrote down: `SC-BUN-091` and `SC-CHG-038` are new.
 - **No codemod step**: the condition your store writes under is yours to write.
 
@@ -10050,6 +10041,64 @@ left.
    given, or the booking moves or ends for good where its contract cannot be written.
 
 **There is no migration, and no codemod step.** `SC-BUN-109` supersedes `SC-BUN-050`.
+
+### An add-on's switch at the end of its term is written with its contract
+
+A tenant pays 49 a month for STANDARD and 15 for DMS, and took its next version for the end of the
+term, 1 December. The run moved DMS first and wrote the contract after. Where two add-ons of the
+tenant were due on one day, or an add-on was booked as the run came, the contract was refused, the
+switch was put back, and only the next run made it. Now the switch, what clears it and the contract
+are written on one transaction under the lock on the subscription (`SC-BUN-110`), and the same run
+decides the switch again. The end that takes its place, where the plan and the other add-ons include
+the version taken whole, is written the same way (`SC-BUN-113`).
+
+Three amounts change with it:
+
+- An add-on that would have included the version taken, and was cancelled for January as the run
+  came, no longer ends the booking. With STANDARD at 49, the version taken at 14 and that add-on at
+  12, December costs 75 and January 63, in place of 61 and 49.
+- A retirement's move that was due before the switch is made first by the same run. Switched without
+  it, DMS cost nothing between the two dates: December cost 49 in place of 69, where it was replaced
+  by a version at 20 from 1 December and switched on 1 January.
+- The contract of the end in the switch's place records the notice period the tenant agreed to as
+  they took the version, as that of the switch did; a switch stored without one keeps that of the
+  contract before it. It recorded the one of your configuration: with 30 days agreed and none
+  configured, a cancellation on 10 December landed on 1 January, and now lands on 1 February.
+
+| before                                                                                                     | after                                                                                                                                                                                                                                          |
+| ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| a switch, or the end in its place, whose contract could not be written                                     | nothing is written and nothing is put back; it stays due                                                                                                                                                                                       |
+| the same where the subscription, an add-on, a contract, a tax rate or a promo code moved while it was made | decided again in the same run, and left due with the reason `subscription-moved` after `BOOKING_ATTEMPTS` decisions                                                                                                                            |
+| a switch whose booking a retirement's move is due for by the same day                                      | the move is made first; where it cannot be made, the switch stays due with the reason `retirement-move-not-made`                                                                                                                               |
+| a booking switched for a day before a retirement's                                                         | switched first, however late both runs come                                                                                                                                                                                                    |
+| an add-on without a price beside the plan, as the switch is made                                           | the switch stays due with the reason `contract-refused`, in place of a contract at the price your `ContractFreezeSourcePort` answered                                                                                                          |
+| the contract of the switch, and of the end in its place                                                    | composed with `ContractFreezePort.composeForAChange` and written with `writeOfAChange`; no longer with `freezeOnPlanChange`                                                                                                                    |
+| `terms` of `ContractFreezePort.freezeOnPlanChange` with an `addOnSwitch`                                   | without `agreed`, which `writeOfAChange` is given                                                                                                                                                                                              |
+| audit entry `BUNDLE_VERSION_SWITCH_FAILED`                                                                 | `reason` also `contract-refused`, with the refusal's `code` and `params`, `subscription-moved`, `retirement-move-not-made` and `failed`; `error` beside `contract-not-written`, `add-on-not-ended` and `failed`; without `putBack` and `ended` |
+| a store that failed as the run switched a booking                                                          | fails that one switch, in place of the whole run                                                                                                                                                                                               |
+| the constructor of `BundleVersionSwitchRunService`                                                         | two last arguments: the `BundleRetirementMoveService`, optional, without which no due move is made first, and the `BookingLock`, required; the notices, its tenth, are required too                                                            |
+| `CoveredAddOnEndService`                                                                                   | without `endAllOrNone` and `putBack`, and without the transaction runner, which was its constructor's first argument                                                                                                                           |
+
+Composed through `SaaSiCatModule.forRoot` with the shipped adapters, points 1 and 2 are what can be
+left.
+
+1. **Where your `ContractFreezeSourcePort` prices add-ons by a rule of its own**, put those prices
+   into the add-on version's `pricingOverrides`, as for the switch above.
+2. **Look at the audit log for switches that stay due** with the reason `contract-refused` or
+   `retirement-move-not-made`. The add-on is charged nothing from the day of the switch until it is
+   made.
+3. **Where you build `BundleVersionSwitchRunService` by hand**, pass the notices, the
+   `BundleRetirementMoveService` and the `BookingLock` from the table. `TenantBillingModule` exports
+   the lock.
+4. **Where your code calls `CoveredAddOnEndService.endAllOrNone`**, call `endUnderTheLock` on the
+   transaction of a `BookingLock` instead: an add-on that cannot be ended throws, and the ends roll
+   back with what that transaction wrote.
+5. **Where you implement `SubscriptionBundleRepository` yourself**, write `unscheduleVersion` on the
+   transaction it is given, as `moveToVersion`, or a switch that is not made is no longer scheduled.
+
+**There is no migration, and no codemod step.** `SC-BUN-110` supersedes `SC-BUN-081`, `SC-BUN-111`
+supersedes `SC-BUN-087`, `SC-BUN-112` supersedes `SC-BUN-091`, `SC-BUN-113` supersedes `SC-BUN-095`,
+`SC-BUN-114` supersedes `SC-BUN-098`, and `SC-BUN-115` supersedes `SC-BUN-090`.
 
 ## What the codemod leaves to you
 

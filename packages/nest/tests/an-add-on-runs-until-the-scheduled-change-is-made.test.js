@@ -245,7 +245,7 @@ async function aTenant() {
             null,
             entitlements,
         ),
-        addOnEnds: new CoveredAddOnEndService(transactions, store, null),
+        addOnEnds: new CoveredAddOnEndService(store, null),
         transactions,
         bookings: store,
     });

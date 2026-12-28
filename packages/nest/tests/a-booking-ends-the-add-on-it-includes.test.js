@@ -182,7 +182,7 @@ async function aTenant(
         bundles,
         journal ? account.service : null,
         catalogs,
-        new CoveredAddOnEndService(transactions, store, account.notices),
+        new CoveredAddOnEndService(store, account.notices),
         entitlements,
     );
     const service = new SubscriptionBundlesService(store, bundles, {}, null, null, catalogs);
@@ -521,8 +521,8 @@ describe('the route ends the add-ons the booking holds whole at the moment it st
         });
     });
 
-    // @requirement SC-BUN-098 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
-    // @requirement SC-BUN-087 — An add-on's end and the record its credit is read from are written together
+    // @requirement SC-BUN-114 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
+    // @requirement SC-BUN-111 — An add-on's end and the record its credit is read from are written together
     test('the booking, the end of DMS and its record are written on the transaction that holds the lock, before it commits; the contract follows the commit', async (t) => {
         const { book, account, transactions } = await aTenant(t);
         const dms = account.bookings[0];

@@ -81,7 +81,7 @@ const READ_UNCANCELLED = { canceledAt: null, canceledEffectiveAt: null };
 /** A booking read as cancelled at `DECLARED_AT`, for `EFFECTIVE_AT`. */
 const READ_CANCELLED = { canceledAt: DECLARED_AT, canceledEffectiveAt: EFFECTIVE_AT };
 
-// @requirement SC-BUN-091 — A version switch moves an add-on only while its cancellation stands as it was read
+// @requirement SC-BUN-112 — A version switch moves an add-on only while its cancellation stands as it was read
 describe("a booking's cancellation still stands as it was read", () => {
     test('with none where none was read', () => {
         assert.equal(cancellationStandsAsRead({ ...READ_UNCANCELLED }, READ_UNCANCELLED), true);

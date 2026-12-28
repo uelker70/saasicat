@@ -51,7 +51,9 @@ const REQUEST = { user: { tenantId: 't1', sub: 'u1' }, headers: {} };
 
 /**
  * Where a change writes, in the order it does: any of them may fail (`failAt`).
- * `change` is the plan, or the booking a switch moves or schedules.
+ * `change` is the plan, or the booking a switch moves or schedules. A run that
+ * makes a scheduled switch also fails at `clear`, where it takes the schedule off
+ * the booking.
  */
 export const PLACES = ['change', 'end', 'record', 'contract', 'commit'];
 
@@ -64,7 +66,8 @@ export const PLACES = ['change', 'end', 'record', 'contract', 'commit'];
  *   and about to take the lock, counted from 1.
  * - `beforeAMoveLocks(work)`: the same for a retirement's move, counted on its own,
  *   and `beforeAnAddOnMoveLocks(work)` for the move or the end of an add-on whose
- *   version is retired.
+ *   version is retired, `beforeAnAddOnSwitchLocks(work)` for one whose tenant
+ *   scheduled a switch for the end of its term.
  * - `beforeABookingLocks(work)`: `work()` runs once, when the booking of an
  *   add-on, or the undoing of a cancellation, is decided and about to take the
  *   lock.
@@ -126,6 +129,7 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         beforeTheLock: null,
         beforeAMoveLocks: null,
         beforeAnAddOnMoveLocks: null,
+        beforeAnAddOnSwitchLocks: null,
         beforeABookingLocks: null,
         beforeAnAddOnEnds: null,
         whileItWrites: null,
@@ -167,13 +171,19 @@ export async function aTenantChangingItsPlan(t, options = {}) {
     for (const method of ['create', 'supersede', 'terminate']) contractsOnTheirOwn(method);
 
     const moving = movingBookings(account.bookings, () => failsAt('change'));
+    const onTheLockOrBeside = (write, args) =>
+        held.size === 0 || held.has(args.at(-1))
+            ? write(...args)
+            : transactions.beside(() => write(...args));
+    const { unscheduleVersion } = moving;
+    moving.unscheduleVersion = async (...args) => {
+        failsAt('clear');
+        return onTheLockOrBeside(unscheduleVersion, args);
+    };
     for (const method of ['moveToVersion', 'scheduleVersion']) {
         const write = moving[method];
         moving[method] = async (...args) => {
-            const onTheLock = held.size === 0 || held.has(args.at(-1));
-            const moved = await (onTheLock
-                ? write(...args)
-                : transactions.beside(() => write(...args)));
+            const moved = await onTheLockOrBeside(write, args);
             const work = hooks.whileItWrites;
             hooks.whileItWrites = null;
             await work?.(transactions.beside);
@@ -185,6 +195,7 @@ export async function aTenantChangingItsPlan(t, options = {}) {
     const locks = rowLocks();
     let moveAttempts = 0;
     let addOnMoveAttempts = 0;
+    let addOnSwitchAttempts = 0;
     const lockOf = (who) => {
         const runner = runnerOf(locks, who, undefined, transactions);
         const writesAChange = who !== 'booking';
@@ -207,6 +218,10 @@ export async function aTenantChangingItsPlan(t, options = {}) {
                     if (who === 'add-on move') {
                         addOnMoveAttempts += 1;
                         await hooks.beforeAnAddOnMoveLocks?.(addOnMoveAttempts);
+                    }
+                    if (who === 'add-on switch') {
+                        addOnSwitchAttempts += 1;
+                        await hooks.beforeAnAddOnSwitchLocks?.(addOnSwitchAttempts);
                     }
                     if (writesAChange && hooks.fault?.place === 'commit') {
                         transactions.failToCommit(hooks.fault.error);
@@ -284,7 +299,6 @@ export async function aTenantChangingItsPlan(t, options = {}) {
     };
     const usageSnapshot = { snapshot: async () => ({}) };
     const addOnEnds = new CoveredAddOnEndService(
-        transactions,
         {
             ...bookings,
             cancel: async (...args) => {
@@ -555,21 +569,6 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         const addOnsAhead = { of: (id) => retirements.addOnsAhead(id) };
         const audit = auditLogFailing(audited, 0);
         const contractFreeze = options.keepsContracts === false ? null : freeze;
-        const run = new BundleVersionSwitchRunService(
-            bookings,
-            usageWithTheVersion,
-            entitlements,
-            rlsBypass,
-            freeze,
-            charges,
-            audit,
-            addOnEnds,
-            addOnsOnSale,
-            notices,
-            plans,
-            catalogs,
-            addOnsAhead,
-        );
         const dueMovesOfAddOns = new BundleRetirementMoveService(
             bookings,
             usageWithTheVersion,
@@ -585,6 +584,23 @@ export async function aTenantChangingItsPlan(t, options = {}) {
             catalogs,
             addOnsAhead,
             lockOf('add-on move'),
+        );
+        const run = new BundleVersionSwitchRunService(
+            bookings,
+            usageWithTheVersion,
+            entitlements,
+            rlsBypass,
+            freeze,
+            charges,
+            audit,
+            addOnEnds,
+            addOnsOnSale,
+            notices,
+            plans,
+            catalogs,
+            addOnsAhead,
+            dueMovesOfAddOns,
+            lockOf('add-on switch'),
         );
         const offered = new BundleVersionOfferService(
             bookings,
@@ -655,6 +671,8 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         moveAttempts: () => moveAttempts,
         beforeAnAddOnMoveLocks: (work) => (hooks.beforeAnAddOnMoveLocks = work),
         addOnMoveAttempts: () => addOnMoveAttempts,
+        beforeAnAddOnSwitchLocks: (work) => (hooks.beforeAnAddOnSwitchLocks = work),
+        addOnSwitchAttempts: () => addOnSwitchAttempts,
         beforeABookingLocks: (work) => (hooks.beforeABookingLocks = work),
         beforeAnAddOnEnds: (work) => (hooks.beforeAnAddOnEnds = work),
         whileItWrites: (work) => (hooks.whileItWrites = work),

@@ -20,34 +20,36 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Logger } from '@nestjs/common';
 
-import { CHANGE, DECEMBER, JANUARY, NOVEMBER, SIGNING } from './helpers/a-change-composed-ahead.js';
+import { CHANGE, DECEMBER, JANUARY, SIGNING } from './helpers/a-change-composed-ahead.js';
 import { aTenantChangingItsPlan } from './helpers/a-change-through-its-routes.js';
+import {
+    addOnLinesOf,
+    ARCHIVE,
+    at,
+    broughtTo,
+    cancelled,
+    COMING,
+    contractsOf,
+    DMS_2,
+    FEBRUARY,
+    MONTHS,
+    NEXT_RUN,
+    nextOf,
+    NINE_NIGHTS_LATE,
+    ON_TIME,
+    planLineOf,
+    renews,
+    SCAN,
+    SCAN_2,
+    SIGNING_2,
+    STEPPED_ON,
+} from './helpers/an-add-on-step-on-its-date.js';
 import { utc } from './helpers/charge-journal.js';
-import { ADD_ONS, addOn, cancellationOf, ends } from './helpers/covered-add-ons.js';
+import { ADD_ONS, cancellationOf, ends } from './helpers/covered-add-ons.js';
 
 Logger.overrideLogger(false);
 
 const { dms: DMS, storage: STORAGE, calendar: CALENDAR } = ADD_ONS;
-/** The next version of `of`, with `features` at `price` a month. */
-const next = (of, features, price, fields = {}) =>
-    addOn(`${of.id}-next`, of.label, features, price, {
-        bundleId: of.bundleId,
-        version: 2,
-        ...fields,
-    });
-const DMS_2 = next(DMS, ['DMS', 'OCR'], 12);
-const SIGNING_2 = next(SIGNING, ['SIGN', 'SEAL'], 8);
-const SCAN = addOn('bv-scan', 'Scan', ['SCAN', 'FAX'], 15);
-const SCAN_2 = next(SCAN, ['SCAN'], 14);
-const ARCHIVE = addOn('bv-scan-archive', 'Archive', ['SCAN', 'STORE'], 12);
-
-const FEBRUARY = utc('2027-02-01');
-const MONTHS = [NOVEMBER, DECEMBER, JANUARY, FEBRUARY];
-const at = (moment) => new Date(`${moment}:00.000Z`);
-/** The run a quarter of an hour after the date, the next one, and one nine nights later. */
-const ON_TIME = at('2026-12-01T00:15');
-const NEXT_RUN = at('2026-12-01T00:30');
-const NINE_NIGHTS_LATE = at('2026-12-10T00:15');
 
 const MOVED = { moved: 1, failed: 0 };
 const FAILED = { moved: 0, failed: 1 };
@@ -61,7 +63,7 @@ const SCAN_RETIRED = { addOns: [SCAN, ARCHIVE], retired: [[SCAN, SCAN_2]] };
 async function aTenantTold(t, { retired, alsoSold = [], ...options }) {
     const tenant = await aTenantChangingItsPlan(t, {
         heals: true,
-        alsoSold: [DMS_2, SIGNING_2, SCAN, SCAN_2, ARCHIVE, ...alsoSold],
+        alsoSold: [...STEPPED_ON, ...alsoSold],
         ...options,
     });
     tenant.at(CHANGE);
@@ -73,36 +75,16 @@ const runs = (tenant, moment) => {
     tenant.at(moment);
     return tenant.runsTheMovesOfAddOns(moment);
 };
-/** The renewal of the application at `moment`, which opens what has begun and charges it. */
-const renews = (tenant, moment) => {
-    tenant.at(moment);
-    return tenant.account.renew(moment);
-};
-const cancelled = (booking, canceledEffectiveAt) =>
-    Object.assign(booking, { canceledAt: new Date(), canceledEffectiveAt });
 /** What the runs recorded, each as `[action, reason]`. */
 const recorded = ({ audited }) =>
     audited.map(({ action, changes }) => [
         action.replace('BUNDLE_VERSION_RETIREMENT_', ''),
         changes.reason ?? null,
     ]);
-const contractsOf = ({ account }) => [...account.contracts.byId.values()];
-const addOnLinesOf = (contract) =>
-    contract.lineItems
-        .filter(({ kind }) => kind === 'bundle')
-        .map((line) => [line.sourceVersionId, Number(line.priceNet)]);
-const planLineOf = (contract) => contract.lineItems.find(({ kind }) => kind === 'plan');
 
-/** Each run of the table: on time, or nine nights late with December begun and charged. */
-const COMING = [
-    ['on time', ON_TIME],
-    ['nine nights late', NINE_NIGHTS_LATE],
-];
-async function untilTheRun(t, retirement, moment) {
-    const tenant = await aTenantTold(t, retirement);
-    if (moment === NINE_NIGHTS_LATE) await renews(tenant, at('2026-12-01T03:00'));
-    return tenant;
-}
+/** The tenant of `retirement` as the run of `moment` finds it (`broughtTo`). */
+const untilTheRun = async (t, retirement, moment) =>
+    broughtTo(await aTenantTold(t, retirement), moment);
 
 // @requirement SC-BUN-109 — A booking's move and its contract are one, and its periods from the date wait for both
 describe('what the months cost once the step of an add-on and its contract are one', () => {
@@ -361,7 +343,7 @@ describe('a step that cannot be written leaves nothing of it, and the next run m
 
     test('a replacement without a price beside the plan: it stays due, recorded once with what it was refused for', async (t) => {
         const beside = { pricingOverrides: [{ planId: 'BUSINESS', monthlyNet: '5.00' }] };
-        const UNPRICED = next(DMS, ['DMS', 'OCR'], 12, { monthlyNet: null, ...beside });
+        const UNPRICED = nextOf(DMS, ['DMS', 'OCR'], 12, { monthlyNet: null, ...beside });
         const tenant = await aTenantTold(t, {
             addOns: [DMS],
             retired: [[DMS, UNPRICED]],
@@ -425,7 +407,7 @@ describe('what the contract of the step names', () => {
     }
 
     test('an add-on at the price its version has beside the plan, whatever the installation’s own source says', async (t) => {
-        const PRICED = next(DMS, ['DMS', 'OCR'], 15, {
+        const PRICED = nextOf(DMS, ['DMS', 'OCR'], 15, {
             pricingOverrides: [{ planId: 'STANDARD', monthlyNet: '12.00', yearlyNet: null }],
         });
         const tenant = await aTenantTold(t, {

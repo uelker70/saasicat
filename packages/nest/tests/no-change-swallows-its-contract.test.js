@@ -133,7 +133,7 @@ function freezeCalls() {
 describe('a freeze whose failure is only logged', () => {
     test('is found where it is', () => {
         const calls = freezeCalls();
-        assert.ok(calls.length >= 5, `found ${calls.length} calls of the freeze`);
+        assert.ok(calls.length >= 3, `found ${calls.length} calls of the freeze`);
         assert.ok(
             calls.some((call) => call.where.includes('contract-of-a-change.ts')),
             'the contract written with its change has to be among them',

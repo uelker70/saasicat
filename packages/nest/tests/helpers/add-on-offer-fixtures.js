@@ -176,11 +176,9 @@ export function usageOf(subscriptions) {
  * of; `withRun: false` leaves the run out, as an installation without the
  * quarter-hourly steps has none; `journalFailures` is how many times the
  * journal fails to record before it records again, `auditFailures` how many
- * times the audit log fails to write. `whileFreezing(rows)` is what happens to
- * the bookings while a contract is being written; what it throws, the freeze
- * throws. `beforeTheLock(rows, attempt)` is what another request commits to them
- * once a switch is decided, before it is written. `names` is what features go by
- * today (`namesWhere`).
+ * times the audit log fails to write. `beforeTheLock(rows, attempt)` is what
+ * another request commits to the bookings once a switch is decided, before it is
+ * written. `names` is what features go by today (`namesWhere`).
  */
 export function offering({
     versions = [BOOKED, IMPROVEMENT],
@@ -196,7 +194,6 @@ export function offering({
     noParty = [],
     partyRefusal = null,
     freezeFails = false,
-    whileFreezing = null,
     beforeTheLock = null,
     journalFailures = 0,
     auditFailures = 0,
@@ -206,6 +203,7 @@ export function offering({
     const catalogue = catalogueOf(versions, { deleted });
     const usage = usageOf(subscriptions);
     const frozen = [];
+    const agreements = [];
     const invalidated = [];
     const recorded = [];
     const asked = [];
@@ -214,6 +212,7 @@ export function offering({
     const audit = auditLogFailing(audited, auditFailures);
     const contractFreeze = recordingFreeze({
         frozen,
+        agreements,
         asked(tenantId, intended) {
             asked.push({ tenantId, intended });
             askedWhileOn.push(
@@ -225,7 +224,6 @@ export function offering({
         },
         async writes() {
             if (freezeFails) throw new Error('the contract store is down');
-            await whileFreezing?.(store.rows);
         },
     });
     const entitlements = { ...names, invalidateTenant: (tenantId) => invalidated.push(tenantId) };
@@ -239,6 +237,13 @@ export function offering({
             recorded.push(tenantId);
         },
     };
+    const lock = lockOverBookings({
+        usage,
+        store,
+        rows: store.rows,
+        entitlements,
+        beforeTheLock: beforeTheLock && ((attempt) => beforeTheLock(store.rows, attempt)),
+    });
     const run = withRun
         ? new BundleVersionSwitchRunService(
               store,
@@ -248,6 +253,9 @@ export function offering({
               contractFreeze,
               charges,
               audit,
+              // Nothing that holds the version, and no retirement.
+              ...Array(7).fill(null),
+              lock,
           )
         : null;
     const offers = new BundleVersionOfferService(
@@ -269,23 +277,19 @@ export function offering({
         settings,
         null,
         null,
-        lockOverBookings({
-            usage,
-            store,
-            rows: store.rows,
-            entitlements,
-            beforeTheLock: beforeTheLock && ((attempt) => beforeTheLock(store.rows, attempt)),
-        }),
+        lock,
     );
     return {
         offers,
         switches,
         run,
+        lock,
         store,
         usage,
         catalogue,
         subscriptions,
         frozen,
+        agreements,
         invalidated,
         recorded,
         asked,

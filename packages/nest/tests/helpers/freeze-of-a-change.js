@@ -19,7 +19,7 @@
 export function freezeOfAChange({
     check = async () => {},
     write = async () => {},
-    inForceAt = () => true,
+    inForceAt = async () => true,
     beganAt = new Date(0),
     lines = [{ kind: 'plan', metadata: null }],
 } = {}) {

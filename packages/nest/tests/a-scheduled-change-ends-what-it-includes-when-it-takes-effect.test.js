@@ -209,11 +209,7 @@ async function aTenant(
     );
     const writes = clearingTheChange(account, subscriptionStore(account, t, writeOptions));
     const transactions = transactionsOver(account);
-    const coveredAddOnEnds = new CoveredAddOnEndService(
-        transactions,
-        store,
-        noticeStoreOver(account),
-    );
+    const coveredAddOnEnds = new CoveredAddOnEndService(store, noticeStoreOver(account));
     const routes = tenantBillingRoutes({
         entitlements,
         planPreview,

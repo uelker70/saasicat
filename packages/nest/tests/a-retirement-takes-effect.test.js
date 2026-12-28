@@ -709,7 +709,7 @@ describe('the move at the date', () => {
         assert.equal(audited[0].changes.reason, 'failed');
     });
 
-    // @requirement SC-BUN-098 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
+    // @requirement SC-BUN-114 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
     test('each tenant is moved under its own lock, and one whose store throws there leaves the next moved', async () => {
         const locks = rowLocks();
         const { service, subs, audited } = await aRun({

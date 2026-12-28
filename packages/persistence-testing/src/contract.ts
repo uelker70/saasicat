@@ -3522,7 +3522,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             );
         });
 
-        // @requirement SC-BUN-098
+        // @requirement SC-BUN-114
         test('the record of a subscription carries the window it is billed in, read locked or not', async (t) => {
             const { seed, adapter } = harness;
             if (!adapter.tenantSubscriptionWrite) {
@@ -3733,7 +3733,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             });
         });
 
-        // @requirement SC-BUN-098
+        // @requirement SC-BUN-114
         test('the record of a subscription carries the whole change it schedules, read locked or not', async (t) => {
             const { seed, adapter } = harness;
             const writer = adapter.tenantSubscriptionWrite;
@@ -21665,7 +21665,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                         )
                     )?.bundleVersionId,
                     retired.bundleVersionId,
-                    'and a put-back from where it now is takes it back',
+                    'and a move from where it now is moves it back',
                 );
                 assert.equal(
                     await repository.moveToVersion(
@@ -22027,7 +22027,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             });
 
             // @requirement SC-BUN-085
-            // @requirement SC-BUN-087
+            // @requirement SC-BUN-111
             describe("a write to a booking on the caller's transaction", () => {
                 /** A cancellation declared for a later date, as an end at once expects to find it. */
                 const DECLARED = {
@@ -22945,7 +22945,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 describe(opening.what, () => openingAPeriod(opening));
             }
 
-            // @requirement SC-BUN-098
+            // @requirement SC-BUN-114
             test('a transaction that locks the subscription after a booking was written under the lock reads it', async (t) => {
                 const scenario = await bookable(t, { locking: true });
                 if (!scenario) return;
@@ -22986,7 +22986,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 }
             });
 
-            // @requirement SC-BUN-098
+            // @requirement SC-BUN-114
             test('a booking asked for while another transaction holds the subscription lands only after it lets go', async (t) => {
                 const scenario = await bookable(t, { locking: true });
                 if (!scenario) return;
@@ -23026,7 +23026,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 );
             });
 
-            // @requirement SC-BUN-098
+            // @requirement SC-BUN-114
             test('two tenants locking their subscriptions at once do not wait for each other', async (t) => {
                 const scenario = await bookable(t, { locking: true });
                 if (!scenario) return;
@@ -23162,7 +23162,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             });
         });
 
-        // @requirement SC-BUN-098
+        // @requirement SC-BUN-114
         describe("a change of the subscription written on the caller's transaction", () => {
             /** What a write that does not land on its caller's transaction waits for. */
             const WAITS_FOR_ITS_CALLER =
@@ -23970,7 +23970,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
 
         type SwitchableBooking = NonNullable<Awaited<ReturnType<typeof switchableBooking>>>;
 
-        // @requirement SC-BUN-090
+        // @requirement SC-BUN-115
         describe('an end decided for where a booking was read', () => {
             const SWITCH_AT = new Date('2026-09-01T00:00:00.000Z');
             const LATER_SWITCH_AT = new Date('2026-10-01T00:00:00.000Z');
@@ -24213,7 +24213,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             }
         });
 
-        // @requirement SC-BUN-091
+        // @requirement SC-BUN-112
         describe('a version switch written for the cancellation a booking was read with', () => {
             const SWITCH_AT = new Date('2026-09-01T00:00:00.000Z');
             const DECLARED_AT = new Date('2026-05-10T08:15:30.123Z');

@@ -239,7 +239,7 @@ describe('an end declared before the renewal job stood still, taking effect whil
     });
 });
 
-// @requirement SC-BUN-081 — A switch taken for the end of a booking's term is made at that moment
+// @requirement SC-BUN-110 — A switch taken for the end of a booking's term is made at that moment
 describe('an add-on that ended before the run that makes switches made the one it had scheduled', () => {
     /** What that run does with a booking that is over: it charges what it ran on, and clears the switch. */
     const lapses = async (account) => {

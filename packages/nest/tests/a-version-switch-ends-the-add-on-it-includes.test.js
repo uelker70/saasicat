@@ -219,7 +219,7 @@ async function aTenant(
         entitlements,
     );
     const transactions = transactionsOver(account);
-    const endsAddOns = new CoveredAddOnEndService(transactions, store, account.notices);
+    const endsAddOns = new CoveredAddOnEndService(store, account.notices);
     const writes = subscriptionStore(account, t, {
         versionIdOf: (input) => input.quotedPlanVersionId,
         transactions,
@@ -766,7 +766,7 @@ describe('a switch whose add-ons cannot end, or whose contract cannot be written
     });
 });
 
-// @requirement SC-BUN-098 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
+// @requirement SC-BUN-114 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
 // A switch is decided before the lock on the subscription and written under
 // it, while the subscription and the add-ons running are as it read them.
 describe('a switch and what the tenant writes meanwhile in another tab', () => {

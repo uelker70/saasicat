@@ -496,7 +496,7 @@ test('atomic path: applyOnboardingSelection is used, sequential calls are avoide
     assert.equal(result.plan, 'SPORT');
 });
 
-// @requirement SC-BUN-098 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
+// @requirement SC-BUN-114 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
 test('atomic path: the plan and the code are written on the transaction that holds the lock', async () => {
     const lockHeldOn = { held: 'the lock' };
     const writtenOn = [];

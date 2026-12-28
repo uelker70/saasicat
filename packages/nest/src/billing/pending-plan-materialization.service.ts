@@ -417,7 +417,7 @@ export class PendingPlanMaterializationService {
      * describes otherwise than their subscription schedules them: no later run
      * makes those either (`SC-CHG-043`). Not recorded is one whose cancellation
      * settled it, nor one its subscriber scheduled anew while the run worked,
-     * which the next run makes (`SC-BUN-098`). The subscription is therefore
+     * which the next run makes (`SC-BUN-114`). The subscription is therefore
      * read on both sides of the query, and is apart from it on both only where
      * nobody moved it in between.
      */

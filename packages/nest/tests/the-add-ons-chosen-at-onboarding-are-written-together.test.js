@@ -172,7 +172,7 @@ function aSignUp(
             catalogue,
             null,
             givenPlanCatalogSource(CATALOG),
-            new CoveredAddOnEndService(transactions, store, account.notices),
+            new CoveredAddOnEndService(store, account.notices),
             entitlements,
         ),
         new SubscriptionBundlesService(store, catalogue, {}, null, null, null, entitlements, {
@@ -450,7 +450,7 @@ describe('the add-ons chosen at onboarding', () => {
 
     // Decision a1: one whose end cannot be written is not booked; the others are.
     // @requirement SC-BUN-085 — A booking ends each add-on it holds whole and credits its rest, or writes nothing
-    // @requirement SC-BUN-087 — An add-on's end and the record its credit is read from are written together
+    // @requirement SC-BUN-111 — An add-on's end and the record its credit is read from are written together
     test('one whose running add-on moved meanwhile is not booked, ends nothing, and is named; the others are booked', async (t) => {
         const { choose, account, bookedNow, transactions } = aSignUp(t, {
             running: [ADD_ONS.dms],
@@ -501,7 +501,7 @@ describe('the add-ons chosen at onboarding', () => {
         ['another window end', (sub) => (sub.currentPeriodEnd = BOOKED_AT)],
     ];
     for (const [what, move] of movedOn) {
-        // @requirement SC-BUN-098 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
+        // @requirement SC-BUN-114 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
         test(`where the subscription is no longer as activated — ${what} — none is booked`, async (t) => {
             const { choose, bookedNow } = aSignUp(t, { afterActivation: move });
 
@@ -516,7 +516,7 @@ describe('the add-ons chosen at onboarding', () => {
         });
     }
 
-    // @requirement SC-BUN-098 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
+    // @requirement SC-BUN-114 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
     test('in a trial, the state and the window it kept are what it wrote', async (t) => {
         const { choose, bookedNow } = aSignUp(t, { trial: true });
 
@@ -524,7 +524,7 @@ describe('the add-ons chosen at onboarding', () => {
         assert.deepEqual(bookedNow(), [ADD_ONS.calendar.id]);
     });
 
-    // @requirement SC-BUN-098 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
+    // @requirement SC-BUN-114 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
     test('bound to another version of the plan meanwhile, they are judged beside that one', async (t) => {
         const { choose, bookedNow } = aSignUp(t, {
             afterActivation: (sub) =>

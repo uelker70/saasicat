@@ -246,7 +246,6 @@ export async function aTenant(
     const transactions = transactionsOver(account);
     const writes = subscriptionStore(account, t, { transactions, ...writeOptions });
     const coveredAddOnEnds = new CoveredAddOnEndService(
-        transactions,
         bookings ? endingStoreOver(store, ends) : null,
         ends.recordFails ? { record: () => Promise.reject(ends.recordFails) } : account.notices,
     );

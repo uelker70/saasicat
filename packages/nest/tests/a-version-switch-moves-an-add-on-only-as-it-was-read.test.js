@@ -85,7 +85,7 @@ beforeEach((t) => t.mock.timers.enable({ apis: ['Date'], now: NOW.getTime() }));
 
 const TRIAL = [subscriptionOf('t1', { status: 'TRIAL', trialEndsAt: new Date('2026-10-31') })];
 
-// @requirement SC-BUN-091 — A version switch moves an add-on only while its cancellation stands as it was read
+// @requirement SC-BUN-112 — A version switch moves an add-on only while its cancellation stands as it was read
 describe('a version taken at once, beside a booking that ended a moment before', () => {
     test('is refused with the offer as it stands — none — and the booking stays ended on its version', async () => {
         const world = movedMeanwhile({ lands: ENDED });
@@ -114,7 +114,7 @@ describe('a version taken at once, beside a booking that ended a moment before',
     });
 });
 
-// @requirement SC-BUN-091 — A version switch moves an add-on only while its cancellation stands as it was read
+// @requirement SC-BUN-112 — A version switch moves an add-on only while its cancellation stands as it was read
 describe('a version taken for the end of the term, beside a booking that ended a moment before', () => {
     test('is refused with the offer as it stands — none — and no switch is scheduled', async () => {
         const world = movedMeanwhile({ lands: ENDED, versions: [BOOKED, TAKES_AWAY] });
@@ -146,7 +146,7 @@ describe('a version taken for the end of the term, beside a booking that ended a
     });
 });
 
-// @requirement SC-BUN-091 — A version switch moves an add-on only while its cancellation stands as it was read
+// @requirement SC-BUN-112 — A version switch moves an add-on only while its cancellation stands as it was read
 describe('a version taken at once moves the booking only while its cancellation stands as it was read', () => {
     test('a booking read cancelled for later, and still so, moves and keeps its cancellation', async () => {
         const world = movedMeanwhile({ read: FOR_THE_PERIOD_END, lands: null });

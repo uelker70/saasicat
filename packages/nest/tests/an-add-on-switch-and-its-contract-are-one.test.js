@@ -385,7 +385,7 @@ describe('the early switch to a replacement, once the plan changed or the add-on
 });
 
 // @requirement SC-BUN-107 — A newer add-on version is taken by naming it, the way its kind says
-// @requirement SC-BUN-091 — A version switch moves an add-on only while its cancellation stands as it was read
+// @requirement SC-BUN-112 — A version switch moves an add-on only while its cancellation stands as it was read
 describe('a newer version taken, where the offer is another by the time it is written', () => {
     const NEWER = 'a newer version taken now';
     const { take } = WAYS[NEWER];

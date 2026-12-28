@@ -569,43 +569,44 @@ heldCount < maxRedemptions)` — as a single guarded UPDATE, exactly-once under
     (`SC-CANC-040`), the activation at onboarding, the conclusion of a checkout
     offer, the conversion of a trial (`SC-SUB-056`), the switch of an add-on to
     another version a tenant takes (`SC-BUN-106`, `SC-BUN-107`), and the runs
-    that make a scheduled change or a retirement's move on its date, of a plan
-    version or of an add-on's, take the
-    lock of invariant 1 (`SC-BUN-098`), a run one tenant at a time, each on a
+    that make a scheduled change or an add-on's scheduled switch, or a
+    retirement's move of a plan version or of an add-on's, on its date take the
+    lock of invariant 1 (`SC-BUN-114`), a run one tenant at a time, each on a
     transaction of its own. `SubscriptionBundleRepository.add`, `reactivate`,
     `findById`, `cancel`, `endNow`, `moveToVersion`, `scheduleVersion`,
-    `unscheduleVersion`, `openFirstPeriod` and `openNextPeriod`, the plan writes of
-    invariant 7, `cancelSubscription` and `convertTrial` write and read on the
-    transaction they are given, so a booking or a change and the ends it makes
-    stand or fall with the transaction that holds the lock, and the next holder
-    sees them only once that commits. A change of plan or plan version, the
-    early switch to a retired version's replacement and a retirement's move
+    `unscheduleVersion`, `openFirstPeriod` and `openNextPeriod`, the plan writes
+    of invariant 7, `cancelSubscription` and `convertTrial` write and read on
+    the transaction they are given, so a booking or a change and the ends it
+    makes stand or fall with the transaction that holds the lock, and the next
+    holder sees them only once that commits. A change of plan or plan version,
+    the early switch to a retired version's replacement and a retirement's move
     included, writes its contract there too, through
     `SubscriptionContractRepository.supersede` and `create` on that transaction
-    (`SC-CHG-048`, `SC-CHG-037`, `SC-SUB-060`), and so do such a switch of an
-    add-on taken at once and an add-on retirement's move (`SC-BUN-109`). What a write was decided on —
-    the subscription, the add-ons running and the tenant's contracts running —
-    is read again on that transaction, the contracts through
+    (`SC-CHG-048`, `SC-CHG-037`, `SC-SUB-060`), and so do an add-on's switch,
+    made at once or on its date, and an add-on retirement's move (`SC-BUN-107`,
+    `SC-BUN-110`, `SC-BUN-109`). What a write was decided on — the subscription,
+    the add-ons running and the tenant's contracts running — is read again on
+    that transaction, the contracts through
     `SubscriptionContractRepository.list` with it; where any moved, nothing is
     written. The subscription is the record `findByTenantId` and
     `findByTenantIdLocked` answer, compared whole: both carry the change it
     schedules — `pendingPlan`, `pendingEffectiveAt`, `pendingBillingCycle` and
-    `pendingChangeVersionId` —, so a change the subscriber schedules anew in
-    its rhythm or version alone moves it too; a store that leaves the last two
-    off lets such a change pass unseen. They carry `billingWindow`,
-    `trialEndsAt` and `minimumTermUntil` as well, which say where a
-    cancellation lands. The lock is `FOR NO KEY UPDATE`: a second holder and a
-    write of the subscription's row wait for it, while a write that only refers
-    to the row through a foreign key — a booking stored without the lock, a
-    promo code redemption — does not (`SC-COMP-022`); a plan write that locks
-    the row itself takes the same lock, so it raises none.
+    `pendingChangeVersionId` —, so a change the subscriber schedules anew in its
+    rhythm or version alone moves it too; a store that leaves the last two off
+    lets such a change pass unseen. They carry `billingWindow`, `trialEndsAt`
+    and `minimumTermUntil` as well, which say where a cancellation lands. The
+    lock is `FOR NO KEY UPDATE`: a second holder and a write of the
+    subscription's row wait for it, while a write that only refers to the row
+    through a foreign key — a booking stored without the lock, a promo code
+    redemption — does not (`SC-COMP-022`); a plan write that locks the row
+    itself takes the same lock, so it raises none.
 28. **An end decided for a version or a period is written only on it.**
     `SubscriptionBundleRepository.cancel` and `endNow` take the version and the
     switch the caller read the booking on (`whileOn`) into the condition of
     their write: where the booking stands elsewhere, `cancel` refuses with
     `subscriptionBundleMovedMeanwhile` — after `subscriptionBundleGone` and
     `subscriptionBundleAlreadyCancelled` — and `endNow` answers null. Without
-    `whileOn` the version does not matter (`SC-BUN-090`). `cancel` takes the end
+    `whileOn` the version does not matter (`SC-BUN-115`). `cancel` takes the end
     of the period the caller dated the cancellation by in the same way
     (`whilePeriod`, null for a booking without a period): a period charged and
     opened meanwhile is not cut off (`SC-BUN-103`).
@@ -614,7 +615,7 @@ heldCount < maxRedemptions)` — as a single guarded UPDATE, exactly-once under
     is answered from a read, never from a statement that failed, so the
     transaction stays usable. `SubscriptionNoticeRepository.record` writes on
     the same transaction, so the record the account credits an add-on's rest
-    from exists exactly where its end does (`SC-BUN-087`).
+    from exists exactly where its end does (`SC-BUN-111`).
 30. **A run of an account and a cancellation take turns.**
     `SubscriberLedgerRepository.holdAccount` locks the subscriber's row until
     the transaction it is given ends, and a second caller waits. The run that

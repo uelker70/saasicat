@@ -411,9 +411,8 @@ export interface SubscriptionBundleRepository {
      * `from` any more, where its cancellation does not stand as
      * `options.whileCancellation` says it was read, or where it is gone.
      * Nothing else changes: its period, its terms, its rhythm and its
-     * cancellation stay as they are. Conditional on `from`, so a run's move and
-     * the put-back of one that could not write its contract never write over
-     * each other, nor two runs over one booking.
+     * cancellation stay as they are. Conditional on `from`, so no two writes
+     * move one booking off the same version.
      *
      * `options.whileCancellation` is the cancellation the caller read the
      * booking with — none, or the moment it was declared and the moment it takes
@@ -424,16 +423,12 @@ export interface SubscriptionBundleRepository {
      * reads a booking and then moves it as a decision of its own hands it in: a
      * newer version taken at once, the early switch to a retirement's
      * replacement, a retirement's move on its date, and the run that makes a
-     * switch scheduled for the end of a term. One write leaves it out, and moves
-     * a booking whatever its cancellation: the put-back of a run's switch whose
-     * contract could not be written, which has to succeed. Absent, the
-     * cancellation does not matter. A store that ignores it moves the booking
-     * whatever its cancellation: one that ended between the caller's read and
-     * this write then stands ended and on `to`. A switch a tenant takes at once
-     * is refused by the platform where the booking moved before its lock, and a
-     * retirement's move is decided again; a switch made at the end of its term
-     * is put back where the contract cannot be written, and in a trial, where a
-     * switch writes no contract, it stays so.
+     * switch scheduled for the end of a term. Absent, the cancellation does not
+     * matter. A store that ignores it moves the booking whatever its
+     * cancellation: one that ended between the caller's read under the lock on
+     * the subscription and this write then stands ended and on `to`. Where the
+     * booking moved before that lock, the platform refuses a switch a tenant
+     * takes at once, and decides a run's move again.
      *
      * Where `tx` is given, the write and the read it answers from go on it, as
      * `cancel`'s do, and a null leaves the transaction usable; a store that
@@ -470,7 +465,7 @@ export interface SubscriptionBundleRepository {
      * cancellation taken back or moved to another day since. Absent, the
      * cancellation does not matter. A store that ignores it schedules the
      * switch whatever the cancellation; the run clears the switch of a booking
-     * that has ended by its moment (`SC-BUN-081`).
+     * that has ended by its moment (`SC-BUN-110`).
      *
      * Where `tx` is given, the write and the read it answers from go on it, as
      * `moveToVersion`'s do; a store that ignores `tx` leaves the switch
@@ -496,6 +491,9 @@ export interface SubscriptionBundleRepository {
      * Clears the switch scheduled for the booking `subscriptionBundleId`, and
      * answers it as it now stands; null where no switch to `to` is scheduled
      * any more, or it is gone. Its version stays as it is.
+     *
+     * The run that makes the switch, or ends the booking in its place, clears it
+     * on the transaction it writes that and its contract on.
      *
      * Where `tx` is given, the write and the read it answers from go on it, as
      * `moveToVersion`'s do; a store that ignores `tx` drops the switch the

@@ -47,24 +47,25 @@ export function lockOverBookings({
 
 /**
  * The contract freeze of such a world. `frozen` lists each contract written, as
- * `[tenantId, plan, cycle, from, endsAt, terms]`; `asked` hears of each party
- * asked for, as `asked(tenantId, intended)`, and throws what refuses it.
- * `writes()` runs as a contract is written, and what it throws, the store throws.
+ * `[tenantId, plan, cycle, from, endsAt, terms]`, and `agreements` what each was
+ * written as agreed to; `asked` hears of each party asked for, as
+ * `asked(tenantId, intended)`, and throws what refuses it. `writes()` runs as a
+ * contract is written, and what it throws, the store throws.
  */
-export function recordingFreeze({ frozen, asked = () => {}, writes = () => {} }) {
+export function recordingFreeze({
+    frozen,
+    agreements = [],
+    asked = async () => {},
+    writes = async () => {},
+}) {
     const { port } = freezeOfAChange({
         // A contract is asked for with its change, the party alone without one.
         check: async (tenantId, ...more) => asked(tenantId, more.at(-1)),
-        async write({ next: { tenantId, change, cycle, effectiveFrom, endsAt } }) {
+        async write({ next: { tenantId, change, cycle, effectiveFrom, endsAt } }, _tx, agreed) {
             await writes();
+            agreements.push(agreed);
             frozen.push([tenantId, change.plan, cycle, effectiveFrom, endsAt, change.terms]);
         },
     });
-    return {
-        ...port,
-        async freezeOnPlanChange(...args) {
-            await writes();
-            frozen.push(args);
-        },
-    };
+    return port;
 }

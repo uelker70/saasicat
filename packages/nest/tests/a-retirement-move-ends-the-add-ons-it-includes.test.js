@@ -281,7 +281,7 @@ async function aTenant(
         auditLogFailing(audited, 0),
         null,
         addOnsOfTheMove,
-        new CoveredAddOnEndService(transactions, store, notices),
+        new CoveredAddOnEndService(store, notices),
         lockOf('move'),
     );
     return {
@@ -756,7 +756,7 @@ const bookNow = (account, version) =>
         createdAt: new Date(),
     });
 
-// @requirement SC-BUN-098 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
+// @requirement SC-BUN-114 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
 describe('the move is decided before the lock and written under it', () => {
     test('DMS ends with the move, decided once', async (t) => {
         const { account, run, decisions } = await aTenant(t);
@@ -870,7 +870,7 @@ describe('the move is decided before the lock and written under it', () => {
         endsAtTheDate(account.bookings[0]);
     });
 
-    // @requirement SC-BUN-090 — A run ends an add-on on a date only on the version and the switch it decided for
+    // @requirement SC-BUN-115 — A run ends an add-on on a date only on the version and the switch it decided for
     test('where an add-on is moved under the lock by a write that takes none, the move is decided again on the version it is on', async (t) => {
         let moves = 1;
         const { account, run, audited, decisions } = await aTenant(t, {
@@ -901,7 +901,7 @@ describe('the move is decided before the lock and written under it', () => {
     });
 });
 
-// @requirement SC-BUN-098 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
+// @requirement SC-BUN-114 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
 describe('the move and a booking for one tenant, one after the other', () => {
     test('a move that asks while a booking holds the lock reads the add-on booked, and ends it', async (t) => {
         const locks = rowLocks();
@@ -957,7 +957,7 @@ const notMovedAgain = (tenant) => {
     assert.deepEqual(tenant.audited, [], 'a failure was recorded');
 };
 
-// @requirement SC-BUN-098 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
+// @requirement SC-BUN-114 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
 describe('a subscription the tenant moves off the version retired while the run moves it', () => {
     for (const [what, plan, planVersion] of [
         ['switched early to the replacement', 'STANDARD', 'pv-2'],

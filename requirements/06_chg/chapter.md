@@ -990,7 +990,7 @@ change against the subscription it reads only where that reading answers the ver
 Otherwise every change that names a version would be left unmade, run after run, with nothing
 recorded: a tenant who scheduled Business for 1 December would stay on Standard, and the operator
 would find no entry saying why. The plan, the rhythm and the moment are held against the reading
-either way (`SC-BUN-098`). Where it stops: with such an adapter, a change the subscriber scheduled
+either way (`SC-BUN-114`). Where it stops: with such an adapter, a change the subscriber scheduled
 anew onto another version of the same plan, for the same day and in the same rhythm, after the
 run's query found it is made on the version found.
 
@@ -2029,7 +2029,7 @@ would get no invoice, with nothing to say why. It is written to the audit log as
 the server restarts like the other reasons (`SC-CHG-037`).
 
 A tenant who schedules anew in the moment the run works is not recorded: the next run makes what
-they scheduled then (`SC-BUN-098`). When the subscription ends is read from the subscription, so a
+they scheduled then (`SC-BUN-114`). When the subscription ends is read from the subscription, so a
 query that errs in that date alone keeps no change from being made, unless it says that the
 subscription was over by the date of the change.
 
@@ -2423,7 +2423,7 @@ which stays for the quota it adds. The page names the add-ons it showed when the
 and a switch that would end others by now is refused with the offer or the terms as they stand, and
 nothing is written. An offer that takes something away waits for the end of the term, and ends
 nothing when it is taken. Where an add-on's cancellation moved, or the booking store failed, while
-the add-ons end, nothing of the switch is written (`SC-BUN-098`); where the contract of the switch
+the add-ons end, nothing of the switch is written (`SC-BUN-114`); where the contract of the switch
 cannot be written, nothing of the switch is written either, and the add-ons run on. A version taken
 in a trial ends them with nothing to credit.
 

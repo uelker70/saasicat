@@ -251,7 +251,7 @@ describe('the date an add-on retirement reaches a booking on', () => {
         });
     });
 
-    // @requirement SC-BUN-081 — A switch taken for the end of a booking's term is made at that moment
+    // @requirement SC-BUN-110 — A switch taken for the end of a booking's term is made at that moment
     test('a booking whose switch to a newer version lands by the date is not reached, one landing after it is', () => {
         const switchingOn = (iso) =>
             reach(

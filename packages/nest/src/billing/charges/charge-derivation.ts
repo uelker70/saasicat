@@ -555,7 +555,7 @@ function deriveBundleCharges(
         // it ran on, and one from the moment waits for the contract the move
         // writes. A retirement moves it at its date (`SC-BUN-109`), as a
         // plan's does (`SC-PRIC-062`), and a switch taken for the end of its
-        // term at that end (`SC-BUN-081`).
+        // term at that end (`SC-BUN-110`).
         //
         // Not where the booking has ended still on the version it was to
         // leave. Nothing moves a booking that has ended, and the source of a
@@ -567,7 +567,11 @@ function deriveBundleCharges(
                 .filter((retirement) => retirement.subscriptionBundleId === booking.id)
                 .map(leftByRetirement),
             ...switchesOf(booking, input.contracts),
-        ].filter((leave) => !(movesNoMore && leave.bundleVersionId === booking.bundleVersionId));
+        ]
+            .filter((leave) => !(movesNoMore && leave.bundleVersionId === booking.bundleVersionId))
+            // A version is left once: by the first of them, whatever was to
+            // take the booking off it later.
+            .sort((a, b) => a.from.getTime() - b.from.getTime());
         const versions = new Set([
             booking.bundleVersionId,
             ...leaves.flatMap((leave) => [leave.bundleVersionId, leave.replacementBundleVersionId]),
@@ -1356,9 +1360,11 @@ function firstPlanPeriodStart(
  * version's from that moment, and the move to it is written by a run that comes
  * some time after: only the contract that move writes — marked with it — prices
  * the period, however late it came, and the period stays uncharged until it
- * exists. Any other contract written in between prices from its own start only,
- * so a change the subscriber makes weeks later does not reach back over time
- * they spent on the version being left.
+ * exists. Where the version moved to was left by then as well — a booking moved
+ * late by a retirement, and switched after it for a moment that has come too —,
+ * the period waits for that move in turn. Any other contract written in between
+ * prices from its own start only, so a change the subscriber makes weeks later
+ * does not reach back over time they spent on the version being left.
  */
 function lineFor(
     contracts: readonly ContractCharged[],
@@ -1368,7 +1374,7 @@ function lineFor(
 ): { contract: ContractCharged; line: ContractLineItemRecord } | null {
     const inForce = contractInForce(contracts, period.start);
     const inForceLine = inForce?.lineItems.find(matches);
-    const awaited = inForceLine ? retiredBy(inForceLine, period) : null;
+    let awaited = inForceLine ? retiredBy(inForceLine, period) : null;
     if (inForce && inForceLine && !awaited) return { contract: inForce, line: inForceLine };
     for (const contract of [...contracts].sort(byEffectiveFrom)) {
         if (contract.status === 'scheduled' || neverInForce(contract)) continue;
@@ -1376,8 +1382,11 @@ function lineFor(
         if (!awaited && contract.effectiveFrom >= period.end) continue;
         const line = contract.lineItems.find(matches);
         if (!line) continue;
-        const prices = awaited ? awaited.marks(line) : retiredBy(line, period) === null;
-        if (prices) return { contract, line };
+        if (awaited && !awaited.marks(line)) continue;
+        const left = retiredBy(line, period);
+        if (!left) return { contract, line };
+        // The version this move led to was left by then too.
+        if (awaited) awaited = left;
     }
     return null;
 }

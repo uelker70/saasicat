@@ -221,7 +221,7 @@ export async function aTenantWithAContractAhead(
         bundles,
         account.service,
         catalogs,
-        new CoveredAddOnEndService(transactions, store, account.notices),
+        new CoveredAddOnEndService(store, account.notices),
         entitlements,
         null,
     );
@@ -370,6 +370,9 @@ export async function aTenantWithAContractAhead(
                 null,
                 freezeOfJournal.freeze,
                 account.service,
+                // No audit log, nothing that holds the version, no retirement.
+                ...Array(8).fill(null),
+                lock,
             ).switchDue(at);
         },
         /** Tells the tenant that `booking` moves off its version onto `replacement` on `on`. */

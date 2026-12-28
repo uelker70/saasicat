@@ -4,8 +4,9 @@
 // replacement from its date. As for a plan version, nothing moves it at that
 // moment: a run every quarter of an hour finds every booking whose date has
 // come and that is still on the version retired, and moves it — so a run that
-// did not happen is caught up by the next, and a tenant who takes a newer
-// version before that run came has the booking moved first (`makeDueMoveOf`).
+// did not happen is caught up by the next. A newer version a tenant takes before
+// that run came, or a switch of theirs due since, has the booking moved first
+// (`makeDueMoveOf`).
 // What the booking pays for the time between the date and the move is the
 // replacement's price all the same: the charge journal prices no period of it
 // from the date until the move has written the contract with the replacement
@@ -163,7 +164,7 @@ export class BundleRetirementMoveService {
     async moveDue(now: Date): Promise<RetirementMoveRun> {
         return readAcrossTenants(this.rlsBypass, async () => {
             const due = await bundleRetirementNoticesDue(this.notices, now);
-            const making = makingAt(now);
+            const making = makingAt(countingOnFrom(now));
             let moved = 0;
             let failed = 0;
             for (const [retiredId, notices] of groupByRetiredBundleVersion(due)) {
@@ -190,6 +191,7 @@ export class BundleRetirementMoveService {
                         if (ranPastItsDate) await this.endedBeforeItsMove(notice);
                         continue;
                     }
+                    if (isSwitchedBefore(booking, notice)) continue;
                     const { outcome } = await this.move(notice, making);
                     if (outcome === 'moved') moved += 1;
                     if (outcome === 'failed') failed += 1;
@@ -213,6 +215,11 @@ export class BundleRetirementMoveService {
      * for the run. Without a contract in force no period waits, and no run
      * makes the move until one is: that is `none-due`.
      *
+     * `dueBy` is the moment the change after it counts from, where that is not
+     * `now`: a switch of the booking made late comes before a move told for a
+     * later day than its own. `clock` is that of the run asking, counted on
+     * from `now` unless given.
+     *
      * Never throws: a move that cannot be made is recorded as the run records
      * it, and answered as `not-made`.
      */
@@ -221,6 +228,10 @@ export class BundleRetirementMoveService {
         sub: SubscriptionUsageRecord,
         booking: SubscriptionBundleRecord,
         now: Date,
+        {
+            clock = countingOnFrom(now),
+            dueBy = now,
+        }: { readonly clock?: () => Date; readonly dueBy?: Date } = {},
     ): Promise<DueChangeFirst> {
         if (sub.status === 'TRIAL' || !sub.id) return 'none-due';
         if (bookingOverBy(booking, cancellationLandsAt(sub), now)) return 'none-due';
@@ -231,10 +242,10 @@ export class BundleRetirementMoveService {
                 (notice) =>
                     notice.subscriptionBundleId === booking.id &&
                     notice.retired.bundleVersionId === booking.bundleVersionId &&
-                    new Date(notice.effectiveAt) <= now,
+                    new Date(notice.effectiveAt) <= dueBy,
             );
             if (due.length === 0) return 'none-due';
-            const making = makingAt(now);
+            const making = makingAt(clock);
             let staysDue = false;
             for (const notice of due) {
                 const made = await this.move(notice, making);
@@ -283,6 +294,7 @@ export class BundleRetirementMoveService {
                     kind: 'move',
                     addOn: { bundleVersionId, subscriptionBundleId },
                 },
+                wasScheduled: false,
             },
             making,
         );
@@ -433,7 +445,19 @@ export class BundleRetirementMoveService {
     }
 }
 
-/** What the moves of a run, or the one a tenant's action has made first, are made with from `now`. */
-function makingAt(now: Date): MakingAddOnSteps {
-    return { clock: countingOnFrom(now), unread: new Map() };
+/**
+ * Whether the booking is scheduled to switch on a day before its move. That
+ * switch, made by its own run, takes it off the version retired first; moved
+ * before it, the days in between would cost the replacement.
+ */
+function isSwitchedBefore(
+    { pendingVersionEffectiveAt: switchesAt }: SubscriptionBundleRecord,
+    { effectiveAt }: BundleVersionRetiredNotice,
+): boolean {
+    return switchesAt !== null && switchesAt < new Date(effectiveAt);
+}
+
+/** What the moves of a run, or the one another change has made first, are made with. */
+function makingAt(clock: MakingAddOnSteps['clock']): MakingAddOnSteps {
+    return { clock, unread: new Map() };
 }

@@ -376,7 +376,7 @@ describe('the move at the date', () => {
         assert.deepEqual(await service.moveDue(AT_THE_DATE), { moved: 1, failed: 0 });
     });
 
-    // @requirement SC-BUN-091 — A version switch moves an add-on only while its cancellation stands as it was read
+    // @requirement SC-BUN-112 — A version switch moves an add-on only while its cancellation stands as it was read
     test('takes along a booking cancelled for a later day between the decision and the lock', async () => {
         const world = await announced();
         const cancelled = { canceledAt: AT_THE_DATE, canceledEffectiveAt: A_MONTH_LATE };

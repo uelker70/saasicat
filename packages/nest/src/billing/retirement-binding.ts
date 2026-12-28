@@ -46,7 +46,10 @@ export function bindReplacement(
         keepsBoundVersion: false,
         quotedPlanVersionId: notice.replacement.planVersionId,
         quotedVersionOnly: true,
-        ...(keepsPendingChange ? { keepsPendingChange: true } : {}),
     };
-    return writes.changePlanImmediate(tenantId, input, tx);
+    return writes.changePlanImmediate(
+        tenantId,
+        keepsPendingChange ? { ...input, keepsPendingChange } : input,
+        tx,
+    );
 }

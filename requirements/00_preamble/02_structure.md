@@ -78,7 +78,7 @@ properties it has while doing it.
 | 1   | The product and its boundary                 | `SC-SCOPE-…` | 13      |
 | 2   | Capabilities, features and quotas            | `SC-CAT-…`   | 19      |
 | 3   | Plans and their versions                     | `SC-PLAN-…`  | 32      |
-| 4   | Add-on bundles                               | `SC-BUN-…`   | 109     |
+| 4   | Add-on bundles                               | `SC-BUN-…`   | 115     |
 | 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 61      |
 | 6   | Changing a plan                              | `SC-CHG-…`   | 52      |
 | 7   | Cancelling                                   | `SC-CANC-…`  | 45      |
@@ -100,8 +100,8 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 939 entries: 🟢 745 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
-🔵 171 superseded, 🔴 8 withdrawn.
+Of 945 entries: 🟢 745 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
+🔵 177 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -154,8 +154,14 @@ Of 939 entries: 🟢 745 stand today, 🟡 15 decided but not yet delivered, ⚪
 [SC-BUN-055](#sc-bun-055--an-early-switch-to-a-dearer-replacement-holds-the-add-ons-price-until-the-date),
 [SC-BUN-058](#sc-bun-058--a-newer-add-on-version-is-taken-by-naming-it-the-way-its-kind-says),
 [SC-BUN-059](#sc-bun-059--a-switch-taken-for-the-end-of-a-bookings-term-is-made-at-that-moment),
+[SC-BUN-081](#sc-bun-081--a-switch-taken-for-the-end-of-a-bookings-term-is-made-at-that-moment),
 [SC-BUN-079](#sc-bun-079--an-add-on-booking-ends-on-its-date-where-the-plan-already-includes-its-next-version),
+[SC-BUN-095](#sc-bun-095--an-add-on-booking-ends-on-its-date-where-the-plan-already-holds-its-next-version),
 [SC-BUN-084](#sc-bun-084--an-add-on-ends-on-its-date-only-on-the-version-and-the-switch-the-run-decided-for),
+[SC-BUN-090](#sc-bun-090--a-run-ends-an-add-on-on-a-date-only-on-the-version-and-the-switch-it-decided-for),
+[SC-BUN-091](#sc-bun-091--a-version-switch-moves-an-add-on-only-while-its-cancellation-stands-as-it-was-read),
+[SC-BUN-087](#sc-bun-087--an-add-ons-end-and-the-record-its-credit-is-read-from-are-written-together),
+[SC-BUN-098](#sc-bun-098--a-tenants-writes-and-the-runs-wait-for-each-other-and-a-plan-change-carries-its-contract),
 [SC-SUB-012](#sc-sub-012--a-new-version-of-a-plan-does-not-move-a-customer-who-already-bought-one),
 [SC-SUB-018](#sc-sub-018--a-tenant-can-change-the-address-and-email-it-is-billed-at-but-not-clear-them),
 [SC-SUB-020](#sc-sub-020--a-newer-version-is-offered-classified-against-the-version-bound),

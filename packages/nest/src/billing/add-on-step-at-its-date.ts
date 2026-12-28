@@ -1,6 +1,7 @@
 // The step a run makes of an add-on booking at its date: onto the version it
-// was told it moves onto, or, where the plan of that day and the other add-ons
-// hold that version whole, its end in place of the move (`heldAtItsDate`).
+// was told it moves onto, or took itself for the end of its term, or, where the
+// plan of that day and the other add-ons hold that version whole, its end in
+// place of the move (`heldAtItsDate`).
 //
 // The step and the contract it writes are one. All of it is decided before the
 // lock an add-on booking takes on the subscription, the contract composed with
@@ -13,13 +14,20 @@
 // after all; and one cancelled for a later day itself moves with that
 // cancellation, and ends on that day.
 //
+// A switch the subscriber scheduled is made only while it is still scheduled as
+// the step has it, and what was scheduled is cleared on the same transaction:
+// after the end where the booking ends, whose write holds the booking to the
+// switch it was read with (`bookingIsStillOn`).
+//
 // The step counts from its date, however late the run comes. The contract
 // begins when it is written, in place of one agreed until then, and records what
-// that one does: nobody agreed to anything new.
+// the subscriber agreed to by scheduling the switch; else what that one does,
+// since nobody agreed to anything new.
 
 import { ConflictException } from '@nestjs/common';
 import type {
     AddOnEndedBy,
+    ContractAgreement,
     SubscriptionBundleRecord,
     SubscriptionBundleRepository,
     SubscriptionUsagePort,
@@ -75,6 +83,12 @@ export interface AddOnStep {
     readonly endedBy: AddOnEndedBy;
     /** How the contract's line for the booking says why it is on the version moved onto. */
     readonly marks: MarksOfAChange;
+    /**
+     * Whether it is the switch the subscriber scheduled for the end of the term:
+     * then it is made only while it is scheduled to `to` at `at`, and cleared
+     * with it, and its contract records what they agreed to by scheduling it.
+     */
+    readonly wasScheduled: boolean;
 }
 
 /** What a run makes its steps with. */
@@ -165,6 +179,7 @@ async function decide(
     if (
         sub?.id !== step.subscriptionId ||
         booking?.bundleVersionId !== step.from ||
+        (step.wasScheduled && !isScheduledAs(booking, step)) ||
         bookingOverBy(booking, cancellationLandsAt(sub), now)
     ) {
         throw new StepNotMade(null);
@@ -201,6 +216,17 @@ async function decide(
     }
 }
 
+/** Whether the booking is still scheduled to switch to `to` at `at`. */
+export function isScheduledAs(
+    booking: SubscriptionBundleRecord,
+    { to, at }: Pick<AddOnStep, 'to' | 'at'>,
+): boolean {
+    return (
+        booking.pendingBundleVersionId === to &&
+        booking.pendingVersionEffectiveAt?.getTime() === at.getTime()
+    );
+}
+
 /** The add-on to end in place of its move, or null where it moves (`heldAtItsDate`). */
 async function heldInstead(
     { bundles, addOnEnds, ...sources }: AddOnStepSources,
@@ -231,8 +257,14 @@ async function write(
     const made = held
         ? await end(sources, step, decided, held, lock)
         : await move(sources, step, decided, lock);
+    if (step.wasScheduled) await clear(sources, step, lock);
     try {
-        await writeTheContract(sources.contractFreeze, contract, lock.tx, 'kept');
+        await writeTheContract(
+            sources.contractFreeze,
+            contract,
+            lock.tx,
+            agreementOf(step, decided),
+        );
     } catch (error) {
         if (error instanceof ContractMoved) throw new StandingMoved();
         throw new StepNotMade(whyNotConcluded(error));
@@ -257,6 +289,26 @@ async function move(
     );
     if (!moved) throw new StandingMoved();
     return { outcome: 'moved' };
+}
+
+/** Clears what was scheduled, now that the booking was switched or ended. */
+async function clear(
+    { bookings }: AddOnStepSources,
+    { subscriptionBundleId, to }: AddOnStep,
+    { tx }: UnderTheBookingLock,
+): Promise<void> {
+    // `unscheduleVersion` is required wherever a switch can be scheduled.
+    if (!(await bookings.unscheduleVersion!(subscriptionBundleId, to, tx))) {
+        throw new StandingMoved();
+    }
+}
+
+/** What the contract of the step records as agreed: what the switch was scheduled with, or what the last contract does. */
+function agreementOf(
+    { wasScheduled }: AddOnStep,
+    { booking }: StepDecided,
+): ContractAgreement | 'kept' {
+    return (wasScheduled && booking.pendingAgreement) || 'kept';
 }
 
 /** Ends the booking at the date in place of its move, recorded for the account to credit from. */

@@ -2233,31 +2233,31 @@ second of two offers concluded at the same moment is refused with
 which an add-on booking, the withdrawal of a cancellation, the add-ons chosen at onboarding, a
 change of plan or plan version the tenant asks for, its switch of an add-on to another version, its
 cancellation of the subscription, the activation at onboarding, and the runs that make a scheduled
-change or a retirement's move on its date are written under too, each with the ends of the add-ons
-it holds whole: one that holds the lock is committed, with those ends, before the conclusion reads,
-and one that asks for it waits for the conclusion's commit, reads what it wrote, and is decided
-again — refused where the plan concluded holds the add-on, or written and the new contract re-frozen
-with it. What a write was decided on is read again under the lock: the subscription, with the whole
-change it has scheduled — plan, rhythm, plan version and moment —, the add-ons running and the
-tenant's contracts running, in force or beginning later — a conclusion for a subscription that
-already exists may leave its row as it was and write only the contract. A booking whose
-subscription, running add-ons or running contracts move before each of `BOOKING_ATTEMPTS` decisions
-is refused with `409 SUBSCRIPTION_CHANGED`, and nothing is written; the add-ons chosen at onboarding
-where the subscription is no longer what the activation wrote are not booked, and the answer's
-`warnings` say so. A change of plan or plan version, an add-on's switch and an activation are not
-decided again, since the page priced them: where any of the three moved since their decision, they
-are refused with `409 SUBSCRIPTION_CHANGED`, and nothing is written. A run was shown to nobody: it
-decides the change or the move again, at the moment it takes effect, and where the three moved
-before each of `BOOKING_ATTEMPTS` decisions, it writes nothing, leaves it due with the audit reason
-`subscription-moved`, and the next run decides it. A scheduled change the subscriber has scheduled
-anew or withdrawn since the run found it is not made as found; the next run makes the one scheduled
-then (`SC-BUN-098`). Each tenant is a transaction of its own, so a run holds one tenant's row for
-the moment it writes that tenant's change, and no other tenant waits.
+change or switch, or a retirement's move, on its date are written under too, each with the ends it
+makes of add-ons held whole: one that holds the lock is committed, with those ends, before the
+conclusion reads, and one that asks for it waits for the conclusion's commit, reads what it wrote,
+and is decided again — refused where the plan concluded holds the add-on, or written and the new
+contract re-frozen with it. What a write was decided on is read again under the lock: the
+subscription, with the whole change it has scheduled — plan, rhythm, plan version and moment —, the
+add-ons running and the tenant's contracts running, in force or beginning later — a conclusion for a
+subscription that already exists may leave its row as it was and write only the contract. A booking
+whose subscription, running add-ons or running contracts move before each of `BOOKING_ATTEMPTS`
+decisions is refused with `409 SUBSCRIPTION_CHANGED`, and nothing is written; the add-ons chosen at
+onboarding where the subscription is no longer what the activation wrote are not booked, and the
+answer's `warnings` say so. A change of plan or plan version, an add-on's switch and an activation
+are not decided again, since the page priced them: where any of the three moved since their
+decision, they are refused with `409 SUBSCRIPTION_CHANGED`, and nothing is written. A run was shown
+to nobody: it decides the change or the move again, at the moment it takes effect, and where the
+three moved before each of `BOOKING_ATTEMPTS` decisions, it writes nothing, leaves it due with the
+audit reason `subscription-moved`, and the next run decides it. A scheduled change the subscriber
+has scheduled anew or withdrawn since the run found it is not made as found; the next run makes the
+one scheduled then (`SC-BUN-114`). Each tenant is a transaction of its own, so a run holds one
+tenant's row for the moment it writes that tenant's change, and no other tenant waits.
 
 **Where something goes wrong.** Where an add-on's cancellation or version moved between what the
 page showed and the step, nothing changes and the route answers `409 SUBSCRIPTION_CHANGED`; the
 shipped pages ask again. Each end is written on one transaction with the record the account credits
-it from, so an end that is not written leaves no record (`SC-BUN-087`); where a store fails while
+it from, so an end that is not written leaves no record (`SC-BUN-111`); where a store fails while
 the add-ons end, none of them ends and the request fails with that error. What becomes of the step
 depends on it:
 
@@ -2265,7 +2265,7 @@ depends on it:
   written on the transaction that holds the lock, with the ends it makes and its contract: where an
   add-on moved or a store failed — reading the bookings, recording the ends, ending one or writing
   the contract —, nothing of it is written, so the plan, the version and the add-ons are as they
-  were (`SC-CHG-048`, `SC-BUN-098`).
+  were (`SC-CHG-048`, `SC-BUN-114`).
 - **A newer version of an add-on, or the early switch to a retired one's replacement,** is written
   the same way (`SC-BUN-107`, `SC-BUN-106`): where the subscription, its add-ons or its contracts
   moved, or a store failed, the booking stays on its version, no switch is scheduled and nothing is
@@ -2285,12 +2285,12 @@ depends on it:
   it; where a store fails, none of them is booked. The plan stands either way. Each warning is a code
   with its values, for your page to say in its reader's language
   ([what onboarding answers beside the plan](#what-onboarding-answers-beside-the-plan)).
-- **A change scheduled for later, or a retirement's move, of a plan version or of an add-on's,** is
-  written on the transaction that holds the lock, with the ends it makes, and stays due for the next
-  run where an add-on cannot be read or ended, or its contract cannot be written: then nothing of it
-  is written. The tenant keeps the add-on and every feature it grants until a later run makes the
-  step with its add-ons and its contract together (`SC-CHG-037`, `SC-SUB-060`, `SC-BUN-109`,
-  `SC-BUN-098`). The audit entry of a plan's step —
+- **A change or an add-on's switch scheduled for later, or a retirement's move, of a plan version or
+  of an add-on's,** is written on the transaction that holds the lock, with the ends it makes, and
+  stays due for the next run where an add-on cannot be read or ended, or its contract cannot be
+  written: then nothing of it is written. The tenant keeps the add-on and every feature it grants
+  until a later run makes the step with its add-ons and its contract together (`SC-CHG-037`,
+  `SC-SUB-060`, `SC-BUN-109`, `SC-BUN-110`, `SC-BUN-114`). The audit entry of a plan's step —
   `SCHEDULED_PLAN_CHANGE_FAILED` or `PLAN_VERSION_RETIREMENT_MOVE_FAILED` — says
   `reason: 'add-ons-not-ended'` with the `error` where that was why, and
   `reason: 'subscription-moved'` where what it stood on moved before every decision. Where another
@@ -5183,19 +5183,20 @@ writes the contract with the booking's line on the replacement, marked with the 
 charge journal charges the booking's periods from the date from that line only, however late the
 move came. The two are written on one transaction under the lock on the subscription, or neither is
 (`SC-BUN-109`): where the contract cannot be written, the next run tries again, and where the
-subscription, an add-on or a contract moved meanwhile, the same run decides the move again. A booking that has ended by the time a run comes, or whose subscription has, is not
-moved, even past its date: it ran on the retired version until it ended, its periods from the date
-are charged at that version, and the run asks the journal for them once. Each move is audited as
+subscription, an add-on or a contract moved meanwhile, the same run decides the move again. A
+booking that has ended by the time a run comes, or whose subscription has, is not moved, even past
+its date: it ran on the retired version until it ended, its periods from the date are charged at
+that version, and the run asks the journal for them once. Each move is audited as
 `BUNDLE_VERSION_RETIREMENT_MOVE` by the actor `job:platform:add-on-retirement-moves`, and one that
 cannot be made once as `BUNDLE_VERSION_RETIREMENT_MOVE_FAILED` — with the reason `no-contract` where
 the subscription has no contract in force on the date: the contract the move writes names the plan
 as well, and nobody agreed to its price (`SC-BUN-092`). The other reasons are `contract-refused`,
-with the refusal's `code` and `params`; `contract-not-written`, `add-on-not-ended` and `failed`, with
-the store's `error`; `held-not-read` (below); and `subscription-moved`, where what the move stood on
-moved before each of `BOOKING_ATTEMPTS` decisions. The contract takes the price of every add-on for
-the plan from its version, `pricingOverrides` included, and not from your
-`ContractFreezeSourcePort.loadBookedBundles`; one without a price beside the plan leaves the move due
-as `contract-refused` with `BUNDLE_NOT_PRICED_FOR_THIS_PLAN`.
+with the refusal's `code` and `params`; `contract-not-written`, `add-on-not-ended` and `failed`,
+with the store's `error`; `held-not-read` (below); and `subscription-moved`, where what the move
+stood on moved before each of `BOOKING_ATTEMPTS` decisions. The contract takes the price of every
+add-on for the plan from its version, `pricingOverrides` included, and not from your
+`ContractFreezeSourcePort.loadBookedBundles`; one without a price beside the plan leaves the move
+due as `contract-refused` with `BUNDLE_NOT_PRICED_FOR_THIS_PLAN`.
 
 **Switching early.** Until its date, the add-on's notice — in the plan section and on
 `MySubscriptionBundlesPage` — offers the switch to the replacement (`SC-BUN-106`,
@@ -5220,7 +5221,7 @@ the replacement already — the tenant booked one that brings the rest after the
 switch is refused with `BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED` (422), whose `bundleName`,
 `coveredBy` — the plan by its name in the catalogue first, then each add-on — and `date`, a day, say
 what holds it, and that the booking is weighed again on that day and ends then instead of moving
-where the plan and the other add-ons still hold it (`SC-BUN-076`, `SC-BUN-095`); for a replacement
+where the plan and the other add-ons still hold it (`SC-BUN-076`, `SC-BUN-113`); for a replacement
 that adds to a quota, `BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED_ADDS_QUOTA`, with the same
 values, says that it moves on that day all the same. The booking list's `retirementSwitch` is null
 then. The booking list carries `retirementSwitch` — what switching now costs, in the rhythm the
@@ -5277,7 +5278,7 @@ calls `BundleRetirementReminderService.remindDue` beside the others.
 **At the date, a version the tenant already has.** Both runs that move a booking onto another
 version of its add-on at a date — the move at a retirement's date, and the switch taken for the end
 of the term (below) — ask on that date whether the plan and the other add-ons hold that version
-whole, as an offer is asked (`SC-BUN-095`). The plan asked is the one of that day: a change
+whole, as an offer is asked (`SC-BUN-113`). The plan asked is the one of that day: a change
 scheduled for it, or a plan retirement told for it, counts whether the run that makes it came first
 or not. The add-ons asked are those running that no cancellation is declared for, each on the
 version it runs on that day: a switch of its own, or a retirement it was told of
@@ -5313,21 +5314,19 @@ the run counts it as failed, logs those bookings once per run, audits `…_FAILE
 booking the tenant moves onto another version, or gives another switch, between the run's read and
 its end is not ended: `cancel` and `endNow` write the end only while the booking stands on the
 version and the switch the run read (`whileOn`). Nothing is credited, no contract is written, the
-run neither counts it as failed nor audits it, no end is recorded (`SC-BUN-090`), and it is decided
-afresh: by the same run where a retirement moves it, by the next one where a switch does. Where the
-booking cannot be ended (`add-on-not-ended`), it is not, nothing is recorded, and the step stays due.
-At a retirement's date the end and its contract are written on one transaction, so where the
-contract cannot be written, the booking runs on. At a switch's date (`contract-not-written`, with
-`ended: true`) the booking is put back and the step stays due; where it cannot be put back either, it
-stays ended, its end recorded, and the charge journal writes the contract that names the end. The add-on page counts a booking ended at its date as ended, and it no
-longer keeps the add-on from being deleted; one left on the retired version because it could not be
-read counts as overdue, and does (`SC-BUN-053`, `SC-BUN-051`). Both runs end a booking through
-`CoveredAddOnEndService` and read the version through `BUNDLE_REPOSITORY_TOKEN`, the switch run the
-plan retirements told through `SUBSCRIPTION_NOTICE_REPOSITORY_TOKEN` too; `TenantBillingModule`
-provides them wherever it runs these steps. The plan version a change binds is read through
-`PLAN_REPOSITORY_TOKEN` and `PLAN_CATALOG_SOURCE_TOKEN`, both optional; without the repository, a
-booking whose plan changes by its date stays due, logged. A run built by hand without the first two
-— or, for the switch, the notices — moves every booking as before.
+run neither counts it as failed nor audits it, no end is recorded (`SC-BUN-115`), and it is decided
+afresh, by the same run or the next. Where the booking cannot be ended (`add-on-not-ended`), it is
+not, nothing is recorded, and the step stays due. The end and its contract are written on one
+transaction, so where the contract cannot be written, the booking runs on. That contract keeps the
+notice period and the terms the tenant agreed to (`SC-BUN-113`). The add-on page counts a booking
+ended at its date as ended, and it no longer keeps the add-on from being deleted; one left on the
+retired version because it could not be read counts as overdue, and does (`SC-BUN-053`,
+`SC-BUN-051`). Both runs end a booking through `CoveredAddOnEndService` and read the version through
+`BUNDLE_REPOSITORY_TOKEN`, the switch run the plan retirements told through
+`SUBSCRIPTION_NOTICE_REPOSITORY_TOKEN` too; `TenantBillingModule` provides them wherever it runs
+these steps. The plan version a change binds is read through `PLAN_REPOSITORY_TOKEN` and
+`PLAN_CATALOG_SOURCE_TOKEN`, both optional; without the repository, a booking whose plan changes by
+its date stays due, logged. A run built by hand without the first two moves every booking as before.
 
 A retirement's announcement still refuses a replacement held at its date, and a notice to a booking
 that comes to be held still waits, though the end at the date would keep that booking from paying
@@ -5380,7 +5379,7 @@ such as for a version the plan and the add-ons came to hold whole since the page
 moves and nothing is written.
 
 **A booking that ends meanwhile.** A switch, at once or for the end of the term, is written only
-while the booking's cancellation stands as the request read it (`SC-BUN-091`): the platform hands it
+while the booking's cancellation stands as the request read it (`SC-BUN-112`): the platform hands it
 to `moveToVersion` and `scheduleVersion` as `whileCancellation`. A booking that another tab or a run
 ended in between stays ended on its version, its credit stands, and the request is answered with
 `BUNDLE_VERSION_OFFER_CHANGED` and `offer: null`. Where its cancellation moved in another way and
@@ -5391,22 +5390,27 @@ cancellation a condition of the same write, both moments of it, as the shipped o
 ignores it moves a booking that has ended.
 
 **The switch at the end of the term.** The quarter-hour run makes every scheduled switch whose
-moment has come (`SC-BUN-081`): it moves the booking, writes its contract, clears the schedule and
-audits `BUNDLE_VERSION_SWITCH` by the actor `job:platform:add-on-version-switches` — unless the plan
-and the other add-ons include the version taken whole at that moment, where the booking ends
-instead, as at a retirement's date ([At the date, a version the tenant already
+moment has come (`SC-BUN-110`): it moves the booking, clears the schedule and writes the contract on
+one transaction under the lock on the subscription, or none of it, and audits
+`BUNDLE_VERSION_SWITCH` by the actor `job:platform:add-on-version-switches` — unless the plan and
+the other add-ons include the version taken whole at that moment, where the booking ends instead, as
+at a retirement's date ([At the date, a version the tenant already
 has](#retiring-an-add-on-version)). Until then the journal charges no period of the booking from
-that moment; a switch whose contract cannot be written is put back and recorded once as
-`BUNDLE_VERSION_SWITCH_FAILED`; one due for a subscription without a contract in force is recorded
-the same way with the reason `no-contract` and made once one is, since the contract it writes names
-the plan as well (`SC-BUN-092`); and one whose booking or subscription has ended by the time a run
-comes is cleared as `BUNDLE_VERSION_SWITCH_LAPSED` — after the run has asked the journal for the
-periods the booking ran on past the moment, at the version it ran on; where the journal cannot
-record them, the switch stays for the next run to ask again. It needs the migration
-`sql/1.0-an-add-on-switch-waits-for-its-term.postgres.sql`, fragments 05 and 11 as they stand,
-`constraints.postgres.sql` applied after it, and version notices on, whose run makes the switch:
-without version notices — or with a `SubscriptionBundleRepository` of your own that lacks
-`scheduleVersion`, `unscheduleVersion` and `listScheduledVersionsDue` — a version that takes
+that moment; a switch that cannot be made stays scheduled and is recorded once as
+`BUNDLE_VERSION_SWITCH_FAILED`, with the reasons and values of a retirement's move, and the next run
+tries again. The contract records what the tenant agreed to as they took the version. Where a
+retirement's move of the booking is due by the same day, the run makes it first; where that cannot
+be made, the switch waits with the reason `retirement-move-not-made`, since the add-on would cost
+nothing in between. A switch due before the move is made before it. One due for a subscription
+without a contract in force is recorded the same way with the reason `no-contract` and made once one
+is, since the contract it writes names the plan as well (`SC-BUN-092`). One whose booking or
+subscription has ended by the time a run comes is cleared as `BUNDLE_VERSION_SWITCH_LAPSED` — after
+the run has asked the journal for the periods the booking ran on past the moment, at the version it
+ran on; where the journal cannot record them, the switch stays for the next run to ask again. It
+needs the migration `sql/1.0-an-add-on-switch-waits-for-its-term.postgres.sql`, fragments 05 and 11
+as they stand, `constraints.postgres.sql` applied after it, and version notices on, whose run makes
+the switch: without version notices — or with a `SubscriptionBundleRepository` of your own that
+lacks `scheduleVersion`, `unscheduleVersion` and `listScheduledVersionsDue` — a version that takes
 something away is not offered, which the start says once in its log. With
 `versionNotices.includeCron: false`, call `BundleVersionSwitchRunService.switchDue(new Date())` from
 your scheduler after the moves.

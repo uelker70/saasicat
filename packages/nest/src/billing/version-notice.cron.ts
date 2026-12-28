@@ -22,7 +22,7 @@ import { VersionRetirementService } from './version-retirement.service.js';
  * version, and the reminders whose day has come (`SC-SUB-034`, `SC-BUN-056`) —
  * and moves the subscriptions and the add-on bookings whose retirement has
  * taken effect (`SC-SUB-060`, `SC-BUN-080`), and the bookings whose switch to a
- * newer version was taken for the end of their term (`SC-BUN-081`). It also
+ * newer version was taken for the end of their term (`SC-BUN-110`). It also
  * sends the notices of a feature withdrawal an announcement or a lift could not
  * send at once.
  *

@@ -476,7 +476,7 @@ export async function aTenantAboutToChange(
                     const moved = account.bookings.find((one) => one.id === subscriptionBundleId);
                     moved.bundleVersionId = to;
                 }
-                await new CoveredAddOnEndService(transactions, bookings, notices).end(
+                await new CoveredAddOnEndService(bookings, notices).end(
                     {
                         tenantId: 't1',
                         subscriptionId: 'sub-1',

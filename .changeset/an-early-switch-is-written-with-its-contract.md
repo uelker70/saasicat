@@ -59,6 +59,18 @@ notice period agreed: with 14 days agreed and none in the configuration, it
 recorded none, and with 30 agreed a cancellation on 10 December landed on 1
 January instead of 1 February.
 
+And so is a switch taken for the end of an add-on's term, or the end that takes
+its place (`SC-BUN-110`, `SC-BUN-113`): what the tenant scheduled is cleared
+with it, and where any of it fails, it all stays scheduled for the next run. Two
+add-ons of a tenant due on one day both switch in one run. The contract of such
+an end records the notice period agreed to as the version was taken, as that of
+a switch did. A retirement's move that was due before it is made first, by the
+same run: at 49 with an add-on replaced by a version at 20 from 1 December and
+switched to one at 10 on 1 January, a run that missed December charged 49 for
+it, and for January, and now 69 and 59. The same amounts are charged now where
+both runs come only on 10 January, where the switch failed before in every run.
+Where the move cannot be made, the switch stays due.
+
 - **Breaking:** `BundleVersionSwitchService` no longer takes the
   `EntitlementService`, which was its fourth argument, and takes the
   `BookingLock` last; so does `BundleRetirementSwitchService`.
@@ -76,6 +88,18 @@ January instead of 1 February.
   `contract-refused`, with the refusal's `code` and `params`,
   `subscription-moved` and `failed`, and the store's `error`. Its `putBack` and
   `ended` are gone: nothing is written that would have to be put back.
+- **Breaking:** `BundleVersionSwitchRunService` takes the
+  `BundleRetirementMoveService`, optional, and the `BookingLock` last, and needs
+  the notices. The contract it writes takes every add-on's price from its version
+  as well.
+- `BUNDLE_VERSION_SWITCH_FAILED` also carries the reasons `contract-refused`,
+  with the refusal's `code` and `params`, `subscription-moved`,
+  `retirement-move-not-made` and `failed`, and the store's `error`, and no
+  `putBack` and `ended` either.
+- **Breaking:** `CoveredAddOnEndService` loses `endAllOrNone` and `putBack`, and
+  its first constructor argument, the transaction runner. `endUnderTheLock` ends
+  add-ons on the transaction it is given. `AddOnSwitchContractTerms` loses
+  `agreed`, which `ContractFreezePort.writeOfAChange` is given.
 - **Breaking:** `ImmediatePlanChangeInput.restoresQuotedVersion` is gone.
 - The contract of the switch and of the move takes an add-on's price from its
   version, not from `ContractFreezeSourcePort.loadBookedBundles`. One without a
@@ -98,6 +122,6 @@ January instead of 1 February.
   back on it where one is given.
 
 See "A retirement's move and its early switch are written with their contract",
-"An add-on's switch to another version is written with its contract" and "An
-add-on retirement's move is written with its contract" in
-`docs/guides/upgrade-to-1.0.md`.
+"An add-on's switch to another version is written with its contract", "An add-on
+retirement's move is written with its contract" and "An add-on's switch at the
+end of its term is written with its contract" in `docs/guides/upgrade-to-1.0.md`.
