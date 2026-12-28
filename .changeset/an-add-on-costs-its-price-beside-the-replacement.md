@@ -24,9 +24,18 @@ the move, so `TrialConversionService.convert` answers no `charges` there.
 
 Time in which the tenant was under no contract stays uncharged, also where the
 move is made late (`SC-SUB-055`): its contract prices from the first contract
-after the date, and its confirmation names that day. The late move of an add-on
-alone charges every month since the new contract at the replacement's price
-(`SC-BUN-109`); it left out those before the move.
+after the date, and its confirmation names that day. Where the contract runs out
+after the date, the account waits for the move under a later one, the add-ons
+included, and charges neither until it is made, nor ever where none follows. A
+change the tenant scheduled themselves, made after their contract ran out, no
+longer charges the months without one either, and writes no contract that runs
+on past that end (`SC-CHG-040`). The late move of an add-on alone charges every
+month since the new contract at the replacement's price (`SC-BUN-109`); it left
+out those before the move.
+
+A move or a scheduled change made late leaves each discount in the agreement it
+was made in (`SC-PRIC-123`): one that ended with a contract that ran out comes
+off no period after it, and one agreed later comes off none before it.
 
 An add-on booked that ends another it includes now has the move, or a scheduled
 change that is due, made first, and is refused once with `409

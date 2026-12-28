@@ -6,20 +6,28 @@
 // comes that makes them. Their contract cannot always begin there: one that
 // began since — an add-on booked or cancelled in between — is in force, and
 // nothing is written over what was agreed. The contract then begins when it is
-// written, and its plan line says from when it prices. Pure, and read nowhere
-// but in the account: which contract was in force on a day is still what the
-// contracts say.
+// written, and its plan line says from when it prices. Pure, and read only for
+// what a period costs: which contract was in force on a day, and which agreement
+// it is part of, is still what the contracts say. A contract that ended by its
+// date reads as replaced here, so whatever runs as long as an agreement asks the
+// contracts as written instead (`contractAgreedFor`).
 //
-// A change the subscriber asked for prices from its date whatever was in force
-// since: they agreed to it. To the move of a retirement nobody agreed, so it
-// prices only the time the tenant was under a contract anyway (`SC-SUB-055`).
-// Its line says the first moment of that (`agreedFromOn`), and a period in a gap
-// between two contracts is charged by none (`isAgreedToIn`).
+// Neither prices a time nobody agreed to (`agreedTimes`): the time the tenant
+// was under a contract, and of the time without one only the gap in which a
+// change the subscriber asked for took effect, since its contract would have
+// begun there. One that came after it stays uncharged, as it would had the
+// change been made on its date: its contract would have ended where the one it
+// replaced did. To the move of a retirement nobody agreed, so it prices no gap
+// at all (`SC-SUB-055`), and its line says from when it does (`agreedFromOn`).
 
-import { neverInForce, planPricedFrom } from '@saasicat/core';
+import { neverInForce, planPricedFrom, type SubscriptionContractRecord } from '@saasicat/core';
 
-import { isRetirementLine, type ContractCharged } from './charge-entries.js';
-import { byEffectiveFrom } from './running-discounts.js';
+import {
+    byEffectiveFrom,
+    isRetirementLine,
+    type AccountEntry,
+    type ContractCharged,
+} from './charge-entries.js';
 
 /**
  * What the plan line of a contract from `effectiveFrom` carries for a change
@@ -51,7 +59,7 @@ export function lateContracts<T extends ContractCharged>(
 ): LateContract<T>[] {
     const late: LateContract<T>[] = [];
     for (const contract of [...contracts].sort(byEffectiveFrom)) {
-        if (contract.status === 'scheduled' || neverInForce(contract)) continue;
+        if (!wasInForce(contract)) continue;
         const pricesFrom = planPricedFrom(contract);
         if (!pricesFrom) continue;
         const before = late.findLast((one) => +one.pricesFrom === +pricesFrom);
@@ -108,40 +116,122 @@ function besideTheLate<T extends ContractCharged>(
 }
 
 /**
- * The first moment from `from` on, before `until`, that one of `contracts` was
- * agreed for; null where none was.
+ * The contract whose agreement `charge` falls under, among `contracts` as
+ * written; null where none of them priced it. It says which discounts and
+ * reductions run in that period.
+ *
+ * It is the one that priced the period, unless that one was made late and prices
+ * a time before it began. Then it is the one that was in force as the period
+ * began, or else the next to begin. That is what the subscriber was under, so
+ * what runs there comes off the late price as well, and nothing of a later
+ * agreement does.
+ */
+export function contractAgreedFor(
+    charge: Pick<AccountEntry, 'contractId' | 'periodStart'>,
+    contracts: readonly ContractCharged[],
+): ContractCharged | null {
+    const { contractId, periodStart } = charge;
+    const pricing = contracts.find(({ id }) => id === contractId) ?? null;
+    if (!pricing || !planPricedFrom(pricing) || pricing.effectiveFrom <= periodStart) {
+        return pricing;
+    }
+    const inForce = contracts.filter(wasInForce).sort(byEffectiveFrom);
+    return (
+        inForce.findLast((contract) => isWithin(timeOf(contract), periodStart)) ??
+        inForce.find(({ effectiveFrom }) => effectiveFrom > periodStart) ??
+        pricing
+    );
+}
+
+/** A time something was agreed for, start inclusive, end exclusive; null where it runs on. */
+interface AgreedTime {
+    readonly start: Date;
+    readonly end: Date | null;
+}
+
+/**
+ * The first moment from `from` on, before `until`, that the subscriber agreed
+ * to pay for under `contracts`; null where there is none.
  */
 export function agreedFromOn(
     contracts: readonly ContractCharged[],
     from: Date,
     until: Date,
 ): Date | null {
-    return contracts
-        .filter((contract) => isAgreedToIn([contract], { start: from, end: until }))
-        .map(beganAsAgreed)
-        .reduce<Date | null>((first, began) => {
-            const agreed = began > from ? began : from;
-            return first && first <= agreed ? first : agreed;
-        }, null);
+    return agreedTimes(contracts)
+        .filter((time) => meets(time, { start: from, end: until }))
+        .map(({ start }) => (start > from ? start : from))
+        .reduce<Date | null>((first, start) => (first && first <= start ? first : start), null);
 }
 
-/** Whether one of `contracts`, as written, was agreed for any moment from `start` up to `end`. */
+/** Whether the subscriber agreed to pay for any moment of `period` under `contracts`, as written. */
 export function isAgreedToIn(
     contracts: readonly ContractCharged[],
-    { start, end }: { readonly start: Date; readonly end: Date },
+    period: { readonly start: Date; readonly end: Date },
 ): boolean {
-    return contracts.some(
-        (contract) =>
-            contract.status !== 'scheduled' &&
-            !neverInForce(contract) &&
-            beganAsAgreed(contract) < end &&
-            (contract.effectiveUntil === null || start < contract.effectiveUntil),
-    );
+    return agreedTimes(contracts).some((time) => meets(time, period));
 }
 
-/** From when the subscriber agreed to `contract`: the date of a change they asked for, else its beginning. */
-function beganAsAgreed(contract: ContractCharged): Date {
-    const plan = contract.lineItems.find(({ kind }) => kind === 'plan');
-    const pricesFrom = plan && !isRetirementLine(plan) ? planPricedFrom(contract) : null;
-    return pricesFrom ?? contract.effectiveFrom;
+function meets(time: AgreedTime, period: { readonly start: Date; readonly end: Date }): boolean {
+    return time.start < period.end && (time.end === null || period.start < time.end);
+}
+
+/**
+ * What the subscriber agreed to pay for under `contracts`, as written: the time
+ * each was in force, and, where a change they asked for took effect under none
+ * and was made later, the time from its date to the next contract.
+ */
+function agreedTimes(contracts: readonly ContractCharged[]): AgreedTime[] {
+    const inForce = contracts.filter(wasInForce).map(timeOf);
+    const changedInAGap = lateContracts(contracts)
+        .filter(({ contract }) => !isOfAMove(contract))
+        .map(({ pricesFrom }) => pricesFrom)
+        .filter((at) => !inForce.some((time) => isWithin(time, at)))
+        .map((start) => ({
+            start,
+            end: inForce
+                .map((next) => next.start)
+                .filter((next) => next > start)
+                .reduce<Date | null>(
+                    (first, next) => (first && first <= next ? first : next),
+                    null,
+                ),
+        }));
+    return [...inForce, ...changedInAGap];
+}
+
+function timeOf({ effectiveFrom: start, effectiveUntil: end }: ContractCharged): AgreedTime {
+    return { start, end };
+}
+
+function isWithin({ start, end }: AgreedTime, at: Date): boolean {
+    return start <= at && (end === null || at < end);
+}
+
+function wasInForce(contract: ContractCharged): boolean {
+    return contract.status !== 'scheduled' && !neverInForce(contract);
+}
+
+/** Whether the move of a retirement wrote the plan line of `contract`, or the switch it offers. */
+function isOfAMove({ lineItems }: ContractCharged): boolean {
+    const plan = lineItems.find(({ kind }) => kind === 'plan');
+    return plan !== undefined && isRetirementLine(plan);
+}
+
+/**
+ * The contract the tenant was last under, where it has ended by `now` and none
+ * is in force since; null where one is, and where there never was one.
+ */
+export function contractEndedBy<
+    T extends Pick<SubscriptionContractRecord, 'status' | 'effectiveFrom' | 'effectiveUntil'>,
+>(contracts: readonly T[], now: Date): (T & { readonly effectiveUntil: Date }) | null {
+    let last: (T & { readonly effectiveUntil: Date }) | null = null;
+    for (const contract of contracts) {
+        if (contract.status === 'scheduled' || neverInForce(contract)) continue;
+        const { effectiveFrom, effectiveUntil } = contract;
+        if (effectiveFrom > now) continue;
+        if (effectiveUntil === null || effectiveUntil > now) return null;
+        if (!last || effectiveUntil > last.effectiveUntil) last = { ...contract, effectiveUntil };
+    }
+    return last;
 }

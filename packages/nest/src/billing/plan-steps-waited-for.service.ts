@@ -79,10 +79,10 @@ export class PlanStepsWaitedForService {
             this.moves && this.notices && sub.id ? this.notices.listForSubscription(sub.id) : [],
             wouldWriteAFirstContract(this.contractFreeze, tenantId, sub, now),
         ]);
-        const waitedForSince = (isUnderContract: boolean): Date | null =>
+        const waitedForSince = (movesAreWaitedFor: boolean): Date | null =>
             planStepWaitedForSince(sub, records, now, {
                 changesAreMade: Boolean(this.scheduledChanges),
-                isUnderContract,
+                movesAreWaitedFor,
                 timeZone: installationZoneOf(this.settings),
             });
         return {

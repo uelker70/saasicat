@@ -19,7 +19,6 @@ import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js'
 import type { PricedContractLineItem } from '../subscription-contract/contract-line-item-money.js';
 import { SubscriptionContractService } from '../subscription-contract/subscription-contract.service.js';
 import type { ChargePeriod } from './charges/charge-derivation.js';
-import { contractsAsPriced } from './charges/contracts-as-priced.js';
 import { discountKeysOf, partsByItem, withDiscountsKept } from './charges/discount-terms.js';
 import {
     discountsCounted,
@@ -216,15 +215,12 @@ export class DiscountsAsCharged {
         };
     }
 
-    /** `contract`, and then every contract of its tenant, each in the window it prices in. */
+    /** `contract`, and then every contract of its tenant. */
     private async contractsBeside(
         contract: SubscriptionContractRecord,
         tx?: TransactionContext,
     ): Promise<readonly SubscriptionContractRecord[]> {
-        return contractsAsPriced([
-            contract,
-            ...(await this.contracts.list({ tenantId: contract.tenantId }, tx)),
-        ]);
+        return [contract, ...(await this.contracts.list({ tenantId: contract.tenantId }, tx))];
     }
 
     /** How the account counts what `contract`, one of `contracts`, names in one `written` after it. */

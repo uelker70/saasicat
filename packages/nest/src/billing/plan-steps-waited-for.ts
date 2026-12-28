@@ -4,8 +4,10 @@
 // Only a step a run is still to make is waited for. A change the subscriber's
 // cancellation settles, one in an installation that makes no scheduled changes,
 // and a move without a contract to succeed stay due with nobody to make them:
-// whoever waited for one would wait for good. Only a move asks for a contract;
-// the run that makes scheduled changes makes them without one too.
+// whoever waited for one could wait for good. Only a move asks for a contract;
+// the run that makes scheduled changes makes them without one too. The account
+// waits for a move without one all the same, since the next contract brings it
+// (`SubscriberChargeService`).
 
 import {
     NO_SCHEDULED_CHANGE,
@@ -22,11 +24,12 @@ export interface PlanStepsAreMade {
     /** Whether a run makes the changes subscribers schedule. */
     readonly changesAreMade: boolean;
     /**
-     * Whether a contract is in force for a move to succeed, at the last moment
-     * the subscription runs (`hasContractToSucceed`), or the installation keeps
+     * Whether a move that is due is waited for. A run makes one only where a
+     * contract is in force for it to succeed, at the last moment the
+     * subscription runs (`hasContractToSucceed`), or the installation keeps
      * none.
      */
-    readonly isUnderContract: boolean;
+    readonly movesAreWaitedFor: boolean;
     /** The installation's zone. */
     readonly timeZone: string;
 }
@@ -42,11 +45,11 @@ export function planStepWaitedForSince(
     sub: SubscriptionUsageRecord,
     records: readonly SubscriptionNoticeRecord[],
     now: Date,
-    { changesAreMade, isUnderContract, timeZone }: PlanStepsAreMade,
+    { changesAreMade, movesAreWaitedFor, timeZone }: PlanStepsAreMade,
 ): Date | null {
     if (sub.status === 'TRIAL') return null;
     const change = changeWaitedFor(sub, now, timeZone, changesAreMade);
-    const moves = isUnderContract
+    const moves = movesAreWaitedFor
         ? dueRetirementMovesOf(records, sub, now).map(({ effectiveAt }) => new Date(effectiveAt))
         : [];
     return [...(change ? [change] : []), ...moves].reduce<Date | null>(

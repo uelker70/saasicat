@@ -1482,7 +1482,8 @@ runs or a change of its plan is due; after the end an add-on in no contract is l
 named. In neither amount is a period no renewal opens any more, such as the time before an end that
 was made at once after the period on the row was over (`SC-PRIC-153`), since nothing would charge it
 without the deletion either, nor one of the plan from the date of a retirement's move that was not
-made (`SC-PRIV-033`).
+made (`SC-PRIV-033`), nor one of an add-on from that date where the contract has run out since
+while the subscription ran on (`SC-PRIC-154`).
 
 The amounts are part of what the operator confirms (`SC-UI-017`): where one of them is another by
 then, the confirmation is refused with the preview as it stands.

@@ -16,6 +16,7 @@ import { advanceOneCycle, type BillingCalendar } from '../billing-period.js';
 import { agreementEndOf, isSameEnd } from './agreements.js';
 import {
     PERIOD_ORIGINS,
+    byEffectiveFrom,
     isWholePlanPeriod,
     lineById,
     sameInstant,
@@ -23,6 +24,7 @@ import {
     type ContractCharged,
 } from './charge-entries.js';
 import type { ChargePeriod } from './charge-derivation.js';
+import { contractAgreedFor, contractsAsPriced, lateContracts } from './contracts-as-priced.js';
 import {
     MAX_CYCLES,
     bookedKeyOf,
@@ -108,7 +110,7 @@ export function runningDiscounts(
         // discounted from the first period that is paid, and a contract
         // written in between — an add-on booked in the trial — does not take
         // the discount with it.
-        const first = firstPeriodConcludedFor(agreed.contract, periods, contracts);
+        const first = firstPeriodConcludedFor(agreed, periods, contracts);
         if (!first) return [];
         // The first change of rhythm after it was agreed ends it: what was
         // left moves to that period, once, and a later return to its rhythm
@@ -220,7 +222,8 @@ export function discountsCounted(
     const subscriptionId = own.at(-1)?.subscriptionId;
     const periods =
         subscriptionId === undefined ? [] : writtenPlanPeriods(own, contracts, subscriptionId);
-    const pricedBy = contracts.find(({ id }) => id === periods.at(-1)?.charge.contractId);
+    const last = periods.at(-1);
+    const pricedBy = last && contractAgreedFor(last.charge, contracts);
     const endsAt = agreementEndOf(contract, contracts);
     if (!pricedBy || !isSameEnd(agreementEndOf(pricedBy, contracts), endsAt)) {
         return running && countedAfterRunning(running, contract, contracts, successor);
@@ -250,9 +253,14 @@ export function discountsCountedAsAgreed(
     successor: ContractWritten,
 ): DiscountsCounted | null {
     const endsAt = agreementEndOf(contract, contracts);
-    const own = contracts
+    const isOfTheAgreement = (one: ContractCharged) =>
+        isSameEnd(agreementEndOf(one, contracts), endsAt);
+    const ofTheAgreement = new Set(contracts.filter(isOfTheAgreement).map(({ id }) => id));
+    // The periods are those the contracts price, which for one made late begin
+    // before it does.
+    const own = contractsAsPriced(contracts)
         .filter((one) => !neverInForce(one) && one.effectiveFrom < successor.from)
-        .filter((one) => isSameEnd(agreementEndOf(one, contracts), endsAt))
+        .filter(({ id }) => ofTheAgreement.has(id))
         .sort(byEffectiveFrom);
     const isAReturn = contracts.some((one) => {
         const ended = agreementEndOf(one, contracts);
@@ -279,7 +287,7 @@ function countedAfterRunning(
     successor: ContractWritten,
 ): DiscountsCounted | null {
     if (start >= successor.from) return null;
-    const pricedBy = contracts
+    const pricedBy = contractsAsPriced(contracts)
         .filter((one) => one.status !== 'scheduled' && !neverInForce(one))
         .filter(({ effectiveUntil }) => effectiveUntil === null || effectiveUntil > start)
         .sort(byEffectiveFrom)[0];
@@ -466,30 +474,42 @@ export function discountsWhereAgreed(
 }
 
 /**
- * The start of the first plan period an agreement applies to, among those
+ * The start of the first plan period a discount applies to, among those
  * already written and those about to be: one that ends after the contract
- * recording it took effect, and either starts after that or is priced by it. A
- * period that began under an earlier contract and is priced by it is that
- * contract's, even where the agreement was made while it ran. A period priced
- * by a contract that `concluded` replaced before it began is priced by the same
- * agreement.
+ * recording it took effect, and either starts after that or falls under it. A
+ * period that began under an earlier contract is that contract's, even where the
+ * discount was agreed while it ran. A period under a contract that `concluded`
+ * replaced before it began is under the same agreement.
+ *
+ * What a contract made late records, or one that began while it was due, counts
+ * from the date the late one prices from: made on it, that contract would have
+ * been the first to record it. It counts in no period of another agreement.
  */
 function firstPeriodConcludedFor(
-    concluded: ContractCharged,
+    { contract: concluded, endsAt }: AgreedDiscount,
     periods: readonly PlanPeriod[],
     contracts: readonly ContractCharged[],
 ): Date | null {
-    const at = concluded.effectiveFrom;
+    const { effectiveFrom } = concluded;
+    const late = lateContracts(contracts).find(
+        ({ contract, pricesFrom }) =>
+            pricesFrom <= effectiveFrom && effectiveFrom <= contract.effectiveFrom,
+    );
+    const at = late?.pricesFrom ?? effectiveFrom;
     const agreement = new Set([
         concluded.id,
         ...contracts
-            .filter((other) => neverInForce(other) && sameInstant(other.effectiveFrom, at))
+            .filter(
+                (other) => neverInForce(other) && sameInstant(other.effectiveFrom, effectiveFrom),
+            )
             .map((other) => other.id),
     ]);
     let first: Date | null = null;
     for (const { charge } of periods) {
         if (charge.periodEnd <= at) continue;
-        if (charge.periodStart < at && !agreement.has(charge.contractId)) continue;
+        const under = contractAgreedFor(charge, contracts);
+        if (charge.periodStart < at && !(under && agreement.has(under.id))) continue;
+        if (under && !isSameEnd(agreementEndOf(under, contracts), endsAt)) continue;
         if (!first || charge.periodStart < first) first = charge.periodStart;
     }
     return first;
@@ -508,8 +528,4 @@ export function rhythmOf(cycle: BillingCycle): Rhythm {
 
 export function cycleOf(rhythm: Rhythm): BillingCycle {
     return rhythm === 'yearly' ? 'YEARLY' : 'MONTHLY';
-}
-
-export function byEffectiveFrom(a: ContractCharged, b: ContractCharged): number {
-    return a.effectiveFrom.getTime() - b.effectiveFrom.getTime();
 }

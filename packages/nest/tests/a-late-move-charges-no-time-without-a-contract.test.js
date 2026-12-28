@@ -18,109 +18,28 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { Logger } from '@nestjs/common';
-import { planPricedFrom } from '@saasicat/core';
 
-import { DECEMBER, SIGNING, WAREHOUSE } from './helpers/a-change-composed-ahead.js';
-import { aTenantChangingItsPlan } from './helpers/a-change-through-its-routes.js';
-import { addOn } from './helpers/covered-add-ons.js';
+import { SIGNING, WAREHOUSE } from './helpers/a-change-composed-ahead.js';
+import {
+    ON_THE_DATE,
+    aTenantWithAGap,
+    at,
+    books,
+    cancels,
+    chargedFor,
+    pricedFrom,
+} from './helpers/a-tenant-with-a-gap.js';
 
 Logger.overrideLogger(false);
 
-/** What Warehouse is retired for: 8 a month beside STANDARD. */
-const WAREHOUSE_2 = addOn('bv-warehouse-2', 'Warehouse', ['WAREHOUSE', 'OCR'], 8, {
-    bundleId: 'b-bv-warehouse',
-    version: 2,
-});
-const MONTHS = ['2026-11', '2026-12', '2027-01', '2027-02'];
-const ON_THE_DATE = '2026-12-01T00:15';
 const IN_JANUARY = '2027-01-05T09:00';
 const IN_FEBRUARY = '2027-02-05T09:00';
-
-const at = (moment) => new Date(`${moment}:00.000Z`);
-const books = (version) => (tenant) => tenant.book(version);
-const cancels = (version) => (tenant) => tenant.endsAddOn(version);
-
-/** How each kind of step comes due, and the run that makes it. */
-const DUE = {
-    'the move': {
-        announce: (tenant, on) => tenant.tellsOfTheRetirement('pv-standard', 'pv-business', on),
-        run: (tenant) => tenant.runsTheMoves(new Date()),
-    },
-    'a change they scheduled': {
-        announce: (tenant, on) =>
-            tenant.schedule({ plan: 'BUSINESS', names: 'pv-business', at: on }),
-        run: (tenant) => tenant.run(new Date()),
-    },
-    'the move of Warehouse': {
-        announce: (tenant, on) => tenant.tellsOfTheAddOns(WAREHOUSE, WAREHOUSE_2, on),
-        run: (tenant) => tenant.runsTheMovesOfAddOns(new Date()),
-    },
-};
-
-/** The contract in force runs out now, and the subscription runs on. */
-async function losesTheContract({ account }) {
-    const now = new Date();
-    const running = await account.contracts.findActiveByTenantId('t1', new Date(now.getTime() - 1));
-    await account.contracts.terminate(running.id, {
-        tenantId: 't1',
-        effectiveUntil: now,
-        status: 'terminated',
-    });
-}
 
 /** The subscription is cancelled now for 10 January, and its contract ends then. */
 async function endsOnTheTenth(tenant) {
     const canceledEffectiveAt = at('2027-01-10T00:00');
     Object.assign(tenant.account.subscription, { canceledAt: new Date(), canceledEffectiveAt });
     await tenant.freeze.endOnCancellation('t1', canceledEffectiveAt);
-}
-
-/**
- * That tenant, with `due` on `on`, made by the runs at `runs`, whose contract
- * runs out at each moment of `lost`; `steps` are taken beside it, and each
- * month is renewed on its first.
- */
-async function aTenantWithAGap(
-    t,
-    { due = 'the move', on = DECEMBER, addOns = [WAREHOUSE], lost, steps = [], runs },
-) {
-    const tenant = await aTenantChangingItsPlan(t, {
-        addOns,
-        heals: true,
-        alsoSold: [WAREHOUSE_2],
-    });
-    await DUE[due].announce(tenant, on);
-    const timeline = [
-        ...lost.map((moment) => [moment, losesTheContract]),
-        ...steps,
-        ...runs.map((moment) => [moment, DUE[due].run]),
-        ...MONTHS.slice(1).map((month) => [
-            `${month}-01T03:00`,
-            ({ account }) => account.renew(new Date()),
-        ]),
-        ['2027-02-28T00:00', ({ account }) => account.charge(new Date())],
-    ].sort(([one], [other]) => one.localeCompare(other));
-    for (const [moment, step] of timeline) {
-        tenant.at(at(moment));
-        await step(tenant);
-    }
-    return tenant;
-}
-
-/** What the account holds for each month, by when a period begins. */
-const chargedFor = ({ account }) =>
-    MONTHS.map(
-        (month) =>
-            account.ledger.rows
-                .filter(({ periodStart }) => periodStart.toISOString().startsWith(month))
-                .reduce((sum, row) => sum + Math.round(Number(row.amountNet) * 100), 0) / 100,
-    );
-
-/** The day the last contract says its plan is priced from, as its confirmation names it. */
-async function pricedFrom({ account }) {
-    const contracts = await account.contracts.list({ tenantId: 't1' });
-    const last = contracts.reduce((a, b) => (b.effectiveFrom > a.effectiveFrom ? b : a));
-    return (planPricedFrom(last) ?? last.effectiveFrom).toISOString().slice(0, 16);
 }
 
 /** By when the tenant was under no contract, and what a move made late then charges. */
@@ -230,7 +149,7 @@ describe('a move made late charges what the tenant was under a contract for', ()
     ]) {
         test(`a month that began before the date stays at the version retired, though the new contract is written after it: moved ${when}`, async (t) => {
             const tenant = await aTenantWithAGap(t, {
-                on: at('2026-12-16T00:00'),
+                dueOn: at('2026-12-16T00:00'),
                 lost: ['2026-11-20T00:00'],
                 steps: [['2026-12-22T09:00', cancels(WAREHOUSE)]],
                 runs: [movedAt],

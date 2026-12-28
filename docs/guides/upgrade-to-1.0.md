@@ -10243,17 +10243,30 @@ For that, the account waits for the move as it does for a scheduled change: whil
 not made, `recordDueCharges` charges this tenant nothing from the date on, the add-ons included,
 where it charged the add-ons before. The run that makes the move charges what waited. An add-on the
 replacement includes is therefore no longer charged from the date and credited on the invoice of the
-move; it is not charged at all. The deletion of a tenant waits for no move and charges what is open
-as it stands.
+move; it is not charged at all. The deletion of a tenant under a contract waits for no move and
+charges what is open as it stands.
 
 **Time without a contract stays uncharged** (`SC-SUB-055`). A contract can run out on 20 November
 while the subscription runs on, and the next be written on 5 January, as the tenant books an add-on.
 The move is then made after that, and its contract prices from 5 January, not from 1 December, and
 says so on the confirmation: December costs nothing. Neither does a month that lies wholly between
-two contracts after the date. An add-on's own move made late charges from the new contract on as
-well: where Warehouse is replaced at 8 on 1 December and moved only in February, January costs those
-8 for it, which it left out before (`SC-BUN-109`). A change of plan the tenant scheduled themselves
-counts from its date as before.
+two contracts after the date. Where the contract runs out only after the date, on 10 December,
+December costs 102 with Warehouse, charged once the move is made under a later contract. Until then,
+and so for good if none follows, neither the plan nor any add-on is charged from 1 December on. An
+add-on's own move made late charges from the new contract on as well: where Warehouse is replaced at
+8 on 1 December and moved only in February, January costs those 8 for it, which it left out before
+(`SC-BUN-109`).
+
+A change of plan the tenant scheduled themselves counts from its date, also where they were under no
+contract then. Where their contract runs out after the date and the change is made later, it costs
+what it does made on time (`SC-CHG-040`): with a contract until 10 December and the next from 5
+February, December costs 102 and January nothing, which cost 102 before. Made while no contract
+follows, the change writes one that ends on 10 December too, where it wrote one that ran on.
+
+A discount keeps to its agreement in both cases (`SC-PRIC-123`). A code for 10 a month that ended
+with the contract of 10 December takes 10 off December and nothing off February, whenever the move
+or the change is made, and a code of the contract from 5 February takes nothing off December. Nor
+does a code redeemed on 12 December: it counts from 5 February, whenever the change is made.
 
 A period charged before the update stays as it was charged.
 

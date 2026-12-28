@@ -1789,11 +1789,13 @@ one after a contract is in force moves it. However late a move is made, its cont
 date told or, where no contract was in force then, from the first one after it, which its
 confirmation names; and a period that lies wholly between two contracts is charged by none. With a
 contract run out on 20 November, a replacement at 99 from 1 December and the next contract written
-on 5 January, December costs nothing and January 99. A period that began before the date stays at
-the version retired, also where the next contract is written in it after the date. A contract that
-begins later does not count on the date: the move waits until it has begun, rather than write one
-for the time until then. A trial is told and moved as before, since its contract is written when it
-converts.
+on 5 January, December costs nothing and January 99. Run out only on 10 December, it costs December
+99 as well, charged once the move is made. Until then, and so for good where no contract follows,
+nothing from the date on is charged, the add-ons included (`SC-PRIC-154`). A period that began
+before the date stays at the version retired, also where the next contract is written in it after
+the date. A contract that begins later does not count on the date: the move waits until it has
+begun, rather than write one for the time until then. A trial is told and moved as before, since its
+contract is written when it converts.
 
 Where it stops: an installation whose platform writes no contracts tells and moves every
 subscription; and until the subscription has a contract or leaves the version, it counts among the
@@ -1805,6 +1807,22 @@ _Source:_ #339
 
 _Tested by:_
 
+- `packages/nest/tests/a-contract-that-ends-after-the-date-costs-the-same-late.test.js`
+    - a step made late, whose tenant lost their contract after its date
+        - ${due}, whose contract ${gap}: made ${made}
+        - an add-on ${what} costs ${december} for December: ${due}
+        - two gaps after the date, the month between the contracts alone is free: ${due}
+        - its confirmation names 1 December, the day the price holds from: ${due}
+        - a change that took effect in a gap charges that one, and none after the next contract:
+          made ${made}
+    - a move that is due once the contract has ended
+        - leaves December uncharged, Warehouse as well, while no contract follows
+        - charges each month once where the next contract does come, months later
+        - a contract from 20 December to 11 February in between, and the move made ${when}
+        - nor is it charged before the tenant is erased then, and the preview names nothing
+        - ended at once with the subscription, before any run came: Warehouse is charged as it ran
+        - the server log says that the account waits where the contract ended on ${lost.slice(0,
+          10)}: ${waits}
 - `packages/nest/tests/a-late-move-charges-no-time-without-a-contract.test.js`
     - a move made late charges what the tenant was under a contract for
         - under none ${when}: ${charged.join(' / ')}

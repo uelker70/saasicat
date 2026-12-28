@@ -314,6 +314,10 @@ export function planKeyOf({
     return lineItems.find(({ kind }) => kind === 'plan')?.sourceKey ?? null;
 }
 
+export function byEffectiveFrom(a: ContractCharged, b: ContractCharged): number {
+    return a.effectiveFrom.getTime() - b.effectiveFrom.getTime();
+}
+
 export function numberOr0(value: unknown): number {
     return typeof value === 'number' && Number.isFinite(value) ? value : 0;
 }

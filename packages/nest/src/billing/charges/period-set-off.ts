@@ -10,6 +10,7 @@ import { neverInForce, type BillingCycle } from '@saasicat/core';
 import { endOfPlanPeriod, planPeriods, type LinePeriod } from './account-periods.js';
 import type { ChargeDerivationInput } from './charge-derivation.js';
 import { lineById, type AccountEntry, type ContractCharged } from './charge-entries.js';
+import { contractsAsPriced } from './contracts-as-priced.js';
 import { restToSetOff } from './unused-rest-credits.js';
 import { reductionMovesWhereAPeriodOpens } from './withdrawal-charges.js';
 
@@ -78,7 +79,7 @@ export function chargedPeriodRunningAt(
     if (!running) return null;
     const { period, endsAt } = running;
     const rhythm = lineById(input.contracts, period.charge.contractLineItemId)?.billingCycle;
-    const plan = rhythm && planLastContractedBefore(input.contracts, rhythm, at);
+    const plan = rhythm && planLastContractedBefore(contractsAsPriced(input.contracts), rhythm, at);
     if (!plan) return null;
     const opened = [...entries, ...reductionMovesWhereAPeriodOpens(input, entries, at)];
     const aDayBeforeItsEnd = new Date(period.end.getTime() - DAY_MS);

@@ -104,6 +104,9 @@ export interface ContractFreezePort {
      * names cannot be read, or no version of the plan can that it would bind:
      * then no contract can name it.
      *
+     * Where the change took effect while a contract was in force that has ended
+     * since, and none follows, its contract ends where that one did.
+     *
      * Reads through ports that take no transaction, so it is asked before the
      * lock the change is written under.
      */
@@ -154,9 +157,9 @@ export interface ContractFreezePort {
     /**
      * The first moment from `from` on, before `until`, at which the tenant was
      * under a contract; null where they were under none. Asked for a change
-     * nobody agreed to that is made late, which prices no time before it. A
-     * contract that prices from before it began, for a change the subscriber
-     * asked for, counts from there.
+     * nobody agreed to that is made late, which prices no time before it. Where
+     * a change the subscriber asked for took effect under none and was made
+     * later, the time from its date to the next contract counts as well.
      */
     underContractFrom(tenantId: string, from: Date, until: Date): Promise<Date | null>;
 

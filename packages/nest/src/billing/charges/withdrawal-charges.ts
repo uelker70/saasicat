@@ -63,6 +63,7 @@ import {
     type AccountEntry,
     type ContractCharged,
 } from './charge-entries.js';
+import { contractAgreedFor } from './contracts-as-priced.js';
 import {
     creditedUnderOf,
     endingOf,
@@ -503,7 +504,7 @@ function reductionLines(contracts: readonly ContractCharged[]): ReductionLine[] 
 }
 
 /**
- * Whether a contract of the reduction's own agreement priced `period`. What is
+ * Whether `period` falls under the reduction's own agreement. What is
  * concluded after an end is concluded with the feature missing, at its price.
  */
 function isPricedUnder(
@@ -511,8 +512,8 @@ function isPricedUnder(
     { charge }: LinePeriod,
     contracts: readonly ContractCharged[],
 ): boolean {
-    const pricing = contracts.find(({ id }) => id === charge.contractId);
-    return pricing !== undefined && isSameEnd(agreementEndOf(pricing, contracts), agreementEndsAt);
+    const under = contractAgreedFor(charge, contracts);
+    return under !== null && isSameEnd(agreementEndOf(under, contracts), agreementEndsAt);
 }
 
 /**

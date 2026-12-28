@@ -6113,10 +6113,11 @@ retirement, are written together, or neither is, and the next run tries again. A
 booking that starts on or after its date is charged only once that contract exists, and then from
 that line, however late the move came — unless the booking, or the subscription it belongs to, ended
 before any move came: nothing moves it then, and those periods are charged at the version retired,
-which it ran on until it ended. A period in which the tenant was under no contract at any moment is
-not charged (`SC-BUN-092`). One that starts before the date is charged at the version retired,
-whenever it is charged. A booking on a subscription in its trial moves without a contract, which is
-frozen when the trial converts. A booking whose notice reached nobody is charged as before.
+which it ran on until it ended. Where the tenant's contract has run out, the move and those periods
+wait for the next one. A period in which the tenant was under no contract at any moment is not
+charged (`SC-BUN-092`). One that starts before the date is charged at the version retired, whenever
+it is charged. A booking on a subscription in its trial moves without a contract, which is frozen
+when the trial converts. A booking whose notice reached nobody is charged as before.
 
 _Source:_ #357, #339
 
@@ -10248,11 +10249,13 @@ one after a contract is in force moves it. However late a move is made, its cont
 date told or, where no contract was in force then, from the first one after it, which its
 confirmation names; and a period that lies wholly between two contracts is charged by none. With a
 contract run out on 20 November, a replacement at 99 from 1 December and the next contract written
-on 5 January, December costs nothing and January 99. A period that began before the date stays at
-the version retired, also where the next contract is written in it after the date. A contract that
-begins later does not count on the date: the move waits until it has begun, rather than write one
-for the time until then. A trial is told and moved as before, since its contract is written when it
-converts.
+on 5 January, December costs nothing and January 99. Run out only on 10 December, it costs December
+99 as well, charged once the move is made. Until then, and so for good where no contract follows,
+nothing from the date on is charged, the add-ons included (`SC-PRIC-154`). A period that began
+before the date stays at the version retired, also where the next contract is written in it after
+the date. A contract that begins later does not count on the date: the move waits until it has
+begun, rather than write one for the time until then. A trial is told and moved as before, since its
+contract is written when it converts.
 
 Where it stops: an installation whose platform writes no contracts tells and moves every
 subscription; and until the subscription has a contract or leaves the version, it counts among the
@@ -10264,6 +10267,22 @@ _Source:_ #339
 
 _Tested by:_
 
+- `packages/nest/tests/a-contract-that-ends-after-the-date-costs-the-same-late.test.js`
+    - a step made late, whose tenant lost their contract after its date
+        - ${due}, whose contract ${gap}: made ${made}
+        - an add-on ${what} costs ${december} for December: ${due}
+        - two gaps after the date, the month between the contracts alone is free: ${due}
+        - its confirmation names 1 December, the day the price holds from: ${due}
+        - a change that took effect in a gap charges that one, and none after the next contract:
+          made ${made}
+    - a move that is due once the contract has ended
+        - leaves December uncharged, Warehouse as well, while no contract follows
+        - charges each month once where the next contract does come, months later
+        - a contract from 20 December to 11 February in between, and the move made ${when}
+        - nor is it charged before the tenant is erased then, and the preview names nothing
+        - ended at once with the subscription, before any run came: Warehouse is charged as it ran
+        - the server log says that the account waits where the contract ended on ${lost.slice(0,
+          10)}: ${waits}
 - `packages/nest/tests/a-late-move-charges-no-time-without-a-contract.test.js`
     - a move made late charges what the tenant was under a contract for
         - under none ${when}: ${charged.join(' / ')}
@@ -13034,9 +13053,20 @@ meantime: nothing is written over what was agreed. It then begins as the change 
 once the subscription has ended, just after that contract did, and names on its plan line the day
 its price holds from, which the operator reads on the contract and the tenant in its confirmation.
 
-Where it stops: a change its subscription's cancellation settles is not made (`SC-CANC-043`). And
-what the tenant may use is what the contract in force grants, so it changes as the change is made,
-not on the date before.
+Where the contract in force on that date runs out before the change is made, while the subscription
+runs on, the tenant pays what they would had the change been made on the date and its contract run
+out on the same day: time under no contract after that is not charged (`SC-PRIC-055`). With a change
+to 99 from 1 December, a contract that ran out on 10 December and the next one from 5 February,
+December costs 99 and January nothing. Made while no contract follows, the change writes one that
+ended on 10 December as well. Where the tenant was under no contract on the date itself, the change
+begins one there, and is charged from that date on.
+
+Where it stops: a change its subscription's cancellation settles is not made (`SC-CANC-043`). What
+the tenant may use is what the contract in force grants, so it changes as the change is made, not on
+the date before. The confirmation names the day the price holds from, not a time without a contract
+after it. And an end written on the contract in advance is not carried into the one of a change, or
+of a retirement's move, made before that end: that contract runs on, and is charged. Made after it,
+the time without a contract is not.
 
 _Source:_ #543 · #339 (decided 2026-12-25)
 
@@ -13054,12 +13084,35 @@ _Tested by:_
     - a contract’s confirmation
         - says from when the plan’s price holds where that is before the contract begins, and only
           there
+- `packages/nest/tests/a-contract-that-ends-after-the-date-costs-the-same-late.test.js`
+    - a step made late, whose tenant lost their contract after its date
+        - ${due}, whose contract ${gap}: made ${made}
+        - an add-on ${what} costs ${december} for December: ${due}
+        - two gaps after the date, the month between the contracts alone is free: ${due}
+        - its confirmation names 1 December, the day the price holds from: ${due}
+        - a change that took effect in a gap charges that one, and none after the next contract:
+          made ${made}
+    - in Berlin, where January begins an hour before it does in UTC
+        - a contract that ends ${ends} leaves January at ${january}: ${due}, made ${made}
+    - a change they scheduled, made while no contract follows
+        - writes one that ends where theirs did, and charges December alone
+        - writes one that runs on where theirs had ended by the date: ${lost}
+        - beside a contract begun after the date, it begins after that one and ends with it
+        - and so once the subscription has ended, at whose end it does not begin again
 - `packages/nest/tests/a-late-change-leaves-the-period-that-is-running.test.js`
     - the period a change made late leaves the subscription in
         - ${when}, and each month since the date is charged once
 - `packages/nest/tests/a-late-move-charges-no-time-without-a-contract.test.js`
     - a change they scheduled themselves was agreed to, and counts from its date
         - December costs 102 without a contract too: made ${when}
+- `packages/nest/tests/a-late-step-leaves-each-discount-in-its-agreement.test.js`
+    - a code redeemed around the date of a change they scheduled
+        - redeemed after it, ${when}, it runs with the contract from ${day}: made ${made}
+        - redeemed after it, beside a code of the contract that ended: made ${made}
+        - redeemed before the date, it ends with the contract of 10 December: made ${made}
+        - redeemed after it in the agreement that ended with the subscription, it counts from the
+          date
+        - redeemed before the date, and first recorded by the next contract, it runs with that one
 - `packages/nest/tests/a-scheduled-change-beside-a-contract-written-while-it-was-due.test.js`
     - a scheduled change and the contract in force when it was scheduled for
         - a contract in force since long before: the change takes effect at the moment it was
@@ -17744,6 +17797,8 @@ _Tested by:_
         - states none either where an add-on is booked
         - begins with all of it where it begins with the first paid month
         - counts two months of a year where an add-on is booked before it begins
+- `packages/nest/tests/a-late-step-leaves-each-discount-in-its-agreement.test.js`
+    - without an account, a code for two years counts from the date a change to the year prices from
 - `packages/nest/tests/a-new-discount-beside-a-running-code-comes-off.test.js`
     - a promo code named again beside something new, while it runs
         - ${what}: ${asks.join(', ')}
@@ -19621,7 +19676,19 @@ ended and fall on its days, and not what was left of them on a longer rhythm. Th
 `SC-PRIC-132` moves to a new period is moved within one agreement. A discount the new agreement
 names itself applies from its first period, the same code again included.
 
+A change of plan made late prices from its date (`SC-CHG-040`, `SC-SUB-055`) and leaves each
+discount in the agreement it was made in. With a code for 10 a month, a contract that ran out on 10
+December and the next one from 5 February, a plan at 99 from 1 December costs 89 for December and 99
+for February, whenever the change is made; and a code agreed in February takes nothing off December.
+Nor does one redeemed on 8 or 12 December, where the change is made only once that contract has
+ended: the next contract records it, and its months count from there.
+
 Where it stops: what was booked before is left as it was written, and nothing is booked against it.
+And within one agreement, a code first recorded between the date of a change and the run that makes
+it late counts from that date, as it would had the contract of the change recorded it. A code
+redeemed before that date that no contract records yet is in the first one written after
+(`SC-PROMO-033`). Where that is the next contract after a time without one, since the change is made
+only later, the code counts from there and takes nothing off the period of the date.
 
 _Source:_ #339 (decided 2026-12-20)
 
@@ -19643,6 +19710,27 @@ _Tested by:_
         - a year begun before an end that is already set: what is left of the code is taken off it
     - a plan changed in the middle of the month leaves a discount the months agreed
         - ${what}: November, December and January, and none after
+- `packages/nest/tests/a-late-step-leaves-each-discount-in-its-agreement.test.js`
+    - a discount beside a step made late
+        - ${agreed}: ${due}, made ${made}
+        - a change that took effect after the code had ended is charged whole: made ${made}
+        - a code the contract of the step is the first to record counts from its date: made ${made}
+        - a change between two gaps is under the contract that followed it, not under the last with
+          its code: made ${made}
+        - but in no period of the agreement that ended before
+    - a code redeemed around the date of a change they scheduled
+        - redeemed after it, ${when}, it runs with the contract from ${day}: made ${made}
+        - redeemed after it, beside a code of the contract that ended: made ${made}
+        - redeemed before the date, it ends with the contract of 10 December: made ${made}
+        - redeemed after it in the agreement that ended with the subscription, it counts from the
+          date
+        - redeemed before the date, and first recorded by the next contract, it runs with that one
+    - what the contracts after a late step name
+        - none of the code that ended, ${keepsAnAccount ? 'by the account' : 'where none is kept'}
+        - a code for three months for three periods from its own contract, ${keepsAnAccount ? 'by
+          the account' : 'where none is kept'}
+    - a reduction for a feature withdrawn, beside a step made late
+        - ${when}: ${due}, made ${made}
 - `packages/nest/tests/a-return-is-not-reduced-for-an-earlier-withdrawal.test.js`
     - a return beside a feature withdrawn before it
         - ${cycle}, ${what}: ${price}
@@ -23900,6 +23988,13 @@ Where it stops:
   prorated;
 - a period in which the tenant was under no contract at any moment is not charged, however late the
   move is made (`SC-SUB-055`);
+- where the contract ran out after the date while the subscription runs on, the account goes on
+  waiting, the add-ons included, and the move charges what waited once it is made under a later
+  contract. Until then all of it stays uncharged, also the time under a contract that began and
+  ended in between; and where no contract follows, it stays so, also as the tenant is deleted;
+- where the tenant then chooses or activates a plan themselves, be it the replacement, no move is
+  made any more: the time before is charged as it stood, the add-ons beside the version retired and
+  the plan not at all;
 - an add-on booked between the date and a late move costs for its first period what the tenant was
   shown;
 - an add-on that moves to a newer version between the date and a late move is charged at its price
@@ -23926,6 +24021,22 @@ _Tested by:_
         - the account charged at the moment of the run: each month once, and at that price
         - a deletion while the move is due: the add-on is charged as it ran, and the plan to the
           date
+- `packages/nest/tests/a-contract-that-ends-after-the-date-costs-the-same-late.test.js`
+    - a step made late, whose tenant lost their contract after its date
+        - ${due}, whose contract ${gap}: made ${made}
+        - an add-on ${what} costs ${december} for December: ${due}
+        - two gaps after the date, the month between the contracts alone is free: ${due}
+        - its confirmation names 1 December, the day the price holds from: ${due}
+        - a change that took effect in a gap charges that one, and none after the next contract:
+          made ${made}
+    - a move that is due once the contract has ended
+        - leaves December uncharged, Warehouse as well, while no contract follows
+        - charges each month once where the next contract does come, months later
+        - a contract from 20 December to 11 February in between, and the move made ${when}
+        - nor is it charged before the tenant is erased then, and the preview names nothing
+        - ended at once with the subscription, before any run came: Warehouse is charged as it ran
+        - the server log says that the account waits where the contract ended on ${lost.slice(0,
+          10)}: ${waits}
 - `packages/nest/tests/a-switch-a-move-and-a-change-of-one-day-cost-the-same-in-any-order.test.js`
     - a switch, a move and a change of rhythm due on one day
         - made on ${day}, ${order.join(', then ')}
@@ -25256,6 +25367,14 @@ _Tested by:_
         - the renewal first: the account waits, and the run charges the month at the price shown
         - a run the database refused, and the next five weeks late: every month since is charged at
           the price shown
+- `packages/nest/tests/a-contract-that-ends-after-the-date-costs-the-same-late.test.js`
+    - a step made late, whose tenant lost their contract after its date
+        - ${due}, whose contract ${gap}: made ${made}
+        - an add-on ${what} costs ${december} for December: ${due}
+        - two gaps after the date, the month between the contracts alone is free: ${due}
+        - its confirmation names 1 December, the day the price holds from: ${due}
+        - a change that took effect in a gap charges that one, and none after the next contract:
+          made ${made}
 - `packages/nest/tests/a-due-change-is-made-where-a-run-is-wired.test.js`
     - started through the platform module without it
         - there is no run, and the start says once what that means and what to pass
@@ -30362,7 +30481,8 @@ runs or a change of its plan is due; after the end an add-on in no contract is l
 named. In neither amount is a period no renewal opens any more, such as the time before an end that
 was made at once after the period on the row was over (`SC-PRIC-153`), since nothing would charge it
 without the deletion either, nor one of the plan from the date of a retirement's move that was not
-made (`SC-PRIV-033`).
+made (`SC-PRIV-033`), nor one of an add-on from that date where the contract has run out since
+while the subscription ran on (`SC-PRIC-154`).
 
 The amounts are part of what the operator confirms (`SC-UI-017`): where one of them is another by
 then, the confirmation is refused with the preview as it stands.
@@ -43408,14 +43528,15 @@ Where it stops: a change that the end of the subscription settles, or that belon
 not waited for, since it is never made; an installation without a run that makes scheduled changes
 holds nothing; a tenant that never had a contract is not held, since it was charged nothing; a
 retirement's move that is due and not made does not hold, and the plan's periods from its date on
-are lost; an installation without a journal charges nothing; a period no renewal opens any more
-(`SC-PRIC-153`) is not charged by this run either; what a contract still misses at the end of the
-subscription is not written any more, so an add-on in no contract is not charged, and a withdrawn
-feature whose reduction is missing is charged in full; a charge that can be worked out and not be
-written keeps the deletion from beginning without being named on the page, only in the server log;
-and where the operator deletes the tenant, what is not charged by then is lost. The wait has no end
-of its own: a change that can never be made, or an account that can never be read, holds the tenant
-until the operator deletes it.
+are lost, the add-ons' as well where the contract has run out since while the subscription ran on
+(`SC-PRIC-154`); an installation without a journal charges nothing; a period no renewal opens any
+more (`SC-PRIC-153`) is not charged by this run either; what a contract still misses at the end of
+the subscription is not written any more, so an add-on in no contract is not charged, and a
+withdrawn feature whose reduction is missing is charged in full; a charge that can be worked out and
+not be written keeps the deletion from beginning without being named on the page, only in the server
+log; and where the operator deletes the tenant, what is not charged by then is lost. The wait has no
+end of its own: a change that can never be made, or an account that can never be read, holds the
+tenant until the operator deletes it.
 
 _Source:_ #339 (decided 2026-12-26)
 

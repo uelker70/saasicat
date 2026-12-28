@@ -1702,14 +1702,15 @@ Where it stops: a change that the end of the subscription settles, or that belon
 not waited for, since it is never made; an installation without a run that makes scheduled changes
 holds nothing; a tenant that never had a contract is not held, since it was charged nothing; a
 retirement's move that is due and not made does not hold, and the plan's periods from its date on
-are lost; an installation without a journal charges nothing; a period no renewal opens any more
-(`SC-PRIC-153`) is not charged by this run either; what a contract still misses at the end of the
-subscription is not written any more, so an add-on in no contract is not charged, and a withdrawn
-feature whose reduction is missing is charged in full; a charge that can be worked out and not be
-written keeps the deletion from beginning without being named on the page, only in the server log;
-and where the operator deletes the tenant, what is not charged by then is lost. The wait has no end
-of its own: a change that can never be made, or an account that can never be read, holds the tenant
-until the operator deletes it.
+are lost, the add-ons' as well where the contract has run out since while the subscription ran on
+(`SC-PRIC-154`); an installation without a journal charges nothing; a period no renewal opens any
+more (`SC-PRIC-153`) is not charged by this run either; what a contract still misses at the end of
+the subscription is not written any more, so an add-on in no contract is not charged, and a
+withdrawn feature whose reduction is missing is charged in full; a charge that can be worked out and
+not be written keeps the deletion from beginning without being named on the page, only in the server
+log; and where the operator deletes the tenant, what is not charged by then is lost. The wait has no
+end of its own: a change that can never be made, or an account that can never be read, holds the
+tenant until the operator deletes it.
 
 _Source:_ #339 (decided 2026-12-26)
 

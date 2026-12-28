@@ -12,13 +12,13 @@ import { comesOff, lineById } from './charge-entries.js';
 export function chargesOfBookings(
     charges: readonly NewSubscriberCharge[],
     ids: readonly string[],
-    input: Pick<ChargeDerivationInput, 'contracts' | 'contractsAsWritten' | 'written'>,
+    input: Pick<ChargeDerivationInput, 'contracts' | 'written'>,
 ): NewSubscriberCharge[] {
-    const contracts = [...input.contracts, ...(input.contractsAsWritten ?? [])];
     const account = [...input.written, ...charges];
     return charges.filter((charge) => {
         if (charge.source === 'bundle') return ids.includes(charge.sourceRef);
-        const line = charge.source === 'discount' && lineById(contracts, charge.contractLineItemId);
+        const line =
+            charge.source === 'discount' && lineById(input.contracts, charge.contractLineItemId);
         if (!line) return false;
         return ids.some((id) =>
             comesOff(charge, line, { source: 'bundle', sourceRef: id }, account),

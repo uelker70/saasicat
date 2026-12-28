@@ -1670,9 +1670,20 @@ meantime: nothing is written over what was agreed. It then begins as the change 
 once the subscription has ended, just after that contract did, and names on its plan line the day
 its price holds from, which the operator reads on the contract and the tenant in its confirmation.
 
-Where it stops: a change its subscription's cancellation settles is not made (`SC-CANC-043`). And
-what the tenant may use is what the contract in force grants, so it changes as the change is made,
-not on the date before.
+Where the contract in force on that date runs out before the change is made, while the subscription
+runs on, the tenant pays what they would had the change been made on the date and its contract run
+out on the same day: time under no contract after that is not charged (`SC-PRIC-055`). With a change
+to 99 from 1 December, a contract that ran out on 10 December and the next one from 5 February,
+December costs 99 and January nothing. Made while no contract follows, the change writes one that
+ended on 10 December as well. Where the tenant was under no contract on the date itself, the change
+begins one there, and is charged from that date on.
+
+Where it stops: a change its subscription's cancellation settles is not made (`SC-CANC-043`). What
+the tenant may use is what the contract in force grants, so it changes as the change is made, not on
+the date before. The confirmation names the day the price holds from, not a time without a contract
+after it. And an end written on the contract in advance is not carried into the one of a change, or
+of a retirement's move, made before that end: that contract runs on, and is charged. Made after it,
+the time without a contract is not.
 
 _Source:_ #543 · #339 (decided 2026-12-25)
 
@@ -1690,12 +1701,35 @@ _Tested by:_
     - a contract’s confirmation
         - says from when the plan’s price holds where that is before the contract begins, and only
           there
+- `packages/nest/tests/a-contract-that-ends-after-the-date-costs-the-same-late.test.js`
+    - a step made late, whose tenant lost their contract after its date
+        - ${due}, whose contract ${gap}: made ${made}
+        - an add-on ${what} costs ${december} for December: ${due}
+        - two gaps after the date, the month between the contracts alone is free: ${due}
+        - its confirmation names 1 December, the day the price holds from: ${due}
+        - a change that took effect in a gap charges that one, and none after the next contract:
+          made ${made}
+    - in Berlin, where January begins an hour before it does in UTC
+        - a contract that ends ${ends} leaves January at ${january}: ${due}, made ${made}
+    - a change they scheduled, made while no contract follows
+        - writes one that ends where theirs did, and charges December alone
+        - writes one that runs on where theirs had ended by the date: ${lost}
+        - beside a contract begun after the date, it begins after that one and ends with it
+        - and so once the subscription has ended, at whose end it does not begin again
 - `packages/nest/tests/a-late-change-leaves-the-period-that-is-running.test.js`
     - the period a change made late leaves the subscription in
         - ${when}, and each month since the date is charged once
 - `packages/nest/tests/a-late-move-charges-no-time-without-a-contract.test.js`
     - a change they scheduled themselves was agreed to, and counts from its date
         - December costs 102 without a contract too: made ${when}
+- `packages/nest/tests/a-late-step-leaves-each-discount-in-its-agreement.test.js`
+    - a code redeemed around the date of a change they scheduled
+        - redeemed after it, ${when}, it runs with the contract from ${day}: made ${made}
+        - redeemed after it, beside a code of the contract that ended: made ${made}
+        - redeemed before the date, it ends with the contract of 10 December: made ${made}
+        - redeemed after it in the agreement that ended with the subscription, it counts from the
+          date
+        - redeemed before the date, and first recorded by the next contract, it runs with that one
 - `packages/nest/tests/a-scheduled-change-beside-a-contract-written-while-it-was-due.test.js`
     - a scheduled change and the contract in force when it was scheduled for
         - a contract in force since long before: the change takes effect at the moment it was
