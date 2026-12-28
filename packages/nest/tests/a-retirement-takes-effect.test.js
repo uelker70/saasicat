@@ -101,6 +101,7 @@ function takenBackOver(subs) {
  * The run over `subs`, told `notices`, every part in memory. `party` meets
  * what the contract is asked for, `(tenantId, intended)`, and `freeze` writing
  * it, `(tenantId)`; `inForceAt` answers whether one is in force at a moment.
+ * `scheduledChanges` is the application's query of the changes due.
  */
 async function aRun({
     subs = [subscriptionOf('t1')],
@@ -114,6 +115,7 @@ async function aRun({
     auditFailures = 0,
     addOns = null,
     locks = null,
+    scheduledChanges = null,
 } = {}) {
     const effects = sideEffects({ auditFailures });
     const contracts = freezeOfAChange({
@@ -146,6 +148,7 @@ async function aRun({
                   entitlements: effects.entitlements,
                   transactions: takenBackOver(subs),
               }),
+        scheduledChanges,
     );
     return {
         service,
@@ -170,6 +173,45 @@ async function rejection(promise) {
     }
     assert.fail('expected a refusal');
 }
+
+// @requirement SC-CHG-052 — A scheduled change waits for a retirement's move that is due before it
+test('a run over several tenants asks once whose change is due, past the tenants’ policy, and holds up those alone', async () => {
+    const changesItsRhythmBefore = {
+        pendingPlan: 'STANDARD',
+        pendingBillingCycle: 'YEARLY',
+        pendingEffectiveAt: new Date(DATE.getTime() - DAY),
+    };
+    let isPastThePolicy = false;
+    const asked = [];
+    const { service, writes } = await aRun({
+        subs: ['t1', 't2', 't3'].map((id) => subscriptionOf(id, changesItsRhythmBefore)),
+        notices: ['t1', 't2', 't3'].map((id) => noticeFor(id)),
+        bypass: {
+            async runWithBypass(work) {
+                isPastThePolicy = true;
+                try {
+                    return await work();
+                } finally {
+                    isPastThePolicy = false;
+                }
+            },
+        },
+        scheduledChanges: {
+            async findDuePendingPlanChanges() {
+                asked.push(isPastThePolicy);
+                return [{ tenantId: 't1' }, { tenantId: 't3' }];
+            },
+        },
+    });
+
+    assert.deepEqual(await service.moveDue(DATE), { moved: 1, failed: 0 });
+
+    assert.deepEqual(asked, [true]);
+    assert.deepEqual(
+        writes.calls.map(({ tenantId }) => tenantId),
+        ['t2'],
+    );
+});
 
 describe('the move of one tenant, made before what they ask for', () => {
     const moveOf = ({ service, subs: [sub] }, now = DATE) =>

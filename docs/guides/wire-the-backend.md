@@ -1633,6 +1633,7 @@ becomes of a change that cannot be written that way depends on why:
 | what it was composed from moved: the subscription, its add-ons or contracts, the tax rate, a promo code redeemed                             | `409 SUBSCRIPTION_CHANGED`; the page asks again                | decided again; after `BOOKING_ATTEMPTS`, `'subscription-moved'`                             |
 | a store failed, also as the transaction was committed                                                                                        | `503 PLAN_CHANGE_CONTRACT_NOT_WRITTEN`; the tenant tries again | stays due, `'contract-not-written'`, `'add-ons-not-ended'` or `'failed'`, each with `error` |
 | your query describes the change otherwise than the subscription schedules it                                                                 | does not arise                                                 | stays due, `'query-disagrees'` with both readings in `error` (`SC-CHG-043`)                 |
+| the move of a retirement that was due before it cannot be made                                                                               | made all the same (`SC-CHG-051`)                               | stays due, `'retirement-move-not-made'`; the move's own entry says why (`SC-CHG-052`)       |
 
 Two causes end in the row of a store that failed, though none is down and trying again does not help.
 The error in the log, and in the audit entry of a scheduled change, names them:
@@ -1649,7 +1650,7 @@ due is tried again by every later call of `PendingPlanMaterializationService.mat
 (`SC-CHG-037`). The platform audits it once per change and reason as `SCHEDULED_PLAN_CHANGE_FAILED`,
 by the actor `job:platform:scheduled-plan-changes`, with the `reason` above; refused for one add-on
 and then for another, it is audited for each. A retirement's move stays due for the same reasons as
-a scheduled change, except the last, and has its own entry
+a scheduled change, except the last two, and has its own entry
 ([Retiring a Version for Running Subscriptions](#retiring-a-version-for-running-subscriptions)). An
 add-on either ends that could not be read or ended is described under
 [An add-on a change or a booking comes to include](#an-add-on-a-change-or-a-booking-comes-to-include).
@@ -1792,6 +1793,24 @@ your application may leave that change out until the tenant concludes one. Witho
 scheduled changes in this installation, and, while a contract is in force, that the previous plan is
 still being charged — unless the plan waits for the move of a retirement as well.
 
+**A retirement's move that was due before the change is made first** (`SC-CHG-052`), whichever of the
+two jobs comes first. A tenant at 99 whose version is replaced by one at 94 on 1 December, and who
+chose a plan at 29 from the 2nd, is charged 94 for the month from 1 December. Made first, the change
+would take them off the version retired, no run would move them any more, and nobody would charge the
+days in between. Where the move cannot be made, the change stays due as `retirement-move-not-made`.
+Put right what the entry `PLAN_VERSION_RETIREMENT_MOVE_FAILED` names, and the next run makes both. A
+move that waits because no contract is in force does not hold the change up, and neither does one due
+only after the change's date. Your query is asked again after the move, since a change of rhythm
+alone is then one on the replacement's plan; a query that throws there leaves the change due.
+
+**A move due after the change waits for it**, by the same rule: a tenant on a year at 490 who chose
+the month at 49 from 1 December, and whose version is replaced by one at 52 from 1 January, pays 49
+for December even where the change fails until 5 January. `RetirementMoveService.moveDue` leaves the
+move until then and counts it neither as moved nor as failed, and the tenant's page shows the change
+alone. It waits only while your query names the change, so that a change you leave out does not hold
+the move up; it asks the query at most once a run. A query that throws fails the move, which is then
+audited as `failed`.
+
 **The rest counts from the date as well** (`SC-CHG-040`): the periods, the billing day and the ends
 of the add-ons the new plan includes. The subscription is left in the period that runs as the change
 is made. Its contract begins on the date too, unless another contract began since, such as by an
@@ -1846,9 +1865,12 @@ answer is `409 SUBSCRIPTION_CHANGED`, for a cancellation and an end at once
 `409 TENANT_RETURN_DUE_CHANGED`: load the page's
 data again and let the tenant confirm what now holds. A tenant on a retired plan or add-on version
 whose date has come is moved to its replacement first in the same way, before a plan change and
-before they take a version offered: `409 SUBSCRIPTION_CHANGED`, `409 VERSION_OFFER_CHANGED` or
-`409 BUNDLE_VERSION_OFFER_CHANGED`. A change that cannot be made holds the tenant up in none of
-these.
+before they take a version offered, but after a change that was due before that date:
+`409 SUBSCRIPTION_CHANGED`, `409 VERSION_OFFER_CHANGED` or `409 BUNDLE_VERSION_OFFER_CHANGED`. On a
+retired plan version, a tenant who ends the subscription at once is moved first as well
+(`409 CANCELLATION_TERMS_CHANGED`), and so is one who comes back after its end, on their own or
+through a checkout offer. No run could make that move afterwards. This needs no
+`pendingPlanQueryPort`. A change or a move that cannot be made holds the tenant up in none of these.
 
 **A cancellation lands where it would after a change made on time**, and the account shows that day
 from the date on, made or not. Moved from the month to the year on 1 December and cancelled on the
@@ -3963,10 +3985,10 @@ detached scope, `effectScope(true).run(() => useEntitlement({ endpoint }))`.
   and `409 PLAN_CHANGE_QUOTE_CHANGED` with the preview as it stands where the version shown is no
   longer on sale. A lower plan or a shorter rhythm inside a period already charged is refused with
   `409 TENANT_RETURN_CHARGED_PERIOD_RUNS`, and an amount that moved since the page showed it with
-  `409 TENANT_RETURN_DUE_CHANGED`, or with `409 TENANT_RETURN_PLAN_CHANGE_MADE` where a change due
-  before the end was made first, the preview as it stands beside the code in `preview`
-  ([below](#what-the-first-invoice-of-a-return-asks)). Where `payments.newPaymentMethods` names an
-  account and the subscriber has no payment method in use,
+  `409 TENANT_RETURN_DUE_CHANGED`, or with `409 TENANT_RETURN_PLAN_CHANGE_MADE` where a change, or a
+  retirement's move, due before the end was made first and alters it, the preview as it stands beside
+  the code in `preview` ([below](#what-the-first-invoice-of-a-return-asks)). Where
+  `payments.newPaymentMethods` names an account and the subscriber has no payment method in use,
   `409 TENANT_RETURN_PAYMENT_METHOD_REQUIRED`; a read-only tenant may enter one while it can come
   back, though no invoice is open
   ([Starting a payment is left](#an-invoice-unpaid-on-its-due-date)). Where a contract of the tenant
@@ -4065,13 +4087,13 @@ own, and shows nothing more than the price where the answer names no amount.
 Send the `dueNet` you showed as `expectedDueNet`. Where the first invoice would ask anything else by
 then — midnight passed, or the old period's invoice was cancelled —, the return is refused with
 `409 TENANT_RETURN_DUE_CHANGED`, nothing is written, and `preview` beside the code is what applies
-now: show it and let the tenant confirm again. Where a plan change that was due before the end is
-made first and alters `openPeriods`, the answer is `409 TENANT_RETURN_PLAN_CHANGE_MADE`, with
-`preview` as well: until then that time is named at the price before the change. The change stays
-made, with what it charged, so say so and show `preview`. The return charges what it
-compared in its own transaction, holding the subscriber's row: a cancellation of the old period's
-invoice waits for it, and where the charge cannot be written the tenant has not come back, and may
-confirm again.
+now: show it and let the tenant confirm again. Where a plan change or a retirement's move that was
+due before the end is made first and alters `openPeriods`, the answer is
+`409 TENANT_RETURN_PLAN_CHANGE_MADE`, with `preview` as well: until then that time is named at the
+price before the change. The change stays made, with what it charged, so say so and show `preview`.
+The return charges what it compared in its own transaction, holding the subscriber's row: a
+cancellation of the old period's invoice waits for it, and where the charge cannot be written the
+tenant has not come back, and may confirm again.
 
 **A lower plan or a shorter rhythm waits** for the period already charged to end, as a plan change
 to it would (`SC-PRIC-121`). Until then the same plan or a higher one, in the same rhythm or a longer
@@ -5029,7 +5051,10 @@ subscriptions beside the retired version.
 subscription whose date has come and that is still on the retired version onto the replacement,
 keeping its period and its term (`SC-SUB-060`). A run that did not happen is caught up by the next.
 A subscription that has ended by its date is left alone, and so is one whose own scheduled change
-takes it off the version by then; a change scheduled for later survives the move. The move ends
+takes it off the version by then; a change scheduled for later survives the move, and its run makes
+the move first where that is still to come (`SC-CHG-052`); one due before the date that changes the
+rhythm alone is made before the move
+([A scheduled plan change comes due](#a-scheduled-plan-change-comes-due)). The move ends
 every add-on the replacement holds whole together with the add-ons that stay, on the date, and
 credits a period of it already charged from then on the invoice of the move
 ([An add-on a change or a booking comes to include](#an-add-on-a-change-or-a-booking-comes-to-include)).
@@ -5038,8 +5063,9 @@ the replacement's price once that contract exists, however late it comes (`SC-PR
 the notice period and the terms the subscriber agreed to. A run that comes only after the
 subscription has ended still makes the move: a version at 49 replaced by one at 52 from 1 February,
 on a subscription that ends on 1 March and is moved after it, charges 49 for January and 52 for
-February. Its contract begins just before the end and ends with the subscription. One ended at once,
-such as under a feature withdrawal, has no contract left to succeed and is not moved. Each move is
+February. Its contract begins just before the end and ends with the subscription. One ended at once
+has no contract left to succeed and is not moved; a tenant who ends it so under a feature withdrawal
+has a due move made first (`SC-CHG-051`). Each move is
 audited as `PLAN_VERSION_RETIREMENT_MOVE`, naming the add-ons it ended in `addOnsEnded`, by the
 actor `job:platform:retirement-moves`. The move, the add-ons it ends and its contract are written on
 one transaction: where one of them cannot be written, none is, and the subscription and its add-ons

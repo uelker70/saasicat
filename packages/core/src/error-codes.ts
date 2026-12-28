@@ -1649,10 +1649,11 @@ export const TENANT_ACCESS_ERROR_CODES = {
      */
     TENANT_RETURN_DUE_CHANGED: 'TENANT_RETURN_DUE_CHANGED',
     /**
-     * A plan change that was due before the end and that no run had made was
-     * made as the return was confirmed (`409`), and the time from its date on
-     * costs another amount than the page named beside the first invoice.
-     * Nothing of the return was written; the change and what it charged stay.
+     * A plan change, or the move to the replacement of a retired version, that
+     * was due before the end and that no run had made was made as the return was
+     * confirmed (`409`), and the time from its date on costs another amount than
+     * the page named beside the first invoice. Nothing of the return was
+     * written; what was made and what it charged stay.
      * The preview as it stands now is beside the code, `preview`; confirm that.
      */
     TENANT_RETURN_PLAN_CHANGE_MADE: 'TENANT_RETURN_PLAN_CHANGE_MADE',

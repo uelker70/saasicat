@@ -118,6 +118,18 @@ describe('every answer has its sentence', () => {
     }
 });
 
+// @requirement SC-CHG-052 — A scheduled change waits for a retirement's move that is due before it
+test('a change that waits for the move to a new version says which of the two comes first', () => {
+    const waiting = (language) =>
+        textsOf(worded(language, { reasons: [recorded('retirement-move-not-made')] }));
+    assert.deepEqual(waiting('de'), [
+        'Die Umstellung auf die neue Planversion war vorher fällig und wurde nicht ausgeführt. Erst danach kann der Wechsel folgen.',
+    ]);
+    assert.deepEqual(waiting('en'), [
+        'The move to the new plan version was due first and was not made. The change can only follow it.',
+    ]);
+});
+
 /** What helps from the date of the change on, where neither the catalogue nor a booking does. */
 const CHOOSING_AGAIN = {
     de: 'Weder der Katalog noch das Ende einer Buchung hilft jetzt noch. Der Mandant kann seinen Plan neu wählen. Sonst müssen die Daten in der Anwendung selbst berichtigt werden.',
@@ -383,6 +395,7 @@ describe('nothing is said twice, and nothing that is not known', () => {
         { reasons: [recorded('no-party')], tries: true },
         { reasons: [NO_PRICE, recorded('query-disagrees')], tries: true },
         { reasons: [recorded('query-disagrees'), NO_PRICE], tries: false },
+        { reasons: [recorded('retirement-move-not-made')], tries: true },
         { reasons: [unrecorded('not-recorded')], tries: false },
         { reasons: [unrecorded('no-run')], tries: false },
         { reasons: [unrecorded('log-not-read')], tries: false },

@@ -1,0 +1,35 @@
+// What is due on a subscription and not made yet, made before something a
+// tenant does takes its place: a change of plan, a return after the end, or
+// the end of the whole subscription at once. No run makes it afterwards, and
+// the account charges nothing for the days it waited.
+
+import type { SubscriptionUsageRecord } from '@saasicat/core';
+
+import type { PendingPlanMaterializationService } from './pending-plan-materialization.service.js';
+import type { RetirementMoveService } from './retirement-move.service.js';
+
+/** Who makes what is due. An installation may have either without the other. */
+export interface MakesWhatIsDue {
+    /** Null where nothing makes the changes subscribers schedule. */
+    readonly dueChanges: Pick<PendingPlanMaterializationService, 'makeDueChangeOf'> | null;
+    /** Null where plan versions are not retired. */
+    readonly dueMoves: Pick<RetirementMoveService, 'makeDueMoveOf'> | null;
+}
+
+/**
+ * Makes the change scheduled on `read` and the move of a retirement that are
+ * due at `now`, in the order of their dates, and answers whether `read` no
+ * longer stands. The change makes the move on either side of it; where there
+ * is none, or it cannot be made, the move is made without it. Never throws:
+ * what cannot be made holds the tenant up in nothing.
+ */
+export async function makesWhatWasDue(
+    { dueChanges, dueMoves }: MakesWhatIsDue,
+    tenantId: string,
+    read: SubscriptionUsageRecord,
+    now: Date,
+): Promise<boolean> {
+    if (await dueChanges?.makeDueChangeOf(tenantId, read, now)) return true;
+    const move = await dueMoves?.makeDueMoveOf(tenantId, read, now, { aheadOfItsChange: true });
+    return move === 'made';
+}

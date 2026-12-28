@@ -1,10 +1,10 @@
 // What the runs that make a change on its date share, whichever change it is:
 // the contract it takes the place of and the time the one written late begins
 // at, deciding again where what the contract was composed from moved, why a
-// contract was not concluded, as the audit entry says it, and what a tenant's
-// action that makes a due change first is told of it. A file of its own, so that
-// one run can make another one's change first: imported from each other, the two
-// would meet a class that is not declared yet.
+// contract was not concluded, as the audit entry says it, and what whoever has a
+// due change made first is told of it. A file of its own, so that one run can
+// make another one's change first: imported from each other, the two would meet
+// a class that is not declared yet.
 
 import { HttpException } from '@nestjs/common';
 
@@ -14,9 +14,10 @@ import { ContractMoved, ContractNotWritten } from './contract-of-a-change.js';
 import type { ContractFreezePort } from './contract-freeze.tokens.js';
 
 /**
- * What became of a change that was due before what a tenant asks for:
- * `none-due` where nothing had to be made, `made` where the subscription no
- * longer stands as it was read, and `not-made` where the change stays due.
+ * What became of a change that was due before another one, which a tenant asks
+ * for or a run makes: `none-due` where nothing had to be made, `made` where the
+ * subscription no longer stands as it was read, and `not-made` where the change
+ * stays due.
  */
 export type DueChangeFirst = 'none-due' | 'made' | 'not-made';
 

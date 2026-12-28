@@ -19,7 +19,7 @@ import {
     bookingOf,
     contractsOf,
     day,
-    inserted,
+    planOnSale,
     secondWaitsForFirst,
     withEveryRowRefused,
 } from './a-trial-in-the-database.js';
@@ -166,19 +166,7 @@ export async function assertTheMoveFollowsABooking(t, installation) {
  */
 export async function assertAMoveAfterTheEndIsCharged(t, installation) {
     const world = await aMoveDue(t, installation, [], STANDARD_2);
-    await inserted(world.pool, 'plan_versions', {
-        id: STANDARD_2.id,
-        planId: STANDARD_2.key,
-        version: STANDARD_2.version,
-        features: STANDARD_2.features,
-        quotas: {},
-        monthlyNet: STANDARD_2.monthlyNet,
-        yearlyNet: STANDARD_2.yearlyNet,
-        changeNote: 'Dearer',
-        publishedAt: utc('2026-11-17'),
-        validFrom: utc('2026-11-17'),
-        updatedAt: utc('2026-11-17'),
-    });
+    await planOnSale(world.pool, STANDARD_2, utc('2026-11-17'));
     world.at(utc('2026-12-20'));
     await world.cancel(utc('2026-12-20'));
     const [cancelled] = await world.rows('subscriptions', TENANT);

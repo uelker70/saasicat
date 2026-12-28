@@ -1,0 +1,31 @@
+// A withdrawal the tenant of `a-change-through-its-routes.js` was told of, and
+// the end at once it lets them declare.
+
+import { DECEMBER, JANUARY } from './a-change-composed-ahead.js';
+
+const CONFIRMED = { by: 'web:admin@t1.example:tenant-self-service' };
+
+/**
+ * `tenant`, told that `featureKey` is withdrawn from January: `endsIt()` ends the
+ * subscription for it, or its first add-on where `endsAddOn`.
+ */
+export function endsAtOnceUnder(tenant, { featureKey, endsAddOn = false }) {
+    const { account, endsAtOnce } = tenant;
+    const subscriptionBundleId = endsAddOn ? account.bookings[0].id : null;
+    account.toldOfWithdrawal({
+        id: 'fw-1',
+        featureKey,
+        effectiveFrom: JANUARY,
+        announcedAt: DECEMBER,
+        liftedFrom: null,
+        liftedAt: null,
+    });
+    Object.assign(account.told.at(-1).content, {
+        tenantId: 't1',
+        lines: [{ subscriptionBundleId }],
+    });
+    return {
+        ...tenant,
+        endsIt: () => endsAtOnce.end('t1', 'fw-1', subscriptionBundleId, new Date(), CONFIRMED),
+    };
+}

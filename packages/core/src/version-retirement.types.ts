@@ -292,7 +292,11 @@ export interface RetirementMoveRun {
      * contract the move writes.
      */
     readonly moved: number;
-    /** Moves that could not be made, and are tried again by the next run. */
+    /**
+     * Moves that could not be made, and are tried again by the next run. One
+     * that waits for a change its subscriber scheduled before it is not among
+     * them (`SC-CHG-052`).
+     */
     readonly failed: number;
 }
 

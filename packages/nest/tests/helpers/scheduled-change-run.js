@@ -11,11 +11,11 @@ const NO_SUBSCRIPTION = { findForTenant: async () => null };
 /**
  * The run over `ports`, each named as the constructor names it: `query`,
  * `writes`, `entitlements`, `contractFreeze`, `rlsBypass`, `usage`, `audit`,
- * `settings`, `addOns`, `addOnEnds` and `charges`. A port left out is absent,
- * as where the application wires none. The lock, which the module always provides, is
- * `ports.lock`, or else `bookingLockOver` the subscription `usage` reads, the
- * bookings of `bookings`, the contracts of `contracts` and the transactions of
- * `transactions`, dropping the cache of `entitlements`.
+ * `settings`, `addOns`, `addOnEnds`, `charges` and `dueMoves`. A port left out
+ * is absent, as where the application wires none. The lock, which the module
+ * always provides, is `ports.lock`, or else `bookingLockOver` the subscription
+ * `usage` reads, the bookings of `bookings`, the contracts of `contracts` and
+ * the transactions of `transactions`, dropping the cache of `entitlements`.
  */
 export function scheduledChangeRun(ports) {
     return new PendingPlanMaterializationService(
@@ -38,6 +38,7 @@ export function scheduledChangeRun(ports) {
                 contracts: ports.contracts,
             }),
         ports.charges ?? null,
+        ports.dueMoves ?? null,
     );
 }
 

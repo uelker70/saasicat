@@ -56,6 +56,37 @@ const toldOf = ({ id, key, version = 1, features, monthlyNet, yearlyNet }) => ({
 });
 
 /**
+ * Records that the tenant of `world` was told, on 17 November, that its version
+ * `retired` is replaced by `replacement` from the day `on`.
+ */
+export async function toldOfTheRetirement(world, { retired, replacement, on }) {
+    const [{ id: subscriptionId }] = await world.rows('subscriptions', TENANT);
+    await inserted(world.pool, 'subscription_notices', {
+        id: 'notice-1',
+        tenantId: TENANT,
+        subscriptionId,
+        kind: 'version-retired',
+        subject: retired.id,
+        content: {
+            kind: 'version-retired',
+            tenantId: TENANT,
+            subscriptionId,
+            retirementId: 'retirement-1',
+            retired: toldOf(retired),
+            replacement: toldOf(replacement),
+            changes: [],
+            billingCycle: 'MONTHLY',
+            effectiveAt: on.toISOString(),
+            lastDayToCancel: new Date(on.getTime() - 1).toISOString().slice(0, 10),
+        },
+        createdAt: TOLD_ON,
+        deliveredAt: TOLD_ON,
+        recipients: JSON.stringify(['anna@kundin.example']),
+        channel: 'email',
+    });
+}
+
+/**
  * The tenant of `aPaidMonth`, told that its version is retired for
  * `replacement` on `retiredFrom`, and `switchesEarly()`, its early switch to
  * BUSINESS.
@@ -67,30 +98,7 @@ export async function aTenantTold(
     { replacement = BUSINESS, retiredFrom = RETIRED_FROM } = {},
 ) {
     const world = await aPaidMonth(t, installation, addOns, { retiresVersions: true });
-    const [{ id: subscriptionId }] = await world.rows('subscriptions', TENANT);
-    await inserted(world.pool, 'subscription_notices', {
-        id: 'notice-1',
-        tenantId: TENANT,
-        subscriptionId,
-        kind: 'version-retired',
-        subject: STANDARD.id,
-        content: {
-            kind: 'version-retired',
-            tenantId: TENANT,
-            subscriptionId,
-            retirementId: 'retirement-1',
-            retired: toldOf(STANDARD),
-            replacement: toldOf(replacement),
-            changes: [],
-            billingCycle: 'MONTHLY',
-            effectiveAt: retiredFrom.toISOString(),
-            lastDayToCancel: new Date(retiredFrom.getTime() - 1).toISOString().slice(0, 10),
-        },
-        createdAt: TOLD_ON,
-        deliveredAt: TOLD_ON,
-        recipients: JSON.stringify(['anna@kundin.example']),
-        channel: 'email',
-    });
+    await toldOfTheRetirement(world, { retired: STANDARD, replacement, on: retiredFrom });
     const switches = world.provided(RetirementSwitchService);
     return { ...world, switchesEarly: () => switches.switchNow(TENANT, BUSINESS.id) };
 }

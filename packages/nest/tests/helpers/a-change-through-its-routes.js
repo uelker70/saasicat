@@ -278,25 +278,11 @@ export async function aTenantChangingItsPlan(t, options = {}) {
     const audited = [];
     const { scheduledChangesAreMade = true, names = (found) => found, rlsBypass = null } = options;
     const settings = { timeZone: options.timeZone ?? 'UTC' };
-    const query = dueChangesOf(account);
-    const run = scheduledChangeRun({
-        query: {
-            findDuePendingPlanChanges: async (now) =>
-                names(await query.findDuePendingPlanChanges(now), now),
-        },
-        writes,
-        entitlements,
-        contractFreeze: freeze,
-        rlsBypass,
-        usage,
-        audit: auditLogFailing(audited, 0),
-        settings,
-        addOns: weighs,
-        addOnEnds,
-        lock,
-        charges,
-    });
-    const dueChanges = scheduledChangesAreMade ? run : null;
+    const dueByTheAccount = dueChangesOf(account);
+    const query = {
+        findDuePendingPlanChanges: async (now) =>
+            names(await dueByTheAccount.findDuePendingPlanChanges(now), now),
+    };
     const moves = new RetirementMoveService(
         usage,
         notices,
@@ -309,7 +295,25 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         weighs,
         addOnEnds,
         lockOf('move'),
+        scheduledChangesAreMade ? query : null,
     );
+    const dueMoves = options.versionsAreRetired === false ? null : moves;
+    const run = scheduledChangeRun({
+        query,
+        writes,
+        entitlements,
+        contractFreeze: freeze,
+        rlsBypass,
+        usage,
+        audit: auditLogFailing(audited, 0),
+        settings,
+        addOns: weighs,
+        addOnEnds,
+        lock,
+        charges,
+        dueMoves,
+    });
+    const dueChanges = scheduledChangesAreMade ? run : null;
     const routePorts = {
         entitlements,
         planPreview,
@@ -328,7 +332,7 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         contracts: account.contracts,
         noticeDays: options.noticeInTheFile,
         dueChanges,
-        dueMoves: options.versionsAreRetired === false ? null : moves,
+        dueMoves,
         retirements: options.retirements,
         settings: options.timeZone && {
             ...settings,
@@ -354,6 +358,7 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         null,
         null,
         dueChanges,
+        dueMoves,
     );
     const offers = new VersionOfferService(
         usage,
@@ -464,7 +469,7 @@ export async function aTenantChangingItsPlan(t, options = {}) {
     return {
         ...tenant,
         /** What the services a test composes itself read and write through. */
-        ports: { usage, writes, planPreview, dueChanges, charges },
+        ports: { usage, writes, planPreview, dueChanges, dueMoves, charges },
         locks,
         audited,
         changesWritten: store.calls.changes,

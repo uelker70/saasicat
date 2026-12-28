@@ -674,7 +674,7 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
     TENANT_RETURN_DUE_CHANGED:
         'The amount due has changed since this page showed it. Please look at it again before you subscribe.',
     TENANT_RETURN_PLAN_CHANGE_MADE:
-        'A plan change that was due before your subscription ended has just been made. The time from its date to that end is charged at its price, which this page did not show yet. Please look at it again before you subscribe.',
+        'Your plan has just been changed, because that change was due before your subscription ended. The time from its date to that end is charged at the new price, which this page did not show yet. Please look at it again before you subscribe.',
     // ── the operator's deletion of a tenant ──
     TENANT_DELETION_NO_END:
         "No end of this tenant's subscription is recorded, so no deletion day has been announced. Its subscription has to end first; an end that landed is recorded within a quarter of an hour.",

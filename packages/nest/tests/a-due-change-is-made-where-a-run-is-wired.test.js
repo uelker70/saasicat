@@ -21,11 +21,13 @@ import {
     EndAtOnceService,
     PendingPlanMaterializationService,
     RetirementMoveService,
+    SubscriptionReturnService,
     SubscriberChargeService,
     SubscriptionCancellationService,
     TenantBillingController,
     VersionSwitchService,
 } from '../dist/billing/index.js';
+import { EntitlementService } from '../dist/entitlement/index.js';
 import { SaaSiCatModule } from '../dist/platform/index.js';
 import { anAccount, line, utc } from './helpers/charge-journal.js';
 import { answersEverything, bootable, everythingOnOptions } from './helpers/operator-routes.js';
@@ -49,7 +51,10 @@ const WITHDRAWAL = {
 };
 const TOLD = {
     kind: 'feature-withdrawn',
-    content: { withdrawalId: WITHDRAWAL.id, lines: [{ subscriptionBundleId: BOOKING.id }] },
+    content: {
+        withdrawalId: WITHDRAWAL.id,
+        lines: [{ subscriptionBundleId: BOOKING.id }, { subscriptionBundleId: null }],
+    },
 };
 
 /**
@@ -108,6 +113,7 @@ async function started(t, tenantBilling, account = null) {
         findById: async () => BOOKING,
     });
     persistence.core.transactionRunner = { run: (work) => work({}) };
+    persistence.core.rlsBypass = { runWithBypass: (work) => work() };
     persistence.core.subscriptionEnds = answersEverything({ listEndsOfTenant: async () => [] });
     persistence.catalog.bundleRepository = answersEverything({
         findVersionById: async () => ({ features: ['EXPORT'] }),
@@ -174,11 +180,35 @@ describe('a retirement whose move is due', () => {
             ),
         'taking the version offered': ({ provided }) =>
             provided(VersionSwitchService).take('t1', 'pv-new', THE_TENTH),
+        'the end of the subscription at once': ({ provided }, t) => {
+            // Its plan holds what is withdrawn, or there is nothing to end it for.
+            const features = new Set([WITHDRAWAL.featureKey]);
+            t.mock.method(provided(EntitlementService), 'contractFeaturesFor', async () => ({
+                features,
+            }));
+            return provided(EndAtOnceService).end('t1', WITHDRAWAL.id, null, THE_TENTH, {
+                by: 'web:admin@t1.example:tenant-self-service',
+            });
+        },
+        'coming back after the end': ({ provided }) =>
+            provided(SubscriptionReturnService).makeWhatWasDueBeforeTheEnd('t1', THE_TENTH),
+    };
+    /** What the subscription of each action has, where it is not the one that runs. */
+    const STANDING = {
+        'coming back after the end': {
+            subscription: usageRecord({
+                id: 'sub-t1',
+                plan: 'BUSINESS',
+                canceledAt: DUE,
+                canceledEffectiveAt: new Date('2026-12-05T00:00:00.000Z'),
+            }),
+        },
     };
     for (const [action, act] of Object.entries(LEAVES_THE_VERSION)) {
         test(`${action} asks for the move, where versions are retired`, async (t) => {
             t.mock.timers.enable({ apis: ['Date'], now: THE_TENTH.getTime() });
-            const platform = await started(t, NAMES_NONE);
+            // Without the port that names due changes: moves do not depend on it.
+            const platform = await started(t, {}, STANDING[action]);
             const asked = t.mock.method(
                 platform.provided(RetirementMoveService),
                 'makeDueMoveOf',
@@ -187,12 +217,40 @@ describe('a retirement whose move is due', () => {
                 },
             );
 
-            await assert.rejects(act(platform), /far enough/);
+            await assert.rejects(act(platform, t), /far enough/);
 
             const [tenantId, read, now] = asked.mock.calls[0].arguments;
             assert.deepEqual([tenantId, read.id, now], ['t1', 'sub-t1', THE_TENTH]);
         });
     }
+});
+
+// @requirement SC-CHG-052 — A scheduled change waits for a retirement's move that is due before it
+test('the run that makes scheduled changes asks for the move due before one, where versions are retired', async (t) => {
+    const due = {
+        tenantId: 't1',
+        pendingPlan: 'STANDARD',
+        pendingBillingCycle: 'MONTHLY',
+        pendingEffectiveAt: DUE,
+        canceledAt: null,
+        canceledEffectiveAt: null,
+    };
+    const { provided } = await started(t, {
+        pendingPlanQueryPort: { findDuePendingPlanChanges: async () => [due] },
+    });
+    const asked = t.mock.method(
+        provided(RetirementMoveService),
+        'makeDueMoveOf',
+        async () => 'not-made',
+    );
+
+    assert.deepEqual(
+        await provided(PendingPlanMaterializationService).materializeDuePlanChanges(THE_TENTH),
+        { applied: 0 },
+    );
+
+    const [tenantId, read, now, { dueBy }] = asked.mock.calls[0].arguments;
+    assert.deepEqual([tenantId, read.id, now, dueBy], ['t1', 'sub-t1', THE_TENTH, DUE]);
 });
 
 // @requirement SC-CHG-051 — While a change is due, acting and cancelling go by the plan it changes to

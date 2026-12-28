@@ -5,14 +5,26 @@
 // a run every quarter of an hour finds every subscription whose date has come
 // and that is still on the retired version, and moves it — so a run that did not
 // happen, under a maintenance lock or on a stopped server, is caught up by the
-// next. A tenant who changes the plan or takes a version offered before that
-// run came is moved first, on their own (`makeDueMoveOf`). What the
-// subscription pays for the time between the date and the move is the
-// replacement's price all the same: the charge journal does not price a period
-// from the retired version's line once the date has come, and waits for the
-// contract the move writes (`SC-PRIC-062`). That holds for one that has ended
-// since as well: it is moved all the same, and its last period charged. One
-// ended at once has no contract left to succeed, and is not moved.
+// next. Before a scheduled change of that date or a later one is made, and
+// before a tenant changes the plan or takes a version offered, the subscription
+// is moved first, on its own (`makeDueMoveOf`). What the subscription pays for
+// the time between the date and the move is the replacement's price all the
+// same: the charge journal does not price a period from the retired version's
+// line once the date has come, and waits for the contract the move writes
+// (`SC-PRIC-062`).
+//
+// A change the subscriber scheduled for a day before the date comes before the
+// move as well, one of the rhythm alone included, which leaves the subscription
+// on the version retired: moved first, the days in between would be charged at
+// the replacement. So the move waits while such a change is due and the
+// application's query names it to the run that makes it (`SC-CHG-052`). One the
+// query does not name nobody makes, and the move does not wait for it. Waiting
+// is no failure: the change is what an operator has to look at, and its own run
+// records why it is not made.
+//
+// A subscription that has ended since the date is moved all the same, and its
+// last period charged. One ended at once has no contract left to succeed, and
+// is not moved.
 //
 // The move, the add-ons it ends and the contract it writes are one. All of it
 // is decided before the lock an add-on booking takes on the subscription, the
@@ -56,6 +68,7 @@ import {
     type SubscriptionUsagePort,
     type SubscriptionUsageRecord,
     type TenantSubscriptionWritePort,
+    type TransactionContext,
     type VersionRetiredNotice,
 } from '@saasicat/core';
 
@@ -95,10 +108,13 @@ import {
     isMovableBy,
     retirementNoticesDue,
 } from './retirement-notices.js';
+import { changeWaitedFor } from './scheduled-change.js';
 import {
+    PENDING_PLAN_QUERY_PORT_TOKEN,
     SUBSCRIPTION_NOTICE_REPOSITORY_TOKEN,
     SUBSCRIPTION_USAGE_PORT_TOKEN,
     SUBSCRIPTION_WRITE_PORT_TOKEN,
+    type PendingPlanQueryPort,
 } from './tenant-billing.tokens.js';
 import { partyRefusalByCode, partyRefusalOf, type PartyRefusal } from './party-refusal.js';
 import { AddOnsBesideAChangeService } from './add-ons-beside-a-change.service.js';
@@ -117,10 +133,18 @@ type MoveFailure =
     | { readonly reason: 'add-ons-not-ended' | 'failed'; readonly error: string };
 
 /**
- * What became of one move: made, left to the next run because the subscription
- * changed, or why it was not made, recorded.
+ * What became of one move: made, left to a later run because the subscription
+ * changed or a change of its own comes first, or why it was not made, recorded.
  */
-type MoveOutcome = 'moved' | 'changed' | MoveFailure['reason'];
+type MoveOutcome = 'moved' | 'left-due' | MoveFailure['reason'];
+
+/** What a run, or a tenant's action that has a move made first, makes moves with. */
+interface Moving {
+    /** The time it is by then, counted on from the moment it was asked at. */
+    readonly clock: () => Date;
+    /** Whose due changes the application's query names, asked when first needed and once. */
+    readonly named: () => Promise<ReadonlySet<string>>;
+}
 
 /** A move as decided before the lock: the subscription read for it, the add-ons it ends and its contract. */
 interface MoveDecided {
@@ -132,8 +156,8 @@ interface MoveDecided {
 
 /**
  * Thrown where a move is not made, before or under the lock: with the failure
- * its audit entry records, or none where the subscription changed and the next
- * run decides it afresh.
+ * its audit entry records, or none where a later run decides it afresh: the
+ * subscription changed, or a change of its own comes first.
  */
 class MoveNotMade extends Error {
     constructor(readonly failure: MoveFailure | null) {
@@ -187,13 +211,19 @@ export class RetirementMoveService {
         // the module always provides it.
         @Inject(BookingLock)
         private readonly lock: BookingLock,
+        // Names the changes subscribers scheduled that are due, where a run
+        // makes them. The port and not that run, which has the move made first
+        // itself: each asking for the other would be a cycle.
+        @Optional()
+        @Inject(PENDING_PLAN_QUERY_PORT_TOKEN)
+        private readonly scheduledChanges: PendingPlanQueryPort | null = null,
     ) {}
 
     /** Moves every subscription whose retirement has taken effect by `now`. */
     async moveDue(now: Date): Promise<RetirementMoveRun> {
         return readAcrossTenants(this.rlsBypass, async () => {
             const due = await retirementNoticesDue(this.notices, now);
-            const clock = countingOnFrom(now);
+            const moving = this.movingAt(now);
             let moved = 0;
             let failed = 0;
             for (const [retiredId, notices] of groupByRetiredVersion(due)) {
@@ -204,9 +234,9 @@ export class RetirementMoveService {
                 for (const notice of notices) {
                     const sub = byId.get(notice.subscriptionId);
                     if (!sub || !isMovableBy(sub, notice)) continue;
-                    const outcome = await this.moveOrName(notice, clock);
+                    const outcome = await this.moveOrName(notice, moving);
                     if (outcome === 'moved') moved += 1;
-                    else if (outcome !== 'changed') failed += 1;
+                    else if (outcome !== 'left-due') failed += 1;
                 }
             }
             return { moved, failed };
@@ -215,11 +245,13 @@ export class RetirementMoveService {
 
     /**
      * Moves the subscription of `tenantId` where the date it was told has come
-     * and no run has moved it yet, by the path of the run, before a change that
-     * takes it off that version is decided on `read`, the subscription as read
-     * for it: a change of plan, or a version offered. `made` where it left the
-     * version retired — moved here, or by a run or a request at the same
-     * moment —, so `read` no longer stands and has to be read again.
+     * and no run has moved it yet, by the path of the run, before what takes it
+     * off that version is decided on `read`, the subscription as read for it: a
+     * change of plan, asked for or scheduled, a version offered, its end at
+     * once, or a new subscription after its end.
+     * `made` where it left the version retired — moved here, or by a run or a
+     * request at the same moment —, so `read` no longer stands and has to be
+     * read again.
      *
      * The period from that date waits for the contract the move writes. Once
      * the subscription is off the version retired no run moves it, and nothing
@@ -228,6 +260,15 @@ export class RetirementMoveService {
      * makes the move until one is: that is `none-due`, or whoever waits for
      * the move would wait for good.
      *
+     * `dueBy` is the moment that change counts from, where that is not `now`: a
+     * scheduled change made late comes before a move told for a later date than
+     * its own, which is left to the run.
+     *
+     * A move that comes after a change the subscriber scheduled waits for it
+     * here as in the run. `aheadOfItsChange` makes it all the same, for an
+     * action that takes the place of that change: no run makes the move once
+     * the action is done, and nothing would charge the time since its date.
+     *
      * Never throws: a move that cannot be made is recorded as the run records
      * it, and answered as `not-made`.
      */
@@ -235,16 +276,21 @@ export class RetirementMoveService {
         tenantId: string,
         read: SubscriptionUsageRecord,
         now: Date,
+        {
+            dueBy = now,
+            aheadOfItsChange = false,
+        }: { readonly dueBy?: Date; readonly aheadOfItsChange?: boolean } = {},
     ): Promise<DueChangeFirst> {
-        if (read.status === 'TRIAL' || !read.id) return 'none-due';
         try {
-            const records = await this.notices.listForSubscription(read.id);
-            const due = dueRetirementMovesOf(records, read, now);
+            const due = await this.dueMovesOn(read, dueBy);
             if (due.length === 0) return 'none-due';
-            const clock = countingOnFrom(now);
+            const moving = {
+                ...this.movingAt(now),
+                ...(aheadOfItsChange && { named: async () => new Set<string>() }),
+            };
             let staysDue = false;
             for (const notice of due) {
-                const outcome = await this.moveOrName(notice, clock);
+                const outcome = await this.moveOrName(notice, moving);
                 if (outcome === 'moved') return 'made';
                 if (outcome !== 'no-contract') staysDue = true;
             }
@@ -262,15 +308,80 @@ export class RetirementMoveService {
     }
 
     /**
+     * Whether `makeDueMoveOf` has a move to make on `read` at `now`, for a caller
+     * that notes something before it is made. Never throws: where the notices
+     * cannot be read, nobody could make one either. Reads on `tx` where the
+     * caller has one open.
+     */
+    async hasDueMoveOn(
+        read: SubscriptionUsageRecord,
+        now: Date,
+        tx?: TransactionContext,
+    ): Promise<boolean> {
+        try {
+            return (await this.dueMovesOn(read, now, tx)).length > 0;
+        } catch (error) {
+            this.logger.error(
+                `Whether a retirement move is due on subscription ${read.id} could not be read: ` +
+                    String(error),
+            );
+            return false;
+        }
+    }
+
+    /** The moves told for a day up to `dueBy` that a run is still to make on `read`; none in a trial. */
+    private async dueMovesOn(
+        read: SubscriptionUsageRecord,
+        dueBy: Date,
+        tx?: TransactionContext,
+    ): Promise<VersionRetiredNotice[]> {
+        if (read.status === 'TRIAL' || !read.id) return [];
+        const records = await this.notices.listForSubscription(read.id, tx);
+        return dueRetirementMovesOf(records, read, dueBy);
+    }
+
+    private movingAt(now: Date): Moving {
+        let named: Promise<ReadonlySet<string>> | null = null;
+        return {
+            clock: countingOnFrom(now),
+            named: () => (named ??= this.namedAsDue(now)),
+        };
+    }
+
+    /** The tenants whose change is due by `now`, as the application's query names them. */
+    private async namedAsDue(now: Date): Promise<ReadonlySet<string>> {
+        const query = this.scheduledChanges;
+        if (!query) return new Set();
+        // It answers for every tenant, so it is asked inside the bypass.
+        const due = await readAcrossTenants(this.rlsBypass, () =>
+            query.findDuePendingPlanChanges(now),
+        );
+        return new Set(due.map(({ tenantId }) => tenantId));
+    }
+
+    /**
+     * Whether a change `sub` schedules for a day before the one of `notice` is
+     * due at `now` and a run is still to make it, so the move comes after it.
+     * On the same day the move comes first.
+     */
+    private async comesAfterAChange(
+        { tenantId, effectiveAt }: VersionRetiredNotice,
+        sub: SubscriptionUsageRecord,
+        now: Date,
+        named: Moving['named'],
+    ): Promise<boolean> {
+        const zone = installationZoneOf(this.settings);
+        const due = changeWaitedFor(sub, now, zone, Boolean(this.scheduledChanges));
+        return due !== null && due < new Date(effectiveAt) && (await named()).has(tenantId);
+    }
+
+    /**
      * Moves one subscription; a store that throws on the way fails this one
      * move, which the log names, and leaves the run to the others.
      */
-    private async moveOrName(
-        notice: VersionRetiredNotice,
-        clock: () => Date,
-    ): Promise<MoveOutcome> {
+    private async moveOrName(notice: VersionRetiredNotice, moving: Moving): Promise<MoveOutcome> {
         try {
-            return await this.move(notice, clock);
+            return await this.move(notice, moving);
         } catch (error) {
             return this.failed(notice, { reason: 'failed', error: String(error) });
         }
@@ -278,22 +389,22 @@ export class RetirementMoveService {
 
     /**
      * Moves one subscription: decided before the lock on it, at the time
-     * `clock` says at each attempt, and written under it with the add-ons the
+     * `moving` says at each attempt, and written under it with the add-ons the
      * replacement includes and its contract.
      */
-    private async move(notice: VersionRetiredNotice, clock: () => Date): Promise<MoveOutcome> {
+    private async move(notice: VersionRetiredNotice, moving: Moving): Promise<MoveOutcome> {
         const { tenantId } = notice;
         let underTheLock;
         try {
             underTheLock = await this.lock.decideUntilItHolds(
                 tenantId,
                 new Date(notice.effectiveAt),
-                () => this.decide(notice, clock()),
+                () => this.decide(notice, moving),
                 (decided, tx, running) => this.write(notice, decided, { tx, running }),
             );
         } catch (error) {
             if (!(error instanceof MoveNotMade)) throw error;
-            return error.failure ? this.failed(notice, error.failure) : 'changed';
+            return error.failure ? this.failed(notice, error.failure) : 'left-due';
         }
         if (!underTheLock) return this.failed(notice, { reason: 'subscription-moved' });
         const { sub, ended } = underTheLock.written;
@@ -304,7 +415,7 @@ export class RetirementMoveService {
             // Asked once the lock is let go, through the usage port.
             return (await this.stillAsRead(notice, sub))
                 ? this.failed(notice, { reason: 'replacement-not-bookable' })
-                : 'changed';
+                : 'left-due';
         }
         const addOnsEnded = ended.map((booking) => booking.subscriptionBundleId);
         await this.auditMove(
@@ -320,22 +431,23 @@ export class RetirementMoveService {
     }
 
     /**
-     * Decides the move `notice` announced at `now`, before the lock: the
+     * Decides the move `notice` announced at the time it is, before the lock: the
      * subscription read again — the run listed it before the lock read what a
      * decision stands on — still on the version retired and still the
-     * platform's to move, the add-ons the replacement includes at the date,
-     * and the contract the move ends in, in place of one the subscriber
-     * concluded (`SC-SUB-055`). A move that cannot be made throws
-     * `MoveNotMade`; one whose contract cannot be composed answers it instead,
-     * which is final only under the lock (`RefusedByItsContract`): a
-     * subscription or an add-on moved since it was read refuses a contract the
-     * move decided afresh would conclude.
+     * platform's to move, with no change of its own to come first, the add-ons
+     * the replacement includes at the date, and the contract the move ends in,
+     * in place of one the subscriber concluded (`SC-SUB-055`). A move that
+     * cannot be made throws `MoveNotMade`; one whose contract cannot be
+     * composed answers it instead, which is final only under the lock
+     * (`RefusedByItsContract`): a subscription or an add-on moved since it was
+     * read refuses a contract the move decided afresh would conclude.
      */
     private async decide(
         notice: VersionRetiredNotice,
-        now: Date,
+        { clock, named }: Moving,
     ): Promise<MoveDecided | MoveNotMade> {
         const { tenantId } = notice;
+        const now = clock();
         const sub = await this.subscriptions.findForTenant(tenantId);
         if (
             !sub ||
@@ -345,6 +457,7 @@ export class RetirementMoveService {
         ) {
             throw new MoveNotMade(null);
         }
+        if (await this.comesAfterAChange(notice, sub, now, named)) throw new MoveNotMade(null);
         if (await wouldWriteAFirstContract(this.contractFreeze, tenantId, sub, now)) {
             throw new MoveNotMade({ reason: 'no-contract' });
         }

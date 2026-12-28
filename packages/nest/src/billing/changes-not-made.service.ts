@@ -112,12 +112,13 @@ export class ChangesNotMadeService {
         };
         const shown: AdminChangeNotMade[] = [];
         const moves = await this.dueMovesOf(asked);
-        for (const notice of moves) {
-            const move = await this.moveNotMade(asked, notice);
-            if (move) shown.push(move);
-        }
         const due = dueChangeOf(sub, now, installationZoneOf(this.settings));
         const change = due && (await this.scheduledChangeNotMade(asked, due, moves));
+        const waitedForSince = change && this.scheduledChanges ? due : null;
+        for (const notice of moves) {
+            const move = await this.moveNotMade(asked, notice, waitedForSince);
+            if (move) shown.push(move);
+        }
         if (change) shown.push(change);
         return shown.sort((a, b) => Date.parse(a.since) - Date.parse(b.since));
     }
@@ -179,26 +180,26 @@ export class ChangesNotMadeService {
     }
 
     /**
-     * The move `notice` announced, or null where nothing is to be said of it. No
-     * run makes a move any more once the subscription was ended at once: its
-     * contract is over with it, and a move writes no first one (`SC-SUB-055`).
-     * That is told only where the plan stays uncharged for it, for nobody can do
-     * anything about it.
+     * The move `notice` announced, or null where nothing is to be said of it.
+     * `changeDue` is since when a scheduled change is shown that a run makes: a
+     * move of a later day comes after it (`RetirementMoveService`), so without an
+     * attempt on record none is missing. No run makes a move any more once the
+     * subscription was ended at once: its contract is over with it, and a move
+     * writes no first one (`SC-SUB-055`). That is told only where the plan stays
+     * uncharged for it, for nobody can do anything about it.
      */
     private async moveNotMade(
         asked: Asked,
         notice: VersionRetiredNotice,
+        changeDue: Date | null,
     ): Promise<AdminChangeNotMade | null> {
         const { sub, now } = asked;
         const since = new Date(notice.effectiveAt);
-        const reasons = reasonsToShow(
-            await this.recordedSince(asked, since, RETIREMENT_MOVE_FAILED, (changes) =>
-                namesTheMove(changes, notice),
-            ),
-            this.whereNoneIsRecorded,
-            since,
-            now,
+        const recorded = await this.recordedSince(asked, since, RETIREMENT_MOVE_FAILED, (changes) =>
+            namesTheMove(changes, notice),
         );
+        if (recorded.length === 0 && changeDue !== null && changeDue < since) return null;
+        const reasons = reasonsToShow(recorded, this.whereNoneIsRecorded, since, now);
         if (!reasons) return null;
         const contracts = await asked.contracts();
         const charging = this.account ? chargingBesideAMove(sub, since, now, contracts) : null;

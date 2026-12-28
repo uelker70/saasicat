@@ -286,7 +286,7 @@ describe('what nobody charged of the time before the return is said beside the a
 
         const said = linesSaid();
         expect(dialog()?.querySelector('[role="alert"]')?.textContent).toContain(
-            'A plan change that was due before your subscription ended has just been made. The time from its date to that end is charged at its price, which this page did not show yet.',
+            'Your plan has just been changed, because that change was due before your subscription ended. The time from its date to that end is charged at the new price, which this page did not show yet.',
         );
         expect(said).toContain('Due today: 59.00 €');
         expect(said.join(' ')).not.toContain('49.00 €');

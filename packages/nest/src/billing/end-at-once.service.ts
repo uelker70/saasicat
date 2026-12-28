@@ -10,10 +10,10 @@
 // ends, its tenant is told the day its data is deleted on before it confirms,
 // and that day is recorded (`SC-CANC-021`) — where recording it fails, the end
 // stands and is given its day when the run records it. Where a change of plan
-// is due and not made yet, it is made before anything is ended, and the tenant
-// is asked again: the credit they were shown was the old plan's. Everything here is
-// decided by the server from what the subscription was told, never by what the
-// request claims.
+// or the move of a retirement is due and not made yet, it is made before
+// anything is ended, and the tenant is asked again: the credit they were shown
+// was the old plan's. Everything here is decided by the server from what the
+// subscription was told, never by what the request claims.
 
 import {
     ConflictException,
@@ -70,7 +70,9 @@ import {
 import { FeatureWithdrawalService } from './feature-withdrawal.service.js';
 import { contractUnlessTrialOf, intendedContractOf } from './freeze-contract-after.js';
 import { lastMomentRunning } from './a-change-a-run-makes.js';
+import { makesWhatWasDue } from './make-what-was-due.js';
 import { PendingPlanMaterializationService } from './pending-plan-materialization.service.js';
+import { RetirementMoveService } from './retirement-move.service.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN, PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
 import type { PlanCatalogSource } from './plan-catalog-source.js';
 import { rhythmTheChangeLandsIn } from './scheduled-change.js';
@@ -167,6 +169,11 @@ export class EndAtOnceService {
             PendingPlanMaterializationService,
             'makeDueChangeOf'
         > | null = null,
+        // Present where plan versions are retired: no contract is left to move
+        // once the subscription ended at once, so a move that is due comes first.
+        @Optional()
+        @Inject(RetirementMoveService)
+        private readonly dueMoves: Pick<RetirementMoveService, 'makeDueMoveOf'> | null = null,
     ) {}
 
     /** The installation's zone, which every day handed out here is read in. */
@@ -228,8 +235,9 @@ export class EndAtOnceService {
      * (`SC-BUN-067`). Otherwise the end has happened and cannot be repeated,
      * so a step that fails there is logged instead.
      *
-     * Refused with nothing ended where a change of plan was due and is made
-     * first: the credit shown was reckoned before it.
+     * Refused with nothing ended where a change of plan, or the move of a
+     * retirement, was due and is made first: the credit shown was reckoned
+     * before it.
      */
     async end(
         tenantId: string,
@@ -382,9 +390,10 @@ export class EndAtOnceService {
     // ── the end ──────────────────────────────────────────────────────────
 
     /**
-     * Whether the change of plan due on `subscription` at `now` was made before
-     * the end asked for. Not where the subscription ends at the very moment of
-     * the change, which settles it.
+     * Whether what was due on `subscription` at `now` was made before the end
+     * asked for: the change of plan, not where the subscription ends at the very
+     * moment of it, which settles it, and the move of a retirement. The end of
+     * an add-on alone leaves the subscription running and the move to its run.
      */
     private async madeWhatWasDue(
         tenantId: string,
@@ -392,9 +401,15 @@ export class EndAtOnceService {
         booking: SubscriptionBundleRecord | null,
         now: Date,
     ): Promise<boolean> {
+        if (booking) {
+            return (await this.dueChanges?.makeDueChangeOf(tenantId, subscription, now)) ?? false;
+        }
         const endsAtItsDate = subscription.pendingEffectiveAt?.getTime() === now.getTime();
-        if (!booking && endsAtItsDate) return false;
-        return (await this.dueChanges?.makeDueChangeOf(tenantId, subscription, now)) ?? false;
+        const makers = {
+            dueChanges: endsAtItsDate ? null : this.dueChanges,
+            dueMoves: this.dueMoves,
+        };
+        return makesWhatWasDue(makers, tenantId, subscription, now);
     }
 
     /**

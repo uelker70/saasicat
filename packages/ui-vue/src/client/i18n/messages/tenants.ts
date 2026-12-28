@@ -80,6 +80,8 @@ export const tenantsMessages = defineMessages(
                         'Für diesen Vertragspartner lässt sich der Steuersatz nicht bestimmen. Prüfen Sie Land und USt-IdNr.',
                     'replacement-not-bookable': 'Die neue Planversion lässt sich nicht buchen.',
                     'no-contract': 'Beim letzten Versuch galt kein Vertrag.',
+                    'retirement-move-not-made':
+                        'Die Umstellung auf die neue Planversion war vorher fällig und wurde nicht ausgeführt. Erst danach kann der Wechsel folgen.',
                     'not-recorded':
                         'Es ist kein Versuch festgehalten. Prüfen Sie, ob der Lauf, der fällige Wechsel ausführt, eingerichtet ist und diesen Mandanten findet.',
                     'log-not-read':
@@ -393,6 +395,8 @@ export const tenantsMessages = defineMessages(
                         'The tax rate cannot be determined for this subscriber. Check country and VAT number.',
                     'replacement-not-bookable': 'The new plan version cannot be booked.',
                     'no-contract': 'No contract was in force at the last attempt.',
+                    'retirement-move-not-made':
+                        'The move to the new plan version was due first and was not made. The change can only follow it.',
                     'not-recorded':
                         'No attempt is on record. Check that the job which makes due changes is running and finds this tenant.',
                     'log-not-read':

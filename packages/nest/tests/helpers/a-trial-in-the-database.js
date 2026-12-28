@@ -82,24 +82,32 @@ export function inserted(pool, table, row) {
 export const emptied = (pool) =>
     pool.query(
         'TRUNCATE subscribers, subscriptions, subscription_contracts, plan_versions, bundles, ' +
-            'promo_codes, audit_logs, subscription_notices CASCADE',
+            'promo_codes, audit_logs, subscription_notices, subscription_ends, ' +
+            'subscription_end_announcements, tenant_access_holds CASCADE',
     );
 
+const onSaleFrom = (day) => ({ publishedAt: day, validFrom: day, updatedAt: day });
+
+/** Puts a version of a plan on sale from the day `from`. */
+export const planOnSale = (
+    pool,
+    { id, key, version = 1, features, monthlyNet, yearlyNet },
+    from = LONG_AGO,
+) =>
+    inserted(pool, 'plan_versions', {
+        id,
+        planId: key,
+        version,
+        features,
+        quotas: {},
+        monthlyNet,
+        yearlyNet,
+        changeNote: 'On sale',
+        ...onSaleFrom(from),
+    });
+
 async function catalogueSeeded(pool) {
-    const onSale = { publishedAt: LONG_AGO, validFrom: LONG_AGO, updatedAt: LONG_AGO };
-    for (const { id, key, features, monthlyNet, yearlyNet } of SOLD_PLANS) {
-        await inserted(pool, 'plan_versions', {
-            id,
-            planId: key,
-            version: 1,
-            features,
-            quotas: {},
-            monthlyNet,
-            yearlyNet,
-            changeNote: 'On sale',
-            ...onSale,
-        });
-    }
+    for (const plan of SOLD_PLANS) await planOnSale(pool, plan);
     for (const { bundleId, bundleKey, label, ...sold } of SOLD_ADD_ONS) {
         if (sold.version === 1) {
             const updatedAt = LONG_AGO;
@@ -107,7 +115,7 @@ async function catalogueSeeded(pool) {
         }
         const { id, version, features, monthlyNet } = sold;
         const row = { id, bundleId, version, features, monthlyNet };
-        await inserted(pool, 'bundle_versions', { ...row, ...onSale });
+        await inserted(pool, 'bundle_versions', { ...row, ...onSaleFrom(LONG_AGO) });
     }
 }
 

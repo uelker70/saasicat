@@ -4080,6 +4080,16 @@ _Tested by:_
         - is shown with its reason, and says that the plan is not charged
         - the account says the same: the plan waits, the add-on is charged
         - is not shown where ${what}
+        - is shown beside the change that waits for it, each with its own reason
+        - told for a day after that of a scheduled change › it waits for the change: the change
+          alone is shown, and nothing is charged from its day
+        - told for a day after that of a scheduled change › without any attempt on record, the
+          change is the one no run came for
+        - told for a day after that of a scheduled change › an attempt at the move that failed is
+          shown beside it
+        - told for a day after that of a scheduled change › where nothing makes the change, the move
+          waits for nothing and is shown
+        - told for a day after that of a scheduled change › nor on the day of the change itself
         - an application without notices has no move to show, and its changes are shown
         - ${what}: ${expected.length ? expected[0] : 'not shown'}
     - whether the subscription has ended is said with the change
@@ -4110,6 +4120,7 @@ _Tested by:_
     - every answer has its sentence
         - ${language}: ${kind}, ${charging}: a title with its day and nothing left unsaid
         - ${language}: ${reason} is told in words
+    - a change that waits for the move to a new version says which of the two comes first
     - a contract that was refused
         - ${code}: names what it was refused for, and what still helps from the date on
         - two add-ons refused for the same are two reasons, and what helps is said once

@@ -4503,7 +4503,9 @@ components:
                         hands over no way to read its audit log, and `no-run`
                         where nothing makes scheduled changes. A contract
                         refused for its party is named `no-party`,
-                        `identity-incomplete` or `tax-not-supported`.
+                        `identity-incomplete` or `tax-not-supported`. A scheduled
+                        change that waits for a retirement's move is
+                        `retirement-move-not-made`.
                     enum:
                         - contract-refused
                         - subscription-moved
@@ -4516,6 +4518,7 @@ components:
                         - tax-not-supported
                         - replacement-not-bookable
                         - no-contract
+                        - retirement-move-not-made
                         - not-recorded
                         - log-not-read
                         - no-run

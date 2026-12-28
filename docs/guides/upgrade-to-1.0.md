@@ -9902,6 +9902,20 @@ for December where the run came on 5 January. Now it is 52, and the page of that
 administration says that December is charged once the move is made. Only of a subscription ended at
 once does it say that the move will not be made any more (`SC-CHG-051`, `SC-ADM-078`).
 
+A tenant who ends the subscription at once under a withdrawal, or comes back after its end, before
+any run came has the move made first. At 49, replaced by 52 on 1 January and back after an end on 1
+February, they were charged nothing for January, and are now charged 52.
+
+A scheduled change waits for such a move. A tenant at 99 whose version is replaced by one at 94 on
+1 December, and who chose a plan at 29 from 2 December, was charged 215 for November to March where
+the job of the scheduled changes came before that of the retirements: the change took them off the
+version, and nobody charged them for December. Now it is 280, whichever job comes first
+(`SC-CHG-052`).
+
+The other way round, the move waits for the change. A tenant on a year at 490 who chose the month at
+49 from 1 December, and whose version is replaced by one at 52 from 1 January, was charged 52 for
+December where the change was made only after the move. Now it is 49, and 52 from January.
+
 | before                                                                               | after                                                                                                                                                                                     |
 | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `POST billing/retirement/switch` where its contract could not be written             | nothing is written and nothing is put back. A store that fails answers `503 PLAN_CHANGE_CONTRACT_NOT_WRITTEN` in place of its own error                                                   |
@@ -9909,6 +9923,11 @@ once does it say that the move will not be made any more (`SC-CHG-051`, `SC-ADM-
 | a retirement's move whose contract could not be written                              | nothing is written and nothing is put back; it stays due. Where a contract, an add-on, a tax rate or a promo code moved while it was made, the run decides it again                       |
 | an add-on without a price beside the replacement, as the move is made                | the move stays due with the reason `contract-refused`, in place of a contract at the price your `ContractFreezeSourcePort` answered                                                       |
 | audit entry `PLAN_VERSION_RETIREMENT_MOVE_FAILED`                                    | `reason` also `contract-refused`, with the refusal's `code` and `params`; `error` beside `contract-not-written`; without `putBack`                                                        |
+| a scheduled change, where a retirement's move that was due before it is not made     | the run of the changes makes the move first. Where it cannot be made, the change stays due, audited as `SCHEDULED_PLAN_CHANGE_FAILED` with the new reason `retirement-move-not-made`      |
+| a retirement's move, where a change of the rhythm that was due before it is not made | the run of the moves leaves it until the change is made, while your `pendingPlanQueryPort` names that change; the move counts neither as moved nor as failed                              |
+| the constructor of `RetirementMoveService`                                           | takes the `PendingPlanQueryPort` as its last argument, optional                                                                                                                           |
+| the constructors of `SubscriptionReturnService` and `EndAtOnceService`               | take the `RetirementMoveService` as their last argument, optional                                                                                                                         |
+| the constructor of `PendingPlanMaterializationService`                               | takes the `RetirementMoveService` as its last argument, optional                                                                                                                          |
 | the contract of the switch and of the move                                           | composed with `ContractFreezePort.composeForAChange`, whose `change.terms` name the retirement and the price held, and written with `writeOfAChange`; no longer with `freezeOnPlanChange` |
 | the constructors of `RetirementSwitchService` and `RetirementMoveService`            | without the `EntitlementService`, which was their fourth argument                                                                                                                         |
 | `ImmediatePlanChangeInput.restoresQuotedVersion`                                     | gone                                                                                                                                                                                      |
@@ -9930,15 +9949,19 @@ left.
    catalogue nor ending the booking helps, and the tenant chooses their plan again, or you put the
    data right in your application.
 4. **Where you build `RetirementSwitchService` or `RetirementMoveService` by hand**, drop the fourth
-   argument.
+   argument. Where you build `PendingPlanMaterializationService` by hand and retire plan versions,
+   pass the `RetirementMoveService` last; without it no move is made before a change. Pass your
+   `PendingPlanQueryPort` last to `RetirementMoveService`; without it no move waits for a change.
+   Pass the `RetirementMoveService` last to `SubscriptionReturnService` and `EndAtOnceService` too;
+   without it no move is made before a return or an end at once.
 5. **Where you implement `TenantSubscriptionWritePort` yourself**, delete what handles
    `restoresQuotedVersion`. A version that takes no bookings any more is refused as for every other
    change.
 
-**There is no migration, and no codemod step.** `SC-CHG-048` supersedes `SC-CHG-036`, `SC-CHG-049`
-supersedes `SC-CHG-030`, `SC-CHG-050` supersedes `SC-CHG-038`, `SC-CHG-051` supersedes `SC-CHG-042`,
-`SC-SUB-059` supersedes `SC-SUB-032`, `SC-SUB-060` supersedes `SC-SUB-031`, `SC-SUB-061` supersedes
-`SC-SUB-054`, and `SC-ADM-078` supersedes `SC-ADM-076`.
+**There is no migration, and no codemod step.** `SC-CHG-052` is new. `SC-CHG-048` supersedes
+`SC-CHG-036`, `SC-CHG-049` supersedes `SC-CHG-030`, `SC-CHG-050` supersedes `SC-CHG-038`,
+`SC-CHG-051` supersedes `SC-CHG-042`, `SC-SUB-059` supersedes `SC-SUB-032`, `SC-SUB-060` supersedes
+`SC-SUB-031`, `SC-SUB-061` supersedes `SC-SUB-054`, and `SC-ADM-078` supersedes `SC-ADM-076`.
 
 ## What the codemod leaves to you
 

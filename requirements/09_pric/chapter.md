@@ -6679,6 +6679,11 @@ _Tested by:_
 - `packages/adapter-prisma/tests/integration/a-plan-change-beside-another.integration.test.js`
     - a retirement’s move on its date, against PostgreSQL
         - a run after the subscription ended: the last month is charged at the replacement, once
+- `packages/nest/tests/a-due-move-is-made-before-what-ends-the-subscription.test.js`
+    - a move that is due and not made, ${where}
+        - is made before the tenant comes back, and January charged, ${what}
+        - is made before an offer is concluded after the end
+        - is made before the subscription ends at once, and the tenant asked again once
 - `packages/nest/tests/a-retired-version-is-charged-to-its-date.test.js`
     - a period from the date the subscriber was told
         - waits while the subscription is on the version retired, and is charged from the move
@@ -8012,6 +8017,12 @@ _Tested by:_
 - `packages/nest/tests/a-late-run-writes-what-a-daily-run-wrote.test.js`
     - a plan change due before the end that no run has made yet: the months before its date, and
       none from it on
+- `packages/nest/tests/a-retirements-move-waits-for-a-change-scheduled-before-it.test.js`
+    - a change of rhythm due before the move, and neither made
+        - the run of the moves comes first: it leaves the move, which is no failure, to the run
+          after the change
+        - the change fails past the date of the move, and succeeds then
+        - the subscription ended in between: the move follows the change after the end
 - `packages/nest/tests/a-scheduled-change-is-charged-when-it-is-made.test.js`
     - the run charges the change it makes
         - its first period is on the account at the new price once the change is made, and no period
@@ -8032,6 +8043,11 @@ _Tested by:_
     - a scheduled change, its contract and the journal
         - charges every period once, the new one from the moment it was scheduled for at its new
           price
+- `packages/nest/tests/a-scheduled-change-waits-for-the-retirements-move-due-before-it.test.js`
+    - what the months cost where the move was due before the change
+        - the change ${what}: the move first, and each pays from its own date
+        - as where the run of the moves came on the date
+        - also where the subscription ended before any run came
 - `packages/nest/tests/the-account-waits-for-a-change-that-is-due.test.js`
     - what the account charges while a scheduled change is due
         - ${when}, no period of the old plan from the date

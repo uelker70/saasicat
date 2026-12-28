@@ -10,6 +10,7 @@ import {
     bookingIsStillInPeriod,
     bookingIsStillOn,
     columnsOfPeriodOpened,
+    scheduledChangeAfterWrite,
     subscriptionBundleAlreadyCancelled,
     subscriptionBundleGone,
     subscriptionBundleMovedMeanwhile,
@@ -635,22 +636,20 @@ export function dueChangesOf(account) {
 }
 
 /**
- * The subscription store, which clears the scheduled change when it makes it
- * and keeps it where the write says so (`keepsPendingChange`), as the adapters
- * do.
+ * The subscription store, which clears the scheduled change when it makes it,
+ * and where the write says to keep it (`keepsPendingChange`) keeps it or takes
+ * it over to the new plan, by the rule the adapters write it by.
  */
 export function clearingTheChange(account, writes) {
     const changePlanImmediate = writes.changePlanImmediate;
     writes.changePlanImmediate = async (tenantId, input, tx) => {
+        const before = { pendingChangeVersionId: null, ...account.subscription };
         const result = await changePlanImmediate(tenantId, input, tx);
-        if (input.keepsPendingChange) return result;
-        Object.assign(account.subscription, {
-            pendingPlan: null,
-            pendingBillingCycle: null,
-            pendingEffectiveAt: null,
-            pendingChangeVersionId: null,
-            pendingAgreement: null,
-        });
+        Object.assign(
+            account.subscription,
+            scheduledChangeAfterWrite(before, input),
+            input.keepsPendingChange ? {} : { pendingAgreement: null },
+        );
         return result;
     };
     return writes;

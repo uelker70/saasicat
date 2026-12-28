@@ -21,6 +21,7 @@ export const RECORDED_CHANGE_FAILURES = [
     'tax-not-supported',
     'replacement-not-bookable',
     'no-contract',
+    'retirement-move-not-made',
 ] as const;
 
 export type RecordedChangeFailure = (typeof RECORDED_CHANGE_FAILURES)[number];

@@ -295,6 +295,10 @@ describe('where the platform keeps the account, the run of its scheduled changes
         platform.persistence.entitlement.subscriptionBundleRepository = answersEverything({
             listActiveBySubscription: async () => [],
         });
+        // No version was retired, so no move is due before the change.
+        platform.persistence.tenantBilling.subscriptionNotices = answersEverything({
+            listForSubscription: async () => [],
+        });
         platform.persistence.tenantBilling.subscriptionUsagePort = {
             findForTenant: async () => schedulingThe(due, { id: 's1', plan: 'STANDARD' }),
         };

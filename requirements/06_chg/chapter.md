@@ -1204,7 +1204,8 @@ A change not made is written to the audit log as `SCHEDULED_PLAN_CHANGE_FAILED` 
 code the contract refused it with, `subscription-moved`, or which store failed —
 `add-ons-not-ended`, `contract-not-written` or `failed` — and what it said. That is written once per
 change and reason until the server restarts, rather than every quarter of an hour; the log says it
-in every run. `SC-CHG-043` adds the reason `query-disagrees`.
+in every run. `SC-CHG-043` adds the reason `query-disagrees`. `SC-CHG-052` adds the reason
+`retirement-move-not-made`.
 
 Where it stops: a promo code redeemed in the moment before the change is committed is not named by
 its contract, and a commit whose confirmation was lost is written to the audit log as not made,
@@ -1539,9 +1540,10 @@ runs from 28 February to 31 March. So a tenant who cancels next, with no notice 
 end of the period they are in.
 
 The contract that records the change begins at that moment as well, except where another contract
-began at it or since, by an add-on booked or cancelled in the meantime: nothing is written over what
-was agreed. It then begins as the change is made, and names on its plan line the day its price holds
-from, which the operator reads on the contract and the tenant in its confirmation.
+began at it or since, by an add-on booked or cancelled, or a retirement's move made, in the
+meantime: nothing is written over what was agreed. It then begins as the change is made, and names
+on its plan line the day its price holds from, which the operator reads on the contract and the
+tenant in its confirmation.
 
 Where it stops: a change its subscription's cancellation settles is not made (`SC-CANC-043`). And
 what the tenant may use is what the contract in force grants, so it changes as the change is made,
@@ -1755,7 +1757,8 @@ _Tested by:_
         - ${what}, ${when}
         - a retirement that is not due yet moves nothing, and the change is asked once
         - without retirements wired, the change goes through as asked
-        - a move that cannot be made and a change that can: asked again once, not forever
+        - a move that cannot be made and a change scheduled for its date: the change waits for the
+          move, and the tenant is not asked again
         - a move that cannot be made keeps nobody from changing, and is recorded as by the run
     - a version offered, taken between the date of a retirement and its run
         - ${when}: December is charged at the replacement, the version taken from January
@@ -1772,6 +1775,29 @@ _Tested by:_
         - ${action} asks for the move, where versions are retired
     - an add-on retirement whose move is due
         - taking the newer version offered asks for the move, where add-on versions are retired
+- `packages/nest/tests/a-due-move-is-made-before-what-ends-the-subscription.test.js`
+    - a move that is due and not made, ${where}
+        - is made before the tenant comes back, and January charged, ${what}
+        - is made before an offer is concluded after the end
+        - is made before the subscription ends at once, and the tenant asked again once
+    - a move that cannot be made
+        - keeps nobody from coming back, who is not asked again
+        - keeps nobody from ending the subscription at once
+    - a tenant whose version was not retired
+        - comes back after one look at the notices, asked once
+        - ends the subscription at once, asked once
+    - an offer concluded on the application’s own transaction makes no move, and the log says so
+- `packages/nest/tests/a-retirements-move-waits-for-a-change-scheduled-before-it.test.js`
+    - a tenant who acts before either is made
+        - changes the plan: both are made, and the page asks again once
+        - comes back after the end: both are charged before the new subscription
+        - cancels: both are made, and what then stands is cancelled
+        - cancels while the change cannot be made: the move goes on waiting
+        - and whose change cannot be made › changes the plan: the move is made without it
+        - and whose change cannot be made › ends the subscription at once: the move is made without
+          it, and January charged
+        - and whose change cannot be made › ends an add-on alone at once, which leaves the change
+          due: the move goes on waiting
 - `packages/nest/tests/a-return-makes-the-change-that-was-due-first.test.js`
     - a return beside a change that is due
         - a change that cannot be made does not keep the tenant out: December costs the plan they
@@ -1782,6 +1808,11 @@ _Tested by:_
           the change
         - without the run that makes changes, a return makes none
         - with nothing due, the run is not asked
+- `packages/nest/tests/a-scheduled-change-waits-for-the-retirements-move-due-before-it.test.js`
+    - a tenant who acts before either is made
+        - cancels: both are made, and it lands on the day shown
+        - comes back after the end: both are made, and December is charged at the replacement
+        - where the move is made and the change is not, what was read for them no longer stands
 - `packages/nest/tests/a-tenant-acts-while-their-change-is-due.test.js`
     - a change of plan while the one before it is due
         - the due one is made from its date, and the page is asked again
@@ -1839,6 +1870,126 @@ _Tested by:_
         - on the caller’s transaction, nothing is said where ${what}
         - without one, nothing is said: the change is made
         - without ${what}, it is concluded as before
+
+<!-- END proof -->
+
+### SC-CHG-052 — A scheduled change waits for a retirement's move that is due before it
+
+🟢 💰 A tenant on 99 a month whose version is replaced by one at 94 on 1 December, and who chose a
+plan at 29 from 2 December, pays each from its own date, however late the platform's jobs come. The
+run that makes a scheduled change first makes the move of a retirement that was due before it. Where
+that move cannot be made, the change stays due with the audit reason `retirement-move-not-made`, and
+the next run tries both: made first, the change would leave the days in between charged by nobody.
+Where no contract is in force, nothing is charged for those days, and the change does not wait.
+
+The same holds the other way round. A tenant on a year at 490 who chose the month at 49 from 1
+December, and whose version is replaced by one at 52 from 1 January, pays 49 for December and 52
+from January. The run of the moves leaves such a move until the change is made, which is no failure
+of the move. On the same day, the move comes before a change of the rhythm alone. A tenant who
+changes the plan, cancels or comes back after an end has both made in the order of their dates, and
+is asked again at most once.
+
+Where it stops: a move waits only for a change the application names as due
+(`pendingPlanQueryPort`), since nobody makes another one. And where the change cannot be made while
+the tenant changes the plan, ends the subscription at once or comes back, the move is made without
+it: what they ask for takes the place of that change, and no run makes the move afterwards. A tenant
+who then leaves it at that, and whose change can be made later, pays the replacement's price for the
+days in between.
+
+_Source:_ #339 (decided 2026-12-28)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/adapter-drizzle/tests/integration/a-due-change-made-late.integration.test.js`
+    - a scheduled plan change made after its date, against PostgreSQL
+        - a retirement’s move that was due the day before: the run makes both, and each is charged
+          from its date
+        - both due, and the tenant cancels: both are made first, and the end is that of the change’s
+          month
+        - both due past the end, and the tenant comes back: both are made and charged before the new
+          subscription
+        - a retirement’s move due after it, and its run the first to come: the move waits, and each
+          is charged from its date
+- `packages/adapter-prisma/tests/integration/a-due-change-made-late.integration.test.js`
+    - a scheduled plan change made after its date, against PostgreSQL
+        - a retirement’s move that was due the day before: the run makes both, and each is charged
+          from its date
+        - both due, and the tenant cancels: both are made first, and the end is that of the change’s
+          month
+        - both due past the end, and the tenant comes back: both are made and charged before the new
+          subscription
+        - a retirement’s move due after it, and its run the first to come: the move waits, and each
+          is charged from its date
+- `packages/nest/tests/a-change-not-made-is-shown.test.js`
+    - the move of a retirement that is due and not made
+        - is shown beside the change that waits for it, each with its own reason
+        - told for a day after that of a scheduled change › it waits for the change: the change
+          alone is shown, and nothing is charged from its day
+        - told for a day after that of a scheduled change › without any attempt on record, the
+          change is the one no run came for
+- `packages/nest/tests/a-change-of-plan-makes-the-retirement-move-that-was-due-first.test.js`
+    - a change of plan between the date of a retirement and its run
+        - a move that cannot be made and a change scheduled for its date: the change waits for the
+          move, and the tenant is not asked again
+- `packages/nest/tests/a-due-change-is-made-where-a-run-is-wired.test.js`
+    - the run that makes scheduled changes asks for the move due before one, where versions are
+      retired
+- `packages/nest/tests/a-retirement-takes-effect.test.js`
+    - a run over several tenants asks once whose change is due, past the tenants’ policy, and holds
+      up those alone
+- `packages/nest/tests/a-retirements-move-waits-for-a-change-scheduled-before-it.test.js`
+    - a change of rhythm due before the move, and neither made
+        - the run of the moves comes first: it leaves the move, which is no failure, to the run
+          after the change
+        - the change fails past the date of the move, and succeeds then
+        - the subscription ended in between: the move follows the change after the end
+    - a tenant who acts before either is made
+        - changes the plan: both are made, and the page asks again once
+        - comes back after the end: both are charged before the new subscription
+        - cancels: both are made, and what then stands is cancelled
+        - cancels while the change cannot be made: the move goes on waiting
+        - and whose change cannot be made › changes the plan: the move is made without it
+        - and whose change cannot be made › ends the subscription at once: the move is made without
+          it, and January charged
+        - and whose change cannot be made › ends an add-on alone at once, which leaves the change
+          due: the move goes on waiting
+    - a move that has no change to wait for
+        - where ${what}
+        - where a cancellation settles the change
+        - a change of the millisecond before is waited for
+    - the application’s query in the run of the moves
+        - is asked where a change comes before the move, and else not
+        - that throws fails the move, which is not made at a price nobody checked
+- `packages/nest/tests/a-scheduled-change-waits-for-the-retirements-move-due-before-it.test.js`
+    - what the months cost where the move was due before the change
+        - the change ${what}: the move first, and each pays from its own date
+        - as where the run of the moves came on the date
+        - also where the subscription ended before any run came
+    - a move that cannot be made keeps the change due
+        - failing twice: recorded once each, and both are made by the run after
+        - the account waits for both, however often it is brought up to date
+        - the tenant changes the plan themselves at the first request
+    - a change that has no move to wait for
+        - without a contract in force it is made, and the move is recorded as the run records it
+        - on the very day of the move it takes the subscription off the version itself
+        - in a trial, where the application names it: nothing is charged, and it is made
+        - where no plan versions are retired
+        - into another rhythm before the date of the move: its days are charged at the version they
+          ran on
+    - a change of rhythm follows the move to the replacement’s plan
+        - both in the same run
+        - both before a cancellation, which a page drawn before them is asked once more
+        - where the application no longer names it, it is left for the next run
+        - where the application’s query fails after the move, that is recorded, and the next run
+          makes it
+    - a tenant who acts before either is made
+        - cancels: both are made, and it lands on the day shown
+        - comes back after the end: both are made, and December is charged at the replacement
+        - where the move is made and the change is not, what was read for them no longer stands
+- `packages/ui-vue/tests/a-change-not-made-is-worded.test.js`
+    - a change that waits for the move to a new version says which of the two comes first
 
 <!-- END proof -->
 

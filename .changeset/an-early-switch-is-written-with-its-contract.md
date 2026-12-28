@@ -5,6 +5,7 @@
 '@saasicat/adapter-drizzle': minor
 '@saasicat/persistence-testing': minor
 '@saasicat/spec': minor
+'@saasicat/ui-vue': minor
 ---
 
 A retirement's move and its early switch are written with their contract
@@ -26,7 +27,18 @@ A move that comes only after the subscription ended is made as well, and its
 last period charged: at 49 a month, replaced by 52 for the last of two months,
 the tenant was charged 49 for both together and now 49 and 52. The tenant's page
 in the administration says so, and says that a move will not be made any more
-only of a subscription ended at once (`SC-CHG-051`, `SC-ADM-078`).
+only of a subscription ended at once (`SC-CHG-051`, `SC-ADM-078`). A tenant who
+ends it so themselves, or comes back after its end, before any run came has the
+move made first: January at 52 was never charged then, and now is.
+
+A scheduled change waits for a retirement's move that is due before it
+(`SC-CHG-052`). A tenant at 99 a month, replaced by 94 on 1 December, who chose
+a plan at 29 from 2 December, was charged 215 for November to March where the
+scheduled changes were made first, and nobody charged December. Now the run
+makes the move first, and it is 280. And a move waits for a change that was due
+before it: on a year at 490, changed to 49 a month from 1 December and replaced
+by 52 from 1 January, December cost 52 where the change was made after the move,
+and now costs 49.
 
 - **Breaking:** the constructors of `RetirementSwitchService` and
   `RetirementMoveService` no longer take the `EntitlementService`, which was
@@ -39,6 +51,13 @@ only of a subscription ended at once (`SC-CHG-051`, `SC-ADM-078`).
 - `PLAN_VERSION_RETIREMENT_MOVE_FAILED` also carries the reason
   `contract-refused`, with the refusal's `code` and `params`, and the store's
   `error` beside `contract-not-written`.
+- `SCHEDULED_PLAN_CHANGE_FAILED` also carries the reason
+  `retirement-move-not-made`, where the move due before a change cannot be made.
+  The change then stays due, and the next run tries both.
+- `PendingPlanMaterializationService` takes the `RetirementMoveService` as its
+  last, optional argument, as do `SubscriptionReturnService` and
+  `EndAtOnceService`, and `RetirementMoveService` takes the
+  `PendingPlanQueryPort`.
 - `SubscriptionBundleRepository.moveToVersion`, `scheduleVersion` and
   `unscheduleVersion` take the caller's transaction last, and write and read
   back on it where one is given.

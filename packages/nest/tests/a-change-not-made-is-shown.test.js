@@ -274,8 +274,8 @@ describe('which entries of the audit log are the reason', () => {
         assert.deepEqual(
             log.asked.map(({ tenantId, action, from }) => [tenantId, action, from]),
             [
-                ['t1', MOVE_FAILED, DATE.toISOString()],
                 ['t1', CHANGE_FAILED, changesLater.toISOString()],
+                ['t1', MOVE_FAILED, DATE.toISOString()],
             ],
         );
     });
@@ -821,6 +821,87 @@ describe('the move of a retirement that is due and not made', () => {
             );
         });
     }
+
+    // @requirement SC-CHG-052 — A scheduled change waits for a retirement's move that is due before it
+    test('is shown beside the change that waits for it, each with its own reason', async () => {
+        const { notices, attempts } = theMove();
+        const itsDay = later(DATE, DAY);
+        const waits = [
+            CHANGE_FAILED,
+            { ...ATTEMPT, reason: 'retirement-move-not-made' },
+            later(itsDay, 15 * MINUTE),
+        ];
+        const sub = changing({ pendingEffectiveAt: itsDay });
+
+        const shown = await asked(sub, later(DATE, 2 * DAY), {
+            notices,
+            attempts: [...attempts, waits],
+        });
+
+        assert.deepEqual(
+            shown.map(({ kind, reasons }) => [kind, reasons.map(({ reason }) => reason)]),
+            [
+                ['retirement-move', ['replacement-not-bookable']],
+                ['scheduled-change', ['retirement-move-not-made']],
+            ],
+        );
+    });
+
+    describe('told for a day after that of a scheduled change', () => {
+        const A_WEEK_BEFORE = later(DATE, -7 * DAY);
+        /** The change of the rhythm alone, which leaves the subscription on the version retired. */
+        const askedOf = (options, given) =>
+            asked(
+                changing({
+                    pendingPlan: 'STANDARD',
+                    pendingBillingCycle: 'YEARLY',
+                    pendingChangeVersionId: null,
+                    pendingEffectiveAt: A_WEEK_BEFORE,
+                    ...given,
+                }),
+                later(DATE, 3 * DAY),
+                { notices: [noticeFor('t1')], ...options },
+            );
+
+        // @requirement SC-CHG-052 — A scheduled change waits for a retirement's move that is due before it
+        test('it waits for the change: the change alone is shown, and nothing is charged from its day', async () => {
+            const toTheYear = { toPlan: 'STANDARD', toCycle: 'YEARLY', toPlanVersionId: null };
+            const attempts = [[CHANGE_FAILED, { ...ATTEMPT, ...toTheYear }, A_WEEK_BEFORE]];
+            const shown = await askedOf({ attempts });
+
+            assert.deepEqual(said(shown), [['scheduled-change', 'nothing', ['contract-refused']]]);
+            assert.equal(shown[0].since, A_WEEK_BEFORE.toISOString());
+        });
+
+        // @requirement SC-CHG-052 — A scheduled change waits for a retirement's move that is due before it
+        test('without any attempt on record, the change is the one no run came for', async () => {
+            assert.deepEqual(said(await askedOf()), [
+                ['scheduled-change', 'nothing', ['not-recorded']],
+            ]);
+        });
+
+        test('an attempt at the move that failed is shown beside it', async () => {
+            const { attempts } = theMove();
+            assert.deepEqual(
+                (await askedOf({ attempts })).map(({ kind }) => kind),
+                ['scheduled-change', 'retirement-move'],
+            );
+        });
+
+        test('where nothing makes the change, the move waits for nothing and is shown', async () => {
+            assert.deepEqual(
+                (await askedOf({ run: false })).map(({ kind }) => kind),
+                ['scheduled-change', 'retirement-move'],
+            );
+        });
+
+        test('nor on the day of the change itself', async () => {
+            assert.deepEqual(
+                (await askedOf({}, { pendingEffectiveAt: DATE })).map(({ kind }) => kind),
+                ['retirement-move', 'scheduled-change'],
+            );
+        });
+    });
 
     test('an application without notices has no move to show, and its changes are shown', async () => {
         const shown = await asked(changing(), FIVE_MINUTES_ON, {
