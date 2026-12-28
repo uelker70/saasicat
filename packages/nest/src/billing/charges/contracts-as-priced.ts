@@ -76,15 +76,19 @@ function namesTheSamePlan(one: ContractCharged, other: ContractCharged): boolean
  * `contracts` with the window each prices in for the one it was in force in:
  * a late contract from the date of its change, the one before it up to there,
  * and those that began in between nowhere. These stay in the list, in force on
- * no day, because the account may hold charges under their lines.
+ * no day, because the account may hold charges under their lines. A late
+ * contract that `pricesIt` says no to prices from where it began.
  */
 export function contractsAsPriced<T extends ContractCharged>(
     contracts: readonly T[],
+    pricesIt: (late: T) => boolean = () => true,
 ): readonly T[] {
-    return lateContracts(contracts).reduce<readonly T[]>(
-        (priced, late) => priced.map((contract) => besideTheLate(contract, late)),
-        contracts,
-    );
+    return lateContracts(contracts)
+        .filter(({ contract }) => pricesIt(contract))
+        .reduce<readonly T[]>(
+            (priced, late) => priced.map((contract) => besideTheLate(contract, late)),
+            contracts,
+        );
 }
 
 /** `contract` as it prices beside `late`. */

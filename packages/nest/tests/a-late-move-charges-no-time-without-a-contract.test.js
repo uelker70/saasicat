@@ -40,19 +40,19 @@ const at = (moment) => new Date(`${moment}:00.000Z`);
 const books = (version) => (tenant) => tenant.book(version);
 const cancels = (version) => (tenant) => tenant.endsAddOn(version);
 
-/** How each kind of step comes due on 1 December, and the run that makes it. */
+/** How each kind of step comes due, and the run that makes it. */
 const DUE = {
     'the move': {
-        announce: (tenant) => tenant.tellsOfTheRetirement('pv-standard', 'pv-business', DECEMBER),
+        announce: (tenant, on) => tenant.tellsOfTheRetirement('pv-standard', 'pv-business', on),
         run: (tenant) => tenant.runsTheMoves(new Date()),
     },
     'a change they scheduled': {
-        announce: (tenant) =>
-            tenant.schedule({ plan: 'BUSINESS', names: 'pv-business', at: DECEMBER }),
+        announce: (tenant, on) =>
+            tenant.schedule({ plan: 'BUSINESS', names: 'pv-business', at: on }),
         run: (tenant) => tenant.run(new Date()),
     },
     'the move of Warehouse': {
-        announce: (tenant) => tenant.tellsOfTheAddOns(WAREHOUSE, WAREHOUSE_2, DECEMBER),
+        announce: (tenant, on) => tenant.tellsOfTheAddOns(WAREHOUSE, WAREHOUSE_2, on),
         run: (tenant) => tenant.runsTheMovesOfAddOns(new Date()),
     },
 };
@@ -76,20 +76,20 @@ async function endsOnTheTenth(tenant) {
 }
 
 /**
- * That tenant, with `due` on 1 December, made by the runs at `runs`, whose
- * contract runs out at each moment of `lost`; `steps` are taken beside it, and
- * each month is renewed on its first.
+ * That tenant, with `due` on `on`, made by the runs at `runs`, whose contract
+ * runs out at each moment of `lost`; `steps` are taken beside it, and each
+ * month is renewed on its first.
  */
 async function aTenantWithAGap(
     t,
-    { due = 'the move', addOns = [WAREHOUSE], lost, steps = [], runs },
+    { due = 'the move', on = DECEMBER, addOns = [WAREHOUSE], lost, steps = [], runs },
 ) {
     const tenant = await aTenantChangingItsPlan(t, {
         addOns,
         heals: true,
         alsoSold: [WAREHOUSE_2],
     });
-    await DUE[due].announce(tenant);
+    await DUE[due].announce(tenant, on);
     const timeline = [
         ...lost.map((moment) => [moment, losesTheContract]),
         ...steps,
@@ -223,6 +223,24 @@ describe('a move made late charges what the tenant was under a contract for', ()
         assert.deepEqual(chargedFor(tenant), [49, 99 + 4.35, 0, 112.29]);
         assert.equal(await pricedFrom(tenant), '2026-12-05T00:00');
     });
+
+    for (const [when, movedAt] of [
+        ['with the first run after', '2026-12-22T09:15'],
+        ['in January', '2027-01-10T00:15'],
+    ]) {
+        test(`a month that began before the date stays at the version retired, though the new contract is written after it: moved ${when}`, async (t) => {
+            const tenant = await aTenantWithAGap(t, {
+                on: at('2026-12-16T00:00'),
+                lost: ['2026-11-20T00:00'],
+                steps: [['2026-12-22T09:00', cancels(WAREHOUSE)]],
+                runs: [movedAt],
+            });
+
+            assert.equal(tenant.account.subscription.planVersion.id, 'pv-business');
+            assert.deepEqual(chargedFor(tenant), [54, 54, 99, 99]);
+            assert.equal(await pricedFrom(tenant), '2026-12-22T09:00');
+        });
+    }
 
     test('made once the subscription has ended, it charges the month it ended in alone', async (t) => {
         const tenant = await aTenantWithAGap(t, {

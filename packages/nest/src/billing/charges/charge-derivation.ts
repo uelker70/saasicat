@@ -42,7 +42,7 @@ import {
     type AccountEntry,
     type ContractCharged,
 } from './charge-entries.js';
-import { isAgreedToIn, lateContracts } from './contracts-as-priced.js';
+import { contractsAsPriced, isAgreedToIn, lateContracts } from './contracts-as-priced.js';
 import {
     MAX_CYCLES,
     discountInAddOnPeriod,
@@ -378,7 +378,7 @@ function derivePlanCharges(input: ChargeDerivationInput): DuePlanCharge[] {
             : null;
 
     const priced = (opened ? periods.slice(1) : periods).flatMap((period) => {
-        const found = lineFor(input.contracts, period, isPlanLine, retiredBy);
+        const found = lineFor(contractsPricing(input, period), period, isPlanLine, retiredBy);
         return found ? [{ period, ...found }] : [];
     });
 
@@ -1411,6 +1411,30 @@ function lineFor(
 }
 
 /**
+ * The contracts that may price `period`, each in the window it prices in.
+ *
+ * A period that began before the date a retirement was told for stays at the
+ * version retired, whenever it is charged. The contract of a move made late may
+ * price from within such a period: from the first contract after the date,
+ * where none was in force before. It prices none of that period, so the
+ * contract the tenant concluded there does.
+ */
+function contractsPricing(
+    { contracts, contractsAsWritten, retired = [] }: ChargeDerivationInput,
+    period: ChargePeriod,
+): readonly ContractCharged[] {
+    const toCome = retired.filter(({ from }) => period.start < from);
+    if (!contractsAsWritten || toCome.length === 0) return contracts;
+    const isOfAMoveToCome = ({ lineItems }: ContractCharged) =>
+        lineItems.some(
+            (line) =>
+                line.kind === 'plan' &&
+                toCome.some(({ retirementId }) => isWrittenBy(line, retirementId)),
+        );
+    return contractsAsPriced(contractsAsWritten, (late) => !isOfAMoveToCome(late));
+}
+
+/**
  * The line a period of a booking is priced from (`lineFor`), which a change made
  * late does not reach in three cases, though its contract prices the days
  * (`contractsAsPriced`): the period is then priced by the contract in force as
@@ -1425,7 +1449,7 @@ function lineFor(
  *   wrote that line, and marked it, in a contract that began in between.
  */
 function lineOfABookingsPeriod(
-    { contracts, contractsAsWritten = contracts }: ChargeDerivationInput,
+    input: ChargeDerivationInput,
     period: ChargePeriod,
     matches: (line: ContractLineItemRecord) => boolean,
     {
@@ -1439,7 +1463,8 @@ function lineOfABookingsPeriod(
         readonly bookedAt: Date | null;
     },
 ): { contract: ContractCharged; line: ContractLineItemRecord } | null {
-    const priced = lineFor(contracts, period, matches, retiredBy);
+    const { contracts, contractsAsWritten = contracts } = input;
+    const priced = lineFor(contractsPricing(input, period), period, matches, retiredBy);
     const late = lateContracts(contractsAsWritten).find(
         ({ contract, pricesFrom }) =>
             pricesFrom <= period.start && period.start < contract.effectiveFrom,

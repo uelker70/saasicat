@@ -10170,9 +10170,11 @@ one after a contract is in force moves it. However late a move is made, its cont
 date told or, where no contract was in force then, from the first one after it, which its
 confirmation names; and a period that lies wholly between two contracts is charged by none. With a
 contract run out on 20 November, a replacement at 99 from 1 December and the next contract written
-on 5 January, December costs nothing and January 99. A contract that begins later does not count on
-the date: the move waits until it has begun, rather than write one for the time until then. A trial
-is told and moved as before, since its contract is written when it converts.
+on 5 January, December costs nothing and January 99. A period that began before the date stays at
+the version retired, also where the next contract is written in it after the date. A contract that
+begins later does not count on the date: the move waits until it has begun, rather than write one
+for the time until then. A trial is told and moved as before, since its contract is written when it
+converts.
 
 Where it stops: an installation whose platform writes no contracts tells and moves every
 subscription; and until the subscription has a contract or leaves the version, it counts among the
@@ -10190,6 +10192,8 @@ _Tested by:_
         - nor January, wholly in a gap after the date, though the contract prices from December
         - with two gaps, it prices from the contract between them, and charges no month in the
           second
+        - a month that began before the date stays at the version retired, though the new contract
+          is written after it: moved ${when}
         - made once the subscription has ended, it charges the month it ended in alone
 - `packages/nest/tests/a-retirement-is-offered-where-it-is-wired.test.js`
     - where retiring is wired, it also takes effect
