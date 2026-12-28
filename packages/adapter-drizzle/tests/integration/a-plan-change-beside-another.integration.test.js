@@ -66,6 +66,7 @@ import {
     assertALateSwitchWaitsForACharge,
     assertARenewalMeanwhileRefusesALateSwitch,
     assertASecondSwitchIsRefused,
+    assertASwitchHoldsThePriceOfEachAddOn,
     assertTheSwitchWaitsForABooking,
 } from '../../../nest/tests/helpers/an-early-switch-beside-another.js';
 import { CASES as MORE_BESIDE_AN_ADD_ON_STEP } from '../../../nest/tests/helpers/more-beside-an-add-on-step.js';
@@ -122,6 +123,10 @@ describe('the early switch to a retired version’s replacement, against Postgre
 
     test('an add-on booked first: the switch waits, is refused as changed, and made again names it', (t) =>
         assertTheSwitchWaitsForABooking(t, installation));
+
+    // @requirement SC-BUN-116 — An early switch of the plan holds the price of an add-on that costs more beside it
+    test('beside two add-ons that cost more there: each keeps its price until the date, and a second run writes nothing', (t) =>
+        assertASwitchHoldsThePriceOfEachAddOn(t, installation));
 
     // @requirement SC-CHG-053 — A change made at once names what is still charged for the time before
     // @requirement SC-PRIC-153 — Every period of a subscription is charged, at the price in force when it starts

@@ -314,7 +314,9 @@ export interface RedemptionAsRead {
  * writes. The plan line is marked with the retirement, so the journal does not
  * charge the move as an upgrade the subscriber chose; and a switch to a
  * replacement that costs more holds the price the subscriber paid until the date
- * they were told, as a discount line for the difference (`SC-PRIC-063`).
+ * they were told, as a discount line for the difference (`SC-PRIC-063`). So it
+ * does the price of each add-on that costs more beside the replacement
+ * (`addOnPriceHolds`).
  *
  * An add-on retirement marks the line of the version it moves a booking onto
  * instead (`addOn`), and leaves the plan line as it is: the journal waits for
@@ -351,6 +353,28 @@ export interface RetirementContractTerms {
         /** The last day the price is held, as the contract names it. */
         readonly lastDay: string;
     } | null;
+    /**
+     * What the early switch of a plan holds of the price of each add-on that
+     * runs on and costs more beside the replacement, for the booking named
+     * (`SC-BUN-116`): a discount line of its own for each. Left out, or empty,
+     * where none does.
+     */
+    readonly addOnPriceHolds?: readonly AddOnPriceHold[];
+}
+
+/** The price of one add-on, held beside the replacement of its plan until the date. */
+export interface AddOnPriceHold {
+    readonly subscriptionBundleId: string;
+    /** The version the booking is on: beside another one the difference is another. */
+    readonly bundleVersionId: string;
+    /** The difference held, net, for one period of the booking's own rhythm. */
+    readonly amountNet: number;
+    /** The date the subscriber was told: periods starting before it are held. */
+    readonly until: Date;
+    /** The last day the price is held, as the contract names it. */
+    readonly lastDay: string;
+    /** The key of the plan left, beside which the add-on costs what is held. */
+    readonly heldAsBeside: string;
 }
 
 /**

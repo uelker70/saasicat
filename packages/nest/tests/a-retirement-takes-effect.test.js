@@ -956,6 +956,7 @@ describe('the free switch before the date', () => {
                         retirementId: 'ret-1',
                         kind: 'switch',
                         priceHold: { amountNet: 3, until: DATE, lastDay: '2026-06-30' },
+                        addOnPriceHolds: [],
                     },
                     onlyAsSuccessor: false,
                 },

@@ -2634,6 +2634,8 @@ _Tested by:_
         - two at once: one is made and charged once, the other waits and is refused as changed
         - the switch first: an add-on booked waits, and joins the contract of the replacement
         - an add-on booked first: the switch waits, is refused as changed, and made again names it
+        - beside two add-ons that cost more there: each keeps its price until the date, and a second
+          run writes nothing
         - made before a late renewal, ending an add-on › it charges that add-on first and credits
           its rest, and leaves the plan to the renewal
         - made before a late renewal, ending an add-on › a run that charges first: the switch waits
@@ -2679,6 +2681,8 @@ _Tested by:_
         - two at once: one is made and charged once, the other waits and is refused as changed
         - the switch first: an add-on booked waits, and joins the contract of the replacement
         - an add-on booked first: the switch waits, is refused as changed, and made again names it
+        - beside two add-ons that cost more there: each keeps its price until the date, and a second
+          run writes nothing
         - made before a late renewal, ending an add-on › it charges that add-on first and credits
           its rest, and leaves the plan to the renewal
         - made before a late renewal, ending an add-on › a run that charges first: the switch waits

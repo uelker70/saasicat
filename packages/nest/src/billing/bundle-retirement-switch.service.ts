@@ -22,6 +22,11 @@
 // it was told for, and it stays as agreed: a change of plan after the switch
 // prices the add-on anew and takes the same difference off.
 //
+// It is closed too while the early switch of the plan holds the price of this
+// add-on (`SC-BUN-116`): what that one holds hangs on the plan the subscription
+// left, and is worked out anew for the replacement when the retirement moves
+// the booking on its date. The two would hold one price against two plans.
+//
 // It is closed as well while a step that is due has not been made and a run is
 // still to make it. One of the plan (`PlanStepsWaitedForService`) closes it
 // whichever version it leads to: that plan may include the add-on, which then
@@ -66,6 +71,7 @@ import {
     type PlanCatalogSettings,
     type SubscriptionBundleRecord,
     type SubscriptionBundleRepository,
+    type SubscriptionContractRepository,
     type SubscriptionUsagePort,
     type SubscriptionUsageRecord,
     type PlatformErrorCode,
@@ -79,6 +85,7 @@ import { cancellationLandsAt } from '../entitlement/landed-cancellation.js';
 import { codedError } from '../errors/coded-error.js';
 import { coverageOfAVersionMovedTo, holdersNamed, planNamed } from './add-on-covered.js';
 import { addOnMisfits, misfitRefusal, type PlanInRhythm } from './add-on-fits-plan.js';
+import { holdsAnAddOnPrice } from './add-on-prices-held.js';
 import { BookingLock, StandingMoved } from './booking-lock.js';
 import { bundleVersionSide } from './bundle-version-sides.js';
 import { bookingOverBy, planAt } from './bundle-retirement-reach.js';
@@ -105,6 +112,7 @@ import { PlanStepsWaitedForService, type DuePlanSteps } from './plan-steps-waite
 import { subscriptionNotFound } from './subscription-not-found.js';
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from './subscription-bundles.tokens.js';
 import { PLANS_AHEAD_TOKEN, SUBSCRIPTION_USAGE_PORT_TOKEN } from './tenant-billing.tokens.js';
+import { SUBSCRIPTION_CONTRACT_REPOSITORY_TOKEN } from '../subscription-contract/subscription-contract.tokens.js';
 
 /** The switch a booking could take now: the retirement it answers, and what it costs. */
 interface OpenSwitch {
@@ -162,6 +170,11 @@ export class BundleRetirementSwitchService {
         // always provides it.
         @Inject(PlanStepsWaitedForService)
         private readonly planSteps: Pick<PlanStepsWaitedForService, 'dueStepsOf'>,
+        // Says which add-on prices the contract in force holds. Without it no
+        // contract is kept, and nothing is held.
+        @Optional()
+        @Inject(SUBSCRIPTION_CONTRACT_REPOSITORY_TOKEN)
+        private readonly contracts: SubscriptionContractRepository | null = null,
     ) {}
 
     /** What switching the booking now would cost, or null where it cannot switch. */
@@ -339,7 +352,8 @@ export class BundleRetirementSwitchService {
         if (
             due.waitedForSince !== null ||
             plan.planKey !== lastBefore.planKey ||
-            plan.billingCycle !== lastBefore.billingCycle
+            plan.billingCycle !== lastBefore.billingCycle ||
+            (await holdsAnAddOnPrice(this.contracts, notice.tenantId, [booking], 'plan', now))
         ) {
             return {
                 refusal: new UnprocessableEntityException({

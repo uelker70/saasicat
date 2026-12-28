@@ -54,6 +54,13 @@
             "
         >
             <p class="sp-version-retired__text">{{ switchText }}</p>
+            <p
+                v-for="{ id, sentence } in addOnsHeld"
+                :key="id"
+                class="sp-version-retired__text sp-version-retired__add-on-held"
+            >
+                {{ sentence }}
+            </p>
             <AddOnCredits
                 v-if="switchTerms"
                 :change="switchTerms"
@@ -96,8 +103,8 @@
 // What the move on the date does to the add-ons beside the plan, and what each
 // costs from then, is said with what happens if the tenant does nothing; where
 // the subscription may switch before the date, the card offers it and says, in
-// its question, what it costs, what it does to the add-ons now and what it still
-// charges for the time before.
+// its question, what it costs, until when each add-on keeps its price, what it
+// does to the add-ons now and what it still charges for the time before.
 // Taking it is the section's, which owns the request.
 
 import { computed, ref, useId } from 'vue';
@@ -115,6 +122,7 @@ import TaxNote from '../plan/TaxNote.vue';
 import { openPeriodsSentence } from '../plan/open-periods.js';
 import {
     addOnPricesAtRetirement,
+    addOnPricesHeld,
     addOnsAtRetirement,
     pricePerCycle,
     type PriceWording,
@@ -128,8 +136,8 @@ const props = defineProps<{
     planName: string;
     /**
      * What switching now costs, what it does to the add-ons beside the plan and
-     * what it still charges for the time before, where the subscription may;
-     * null where it may not.
+     * holds of their prices, and what it still charges for the time before,
+     * where the subscription may; null where it may not.
      */
     switchTerms?: RetirementSwitchShape | null;
     /** While the switch is being written. */
@@ -181,6 +189,7 @@ const wording = computed<PriceWording>(() => ({
     i18n: i18n.value,
 }));
 const addOnPrices = computed(() => addOnPricesAtRetirement(props.retirement, wording.value));
+const addOnsHeld = computed(() => addOnPricesHeld(props.switchTerms?.addOnsHeld, wording.value));
 
 const lead = computed(() =>
     i18n.value.versionRetiredLead

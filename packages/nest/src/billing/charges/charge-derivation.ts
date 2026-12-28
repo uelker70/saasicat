@@ -11,6 +11,7 @@ import {
     dayInZone,
     monthsAfterInZone,
     neverInForce,
+    sumToCents,
     type BillingCycle,
     type ContractLineItemRecord,
     type NewSubscriberCharge,
@@ -38,6 +39,7 @@ import {
     isRecord,
     isRetirementLine,
     lineById,
+    planKeyOf,
     sameInstant,
     type AccountEntry,
     type ContractCharged,
@@ -658,6 +660,7 @@ function deriveBundleCharges(
                     booking,
                     charge,
                     line,
+                    planKey: planKeyOf(contract),
                     shareOf,
                     charges: [...input.written, ...charges],
                 }),
@@ -686,6 +689,8 @@ interface AddOnCharged {
     readonly charge: NewSubscriberCharge;
     /** The contract line that priced it. */
     readonly line: ContractLineItemRecord;
+    /** The plan that contract is for. */
+    readonly planKey: string | null;
     /** What the period has of an amount named for a whole one, as its charge has of the price. */
     readonly shareOf: (wholeNet: number) => number;
     /** The account's charges up to this one, which say what add-on a booking was booked as. */
@@ -695,7 +700,7 @@ interface AddOnCharged {
 /**
  * What comes off a booking's charge, written beside it for its period: first
  * the promotions on its add-on, then the price a switch holds, all of them
- * together no more than the charge (`SC-PRIC-138`, `SC-BUN-096`).
+ * together no more than the charge (`SC-PRIC-138`, `SC-BUN-096`, `SC-BUN-116`).
  */
 function discountsOffAddOn(
     input: ChargeDerivationInput,
@@ -740,11 +745,13 @@ function discountsOffAddOn(
  * What a switch to a dearer replacement holds of its price until the date: the
  * difference comes off each period of the booking that switched, on the
  * replacement, that starts before it, in the rhythm it was agreed in, wherever
- * the contract pricing the period was written (`SC-BUN-096`).
+ * the contract pricing the period was written (`SC-BUN-096`). What the switch of
+ * the plan holds comes off only beside the replacement (`SC-BUN-116`): beside
+ * another plan the period is priced as the add-on costs there.
  */
 function priceHeldOffAddOn(
     { line: agreed, onPlan }: AgreedDiscount,
-    { booking, charge, line }: AddOnCharged,
+    { booking, charge, line, planKey }: AddOnCharged,
 ): number {
     // What the line says, less a price an earlier line of the agreement holds.
     const hold = onPlan && addOnHoldOf({ ...agreed, ...onPlan });
@@ -753,6 +760,7 @@ function priceHeldOffAddOn(
         hold.subscriptionBundleId !== booking.id ||
         hold.bundleVersionId !== line.sourceVersionId ||
         agreed.billingCycle !== line.billingCycle ||
+        (hold.besidePlan !== null && hold.besidePlan !== planKey) ||
         charge.periodStart >= hold.until
     ) {
         return 0;
@@ -982,7 +990,9 @@ function switchesOf(
  * for the rest of the period the switch falls in (`SC-BUN-107`) — and nothing
  * where the new line is not dearer, since nothing is paid back
  * (`SC-PRIC-109`). A switch at the start of a period adds nothing: that period
- * is priced from the new line whole.
+ * is priced from the new line whole. Where the early switch of the plan holds the
+ * price of the add-on and what it holds moved along, the difference is the one
+ * between the prices held, as the whole periods beside it cost (`SC-BUN-116`).
  */
 function switchDifferences(
     input: ChargeDerivationInput,
@@ -1010,23 +1020,38 @@ function switchDifferences(
             if (!period || !isChargeable({ start: at, end: period.end }, input, chain.endsAt)) {
                 continue;
             }
-            const namedBefore = (contracts: readonly ContractCharged[]) =>
-                contractInForce(contracts, new Date(at.getTime() - 1))?.lineItems.find(
+            const namedBefore = (contracts: readonly ContractCharged[]) => {
+                const inForce = contractInForce(contracts, new Date(at.getTime() - 1));
+                const left = inForce?.lineItems.find(
                     (item) =>
                         item.kind === 'bundle' && item.sourceVersionId === mark.fromBundleVersionId,
                 );
+                return inForce && left ? { contract: inForce, line: left } : null;
+            };
             // A contract that prices from before the switch, and was written
             // after it, names only the version switched to.
             const before =
                 namedBefore(input.contracts) ?? namedBefore(input.contractsAsWritten ?? []);
-            if (!before || before.billingCycle !== line.billingCycle) continue;
-            const cycle = cycleOf(before.billingCycle);
+            if (!before || before.line.billingCycle !== line.billingCycle) continue;
+            const cycle = cycleOf(line.billingCycle);
+            const pricePaid = (
+                priced: PricedInAContract,
+                agreements: readonly ContractCharged[],
+            ) =>
+                mark.holdMovesAlong
+                    ? priceLessTheHold(priced, agreements, booking.id, at)
+                    : priced.line.priceNet;
+            const agreements = input.contractsAsWritten ?? input.contracts;
             const difference = computeProration({
                 periodStart: wholeCycleStart(period, cycle, chain.planAt(period.start)),
                 periodEnd: period.end,
                 now: at,
-                currentPriceNet: before.priceNet,
-                targetPriceNet: line.priceNet,
+                currentPriceNet: pricePaid(
+                    before,
+                    // One the switch of the plan wrote later held nothing yet.
+                    agreements.filter(({ effectiveFrom }) => effectiveFrom <= at),
+                ),
+                targetPriceNet: pricePaid({ contract, line }, agreements),
             }).prorataDeltaNet;
             if (difference <= 0) continue;
             charges.push(
@@ -1042,6 +1067,45 @@ function switchDifferences(
         }
     }
     return charges;
+}
+
+/** A contract, and the line of it that prices an add-on. */
+interface PricedInAContract {
+    readonly contract: ContractCharged;
+    readonly line: ContractLineItemRecord;
+}
+
+/**
+ * What the add-on `line` prices costs `bookingId` for a period that runs at
+ * `at`, less what the early switch of the plan holds of it beside the plan of
+ * `contract` (`SC-BUN-116`). Each of `agreements` is asked: one written once no
+ * further period begins before the date names the price held no more, which
+ * still runs.
+ */
+function priceLessTheHold(
+    { contract, line }: PricedInAContract,
+    agreements: readonly ContractCharged[],
+    bookingId: string,
+    at: Date,
+): number {
+    const planKey = planKeyOf(contract);
+    const agreedLines = agreements
+        .filter((agreement) => !neverInForce(agreement))
+        .flatMap(({ lineItems }) => lineItems);
+    for (const agreed of agreedLines) {
+        const hold = addOnHoldOf(agreed);
+        if (
+            hold?.subscriptionBundleId === bookingId &&
+            hold.bundleVersionId === line.sourceVersionId &&
+            hold.besidePlan !== null &&
+            hold.besidePlan === planKey &&
+            agreed.billingCycle === line.billingCycle &&
+            at < hold.until
+        ) {
+            return sumToCents(line.priceNet, -hold.amountNet);
+        }
+    }
+    return line.priceNet;
 }
 
 /** The whole periods the journal holds for a booking: its first one, and each renewal. */
@@ -1060,9 +1124,13 @@ function wholeBundlePeriods(
 }
 
 /** The switch a booking's add-on line was written for, or null for any other line. */
-function switchMarkOf(
-    line: ContractLineItemRecord,
-): { subscriptionBundleId: string; fromBundleVersionId: string; effectiveAt: Date } | null {
+function switchMarkOf(line: ContractLineItemRecord): {
+    subscriptionBundleId: string;
+    fromBundleVersionId: string;
+    effectiveAt: Date;
+    /** Whether the price held for the version left moved along (`markedForAddOnSwitch`). */
+    holdMovesAlong: boolean;
+} | null {
     if (line.kind !== 'bundle' || !isRecord(line.metadata)) return null;
     const mark = line.metadata.addOnSwitch;
     if (
@@ -1079,6 +1147,7 @@ function switchMarkOf(
         subscriptionBundleId: mark.subscriptionBundleId,
         fromBundleVersionId: mark.fromBundleVersionId,
         effectiveAt,
+        holdMovesAlong: mark.holdMovesAlong === true,
     };
 }
 

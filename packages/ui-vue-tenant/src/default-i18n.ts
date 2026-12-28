@@ -261,6 +261,12 @@ export interface TenantPlanSectionI18n extends TaxNoteI18n, IssueSentenceI18n {
     versionRetiredSwitchHeld: string;
     /** The same price or less: `{price}` applies from the next period, which starts on `{date}`. */
     versionRetiredSwitchNextPeriod: string;
+    /**
+     * An add-on that costs more beside the replacement: `{bundleName}` costs
+     * `{held}` up to and including `{day}`, and `{price}` from `{date}`, the
+     * first day of its first period at that price.
+     */
+    versionRetiredSwitchAddOnHeld: string;
     versionRetiredSwitchCancelLapses: string;
     versionRetiredSwitchConfirm: string;
     /** After the switch; `{version}` is the replacement's version. */
@@ -1018,6 +1024,8 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
         'Ihr Abonnement läuft ab sofort auf {plan} (Version {version}). Bis einschließlich {day} zahlen Sie weiter {held}, ab {date} {price}.',
     versionRetiredSwitchNextPeriod:
         'Ihr Abonnement läuft ab sofort auf {plan} (Version {version}). Ab Ihrem nächsten Abrechnungszeitraum am {date} zahlen Sie {price}.',
+    versionRetiredSwitchAddOnHeld:
+        'Ihr Zusatzpaket {bundleName} kostet bis einschließlich {day} weiter {held}, ab {date} {price}.',
     versionRetiredSwitchCancelLapses:
         'Mit dem Wechsel entfällt die Kündigung ohne Frist. Ihre Laufzeit bleibt, wie sie ist.',
     versionRetiredSwitchConfirm: 'Wechsel bestätigen',
@@ -1548,6 +1556,8 @@ export const DEFAULT_I18N_EN: TenantPlanSectionI18n = {
         'Your subscription continues on {plan} (version {version}) from now on. Up to and including {day} you keep paying {held}, from {date} {price}.',
     versionRetiredSwitchNextPeriod:
         'Your subscription continues on {plan} (version {version}) from now on. From your next period on {date}, you pay {price}.',
+    versionRetiredSwitchAddOnHeld:
+        'Your add-on {bundleName} keeps costing {held} up to and including {day}, and {price} from {date}.',
     versionRetiredSwitchCancelLapses:
         'With the switch, cancelling without notice is no longer available. Your term stays as it is.',
     versionRetiredSwitchConfirm: 'Confirm switch',

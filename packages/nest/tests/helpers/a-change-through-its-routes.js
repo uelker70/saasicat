@@ -473,22 +473,6 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         null,
         entitlements,
     );
-    const earlySwitches = new RetirementSwitchService(
-        retired,
-        usage,
-        writes,
-        null,
-        freeze,
-        charges,
-        bookings,
-        bundles,
-        null,
-        settings,
-        weighs,
-        addOnEnds,
-        subscribers,
-        lock,
-    );
     // The subscription with the plan version it is bound to, features included.
     const subscribed = async () => ({
         ...account.subscription,
@@ -512,6 +496,23 @@ export async function aTenantChangingItsPlan(t, options = {}) {
                 .sort((a, b) => b.version - a.version)[0] ?? null,
     };
     const addOnSwitches = addOnSwitchesOver();
+    const earlySwitches = new RetirementSwitchService(
+        retired,
+        usage,
+        writes,
+        null,
+        freeze,
+        charges,
+        bookings,
+        bundles,
+        addOnSwitches.addOnsAhead,
+        settings,
+        weighs,
+        addOnEnds,
+        subscribers,
+        lock,
+        options.keepsContracts === false ? null : account.contracts,
+    );
     const addOnRoute = subscriptionBundleRoutes({
         service: new SubscriptionBundlesService(
             {
@@ -641,6 +642,7 @@ export async function aTenantChangingItsPlan(t, options = {}) {
             notices,
         );
         return {
+            addOnsAhead,
             run,
             dueMoves: dueMovesOfAddOns,
             offers: offered,
@@ -668,6 +670,7 @@ export async function aTenantChangingItsPlan(t, options = {}) {
                 catalogs,
                 lock,
                 planSteps,
+                options.keepsContracts === false ? null : account.contracts,
             ),
         };
     }

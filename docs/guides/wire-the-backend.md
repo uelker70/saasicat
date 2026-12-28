@@ -5171,19 +5171,25 @@ their notice.
 (`SC-SUB-059`, `POST /billing/retirement/switch`, for the tenant's administrators). It takes effect
 at once and keeps the term. Where the replacement costs more, the subscriber goes on paying what
 they paid until the date: the contract the switch writes records the difference as a discount line
-"Preis gehalten bis … / Price held until …" (`SC-PRIC-063`). The switch, the add-ons it ends and that
-contract are written on one transaction, and it is refused as a plan change made at once is
-([The Subscriber's Account](#the-subscribers-account)). Where such an add-on is paid to a day your
-renewal has not moved on from yet, the switch charges its period first and credits the rest: with
-DMS at 15 paid to 1 December, a switch on 21 December charges 15.00 and credits 5.32, as when your
-renewal came first. The dialog names the 15.00 before the tenant confirms, from `openPeriods` in
-`retirementSwitch` (`SC-CHG-053`). The switch opens after a trial and not
-while a change is scheduled, and it ends the right to cancel without notice, which rests on the
-version being retired. It is the one way to the replacement while the retirement reaches the
-subscription: the version offer leaves the replacement to it, and offers nothing that takes
-something away until the move has been made; a newer version that applies at once is offered beside
-the notice (`SC-SUB-040`). In a trial the replacement waits for the trial to end, as the switch
-does.
+"Preis gehalten bis … / Price held until …" (`SC-PRIC-063`). An add-on that runs on and costs more
+beside the replacement keeps its price until then too, by a discount line of its own for that
+booking (`SC-BUN-116`): with the plan at 49, then 99, and Scan at 12, then 20, a switch on 16
+November for 1 February leaves December and January at 61 and makes February 119. `addOnsHeld` in
+`retirementSwitch` names each such add-on with the price held, its last day, and the price and the
+first day after it; an add-on that moves to another version before the date has two entries, one for
+each price. The dialog says a sentence for each, and a page of your own does too. The switch, the
+add-ons it ends and that contract are written on one transaction, and it is refused as a plan change
+made at once is ([The Subscriber's Account](#the-subscribers-account)). Where such an add-on is paid
+to a day your renewal has not moved on from yet, the switch charges its period first and credits the
+rest: with DMS at 15 paid to 1 December, a switch on 21 December charges 15.00 and credits 5.32, as
+when your renewal came first. The dialog names the 15.00 before the tenant confirms, from
+`openPeriods` in `retirementSwitch` (`SC-CHG-053`). The switch opens after a trial and not while a
+change is scheduled, nor, onto another plan, while an add-on has a price held by its own early
+switch, and it ends the right to cancel without notice, which rests on the version being retired. It
+is the one way to the replacement while the retirement reaches the subscription: the version offer
+leaves the replacement to it, and offers nothing that takes something away until the move has been
+made; a newer version that applies at once is offered beside the notice (`SC-SUB-040`). In a trial
+the replacement waits for the trial to end, as the switch does.
 
 **Ending the replacement.** A version subscriptions still move onto cannot be terminated before the
 day after the last of their dates; the catalogue refuses with
@@ -5295,11 +5301,13 @@ subscription is on, so the switch opens only while neither that plan nor its rhy
 the date — by a scheduled change, or by a told retirement onto another plan — and refuses otherwise
 with `BUNDLE_RETIREMENT_SWITCH_PLAN_CHANGES`. It refuses the same way while such a step is due and
 not made yet, whichever version of the plan it leads to: the plan may include the add-on from that
-day, and the replacement would be paid for beside it. While a switch of the booking itself is due
-and not made, it refuses with `RETIREMENT_SWITCH_NOT_PENDING`. It opens again, where there is still
-something to switch, once a run has made the step; one that no run ever makes — your application
-passes no `pendingPlanQueryPort`, or the tenant's cancellation settles it — closes nothing, and the
-switch is priced beside the plan and in the rhythm the subscription keeps. A change your
+day, and the replacement would be paid for beside it. And it refuses so while the early switch of
+the plan holds the price of this add-on (`SC-BUN-116`), until the date the subscriber was told.
+While a switch of the booking itself is due and not made, it refuses with
+`RETIREMENT_SWITCH_NOT_PENDING`. It opens again, where there is still something to switch, once a
+run has made the step; one that no run ever makes — your application passes no
+`pendingPlanQueryPort`, or the tenant's cancellation settles it — closes nothing, and the switch is
+priced beside the plan and in the rhythm the subscription keeps. A change your
 `pendingPlanQueryPort` does not name keeps the switch closed until it does: with the port in place,
 a change that is due is one a run is about to make. Where contracts are kept and the tenant has none
 in force, a change of the plan that is due closes the switch all the same, since its run makes it

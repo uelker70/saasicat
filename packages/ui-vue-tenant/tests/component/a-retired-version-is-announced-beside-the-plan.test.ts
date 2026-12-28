@@ -9,6 +9,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import type { CatalogPlan, HttpClient, RetirementSwitchShape } from '@saasicat/ui-vue';
 import {
     ERROR_MESSAGES_DE,
+    type AddOnPriceHeld,
     type RetirementSwitchTerms,
     type VersionRetiredNotice,
 } from '@saasicat/core';
@@ -523,6 +524,106 @@ describe('what switching early still charges for the time before it, asked befor
             expect(confirmation()!.textContent).not.toContain('noch nicht berechnet');
         });
     }
+});
+
+// @requirement SC-BUN-116 — An early switch of the plan holds the price of an add-on that costs more beside it
+describe('what switching early holds of the add-ons’ prices, asked before it is confirmed', () => {
+    const scanHeld = (
+        fields: Partial<AddOnPriceHeld>,
+        held: AddOnPriceHeld['held'] = { priceNet: 12, lastDay: '2027-01-31' },
+    ): AddOnPriceHeld => ({
+        subscriptionBundleId: 'booking-scan',
+        bundleName: 'Scan',
+        billingCycle: 'MONTHLY',
+        held,
+        priceNet: 20,
+        from: '2027-02-01',
+        ...fields,
+    });
+    const UNTIL_THE_DATE = [scanHeld({})];
+    /** Scan moves to a version at 14, 24 beside the replacement, on 1 January. */
+    const TWO_STAGES = [
+        scanHeld({ priceNet: 14, from: '2027-01-01' }, { priceNet: 12, lastDay: '2026-12-31' }),
+        scanHeld({ priceNet: 24 }, { priceNet: 14, lastDay: '2027-01-31' }),
+    ];
+    const A_YEAR = [
+        scanHeld(
+            { billingCycle: 'YEARLY', priceNet: 200, from: '2027-12-01' },
+            { priceNet: 120, lastDay: '2027-11-30' },
+        ),
+    ];
+    const said = () =>
+        [...(confirmation()?.querySelectorAll('.sp-version-retired__add-on-held') ?? [])].map(
+            (line) => line.textContent?.trim(),
+        );
+
+    for (const [what, words, addOnsHeld, sentences] of [
+        [
+            'one price in German',
+            DEFAULT_I18N_DE,
+            UNTIL_THE_DATE,
+            [
+                'Ihr Zusatzpaket Scan kostet bis einschließlich 2027-01-31 weiter € 12.00 netto/Monat, ab 2027-02-01 € 20.00 netto/Monat.',
+            ],
+        ],
+        [
+            'one price in English',
+            DEFAULT_I18N_EN,
+            UNTIL_THE_DATE,
+            [
+                'Your add-on Scan keeps costing € 12.00 net/month up to and including 2027-01-31, and € 20.00 net/month from 2027-02-01.',
+            ],
+        ],
+        [
+            'both prices of an add-on that moves before the date, in German',
+            DEFAULT_I18N_DE,
+            TWO_STAGES,
+            [
+                'Ihr Zusatzpaket Scan kostet bis einschließlich 2026-12-31 weiter € 12.00 netto/Monat, ab 2027-01-01 € 14.00 netto/Monat.',
+                'Ihr Zusatzpaket Scan kostet bis einschließlich 2027-01-31 weiter € 14.00 netto/Monat, ab 2027-02-01 € 24.00 netto/Monat.',
+            ],
+        ],
+        [
+            'both prices of an add-on that moves before the date, in English',
+            DEFAULT_I18N_EN,
+            TWO_STAGES,
+            [
+                'Your add-on Scan keeps costing € 12.00 net/month up to and including 2026-12-31, and € 14.00 net/month from 2027-01-01.',
+                'Your add-on Scan keeps costing € 14.00 net/month up to and including 2027-01-31, and € 24.00 net/month from 2027-02-01.',
+            ],
+        ],
+        [
+            'a year of an add-on, in its own rhythm',
+            DEFAULT_I18N_DE,
+            A_YEAR,
+            [
+                'Ihr Zusatzpaket Scan kostet bis einschließlich 2027-11-30 weiter € 120.00 netto/Jahr, ab 2027-12-01 € 200.00 netto/Jahr.',
+            ],
+        ],
+    ] as const) {
+        test(`says ${what}`, async () => {
+            await confirmingTheSwitch({ ...HELD, addOnsHeld }, words);
+
+            expect(said()).toEqual(sentences);
+        });
+    }
+
+    test('writes the name of an add-on as it is, whatever stands in it', async () => {
+        await confirmingTheSwitch({ ...HELD, addOnsHeld: [scanHeld({ bundleName: '$& {held}' })] });
+
+        expect(said()[0]).toContain('Ihr Zusatzpaket $& {held} kostet bis einschließlich');
+    });
+
+    test('says nothing where none is held, nor by a server that does not state it', async () => {
+        await confirmingTheSwitch({ ...HELD, addOnsHeld: [] });
+        expect(confirmation()).not.toBeNull();
+        expect(said()).toEqual([]);
+        for (const wrapper of mounted.splice(0)) wrapper.unmount();
+
+        await confirmingTheSwitch(HELD);
+        expect(confirmation()).not.toBeNull();
+        expect(said()).toEqual([]);
+    });
 });
 
 // @requirement SC-ADM-026 — The administrator changes what the tenant pays; billing needs the billing permission

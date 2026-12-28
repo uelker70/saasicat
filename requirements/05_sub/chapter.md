@@ -2096,13 +2096,17 @@ _Source:_ #357
 once, from the plan section. The switch keeps the period and the term. Where the replacement costs
 more in the subscription's rhythm, the subscriber goes on paying what they paid until the date they
 were told (`SC-PRIC-063`); where it costs the same or less, its price applies from the next period.
-The switch opens after a trial, and not while a change is scheduled, the subscription has ended, or
-either plan is held for a special contract — the rule a version offer follows. The confirmation says
-what the switch costs until the date and after it, and that cancelling without notice is no longer
-available once switched: that right rests on the version being retired (`SC-CANC-023`). A page that
-named another version than the replacement is refused with the retirement as it stands, and the
-switch, the add-ons it ends and its contract are written together or not at all (`SC-CHG-048`):
-where one of them cannot be written, the subscription stays on the version it had.
+Where an add-on that runs on costs more beside the replacement, the early switch holds the
+difference until the date the subscriber was told, as it does for the plan (`SC-PRIC-063`,
+`SC-BUN-116`). The switch opens after a trial, and not while a change is scheduled, the subscription
+has ended, or either plan is held for a special contract — the rule a version offer follows — nor,
+where the replacement is another plan, while an add-on has a price held by its own early switch. The
+confirmation says what the switch costs until the date and after it, and that cancelling without
+notice is no longer available once switched: that right rests on the version being retired
+(`SC-CANC-023`). A page that named another version than the replacement is refused with the
+retirement as it stands, and the switch, the add-ons it ends and its contract are written together
+or not at all (`SC-CHG-048`): where one of them cannot be written, the subscription stays on the
+version it had.
 
 _Source:_ #357, #339
 

@@ -1,4 +1,4 @@
-import type { AddOnsAtRetirement } from '@saasicat/core';
+import type { AddOnPriceHeld, AddOnsAtRetirement } from '@saasicat/core';
 import type { AddOnsOfAChangeShape, BundleAddPreviewShape } from '@saasicat/ui-vue';
 
 import { writeDay } from '../day-as-instant.js';
@@ -70,6 +70,28 @@ export function addOnPricesAtRetirement(
             bundleName: addOn.bundleName,
             held: pricePerCycle(addOn.heldNet, addOn.billingCycle, wording),
             date: writeDay(wording.formatDate, addOn.fromDay),
+            price: pricePerCycle(addOn.priceNet, addOn.billingCycle, wording),
+        }),
+    }));
+}
+
+/**
+ * What each add-on goes on costing that the early switch holds the price of,
+ * its last day, and what follows it, a sentence for each price held: two for an
+ * add-on that moves to another version before the date. None where a server
+ * predating them answers.
+ */
+export function addOnPricesHeld(
+    held: readonly AddOnPriceHeld[] | undefined,
+    wording: PriceWording,
+): Array<{ readonly id: string; readonly sentence: string }> {
+    return (held ?? []).map((addOn) => ({
+        id: `${addOn.subscriptionBundleId} ${addOn.from}`,
+        sentence: messageText(wording.i18n.versionRetiredSwitchAddOnHeld, {
+            bundleName: addOn.bundleName,
+            day: writeDay(wording.formatDate, addOn.held.lastDay),
+            held: pricePerCycle(addOn.held.priceNet, addOn.billingCycle, wording),
+            date: writeDay(wording.formatDate, addOn.from),
             price: pricePerCycle(addOn.priceNet, addOn.billingCycle, wording),
         }),
     }));

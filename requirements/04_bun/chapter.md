@@ -3516,7 +3516,8 @@ does while a switch of the booking itself is due and not made. One that no run e
 nothing, and the switch is then priced beside the plan and in the rhythm the subscription keeps.
 Where contracts are kept and none is in force, a change of the plan closes it all the same, since
 its run makes it without one; a move and a switch of the booking wait for a contract and close
-nothing. The confirmation says what the switch costs until the date and after it, and that
+nothing. Nor does it open while the early switch of the plan holds the price of the add-on
+(`SC-BUN-116`). The confirmation says what the switch costs until the date and after it, and that
 cancelling without the minimum term is no longer available once switched: that right rests on the
 booking being on the version retired (`SC-BUN-045`). A page that named another version than the
 replacement is refused with the retirement as it stands, and the switch and its contract are written
@@ -5512,5 +5513,82 @@ _Tested by:_
 - `packages/ui-vue/tests/use-tenant-subscription-bundles.test.js`
     - useTenantSubscriptionBundles
         - acceptVersionOffer() sends the kind of offer the page showed
+
+<!-- END proof -->
+
+### SC-BUN-116 — An early switch of the plan holds the price of an add-on that costs more beside it
+
+🟢 💰 Where a tenant takes the early switch to the replacement of their plan's version (`SC-SUB-059`)
+and an add-on that runs on costs more beside it, the contract holds the difference as a discount
+line of its own for that booking. It comes off every period of the booking that starts before the
+date the subscriber was told, and off none that starts on it or after: with an add-on at 12 beside
+the plan at 49 and 20 beside the one at 99, switched on 16 November for 1 February, December and
+January cost 61 and February 119. The confirmation says for each such add-on what it keeps costing,
+up to which day, and what it costs from then. A year that starts before the date is held whole. A
+promotion on the add-on comes off first, and both together take no more than the period costs. Where
+the add-on moves to another version before that date, by its own retirement or by a switch the
+tenant scheduled, the difference is worked out anew for that version, so the add-on costs what it
+would have cost without the early switch, also for the rest of a period such a switch falls in. A
+newer version that costs no more, which the tenant takes at once and which is offered as costing
+nothing (`SC-BUN-107`), costs no more than what is held. Where the add-on costs less beside the
+replacement, that price applies from its next period.
+
+Where it stops: the price is held beside the replacement and for that booking. Another plan, a
+dearer version the tenant takes at once, another rhythm and a later booking of the same add-on cost
+what they are shown at. An add-on that costs no more beside the replacement, on the day of the
+switch or on a version it moves to since, has no price held, and neither has a dearer version it
+moves to after that. While the price is held, the early switch of that add-on's own retired version
+is not open. Nor is the plan's, where the replacement is another plan, while an add-on has a price
+held by its own early switch.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/adapter-drizzle/tests/integration/a-plan-change-beside-another.integration.test.js`
+    - the early switch to a retired version’s replacement, against PostgreSQL
+        - beside two add-ons that cost more there: each keeps its price until the date, and a second
+          run writes nothing
+- `packages/adapter-prisma/tests/integration/a-plan-change-beside-another.integration.test.js`
+    - the early switch to a retired version’s replacement, against PostgreSQL
+        - beside two add-ons that cost more there: each keeps its price until the date, and a second
+          run writes nothing
+- `packages/nest/tests/an-early-switch-holds-the-price-of-an-add-on.test.js`
+    - what an add-on costs that is dearer beside the replacement
+        - ${what}: ${charged.join(' / ')} switched early
+        - ${what}: ${without.join(' / ')} moved on the date
+        - followed by a change to ECO on 5 December, Scan costs 12 beside it and nothing is held
+        - ${what}: charged the same
+    - an add-on in a rhythm of its own, or of the plan
+        - Scan by the year, whose year begins before the date, costs 120: ${how}
+        - a year of Scan that begins ${when}: ${december}
+        - a date in the middle of a month holds the month it falls in
+        - the plan by the year from 1 December, ${what}: ${charged.join(' / ')} ${how}
+    - what is held, and for which booking
+        - the contract of the switch names each price on a line of its own, and a run writes none
+          again
+        - a contract written beside the switch, for an add-on booked since, holds it on
+        - Scan cancelled ${when}, and kept after all, costs 12 until the date
+        - Scan booked again after it ended costs what the booking shows: 20
+        - a version the tenant takes themselves costs what it was offered at, and nothing is held on
+        - a newer version that costs ${what}, taken on 5 December, keeps the price held
+        - a month due before the switch and charged after it costs what it cost then
+    - what the subscriber is told before they switch
+        - ${what}: ${JSON.stringify(said)}
+        - a replacement of the same plan holds no price of an add-on
+        - the refusal of a switch that ends other add-ons names the prices as they stand
+    - the other early switch, while one holds the price of an add-on
+        - that of Scan is closed until the date, and open from it
+        - that of Warehouse, whose price it does not hold, stays open
+        - that of the plan is closed while Scan keeps its price by its own
+        - that of a replacement of the same plan stays open: 61 until the date, 66 from it
+        - that of the plan is open again once Scan has ended
+- `packages/ui-vue-tenant/tests/component/a-retired-version-is-announced-beside-the-plan.test.ts`
+    - what switching early holds of the add-ons’ prices, asked before it is confirmed
+        - says ${what}
+        - writes the name of an add-on as it is, whatever stands in it
+        - says nothing where none is held, nor by a server that does not state it
 
 <!-- END proof -->

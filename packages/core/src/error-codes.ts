@@ -418,7 +418,9 @@ export const BILLING_ERROR_CODES = {
         'RETIREMENT_SWITCH_BUNDLE_REPLACEMENT_CANNOT_FOLLOW',
     /**
      * The subscription takes no switch now: a change is scheduled, it has
-     * ended, or its plan is held for a special contract.
+     * ended, its plan is held for a special contract, or the replacement is
+     * another plan and the early switch of an add-on holds that add-on's price
+     * beside the plan it is on (`SC-BUN-116`).
      */
     RETIREMENT_SWITCH_NOT_OPEN: 'RETIREMENT_SWITCH_NOT_OPEN',
     /**
@@ -507,8 +509,9 @@ export const BILLING_ERROR_CODES = {
      * price a switch now would hold is not the one the booking pays until
      * then. Also while a change or a move of the plan, whichever version it
      * leads to, is due and a run is still to make it: the plan may include the
-     * add-on from that day. Switching once the plan has changed, or waiting
-     * for the date, is the way. Carries the add-on and the date.
+     * add-on from that day. And while the early switch of the plan holds the
+     * price of the add-on (`SC-BUN-116`). Switching once the plan has changed, or
+     * waiting for the date, is the way. Carries the add-on and the date.
      */
     BUNDLE_RETIREMENT_SWITCH_PLAN_CHANGES: 'BUNDLE_RETIREMENT_SWITCH_PLAN_CHANGES',
     /**

@@ -28,7 +28,7 @@ import { advanceOneCycle } from './billing-period.js';
 import { bundleNextPeriodEnd, type PlanCycles } from './bundle-period.js';
 import { periodDays } from './charges/account-periods.js';
 import type { ChargePeriod, WithdrawalDays } from './charges/charge-derivation.js';
-import { addOnHoldOf, isRecord, type AddOnHold } from './charges/charge-entries.js';
+import { addOnHoldOf, isRecord, planKeyOf, type AddOnHold } from './charges/charge-entries.js';
 import {
     MAX_CYCLES,
     discountInAddOnPeriod,
@@ -79,7 +79,8 @@ export interface PlanBeside {
  * in the one that takes its place as well, for `plan` beside `bookings`. What
  * was agreed is, and so is a line that names nothing it was derived from. What
  * the platform derived is due where the line it was derived from runs on, as
- * the account reads it: a price held, on the version it is held on, and a
+ * the account reads it: a price held, on the version it is held on and, where
+ * the plan's switch holds it, beside the plan switched to; and a
  * reduction for a feature withdrawn, on the plan or the booking in its rhythm.
  */
 export function isDueBeside(
@@ -97,7 +98,9 @@ export function isDueBeside(
     const hold = addOnHoldOf(line);
     if (hold) {
         const booking = bookingInRhythm(hold.subscriptionBundleId);
-        return booking?.bundleVersionId === hold.bundleVersionId;
+        return (
+            booking?.bundleVersionId === hold.bundleVersionId && isHeldBeside(hold, plan.planKey)
+        );
     }
     const heldOn = planVersionHeldBy(line);
     if (heldOn !== null) return heldOn === plan.planVersionId;
@@ -106,6 +109,11 @@ export function isDueBeside(
     return reduction.subscriptionBundleId === null
         ? reduction.key === plan.planKey && isInRhythmOf(plan.billingCycle)
         : bookingInRhythm(reduction.subscriptionBundleId) !== undefined;
+}
+
+/** Whether `hold` comes off beside the plan `planKey` (`AddOnHold.besidePlan`). */
+function isHeldBeside({ besidePlan }: Pick<AddOnHold, 'besidePlan'>, planKey: string | null) {
+    return besidePlan === null || besidePlan === planKey;
 }
 
 /** The plan version a retirement's switch holds the price of on `line`; null for any other line. */
@@ -420,6 +428,7 @@ function comingOff(
         return [{ on: line.kind === 'bundle' ? line.sourceKey : PLAN, takes, perPeriod }];
     };
     const hold = addOnHoldOf(discount);
+    if (hold && !isHeldBeside(hold, planKeyOf({ lineItems: lines }))) return [];
     const isHeld = hold !== null && isBookedAs(hold, contract.bookings ?? [], from);
     const held = hold
         ? derivedFrom(

@@ -41,15 +41,25 @@ import {
     withEveryRowRefused,
 } from './a-trial-in-the-database.js';
 import { PLANS } from './a-trial-to-convert.js';
+import { renewedAt } from './a-due-change-made-late.js';
 import { utc } from './charge-journal.js';
-import { ADD_ONS } from './covered-add-ons.js';
+import { ADD_ONS, addOn } from './covered-add-ons.js';
 import { followed, valueOf } from './two-at-one-lock.js';
 
 const { calendar: CALENDAR, dms: DMS } = ADD_ONS;
 const { standard: STANDARD, business: BUSINESS } = PLANS;
+const A_QUARTER_HOUR = 15 * 60_000;
 const TOLD_ON = utc('2026-11-17');
 const RETIRED_FROM = utc('2027-02-16');
 const HELD = BUSINESS.monthlyNet - STANDARD.monthlyNet;
+/** 12 a month beside STANDARD and 20 beside BUSINESS. */
+const SCAN = addOn('bv-scan', 'Scan', ['SCAN'], 12, {
+    pricingOverrides: [{ planId: BUSINESS.key, monthlyNet: '20.00', yearlyNet: null }],
+});
+/** 7 a month beside STANDARD and 9 beside BUSINESS. */
+const TEXT = addOn('bv-text', 'Text', ['TEXT'], 7, {
+    pricingOverrides: [{ planId: BUSINESS.key, monthlyNet: '9.00', yearlyNet: null }],
+});
 
 /** A plan version as the notice of a retirement names it. */
 const toldOf = ({ id, key, version = 1, features, monthlyNet, yearlyNet }) => ({
@@ -161,6 +171,62 @@ export async function assertAFailedSwitchLeavesThePlan(t, installation, failingA
         monthOf('bundle', DMS),
         REST_OF_DMS,
     ]);
+}
+
+/**
+ * A switch beside two add-ons that cost more beside BUSINESS: the contract
+ * holds a line for each beside that of the plan, which the rows give back, so
+ * every month that starts before the date costs what it did, and the one that
+ * starts on it what the replacement costs. A second run writes nothing.
+ */
+export async function assertASwitchHoldsThePriceOfEachAddOn(t, installation) {
+    const world = await aTenantTold(t, installation, [SCAN, TEXT], { alsoSold: [SCAN, TEXT] });
+
+    await world.switchesEarly();
+
+    const contracts = await world.rows('subscription_contracts', TENANT);
+    const { id } = contracts.find(({ status }) => status === 'active');
+    const lines = await world.rows('contract_line_items', TENANT);
+    assert.deepEqual(
+        lines
+            .filter((held) => held.contractId === id && held.metadata?.priceHold)
+            .map(({ priceNet, metadata: { priceHold } }) => [
+                priceHold.subscriptionBundleId ?? 'plan',
+                Number(priceNet),
+                priceHold.besidePlan ?? null,
+                priceHold.heldAsBeside ?? null,
+            ])
+            .sort(),
+        [
+            [bookingOf(SCAN), -8, BUSINESS.key, STANDARD.key],
+            [bookingOf(TEXT), -2, BUSINESS.key, STANDARD.key],
+            ['plan', -HELD, null, null],
+        ].sort(),
+    );
+    const costs = (from, until, held = []) => [
+        ['plan', 89, from, until],
+        ['bundle', 20, from, until],
+        ['bundle', 9, from, until],
+        ...held.map((net) => ['discount', -net, from, until]),
+    ];
+    // The account names what is held apart: 49, 12 and 7 are left of the three.
+    const allThree = [HELD, 8, 2];
+    const account = [monthOf('plan', STANDARD), monthOf('bundle', SCAN), monthOf('bundle', TEXT)];
+    await assertAccountHolds(world, account);
+    for (const month of [
+        costs('2026-12-16', '2027-01-16', allThree),
+        costs('2027-01-16', '2027-02-16', allThree),
+        costs('2027-02-16', '2027-03-16'),
+    ]) {
+        const [[, , from]] = month;
+        t.mock.timers.setTime(utc(from).getTime() + A_QUARTER_HOUR);
+        await renewedAt(world, new Date());
+        account.push(...month);
+        await assertAccountHolds(world, account);
+        const written = await world.stored();
+        assert.deepEqual(await world.charge(), []);
+        assert.deepEqual(await world.stored(), written);
+    }
 }
 
 /** Two switches at once, as a page sent twice makes them: the second waits, and is refused. */

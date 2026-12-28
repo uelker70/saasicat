@@ -24,6 +24,7 @@ import {
     type CalendarDay,
     type DaysAround,
     type OpenPeriodsWithDays,
+    type PlanRetirementSwitchTerms,
     type QuotedTaxBlockersView,
     type QuotedTaxView,
     type SubscriptionBundleDays,
@@ -279,10 +280,12 @@ export type VersionOfferShape = Omit<VersionOfferWithDays, 'openPeriods'> &
 /**
  * What the early switch to a retirement's replacement costs, as
  * `GET billing/usage` states it: beside the price, what it does to the add-ons,
- * the tax and what refuses it for that tax, and what it still charges for the
- * time before. All but the price is left out by a server that does not state it.
+ * what they go on costing until when (`addOnsHeld`), the tax and what refuses
+ * it for that tax, and what it still charges for the time before. All but the
+ * price is left out by a server that does not state it.
  */
 export type RetirementSwitchShape = RetirementSwitchTerms &
+    Partial<Pick<PlanRetirementSwitchTerms, 'addOnsHeld'>> &
     AddOnsOfAChangeShape &
     QuotedTaxBlockersView &
     ChargedBeforeAChangeShape;

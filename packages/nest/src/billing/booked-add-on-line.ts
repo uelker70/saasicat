@@ -48,11 +48,15 @@ export function contractLineOfABooking(
 /**
  * The add-on line a booking's switch to a newer version moves it onto, marked
  * with the switch: the booking, the version it left and when (`SC-BUN-107`).
- * Every other line stays as it was.
+ * Every other line stays as it was. Where the early switch of the plan holds the
+ * price of the version left, and what it holds moved along (`holdMovesAlong`,
+ * `SC-BUN-116`), the mark says so: the rest of the period costs the difference
+ * between the prices held.
  */
 export function markedForAddOnSwitch(
     line: PricedContractLineItem,
     addOnSwitch: AddOnSwitchContractTerms['addOnSwitch'] | undefined,
+    holdMovesAlong = false,
 ): PricedContractLineItem {
     if (!addOnSwitch || line.kind !== 'bundle') return line;
     if (line.sourceVersionId !== addOnSwitch.bundleVersionId) return line;
@@ -64,6 +68,7 @@ export function markedForAddOnSwitch(
                 subscriptionBundleId: addOnSwitch.subscriptionBundleId,
                 fromBundleVersionId: addOnSwitch.fromBundleVersionId,
                 effectiveAt: addOnSwitch.effectiveAt.toISOString(),
+                ...(holdMovesAlong && { holdMovesAlong }),
             },
         },
     };

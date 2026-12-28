@@ -4127,7 +4127,10 @@ or not it uses it:
 - **A contract written by an early switch** to a dearer replacement carries a generated discount
   line for the add-on (`SC-BUN-055`): its `metadata.priceHold` names the booking that switched
   (`subscriptionBundleId`) and a `bundleVersionId` where a plan's names a `planVersionId`. Code of
-  your own that reads contract lines tells the two apart by that field.
+  your own that reads contract lines tells the two apart by that field. The early switch of a plan
+  writes such a line for each add-on that costs more beside the replacement as well, and it names
+  `besidePlan` too ([An early switch of the plan holds the price of an
+  add-on](#an-early-switch-of-the-plan-holds-the-price-of-an-add-on)).
 - **The cancellation without the minimum term ends** once a booking has switched:
   `BundleVersionRetirementService.pendingForBooking` answers only while the booking is still on the
   version retired.
@@ -10302,6 +10305,68 @@ as they stand when it is sent. The booking dialog names it as well.
    `SubscriptionContractFreezeService` implements it.
 
 **There is no migration, and no codemod step.** `SC-PRIC-154` and `SC-SUB-062` are new.
+
+### An early switch of the plan holds the price of an add-on
+
+An add-on can cost more beside the plan a retirement leads to. A tenant pays 49 a month and 12 for
+Scan, and their version is replaced on 1 February by a plan at 99, beside which Scan costs 20. They
+took the early switch on 16 November, and the contract held the 49 until the date, but not the 12:
+December and January cost 69 where they had been 61, and cost 61 without the switch. Now the
+contract holds both, and the confirmation says what Scan keeps costing, up to which day, and what it
+costs from then (`SC-BUN-116`).
+
+| the plan at 49, then 99; the early switch on 16 November for 1 February                                           | November to March before | now                  |
+| ----------------------------------------------------------------------------------------------------------------- | ------------------------ | -------------------- |
+| Scan at 12, and 20 beside the replacement                                                                         | 61, 69, 69, 119, 119     | 61, 61, 61, 119, 119 |
+| Scan at 12 and 20, and its own version replaced on 1 January at 14, and 24 beside the replacement                 | 61, 69, 73, 123, 123     | 61, 61, 63, 123, 123 |
+| Scan at 12 and 20, and the tenant changes to a plan at 29 on 5 December for 1 January, beside which Scan costs 12 | 61, 69, 41, 41, 41       | 61, 61, 41, 41, 41   |
+| Warehouse at 5, and 3 beside the replacement                                                                      | 54, 52, 52, 102, 102     | 54, 52, 52, 102, 102 |
+
+An add-on billed by the year keeps its price for the whole year that starts before the date. A
+tenant who changes the rhythm of an add-on after the switch pays the price they are shown. A newer
+version of the add-on that costs no more, which is offered as costing nothing, keeps the price held;
+a dearer one costs what it is offered at.
+
+**Two early switches do not hold one price.** While the switch of the plan holds the price of an
+add-on, the early switch of that add-on's own retired version is refused with
+`BUNDLE_RETIREMENT_SWITCH_PLAN_CHANGES` until the date, and while an add-on has a price held by its
+own early switch, that of the plan to another plan is refused with `RETIREMENT_SWITCH_NOT_OPEN`. The
+pages show no switch then.
+
+A contract an early switch wrote before the update stays as it was concluded, and holds no price of
+an add-on.
+
+| before                                                                                                                                | after                                                                                                                                                                                                                                                                                   |
+| ------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PlanRetirementSwitchTerms` (`@saasicat/core`): `retirementSwitch` of `GET billing/usage`, `terms` of `409 RETIREMENT_SWITCH_CHANGED` | `+ addOnsHeld: AddOnPriceHeld[]`, required: for each add-on whose price is held `subscriptionBundleId`, `bundleName`, `billingCycle`, `held` (`priceNet`, `lastDay`), `priceNet` and `from`; two entries for one that moves to another version before the date, `[]` where none is held |
+| `RetirementSwitchShape` (`@saasicat/ui-vue`)                                                                                          | `+ addOnsHeld?`                                                                                                                                                                                                                                                                         |
+| `RetirementContractTerms` (`@saasicat/nest`), which `ContractFreezePort` is given                                                     | `+ addOnPriceHolds?: AddOnPriceHold[]`: the difference to hold for each booking                                                                                                                                                                                                         |
+| the generated discount lines of a contract                                                                                            | one more for each add-on held, `sourceKey` `retirement-hold:<retirement>:<booking>:<version>`, with `besidePlan` and `heldAsBeside` in `metadata.priceHold`; the account's entry has that key as its `sourceRef`                                                                        |
+| `TenantPlanSectionI18n` (`@saasicat/ui-vue-tenant`)                                                                                   | `+ versionRetiredSwitchAddOnHeld`, with `{bundleName}`, `{held}`, `{day}`, `{date}` and `{price}`; required where you write all of it                                                                                                                                                   |
+| the constructors of `RetirementSwitchService` and `BundleRetirementSwitchService`                                                     | take the `SubscriptionContractRepository` as their last argument, optional; without it neither switch is closed by a price the other holds                                                                                                                                              |
+
+1. **Where a page of yours shows the early switch of the plan**, say `addOnsHeld` of
+   `retirementSwitch` (`GET billing/usage`), a sentence for each entry: until `held.lastDay` the
+   add-on costs `held.priceNet`, and from `from` it costs `priceNet`, both for one period of its
+   `billingCycle`. The shipped confirmation does.
+2. **Where your code builds a `PlanRetirementSwitchTerms`**, a fixture or a stand-in included, set
+   `addOnsHeld`, `[]` where none is held.
+3. **Where you implement `ContractFreezePort` yourself**, write a discount line for each of
+   `addOnPriceHolds`, taken off the periods of that booking that start before `until`, and only
+   while the subscription is on the plan the switch led to. Where a run then moves the add-on to
+   another version, by its own retirement or by a switch the tenant scheduled, work the difference
+   out anew for that version from its prices beside the two plans, `heldAsBeside` naming the one
+   left; set `holdMovesAlong` in `metadata.addOnSwitch` of the add-on's line where a switch moved
+   it, and the rest of a period it falls in costs the difference between the prices held. Hold on
+   what the add-on cost where the tenant takes a newer version that costs no more.
+   `SubscriptionContractFreezeService` does all of it. An implementation that ignores the field
+   charges the add-on at its price beside the replacement at once, while the confirmation says that
+   it is held.
+4. **Where your code reads the hold lines of a contract**, tell the line of the plan from those of
+   the add-ons by `subscriptionBundleId` in `metadata.priceHold`, and take one with `besidePlan`
+   into account only beside that plan.
+
+**There is no migration, and no codemod step.** `SC-BUN-116` is new.
 
 ## What the codemod leaves to you
 

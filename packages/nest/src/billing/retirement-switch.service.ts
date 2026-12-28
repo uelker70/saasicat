@@ -11,6 +11,13 @@
 // next period, as any cheaper price does. Agreeing to the replacement ends the
 // right to cancel without notice, which rests on the version being retired.
 //
+// The same holds for each add-on that runs on: one that costs more beside the
+// replacement keeps its price until the date, as a discount line of its own for
+// that booking, and the terms name what it costs until when and from then
+// (`add-on-prices-held.ts`, `SC-BUN-116`). So the switch is closed while an
+// add-on's own early switch holds its price: that difference was agreed beside
+// the plan now left, and the two would take off for the same period.
+//
 // Like a version offer, the switch is open only where nothing is outstanding —
 // no change scheduled, the subscription not ended, its plan not held for a
 // special contract — and not in a trial, which has no contract yet to hold a
@@ -53,7 +60,9 @@ import {
     type RetirementSwitchResult,
     type RetirementSwitchTerms,
     type SelfServiceBlockedPlans,
+    type SubscriptionBundleRecord,
     type SubscriptionBundleRepository,
+    type SubscriptionContractRepository,
     type SubscriptionUsagePort,
     type SubscriptionUsageRecord,
     type TenantSubscriptionWritePort,
@@ -89,6 +98,12 @@ import {
     type AddOnsAhead,
 } from './add-on-fits-plan.js';
 import { addOnInTheWay } from './add-on-in-the-way.js';
+import {
+    NO_ADD_ON_HELD,
+    addOnPricesHeldBy,
+    holdsAnAddOnPrice,
+    type AddOnPricesHeld,
+} from './add-on-prices-held.js';
 import type { BundleBookingRefusal } from './bundle-version-not-on-sale.js';
 import {
     addOnsViewOf,
@@ -100,6 +115,7 @@ import { AddOnsBesideAChangeService } from './add-ons-beside-a-change.service.js
 import { BookingLock, StandingMoved, type UnderTheBookingLock } from './booking-lock.js';
 import { CoveredAddOnEndService } from './end-covered-add-ons.js';
 import { periodRunningNow } from './period-running-now.js';
+import { bookingOverBy } from './bundle-retirement-reach.js';
 import { bindReplacement } from './retirement-binding.js';
 import { SELF_SERVICE_BLOCKED_PLANS_TOKEN } from './self-service-policy.js';
 import { subscriptionNotFound } from './subscription-not-found.js';
@@ -111,6 +127,7 @@ import {
 } from './tenant-billing.tokens.js';
 import { VersionRetirementService } from './version-retirement.service.js';
 import { SubscriberService } from '../subscriber/subscriber.service.js';
+import { SUBSCRIPTION_CONTRACT_REPOSITORY_TOKEN } from '../subscription-contract/subscription-contract.tokens.js';
 import { nextTaxPeriodOnCalendar, shownTaxPeriod } from '../tax/tax-treatments.js';
 import { billingCalendarOf } from './billing-period.js';
 
@@ -190,6 +207,11 @@ export class RetirementSwitchService {
         // The lock a switch is written under; the module always provides it.
         @Inject(BookingLock)
         private readonly lock: BookingLock,
+        // Says which add-on prices the contract in force holds. Without it no
+        // contract is kept, and nothing is held.
+        @Optional()
+        @Inject(SUBSCRIPTION_CONTRACT_REPOSITORY_TOKEN)
+        private readonly contracts: SubscriptionContractRepository | null = null,
     ) {}
 
     /** The switch the subscription could take now, or null where it can take none. */
@@ -199,7 +221,9 @@ export class RetirementSwitchService {
             { id: sub.id, planVersion: sub.planVersion },
             now,
         );
-        if (!notice || sub.status === 'TRIAL' || !this.isOpen(sub, notice, now)) return null;
+        if (!notice || sub.status === 'TRIAL' || !(await this.isOpen(sub, notice, now))) {
+            return null;
+        }
         const terms = retirementSwitchTerms(notice, sub.billingCycle);
         return terms ? { notice, terms } : null;
     }
@@ -217,19 +241,25 @@ export class RetirementSwitchService {
         const open = await this.openFor(sub, now);
         if (!open) return null;
         const addOns = await this.addOnsOfSwitching(tenantId, sub, open.notice, now);
+        const held = await this.addOnPricesHeld(sub, open.notice, addOns, now);
         return {
-            ...this.termsBesideAddOns(open.terms, addOns),
+            ...this.termsBesideAddOns(open.terms, addOns, held),
             ...(await this.taxOfSwitching(tenantId, sub, now)),
         };
     }
 
-    /** `terms` with what the switch does to the add-ons beside the plan, and what it charges first for them. */
+    /**
+     * `terms` with what the switch does to the add-ons beside the plan: those it
+     * ends, what it charges first for them, and the prices it holds of the others.
+     */
     private termsBesideAddOns(
         terms: RetirementSwitchTerms,
         addOns: AddOnsOfAPlanChange,
+        { shown }: AddOnPricesHeld,
     ): PlanRetirementSwitchTerms {
         return {
             ...terms,
+            addOnsHeld: shown,
             ...addOnsViewOf(addOns),
             openPeriods: openPeriodsWithDays(addOns.openPeriods, installationZoneOf(this.settings)),
         };
@@ -330,7 +360,7 @@ export class RetirementSwitchService {
         if (sub.status === 'TRIAL') {
             throw refused(BILLING_ERROR_CODES.RETIREMENT_SWITCH_IN_TRIAL);
         }
-        const terms = this.isOpen(sub, notice, now)
+        const terms = (await this.isOpen(sub, notice, now))
             ? retirementSwitchTerms(notice, sub.billingCycle)
             : null;
         if (!terms) {
@@ -342,8 +372,9 @@ export class RetirementSwitchService {
         const standing = await this.refusalForAnAddOn(sub, notice, now);
         if (standing) throw new UnprocessableEntityException(standing);
         const addOns = await this.addOnsOfSwitching(tenantId, sub, notice, now);
+        const held = await this.addOnPricesHeld(sub, notice, addOns, now);
         if (addOnsShown && !endsTheAddOnsShown(addOns, addOnsShown)) {
-            throw retirementChanged(notice, this.termsBesideAddOns(terms, addOns));
+            throw retirementChanged(notice, this.termsBesideAddOns(terms, addOns, held));
         }
         // Where contracts are frozen, the switch ends in one: composed whole
         // here, to be written with it, and refused while nothing has moved
@@ -358,7 +389,7 @@ export class RetirementSwitchService {
                 addOnsEnding: addOns.addOnsEnding,
                 addOnsEndAt: now,
                 addOnMoved: null,
-                terms: contractTermsOf(notice, terms),
+                terms: contractTermsOf(notice, terms, held),
                 onlyAsSuccessor: false,
             },
             intendedContractOf(sub, now),
@@ -438,6 +469,39 @@ export class RetirementSwitchService {
         });
     }
 
+    /** What switching now holds of the prices of the add-ons that run on beside the replacement. */
+    private async addOnPricesHeld(
+        sub: SubscriptionUsageRecord,
+        { replacement, effectiveAt }: VersionRetiredNotice,
+        { addOnsEnding }: AddOnsOfAPlanChange,
+        now: Date,
+    ): Promise<AddOnPricesHeld> {
+        if (!this.bundles || !sub.id || replacement.planKey === sub.plan) return NO_ADD_ON_HELD;
+        const ends = new Set(addOnsEnding.map(({ subscriptionBundleId }) => subscriptionBundleId));
+        const running = await this.bookingsRunning(sub, now);
+        return addOnPricesHeldBy(
+            { planKey: replacement.planKey, at: new Date(effectiveAt) },
+            sub,
+            running.filter(({ id }) => !ends.has(id)),
+            {
+                now,
+                versions: this.bundles,
+                told: (await this.addOnsAhead?.of(sub.id)) ?? [],
+                timeZone: installationZoneOf(this.settings),
+            },
+        );
+    }
+
+    /** The bookings that run past `now`, one cancelled for later included. */
+    private async bookingsRunning(
+        sub: SubscriptionUsageRecord,
+        now: Date,
+    ): Promise<readonly SubscriptionBundleRecord[]> {
+        if (!this.subscriptionBundles || !sub.id) return [];
+        const bookings = await this.subscriptionBundles.listActiveBySubscription(sub.id, now);
+        return bookings.filter((booking) => !bookingOverBy(booking, cancellationLandsAt(sub), now));
+    }
+
     /**
      * The refusal for the first add-on running today that cannot run beside the
      * replacement's plan, in the rhythm the subscription keeps; null where
@@ -477,23 +541,34 @@ export class RetirementSwitchService {
     /**
      * Whether the subscription could take a switch at all: not ended, nothing
      * scheduled, neither plan held for a special contract — the rule a
-     * version offer follows.
+     * version offer follows — and, where the replacement is another plan, no
+     * add-on at a price its own early switch holds (`SC-BUN-116`). Beside
+     * another version of the same plan it costs what it costs now.
      */
-    private isOpen(sub: SubscriptionUsageRecord, notice: VersionRetiredNotice, now: Date): boolean {
+    private async isOpen(
+        sub: SubscriptionUsageRecord,
+        notice: VersionRetiredNotice,
+        now: Date,
+    ): Promise<boolean> {
         if (cancellationHasLanded(sub, now) || sub.pendingPlan) return false;
         const fromHeld = this.blockedPlans?.asSource?.includes(sub.plan) ?? false;
         const toHeld = this.blockedPlans?.asTarget?.includes(notice.replacement.planKey) ?? false;
-        return !fromHeld && !toHeld;
+        if (fromHeld || toHeld) return false;
+        if (notice.replacement.planKey === sub.plan) return true;
+        const running = await this.bookingsRunning(sub, now);
+        return !(await holdsAnAddOnPrice(this.contracts, notice.tenantId, running, 'add-on', now));
     }
 }
 
 /**
  * What the contract of the switch records of the retirement: which one it
- * answers, and the price held until its date where the replacement costs more.
+ * answers, and the prices held until its date where the replacement, or an
+ * add-on beside it, costs more.
  */
 function contractTermsOf(
     notice: VersionRetiredNotice,
     { held }: RetirementSwitchTerms,
+    { holds }: AddOnPricesHeld,
 ): RetirementContractTerms {
     return {
         retirementId: notice.retirementId,
@@ -503,6 +578,7 @@ function contractTermsOf(
             until: new Date(notice.effectiveAt),
             lastDay: held.lastDay,
         },
+        addOnPriceHolds: holds,
     };
 }
 
