@@ -1836,7 +1836,8 @@ What your code does for it:
 a plan change, a cancellation, an end at once under a withdrawal and a return, the platform makes the
 due change itself. Where that moved what the page showed, nothing of the request is done, and the
 answer is `409 SUBSCRIPTION_CHANGED`, for a cancellation and an end at once
-`409 CANCELLATION_TERMS_CHANGED`, and for a return `409 TENANT_RETURN_DUE_CHANGED`: load the page's
+`409 CANCELLATION_TERMS_CHANGED`, and for a return `409 TENANT_RETURN_PLAN_CHANGE_MADE` or
+`409 TENANT_RETURN_DUE_CHANGED`: load the page's
 data again and let the tenant confirm what now holds. A tenant on a retired plan or add-on version
 whose date has come is moved to its replacement first in the same way, before a plan change and
 before they take a version offered: `409 SUBSCRIPTION_CHANGED`, `409 VERSION_OFFER_CHANGED` or
@@ -3962,7 +3963,8 @@ detached scope, `effectScope(true).run(() => useEntitlement({ endpoint }))`.
   and `409 PLAN_CHANGE_QUOTE_CHANGED` with the preview as it stands where the version shown is no
   longer on sale. A lower plan or a shorter rhythm inside a period already charged is refused with
   `409 TENANT_RETURN_CHARGED_PERIOD_RUNS`, and an amount that moved since the page showed it with
-  `409 TENANT_RETURN_DUE_CHANGED`, the preview as it stands beside the code in `preview`
+  `409 TENANT_RETURN_DUE_CHANGED`, or with `409 TENANT_RETURN_PLAN_CHANGE_MADE` where a change due
+  before the end was made first, the preview as it stands beside the code in `preview`
   ([below](#what-the-first-invoice-of-a-return-asks)). Where `payments.newPaymentMethods` names an
   account and the subscriber has no payment method in use,
   `409 TENANT_RETURN_PAYMENT_METHOD_REQUIRED`; a read-only tenant may enter one while it can come
@@ -4063,9 +4065,10 @@ own, and shows nothing more than the price where the answer names no amount.
 Send the `dueNet` you showed as `expectedDueNet`. Where the first invoice would ask anything else by
 then — midnight passed, or the old period's invoice was cancelled —, the return is refused with
 `409 TENANT_RETURN_DUE_CHANGED`, nothing is written, and `preview` beside the code is what applies
-now: show it and let the tenant confirm again. The same answer comes where a plan change that was
-due before the end is made first and alters `openPeriods`: until then that time is named at the
-price before the change. The change stays made, with what it charged. The return charges what it
+now: show it and let the tenant confirm again. Where a plan change that was due before the end is
+made first and alters `openPeriods`, the answer is `409 TENANT_RETURN_PLAN_CHANGE_MADE`, with
+`preview` as well: until then that time is named at the price before the change. The change stays
+made, with what it charged, so say so and show `preview`. The return charges what it
 compared in its own transaction, holding the subscriber's row: a cancellation of the old period's
 invoice waits for it, and where the charge cannot be written the tenant has not come back, and may
 confirm again.

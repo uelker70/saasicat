@@ -17,6 +17,8 @@ const SETTINGS = {
     tenantBilling: { cancellationNoticeDays: { monthly: 0, yearly: 0 } },
 };
 const RUN = 'job:platform:subscription-ends';
+/** The refusals of a return that carry the terms as they stand now. */
+const ASKS_AGAIN = ['TENANT_RETURN_DUE_CHANGED', 'TENANT_RETURN_PLAN_CHANGE_MADE'];
 export const ACTOR = {
     userId: 'u1',
     email: 'anna@kundin.example',
@@ -128,7 +130,7 @@ export const comesBackTo = (plan, billingCycle, at) => [
         try {
             await looksAndReturns();
         } catch (error) {
-            if (error.response?.code !== 'TENANT_RETURN_DUE_CHANGED') throw error;
+            if (!ASKS_AGAIN.includes(error.response?.code)) throw error;
             await looksAndReturns();
         }
         return { shown, open, wrote };

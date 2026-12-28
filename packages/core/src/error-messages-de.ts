@@ -695,6 +695,8 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
         'Der zuletzt berechnete Zeitraum dieses Kontos läuft noch. Bis zu seinem Ende können Sie dasselbe oder ein höheres Paket abschließen, im gleichen oder einem längeren Abrechnungszeitraum. Ab dem {availableFrom} steht Ihnen wieder jedes Paket offen.',
     TENANT_RETURN_DUE_CHANGED:
         'Der fällige Betrag hat sich geändert, seit diese Seite ihn gezeigt hat. Bitte sehen Sie ihn sich noch einmal an, bevor Sie abonnieren.',
+    TENANT_RETURN_PLAN_CHANGE_MADE:
+        'Ein Paketwechsel, der vor dem Ende Ihres Abonnements fällig war, wurde gerade durchgeführt. Die Zeit von seinem Termin bis zu diesem Ende wird zu seinem Preis berechnet, den diese Seite noch nicht gezeigt hat. Bitte sehen Sie sich die Angaben noch einmal an, bevor Sie abonnieren.',
     // ── the operator's deletion of a tenant ──
     TENANT_DELETION_NO_END:
         'Für diesen Mandanten ist kein Ende seines Abonnements erfasst, also ist auch kein Löschtag angekündigt. Zuerst muss sein Abonnement enden; ein eingetretenes Ende wird innerhalb einer Viertelstunde erfasst.',

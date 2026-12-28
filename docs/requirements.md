@@ -17367,16 +17367,17 @@ return is.
 A plan change that was due before the end and that no run has made yet is made as the return is
 confirmed, and charges the time from its date on at its price (`SC-CHG-042`). Until then the terms
 name that time at the price before it: 99.00 for December, where the plan had changed to 49.00.
-Where making it alters that amount or its days, the return is refused in the same way, with nothing
-written but the change and its charges, and the tenant confirms the terms that hold now.
+Where making it alters that amount or its days, the return is refused with nothing written but the
+change and its charges. The tenant reads that the change was made and that the time from its date on
+is charged at its price, and confirms the terms that hold now.
 
 What the return moves at the same moment on the contract that ended — what a feature withdrawal took
 off the days it no longer reduces is owed again — is on that contract's own invoice. It is named
 beside the amount with its sign, in the terms and in the offer, and with what is charged first the
 three together are everything the return writes to the account.
 
-Where it stops: what was charged before the return, paid or not, is not named, and neither is what a
-change made as above has charged. An offer counts its first period from the moment its contract takes
+Where it stops: what was charged before the return, paid or not, is not named, and what a change made
+as above has charged is said without its sum, which its invoice names. An offer counts its first period from the moment its contract takes
 effect, in the installation's calendar; an application that opens another window charges that one. A
 page that does not say what it showed is not compared, and the conclusion of an offer is told no
 amount to compare: read while such a change is not made, it names the time from its date on at the
@@ -17498,6 +17499,7 @@ _Tested by:_
     - what nobody charged of the time before the return is said beside the amount due
         - with its days and as an invoice of its own, the amount due unchanged (${locale})
         - is not said where ${what}
+        - a change due before the end made first: says so, where the first invoice asks the same
     - confirming holds the server to the amount shown
         - it sends what is due, net, and 0 where nothing is
         - it sends that no amount was shown, where the installation keeps no account

@@ -9833,8 +9833,9 @@ charged, November opened by no renewal and the end on 1 December, a return on 5 
 month charged 49.00 for November as well and showed 59.00 alone; now it shows both. The preview of a
 return (`POST billing/subscription/return/preview`) and
 `CheckoutOfferService.addOnsBesideFor` carry `openPeriods` for it. `expectedDueNet` still compares
-the first invoice, and a return that sends it is now refused with `409 TENANT_RETURN_DUE_CHANGED`
-also where a plan change due before the end, made first, alters `openPeriods`.
+the first invoice, and a return that sends it is now refused as well where a plan change due before
+the end, made first, alters `openPeriods`: with `409 TENANT_RETURN_PLAN_CHANGE_MADE`, a code of its
+own, and `preview` beside it. A page that reads `preview` from the refusal needs no change.
 
 1. **If a page of yours shows a plan change, the offer of a newer version, a return or a checkout
    offer to a tenant who comes back**, show `openPeriods` beside `dueNet` where it is not `null`; it

@@ -163,7 +163,7 @@ describe('a return beside a change that is due', () => {
         const { openPeriods, refusal, ended } = tenant.answers.at(-1);
         assert.deepEqual(openPeriods, DECEMBER_AT_THE_PRICE_BEFORE);
         const { code, preview } = refusal.getResponse();
-        assert.deepEqual([refusal.getStatus(), code], [409, 'TENANT_RETURN_DUE_CHANGED']);
+        assert.deepEqual([refusal.getStatus(), code], [409, 'TENANT_RETURN_PLAN_CHANGE_MADE']);
         // The same first invoice, and nothing left to charge of December.
         assert.deepEqual([preview.dueNet, preview.openPeriods], [COMES_BACK, null]);
         assert.deepEqual(ended, utc('2027-01-01'));

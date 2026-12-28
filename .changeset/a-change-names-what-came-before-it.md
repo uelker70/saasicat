@@ -38,7 +38,8 @@ charged 49.00 for November beside it. The dialog now names both before the tenan
 confirms, and so do the preview of a return and
 `CheckoutOfferService.addOnsBesideFor`, in `openPeriods`. A return that makes a plan
 change due before the end first, and charges another amount for that time than the
-page named, is refused with `409 TENANT_RETURN_DUE_CHANGED` and what holds now.
+page named, is refused with `409 TENANT_RETURN_PLAN_CHANGE_MADE`, new, and what
+holds now.
 
 - The offer of a newer version carries the field too, and its card shows it. It
   is `null` where nothing is still charged for the time before.

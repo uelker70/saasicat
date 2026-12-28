@@ -98,6 +98,7 @@ import {
     type SubscriptionSpecialTerm,
     type SubscriptionUsagePort,
     type SubscriptionUsageRecord,
+    type TenantAccessErrorCode,
     type TenantAccessHold,
     type TenantAccessHoldPort,
     type TenantSubscriptionWritePort,
@@ -195,9 +196,9 @@ export interface SubscriptionReturnChoice {
     /**
      * What the page showed is due, the preview's `dueNet`, or null where it
      * showed none. The subscription is taken out only while its first invoice
-     * asks the same, and while no change of plan made first alters what the
-     * preview named in `openPeriods` (`TENANT_RETURN_DUE_CHANGED`). Left out,
-     * nothing is compared.
+     * asks the same (`TENANT_RETURN_DUE_CHANGED`), and while no change of plan
+     * made first alters what the preview named in `openPeriods`
+     * (`TENANT_RETURN_PLAN_CHANGE_MADE`). Left out, nothing is compared.
      */
     readonly expectedDueNet?: number | null;
 }
@@ -627,10 +628,10 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
      * (`assertStillTold`), where a period charged still runs and the plan or
      * the rhythm is a lower or a shorter one
      * (`TENANT_RETURN_CHARGED_PERIOD_RUNS`), where the first invoice would ask
-     * something else than the page showed, or the change due before the end,
-     * made here first, alters what is charged of the time before it
-     * (`TENANT_RETURN_DUE_CHANGED`; the change stays made), where
-     * something stands in the way of the plan as a
+     * something else than the page showed (`TENANT_RETURN_DUE_CHANGED`), where
+     * the change due before the end, made here first, alters what is charged of
+     * the time before it (`TENANT_RETURN_PLAN_CHANGE_MADE`; the change stays
+     * made), where something stands in the way of the plan as a
      * plan change to it would be refused (`PLAN_CHANGE_BLOCKED`), where
      * `choice` does not name the version on sale its preview showed, as a plan
      * change is refused (`assertNamesTheVersionShown`), where a gateway takes
@@ -660,7 +661,12 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
         // Whoever looked before it was made read that time at the price before.
         const altered = await this.dueChangeAltersWhatIsOpen(tenantId, subscription, now);
         if (altered && choice.expectedDueNet !== undefined) {
-            throw await this.dueChanged(tenantId, choice, now);
+            throw await this.dueChanged(
+                tenantId,
+                choice,
+                now,
+                TENANT_ACCESS_ERROR_CODES.TENANT_RETURN_PLAN_CHANGE_MADE,
+            );
         }
         const returned = await this.subscriptionChosen(choice, now);
         const waits = await this.chargedPeriodRefusalOf(tenantId, returned, now);
@@ -1280,10 +1286,11 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
         tenantId: string,
         choice: SubscriptionReturnChoice,
         now: Date,
+        code: TenantAccessErrorCode = TENANT_ACCESS_ERROR_CODES.TENANT_RETURN_DUE_CHANGED,
     ): Promise<ConflictException> {
         const preview = await this.preview(tenantId, choice, now);
         return new ConflictException({
-            ...codedError(TENANT_ACCESS_ERROR_CODES.TENANT_RETURN_DUE_CHANGED),
+            ...codedError(code),
             preview: previewWithDays(preview, installationZoneOf(this.settings)),
         });
     }

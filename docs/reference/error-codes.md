@@ -19,7 +19,7 @@ a promo code is refused for, is written by its name with
 are the names that ship. The names of plans, quotas and features are
 yours to give, and so is how a month (`2026-07`) is written.
 
-Generated from `@saasicat/core` — 404 codes. Do not edit by hand:
+Generated from `@saasicat/core` — 405 codes. Do not edit by hand:
 `node scripts/gen-docs/index.mjs --write`.
 
 ## Setup
@@ -497,6 +497,7 @@ What a held-back tenant's users meet, with the open reasons in `params.reasons`,
 | `TENANT_RETURN_NOT_ENDED`               | This account has no ended subscription to subscribe again to: its subscription is running, or its end is still being recorded, which takes up to a quarter of an hour. Reload the page to see where it stands.             |
 | `TENANT_RETURN_NOT_FOR_OPERATOR`        | Only an administrator of this account can subscribe it again, not the provider acting as the account.                                                                                                                      |
 | `TENANT_RETURN_PAYMENT_METHOD_REQUIRED` | Please enter a payment method first; then you can subscribe again.                                                                                                                                                         |
+| `TENANT_RETURN_PLAN_CHANGE_MADE`        | A plan change that was due before your subscription ended has just been made. The time from its date to that end is charged at its price, which this page did not show yet. Please look at it again before you subscribe.  |
 | `TENANT_SUSPENDED`                      | This account is suspended. Please contact your provider.                                                                                                                                                                   |
 
 ## The operator's deletion of a tenant

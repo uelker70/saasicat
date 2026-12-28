@@ -265,6 +265,32 @@ describe('what nobody charged of the time before the return is said beside the a
             expect((await saidOf(terms)).join(' ')).not.toContain('not yet charged');
         });
     }
+
+    test('a change due before the end made first: says so, where the first invoice asks the same', async () => {
+        const { http } = answering(OWING, {
+            [TAKE_OUT]: [
+                [
+                    409,
+                    {
+                        code: 'TENANT_RETURN_PLAN_CHANGE_MADE',
+                        message: '…',
+                        preview: { ...OWING, openPeriods: null },
+                    },
+                ],
+            ],
+        });
+        await openAndChoose(await mountBanner(http));
+        expect(linesSaid().join(' ')).toContain('49.00 €');
+
+        await click(buttonIn(dialog(), CONFIRM));
+
+        const said = linesSaid();
+        expect(dialog()?.querySelector('[role="alert"]')?.textContent).toContain(
+            'A plan change that was due before your subscription ended has just been made. The time from its date to that end is charged at its price, which this page did not show yet.',
+        );
+        expect(said).toContain('Due today: 59.00 €');
+        expect(said.join(' ')).not.toContain('49.00 €');
+    });
 });
 
 // @requirement SC-PRIC-121 — No return to a lower plan or a shorter rhythm inside a period charged

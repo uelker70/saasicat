@@ -285,8 +285,9 @@ export interface ReturnRefused {
     blockers: PlanChangePreviewIssueShape[];
     /**
      * The preview as it stands now, where the refusal carried it: the plan
-     * changed (`PLAN_CHANGE_QUOTE_CHANGED`), or the amount due
-     * (`TENANT_RETURN_DUE_CHANGED`).
+     * changed (`PLAN_CHANGE_QUOTE_CHANGED`), the amount due did
+     * (`TENANT_RETURN_DUE_CHANGED`), or a change due before the end was made
+     * first (`TENANT_RETURN_PLAN_CHANGE_MADE`).
      */
     standing: SubscriptionReturnTermsShape | null;
 }

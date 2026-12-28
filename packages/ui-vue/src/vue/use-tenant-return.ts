@@ -150,8 +150,9 @@ export interface UseTenantReturnResult {
     /**
      * Takes the new subscription out. Whatever the server answers, every
      * reader of the tenant's state on the page is told to read it again. A
-     * refusal reaches the caller with its code — `PLAN_CHANGE_QUOTE_CHANGED`
-     * and `TENANT_RETURN_DUE_CHANGED` carrying the preview as it now stands.
+     * refusal reaches the caller with its code — `PLAN_CHANGE_QUOTE_CHANGED`,
+     * `TENANT_RETURN_DUE_CHANGED` and `TENANT_RETURN_PLAN_CHANGE_MADE` carrying
+     * the preview as it now stands.
      */
     takeOut(choice: TenantReturnTakeOut): Promise<SubscriptionReturnedShape>;
 }
