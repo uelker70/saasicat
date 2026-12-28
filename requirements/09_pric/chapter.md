@@ -6900,6 +6900,11 @@ _Tested by:_
         - the account charged at the moment of the run: each month once, and at that price
         - a deletion while the move is due: the add-on is charged as it ran, and the plan to the
           date
+- `packages/nest/tests/a-switch-a-move-and-a-change-of-one-day-cost-the-same-in-any-order.test.js`
+    - a switch, a move and a change of rhythm due on one day
+        - made on ${day}, ${order.join(', then ')}
+        - chosen while the change fails: the move is made, the choice refused, and the months cost
+          the same
 - `packages/nest/tests/what-an-add-on-costs-from-a-retirements-date.test.js`
     - from the date the tenant was told, whenever the move is made
         - ${what}: ${late.join(' / ')}, moved ${when}

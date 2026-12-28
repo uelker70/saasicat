@@ -3,8 +3,7 @@
 // that change, and the application's new subscription takes the place of the
 // window that waited: so the conclusion has the change made first and what
 // waited charged, at the price the tenant was shown for it. Where the change
-// cannot be made, the conclusion goes on, at the price of the plan the tenant
-// was on.
+// cannot be made, the conclusion is refused, and the offer stays open.
 //
 // STANDARD costs 49 a month and 490 a year, BUSINESS 99 a month.
 
@@ -118,6 +117,7 @@ async function onTheCallersTransaction(t, given) {
     return { tenant, said: said() };
 }
 
+const NOT_MADE = 'PLAN_CHANGE_CONTRACT_NOT_WRITTEN';
 const cannotBeMade = (tenant) => tenant.failAt('change', new Error('the store is down'));
 
 // @requirement SC-CHG-051 — While a change is due, acting and cancelling go by the plan it changes to
@@ -141,15 +141,17 @@ describe('an offer concluded for an ended tenant beside a change that is due', (
         });
     }
 
-    test('a change that cannot be made does not refuse it: December costs the plan they were on', async (t) => {
-        const tenant = await beside(t, (reached) => {
+    test('a change that cannot be made refuses it, and concluded again December costs what was shown', async (t) => {
+        const tenant = await beside(t, async (reached) => {
             cannotBeMade(reached);
+            await assert.rejects(concludes(reached), refusedWith(NOT_MADE));
+            assert.deepEqual(chargedFor(reached.account), { plan: 99 });
+            assert.equal(failures(reached), 1, 'the failure is on record once');
             return concludes(reached);
         });
 
-        assert.deepEqual(tenant.answers.at(-1).owed, [{ plan: 2 * 99 }]);
-        assert.deepEqual(chargedFor(tenant.account), { plan: 2 * 99 + TAKEN_OUT });
-        assert.equal(failures(tenant), 1, 'the failure is on record once');
+        assert.deepEqual(tenant.answers.at(-1).owed, [{ plan: 99 + 49 }]);
+        assert.deepEqual(chargedFor(tenant.account), { plan: 99 + 49 + TAKEN_OUT });
     });
 
     test('concluded again, it answers the same and makes and charges nothing', async (t) => {
@@ -174,10 +176,10 @@ describe('an offer refused beside a change that is due', () => {
         ['expired', async () => ({ validUntil: '2027-01-01' }), 'CHECKOUT_OFFER_EXPIRED'],
         ['without a party to conclude it with', withoutAParty, 'SUBSCRIBER_REQUIRED'],
     ]) {
-        const refused = async (tenant, beforeIt = () => {}) => {
+        const refused = async (tenant, { beforeIt = () => {}, as = code } = {}) => {
             const offered = await anOfferBesideADueChange(tenant, await given());
             beforeIt(tenant);
-            await assert.rejects(offered.concludes(), refusedWith(code));
+            await assert.rejects(offered.concludes(), refusedWith(as));
             assert.equal(offered.statusOf(), 'open');
         };
 
@@ -192,9 +194,9 @@ describe('an offer refused beside a change that is due', () => {
             assert.deepEqual(chargedFor(tenant.account), { plan: 99 + 49 + TAKEN_OUT });
         });
 
-        test(`${what}, and the change cannot be made: nothing is charged at the old price`, async (t) => {
+        test(`${what}, and the change cannot be made: refused for the change, and nothing is charged at the old price`, async (t) => {
             const tenant = await beside(t, async (reached) => {
-                await refused(reached, cannotBeMade);
+                await refused(reached, { beforeIt: cannotBeMade, as: NOT_MADE });
                 assert.deepEqual(chargedFor(reached.account), { plan: 99 });
                 await reached.run(new Date());
             });
@@ -203,13 +205,13 @@ describe('an offer refused beside a change that is due', () => {
         });
     }
 
-    test('beside a year that only the failed change would end: refused as a return is, and the year is not charged', async (t) => {
+    test('beside a year that only the failed change would end: refused, and the year is not charged', async (t) => {
         const tenant = await beside(
             t,
             async (reached) => {
                 cannotBeMade(reached);
                 const { concludes: again } = await anOfferBesideADueChange(reached);
-                await assert.rejects(again(), refusedWith('TENANT_RETURN_CHARGED_PERIOD_RUNS'));
+                await assert.rejects(again(), refusedWith(NOT_MADE));
                 assert.deepEqual(chargedFor(reached.account), { plan: 490 });
                 await reached.run(new Date());
             },

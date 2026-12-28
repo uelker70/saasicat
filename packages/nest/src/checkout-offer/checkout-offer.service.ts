@@ -527,8 +527,10 @@ export class CheckoutOfferService {
      * A change of plan that was due before that end and that nothing made yet
      * is made first, and what the account waited to charge is charged before
      * the application's subscription takes the place of the window it is for.
-     * Where the change cannot be made, that is charged at the plan the tenant
-     * was on, and the offer is concluded all the same. Making the change needs
+     * Where the change was tried and cannot be made, the conclusion is refused
+     * with the reason, nothing of it is written and the offer stays open; the
+     * move of a retirement made before the change stands. A change that no run
+     * makes holds nothing up. Making the change needs
      * a transaction of the conclusion's own: with `tx` it is not made, and
      * only what is owed up to its date is charged, on `tx`. The log says so as
      * an error, so an application concludes an offer for a tenant whose
@@ -661,8 +663,8 @@ export class CheckoutOfferService {
         const checked = contracts.prepareFromOffer(existing, contractOptions, rate, beside.lines);
         // Once nothing above refuses the conclusion, and before the new
         // subscription takes the place of the window: what the one before
-        // still owes, at the plan the tenant was on where the change could not
-        // be made. One whose contract alone ran out owes the time under it as
+        // still owes, at the plan the tenant was on where no run makes a change
+        // that was due. One whose contract alone ran out owes the time under it as
         // well, which no run finds once this contract begins. A refused
         // conclusion leaves it to the next run.
         if (keepsAnAccount) await this.returns?.recordWhatWaited(tenantId, now);

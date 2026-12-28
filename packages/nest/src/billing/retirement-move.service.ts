@@ -102,7 +102,7 @@ import {
     hasContractToSucceed,
     lateContractBeginsAt,
     whyNotConcluded,
-    type DueChangeFirst,
+    type DueMoveFirst,
     type NotConcluded,
 } from './a-change-a-run-makes.js';
 import { contractUnlessTrialOf, wouldWriteAFirstContract } from './freeze-contract-after.js';
@@ -306,7 +306,8 @@ export class RetirementMoveService {
      * period it prices can be charged later too.
      *
      * Never throws: a move that cannot be made is recorded as the run records
-     * it, and answered as `not-made`.
+     * it, and answered as `not-made`; `unread` where a store failed that says
+     * whether one is due.
      */
     async makeDueMoveOf(
         tenantId: string,
@@ -323,7 +324,7 @@ export class RetirementMoveService {
             readonly aheadOfItsChange?: boolean;
             readonly endsAt?: Date | null;
         } = {},
-    ): Promise<DueChangeFirst> {
+    ): Promise<DueMoveFirst> {
         try {
             const due = await this.dueMovesOn(endsAt ? endedAt(read, endsAt) : read, dueBy);
             if (due.length === 0) return 'none-due';
@@ -340,10 +341,10 @@ export class RetirementMoveService {
             return staysDue ? 'not-made' : 'none-due';
         } catch (error) {
             this.logger.error(
-                `The retirement move of tenant ${tenantId} could not be made before the change ` +
-                    `asked for: ${String(error)}`,
+                `Whether a retirement still moves tenant ${tenantId} before the change asked for ` +
+                    `could not be read: ${String(error)}`,
             );
-            return 'not-made';
+            return 'unread';
         }
     }
 

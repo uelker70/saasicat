@@ -605,15 +605,15 @@ const chooses = (plan) => async (tenant) => {
     }
 };
 
-/** Schedules a change to ECO for `from`, whose version is gone by then. */
-const schedulesWhatNoRunCanMake = (from) => (tenant) => {
+/** Schedules a change to ECO for `from`. */
+const schedulesEco = (from) => (tenant) =>
     tenant.schedule({ plan: 'ECO', names: 'pv-eco', at: from });
-    tenant.losesTheVersion('pv-eco');
-};
+/** A query of the application that names no change to ECO, so that no run makes one. */
+const allButEco = (found) => found.filter(({ pendingPlan }) => pendingPlan !== 'ECO');
 
 // BUSINESS holds Sealing whole once Stamping is booked beside it. A move made
-// after that booking left it to a change to ECO of 2 December that no run can
-// make, until the tenant chooses: beside BUSINESS it ends then, and STANDARD,
+// after that booking left it to a change to ECO of 2 December that no run
+// makes, until the tenant chooses: beside BUSINESS it ends then, and STANDARD,
 // which does not hold DMS, weighs it on its own day and lets it run on.
 // @requirement SC-PRIC-154 — From a retirement's date an add-on costs what it costs beside the replacement
 // @requirement SC-SUB-061 — A retirement's move ends, on its date, the add-ons the replacement includes
@@ -673,8 +673,9 @@ describe('what a move left to a change that is never made is written when the te
             const tenant = await aTenantMoved(t, {
                 addOns: [SEALING, WAREHOUSE],
                 movedAt,
+                names: allButEco,
                 steps: [
-                    ['2026-11-02T09:00', schedulesWhatNoRunCanMake(utc('2026-12-02'))],
+                    ['2026-11-02T09:00', schedulesEco(utc('2026-12-02'))],
                     ['2026-12-15T09:00', books(STAMPING)],
                     [on, chooses(chosen)],
                     ['2027-01-01T03:20', makesTheChange],

@@ -4128,8 +4128,8 @@ _Tested by:_
         - an entry that does not name the add-on is told in the refusal’s own words
         - any other refusal is told in its own words, and sends nobody to the catalogue or the
           tenant
-        - a move whose new version takes no bookings has the same way out, and none once no run
-          makes it
+        - a move whose new version takes no bookings: the tenant can choose again while it runs, and
+          nothing helps once no run makes it
         - two refusals that read the same are one line, with the newest day
         - ${what}: says where the reason stands, and shows no code
     - nothing is said twice, and nothing that is not known

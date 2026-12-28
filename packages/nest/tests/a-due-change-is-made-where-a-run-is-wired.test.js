@@ -252,7 +252,9 @@ test('the run that makes scheduled changes asks for the move due before one, whe
     );
 
     const [tenantId, read, now, { dueBy }] = asked.mock.calls[0].arguments;
-    assert.deepEqual([tenantId, read.id, now, dueBy], ['t1', 'sub-t1', THE_TENTH, DUE]);
+    // Before its very moment: only a move due by then holds the change up.
+    const before = new Date(DUE.getTime() - 1);
+    assert.deepEqual([tenantId, read.id, now, dueBy], ['t1', 'sub-t1', THE_TENTH, before]);
 });
 
 // @requirement SC-CHG-051 — While a change is due, acting and cancelling go by the plan it changes to

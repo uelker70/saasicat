@@ -1583,6 +1583,7 @@ _Tested by:_
         - end none where one was cancelled since, which is gone on a day of its own
         - what
     - an add-on ended as of a later booking is credited as of then, not on the invoice of ${due}
+    - a choice refused for the change that could not be made weighs nothing left to it
     - nothing left to a change is weighed while that change is still to come
     - nothing left to a change is weighed once the subscription has ended
     - an add-on booked after the dates of ${what}
@@ -1594,7 +1595,7 @@ _Tested by:_
         - weighs every booking since: made ${when}
     - a click on BUSINESS that changes nothing, while the change to ECO is still to come
         - leaves Office running, and a month costs 54: ${what}
-    - a tenant who takes the place of a due change that fails at every run
+    - a tenant who takes the place of a due change that no run makes
         - pays Office until they choose: ${what}, and the tenant ${does}
         - pays Office until they choose ECO again and then STANDARD after all: ${what}
         - has Office weighed at each choice: ${what}

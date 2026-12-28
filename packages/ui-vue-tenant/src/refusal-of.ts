@@ -56,6 +56,12 @@ export interface IssueSentenceI18n extends BillingContactLabelsI18n {
     /** `{reason}` is the tax adapter's own sentence; also in place of `TAX_TREATMENT_NOT_SUPPORTED`. */
     billingDetailsTaxRefusal: string;
     /**
+     * Around the reason a plan chosen, or a return, was refused with, where that
+     * reason is about the change scheduled before it (`scheduledChange`):
+     * `{plan}` is the plan that change leads to, `{reason}` the refusal's sentence.
+     */
+    scheduledChangeNotMade: string;
+    /**
      * A request that failed without a reason anybody worded: the server did
      * not answer, or answered with something other than a coded refusal.
      */
@@ -99,7 +105,7 @@ export function refusalMessage(
         body.dayParams,
         formatDate,
     );
-    const worded =
+    const reason =
         tenantsOwnSentence(body.code, body.params, i18n) ??
         resolveErrorMessage(
             {
@@ -109,7 +115,18 @@ export function refusalMessage(
             i18n.issueMessages,
         );
     // A code nobody worded resolves to itself, which is not a sentence.
-    return worded && worded !== body.code ? worded : i18n.requestFailed;
+    if (!reason || reason === body.code) return i18n.requestFailed;
+    const planKey = scheduledPlanOf(body);
+    if (planKey === null) return reason;
+    const plan = i18n.issueNames?.plan?.(planKey) ?? planKey;
+    return messageText(i18n.scheduledChangeNotMade, { plan, reason });
+}
+
+/** The plan of the scheduled change a refusal is about, or null where it is about what was asked for. */
+function scheduledPlanOf({ scheduledChange }: Record<string, unknown>): string | null {
+    if (typeof scheduledChange !== 'object' || scheduledChange === null) return null;
+    const planKey = 'planKey' in scheduledChange ? scheduledChange.planKey : undefined;
+    return typeof planKey === 'string' ? planKey : null;
 }
 
 /** `refusalOf` for a hook the application handed in, whichever client made its request. */

@@ -364,7 +364,10 @@ describe('a tenant who acts before either is made', () => {
         const { dueChanges, usage } = tenant.ports;
         const read = await usage.findForTenant('t1');
 
-        assert.equal(await dueChanges.makeDueChangeOf('t1', read, new Date()), true);
+        assert.deepEqual(await dueChanges.makeDueChangeOf('t1', read, new Date()), {
+            refusal: null,
+            isMoved: true,
+        });
 
         assert.deepEqual(recorded(tenant), [MOVED, changeFailed('failed')]);
         assert.equal(isBoundTo(tenant), 'pv-business-2');

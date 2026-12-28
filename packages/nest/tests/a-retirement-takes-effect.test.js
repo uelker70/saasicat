@@ -326,13 +326,13 @@ describe('the move of one tenant, made before what they ask for', () => {
         assert.deepEqual(run.audited, []);
     });
 
-    test('a store that cannot be read throws at nobody, and answers that it stays due', async (t) => {
+    test('a store that cannot be read throws at nobody, and answers that it was not read', async (t) => {
         const run = await aRun();
         const logged = t.mock.method(Logger.prototype, 'error', () => {});
         run.record.listForSubscription = async () => {
             throw new Error('the notices are down');
         };
-        assert.equal(await moveOf(run), 'not-made');
+        assert.equal(await moveOf(run), 'unread');
         assert.match(logged.mock.calls[0].arguments[0], /tenant t1 .*the notices are down/);
     });
 });

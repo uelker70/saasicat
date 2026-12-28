@@ -143,7 +143,7 @@ import {
     PlanChangePreviewService,
     type PlanChangePreviewIssue,
 } from './plan-change-preview.service.js';
-import { makesWhatWasDue } from './make-what-was-due.js';
+import { makesWhatItStandsOn, type WhatItStandsOn } from './make-what-was-due.js';
 import { PendingPlanMaterializationService } from './pending-plan-materialization.service.js';
 import { RetirementMoveService } from './retirement-move.service.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN, PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
@@ -641,8 +641,9 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
      * something else than the page showed (`TENANT_RETURN_DUE_CHANGED`), where
      * the change or the move due before the end, made here first, alters what is
      * charged of the time before it (`TENANT_RETURN_PLAN_CHANGE_MADE`; it stays
-     * made), where something stands in the way of the plan as a
-     * plan change to it would be refused (`PLAN_CHANGE_BLOCKED`), where
+     * made), where that change was tried and cannot be made (`makesWhatItStandsOn`),
+     * where something stands in the way of the plan as a plan change to it would
+     * be refused (`PLAN_CHANGE_BLOCKED`), where
      * `choice` does not name the version on sale its preview showed, as a plan
      * change is refused (`assertNamesTheVersionShown`), where a gateway takes
      * payment methods and the subscriber has none in use, where a contract of
@@ -667,11 +668,11 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
         if (endsAt === null) throw refused('not-ended', standing);
         // A change or the move of a retirement due before the end and not made
         // yet comes first: the account waits for it, and what waited is owed at
-        // the price it was shown for.
-        // Where it cannot be made, the return goes on without it.
+        // the price it was shown for. Where the change cannot be made the return is
+        // refused, and where the move cannot, it goes on without it.
         // Whoever looked before it was made read that time at the price before.
-        const altered = await this.makingWhatWasDueAltersWhatIsOpen(tenantId, subscription, now);
-        if (altered && choice.expectedDueNet !== undefined) {
+        const due = await this.makingWhatWasDue(tenantId, subscription, now);
+        if (due.altersWhatIsOpen && choice.expectedDueNet !== undefined) {
             throw await this.dueChanged(
                 tenantId,
                 choice,
@@ -679,6 +680,7 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
                 TENANT_ACCESS_ERROR_CODES.TENANT_RETURN_PLAN_CHANGE_MADE,
             );
         }
+        if (due.refusal) throw due.refusal;
         const returned = await this.subscriptionChosen(choice, now);
         const waits = await this.chargedPeriodRefusalOf(tenantId, returned, now);
         if (waits) throw refusedBesideAChargedPeriod(waits);
@@ -825,14 +827,16 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
      *
      * Either is made only where the subscription is over at `now`: on one
      * that runs, the contract it writes would refuse the conclusion of another.
-     * Not within a transaction the caller has open, which may hold the row they
-     * wait for.
+     * Refused as `makesWhatItStandsOn` says where the change was tried and cannot
+     * be made; a move made before it stands. Not within a transaction the caller
+     * has open, which may hold the row they wait for.
      */
     async makeWhatWasDueBeforeTheEnd(tenantId: string, now: Date): Promise<boolean> {
         const subscription = await this.underAnAccount(tenantId);
         if (!subscription) return false;
         if (cancellationHasLanded(subscription, now)) {
-            await this.makesWhatWasDueOn(tenantId, subscription, now);
+            const { refusal } = await this.makesWhatWasDueOn(tenantId, subscription, now);
+            if (refusal) throw refusal;
         }
         return true;
     }
@@ -883,9 +887,11 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
         tenantId: string,
         subscription: SubscriptionUsageRecord,
         now: Date,
-    ): Promise<boolean> {
+    ): Promise<WhatItStandsOn> {
         const makers = { dueChanges: this.dueChanges, dueMoves: this.dueMoves };
-        return makesWhatWasDue(makers, tenantId, subscription, now);
+        // Gone past, a change that cannot be made would leave the time since its
+        // date charged at the plan they gave up, or a year of that running on.
+        return makesWhatItStandsOn(makers, tenantId, subscription, now);
     }
 
     /** The date of the change scheduled on `subscription` that a run is due to make; null where none is. */
@@ -898,7 +904,7 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
      * Charges what the subscription of `tenantId` owes for the periods begun
      * before `now`, before a new one takes the place of its window: one that
      * ended at the price of the change made (`makeWhatWasDueBeforeTheEnd`), or
-     * of the plan it was on where that change could not be made. One that runs
+     * of the plan it was on where no run makes that change. One that runs
      * on without a contract is charged up to the date of a change that is due,
      * which was not tried.
      */
@@ -1292,22 +1298,24 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
      * Makes the change, and the move of a retirement, that fell due before
      * `subscription` ended, where one is still to be made, and answers whether
      * what is charged of the time before `now` is another amount since, or for
-     * other days.
+     * other days; and what the return is refused with, where the change was tried
+     * in vain.
      */
-    private async makingWhatWasDueAltersWhatIsOpen(
+    private async makingWhatWasDue(
         tenantId: string,
         subscription: SubscriptionUsageRecord,
         now: Date,
-    ): Promise<boolean> {
+    ): Promise<{ readonly altersWhatIsOpen: boolean; readonly refusal: HttpException | null }> {
         const isDue =
             this.changeDueOn(subscription, now) !== null ||
             (await this.dueMoves?.hasDueMoveOn(subscription, now));
-        if (!isDue) return false;
+        if (!isDue) return { altersWhatIsOpen: false, refusal: null };
         const open = async () =>
             (await this.charges?.accountBeforeAPeriodOpenedAt(tenantId, now))?.openPeriods ?? null;
         const before = await open();
-        if (!(await this.makesWhatWasDueOn(tenantId, subscription, now))) return false;
-        return !sameOpenPeriods(before, await open());
+        const { isMoved, refusal } = await this.makesWhatWasDueOn(tenantId, subscription, now);
+        const altersWhatIsOpen = isMoved && !sameOpenPeriods(before, await open());
+        return { altersWhatIsOpen, refusal };
     }
 
     /** The refusal of a return that charges something else now, with its preview as it stands. */

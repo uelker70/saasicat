@@ -1628,20 +1628,21 @@ through `POST billing/retirement/switch`, a scheduled one that comes due, or a r
 its date — and writes both on one transaction, with the ends of the add-ons the plan includes. What
 becomes of a change that cannot be written that way depends on why:
 
-| why                                                                                                                                          | made at once                                                   | scheduled                                                                                   |
-| -------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| the contract is refused: the subscriber, the tax decided for them, a plan not sold in the rhythm, an add-on that is not sold beside the plan | refused with the contract's code                               | stays due, `reason: 'contract-refused'` with the code                                       |
-| what it was composed from moved: the subscription, its add-ons or contracts, the tax rate, a promo code redeemed                             | `409 SUBSCRIPTION_CHANGED`; the page asks again                | decided again; after `BOOKING_ATTEMPTS`, `'subscription-moved'`                             |
-| a store failed, also as the transaction was committed                                                                                        | `503 PLAN_CHANGE_CONTRACT_NOT_WRITTEN`; the tenant tries again | stays due, `'contract-not-written'`, `'add-ons-not-ended'` or `'failed'`, each with `error` |
-| your query describes the change otherwise than the subscription schedules it                                                                 | does not arise                                                 | stays due, `'query-disagrees'` with both readings in `error` (`SC-CHG-043`)                 |
-| the move of a retirement that was due before it cannot be made                                                                               | made all the same (`SC-CHG-051`)                               | stays due, `'retirement-move-not-made'`; the move's own entry says why (`SC-CHG-052`)       |
+| why                                                                                                                                          | made at once                                                   | scheduled                                                                                                                       |
+| -------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| the contract is refused: the subscriber, the tax decided for them, a plan not sold in the rhythm, an add-on that is not sold beside the plan | refused with the contract's code                               | stays due, `reason: 'contract-refused'` with the code                                                                           |
+| what it was composed from moved: the subscription, its add-ons or contracts, the tax rate, a promo code redeemed                             | `409 SUBSCRIPTION_CHANGED`; the page asks again                | decided again; after `BOOKING_ATTEMPTS`, `'subscription-moved'`                                                                 |
+| a store failed, also as the transaction was committed                                                                                        | `503 PLAN_CHANGE_CONTRACT_NOT_WRITTEN`; the tenant tries again | stays due, `'contract-not-written'`, `'add-ons-not-ended'` or `'failed'`, each with `error`                                     |
+| your query describes the change otherwise than the subscription schedules it                                                                 | does not arise                                                 | stays due, `'query-disagrees'` with both readings in `error` (`SC-CHG-043`)                                                     |
+| the move of a retirement that was due before it cannot be made                                                                               | made all the same (`SC-CHG-051`)                               | stays due, `'retirement-move-not-made'`, where the move was due on an earlier day; the move's own entry says why (`SC-CHG-052`) |
 
 Two causes end in the row of a store that failed, though none is down and trying again does not help.
 The error in the log, and in the audit entry of a scheduled change, names them:
 
 - **The version the change names cannot be read.** Your plan repository's `findVersionById` answers
   `null` for it. The change is refused rather than made at the version on sale, which may cost
-  something else. Bring the version back into the store, or have the tenant choose again.
+  something else. Bring the version back into the store. Before the date of a scheduled change, the
+  tenant can also choose again.
 - **The subscription is on another version than the contract names.** Your own
   `TenantSubscriptionWritePort.changePlanImmediate` has to write `quotedPlanVersionId` to the
   subscription, or keep the version bound where `keepsBoundVersion` is set, on the `tx` it is given.
@@ -1666,11 +1667,13 @@ an add-on version whose terms changed since, reaches the run. The entry names th
   choose again.
 - **From that date on**, ending the booking does not help, since the add-on ran on the date. Nor can
   the administration give the version another price: one that is published and booked is not edited
-  (`BUNDLE_VERSION_NOT_EDITABLE`). While the subscription runs, have the tenant choose again: the
-  plan they choose takes the place of the one that cannot be made, and the time since its date is
-  charged at the plan they are on (`SC-CHG-051`). Or put right in your application what it wrote —
-  the terms of the version, or the change it scheduled —, and the next run makes the change; once
-  the subscription has ended, only that is left, or the operator's own deletion.
+  (`BUNDLE_VERSION_NOT_EDITABLE`). Nor can the tenant choose another plan, the one they are on
+  included, or come back after an end: each is refused with the same code until the change is made
+  (`SC-CHG-051`). They can still cancel. Put right in your application what it wrote — the terms of
+  the version, or the change it scheduled —, and the next run makes the change, or the tenant's next
+  click does. Where you take the scheduled change back altogether, the time since its date is
+  charged at the plan they are on. Once the subscription has ended, that is what is left, or the
+  operator's own deletion.
 
 Until then the tenant stays on the plan it has, and is charged nothing from the date of the change
 on ([A scheduled plan change comes due](#a-scheduled-plan-change-comes-due)). Where its subscription
@@ -1679,7 +1682,7 @@ never be made, the operator deletes the tenant with their own hand and gives up 
 ([Deleting a tenant with the operator's own hand](#deleting-a-tenant-with-the-operators-own-hand)).
 
 A scheduled change is not withdrawn on its own: what the tenant chooses next takes its place, the plan
-and rhythm they are on included.
+and rhythm they are on included, unless it was due by then and cannot be made (`SC-CHG-051`).
 
 A promo code redeemed in the moment between the change's last look and its commit is not in the
 contract; redeem codes before a change, or refuse one while a change is being made.
@@ -1798,8 +1801,11 @@ still being charged — unless the plan waits for the move of a retirement as we
 two jobs comes first. A tenant at 99 whose version is replaced by one at 94 on 1 December, and who
 chose a plan at 29 from the 2nd, is charged 94 for the month from 1 December. Made first, the change
 would take them off the version retired, no run would move them any more, and nobody would charge the
-days in between. Where the move cannot be made, the change stays due as `retirement-move-not-made`.
+days in between. Where the move cannot be made, the change stays due as `retirement-move-not-made`,
+and as `failed` where a store failed as it was asked whether one is due.
 Put right what the entry `PLAN_VERSION_RETIREMENT_MOVE_FAILED` names, and the next run makes both. A
+move due at the very moment of the change holds it up in nothing: no day lies between the two, so
+the change is made without it, and the move, made later, prices from the same date. A
 move that waits because no contract is in force does not hold the change up, and neither does one due
 only after the change's date. Your query is asked again after the move, since a change of rhythm
 alone is then one on the replacement's plan; a query that throws there leaves the change due.
@@ -1876,8 +1882,22 @@ cancellation; only a subscription that ended the moment it was cancelled leaves 
 for it. This needs no `pendingPlanQueryPort`. A tenant who books an add-on that ends another it
 includes has what is due on the plan made first too, and is asked again with `409
 SUBSCRIPTION_CHANGED`: until then the account charges nothing from the date on, and the page would
-show no credit for the add-on that ends. A change or a move that cannot be made holds the tenant up
-in none of these.
+show no credit for the add-on that ends. A move that cannot be made holds the tenant up in none of
+these.
+
+**A change that was tried and cannot be made refuses another plan, and a return**, on their own or
+through a checkout offer. A tenant on a year at 490 chose the month at 49 from 1 December, and the
+store fails as they choose a plan at 99 on the 10th: decided beside the year, the new plan would
+wait for a second one. So nothing is written or charged, and they try again. Where the store failed,
+or your query did, also as it was only asked what is due, the answer is
+`503 PLAN_CHANGE_CONTRACT_NOT_WRITTEN`. Where the contract of the change was refused — the address,
+the tax, an add-on —, it is that refusal's own status, code and `params`, with
+`scheduledChange: { planKey }` beside them: the plan the change leads to, since the reason is about
+that one and not about the plan just chosen. `@saasicat/ui-vue-tenant` says both. The refusal lasts
+as long as its cause. A cancellation, an end at once and an add-on booked or ended go through
+meanwhile, and so does another plan where nobody tried the change: your query does not name it or
+describes it otherwise, or it waits for a move that was due on an earlier day. A move that was due
+before the change and is made on the way stands, with what it charges.
 
 **A cancellation lands where it would after a change made on time**, and the account shows that day
 from the date on, made or not. Moved from the month to the year on 1 December and cancelled on the
@@ -4061,16 +4081,17 @@ detached scope, `effectScope(true).run(() => useEntitlement({ endpoint }))`.
   window `within` opens is the one the offer was read with:
   `initialPeriodWindow(startedAt, cycle, timeZone)` from the moment the contract takes effect
   ([below](#what-the-first-invoice-of-a-return-asks)).
-  Conclude for such a tenant without `tx`, and write the subscription in `within`. A plan change that
-  was due before the end is then made first, and the last periods are charged at its price
-  (`SC-CHG-051`). On a transaction of your own the change is not made, since that transaction may
-  hold the subscription it writes: what the subscription owes up to the date of that change is
-  charged on your transaction, what it owes from then on is never charged, and the log says so as an
-  error naming the tenant. Where no change was due, everything it owes is charged on your transaction.
-  Both hold for a subscription that runs on as well, once the contract it was sold under has run out.
-  With a charge journal the account of the tenant is held from then until you commit, so call
-  `recordDueCharges` for it after the commit: awaited inside your transaction, it waits for that
-  commit and neither ends.
+  Conclude for such a tenant without `tx`, and write the subscription in `within`. A plan change
+  that was due before the end is then made first, and the last periods are charged at its price
+  (`SC-CHG-051`). Where that change was tried and cannot be made, the conclusion is refused with the
+  reason, nothing is charged and the offer stays open. On a transaction of your own the change is
+  not made, since that transaction may hold the subscription it writes: what the subscription owes
+  up to the date of that change is charged on your transaction, what it owes from then on is never
+  charged, and the log says so as an error naming the tenant. Where no change was due, everything it
+  owes is charged on your transaction. Both hold for a subscription that runs on as well, once the
+  contract it was sold under has run out. With a charge journal the account of the tenant is held
+  from then until you commit, so call `recordDueCharges` for it after the commit: awaited inside
+  your transaction, it waits for that commit and neither ends.
 - **A way of your own to conclude** a subscription — a route that writes the subscription and its
   contract itself, without an offer — calls
   `SubscriptionReturnService.takeBackWithin(tenantId, at, by, tx)` from `@saasicat/nest/billing`
@@ -4079,23 +4100,24 @@ detached scope, `effectScope(true).run(() => useEntitlement({ endpoint }))`.
   as it did before —, and refuses as the route does where an end stands that the tenant cannot come
   back from. `assertMayBeTakenBack(tenantId, at)` asks the same before your transaction opens. After
   it, and before your transaction too, call `makeWhatWasDueBeforeTheEnd(tenantId, now)`: it makes a
-  plan change that was due before the end. Where it answers `true`, the tenant has a subscription
-  whose last periods may be uncharged, because the account waited for that change, your renewal had
-  not opened them, or the contract of a subscription that runs on had run out. So call
-  `recordWhatWaited(tenantId, now)` once nothing refuses the conclusion any more; the new contract
-  or window would otherwise leave them uncharged (`SC-CHG-051`, `SC-PRIC-153`). `by`
-  is the actor as your audit log tags it, `web:<email>:<context>` for a person; the lifted reason
-  keeps it, and reads as the tenant's administrator once the tenant is deleted. Write the
-  subscription as running again, its cancellation dates emptied and a pilot's mark taken off, as
-  `TenantSubscriptionWritePort.startAgain` does for the route: a subscription whose cancellation
-  has landed stays ended for the platform, which grants and charges nothing of it. The run that
-  records the ends finds such an end lifted, records none and holds the tenant no second time, and
-  logs an error naming the subscription on every run until its dates are emptied. Mark the route
+  plan change that was due before the end, and throws the refusal where that cannot be made. Where
+  it answers `true`, the tenant has a subscription whose last periods may be uncharged, because the
+  account waited for that change, your renewal had not opened them, or the contract of a
+  subscription that runs on had run out. So call `recordWhatWaited(tenantId, now)` once nothing
+  refuses the conclusion any more; the new contract or window would otherwise leave them uncharged
+  (`SC-CHG-051`, `SC-PRIC-153`). `by` is the actor as your audit log tags it,
+  `web:<email>:<context>` for a person; the lifted reason keeps it, and reads as the tenant's
+  administrator once the tenant is deleted. Write the subscription as running again, its
+  cancellation dates emptied and a pilot's mark taken off, as
+  `TenantSubscriptionWritePort.startAgain` does for the route: a subscription whose cancellation has
+  landed stays ended for the platform, which grants and charges nothing of it. The run that records
+  the ends finds such an end lifted, records none and holds the tenant no second time, and logs an
+  error naming the subscription on every run until its dates are emptied. Mark the route
   `@Returns()` from `@saasicat/nest`, which your guard's `enforce` reads as the platform does, so a
   read-only tenant gets through; nothing that does more than come back, since everything a marked
-  route writes is let through. The platform audits nothing on this path: whoever writes the
-  contract audits the conclusion, as it audits the returns it concludes itself. What it
-  keeps on every path is the end, lifted (`liftedAt`), and its reason.
+  route writes is let through. The platform audits nothing on this path: whoever writes the contract
+  audits the conclusion, as it audits the returns it concludes itself. What it keeps on every path
+  is the end, lifted (`liftedAt`), and its reason.
 - **Where your way does not call it**, nothing is lost: the platform deletes no tenant under a
   contract running past its end (`SC-PRIV-026`), and the operator reads that on the tenant's page.
   But the tenant stays read-only while it pays.
@@ -4133,9 +4155,12 @@ now: show it and let the tenant confirm again. Where a plan change or a retireme
 due before the end is made first and alters `openPeriods`, the answer is
 `409 TENANT_RETURN_PLAN_CHANGE_MADE`, with `preview` as well: until then that time is named at the
 price before the change. The change stays made, with what it charged, so say so and show `preview`.
-The return charges what it compared in its own transaction, holding the subscriber's row: a
-cancellation of the old period's invoice waits for it, and where the charge cannot be written the
-tenant has not come back, and may confirm again.
+Where that change cannot be made, the return is refused with the reason instead, nothing of it is
+written, and there is no `preview`
+([A scheduled plan change comes due](#a-scheduled-plan-change-comes-due)). The return charges what it
+compared in its own transaction, holding the subscriber's row: a cancellation of the old period's
+invoice waits for it, and where the charge cannot be written the tenant has not come back, and may
+confirm again.
 
 **A lower plan or a shorter rhythm waits** for the period already charged to end, as a plan change
 to it would (`SC-PRIC-121`). Until then the same plan or a higher one, in the same rhythm or a longer

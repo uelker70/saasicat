@@ -86,14 +86,20 @@ function theClockMovesOn(t, contracts) {
     };
 }
 
-/** Why a change cannot be made: what the contract or the store answers. */
+/** Why a change cannot be made: what the contract or the store answers, and what a choice is refused with. */
 const REASONS = [
     [
         'its contract is refused',
         'contract',
         () => new UnprocessableEntityException({ code: 'SUBSCRIBER_INCOMPLETE' }),
+        'SUBSCRIBER_INCOMPLETE',
     ],
-    ['the store is down', 'change', () => new Error('connection reset')],
+    [
+        'the store is down',
+        'change',
+        () => new Error('connection reset'),
+        'PLAN_CHANGE_CONTRACT_NOT_WRITTEN',
+    ],
 ];
 
 /** The bypass frame of a database with row-level security, and whether the caller is in it. */
@@ -121,17 +127,17 @@ describe('a change of plan while the one before it is due', () => {
         assert.equal(tenant.asked.length, 1, 'nothing is due the second time');
     });
 
-    for (const [why, place, error] of REASONS) {
-        test(`where ${why}, the plan asked for takes its place, and the month that waited is charged`, async (t) => {
+    for (const [why, place, error, code] of REASONS) {
+        test(`where ${why}, the plan asked for is refused, and what waited waits on`, async (t) => {
             const tenant = await withAChangeDue(t);
             assert.deepEqual(chargedFor(tenant.account), { plan: 49 }, 'premise: December waits');
             tenant.failAt(place, error());
 
-            const { immediate, pendingEffectiveAt } = await tenant.change('ECO');
+            await assert.rejects(tenant.change('ECO'), refusedWith(code));
 
-            assert.deepEqual([immediate, pendingEffectiveAt], [false, utc('2027-01-01')]);
             assert.deepEqual(theRunRecorded(tenant), ONE_FAILURE);
-            assert.deepEqual(chargedFor(tenant.account), { plan: 49 + 49 });
+            assert.equal(tenant.subscription.pendingPlan, 'STANDARD', 'the change is still due');
+            assert.deepEqual(chargedFor(tenant.account), { plan: 49 });
         });
     }
 
@@ -212,17 +218,17 @@ describe('a change of plan while the one before it is due', () => {
         assert.deepEqual([tenant.changesWritten, tenant.audited], [[], []]);
     });
 
-    test('a query port that cannot be read stands in nobody’s way', async (t) => {
+    test('while the query port cannot be read, another plan is refused, and they can still leave', async (t) => {
         const tenant = await withAChangeDue(t, {
             names: () => {
                 throw new Error('connection reset');
             },
         });
 
-        const { pendingEffectiveAt } = await tenant.change('ECO');
-
-        assert.deepEqual(pendingEffectiveAt, utc('2027-01-01'));
+        await assert.rejects(tenant.change('ECO'), refusedWith('PLAN_CHANGE_CONTRACT_NOT_WRITTEN'));
         assert.deepEqual(tenant.changesWritten, []);
+        assert.deepEqual(tenant.subscription.pendingEffectiveAt, DUE, 'the change stays due');
+        assert.ok((await tenant.cancels()).canceledEffectiveAt);
     });
 
     test('at its very moment it is due; a millisecond before, nothing is asked', async (t) => {

@@ -50,6 +50,17 @@ before the run had come: 114 from December, and 99 now (`SC-BUN-106`,
 back neither: both are open and priced beside the plan the tenant keeps, not beside
 the one the change names.
 
+A change a tenant scheduled that is due, was tried and cannot be made refuses another
+plan and a return after the end, on their own or through a checkout offer, with
+nothing written (`SC-CHG-051`). At 490 a year, with the month at 49 chosen from
+1 December and the store failing as they chose 99 on the 10th, they were held to a
+second year: 980 for the two before, and 871.48 now for the first year and December
+to March, 84.48 of it for December. The contract's own code says what to put right,
+with `scheduledChange` beside it, and `503 PLAN_CHANGE_CONTRACT_NOT_WRITTEN` that
+something failed, be it only the reading of what is due. A retirement's move that
+cannot be made on the very day of a change holds that change up no more
+(`SC-CHG-052`).
+
 A contract that names the end of an add-on in place of its move keeps the notice
 period agreed, not the one configured.
 
@@ -81,6 +92,12 @@ period agreed, not the one configured.
 - `SubscriptionBundleRepository.moveToVersion`, `scheduleVersion` and
   `unscheduleVersion` take the caller's transaction last, and write and read back
   on it where one is given.
+- `PendingPlanMaterializationService.makeDueChangeOf` answers `'made'`, `'stands'`
+  or `{ refusal, isMoved }`, a change tried in vain; `RetirementMoveService.makeDueMoveOf`
+  answers `'unread'` where a store failed as it was asked what is due.
+- `TenantPlanSectionI18n` and `PlanChangeWizardI18n` require
+  `scheduledChangeNotMade`, and `PlatformErrorBody` has the optional
+  `scheduledChange`.
 - These contracts take an add-on's price from its version, not from
   `ContractFreezeSourcePort.loadBookedBundles`. One without a price beside the plan
   refuses a switch and leaves a move due.

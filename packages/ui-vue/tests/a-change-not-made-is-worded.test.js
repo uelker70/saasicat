@@ -122,7 +122,12 @@ test('a change that waits for the move to a new version says which of the two co
     ]);
 });
 
-/** What helps from the date of the change on, where neither the catalogue nor a booking does. */
+/** What helps from the date of a change they scheduled on, which refuses every other choice until it is made. */
+const MAKING_THE_CHANGE = {
+    de: 'Weder der Katalog noch das Ende einer Buchung hilft jetzt noch. Bis der Wechsel ausgeführt ist, kann der Mandant kündigen, aber keinen anderen Plan wählen. Berichtigen Sie die Daten in der Anwendung selbst.',
+    en: 'Neither the catalogue nor ending a booking helps any more. Until the change is made, the tenant can cancel but not choose another plan. Correct the data in the application itself.',
+};
+/** What helps from the date of a move on, where neither the catalogue nor a booking does. */
 const CHOOSING_AGAIN = {
     de: 'Weder der Katalog noch das Ende einer Buchung hilft jetzt noch. Der Mandant kann seinen Plan neu wählen. Sonst müssen die Daten in der Anwendung selbst berichtigt werden.',
     en: 'Neither the catalogue nor ending a booking helps any more. The tenant can choose their plan again. Otherwise the data has to be corrected in the application itself.',
@@ -176,7 +181,7 @@ describe('a contract that was refused', () => {
             };
             for (const language of LANGUAGES) {
                 for (const [subscriptionEnded, helps] of [
-                    [false, CHOOSING_AGAIN],
+                    [false, MAKING_THE_CHANGE],
                     [true, ONCE_ENDED],
                 ]) {
                     const wording = worded(language, {
@@ -198,7 +203,7 @@ describe('a contract that was refused', () => {
             textsOf(wording).map((text) => text.match(/“\w+”/)?.[0]),
             ['“Shipping”', '“Archive”'],
         );
-        assert.deepEqual(wording.whatHelps, [CHOOSING_AGAIN.en]);
+        assert.deepEqual(wording.whatHelps, [MAKING_THE_CHANGE.en]);
     });
 
     test('a refusal of the catalogue beside one of the application: each has its own way out', () => {
@@ -213,7 +218,7 @@ describe('a contract that was refused', () => {
             ],
         });
         assert.deepEqual(whatHelps, [
-            CHOOSING_AGAIN.en,
+            MAKING_THE_CHANGE.en,
             'If it stays that way, it has to be put right in the application.',
         ]);
     });
@@ -224,7 +229,7 @@ describe('a contract that was refused', () => {
         assert.deepEqual(textsOf(wording), [
             `The contract for the new plan was refused: This add-on has no price for the STARTER plan in this billing cycle, so it cannot be booked here.`,
         ]);
-        assert.deepEqual(wording.whatHelps, [CHOOSING_AGAIN.en]);
+        assert.deepEqual(wording.whatHelps, [MAKING_THE_CHANGE.en]);
     });
 
     test('any other refusal is told in its own words, and sends nobody to the catalogue or the tenant', () => {
@@ -249,7 +254,7 @@ describe('a contract that was refused', () => {
         }
     });
 
-    test('a move whose new version takes no bookings has the same way out, and none once no run makes it', () => {
+    test('a move whose new version takes no bookings: the tenant can choose again while it runs, and nothing helps once no run makes it', () => {
         const TEXT = {
             de: 'Die neue Planversion lässt sich nicht buchen.',
             en: 'The new plan version cannot be booked.',

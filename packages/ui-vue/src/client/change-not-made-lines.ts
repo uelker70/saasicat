@@ -82,7 +82,8 @@ const NO_RUN_TO_NAME: Reasons = new Set([
 /**
  * Refusals the terms of a published version cause. The administration edits no
  * version that is published, and an add-on ran on the date whenever its booking
- * ends, so from the date on only another choice, or the application, moves them.
+ * ends, so from the date on only the application moves them, or another choice
+ * where nothing the tenant scheduled themselves refuses that.
  */
 const REFUSED_FOR_WHAT_IS_PUBLISHED: ReadonlySet<string> = new Set([
     BILLING_ERROR_CODES.BUNDLE_INCOMPATIBLE_WITH_PLAN,
@@ -122,7 +123,8 @@ export function changeNotMadeWording(
                       ...new Set(
                           told.flatMap(
                               ({ reason, refusal }) =>
-                                  whatHelps(reason, refusal, subscriptionEnded, words) ?? [],
+                                  whatHelps(reason, refusal, { kind, subscriptionEnded }, words) ??
+                                  [],
                           ),
                       ),
                   ],
@@ -152,10 +154,11 @@ function chargingText(
 function whatHelps(
     { reason, code }: AdminChangeNotMadeReason,
     refusal: string | null,
-    subscriptionEnded: boolean,
+    { kind, subscriptionEnded }: Pick<AdminChangeNotMade, 'kind' | 'subscriptionEnded'>,
     { whatHelps: helps }: ChangeNotMadeMessages['detail']['changesNotMade'],
 ): string | null {
-    const pastTheCatalogue = subscriptionEnded ? helps.onceEnded : helps.choosingAgain;
+    const whileItRuns = kind === 'scheduled-change' ? helps.makingTheChange : helps.choosingAgain;
+    const pastTheCatalogue = subscriptionEnded ? helps.onceEnded : whileItRuns;
     if (reason === 'replacement-not-bookable') return pastTheCatalogue;
     if (refusal === null || code === null) return null;
     return REFUSED_FOR_WHAT_IS_PUBLISHED.has(code) ? pastTheCatalogue : helps.theApplication;

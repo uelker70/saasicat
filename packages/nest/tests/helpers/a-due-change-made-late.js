@@ -119,6 +119,14 @@ async function aChangeScheduled(t, installation) {
             at(moment);
             return world.book(version);
         },
+        chooseOn: (moment, { key, id }) => {
+            at(moment);
+            return world.routes('TenantBillingController').changePlan(world.request, {
+                plan: key,
+                billingCycle: 'MONTHLY',
+                planVersionId: id,
+            });
+        },
         renewOn: (moment) => renewedAt(world, at(moment)),
         makeDueOn: (moment) => changes.materializeDuePlanChanges(at(moment)),
     };
@@ -207,6 +215,40 @@ export async function assertARunThatFailedIsMadeUpFor(t, installation) {
         ...FROM_THE_DATE,
         ...AND_THE_MONTH_AFTER,
     ]);
+}
+
+/**
+ * The database refuses the contract of the change as the tenant chooses BUSINESS
+ * after all: the choice is refused with nothing written. Asked again, the change
+ * is made and the month charged at its price, and BUSINESS begins at once.
+ */
+export async function assertAChoiceIsRefusedWithTheChange(t, installation) {
+    const world = await aChangeScheduled(t, installation);
+    await world.renewOn(DUE_ON);
+    const stands = async () => [
+        await world.rows('subscriptions', TENANT),
+        await world.rows('subscription_bundles', TENANT),
+        await contractsOf(world),
+        await charged(world),
+    ];
+    const before = await stands();
+
+    await withEveryRowRefused(world, 'contract_line_items', () =>
+        assert.rejects(
+            world.chooseOn(CANCELLED_ON, BUSINESS),
+            refusedWith('PLAN_CHANGE_CONTRACT_NOT_WRITTEN'),
+        ),
+    );
+    assert.deepEqual(await stands(), before);
+
+    await assert.rejects(
+        world.chooseOn(CANCELLED_ON, BUSINESS),
+        refusedWith('SUBSCRIPTION_CHANGED'),
+    );
+    await assertOnStandardIn(world, DUE_ON, A_MONTH_LATER);
+    await assertAccountHolds(world, [...PAID_ON_BUSINESS, ...FROM_THE_DATE]);
+    const { immediate } = await world.chooseOn(CANCELLED_ON, BUSINESS);
+    assert.equal(immediate, true);
 }
 
 /** No run came, and the tenant cancels: the change is made first, and the cancellation lands on its month. */

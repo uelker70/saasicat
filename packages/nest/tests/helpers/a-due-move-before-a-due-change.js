@@ -199,6 +199,38 @@ export async function assertAReturnMakesBoth(t, installation) {
 
 /**
  * BUSINESS paid by the year, chosen by the month from the end of that year, and
+ * replaced on that very day, while the database refuses the contract of the
+ * replacement: the run makes the change without the move. Made five days later,
+ * the move prices the month from the same date.
+ */
+export async function assertAMoveThatFailsOnTheDayHoldsNoChangeUp(t, installation) {
+    const yearEnds = '2027-11-16';
+    const world = await aTenantWithBoth(t, installation, {
+        billingCycle: 'YEARLY',
+        retiredFrom: yearEnds,
+        changesOn: yearEnds,
+        pendingPlan: BUSINESS,
+    });
+
+    const made = await withEveryRowRefused(
+        world,
+        'contract_line_items',
+        () => world.makesTheChanges(yearEnds),
+        `"sourceVersionId" IS DISTINCT FROM '${BUSINESS_2.id}'`,
+    );
+    assert.deepEqual(made, { applied: 1 });
+    const [{ planVersionId, billingCycle }] = await world.rows('subscriptions', TENANT);
+    assert.deepEqual([planVersionId, billingCycle], [BUSINESS.id, 'MONTHLY']);
+
+    assert.deepEqual(await world.makesTheMoves('2027-11-21'), { moved: 1, failed: 0 });
+    await assertAccountHolds(world, [
+        ['plan', BUSINESS.yearlyNet, '2026-11-16', yearEnds],
+        ['plan', 84, yearEnds, '2027-12-16'],
+    ]);
+}
+
+/**
+ * BUSINESS paid by the year, chosen by the month from the end of that year, and
  * replaced a month later: the run of the moves, the first to come, leaves the
  * move until the change is made. The month in between costs 89, and 84 from the
  * date of the move.

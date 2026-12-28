@@ -78,6 +78,8 @@ export const PLACES = ['change', 'end', 'record', 'contract', 'commit'];
  *   written the plan and holds the lock; `beside(write)` commits `write` on
  *   another connection.
  * - `failAt(place, error)`: the store throws `error` there, once.
+ * - `queryFailsOnce()`: the application's query for due changes throws, the next
+ *   time it is asked.
  *
  * `binds(input)` names the version the store binds for a change, in place of
  * the one it is given, and `changesWritten` is what it was given.
@@ -344,9 +346,14 @@ export async function aTenantChangingItsPlan(t, options = {}) {
     const { scheduledChangesAreMade = true, names = (found) => found, rlsBypass = null } = options;
     const settings = { timeZone: options.timeZone ?? 'UTC' };
     const dueByTheAccount = dueChangesOf(account);
+    let queryIsDown = false;
     const query = {
-        findDuePendingPlanChanges: async (now) =>
-            names(await dueByTheAccount.findDuePendingPlanChanges(now), now),
+        async findDuePendingPlanChanges(now) {
+            const found = await dueByTheAccount.findDuePendingPlanChanges(now);
+            if (!queryIsDown) return names(found, now);
+            queryIsDown = false;
+            throw new Error('the application cannot say which changes are due');
+        },
     };
     const moves = new RetirementMoveService(
         usage,
@@ -689,6 +696,7 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         beforeAnAddOnEnds: (work) => (hooks.beforeAnAddOnEnds = work),
         whileItWrites: (work) => (hooks.whileItWrites = work),
         failAt: (place, error) => (hooks.fault = { place, error }),
+        queryFailsOnce: () => void (queryIsDown = true),
         /** Changes to `plan` at the version its preview shows, as the page does. */
         change: (plan, billingCycle = 'MONTHLY') =>
             routes.changePlan(REQUEST, {

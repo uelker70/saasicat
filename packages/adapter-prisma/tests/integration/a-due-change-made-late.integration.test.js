@@ -13,6 +13,7 @@ import pg from 'pg';
 
 import { prismaPersistence } from '../../dist/index.js';
 import {
+    assertAChoiceIsRefusedWithTheChange,
     assertACancellationMakesTheDueChangeFirst,
     assertARunThatFailedIsMadeUpFor,
     assertAnAddOnBookedSinceCountsFromItsBooking,
@@ -20,6 +21,7 @@ import {
 } from '../../../nest/tests/helpers/a-due-change-made-late.js';
 import {
     assertACancellationMakesBoth,
+    assertAMoveThatFailsOnTheDayHoldsNoChangeUp,
     assertAReturnMakesBoth,
     assertTheMoveWaitsForAnEarlierChange,
     assertTheRunMakesTheMoveFirst,
@@ -51,6 +53,10 @@ describe('a scheduled plan change made after its date, against PostgreSQL', () =
         assertACancellationMakesTheDueChangeFirst(t, installation));
 
     // @requirement SC-CHG-051 — While a change is due, acting and cancelling go by the plan it changes to
+    test('the database refuses the change as the tenant chooses another plan: refused with nothing written, and made when asked again', (t) =>
+        assertAChoiceIsRefusedWithTheChange(t, installation));
+
+    // @requirement SC-CHG-051 — While a change is due, acting and cancelling go by the plan it changes to
     // @requirement SC-PRIC-109 — No charge is paid back, except the unused rest of what ends at once
     test('no run yet, and the tenant books an add-on that holds theirs: the change is made first, and theirs is credited once', (t) =>
         assertAnAddOnBookedSinceCountsFromItsBooking(t, installation));
@@ -70,4 +76,8 @@ describe('a scheduled plan change made after its date, against PostgreSQL', () =
     // @requirement SC-CHG-052 — A scheduled change waits for a retirement's move that is due before it
     test('a retirement’s move due after it, and its run the first to come: the move waits, and each is charged from its date', (t) =>
         assertTheMoveWaitsForAnEarlierChange(t, installation));
+
+    // @requirement SC-CHG-052 — A scheduled change waits for a retirement's move that is due before it
+    test('a retirement’s move due on its day that the database refuses: the change is made without it, and the month costs the replacement', (t) =>
+        assertAMoveThatFailsOnTheDayHoldsNoChangeUp(t, installation));
 });

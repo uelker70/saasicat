@@ -99,9 +99,13 @@ export const tenantsMessages = defineMessages(
                         'Das Zusatzpaket „{bundleName}“ wird jährlich abgerechnet und passt nicht zu einem monatlich abgerechneten Plan: Es liefe noch, wenn der Plan schon enden kann.',
                 },
                 // What still helps once the date of the change has come, said once
-                // after all the reasons: while the subscription runs its tenant
-                // can choose again, and once it has ended nobody can.
+                // after all the reasons. Beside a move the tenant can choose their
+                // plan again while the subscription runs. The change they scheduled
+                // themselves refuses that until it is made, and once the
+                // subscription has ended nobody chooses.
                 whatHelps: {
+                    makingTheChange:
+                        'Weder der Katalog noch das Ende einer Buchung hilft jetzt noch. Bis der Wechsel ausgeführt ist, kann der Mandant kündigen, aber keinen anderen Plan wählen. Berichtigen Sie die Daten in der Anwendung selbst.',
                     choosingAgain:
                         'Weder der Katalog noch das Ende einer Buchung hilft jetzt noch. Der Mandant kann seinen Plan neu wählen. Sonst müssen die Daten in der Anwendung selbst berichtigt werden.',
                     onceEnded:
@@ -409,6 +413,8 @@ export const tenantsMessages = defineMessages(
                         'The add-on “{bundleName}” is billed yearly and cannot run beside a monthly plan: it would still be committed on every day the plan could end.',
                 },
                 whatHelps: {
+                    makingTheChange:
+                        'Neither the catalogue nor ending a booking helps any more. Until the change is made, the tenant can cancel but not choose another plan. Correct the data in the application itself.',
                     choosingAgain:
                         'Neither the catalogue nor ending a booking helps any more. The tenant can choose their plan again. Otherwise the data has to be corrected in the application itself.',
                     onceEnded:

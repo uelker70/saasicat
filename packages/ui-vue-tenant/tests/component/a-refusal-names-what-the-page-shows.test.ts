@@ -57,6 +57,7 @@ interface Refusal {
     featureKey?: string;
     featureKeys?: readonly string[];
     offers?: readonly string[];
+    scheduledChange?: { planKey: string };
 }
 
 const said = (body: Refusal, i18n: TenantPlanSectionI18n = NAMED): string =>
@@ -108,6 +109,28 @@ describe('a refusal the tenant reads', () => {
         });
         expect(locked).toContain('Dokumente');
         expect(locked).not.toContain('DMS');
+    });
+
+    // @requirement SC-CHG-051 — While a change is due, acting and cancelling go by the plan it changes to
+    test('about the change scheduled before says which one, and that nothing was changed', () => {
+        const incomplete = {
+            code: 'SUBSCRIBER_IDENTITY_INCOMPLETE',
+            message: 'The billing address is not complete yet.',
+            params: { missing: ['street', 'city'] },
+        };
+        const about = { ...incomplete, scheduledChange: { planKey: 'BIZ' } };
+
+        expect(said(about)).toBe(
+            `Ihr vorgemerkter Wechsel zu Business konnte noch nicht ausgeführt werden, deshalb wurde nichts geändert. Grund: ${said(incomplete)}`,
+        );
+        const english: TenantPlanSectionI18n = { ...DEFAULT_I18N_EN, issueNames: NAMES };
+        expect(said(about, english)).toBe(
+            `Your scheduled change to Business could not be made yet, so nothing was changed. Reason: ${said(incomplete, english)}`,
+        );
+        expect(said(about, DEFAULT_I18N_EN)).toContain('scheduled change to BIZ could not');
+        expect(said({ ...about, code: 'NOBODY_WORDED_IT', message: 'NOBODY_WORDED_IT' })).toBe(
+            DEFAULT_I18N_DE.requestFailed,
+        );
     });
 
     test('names a billing cycle and a reason in the language of the page', () => {

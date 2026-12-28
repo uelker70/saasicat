@@ -41,7 +41,8 @@ const refreshes = ({ account, freeze }) =>
 
 /**
  * A tenant of `options` for whom `meanwhile(tenant)` happens once, as the
- * application's query first names the changes due after `passes` was called.
+ * application's query first names the changes due after `passes` was called:
+ * those of `named`, where it answers one, or else all of them.
  */
 async function aTenantBesideWork(t, options, meanwhile) {
     let isAwaited = false;
@@ -49,11 +50,10 @@ async function aTenantBesideWork(t, options, meanwhile) {
         heals: true,
         ...options,
         async names(found) {
-            if (isAwaited) {
-                isAwaited = false;
-                await meanwhile(tenant);
-            }
-            return found;
+            if (!isAwaited) return found;
+            isAwaited = false;
+            const { named = found } = (await meanwhile(tenant)) ?? {};
+            return named;
         },
     });
     return { ...tenant, passes: () => (isAwaited = true) };
@@ -138,11 +138,11 @@ describe('a tenant changes the plan while what is due is made', () => {
         assert.deepEqual(charged, [490, 49 + 10.45, 52 + 12 + 40.94, 99 + 12]);
     });
 
-    test('a change that cannot be made took a while: the move is made all the same', async (t) => {
+    test('a change the application does not name took a while: the move is made all the same', async (t) => {
         const tenant = await aTenantBesideWork(t, {}, async (one) => {
             one.at(later(5));
             await refreshes(one);
-            throw new Error('the store is down');
+            return { named: [] };
         });
         tenant.schedule({ plan: 'STANDARD', names: null, cycle: 'YEARLY', at: DECEMBER });
         await tenant.tellsOfTheRetirement('pv-standard', 'pv-standard-3', JANUARY);

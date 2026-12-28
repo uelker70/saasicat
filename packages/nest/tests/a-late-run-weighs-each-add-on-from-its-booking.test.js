@@ -330,8 +330,7 @@ const LATE = [[TWO_WEEKS_LATE, makesBoth]];
 /**
  * That tenant with Office, moved onto `replacement` from `movesOn`, who
  * scheduled `change` and books Planner at `booked`, `steps` taken beside it;
- * renewed at the first night of each month. No run can read the version
- * `cannotRead`, so none makes a change to it.
+ * renewed at the first night of each month.
  */
 async function aTenantWithBothDue(
     t,
@@ -340,7 +339,6 @@ async function aTenantWithBothDue(
         movesOn = DECEMBER,
         change,
         booked = THE_FIFTEENTH,
-        cannotRead = null,
         steps,
         ...options
     },
@@ -354,7 +352,6 @@ async function aTenantWithBothDue(
     tenant.at(at('2026-11-16T09:00'));
     await tenant.tellsOfTheRetirement('pv-standard', replacement, movesOn);
     tenant.schedule(change);
-    if (cannotRead) tenant.losesTheVersion(cannotRead);
     const renewal = (start) => [
         minutesAfter(start, 180),
         ({ account }) => account.renew(new Date()),
@@ -527,17 +524,19 @@ const chargedFromNewYear = async (tenant) => {
     return tenant.chargedBy(MONTHS);
 };
 
-/** Who makes the move of 1 December while the change to ECO of the 2nd fails. */
+/** Who makes the move of 1 December while the change to ECO of the 2nd is made by no run. */
 const MOVED_BY = {
     'a late run made the move': { steps: LATE, chosenAt: THE_TWENTIETH },
     'their click makes the move': { steps: [], chosenAt: A_MINUTE_LATER },
 };
 
-/** That tenant on 20 December, who does `act` while the change to ECO fails at every run. */
-const actsWhileEcoFails = (t, { steps, act, ...options }) =>
+/** A query of the application that names no change to ECO, so that no run makes one. */
+const allButEco = (found) => found.filter(({ pendingPlan }) => pendingPlan !== 'ECO');
+/** That tenant on 20 December, who does `act` while no run makes the change to ECO. */
+const actsWhileNoRunMakesEco = (t, { steps, act, ...options }) =>
     aTenantWithBothDue(t, {
         change: { ...TO_ECO, at: THE_SECOND },
-        cannotRead: 'pv-eco',
+        names: allButEco,
         steps: [...steps, [THE_TWENTIETH, act]],
         ...options,
     });
@@ -582,14 +581,14 @@ describe('a click on BUSINESS that changes nothing, while the change to ECO is s
 
 // @requirement SC-SUB-061 — A retirement's move ends, on its date, the add-ons the replacement includes
 // @requirement SC-CHG-051 — While a change is due, acting and cancelling go by the plan it changes to
-describe('a tenant who takes the place of a due change that fails at every run', () => {
+describe('a tenant who takes the place of a due change that no run makes', () => {
     for (const [what, { steps, chosenAt }] of Object.entries(MOVED_BY)) {
         for (const [does, plan, months, bound] of [
             ['changes to BUSINESS', 'BUSINESS', [64, 84.86, 109], 'pv-business'],
             ['stays on STANDARD', 'STANDARD', [64, 66.67, 62], 'pv-standard-5'],
         ]) {
             test(`pays Office until they choose: ${what}, and the tenant ${does}`, async (t) => {
-                const tenant = await actsWhileEcoFails(t, {
+                const tenant = await actsWhileNoRunMakesEco(t, {
                     steps,
                     act: changesTo(plan, chosenAt),
                 });
@@ -604,7 +603,7 @@ describe('a tenant who takes the place of a due change that fails at every run',
 
     for (const [what, { steps, chosenAt }] of Object.entries(MOVED_BY)) {
         test(`pays Office until they choose ECO again and then STANDARD after all: ${what}`, async (t) => {
-            const tenant = await actsWhileEcoFails(t, {
+            const tenant = await actsWhileNoRunMakesEco(t, {
                 steps: [...steps, [THE_TWENTY_FIRST, ({ change }) => change('STANDARD')]],
                 act: changesTo('ECO', chosenAt),
             });
@@ -626,7 +625,7 @@ describe('a tenant who takes the place of a due change that fails at every run',
                     ({ change }) =>
                         change(plan),
             );
-            const tenant = await actsWhileEcoFails(t, {
+            const tenant = await actsWhileNoRunMakesEco(t, {
                 steps: [...LATE, [THE_TWENTY_FIRST, second], [THE_TWENTY_SECOND, third]],
                 act: first,
             });
@@ -652,7 +651,7 @@ describe('a tenant who takes the place of a due change that fails at every run',
         ],
     ]) {
         test(`keeps Office to its own day at every choice: ${what}`, async (t) => {
-            const tenant = await actsWhileEcoFails(t, {
+            const tenant = await actsWhileNoRunMakesEco(t, {
                 steps: [...LATE, [THE_TWENTY_FIRST, ({ change }) => change('STANDARD')]],
                 async act(asked) {
                     await asked.change('ECO');
@@ -666,7 +665,7 @@ describe('a tenant who takes the place of a due change that fails at every run',
     }
 
     test('has Office weighed at the next choice where the store failed at the one before', async (t) => {
-        const tenant = await actsWhileEcoFails(t, {
+        const tenant = await actsWhileNoRunMakesEco(t, {
             steps: [...LATE, [THE_TWENTY_FIRST, ({ change }) => change('STANDARD')]],
             async act(asked) {
                 asked.failAt('end', new Error('the store is down'));
@@ -680,7 +679,7 @@ describe('a tenant who takes the place of a due change that fails at every run',
     });
 
     test('has Office weighed where they activate the version they are on after the store failed at a choice', async (t) => {
-        const tenant = await actsWhileEcoFails(t, {
+        const tenant = await actsWhileNoRunMakesEco(t, {
             steps: [...LATE, [THE_TWENTY_FIRST, ({ activates }) => activates('STANDARD')]],
             onSale: { ...ON_SALE, STANDARD: 'pv-standard-5' },
             async act(asked) {
@@ -704,7 +703,7 @@ describe('a tenant who takes the place of a due change that fails at every run',
         'before any run made the move': { steps: [] },
     })) {
         test(`pays Office until they activate the plan they stay on: ${what}`, async (t) => {
-            const tenant = await actsWhileEcoFails(t, {
+            const tenant = await actsWhileNoRunMakesEco(t, {
                 ...options,
                 onSale: { ...ON_SALE, STANDARD: 'pv-standard-5' },
                 act: ({ activates }) => activates('STANDARD'),
@@ -727,7 +726,7 @@ describe('a tenant who takes the place of a due change that fails at every run',
         },
     })) {
         test(`pays Office until they activate the plan they stay on, ${what}`, async (t) => {
-            const tenant = await actsWhileEcoFails(t, {
+            const tenant = await actsWhileNoRunMakesEco(t, {
                 steps: options.movesOn ? [] : LATE,
                 ...options,
                 act: ({ activates }) => activates('STANDARD'),
@@ -744,7 +743,7 @@ describe('a tenant who takes the place of a due change that fails at every run',
         ['a year', 'YEARLY', [505, 15.16, 10], at('2027-11-01T00:00')],
     ]) {
         test(`pays Office until their cancellation settles the change to ECO they chose again: by ${rhythm}`, async (t) => {
-            const tenant = await actsWhileEcoFails(t, {
+            const tenant = await actsWhileNoRunMakesEco(t, {
                 cycle,
                 steps: [...LATE, [THE_TWENTY_FIRST, ({ cancels }) => cancels()]],
                 act: ({ change }) => change('ECO', cycle),
@@ -758,7 +757,7 @@ describe('a tenant who takes the place of a due change that fails at every run',
     }
 
     test('has Office weighed by ECO where their cancellation lands after it: none ends', async (t) => {
-        const tenant = await actsWhileEcoFails(t, {
+        const tenant = await actsWhileNoRunMakesEco(t, {
             steps: LATE,
             act: ({ cancels }) => cancels(),
         });
@@ -783,7 +782,7 @@ describe('a tenant who takes the place of a due change that fails at every run',
     });
 
     test('pays Office to the booking that ends it where the move was made on the day', async (t) => {
-        const tenant = await actsWhileEcoFails(t, {
+        const tenant = await actsWhileNoRunMakesEco(t, {
             steps: ordersOf(DECEMBER, THE_SECOND, THE_FIFTEENTH)['each on its day'],
             act: ({ change }) => change('BUSINESS'),
         });
@@ -794,7 +793,7 @@ describe('a tenant who takes the place of a due change that fails at every run',
 
     for (const place of ['end', 'record', 'contract']) {
         test(`pays Office on where the store fails as they stay, at the ${place}, and is not held up`, async (t) => {
-            const tenant = await actsWhileEcoFails(t, {
+            const tenant = await actsWhileNoRunMakesEco(t, {
                 steps: LATE,
                 async act(asked) {
                     asked.failAt(place, new Error('the store is down'));
@@ -809,7 +808,7 @@ describe('a tenant who takes the place of a due change that fails at every run',
     }
 
     test('keeps Office where another request cancels Planner as it is weighed', async (t) => {
-        const tenant = await actsWhileEcoFails(t, {
+        const tenant = await actsWhileNoRunMakesEco(t, {
             steps: LATE,
             async act(asked) {
                 const before = asked.moveAttempts();
@@ -827,7 +826,7 @@ describe('a tenant who takes the place of a due change that fails at every run',
     });
 
     test('keeps every add-on the plan they stay on does not include', async (t) => {
-        const tenant = await actsWhileEcoFails(t, {
+        const tenant = await actsWhileNoRunMakesEco(t, {
             replacement: 'pv-standard-3',
             steps: LATE,
             act: ({ change }) => change('STANDARD'),
@@ -838,7 +837,7 @@ describe('a tenant who takes the place of a due change that fails at every run',
     });
 
     test('has no add-on ended by the end of the subscription, which ends them all', async (t) => {
-        const tenant = await actsWhileEcoFails(t, {
+        const tenant = await actsWhileNoRunMakesEco(t, {
             steps: [],
             async act(asked) {
                 const { endsIt } = endsAtOnceUnder(asked, { featureKey: 'BASIC', from: DECEMBER });
@@ -853,8 +852,36 @@ describe('a tenant who takes the place of a due change that fails at every run',
 });
 
 // @requirement SC-SUB-061 — A retirement's move ends, on its date, the add-ons the replacement includes
+// @requirement SC-CHG-051 — While a change is due, acting and cancelling go by the plan it changes to
+test('a choice refused for the change that could not be made weighs nothing left to it', async (t) => {
+    const tenant = await aTenantWithBothDue(t, {
+        change: { ...TO_ECO, at: THE_SECOND },
+        steps: [
+            ...LATE,
+            [
+                THE_TWENTIETH,
+                async (asked) => {
+                    asked.losesTheVersion('pv-eco');
+                    const locks = asked.moveAttempts();
+                    const before = await asked.stands();
+                    await assert.rejects(
+                        asked.change('STANDARD'),
+                        refusedWith('PLAN_CHANGE_CONTRACT_NOT_WRITTEN'),
+                    );
+                    assert.deepEqual(await asked.stands(), before);
+                    assert.equal(asked.moveAttempts(), locks);
+                },
+            ],
+        ],
+        names: (found, now) => (now < THE_TWENTIETH ? [] : found),
+    });
+
+    assert.equal(bookingOf(tenant, OFFICE).canceledAt, null);
+});
+
+// @requirement SC-SUB-061 — A retirement's move ends, on its date, the add-ons the replacement includes
 test('nothing left to a change is weighed while that change is still to come', async (t) => {
-    const tenant = await actsWhileEcoFails(t, { steps: LATE, act: async () => {} });
+    const tenant = await actsWhileNoRunMakesEco(t, { steps: LATE, act: async () => {} });
     const before = await tenant.stands();
 
     await tenant.ports.dueMoves.weighWhatWasLeftToAChange('t1', new Date());
@@ -942,7 +969,7 @@ describe('ECO chosen again for the new year, with the move of 1 December made be
 
 // @requirement SC-SUB-061 — A retirement's move ends, on its date, the add-ons the replacement includes
 test('nothing left to a change is weighed once the subscription has ended', async (t) => {
-    const tenant = await actsWhileEcoFails(t, {
+    const tenant = await actsWhileNoRunMakesEco(t, {
         steps: LATE,
         async act(asked) {
             asked.failAt('end', new Error('the store is down'));

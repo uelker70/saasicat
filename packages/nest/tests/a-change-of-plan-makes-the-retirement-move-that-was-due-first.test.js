@@ -128,7 +128,7 @@ describe('a change of plan between the date of a retirement and its run', () => 
     });
 
     // @requirement SC-CHG-052 — A scheduled change waits for a retirement's move that is due before it
-    test('a move that cannot be made and a change scheduled for its date: the change waits for the move, and the tenant is not asked again', async (t) => {
+    test('a move that cannot be made and a change scheduled for its date: the change is made without it, and the tenant is asked again', async (t) => {
         const tenant = await throughTheNights(t, {
             tenant: sinceAYear(),
             steps: [
@@ -144,18 +144,14 @@ describe('a change of plan between the date of a retirement and its run', () => 
             until: '2026-12-02',
             order: ORDER,
         });
-        assert.deepEqual(refused(tenant), []);
+        assert.deepEqual(refused(tenant), ['SUBSCRIPTION_CHANGED']);
         assert.deepEqual(
             tenant.audited.map(({ action, changes }) => [action, changes.reason]),
-            [
-                ['PLAN_VERSION_RETIREMENT_MOVE_FAILED', 'contract-not-written'],
-                ['SCHEDULED_PLAN_CHANGE_FAILED', 'retirement-move-not-made'],
-            ],
+            [['PLAN_VERSION_RETIREMENT_MOVE_FAILED', 'contract-not-written']],
         );
-        // Neither was made, so what they ask for is decided beside the year
-        // that stands, and takes the place of the month scheduled.
+        // The year is over, so BUSINESS begins beside the month and at once.
         const { plan, billingCycle, pendingPlan } = tenant.account.subscription;
-        assert.deepEqual([plan, billingCycle, pendingPlan], ['STANDARD', 'YEARLY', 'BUSINESS']);
+        assert.deepEqual([plan, billingCycle, pendingPlan], ['BUSINESS', 'MONTHLY', null]);
     });
 
     test('a move that cannot be made keeps nobody from changing, and is recorded as by the run', async (t) => {

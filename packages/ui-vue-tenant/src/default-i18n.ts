@@ -510,6 +510,12 @@ export interface TenantPlanSectionI18n extends TaxNoteI18n, IssueSentenceI18n {
     billingAddressIncomplete: string;
     /** `{reason}` is the tax adapter's own sentence. */
     billingDetailsTaxRefusal: string;
+    /**
+     * Around the reason another plan, or a return, is refused with while the
+     * change scheduled before it is due and cannot be made: `{plan}` is the plan
+     * that change leads to, `{reason}` the sentence of the refusal.
+     */
+    scheduledChangeNotMade: string;
     /** In place of a tax identifier the subscriber has none of. */
     billingDetailsNotStated: string;
     /** Why the name and the tax identifiers are not a form: the operator corrects them. */
@@ -1187,6 +1193,8 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
         'Ihre Rechnungsadresse ist noch nicht vollständig. Bitte ergänzen Sie unter „{section}“: {fields}.',
     billingDetailsTaxRefusal:
         'Für Ihren Fall können wir die Umsatzsteuer noch nicht berechnen ({reason}). Bitte melden Sie sich bei uns.',
+    scheduledChangeNotMade:
+        'Ihr vorgemerkter Wechsel zu {plan} konnte noch nicht ausgeführt werden, deshalb wurde nichts geändert. Grund: {reason}',
     billingDetailsNotStated: 'nicht angegeben',
     billingDetailsIdentityNote:
         'Firmenname und Steuernummern ändern wir auf Anfrage, denn auf sie lauten Ihre Verträge und Rechnungen.',
@@ -1713,6 +1721,8 @@ export const DEFAULT_I18N_EN: TenantPlanSectionI18n = {
         'Your billing address is not complete yet. Please add under “{section}”: {fields}.',
     billingDetailsTaxRefusal:
         'We cannot work out the VAT for your case yet ({reason}). Please get in touch with us.',
+    scheduledChangeNotMade:
+        'Your scheduled change to {plan} could not be made yet, so nothing was changed. Reason: {reason}',
     billingDetailsNotStated: 'not stated',
     billingDetailsIdentityNote:
         'We change the company name and tax identifiers on request, because your contracts and invoices are made out to them.',
@@ -2062,6 +2072,7 @@ export function planChangeWizardI18n(i18n: TenantPlanSectionI18n): PlanChangeWiz
         billingDetailsTitle: i18n.billingDetailsTitle,
         billingAddressIncomplete: i18n.billingAddressIncomplete,
         billingDetailsTaxRefusal: i18n.billingDetailsTaxRefusal,
+        scheduledChangeNotMade: i18n.scheduledChangeNotMade,
         requestFailed: i18n.requestFailed,
         billingDetailsAddressLine1: i18n.billingDetailsAddressLine1,
         billingDetailsAddressLine2: i18n.billingDetailsAddressLine2,

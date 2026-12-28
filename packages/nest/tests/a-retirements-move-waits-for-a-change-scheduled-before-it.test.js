@@ -159,9 +159,22 @@ describe('a tenant who acts before either is made', () => {
         assert.deepEqual([isBoundTo(tenant), recorded(tenant)], ['pv-standard', [CHANGE_FAILED]]);
     });
 
+    test('changes the plan while the change fails: refused, and the move is not made ahead of it', async (t) => {
+        const tenant = await aTenantWithBoth(t);
+        tenant.at(at('2027-01-05T09:00'));
+        tenant.failAt('change', DOWN());
+
+        await assert.rejects(
+            tenant.change('BUSINESS'),
+            refusedWith('PLAN_CHANGE_CONTRACT_NOT_WRITTEN'),
+        );
+
+        assert.deepEqual([isBoundTo(tenant), recorded(tenant)], ['pv-standard', [CHANGE_FAILED]]);
+    });
+
     // The year they chose from December is never made, and what they ask for
     // now takes its place: left waiting, nobody would charge January.
-    describe('and whose change cannot be made', () => {
+    describe('and whose change no run can make', () => {
         const aTenantWhoseChangeFails = async (t, options) => {
             const tenant = await aTenantWithBoth(t, {
                 cycle: 'MONTHLY',

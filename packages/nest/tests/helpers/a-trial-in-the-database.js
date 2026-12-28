@@ -413,11 +413,14 @@ export async function secondWaitsForFirst({ watch }, table, first, second) {
 
 const REFUSES_EVERY_ROW = 'refuses_every_row';
 
-/** Runs `work` while the database refuses every row written to `table`, handing it the name of what refuses them. */
-export async function withEveryRowRefused({ pool }, table, work) {
+/**
+ * Runs `work` while the database refuses every row written to `table`, but those
+ * `unless` holds for, handing it the name of what refuses them.
+ */
+export async function withEveryRowRefused({ pool }, table, work, unless = 'false') {
     // Not checked against the rows that stand, so only what is written from now on fails.
     await pool.query(
-        `ALTER TABLE "${table}" ADD CONSTRAINT ${REFUSES_EVERY_ROW} CHECK (false) NOT VALID`,
+        `ALTER TABLE "${table}" ADD CONSTRAINT ${REFUSES_EVERY_ROW} CHECK (${unless}) NOT VALID`,
     );
     try {
         return await work(REFUSES_EVERY_ROW);

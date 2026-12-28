@@ -323,7 +323,9 @@ export const BILLING_ERROR_CODES = {
      * of the plan could be read for the contract to name: nothing changed and
      * nothing is charged; the caller may try again (`SC-CHG-048`). A contract
      * refused for a reason of its own — the subscriber, the tax, the rhythm —
-     * is answered with that reason's code instead.
+     * is answered with that reason's code instead. A plan chosen, or a return
+     * after an end, is refused in the same two ways where the change the tenant
+     * scheduled before it is due and cannot be made (`SC-CHG-051`).
      */
     PLAN_CHANGE_CONTRACT_NOT_WRITTEN: 'PLAN_CHANGE_CONTRACT_NOT_WRITTEN',
     /**
@@ -1935,4 +1937,11 @@ export interface PlatformErrorBody {
      * (`writeMoneyParams`, `SC-UI-033`).
      */
     moneyParams?: readonly string[];
+    /**
+     * Set where a plan chosen, or a return after an end, is refused because the
+     * change the tenant scheduled before it is due and its contract is refused:
+     * the plan that change leads to. `code` and `params` are then the contract's,
+     * and say what has to be put right first.
+     */
+    scheduledChange?: { readonly planKey: string };
 }

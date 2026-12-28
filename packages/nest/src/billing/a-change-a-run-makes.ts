@@ -24,6 +24,44 @@ import { partyRefusalByCode, partyRefusalOf, type PartyRefusal } from './party-r
  */
 export type DueChangeFirst = 'none-due' | 'made' | 'not-made';
 
+/**
+ * What became of a retirement's move that was due before a change of plan:
+ * `unread` where a store failed before it was known whether one is due still.
+ * No move is waited for then, and none is known to be out of the way.
+ */
+export type DueMoveFirst = DueChangeFirst | 'unread';
+
+/**
+ * A change a subscriber scheduled that is due, and that the platform tried to
+ * make and could not, a store that failed as it asked what is due included. Not
+ * one nobody tried: a change no run of the installation makes, one the
+ * application does not name as due or describes otherwise, or one that waits
+ * for a retirement's move.
+ */
+export interface ChangeTriedInVain {
+    /**
+     * What its contract refused it with, the change named beside it
+     * (`scheduledChange`); null where something failed, so that trying again
+     * may help.
+     */
+    readonly refusal: HttpException | null;
+}
+
+/**
+ * What became of the change a subscriber scheduled, tried before something they
+ * do: `stands` where their subscription is still as it was read and nothing was
+ * tried in vain, `made` where it no longer is, or the change tried in vain.
+ * That one says whether the subscription moved all the same: the move of a
+ * retirement due before the change may have been made, and stays made.
+ */
+export type ChangeTriedFirst =
+    'stands' | 'made' | (ChangeTriedInVain & { readonly isMoved: boolean });
+
+/** Whether the subscription no longer stands as it was read, once `tried` was. */
+export function hasMoved(tried: ChangeTriedFirst): boolean {
+    return typeof tried === 'object' ? tried.isMoved : tried === 'made';
+}
+
 /** Why the contract of a change was not concluded, as its audit entry says it. */
 export type ContractFailure =
     | {
