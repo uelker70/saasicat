@@ -1050,7 +1050,12 @@ describe('PublicMarketingCatalogService — priceTag (#47) + featureLabels (#48)
 // @requirement SC-MKT-040 — The public catalogue names a feature as it is granted today
 describe('what the marketing catalogue calls a feature that was replaced', () => {
     /** The catalogue where NEW replaces OLD, unless `replacing` says otherwise. */
-    const catalogueOf = ({ needs = {}, planned = [], replacing = { NEW: 'OLD' } }) =>
+    const catalogueOf = ({
+        needs = {},
+        planned = [],
+        replacing = { NEW: 'OLD' },
+        planCatalogs = null,
+    }) =>
         new PublicMarketingCatalogService(
             planRepo,
             marketingRepo,
@@ -1066,6 +1071,7 @@ describe('what the marketing catalogue calls a feature that was replaced', () =>
             null,
             null,
             replacing && discoveryWhere(replacing),
+            planCatalogs,
         ).getCatalog('de', 'EUR', 19);
 
     async function sellPlan(features) {
@@ -1113,6 +1119,18 @@ describe('what the marketing catalogue calls a feature that was replaced', () =>
             ['OLD'],
             ['OLD'],
             { replacing: null },
+        ],
+        [
+            'keeps its names while the plan catalogue cannot be read',
+            ['OLD'],
+            ['OLD'],
+            {
+                planCatalogs: {
+                    current: async () => {
+                        throw new Error('the database does not answer');
+                    },
+                },
+            },
         ],
     ]) {
         test(`a plan ${what}`, async () => {

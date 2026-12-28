@@ -434,12 +434,25 @@ describe('SaaSiCatModule.forRoot', () => {
         assert.deepEqual(plans[0].features, ['NEW', 'P']);
 
         await sell('ARCHIVE', ['OLD']);
-        const offers = await moduleRef
-            .get(CatalogBundleUpsellResolver, { strict: false })
-            .resolveOffers(['NEW'], 't1');
+        // What the plan catalogue alone marks as planned only is granted to
+        // nobody, so buying it is offered nowhere either.
+        await sell('ADVERTISES_P', ['P', 'PRINT']);
+        const resolver = moduleRef.get(CatalogBundleUpsellResolver, { strict: false });
+        for (const [missing, offered] of [
+            ['NEW', ['ARCHIVE']],
+            ['P', []],
+        ]) {
+            assert.deepEqual(
+                (await resolver.resolveOffers([missing], 't1')).map((offer) => offer.bundleKey),
+                offered,
+            );
+        }
+        const { bundles } = await moduleRef
+            .get(PublicMarketingCatalogService, { strict: false })
+            .getCatalog('de', 'EUR', 19);
         assert.deepEqual(
-            offers.map((offer) => offer.bundleKey),
-            ['ARCHIVE'],
+            bundles.find((bundle) => bundle.bundleKey === 'ADVERTISES_P').requiresFeatures,
+            ['P'],
         );
         await moduleRef.close();
     });

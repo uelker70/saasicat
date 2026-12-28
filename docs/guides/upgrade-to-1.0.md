@@ -9676,9 +9676,13 @@ it. A `plannedOnly` feature supplies nothing to an offer.
    Where it does not, an offer of the plan is refused with
    `CHECKOUT_OFFER_FEATURE_DEPENDENCY_UNSATISFIED`, as the same plan under the new key is already.
    Publish a version that holds it.
-3. **If you build `CatalogBundleUpsellResolver` by hand**, pass the discovery snapshot
-   (`DISCOVERY_SNAPSHOT_TOKEN`) as its last argument. Without it, an add-on on sale under the old key
-   is not offered for the new one. Where Nest builds it, there is nothing to change.
+3. **If you build `CatalogBundleUpsellResolver` or `PublicMarketingCatalogService` by hand**, pass
+   the discovery snapshot (`DISCOVERY_SNAPSHOT_TOKEN`) and the plan catalogue source
+   (`PLAN_CATALOG_SOURCE_TOKEN`) as the last two arguments. Without the first, an add-on on sale
+   under the old key is not offered for the new one. The second says which features are
+   `plannedOnly`, as an offer and your grants read it; without it the marks of the catalogue entries
+   count, and a page can show as available what the offer refuses. Where Nest builds them, there is
+   nothing to change.
 4. **If a route behind the default feature guard requires a `plannedOnly` feature**, take the mark off
    once the feature is built. The guard and the tenant manifest no longer grant it to a plan that
    names it, as `EntitlementService` does not either. They grant the new key to a plan that holds the

@@ -23908,6 +23908,8 @@ _Tested by:_
         - an add-on on sale under the old name is offered for the old name too
         - it is not offered where nothing says what was replaced
         - none is offered for a feature planned only, which buying it would not grant
+        - beside a plan catalogue, a feature marked as planned only by ${who}: ${offered.length}
+          offered
         - one that brings what the new feature needs under its old name ranks first
 - `packages/nest/tests/feature-guard.test.js`
     - FeatureGuard — upsell response (#36)
@@ -25859,6 +25861,7 @@ _Tested by:_
     - an add-on the catalogue marks as lacking a feature, and the offer of it
         - agree for every plan with every add-on, alone and beside another
         - read alike in the marketing catalogue and in /billing/plans and /billing/bundles
+        - agree where the successor is marked as planned only by ${who}: ${state}
         - differ where the plan itself lacks something: no offer of it is made
         - an add-on the plan holds whole is included on the page, and refused as covered
         - an add-on the plan holds under another name is included on the page, and refused as
@@ -25995,6 +25998,7 @@ _Tested by:_
     - an add-on the catalogue marks as lacking a feature, and the offer of it
         - agree for every plan with every add-on, alone and beside another
         - read alike in the marketing catalogue and in /billing/plans and /billing/bundles
+        - agree where the successor is marked as planned only by ${who}: ${state}
         - differ where the plan itself lacks something: no offer of it is made
         - an add-on the plan holds whole is included on the page, and refused as covered
         - an add-on the plan holds under another name is included on the page, and refused as

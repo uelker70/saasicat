@@ -50,7 +50,6 @@ import {
     PLAN_CATALOG_SOURCE_TOKEN,
 } from '../billing/plan-catalog.module.js';
 import type { PlanCatalogSource } from '../billing/plan-catalog-source.js';
-import { isFeaturePlannedOnly } from '../billing/plan-helpers.js';
 import {
     BUNDLE_REPOSITORY_TOKEN,
     CATALOG_ENTRY_REPOSITORY_TOKEN,
@@ -219,7 +218,7 @@ export class CheckoutOfferPricing {
      * throughout.
      */
     standingNames(): Promise<StandingNames> {
-        return standingNamesBeforeATenant(this.discovery, async () => this.planCatalogs?.current());
+        return standingNamesBeforeATenant(this.discovery, this.catalogEntries, this.planCatalogs);
     }
 
     /**
@@ -424,11 +423,7 @@ export class CheckoutOfferPricing {
             this.catalogEntries.listFeatures({}),
             this.planCatalogs?.current(),
         ]);
-        const needs = needsBeforeATenant(
-            entries,
-            this.discovery,
-            (key) => catalog !== undefined && isFeaturePlannedOnly(catalog, key),
-        );
+        const needs = needsBeforeATenant(entries, this.discovery, catalog ?? null);
         const selected = [
             ...(planVersion.features ?? []),
             ...bundleVersions.flatMap((version) => version.features ?? []),

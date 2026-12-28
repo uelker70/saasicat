@@ -1,5 +1,5 @@
 ---
-'@saasicat/nest': patch
+'@saasicat/nest': minor
 ---
 
 A renewal that runs late charges every period

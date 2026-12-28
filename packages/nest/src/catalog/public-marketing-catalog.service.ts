@@ -43,11 +43,13 @@ import {
 } from './catalog.tokens.js';
 import {
     missingInSelection,
-    needsBeforeATenant,
+    needsOnAPublicPage,
     type FeatureNeeds,
 } from '../billing/add-on-dependencies.js';
 import { addOnMisfits } from '../billing/add-on-fits-plan.js';
 import { resolveBundlePriceNet } from '../billing/bundle-price.js';
+import { PLAN_CATALOG_SOURCE_TOKEN } from '../billing/plan-catalog.module.js';
+import type { PlanCatalogSource } from '../billing/plan-catalog-source.js';
 import { versionOnSale } from '../billing/version-on-sale.js';
 import { DISCOVERY_SNAPSHOT_TOKEN } from '../discovery/discovery.tokens.js';
 import { standingNamesOf } from '../entitlement/feature-aliases.js';
@@ -77,7 +79,7 @@ interface FeatureMeta {
     sortOrder: number;
     /** Code-discovered feature dependencies (#35) from the FeatureCatalogEntry. */
     requires: string[];
-    /** Advertised, without code yet. */
+    /** Marked by the operator as advertised, without code yet. */
     plannedOnly: boolean;
 }
 interface QuotaMeta {
@@ -170,6 +172,12 @@ export class PublicMarketingCatalogService {
         @Optional()
         @Inject(DISCOVERY_SNAPSHOT_TOKEN)
         private readonly discovery: Pick<DiscoverySnapshot, 'features'> | null = null,
+        // Which features have no code yet, said where the grants are read from,
+        // as an offer and `/billing/bundles` read it; without it the entries
+        // say so.
+        @Optional()
+        @Inject(PLAN_CATALOG_SOURCE_TOKEN)
+        private readonly planCatalogs: Pick<PlanCatalogSource, 'current'> | null = null,
     ) {}
 
     /**
@@ -240,10 +248,10 @@ export class PublicMarketingCatalogService {
             this.loadLabelMeta(locale),
             this.loadMarketedBundles(asOf),
         ]);
-        const needs = needsBeforeATenant(
-            [...labelMeta.features].map(([featureKey, { requires }]) => ({ featureKey, requires })),
+        const needs = await needsOnAPublicPage(
+            [...labelMeta.features].map(([featureKey, meta]) => ({ ...meta, featureKey })),
             this.discovery,
-            (key) => labelMeta.features.get(key)?.plannedOnly === true,
+            this.planCatalogs,
         );
         const out: PublicMarketingPlan[] = [];
 

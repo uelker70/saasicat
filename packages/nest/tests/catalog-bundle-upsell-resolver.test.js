@@ -3,9 +3,13 @@
 import { describe, test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { CatalogBundleUpsellResolver } from '../dist/billing/index.js';
+import { CatalogBundleUpsellResolver, givenPlanCatalogSource } from '../dist/billing/index.js';
 import { FakeBundleRepository } from '../dist/testing/index.js';
-import { catalogueWhere, discoveryWhere } from './helpers/features-of-the-code.js';
+import {
+    catalogueWhere,
+    discoveryWhere,
+    planCatalogWhere,
+} from './helpers/features-of-the-code.js';
 
 // CatalogBundleUpsellResolver (#36) — default implementation of the
 // UpsellOfferResolver port against published+marketed catalog bundles.
@@ -187,12 +191,13 @@ describe('CatalogBundleUpsellResolver', () => {
 
 describe('what is offered where a feature was replaced', () => {
     /** The add-ons offered to a tenant refused for `missing`, where NEW replaces OLD. */
-    async function offeredFor(missing, { entries = null, discovery } = {}) {
+    async function offeredFor(missing, { entries = null, discovery, planCatalogs = null } = {}) {
         const resolver = new CatalogBundleUpsellResolver(
             bundleRepo,
             entries,
             null,
             discovery === undefined ? discoveryWhere({ NEW: 'OLD' }) : discovery,
+            planCatalogs,
         );
         return (await resolver.resolveOffers([missing], 't1')).map((offer) => offer.bundleKey);
     }
@@ -218,6 +223,22 @@ describe('what is offered where a feature was replaced', () => {
         const entries = catalogueWhere({}, ['EXPORT']);
         assert.deepEqual(await offeredFor('EXPORT', { entries }), []);
     });
+
+    for (const [who, inCatalogue, inEntries, offered] of [
+        ['the plan catalogue alone', ['EXPORT'], [], []],
+        ['the operator’s entry alone', [], ['EXPORT'], ['OTHER']],
+        ['both', ['EXPORT'], ['EXPORT'], []],
+    ]) {
+        test(`beside a plan catalogue, a feature marked as planned only by ${who}: ${offered.length} offered`, async () => {
+            assert.deepEqual(
+                await offeredFor('EXPORT', {
+                    entries: catalogueWhere({}, inEntries),
+                    planCatalogs: givenPlanCatalogSource(planCatalogWhere(inCatalogue)),
+                }),
+                offered,
+            );
+        });
+    }
 
     test('one that brings what the new feature needs under its old name ranks first', async () => {
         await createLiveBundle({

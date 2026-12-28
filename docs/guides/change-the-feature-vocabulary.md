@@ -48,7 +48,8 @@ name `ATLAS_AES` where the version holds `ATLAS`, a split names every successor,
 judges what a feature needs by the new keys. An add-on that needs `ATLAS_AES` can be chosen beside a
 plan that holds `ATLAS`, and a plan that holds `ATLAS` is not sold while it lacks what `ATLAS_AES`
 needs. A successor marked `plannedOnly` does not count yet: the old key stays until every successor
-of it is built.
+of it is built. The pages and the offer read that mark from the plan catalogue your application
+grants by; the mark at a catalogue entry decides only where you wire no plan catalogue.
 
 What a customer holds already is asked by the new keys too (`SC-BUN-102`). An add-on that brings
 `ATLAS_AES` is not sold beside a plan that holds `ATLAS`, and a plan change to that plan ends it and

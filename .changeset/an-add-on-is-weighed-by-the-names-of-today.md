@@ -1,6 +1,6 @@
 ---
-'@saasicat/nest': patch
-'@saasicat/ui-vue': patch
+'@saasicat/nest': minor
+'@saasicat/ui-vue': minor
 '@saasicat/ui-vue-tenant': patch
 ---
 

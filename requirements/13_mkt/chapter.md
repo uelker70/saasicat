@@ -437,6 +437,7 @@ _Tested by:_
     - an add-on the catalogue marks as lacking a feature, and the offer of it
         - agree for every plan with every add-on, alone and beside another
         - read alike in the marketing catalogue and in /billing/plans and /billing/bundles
+        - agree where the successor is marked as planned only by ${who}: ${state}
         - differ where the plan itself lacks something: no offer of it is made
         - an add-on the plan holds whole is included on the page, and refused as covered
         - an add-on the plan holds under another name is included on the page, and refused as
@@ -573,6 +574,7 @@ _Tested by:_
     - an add-on the catalogue marks as lacking a feature, and the offer of it
         - agree for every plan with every add-on, alone and beside another
         - read alike in the marketing catalogue and in /billing/plans and /billing/bundles
+        - agree where the successor is marked as planned only by ${who}: ${state}
         - differ where the plan itself lacks something: no offer of it is made
         - an add-on the plan holds whole is included on the page, and refused as covered
         - an add-on the plan holds under another name is included on the page, and refused as

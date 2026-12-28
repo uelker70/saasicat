@@ -19,7 +19,7 @@ import {
 } from '@saasicat/core';
 import {
     missingInSelection,
-    needsBeforeATenant,
+    needsOnAPublicPage,
     type FeatureNeeds,
 } from './add-on-dependencies.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN, PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
@@ -235,7 +235,12 @@ export class PublicCatalogController {
         const locale = lang || localeParam;
         if (!this.bundleRepo) return [];
         const stems = await this.bundleRepo.list({});
-        const needs = await this.featureNeeds();
+        // Without the entries no feature needs any (`SC-MKT-012`).
+        const needs = await needsOnAPublicPage(
+            await this.featureEntries(),
+            this.discovery,
+            this.planCatalogs,
+        );
         const out: PublicBundleEntry[] = [];
         const now = new Date();
         for (const stem of stems) {
@@ -245,24 +250,6 @@ export class PublicCatalogController {
             out.push(this.toBundleEntry(stem.bundleKey, live, marketing, needs));
         }
         return out;
-    }
-
-    /**
-     * What each feature needs, and how it reads as a grant. This endpoint needs
-     * no account and answers while a source behind it does not (`SC-MKT-012`):
-     * without the entries no feature needs any, and without the plan catalogue,
-     * which knows what is planned only, each feature keeps the name its version
-     * holds.
-     */
-    private async featureNeeds(): Promise<FeatureNeeds> {
-        const [entries, catalog] = await Promise.all([
-            this.featureEntries(),
-            this.planCatalogs.current().catch(() => null),
-        ]);
-        if (!catalog) return needsBeforeATenant(entries, null, () => false);
-        return needsBeforeATenant(entries, this.discovery, (key) =>
-            isFeaturePlannedOnly(catalog, key),
-        );
     }
 
     private async featureEntries(): Promise<FeatureCatalogEntryRow[]> {

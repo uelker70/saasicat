@@ -24,6 +24,7 @@ import {
 import { codedError } from '../errors/coded-error.js';
 import type { PlanBeside } from './add-on-fits-plan.js';
 import type { BundleBookingRefusal } from './bundle-version-not-on-sale.js';
+import type { PlanCatalogSource } from './plan-catalog-source.js';
 import { isFeaturePlannedOnly } from './plan-helpers.js';
 
 /** What an add-on can take a feature it needs from: the plan, and the other add-ons it runs beside. */
@@ -64,41 +65,83 @@ export async function featureNeedsOf(
     return { ...(await grants.grantsBesideThePlanOf(tenantId)), requires };
 }
 
+/** An entry of the feature catalogue, as far as what a feature needs and whether it is built. */
+export type FeatureEntry = Pick<FeatureCatalogEntryRow, 'featureKey' | 'requires' | 'plannedOnly'>;
+
+/**
+ * Which features have no code yet, before a tenant is known. Said by the plan
+ * catalogue the grants are read from, so that what a page shows as available is
+ * what an offer accepts and a tenant is granted. The mark at an operator's
+ * entry decides only in an installation that wires no plan catalogue.
+ */
+function plannedOnlyBy(
+    catalog: PlanCatalog | null,
+    entries: readonly Pick<FeatureEntry, 'featureKey' | 'plannedOnly'>[],
+): (key: string) => boolean {
+    if (catalog) return (key) => isFeaturePlannedOnly(catalog, key);
+    const planned = new Set(
+        entries.filter((entry) => entry.plannedOnly).map((entry) => entry.featureKey),
+    );
+    return (key) => planned.has(key);
+}
+
 /**
  * The needs a selection is judged by before a tenant is known: as `entries` say
  * them, with nothing agreed, and each feature granted as the code in `discovery`
  * replaces it. Read there rather than from the entitlements, which an
  * installation that only sells may run without. Without a snapshot no feature is
- * replaced.
+ * replaced. `catalog` is the plan catalogue, null where none is wired.
  */
 export function needsBeforeATenant(
-    entries: readonly Pick<FeatureCatalogEntryRow, 'featureKey' | 'requires'>[],
+    entries: readonly FeatureEntry[],
     discovery: Pick<DiscoverySnapshot, 'features'> | null,
-    isPlannedOnly: (key: string) => boolean,
+    catalog: PlanCatalog | null,
 ): FeatureNeeds {
     return {
         requires: buildFeatureRequiresIndex(entries),
         agreed: [],
-        ...featuresAsGranted(buildReplacedByIndex(discovery?.features ?? []), isPlannedOnly),
+        ...featuresAsGranted(
+            buildReplacedByIndex(discovery?.features ?? []),
+            plannedOnlyBy(catalog, entries),
+        ),
     };
 }
 
 /**
+ * `needsBeforeATenant` for a page that needs no account and answers while the
+ * plan catalogue behind it does not (`SC-MKT-012`): each feature then keeps the
+ * name its version holds, since what the catalogue marks as planned only is not
+ * known.
+ */
+export async function needsOnAPublicPage(
+    entries: readonly FeatureEntry[],
+    discovery: Pick<DiscoverySnapshot, 'features'> | null,
+    catalogs: Pick<PlanCatalogSource, 'current'> | null,
+): Promise<FeatureNeeds> {
+    let catalog: PlanCatalog | null;
+    try {
+        catalog = catalogs ? await catalogs.current() : null;
+    } catch {
+        return { ...NOTHING_NEEDED, requires: buildFeatureRequiresIndex(entries) };
+    }
+    return needsBeforeATenant(entries, discovery, catalog);
+}
+
+/**
  * The names a selection is weighed by before a tenant is known, as
- * `needsBeforeATenant` reads them. `catalog` is asked only where the code
- * replaced a feature.
+ * `needsBeforeATenant` reads them. Neither source is read where the code
+ * replaced no feature, nor the entries where a plan catalogue is wired.
  */
 export async function standingNamesBeforeATenant(
     discovery: Pick<DiscoverySnapshot, 'features'> | null,
-    catalog: () => Promise<PlanCatalog | undefined>,
+    entries: Pick<CatalogEntryRepository, 'listFeatures'> | null,
+    catalogs: Pick<PlanCatalogSource, 'current'> | null,
 ): Promise<StandingNames> {
     const replacedBy = buildReplacedByIndex(discovery?.features ?? []);
     if (replacedBy.size === 0) return namesAsWritten;
-    const read = await catalog();
-    return standingNamesBy(
-        replacedBy,
-        (key) => read !== undefined && isFeaturePlannedOnly(read, key),
-    );
+    const catalog = catalogs ? await catalogs.current() : null;
+    const marked = catalog || !entries ? [] : await entries.listFeatures({});
+    return standingNamesBy(replacedBy, plannedOnlyBy(catalog, marked));
 }
 
 /**

@@ -65,6 +65,8 @@ let promotions;
 let catalogEntries;
 let discovery;
 let planned;
+/** Whether the installation wires a plan catalogue, which says what has no code yet. */
+let wiresAPlanCatalogue;
 
 beforeEach(async () => {
     planRepo = new FakePlanRepository();
@@ -74,6 +76,7 @@ beforeEach(async () => {
     catalogEntries = null;
     discovery = null;
     planned = [];
+    wiresAPlanCatalogue = true;
 
     // The catalogue lists plans by priority, highest first.
     await sellPlan({ planKey: 'BASIC', priority: 3, monthlyNet: '49.00', yearlyNet: '490.00' });
@@ -202,6 +205,10 @@ function bundlePromotion({ id, appliesTo, type, value }) {
     };
 }
 
+/** The plan catalogue of the installation, which its page and its offers read alike. */
+const planCatalogs = () =>
+    wiresAPlanCatalogue ? givenPlanCatalogSource(planCatalogWhere(planned)) : null;
+
 function catalogue() {
     return new PublicMarketingCatalogService(
         planRepo,
@@ -212,6 +219,7 @@ function catalogue() {
         null,
         null,
         discovery,
+        planCatalogs(),
     ).getCatalog(LOCALE, 'EUR', VAT, ASOF);
 }
 
@@ -225,7 +233,7 @@ function offerPricing() {
         null,
         catalogEntries,
         discovery,
-        givenPlanCatalogSource(planCatalogWhere(planned)),
+        planCatalogs(),
     );
 }
 
@@ -596,6 +604,48 @@ describe('an add-on the catalogue marks as lacking a feature, and the offer of i
         assert.deepEqual(addOns, namedBy('bundleKey', cat.bundles));
         assert.deepEqual(addOns.NAMES_AND_NEEDS_P, [['NEEDS_P', 'P'], ['P']]);
     });
+
+    // NEW replaces OLD: with code, a plan that holds OLD brings it, and the
+    // add-on that needs it can be booked beside the plan.
+    for (const [who, { byCatalogue, byEntry, wired = true }, state] of [
+        ['the plan catalogue alone', { byCatalogue: true }, 'missing-requires'],
+        ['the operator’s entry alone', { byEntry: true }, 'bookable'],
+        ['both', { byCatalogue: true, byEntry: true }, 'missing-requires'],
+        ['nobody', {}, 'bookable'],
+        [
+            'the entry, with no plan catalogue wired',
+            { byEntry: true, wired: false },
+            'missing-requires',
+        ],
+        ['nobody, with no plan catalogue wired', { wired: false }, 'bookable'],
+    ]) {
+        test(`agree where the successor is marked as planned only by ${who}: ${state}`, async () => {
+            planned = byCatalogue ? ['NEW'] : [];
+            wiresAPlanCatalogue = wired;
+            catalogEntries = catalogueWhere({ SIGN: ['NEW'] }, byEntry ? ['NEW'] : []);
+            await sellPlan({ planKey: 'HOLDS_OLD', features: ['OLD'], ...net });
+            await sellAddOn({ key: 'SIGNING', features: ['SIGN'], ...net });
+            await sellAddOn({ key: 'RENAMED', features: ['NEW'], ...net });
+            const cat = await catalogue();
+            const plan = cat.plans.find((one) => one.planKey === 'HOLDS_OLD');
+            const [signing, renamed] = ['SIGNING', 'RENAMED'].map((key) =>
+                cat.bundles.find((one) => one.bundleKey === key),
+            );
+
+            assert.equal(shownBeside(signing, plan).state, state);
+            const refusal = await refusalOf('HOLDS_OLD', [signing]);
+            assert.deepEqual(refusal?.missingRequires ?? [], shownBeside(signing, plan).lacks);
+            assert.equal(refusal !== null, state === 'missing-requires');
+
+            // Built, it is what the plan holds already; the two agree on that too.
+            const covered = state === 'bookable';
+            assert.equal(shownBeside(renamed, plan).state === 'covered', covered);
+            assert.equal(
+                (await refusalOf('HOLDS_OLD', [renamed]))?.code === 'BUNDLE_ALREADY_COVERED',
+                covered,
+            );
+        });
+    }
 
     test('differ where the plan itself lacks something: no offer of it is made', async () => {
         await sellPlan({ planKey: 'INCOMPLETE', features: ['OLD'], ...net });

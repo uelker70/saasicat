@@ -29,9 +29,11 @@ import {
 import { DISCOVERY_SNAPSHOT_TOKEN } from '../discovery/discovery.tokens.js';
 import {
     missingInSelection,
-    needsBeforeATenant,
+    needsOnAPublicPage,
     type FeatureNeeds,
 } from './add-on-dependencies.js';
+import { PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
+import type { PlanCatalogSource } from './plan-catalog-source.js';
 import {
     PUBLIC_CATALOG_BUNDLE_REPOSITORY_TOKEN,
     PUBLIC_CATALOG_CATALOG_ENTRY_REPOSITORY_TOKEN,
@@ -61,6 +63,11 @@ export class CatalogBundleUpsellResolver implements UpsellOfferResolver {
         @Optional()
         @Inject(DISCOVERY_SNAPSHOT_TOKEN)
         private readonly discovery: Pick<DiscoverySnapshot, 'features'> | null = null,
+        // Which features are planned only, said where the grants are read from;
+        // without it the entries say so.
+        @Optional()
+        @Inject(PLAN_CATALOG_SOURCE_TOKEN)
+        private readonly planCatalogs: Pick<PlanCatalogSource, 'current'> | null = null,
     ) {}
 
     async resolveOffers(featureKeys: string[], tenantId: string): Promise<UpsellOffer[]> {
@@ -89,12 +96,11 @@ export class CatalogBundleUpsellResolver implements UpsellOfferResolver {
     /**
      * What the missing features need, for the ranking by coverage, and how each
      * feature reads as a grant. Without a CatalogEntryRepository none needs any
-     * (the ranking degrades to price), and none is known as planned only.
+     * (the ranking degrades to price).
      */
     private async featureNeeds(): Promise<FeatureNeeds> {
-        const rows = this.catalogEntryRepo ? await this.catalogEntryRepo.listFeatures({}) : [];
-        const planned = new Set(rows.filter((row) => row.plannedOnly).map((row) => row.featureKey));
-        return needsBeforeATenant(rows, this.discovery, (key) => planned.has(key));
+        const entries = this.catalogEntryRepo ? await this.catalogEntryRepo.listFeatures({}) : [];
+        return needsOnAPublicPage(entries, this.discovery, this.planCatalogs);
     }
 
     /** Only the version on sale now, AND marketed — non-marketed bundles are not an offer. */
