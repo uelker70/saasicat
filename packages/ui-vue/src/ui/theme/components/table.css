@@ -44,6 +44,14 @@
 .sa-page .q-table thead th[aria-sort]:not([aria-sort='none']) {
     background: var(--sa-color-accent-surface-strong);
 }
+/* A column of sentences, named by its `classes`: it takes as many lines as it
+ * needs instead of pushing the columns after it out of sight. Below the width a
+ * sentence can still be read in, the table scrolls. */
+.sa-page .q-table tbody .sa-table__text {
+    min-width: 14ch;
+    white-space: normal;
+    overflow-wrap: break-word;
+}
 .sa-table__actions {
     white-space: nowrap;
 }

@@ -1208,6 +1208,7 @@ _Tested by:_
     - the form of a promo code keeps its controls inside the dialog
     - the tiles of ${caseId} hold their labels
     - the line of ${caseId} holds both keys, in ${locale}
+    - a reason of any length leaves the other columns in sight from 1440 on, in ${locale}
     - the rows of ${caseId} keep their parts apart, in ${locale}
     - ${caseId} stays inside the window, in ${locale}
     - words without a break stay in their row of ${caseId}
@@ -1215,6 +1216,8 @@ _Tested by:_
 - `packages/ui-vue/tests/e2e/plan-list.spec.ts`
     - nothing scrolls sideways or is cut off, from 320 to 1600 (${locale})
     - a card offers every action that can be taken, each as large as a finger
+- `packages/ui-vue/tests/e2e/plan-versions.spec.ts`
+    - nothing leaves its cell or breaks apart, from 320 to 1920 (${locale})
 - `packages/ui-vue/tests/flex-direction-override.test.js`
     - a rule that changes flex-direction states its own main-axis alignment
         - the sweep found the stylesheets

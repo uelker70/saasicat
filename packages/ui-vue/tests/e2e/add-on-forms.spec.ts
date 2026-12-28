@@ -1,12 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { visualReady } from './visual/collect.js';
+import { openAt, WIDTHS } from './visual/room.js';
 
 // The operator types an add-on's prices and reads the whole amount while doing
 // so, on a phone, a tablet and a desktop. Measured in the browser: only a layout
 // can say whether an amount has room in its field.
-
-const WIDTHS = Array.from({ length: 33 }, (_, step) => 320 + step * 40);
 
 const AMOUNTS = { de: '12.345,67', en: '12,345.67' } as const;
 
@@ -20,14 +18,8 @@ const FORMS = [
     { page: 'add-on-create', what: 'a new add-on' },
 ];
 
-async function openForm(page: Page, form: string, locale: string): Promise<void> {
-    await page.setViewportSize({ width: WIDTHS[0], height: 900 });
-    await page.goto(`/?page=${form}&locale=${locale}`);
-    await visualReady(page);
-    // The fixture loads no icon font, so a glyph is set as the word that names
-    // it. Kept inside the icon's own box, which is as wide as the glyph is.
-    await page.addStyleTag({ content: '.q-icon { overflow: hidden; }' });
-}
+const openForm = (page: Page, form: string, locale: string) =>
+    openAt(page, form, locale, WIDTHS[0]);
 
 const sidewaysAndCutOff = (page: Page) =>
     page.evaluate((fields) => {

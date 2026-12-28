@@ -288,7 +288,7 @@ export const VISUAL_CASES: readonly VisualCase[] = [
     }),
     visualCase({
         id: 'feature-withdrawals',
-        load: () => import('../../../src/pages/FeatureWithdrawalsPage.vue'),
+        load: () => import('./feature-withdrawals-case.js'),
         // Reads `/api/admin/feature-withdrawals` from the registry: one
         // withdrawal taking its feature away, which can be lifted, and an older
         // one lifted already.
@@ -346,6 +346,19 @@ export const VISUAL_CASES: readonly VisualCase[] = [
         { id: 'plans-list-cards', width: 768 },
         { id: 'plans-list-phone', width: 390 },
     ].map((form) => visualCase({ ...form, load: () => import('./plan-list-case.js') })),
+    // The page of a plan: its versions in every state an operator meets, in the
+    // table a wide window has room for, and as one block per version beside the
+    // comparison on a laptop and on a phone.
+    ...[
+        { id: 'plan-versions', width: 1920 },
+        { id: 'plan-versions-blocks', width: 1440 },
+        { id: 'plan-versions-phone', width: 390 },
+    ].map((form) => visualCase({ ...form, load: () => import('./plan-versions-case.js') })),
+    // The editor of a plan's draft, with nothing open over it.
+    visualCase({
+        id: 'plan-draft',
+        load: () => import('./plan-draft-case.js'),
+    }),
     // A renamed feature, which only its long keys tell apart: on the plan's page,
     // and in the comparison the editor of the draft opens.
     visualCase({

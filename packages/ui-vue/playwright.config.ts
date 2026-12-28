@@ -67,7 +67,7 @@ export default defineConfig({
         {
             name: 'chromium',
             testIgnore:
-                /(visual-baseline|theme-contrast|confirmation-terms|plan-list|add-on-forms|german-texts-fit|consumer-[\w-]+)\.spec\.ts$/,
+                /(visual-baseline|theme-contrast|confirmation-terms|plan-list|plan-versions|add-on-forms|german-texts-fit|consumer-[\w-]+)\.spec\.ts$/,
             use: { browserName: 'chromium' },
         },
         {
@@ -80,7 +80,7 @@ export default defineConfig({
             // it is the starting state it compares the dark theme against.
             name: 'visual',
             testMatch:
-                /(visual-baseline|theme-contrast|confirmation-terms|plan-list|add-on-forms|german-texts-fit)\.spec\.ts$/,
+                /(visual-baseline|theme-contrast|confirmation-terms|plan-list|plan-versions|add-on-forms|german-texts-fit)\.spec\.ts$/,
             use: {
                 browserName: 'chromium',
                 baseURL: 'http://localhost:5175',
