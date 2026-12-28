@@ -6,7 +6,7 @@
 
 import { afterEach, describe, expect, test } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
-import type { AddOnsOfAChangeShape, CatalogPlan, HttpClient } from '@saasicat/ui-vue';
+import type { CatalogPlan, HttpClient, RetirementSwitchShape } from '@saasicat/ui-vue';
 import {
     ERROR_MESSAGES_DE,
     type RetirementSwitchTerms,
@@ -23,12 +23,10 @@ import {
     dmsEnds,
     ending,
 } from './support/add-ons-of-a-switch.js';
+import { openForDecember } from './support/plan-change-previews.js';
 import { answeredUsage } from './support/server-days.js';
 
 const i18n = DEFAULT_I18N_DE;
-
-/** The switch as `GET billing/usage` names it: its price, and what it does to the add-ons. */
-type SwitchTerms = RetirementSwitchTerms & AddOnsOfAChangeShape;
 
 const plan = (id: string, name: string): CatalogPlan => ({
     id,
@@ -72,7 +70,7 @@ const RETIREMENT: VersionRetiredNotice = {
 
 function aSubscription(
     retirement: VersionRetiredNotice | null,
-    retirementSwitch: SwitchTerms | null = null,
+    retirementSwitch: RetirementSwitchShape | null = null,
 ) {
     return answeredUsage({
         plan: 'STANDARD',
@@ -130,11 +128,11 @@ const switches: unknown[] = [];
 /** What the switch answers instead of switching, where the server refuses it. */
 let switchRefusal: { status: number; body: unknown } | null = null;
 /** The terms the usage answers once the switch was refused, where they moved meanwhile. */
-let termsAfterTheRefusal: SwitchTerms | null = null;
+let termsAfterTheRefusal: RetirementSwitchShape | null = null;
 
 function aServer(
     retirement: VersionRetiredNotice | null,
-    retirementSwitch: SwitchTerms | null = null,
+    retirementSwitch: RetirementSwitchShape | null = null,
 ): HttpClient {
     const reply = (body: unknown, status = 200) => ({
         status,
@@ -182,7 +180,7 @@ afterEach(() => {
 
 async function aSection(
     retirement: VersionRetiredNotice | null,
-    retirementSwitch: SwitchTerms | null = null,
+    retirementSwitch: RetirementSwitchShape | null = null,
     words = i18n,
 ) {
     const wrapper = mount(TenantPlanSection, {
@@ -251,9 +249,9 @@ const HELD: RetirementSwitchTerms = {
 const buttonNamed = (wrapper: VueWrapper, label: string) =>
     wrapper.findAll('button').find((button) => button.text() === label);
 
-async function confirmingTheSwitch(retirementSwitch: SwitchTerms | null) {
-    const wrapper = await aSection(RETIREMENT, retirementSwitch);
-    await buttonNamed(wrapper, i18n.versionRetiredSwitch)!.trigger('click');
+async function confirmingTheSwitch(retirementSwitch: RetirementSwitchShape | null, words = i18n) {
+    const wrapper = await aSection(RETIREMENT, retirementSwitch, words);
+    await buttonNamed(wrapper, words.versionRetiredSwitch)!.trigger('click');
     await flushPromises();
     return wrapper;
 }
@@ -416,6 +414,54 @@ describe('what switching early does to the add-ons beside the plan, asked before
             total: SAID.toAccount('€ 5.00'),
         });
     });
+});
+
+// @requirement SC-CHG-053 — A change made at once names what is still charged for the time before
+describe('what switching early still charges for the time before it, asked before it is confirmed', () => {
+    const saidOf = (sentence: string) => (confirmation()?.textContent ?? '').split(sentence).length;
+    const ONCE = 2;
+    const DMS_AND_DECEMBER: RetirementSwitchShape = {
+        ...HELD,
+        ...dmsEnds(5.32),
+        openPeriods: openForDecember(15, ['DMS']),
+    };
+
+    for (const [language, words, sentence] of [
+        [
+            'German',
+            DEFAULT_I18N_DE,
+            'Für DMS haben wir Ihnen € 15.00 netto noch nicht berechnet, für die Zeit vom 2026-12-01 bis 2026-12-31. Das holen wir mit dem Wechsel nach und stellen es gesondert in Rechnung.',
+        ],
+        [
+            'English',
+            DEFAULT_I18N_EN,
+            'We have not yet charged you € 15.00 net for DMS from 2026-12-01 to 2026-12-31. We do so with the change and invoice it separately.',
+        ],
+    ] as const) {
+        test(`names the add-on, the days and the amount beside the credit, in ${language}`, async () => {
+            await confirmingTheSwitch(DMS_AND_DECEMBER, words);
+
+            expect(saidOf(sentence)).toBe(ONCE);
+        });
+    }
+
+    test('beside the credit, which goes to the account whole', async () => {
+        await confirmingTheSwitch(DMS_AND_DECEMBER);
+
+        expect(addOnsSaidIn(confirmation()).total).toBe(SAID.toAccount('€ 5.32'));
+    });
+
+    for (const [name, terms] of [
+        ['nothing is owed', { ...HELD, ...dmsEnds(5.32), openPeriods: null }],
+        ['the server does not state it', { ...HELD, ...dmsEnds(5.32) }],
+    ] as const) {
+        test(`says nothing where ${name}`, async () => {
+            await confirmingTheSwitch(terms);
+
+            expect(confirmation()).not.toBeNull();
+            expect(confirmation()!.textContent).not.toContain('noch nicht berechnet');
+        });
+    }
 });
 
 // @requirement SC-ADM-026 — The administrator changes what the tenant pays; billing needs the billing permission

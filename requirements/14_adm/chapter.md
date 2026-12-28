@@ -1480,7 +1480,7 @@ Where it stops: where a contract still misses something that the next charging w
 charging can come to more or less than the amounts named. It writes it only while the subscription
 runs or a change of its plan is due; after the end an add-on in no contract is lost without being
 named. In neither amount is a period no renewal opens any more, such as the time before an end that
-was made at once after the period on the row was over (`SC-PRIC-151`), since nothing would charge it
+was made at once after the period on the row was over (`SC-PRIC-153`), since nothing would charge it
 without the deletion either, nor one of the plan from the date of a retirement's move that was not
 made (`SC-PRIV-033`).
 

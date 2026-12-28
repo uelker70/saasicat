@@ -57,7 +57,11 @@ import {
 } from '../../../nest/tests/helpers/an-add-on-switch-beside-another.js';
 import {
     assertABookingWaitsForTheSwitch,
+    assertAChargeGoesOnBesideALateSwitch,
     assertAFailedSwitchLeavesThePlan,
+    assertALateSwitchChargesTheAddOnItEnds,
+    assertALateSwitchWaitsForACharge,
+    assertARenewalMeanwhileRefusesALateSwitch,
     assertASecondSwitchIsRefused,
     assertTheSwitchWaitsForABooking,
 } from '../../../nest/tests/helpers/an-early-switch-beside-another.js';
@@ -117,6 +121,22 @@ describe('the early switch to a retired version’s replacement, against Postgre
 
     test('an add-on booked first: the switch waits, is refused as changed, and made again names it', (t) =>
         assertTheSwitchWaitsForABooking(t, installation));
+
+    // @requirement SC-CHG-053 — A change made at once names what is still charged for the time before
+    // @requirement SC-PRIC-153 — Every period of a subscription is charged, at the price in force when it starts
+    describe('made before a late renewal, ending an add-on', () => {
+        test('it charges that add-on first and credits its rest, and leaves the plan to the renewal', (t) =>
+            assertALateSwitchChargesTheAddOnItEnds(t, installation));
+
+        test('a run that charges first: the switch waits for the account, and nothing is charged twice', (t) =>
+            assertALateSwitchWaitsForACharge(t, installation));
+
+        test('the switch first: a run charges beside it, without waiting and nothing twice', (t) =>
+            assertAChargeGoesOnBesideALateSwitch(t, installation));
+
+        test('a renewal in between: refused as changed, the add-on charged once, and made then', (t) =>
+            assertARenewalMeanwhileRefusesALateSwitch(t, installation));
+    });
 });
 
 for (const way of Object.keys(WAYS_OF_AN_ADD_ON_SWITCH)) {
@@ -195,18 +215,18 @@ describe('a plan change beside what writes the account and the subscriber, again
     test('a late renewal once the contract into a year is composed: the change is refused, the month charged once', (t) =>
         assertARenewalMeanwhileRefusesAChangeIntoAYear(t, installation));
 
-    // @requirement SC-PRIC-151 — Every period of a subscription is charged, at the price in force when it starts
+    // @requirement SC-PRIC-153 — Every period of a subscription is charged, at the price in force when it starts
     test('a change into a year before a late renewal: the month charged, and the add-on moved on to it', (t) =>
         assertAChangeIntoAYearMovesItsAddOnsOn(t, installation));
 
-    // @requirement SC-CHG-046 — A change made at once names what is still charged for the time before
+    // @requirement SC-CHG-053 — A change made at once names what is still charged for the time before
     test('an upgrade before a late renewal: the add-on it ends is charged first and credited its rest', (t) =>
         assertAnUpgradeChargesTheAddOnItEnds(t, installation));
 
     test('a late renewal once an upgrade charged the add-on it ends: refused, and the month charged once', (t) =>
         assertARenewalMeanwhileRefusesAnUpgrade(t, installation));
 
-    // @requirement SC-PRIC-151 — Every period of a subscription is charged, at the price in force when it starts
+    // @requirement SC-PRIC-153 — Every period of a subscription is charged, at the price in force when it starts
     test('a month charged once a cancellation is decided: the tenant leaves with that month', (t) =>
         assertACancellationSeesAMonthChargedMeanwhile(t, installation));
 

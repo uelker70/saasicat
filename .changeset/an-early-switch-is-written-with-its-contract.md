@@ -6,6 +6,7 @@
 '@saasicat/persistence-testing': minor
 '@saasicat/spec': minor
 '@saasicat/ui-vue': minor
+'@saasicat/ui-vue-tenant': minor
 ---
 
 A retirement's move and its early switch are written with their contract
@@ -71,6 +72,13 @@ it, and for January, and now 69 and 59. The same amounts are charged now where
 both runs come only on 10 January, where the switch failed before in every run.
 Where the move cannot be made, the switch stays due.
 
+An early switch that ends an add-on before a late renewal charges the time before
+first, as a plan change and a newer version do (`SC-CHG-053`, `SC-PRIC-153`). With
+an add-on at 15 paid to 1 December and a switch on 21 December to a version that
+includes it, nobody charged its December. Now the switch charges 15.00 and credits
+5.32, as where the renewal comes first, and the dialog names the 15.00 before the
+tenant confirms.
+
 - **Breaking:** `BundleVersionSwitchService` no longer takes the
   `EntitlementService`, which was its fourth argument, and takes the
   `BookingLock` last; so does `BundleRetirementSwitchService`.
@@ -120,6 +128,12 @@ Where the move cannot be made, the switch stays due.
 - `SubscriptionBundleRepository.moveToVersion`, `scheduleVersion` and
   `unscheduleVersion` take the caller's transaction last, and write and read
   back on it where one is given.
+
+- `retirementSwitch` of `GET billing/usage` and the `terms` of
+  `409 RETIREMENT_SWITCH_CHANGED` state what the switch charges first in
+  `openPeriods`, `null` where nothing. A page of your own shows it beside the credit.
+- **Breaking:** `PlanRetirementSwitchTerms` requires `openPeriods`. New in
+  `@saasicat/ui-vue`: `RetirementSwitchShape`, where it is optional.
 
 See "A retirement's move and its early switch are written with their contract",
 "An add-on's switch to another version is written with its contract", "An add-on

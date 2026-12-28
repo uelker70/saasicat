@@ -287,7 +287,7 @@ describe('an offer read by a tenant whose last month no renewal opened', () => {
                 (offer) => offer.tenant.transactions.run((tx) => offer.conclude({ tx })),
             ],
         ]) {
-            // @requirement SC-PRIC-151 — Every period of a subscription is charged, at the price in force when it starts
+            // @requirement SC-PRIC-153 — Every period of a subscription is charged, at the price in force when it starts
             test(`${what}, concluded on ${on}: due ${due}, as its first invoice asks, and the month is charged`, async (t) => {
                 const errors = t.mock.method(Logger.prototype, 'error', () => {}).mock;
                 const offer = await anOfferRead(t, {

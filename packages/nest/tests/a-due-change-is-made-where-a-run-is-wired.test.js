@@ -318,7 +318,7 @@ describe('the account reached through the platform module', () => {
     });
 });
 
-// @requirement SC-PRIC-151 — Every period of a subscription is charged, at the price in force when it starts
+// @requirement SC-PRIC-153 — Every period of a subscription is charged, at the price in force when it starts
 test('started through the platform module, a cancellation on the day a period ended asks the account for the next', async (t) => {
     const endedAtFive = new Date('2026-12-10T05:00:00.000Z');
     t.mock.timers.enable({ apis: ['Date'], now: THE_TENTH.getTime() });

@@ -220,7 +220,7 @@ period already charged stays as it is.
 
 A renewal job that runs late charges what a punctual one does, also where a plan change moved the
 plan's day before it came: the change first charges the add-on up to the day the plan was billed on
-until then (`SC-PRIC-151`), and the next period is the short one. Where the application moved that
+until then (`SC-PRIC-153`), and the next period is the short one. Where the application moved that
 day itself and charged nothing first, the next period runs from the end of the one missed to the day
 the plan moved to, at its share of the price: other periods than a punctual job cuts, and still no
 day is paid twice and none left out.
@@ -562,7 +562,7 @@ _Source:_ #239 · #212 · #357 · #539
 🟢 💰 Through the whole of the period's last day, in the installation's time zone: where a month ended
 at 14:00 and nothing has opened or charged the next one yet, a cancellation at 15:00 still ends the
 add-on at 14:00, and the next month is never charged. From the next day on, or once a renewal has
-opened it or a change has charged it, even one then refused (`SC-PRIC-151`), the next period is the
+opened it or a change has charged it, even one then refused (`SC-PRIC-153`), the next period is the
 one it is in. Cancelling pays nothing back: the tenant pays for the period
 they are in, and it ends normally. Ending a booking at once is a different act: open while a feature
 it grants is withdrawn (`SC-BUN-062`), and done where the plan or another add-on comes to hold every

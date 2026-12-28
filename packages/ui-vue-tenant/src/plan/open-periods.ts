@@ -1,6 +1,7 @@
-// What a plan change, a newer version or a return still charges of the time before it
-// (`openPeriods`): said beside the amount due, since it is invoiced separately and
-// not part of that amount.
+// What a plan change, a newer version, the early switch to a retirement's
+// replacement or a return still charges of the time before it (`openPeriods`):
+// said beside the amount due, since it is invoiced separately and not part of
+// that amount.
 
 import type { OpenPeriodsWithDays } from '@saasicat/core';
 

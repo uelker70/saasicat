@@ -135,7 +135,7 @@ describe('a scheduled change costs the same whichever job comes first and howeve
     );
 });
 
-// @requirement SC-PRIC-151 — Every period of a subscription is charged, at the price in force when it starts
+// @requirement SC-PRIC-153 — Every period of a subscription is charged, at the price in force when it starts
 describe('a scheduled change whose date no route writes', () => {
     // The millisecond before the date is the old plan's, and so is the month that
     // begins with it, whether a renewal opened that month or the change came first.

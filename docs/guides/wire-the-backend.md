@@ -1484,11 +1484,11 @@ which of your two jobs comes first: see
 A tenant can act while your renewal is behind. What opens a billing window of its own then — a plan
 change into another rhythm, an activation, a return — charges the periods you skipped before it
 does, so your job finds nothing left of them and charges none twice. An upgrade in the same rhythm,
-or a newer version of the plan, does so for an add-on it ends, and leaves the rest to your job. Either
-moves each booking it charges on to the last period charged, through `openNextPeriod` of the
-`SubscriptionBundleRepository`; read each tenant's rows as you renew them, or a row read earlier writes
-over that. What stays uncharged is named in `SC-PRIC-151`: a period cut short by an end made at once
-under a feature withdrawal, for example.
+a newer version of the plan or the early switch to a retired version's replacement does so for an
+add-on it ends, and leaves the rest to your job. Each moves the bookings it charges on to the last
+period charged, through `openNextPeriod` of the `SubscriptionBundleRepository`; read each tenant's
+rows as you renew them, or a row read earlier writes over that. What stays uncharged is named in
+`SC-PRIC-153`: a period cut short by an end made at once under a feature withdrawal, for example.
 
 The windows to write are what `computeNextPeriod` answers for the subscription and
 `computeNextBundlePeriod` for each booking, both from `@saasicat/nest/billing`: the one period that
@@ -1512,7 +1512,7 @@ Declared later on the day a period ended, where no notice is owed, it takes effe
 at once where an add-on was booked since; no further period is opened (`SC-CANC-045`). Where a plan
 change charged the next period and was then refused, it takes effect at the end of that one. A row stays
 as well where a plan change was due before the end and is not made yet: the run that makes it writes
-the last period and charges the months itself (`SC-PRIC-151`). A change into the year that the end
+the last period and charges the months itself (`SC-PRIC-153`). A change into the year that the end
 settles (`SC-CANC-043`) is never made, so the row moves on past it; `pendingBillingCycle` is what
 tells the two apart, and without it the row stays there too.
 
@@ -1693,7 +1693,7 @@ offer sold at the catalogue's prices, and the plan route changes such a plan (`S
 
 With a charge journal, whatever of the platform opens a billing window charges around it as the
 renewal job above does: first what the subscription owes for the periods before it, at the price it
-had and also where your renewal had not opened them yet (`SC-PRIC-148`, `SC-PRIC-151`), then the new
+had and also where your renewal had not opened them yet (`SC-PRIC-148`, `SC-PRIC-153`), then the new
 period. That holds for a scheduled change made by
 `materializeDuePlanChanges`, whose invoice so follows then and not with the next renewal
 (`SC-PRIC-147`), for a plan change made at once into a longer rhythm, for an activation and for a
@@ -2018,13 +2018,13 @@ catalogue, then any add-on that holds the rest), `endsAt` and `creditNet` —, `
 `addOnsKeptForTheirQuota`, the credit's currency in `creditCurrency`, what is left to pay in
 `dueNet` and what goes to the account in `creditToAccountNet`. A page of your own shows `dueNet` as
 what is due today, and beside a plan change `earlierContractNet`, where it is not `null`, as what is
-invoiced with it. A plan change and a newer version also state `openPeriods`: where it is not
-`null`, the tenant still owes something nobody has charged yet for the time before the change, and
-the change does so first, on invoices separate from its own (`SC-PRIC-148`). Other charges for the
-same days can be invoiced already, so call it what is still to come rather than all those days cost.
-It is in none of the other amounts, so show its `net` beside `dueNet`, with the days it is for,
-`fromDays.from` to `untilDays.until`, and the names in `addOns`, where it stands for those add-ons
-alone. They stand on:
+invoiced with it. A plan change, a newer version and the early switch also state `openPeriods`:
+where it is not `null`, the tenant still owes something nobody has charged yet for the time before
+the change, and the change does so first, on invoices separate from its own (`SC-CHG-053`). Other
+charges for the same days can be invoiced already, so call it what is still to come rather than all
+those days cost. It is in none of the other amounts, so show its `net` beside `dueNet`, with the
+days it is for, `fromDays.from` to `untilDays.until`, and the names in `addOns`, where it stands for
+those add-ons alone. They stand on:
 
 | step                   | where the tenant reads it                                                                    |
 | ---------------------- | -------------------------------------------------------------------------------------------- |
@@ -4047,7 +4047,7 @@ detached scope, `effectScope(true).run(() => useEntitlement({ endpoint }))`.
   whose last periods may be uncharged, because the account waited for that change, your renewal had
   not opened them, or the contract of a subscription that runs on had run out. So call
   `recordWhatWaited(tenantId, now)` once nothing refuses the conclusion any more; the new contract
-  or window would otherwise leave them uncharged (`SC-CHG-051`, `SC-PRIC-151`). `by`
+  or window would otherwise leave them uncharged (`SC-CHG-051`, `SC-PRIC-153`). `by`
   is the actor as your audit log tags it, `web:<email>:<context>` for a person; the lifted reason
   keeps it, and reads as the tenant's administrator once the tenant is deleted. Write the
   subscription as running again, its cancellation dates emptied and a pilot's mark taken off, as
@@ -5098,7 +5098,11 @@ at once and keeps the term. Where the replacement costs more, the subscriber goe
 they paid until the date: the contract the switch writes records the difference as a discount line
 "Preis gehalten bis … / Price held until …" (`SC-PRIC-063`). The switch, the add-ons it ends and that
 contract are written on one transaction, and it is refused as a plan change made at once is
-([The Subscriber's Account](#the-subscribers-account)). The switch opens after a trial and not
+([The Subscriber's Account](#the-subscribers-account)). Where such an add-on is paid to a day your
+renewal has not moved on from yet, the switch charges its period first and credits the rest: with
+DMS at 15 paid to 1 December, a switch on 21 December charges 15.00 and credits 5.32, as when your
+renewal came first. The dialog names the 15.00 before the tenant confirms, from `openPeriods` in
+`retirementSwitch` (`SC-CHG-053`). The switch opens after a trial and not
 while a change is scheduled, and it ends the right to cancel without notice, which rests on the
 version being retired. It is the one way to the replacement while the retirement reaches the
 subscription: the version offer leaves the replacement to it, and offers nothing that takes

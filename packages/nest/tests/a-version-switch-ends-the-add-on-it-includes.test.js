@@ -869,27 +869,30 @@ describe('switching to a retirement replacement early ends the add-ons it includ
         });
     });
 
-    // The renewal is late: no row names December yet, and the early move opens
-    // no period, so nobody charges DMS for its days.
-    test('once its period is over, the switch ends DMS and credits nothing of days nobody charged', async (t) => {
+    // The renewal is late: no row names December yet, and none will for DMS.
+    // @requirement SC-CHG-053 — A change made at once names what is still charged for the time before
+    test('once its period is over, the switch charges DMS for December first and credits its 11 days left', async (t) => {
         const { retirementTerms, switchEarly, account } = await aTenant(t, {
             retirement: true,
             now: utc('2026-12-21'),
         });
-        const before = account.entries();
+        const before = account.entries().length;
 
         const terms = await retirementTerms();
         await switchEarly();
 
         assert.deepEqual(addOnsIn(terms), {
-            ending: [['DMS', 'Standard', 0]],
+            ending: [['DMS', 'Standard', 5.32]],
             overlapping: [],
-            creditCurrency: null,
+            creditCurrency: 'EUR',
             dueNet: 0,
-            creditToAccountNet: 0,
+            creditToAccountNet: 5.32,
         });
-        assert.equal('openPeriods' in terms, false);
-        assert.deepEqual(account.entries(), before);
+        assert.deepEqual([terms.openPeriods.net, terms.openPeriods.addOns], [15, ['DMS']]);
+        assert.deepEqual(account.entries().slice(before), [
+            ['2026-12-01', 'bundle', 'renewal', 15],
+            ['2026-12-21', 'bundle', 'credit', -5.32],
+        ]);
     });
 
     test('where the contract cannot be written, neither the replacement nor the end of DMS is, and nothing is credited', async (t) => {

@@ -880,7 +880,7 @@ describe('what a change settles on the contract it leaves is said beside what it
 // above the confirmation. Other charges for the same days can be invoiced
 // already, so the sentence speaks of the amount alone.
 // @requirement SC-PRIC-148 — A change that opens a billing window first charges what came before it
-// @requirement SC-CHG-046 — A change made at once names what is still charged for the time before
+// @requirement SC-CHG-053 — A change made at once names what is still charged for the time before
 describe('an upgrade names what it still charges for the time before it', () => {
     const DMS_ENDS: PlanChangePreviewShape = {
         ...IMMEDIATE_UPGRADE,

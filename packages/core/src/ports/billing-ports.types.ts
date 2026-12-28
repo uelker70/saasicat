@@ -593,8 +593,9 @@ export interface SubscriptionBundleRepository {
      * The platform calls it while the application's renewal is late, for every
      * booking whose periods a change charges first: all of them where the
      * change opens a billing window of the plan's own, and those it ends where
-     * it runs in the same rhythm or is a newer version of the plan. The
-     * booking's row has to name the last period charged. Left on the one
+     * it runs in the same rhythm, is a newer version of the plan, or is the
+     * early switch to a retired version's replacement. The booking's row has
+     * to name the last period charged. Left on the one
      * before, the next renewal would count on from there by the plan's new day,
      * into days that are charged already; and where the change is refused once
      * it charged, a cancellation would end the booking before a period it paid.

@@ -4,6 +4,7 @@
 
 import type { AddOnsOfAChangeView } from './add-ons-a-change-ends.js';
 import { sumToCents } from './money.js';
+import type { OpenPeriodsWithDays } from './open-periods.js';
 import type { QuotedTaxBlockersView } from './quoted-tax.js';
 import type { RetirementSide } from './version-retirement.types.js';
 
@@ -32,7 +33,16 @@ export interface RetirementSwitchTerms {
  * is left over for the account.
  */
 export interface PlanRetirementSwitchTerms
-    extends RetirementSwitchTerms, AddOnsOfAChangeView, QuotedTaxBlockersView {}
+    extends RetirementSwitchTerms, AddOnsOfAChangeView, QuotedTaxBlockersView {
+    /**
+     * What the switch charges first: the periods of the add-ons it ends that no
+     * renewal has opened, on invoices of their own and not in `dueNet`
+     * (`SC-CHG-053`). Null where there are none. A period a renewal has opened
+     * and nobody has charged yet is not named: the next run charges it, like
+     * everything the plan and the other add-ons owe.
+     */
+    readonly openPeriods: OpenPeriodsWithDays | null;
+}
 
 /**
  * A side of a retirement as its prices are compared: what it costs in each

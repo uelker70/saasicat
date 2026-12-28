@@ -256,9 +256,9 @@ export async function assertTheChangeWaitsForABooking(t, installation) {
     await assertChangedOnce(world, CALENDAR);
 }
 
-/** Takes the calendar's month off the account again, as a month no run has charged yet. */
-const monthNotCharged = ({ pool }) =>
-    pool.query(`DELETE FROM "subscriber_ledger_entries" WHERE "source" = 'bundle'`);
+/** Takes the month of `source`, the add-on's or the plan's, off the account again, as one no run has charged yet. */
+export const monthNotCharged = ({ pool }, source = 'bundle') =>
+    pool.query('DELETE FROM "subscriber_ledger_entries" WHERE "source" = $1', [source]);
 
 /**
  * A run that charges the account first: the change waits for the account, is
@@ -281,10 +281,10 @@ export async function assertTheChangeWaitsForACharge(t, installation) {
     await assertAccountHolds(world, CHANGED_ACCOUNT);
 }
 
-/** Runs `beside` to its end while the change is stopped with its contract half written, and lets the change on. */
-async function besideAnOpenChange(world, beside) {
+/** Runs `beside` to its end while the change `asked` for is stopped with its contract half written, and lets the change on. */
+export async function besideAnOpenChange(world, beside, asked = world.change) {
     const gate = await world.watch.gate('contract_line_items');
-    const change = followed(world.change());
+    const change = followed(asked());
     try {
         await world.watch.untilWaiting(1, 'the change at its contract', [change]);
         return { other: await beside(), change };
@@ -359,7 +359,7 @@ const SUBSCRIPTION_HELD = [
  * how the change ended. `asked` is another request that waits for the row
  * `held` locks.
  */
-async function besideAComposedChange(
+export async function besideAComposedChange(
     world,
     beside,
     asked = world.change,
@@ -402,11 +402,11 @@ export async function assertACodeRedeemedMeanwhileRefusesTheChange(t, installati
 }
 
 /** Ten days after the month paid ended, 21 of the 31 days of the next one left. */
-const TEN_DAYS_LATE = '2026-12-26';
+export const TEN_DAYS_LATE = '2026-12-26';
 const NEXT_PAID_UNTIL = '2027-01-16';
 
 /** The month after the one paid, of `source`. */
-const nextMonthOf = (source, { monthlyNet }) => [
+export const nextMonthOf = (source, { monthlyNet }) => [
     source,
     Number(monthlyNet),
     PAID_UNTIL,
@@ -414,7 +414,7 @@ const nextMonthOf = (source, { monthlyNet }) => [
 ];
 
 /** What the renewal job writes of the plan on that day. */
-const theRenewalMovesThePlan = (renewal) =>
+export const theRenewalMovesThePlan = (renewal) =>
     renewal.query(
         'UPDATE "subscriptions" SET "currentPeriodStart" = $2, "currentPeriodEnd" = $3 ' +
             'WHERE "tenantId" = $1',
@@ -472,7 +472,7 @@ export async function assertAChangeIntoAYearMovesItsAddOnsOn(t, installation) {
 }
 
 /** DMS, which BUSINESS includes, for that month, and 21 of its 31 days back. */
-const DMS_ENDED_LATE = [
+export const DMS_ENDED_LATE = [
     nextMonthOf('bundle', DMS),
     ['bundle', -10.16, TEN_DAYS_LATE, NEXT_PAID_UNTIL],
 ];

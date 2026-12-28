@@ -1,14 +1,16 @@
 // The period of a subscription is over and the application's renewal job has
 // not come yet. Whoever moves in the rhythm they are billed in then, to a
-// dearer plan or to a dearer version of theirs that includes an add-on they
-// pay for, ends that add-on, and no renewal comes any more for its days. So the
-// change charges them first, the preview or the offer says what they come to,
-// and their unused rest is credited, as where the renewal had come on time. The
-// plan, and an add-on that runs on, wait for the renewal as ever.
+// dearer plan, to a dearer version of theirs or early to the replacement of a
+// retired one, that includes an add-on they pay for, ends that add-on, and no
+// renewal comes any more for its days. So the change charges them first, the
+// preview, the offer or the card says what they come to, and their unused rest
+// is credited, as where the renewal had come on time. The plan, and an add-on
+// that runs on, wait for the renewal as ever.
 //
 // STANDARD at 49 a month and DMS at 15, both paid to 1 December, to BUSINESS at
 // 99 or to version 5 of STANDARD at 52, each of which includes DMS, on
-// 21 December at nine in the morning: 11 of 31 days are left. Every amount is
+// 21 December at nine in the morning: 11 of 31 days are left. The early switch
+// costs nothing itself: the plan stays at 49 until 1 March. Every amount is
 // worked out by hand, and every case is lived twice, with the renewal before
 // the change and after it: the account holds the same entries. The routes, the
 // previews and the account are the platform's own
@@ -30,19 +32,22 @@ import {
 import { aTenantChangingItsPlan } from './helpers/a-change-through-its-routes.js';
 import { agreed, dmsHeld, onDms, onPlan } from './helpers/a-contract-written-again.js';
 import { line, utc } from './helpers/charge-journal.js';
-import { ADD_ONS } from './helpers/covered-add-ons.js';
+import { ADD_ONS, LATER_VERSIONS } from './helpers/covered-add-ons.js';
 import { chargedFor } from './helpers/nights-around-a-change.js';
 
 Logger.overrideLogger(false);
 
+const A_YEAR_BEFORE = utc('2026-01-01');
 const NOVEMBER = utc('2026-11-01');
 const DECEMBER = utc('2026-12-01');
 const JANUARY = utc('2027-01-01');
 const FEBRUARY = utc('2027-02-01');
+const RETIRED_FROM = utc('2027-03-01');
 const at9 = (day) => new Date(`${day}T09:00:00.000Z`);
 const NOW = at9('2026-12-21');
 
 const { dms: DMS, calendar: CALENDAR, storage: STORAGE } = ADD_ONS;
+const { dmsByTheYear: DMS_BY_THE_YEAR } = LATER_VERSIONS;
 /** Where version 5 of STANDARD is the one on sale. */
 const DMS_IN_THE_NEWER_VERSION = { onSale: { STANDARD: 'pv-standard-5', BUSINESS: 'pv-business' } };
 
@@ -59,6 +64,19 @@ const toTheNewerVersion = async (tenant) => {
     await tenant.takeTheOffer();
     return shown;
 };
+
+/** The version the tenant is on is retired for `replacement` on 1 March, and it was told. */
+const toldOf = (replacement) => (tenant) =>
+    tenant.tellsOfTheRetirement('pv-standard', replacement, RETIRED_FROM);
+const toTheReplacement =
+    (replacement = 'pv-standard-5') =>
+    async (tenant) => {
+        const shown = await tenant.cardOfTheRetirement();
+        await tenant.switchesEarly(replacement);
+        return shown;
+    };
+/** The early switch to version 5 of STANDARD, as a case of its own. */
+const EARLY = { act: toTheReplacement(), earlier: toldOf('pv-standard-5') };
 
 /** What nobody has charged for the add-ons `named` from `from` to `until`. */
 const open = (net, from, until, ...named) => ({ net, from, until, addOns: named });
@@ -263,14 +281,128 @@ const CASES = [
         before: open(30, DECEMBER, FEBRUARY, 'DMS'),
         owed: 183.48,
     },
+    {
+        when: 'early to the replacement: the 15 of December, less 5.32',
+        ...EARLY,
+        due: 0,
+        credited: 5.32,
+        before: DECEMBER_OF_DMS,
+        owed: 122.68,
+    },
+    {
+        when: 'early, a month later: both months charged, 22 of the 31 days of January credited',
+        ...EARLY,
+        now: at9('2027-01-10'),
+        due: 0,
+        credited: 10.65,
+        before: open(30, DECEMBER, FEBRUARY, 'DMS'),
+        owed: 181.35,
+    },
+    {
+        when: 'early, a millisecond before the month ends: nothing is open',
+        ...EARLY,
+        now: new Date(DECEMBER.getTime() - 1),
+        due: 0,
+        before: null,
+        owed: 64,
+    },
+    {
+        when: 'early, as the month ends: nothing is open, and DMS ends with it',
+        ...EARLY,
+        now: DECEMBER,
+        orders: [CHANGE_FIRST],
+        due: 0,
+        before: null,
+        owed: 113,
+    },
+    {
+        when: 'early, a millisecond after the month ended: the whole month charged and credited',
+        ...EARLY,
+        now: new Date(DECEMBER.getTime() + 1),
+        due: 0,
+        credited: 15,
+        before: DECEMBER_OF_DMS,
+        owed: 113,
+    },
+    {
+        when: 'early to BUSINESS, which includes both add-ons: both are named',
+        act: toTheReplacement('pv-business'),
+        earlier: toldOf('pv-business'),
+        options: { addOns: [DMS, CALENDAR] },
+        due: 0,
+        credited: 8.87,
+        before: open(25, DECEMBER, JANUARY, 'DMS', 'Calendar'),
+        owed: 139.13,
+    },
+    {
+        when: 'early, with an add-on the replacement does not include: the renewal charges that one',
+        ...EARLY,
+        options: { addOns: [DMS, STORAGE] },
+        due: 0,
+        credited: 5.32,
+        before: DECEMBER_OF_DMS,
+        owed: 132.68,
+    },
+    {
+        when: 'early, with a promotion of 5 on the add-on: it counts for its month and its rest',
+        ...EARLY,
+        options: { lines: [agreed(onDms(5, 12))] },
+        due: 0,
+        credited: 3.55,
+        before: open(10, DECEMBER, JANUARY, 'DMS'),
+        owed: 114.45,
+    },
+    {
+        when: 'early, beside a plan paid by the year, which runs on',
+        ...EARLY,
+        cycle: 'YEARLY',
+        due: 0,
+        credited: 5.32,
+        before: DECEMBER_OF_DMS,
+        owed: 514.68,
+    },
+    {
+        when: 'early, with the add-on by the year too: 345 of the 365 days of its second year left',
+        act: toTheReplacement(),
+        async earlier(tenant) {
+            await toldOf('pv-standard-5')(tenant);
+            tenant.at(new Date(A_YEAR_BEFORE.getTime() + 1000));
+            await tenant.book(DMS_BY_THE_YEAR, 'YEARLY');
+        },
+        now: at9('2027-01-21'),
+        cycle: 'YEARLY',
+        options: { addOns: [], alsoSold: [DMS_BY_THE_YEAR], startedAt: A_YEAR_BEFORE },
+        due: 0,
+        credited: 141.78,
+        before: open(150, JANUARY, utc('2028-01-01'), 'DMS'),
+        owed: 1138.22,
+    },
+    {
+        when: 'early, booked while the plan had no period, and charged for none since',
+        ...EARLY,
+        options: { charged: false, prepare: waitsForItsFirstPeriod },
+        due: 0,
+        credited: 5.32,
+        before: open(30, NOVEMBER, JANUARY, 'DMS'),
+        owed: 122.68,
+    },
+    {
+        when: 'early, an account that holds nothing yet: November and December of the add-on',
+        ...EARLY,
+        options: { charged: false },
+        due: 0,
+        credited: 5.32,
+        before: open(30, NOVEMBER, JANUARY, 'DMS'),
+        owed: 122.68,
+    },
 ];
 
 /** `account.entries()` in one order, whichever of two entries of one moment was written first. */
 const entriesOf = (account) => account.entries().map(String).sort();
 
-// @requirement SC-CHG-046 — A change made at once names what is still charged for the time before
+// @requirement SC-CHG-053 — A change made at once names what is still charged for the time before
 // @requirement SC-CHG-020 — An immediate upgrade in the same rhythm runs inside the period already paid
-// @requirement SC-PRIC-151 — Every period of a subscription is charged, at the price in force when it starts
+// @requirement SC-PRIC-153 — Every period of a subscription is charged, at the price in force when it starts
 describe('an add-on a change in the same rhythm ends once its period is over', () => {
     for (const { when, orders = EITHER_ORDER, due, credited = 0, before, owed, ...one } of CASES) {
         const { act = toBusiness(one.cycle), now = NOW, cycle = 'MONTHLY', earlier } = one;
@@ -297,22 +429,40 @@ describe('an add-on a change in the same rhythm ends once its period is over', (
 });
 
 /**
- * Both ways of ending DMS within the period that runs: what is left to pay beside
- * its 15 (`due`), and what that is where no account credits its rest.
+ * Every way of ending DMS within the period that runs: what is left to pay beside
+ * its 15 (`due`), and what that is where no account credits its rest. `earlier` is
+ * what the tenant lived before it, and `takesTrials` whether one on trial may.
  */
 const WAYS = [
-    { way: 'an upgrade', act: toBusiness(), due: 12.42, withoutAccount: 17.74, options: {} },
+    {
+        way: 'an upgrade',
+        act: toBusiness(),
+        due: 12.42,
+        withoutAccount: 17.74,
+        takesTrials: true,
+        options: {},
+    },
     {
         way: 'a newer version of the plan',
         act: toTheNewerVersion,
         due: -4.26,
         withoutAccount: 1.06,
+        takesTrials: true,
         options: DMS_IN_THE_NEWER_VERSION,
+    },
+    {
+        way: 'the early switch to a retirement’s replacement',
+        ...EARLY,
+        due: -5.32,
+        withoutAccount: 0,
+        takesTrials: false,
+        options: {},
     },
 ];
 /** The tenant on 21 December, its month over and no renewal come. */
-async function pastTheMonth(t, options = {}, now = NOW) {
+async function pastTheMonth(t, options = {}, { now = NOW, earlier = async () => {} } = {}) {
     const tenant = await aTenantChangingItsPlan(t, { heals: true, addOns: [DMS], ...options });
+    await earlier(tenant);
     tenant.at(now);
     return tenant;
 }
@@ -324,13 +474,17 @@ const refusedAs = (code) => (error) => {
     return true;
 };
 
-// @requirement SC-CHG-046 — A change made at once names what is still charged for the time before
+// @requirement SC-CHG-053 — A change made at once names what is still charged for the time before
 // @requirement SC-PRIC-148 — A change that opens a billing window first charges what came before it
-// @requirement SC-PRIC-151 — Every period of a subscription is charged, at the price in force when it starts
-for (const { way, act, due, withoutAccount, options } of WAYS) {
+// @requirement SC-PRIC-153 — Every period of a subscription is charged, at the price in force when it starts
+for (const { way, act, earlier, due, withoutAccount, takesTrials, options } of WAYS) {
     describe(`${way} that ends an add-on once its period is over`, () => {
+        /** That tenant, what it lived for this way behind it. */
+        const late = (t, own = {}, now = NOW) =>
+            pastTheMonth(t, { ...options, ...own }, { now, earlier });
+
         test('charges the add-on itself and leaves the plan to the renewal', async (t) => {
-            const tenant = await pastTheMonth(t, options);
+            const tenant = await late(t);
 
             await act(tenant);
 
@@ -346,7 +500,12 @@ for (const { way, act, due, withoutAccount, options } of WAYS) {
         test('a renewal that comes the day after, twice, writes nothing more than the plan’s month', async (t) => {
             const { account, tenant } = await actingAt(
                 t,
-                { cycle: 'MONTHLY', now: NOW, options: { addOns: [DMS], ...options } },
+                {
+                    cycle: 'MONTHLY',
+                    now: NOW,
+                    options: { addOns: [DMS], ...options },
+                    before: earlier,
+                },
                 CHANGE_FIRST,
                 act,
             );
@@ -363,7 +522,7 @@ for (const { way, act, due, withoutAccount, options } of WAYS) {
         });
 
         test('refused by the store after the month was charged: it stands, and no renewal charges it again', async (t) => {
-            const tenant = await pastTheMonth(t, options);
+            const tenant = await late(t);
             tenant.failAt('change', new Error('the store is down'));
 
             await assert.rejects(act(tenant));
@@ -376,7 +535,7 @@ for (const { way, act, due, withoutAccount, options } of WAYS) {
         });
 
         test('made again after that: nothing is named any more, and it costs the same', async (t) => {
-            const tenant = await pastTheMonth(t, options);
+            const tenant = await late(t);
             tenant.failAt('change', new Error('the store is down'));
             await assert.rejects(act(tenant));
 
@@ -389,7 +548,7 @@ for (const { way, act, due, withoutAccount, options } of WAYS) {
         });
 
         test('a renewal that comes while it is decided: refused as changed, the month charged once, and made then', async (t) => {
-            const tenant = await pastTheMonth(t, options);
+            const tenant = await late(t);
             tenant.beforeTheLock(async (attempt) => {
                 if (attempt === 1) await tenant.account.renew(NOW);
             });
@@ -406,7 +565,7 @@ for (const { way, act, due, withoutAccount, options } of WAYS) {
         });
 
         test('where the month cannot be charged, it is refused with nothing written', async (t) => {
-            const tenant = await pastTheMonth(t, options);
+            const tenant = await late(t);
             const { ledger } = tenant.account;
             t.mock.method(ledger, 'recordCharges', async () => {
                 throw new Error('the ledger is down');
@@ -418,22 +577,26 @@ for (const { way, act, due, withoutAccount, options } of WAYS) {
             assert.deepEqual(await tenant.stands(), before);
         });
 
-        test('in a trial nothing is named and nothing charged: the add-on ends', async (t) => {
-            const tenant = await pastTheMonth(t, {
-                ...options,
-                charged: false,
-                subscription: { status: 'TRIAL', trialEndsAt: JANUARY },
+        if (takesTrials) {
+            test('in a trial nothing is named and nothing charged: the add-on ends', async (t) => {
+                const tenant = await late(t, {
+                    charged: false,
+                    subscription: { status: 'TRIAL', trialEndsAt: JANUARY },
+                });
+
+                const shown = await act(tenant);
+
+                assert.deepEqual([shown.openPeriods, shown.creditToAccountNet], [null, 0]);
+                assert.deepEqual(tenant.account.entries(), []);
+                assert.equal(
+                    tenant.account.bookings[0].canceledEffectiveAt.getTime(),
+                    NOW.getTime(),
+                );
             });
-
-            const shown = await act(tenant);
-
-            assert.deepEqual([shown.openPeriods, shown.creditToAccountNet], [null, 0]);
-            assert.deepEqual(tenant.account.entries(), []);
-            assert.equal(tenant.account.bookings[0].canceledEffectiveAt.getTime(), NOW.getTime());
-        });
+        }
 
         test('an installation that keeps no account names nothing and credits nothing', async (t) => {
-            const tenant = await pastTheMonth(t, { ...options, keepsAnAccount: false });
+            const tenant = await late(t, { keepsAnAccount: false });
             const { dueNet, openPeriods, creditToAccountNet, addOnsEnding } = await act(tenant);
 
             assert.equal(dueNet, withoutAccount);
@@ -456,10 +619,9 @@ for (const { way, act, due, withoutAccount, options } of WAYS) {
         ]) {
             const END = new Date(`${ends}T14:00:00.000Z`);
             const lived = async (t) => {
-                const tenant = await pastTheMonth(
+                const tenant = await late(
                     t,
                     {
-                        ...options,
                         noticeDays: 0,
                         startedAt: new Date('2026-11-01T14:00:00.000Z'),
                     },
@@ -504,7 +666,7 @@ for (const { way, act, due, withoutAccount, options } of WAYS) {
     });
 }
 
-// @requirement SC-CHG-046 — A change made at once names what is still charged for the time before
+// @requirement SC-CHG-053 — A change made at once names what is still charged for the time before
 describe('what a page is told of the add-ons still to pay', () => {
     test('an offer names the days of the amount beside its moments', async (t) => {
         const tenant = await pastTheMonth(t, DMS_IN_THE_NEWER_VERSION);
@@ -554,6 +716,116 @@ describe('what a page is told of the add-ons still to pay', () => {
 
         // 11 of 31 days of the 47 more, less those of the 15 for DMS.
         assert.deepEqual([shown.dueNet, shown.openPeriods], [11.36, null]);
+        assert.deepEqual(decemberOfDms(tenant), CHARGED_ONCE);
+        assert.equal(chargedFor(tenant.account)['bv-dms'], 39.68);
+    });
+});
+
+// @requirement SC-CHG-053 — A change made at once names what is still charged for the time before
+// @requirement SC-PRIC-153 — Every period of a subscription is charged, at the price in force when it starts
+describe('the early switch to a replacement, beside whatever happens at that moment', () => {
+    const switchesEarly = (tenant) => tenant.switchesEarly('pv-standard-5');
+    /** That tenant, told of the retirement on STANDARD's version. */
+    const told = (t, options = {}) => pastTheMonth(t, options, { earlier: EARLY.earlier });
+
+    test('the card names the days of the amount beside its moments, and none of it is in the rest', async (t) => {
+        const tenant = await told(t);
+
+        const { openPeriods, dueNet, creditToAccountNet } = await tenant.cardOfTheRetirement();
+
+        assert.deepEqual([dueNet, creditToAccountNet], [0, 5.32]);
+        assert.deepEqual(openPeriods, {
+            net: 15,
+            from: '2026-12-01T00:00:00.000Z',
+            fromDays: { from: '2026-12-01', until: '2026-11-30' },
+            until: '2027-01-01T00:00:00.000Z',
+            untilDays: { from: '2027-01-01', until: '2026-12-31' },
+            addOns: ['DMS'],
+        });
+        assert.deepEqual(decemberOfDms(tenant), [], 'the card charges nothing');
+    });
+
+    test('a page that showed other add-ons ending is refused with the amount in the terms, and nothing is charged', async (t) => {
+        const tenant = await told(t);
+        const card = await tenant.cardOfTheRetirement();
+
+        await assert.rejects(tenant.switchesEarly('pv-standard-5', []), (error) => {
+            const { code, terms } = error.getResponse();
+            assert.equal(code, 'RETIREMENT_SWITCH_CHANGED');
+            assert.deepEqual(terms.openPeriods, card.openPeriods);
+            return true;
+        });
+
+        assert.deepEqual(decemberOfDms(tenant), []);
+    });
+
+    test('refused as its contract is composed: nothing of the add-on is charged yet', async (t) => {
+        const tenant = await told(t);
+        const before = await tenant.stands();
+        tenant.beforeItComposes(() => {
+            throw new Error('no subscriber to name');
+        });
+
+        await assert.rejects(switchesEarly(tenant));
+
+        assert.deepEqual(await tenant.stands(), before);
+    });
+
+    test('a second click finds nothing to switch, and charges nothing more', async (t) => {
+        const tenant = await told(t);
+        await switchesEarly(tenant);
+        const before = await tenant.stands();
+
+        await assert.rejects(switchesEarly(tenant), refusedAs('RETIREMENT_SWITCH_NOT_PENDING'));
+
+        assert.deepEqual(await tenant.stands(), before);
+        assert.equal(chargedFor(tenant.account)['bv-dms'], 24.68);
+    });
+
+    test('a billing run right before it and right after it: the same amounts', async (t) => {
+        const tenant = await told(t);
+
+        await tenant.account.charge(NOW);
+        const shown = await tenant.cardOfTheRetirement();
+        await switchesEarly(tenant);
+        await tenant.account.charge(new Date(NOW.getTime() + 5));
+
+        assert.equal(shown.openPeriods.net, 15);
+        assert.deepEqual(decemberOfDms(tenant), CHARGED_ONCE);
+        assert.equal(chargedFor(tenant.account)['bv-dms'], 24.68);
+    });
+
+    test('in a trial there is no card and no switch, and nothing is charged', async (t) => {
+        const tenant = await told(t, {
+            charged: false,
+            subscription: { status: 'TRIAL', trialEndsAt: JANUARY },
+        });
+
+        assert.equal(await tenant.cardOfTheRetirement(), null);
+        await assert.rejects(switchesEarly(tenant), refusedAs('RETIREMENT_SWITCH_IN_TRIAL'));
+
+        assert.deepEqual(tenant.account.entries(), []);
+    });
+
+    // The period from November was opened at version 3 of the plan, at 52, by a
+    // write that froze no contract, and nobody has charged it.
+    test('a contract the account lacks is written first, once, and the switch is made then', async (t) => {
+        const tenant = await pastTheMonth(t, { startedAt: utc('2026-10-01') });
+        const { subscription, bookings } = tenant.account;
+        const inNovember = { currentPeriodStart: NOVEMBER, currentPeriodEnd: DECEMBER };
+        Object.assign(subscription, {
+            planVersion: { id: 'pv-standard-3', planId: 'STANDARD' },
+            ...inNovember,
+        });
+        Object.assign(bookings[0], inNovember);
+        await tenant.tellsOfTheRetirement('pv-standard-3', 'pv-standard-5', RETIRED_FROM);
+
+        await assert.rejects(switchesEarly(tenant), refusedAs('SUBSCRIPTION_CHANGED'));
+        assert.deepEqual(decemberOfDms(tenant), CHARGED_ONCE);
+        const shown = await tenant.cardOfTheRetirement();
+        await switchesEarly(tenant);
+
+        assert.deepEqual([shown.openPeriods, shown.creditToAccountNet], [null, 5.32]);
         assert.deepEqual(decemberOfDms(tenant), CHARGED_ONCE);
         assert.equal(chargedFor(tenant.account)['bv-dms'], 39.68);
     });

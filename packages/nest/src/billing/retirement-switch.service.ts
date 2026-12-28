@@ -22,8 +22,10 @@
 // An add-on the replacement includes whole ends with the switch, as it does
 // with a plan change made now (`SC-CHG-039`): its end is recorded and its
 // booking ended beside the switch, the contract names it, and the journal
-// credits its unused rest. The plan costs nothing more until the date, so that
-// rest is all the switch changes on the account.
+// credits its unused rest. The plan costs nothing more until the date. Where the
+// period of such an add-on is over and no renewal has opened the next, no renewal
+// opens it any more, so the switch charges it first and credits its rest, and
+// the terms name the amount beside the credit (`SC-CHG-053`).
 // An add-on that cannot run beside the replacement still refuses the switch,
 // and is asked first: then nothing ends. The card named the add-ons that end;
 // the page that showed it may name the ones it showed, and a switch that ends
@@ -63,8 +65,10 @@ import { BUNDLE_REPOSITORY_TOKEN } from '../catalog/catalog.tokens.js';
 import { answeringRefusals } from '../errors/answering-refusals.js';
 import { cancellationHasLanded, cancellationLandsAt } from '../entitlement/landed-cancellation.js';
 import { codedError } from '../errors/coded-error.js';
+import { openPeriodsWithDays } from './charges/open-periods.js';
 import { recordChargesAfter } from './charges/record-charges-after.js';
-import { SubscriberChargeService } from './charges/subscriber-charge.service.js';
+import { recordChargesOfAddOnsBefore } from './charges/record-charges-before.js';
+import { SubscriberChargeService, type BookingMoved } from './charges/subscriber-charge.service.js';
 import {
     CONTRACT_FREEZE_PORT_TOKEN,
     type ContractFreezePort,
@@ -214,16 +218,27 @@ export class RetirementSwitchService {
         if (!open) return null;
         const addOns = await this.addOnsOfSwitching(tenantId, sub, open.notice, now);
         return {
-            ...open.terms,
-            ...addOnsViewOf(addOns),
+            ...this.termsBesideAddOns(open.terms, addOns),
             ...(await this.taxOfSwitching(tenantId, sub, now)),
+        };
+    }
+
+    /** `terms` with what the switch does to the add-ons beside the plan, and what it charges first for them. */
+    private termsBesideAddOns(
+        terms: RetirementSwitchTerms,
+        addOns: AddOnsOfAPlanChange,
+    ): PlanRetirementSwitchTerms {
+        return {
+            ...terms,
+            ...addOnsViewOf(addOns),
+            openPeriods: openPeriodsWithDays(addOns.openPeriods, installationZoneOf(this.settings)),
         };
     }
 
     /**
      * The tax the replacement is charged at, and the refusal of the subscriber
      * the switch's contract would meet — named before the tenant confirms.
-     * The switch charges nothing now (`SC-PRIC-062`), so no gross is due, and
+     * The switch itself charges nothing now (`SC-PRIC-062`), so no gross is due, and
      * the rate is that of the next period: the one after the period that runs
      * now (`periodRunningNow`), on its calendar, since the switch keeps the
      * window. The terms ride on `GET billing/usage`, which stays readable where the
@@ -276,7 +291,8 @@ export class RetirementSwitchService {
             },
             tenantId,
             now,
-            () => this.decideTheSwitch(tenantId, planVersionId, now, addOnsShown),
+            (_at, moved) =>
+                this.decideTheSwitch(tenantId, planVersionId, now, { addOnsShown, moved }),
             (decision, tx, running) =>
                 this.writeTheSwitch(tenantId, decision, now, { tx, running }),
         );
@@ -294,7 +310,10 @@ export class RetirementSwitchService {
         tenantId: string,
         planVersionId: string,
         now: Date,
-        addOnsShown: readonly string[] | undefined,
+        {
+            addOnsShown,
+            moved,
+        }: { readonly addOnsShown: readonly string[] | undefined; readonly moved: BookingMoved },
     ): Promise<RetirementSwitchDecided> {
         const sub = await this.subscriptions.findForTenant(tenantId);
         if (!sub?.id) throw subscriptionNotFound(tenantId);
@@ -324,7 +343,7 @@ export class RetirementSwitchService {
         if (standing) throw new UnprocessableEntityException(standing);
         const addOns = await this.addOnsOfSwitching(tenantId, sub, notice, now);
         if (addOnsShown && !endsTheAddOnsShown(addOns, addOnsShown)) {
-            throw retirementChanged(notice, { ...terms, ...addOnsViewOf(addOns) });
+            throw retirementChanged(notice, this.termsBesideAddOns(terms, addOns));
         }
         // Where contracts are frozen, the switch ends in one: composed whole
         // here, to be written with it, and refused while nothing has moved
@@ -344,6 +363,9 @@ export class RetirementSwitchService {
             },
             intendedContractOf(sub, now),
         );
+        // Once nothing refuses the switch: what the add-ons it ends owe for the
+        // time before, which no later run charges.
+        await recordChargesOfAddOnsBefore(this.charges, tenantId, addOns.addOnsEnding, now, moved);
         return { sub, notice, terms, addOns, contract };
     }
 
@@ -392,9 +414,9 @@ export class RetirementSwitchService {
 
     /**
      * What switching now does to the add-ons beside the plan: those the
-     * replacement includes whole end, each crediting its unused rest. The plan
-     * line costs nothing more until the date (`SC-PRIC-062`), so the switch
-     * itself is charged nothing.
+     * replacement includes whole end, each crediting its unused rest, of a
+     * period the switch charges first as well. The plan line costs nothing more
+     * until the date (`SC-PRIC-062`), so the switch itself is charged nothing.
      */
     private async addOnsOfSwitching(
         tenantId: string,
@@ -404,15 +426,16 @@ export class RetirementSwitchService {
     ): Promise<AddOnsOfAPlanChange> {
         const billingCycle = sub.billingCycle;
         assertBillingCycle(billingCycle, `The subscription of tenant ${tenantId}`);
-        const switching = {
+        if (!this.addOns) return noAddOnsOf(0);
+        return this.addOns.ofVersionChange({
             tenantId,
             subscription: { id: sub.id ?? null, plan: sub.plan, billingCycle },
             target: { planKey: notice.replacement.planKey, features: notice.replacement.features },
             at: now,
             chargeNet: 0,
+            chargesFirst: 'whatEnds',
             zone: installationZoneOf(this.settings),
-        };
-        return this.addOns ? this.addOns.ofVersionChange(switching) : noAddOnsOf(0);
+        });
     }
 
     /**

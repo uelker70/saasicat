@@ -44,7 +44,7 @@ const monthsOf = ({ ledger }, source = 'plan') =>
         .filter((row) => row.source === source)
         .map((row) => [row.periodStart.toISOString().slice(0, 10), row.amountNet]);
 
-// @requirement SC-PRIC-151 — Every period of a subscription is charged, at the price in force when it starts
+// @requirement SC-PRIC-153 — Every period of a subscription is charged, at the price in force when it starts
 describe('an offer concluded once the contract of a running subscription ran out', () => {
     for (const [where, options] of [
         ['on a transaction of its own', {}],

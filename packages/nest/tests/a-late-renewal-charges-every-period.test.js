@@ -88,7 +88,7 @@ function assertNoGapAndNoOverlap(account, source) {
     }
 }
 
-// @requirement SC-PRIC-151 — Every period of a subscription is charged, at the price in force when it starts
+// @requirement SC-PRIC-153 — Every period of a subscription is charged, at the price in force when it starts
 describe('a renewal job that runs late', () => {
     test('on time, charges the one period that began', async () => {
         const account = await paidFromNovember();
@@ -241,7 +241,7 @@ describe('a renewal job that runs late', () => {
     });
 });
 
-// @requirement SC-PRIC-151 — Every period of a subscription is charged, at the price in force when it starts
+// @requirement SC-PRIC-153 — Every period of a subscription is charged, at the price in force when it starts
 // @requirement SC-SUB-004 — A short month does not move the billing day
 describe('the boundaries of the periods a late renewal charges', () => {
     test('on the 31st, they fall on the 31st or on the last day of a shorter month', async () => {
@@ -352,7 +352,7 @@ describe('the boundaries of the periods a late renewal charges', () => {
     }
 });
 
-// @requirement SC-PRIC-151 — Every period of a subscription is charged, at the price in force when it starts
+// @requirement SC-PRIC-153 — Every period of a subscription is charged, at the price in force when it starts
 describe('what changed while the renewal job did not run', () => {
     test('a price that applies from a month in between is charged from that month', async () => {
         const account = await paidFromNovember();
@@ -441,7 +441,7 @@ describe('what changed while the renewal job did not run', () => {
     });
 });
 
-// @requirement SC-PRIC-151 — Every period of a subscription is charged, at the price in force when it starts
+// @requirement SC-PRIC-153 — Every period of a subscription is charged, at the price in force when it starts
 // @requirement SC-PRIC-058 — An account begins with the current window, and nothing before it is guessed
 describe('an account the late renewal finds without a charge', () => {
     test('begins with the period that runs now, and holds no less than one period of each', async () => {
@@ -469,7 +469,7 @@ describe('an account the late renewal finds without a charge', () => {
     });
 });
 
-// @requirement SC-PRIC-151 — Every period of a subscription is charged, at the price in force when it starts
+// @requirement SC-PRIC-153 — Every period of a subscription is charged, at the price in force when it starts
 // @requirement SC-BUN-002 — An add-on's periods end on the day the plan's do
 describe('an add-on whose first renewal comes late', () => {
     test('stored without a window beside a yearly plan: each month from the start of the paid year', async () => {
@@ -607,7 +607,7 @@ describe('the window a late renewal opens', () => {
 // that row behind the account, which charged the days up to the plan's old
 // billing day with the change. The window opened from the plan's new day then
 // reaches back into them.
-// @requirement SC-PRIC-151 — Every period of a subscription is charged, at the price in force when it starts
+// @requirement SC-PRIC-153 — Every period of a subscription is charged, at the price in force when it starts
 test('a window that begins in days charged already is charged for its rest alone', async () => {
     const account = await paidFromNovember();
     const newDay = utc('2026-12-10');
@@ -633,7 +633,7 @@ test('a window that begins in days charged already is charged for its rest alone
     ]);
 });
 
-// @requirement SC-PRIC-151 — Every period of a subscription is charged, at the price in force when it starts
+// @requirement SC-PRIC-153 — Every period of a subscription is charged, at the price in force when it starts
 // @requirement SC-PRIC-147 — From its date a scheduled change costs its own price, whichever job is first
 describe('a scheduled change comes due while the renewal is behind', () => {
     const DUE = JANUARY;

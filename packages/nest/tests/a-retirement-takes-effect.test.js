@@ -76,6 +76,7 @@ function sideEffects({ auditFailures = 0 } = {}) {
                 recorded.push(tenantId);
                 return [];
             },
+            recordChargesOfAddOnsBefore: async () => [],
         },
         entitlements: { invalidateTenant: (tenantId) => invalidated.push(tenantId) },
         audit: auditLogFailing(audited, auditFailures),

@@ -628,7 +628,7 @@ heldCount < maxRedemptions)` — as a single guarded UPDATE, exactly-once under
     renewal has opened moves each booking on to the last of them on that same
     transaction: `SubscriptionBundleRepository.openNextPeriod` is one
     conditional statement and answers null where the booking's period ends
-    elsewhere by now or its cancellation is not the one read (`SC-PRIC-151`).
+    elsewhere by now or its cancellation is not the one read (`SC-PRIC-153`).
 31. **A trial converts whole.** `TenantSubscriptionWritePort.convertTrial` is
     one conditional statement: it takes the row only while its status is
     `TRIAL`, its trial still ends when the caller read, neither cancellation

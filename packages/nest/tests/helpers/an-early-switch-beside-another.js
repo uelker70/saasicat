@@ -14,18 +14,27 @@ import assert from 'node:assert/strict';
 import { RetirementSwitchService } from '../../dist/billing/index.js';
 import {
     CHANGED_MEANWHILE,
+    DMS_ENDED_LATE,
     NOT_WRITTEN,
     REST_OF_DMS,
+    TEN_DAYS_LATE,
     aPaidMonth,
     assertAccountHolds,
     assertChangedOnce,
+    besideAComposedChange,
+    besideAnOpenChange,
     codeOf,
+    monthNotCharged,
     monthOf,
+    nextMonthOf,
+    theRenewalMovesThePlan,
     versionBound,
 } from './a-plan-change-beside-another.js';
 import {
     TENANT,
     bookingOf,
+    contractsOf,
+    day,
     inserted,
     secondWaitsForFirst,
     withEveryCommitRefused,
@@ -207,4 +216,105 @@ export async function assertTheSwitchWaitsForABooking(t, installation) {
     world.aSecondLater();
     await world.switchesEarly();
     await assertSwitchedOnce(world, CALENDAR);
+}
+
+/** What the tenant paid for the month before, STANDARD and DMS. */
+const PAID = [monthOf('plan', STANDARD), monthOf('bundle', DMS)];
+
+/** The tenant of `aTenantTold` with DMS, ten days after the month paid ended, with no renewal come. */
+async function aTenantToldLate(t, installation) {
+    const world = await aTenantTold(t, installation, [DMS]);
+    t.mock.timers.setTime(utc(TEN_DAYS_LATE).getTime());
+    return world;
+}
+
+/**
+ * That the switch made that day is written whole and charged once: BUSINESS
+ * bound, DMS ended, one contract from then on, and on the account the month
+ * paid, that of DMS begun since and its rest — and once the renewal has come,
+ * the plan's month at what was paid before, since the 40 are held.
+ */
+async function assertSwitchedLate(world) {
+    assert.equal(await versionBound(world), BUSINESS.id);
+    const [booking] = await world.rows('subscription_bundles', TENANT);
+    assert.equal(day(booking.canceledEffectiveAt), TEN_DAYS_LATE);
+    const inForce = (await contractsOf(world)).filter(({ status }) => status === 'active');
+    assert.deepEqual(
+        inForce.map(({ from, until }) => [from, until]),
+        [[TEN_DAYS_LATE, null]],
+    );
+    await theRenewalMovesThePlan(world.pool);
+    await world.charge();
+    await assertAccountHolds(world, [...PAID, ...DMS_ENDED_LATE, nextMonthOf('plan', STANDARD)]);
+}
+
+/** With nothing beside it, the switch charges the add-on it ends and credits its rest, and nothing else. */
+export async function assertALateSwitchChargesTheAddOnItEnds(t, installation) {
+    const world = await aTenantToldLate(t, installation);
+
+    await world.switchesEarly();
+
+    await assertAccountHolds(world, [...PAID, ...DMS_ENDED_LATE]);
+    await assertSwitchedLate(world);
+}
+
+/**
+ * A run that charges the account first: the switch waits for the account, and
+ * charges what the run left.
+ */
+export async function assertALateSwitchWaitsForACharge(t, installation) {
+    const world = await aTenantToldLate(t, installation);
+    await monthNotCharged(world);
+
+    const { earlier, later } = await secondWaitsForFirst(
+        world,
+        'subscriber_ledger_entries',
+        world.charge,
+        world.switchesEarly,
+    );
+
+    assert.equal((await valueOf(earlier)).length, 1);
+    assert.equal((await valueOf(later)).planVersionId, BUSINESS.id);
+    await assertSwitchedLate(world);
+}
+
+/**
+ * The switch first, the month of DMS charged and its contract not committed: a
+ * run neither waits for it nor charges that month again, and charges what else
+ * is due.
+ */
+export async function assertAChargeGoesOnBesideALateSwitch(t, installation) {
+    const world = await aTenantToldLate(t, installation);
+    await monthNotCharged(world, 'plan');
+
+    const { other, change } = await besideAnOpenChange(world, world.charge, world.switchesEarly);
+
+    assert.deepEqual(
+        other.map(({ source, amountNet }) => [source, amountNet]),
+        [['plan', Number(STANDARD.monthlyNet)]],
+    );
+    assert.equal((await valueOf(change)).planVersionId, BUSINESS.id);
+    await assertSwitchedLate(world);
+}
+
+/**
+ * A late renewal that moves the plan on after the switch charged DMS and before
+ * it holds the subscription: refused as changed, that month is charged once,
+ * and made again the switch costs the same.
+ */
+export async function assertARenewalMeanwhileRefusesALateSwitch(t, installation) {
+    const world = await aTenantToldLate(t, installation);
+
+    const refused = await besideAComposedChange(world, theRenewalMovesThePlan, world.switchesEarly);
+
+    assert.deepEqual(await codeOf(refused), CHANGED_MEANWHILE);
+    assert.equal(await versionBound(world), STANDARD.id);
+    await world.charge();
+    await assertAccountHolds(world, [
+        ...PAID,
+        nextMonthOf('plan', STANDARD),
+        nextMonthOf('bundle', DMS),
+    ]);
+    await world.switchesEarly();
+    await assertSwitchedLate(world);
 }

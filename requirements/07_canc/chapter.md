@@ -285,7 +285,7 @@ about backwards.
 Where it stops: the last day to cancel counts in full (`SC-CANC-035`). Where no notice is owed, a
 cancellation declared later on the day a period ended lands on that end, some hours back, as long
 as nothing has opened or charged the next period yet: neither the renewal, nor a plan change
-scheduled for that end, nor a change that charged that period and was then refused (`SC-PRIC-151`).
+scheduled for that end, nor a change that charged that period and was then refused (`SC-PRIC-153`).
 With a month that ended at 14:00 on 1 December, one declared at 15:00 ends the subscription at
 14:00, and December is never charged; from 2 December on the next month runs (`SC-CANC-044`).
 Landing later, it would buy a whole period, a year where the plan is paid by the year, of a plan the
@@ -2252,7 +2252,7 @@ that runs in the same way (`SC-BUN-103`).
 
 Where it stops: a trial, a subscription without a period and an end made at once are not moved by a
 renewal that is late, and the month such an end cuts short stays uncharged where no renewal had
-opened it (`SC-PRIC-151`). A commitment the application wrote past the period counts until a renewal
+opened it (`SC-PRIC-153`). A commitment the application wrote past the period counts until a renewal
 writes its own, which ends with the period it opens (`SC-SUB-003`): before that renewal the tenant
 leaves at the end of the longer commitment, after it at the end of the period.
 
@@ -2263,7 +2263,7 @@ add-on was booked since that end, the subscription ends as the cancellation is d
 at once (`SC-CANC-045`), and pays nothing for the next month either. This holds until something
 opens or charges the next period: where the renewal has come on that very day already, or a plan
 change that was due earlier is made first, the period it opened runs and counts, and so does one
-that a change charged before it was refused (`SC-PRIC-151`). An add-on is cancelled in the same way
+that a change charged before it was refused (`SC-PRIC-153`). An add-on is cancelled in the same way
 (`SC-BUN-103`).
 
 _Source:_ #339 (decided 2026-12-27)

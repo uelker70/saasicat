@@ -55,6 +55,7 @@
                 :i18n="i18n"
                 class="sp-version-retired__add-ons"
             />
+            <p v-if="chargedBefore" class="sp-version-retired__text">{{ chargedBefore }}</p>
             <TaxNote
                 v-if="switchTerms"
                 :view="switchTerms"
@@ -87,18 +88,13 @@
 // notice. What it says is what the subscriber was told, read off the notice.
 // What the move on the date does to the add-ons beside the plan is said with
 // what happens if the tenant does nothing; where the subscription may switch
-// before the date, the card offers it and says, in its question, what it costs
-// and what it does to the add-ons now. Taking it is the section's, which owns
-// the request.
+// before the date, the card offers it and says, in its question, what it costs,
+// what it does to the add-ons now and what it still charges for the time before.
+// Taking it is the section's, which owns the request.
 
 import { computed, ref, useId } from 'vue';
-import type {
-    CalendarDay,
-    QuotedTaxBlockersView,
-    RetirementSwitchTerms,
-    VersionRetiredNoticeWithDays,
-} from '@saasicat/core';
-import type { AddOnsOfAChangeShape } from '@saasicat/ui-vue';
+import type { CalendarDay, VersionRetiredNoticeWithDays } from '@saasicat/core';
+import type { RetirementSwitchShape } from '@saasicat/ui-vue';
 
 import { addOnCreditsAtRetirementI18n } from '../default-i18n.js';
 import { useTenantI18n } from '../tenant-i18n.js';
@@ -108,6 +104,7 @@ import TenantDialog from '../ui/TenantDialog.vue';
 import AddOnCredits from '../plan/AddOnCredits.vue';
 import ConfirmBlockers from '../plan/ConfirmBlockers.vue';
 import TaxNote from '../plan/TaxNote.vue';
+import { openPeriodsSentence } from '../plan/open-periods.js';
 import { addOnsAtRetirement } from './add-ons-at-retirement.js';
 import VersionComparison from './VersionComparison.vue';
 import { writeDay } from '../day-as-instant.js';
@@ -117,10 +114,11 @@ const props = defineProps<{
     /** The display name of the plan the subscription continues on. */
     planName: string;
     /**
-     * What switching now costs, and what it does to the add-ons beside the
-     * plan, where the subscription may; null where it may not.
+     * What switching now costs, what it does to the add-ons beside the plan and
+     * what it still charges for the time before, where the subscription may;
+     * null where it may not.
      */
-    switchTerms?: (RetirementSwitchTerms & AddOnsOfAChangeShape & QuotedTaxBlockersView) | null;
+    switchTerms?: RetirementSwitchShape | null;
     /** While the switch is being written. */
     busy?: boolean;
     /** The rhythm the prices are paid in. */
@@ -152,6 +150,14 @@ const lastDayToCancel = computed(() =>
 
 /** What refuses the switch for the tax of the subscriber, as its terms state it. */
 const blockers = computed(() => props.switchTerms?.blockers ?? []);
+
+/** What the switch still charges for the time before, for the add-ons it ends. */
+const chargedBefore = computed(() =>
+    openPeriodsSentence(props.switchTerms?.openPeriods, i18n.value, {
+        formatCurrency: props.formatCurrency,
+        formatDate: props.formatDate,
+    }),
+);
 
 const atTheDate = computed(() => addOnsAtRetirement(props.retirement));
 const atTheDateI18n = computed(() => addOnCreditsAtRetirementI18n(i18n.value));

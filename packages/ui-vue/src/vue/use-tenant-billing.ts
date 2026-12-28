@@ -118,12 +118,12 @@ export interface UsageSnapshotShape extends SubscriptionUsageDays {
      */
     retirement: VersionRetiredNoticeWithDays | null;
     /**
-     * What switching to the retirement's replacement now would cost, and what
-     * it would do to the add-ons beside the plan, where the subscription
-     * could. Null where it could not: no retirement pending, a trial, or
-     * something outstanding.
+     * What switching to the retirement's replacement now would cost, what it
+     * would do to the add-ons beside the plan and what it would still charge
+     * for the time before, where the subscription could. Null where it could
+     * not: no retirement pending, a trial, or something outstanding.
      */
-    retirementSwitch: (RetirementSwitchTerms & AddOnsOfAChangeShape & QuotedTaxBlockersView) | null;
+    retirementSwitch: RetirementSwitchShape | null;
     limits: {
         plan: string;
         quotas: Record<string, number>;
@@ -272,6 +272,17 @@ export interface ChargedBeforeAChangeShape {
  * are left out by a server that does not state them.
  */
 export type VersionOfferShape = Omit<VersionOfferWithDays, 'openPeriods'> &
+    QuotedTaxBlockersView &
+    ChargedBeforeAChangeShape;
+
+/**
+ * What the early switch to a retirement's replacement costs, as
+ * `GET billing/usage` states it: beside the price, what it does to the add-ons,
+ * the tax and what refuses it for that tax, and what it still charges for the
+ * time before. All but the price is left out by a server that does not state it.
+ */
+export type RetirementSwitchShape = RetirementSwitchTerms &
+    AddOnsOfAChangeShape &
     QuotedTaxBlockersView &
     ChargedBeforeAChangeShape;
 

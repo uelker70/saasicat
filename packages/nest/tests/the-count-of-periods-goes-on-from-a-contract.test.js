@@ -48,7 +48,7 @@ const periodsOf = ({ account }) =>
             [periodStart, periodEnd].map((at) => at.toISOString().slice(0, 10)),
         );
 
-// @requirement SC-PRIC-151 — Every period of a subscription is charged, at the price in force when it starts
+// @requirement SC-PRIC-153 — Every period of a subscription is charged, at the price in force when it starts
 describe('a return after a pause charges nothing for the pause', () => {
     const NOVEMBER = ['2026-11-01', '2026-12-01'];
     const A_YEAR = ['2025-12-01', '2026-12-01'];
@@ -379,7 +379,7 @@ describe('a change dated inside a period already charged', () => {
     );
 });
 
-// @requirement SC-PRIC-151 — Every period of a subscription is charged, at the price in force when it starts
+// @requirement SC-PRIC-153 — Every period of a subscription is charged, at the price in force when it starts
 describe('a contract written within a period, at the hour the period began', () => {
     // It begins no period: December is charged once, whatever is written in it.
     for (const [what, day] of [
