@@ -754,7 +754,9 @@ showed, and a change that would end others by now is not scheduled. Where the ad
 or ended, or the contract cannot be written, the change stays due as it was with every add-on
 running, so a tenant whose change is overdue has lost neither the add-on nor the new plan it was
 promised with it; the audit entry of a change not made says `add-ons-not-ended` where that was why.
-A change of rhythm alone ends nothing. Until the change is made, an add-on the plan ahead will hold
+A change of rhythm alone ends nothing. Where one is scheduled in place of a change of plan that was
+due, the add-ons a retirement's move had left to that change are weighed as it is scheduled, beside
+the plan that stays (`SC-SUB-061`). Until the change is made, an add-on the plan ahead will hold
 whole together with the add-ons that stay is not booked, and its cancellation is not undone
 (`SC-BUN-075`).
 
@@ -1800,6 +1802,7 @@ _Tested by:_
         - and the account fails at that moment: the next run charges it
         - and ${what} since the month ended
         - and a change to ECO was scheduled for that end, which it settles
+        - and Planner was booked since a change to ECO, which it settles: no add-on ends
         - and it is declared twice at once: one move, and one charge
         - and the run of the moves comes at that moment, ${which}
         - and only the second declaration ends the contract: a run makes the move
@@ -1850,9 +1853,16 @@ _Tested by:_
         - the move follows the contract the change just wrote, and they are asked again once
         - a change that cannot be made took a while: the move is made all the same
 - `packages/nest/tests/a-late-run-weighs-each-add-on-from-its-booking.test.js`
+    - a click on BUSINESS that changes nothing, while the change to ECO is still to come
+        - leaves Office running, and a month costs 54: ${what}
     - a tenant who takes the place of a due change that fails at every run
-        - pays Office to the booking that ends it: ${what}
-        - is asked once and not again where no add-on is left to end
+        - pays Office until they choose: ${what}, and the tenant ${does}
+        - has Office weighed by the change they schedule in its place: none ends for ECO
+        - pays Office to the booking that ends it where the move was made on the day
+        - pays Office on where the store fails as they stay, at the ${place}, and is not held up
+        - keeps Office where another request cancels Planner as it is weighed
+        - keeps every add-on the plan they stay on does not include
+        - has no add-on ended by the end of the subscription, which ends them all
 - `packages/nest/tests/a-retirements-move-waits-for-a-change-scheduled-before-it.test.js`
     - a tenant who acts before either is made
         - changes the plan: both are made, and the page asks again once
@@ -1975,7 +1985,7 @@ December, and whose version is replaced by one at 52 from 1 January, pays 49 for
 from January. The run of the moves leaves such a move until the change is made, which is no failure
 of the move. On the same day, the move comes before a change of the rhythm alone. A tenant who
 changes the plan, cancels or comes back after an end has both made in the order of their dates, and
-is asked again at most once.
+is asked again at most once, or twice where the later of the two could only be made at a second try.
 
 Where it stops: a move waits only for a change the application names as due
 (`pendingPlanQueryPort`), since nobody makes another one. And where the change cannot be made while
@@ -2045,8 +2055,6 @@ _Tested by:_
     - Planner booked while a move of 1 December and a change to ECO of the 2nd are due
         - leaves Office running, and a month costs 54: made ${order}
         - booked ${when}
-    - a move made for a tenant who takes the place of a due change that cannot be made
-        - weighs every booking since, for the change never comes: ${what}
 - `packages/nest/tests/a-retirement-takes-effect.test.js`
     - a run over several tenants asks once whose change is due, past the tenants’ policy, and holds
       up those alone

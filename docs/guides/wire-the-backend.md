@@ -2016,6 +2016,12 @@ period from that day was charged before the change was made:
   for its last 17 of 31 days, once: December costs 72.48. The contract of a scheduled change made
   so late keeps a line for DMS, which its first 14 days are charged under, and its totals count it:
   92, though a month costs 77 from January on.
+- **A move made late beside a change of plan that cannot be made.** Standard at 49 is moved on
+  1 December onto a version at 52 with DMS, and a change to ECO at 29, without DMS, is due on the
+  2nd. The tenant runs Office at 15, which grants DMS and the calendar, and on 15 December books
+  Planner at 10, which grants the calendar too. Office runs on beside 52, since the change to ECO may
+  still come. On 20 December they choose to stay on Standard: Office ends then, December costs 66.67,
+  and a month 62 from January on.
 - **An offer of Standard with Premium, which includes DMS, concluded in a trial with DMS and a
   Calendar add-on at 10 a month running.** The contract names the offer's lines and Calendar at
   10.00 beside them, and its totals count Calendar, so Calendar is charged from the contract on.

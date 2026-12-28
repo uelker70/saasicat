@@ -11,6 +11,7 @@ import { Logger } from '@nestjs/common';
 
 import { SIGNING, WAREHOUSE } from './helpers/a-change-composed-ahead.js';
 import { aTenantChangingItsPlan } from './helpers/a-change-through-its-routes.js';
+import { addOn } from './helpers/covered-add-ons.js';
 
 Logger.overrideLogger(false);
 
@@ -24,6 +25,9 @@ const HALF_AN_HOUR_LATER = at('2027-01-01T14:30');
 const MOVED = 'PLAN_VERSION_RETIREMENT_MOVE';
 const MOVE_FAILED = 'PLAN_VERSION_RETIREMENT_MOVE_FAILED';
 const DOWN = () => new Error('the store is down');
+/** 15 a month, held whole by a plan with DMS once Planner is booked beside it. */
+const OFFICE = addOn('bv-office', 'Office', ['DMS', 'CALENDAR'], 15);
+const PLANNER = addOn('bv-planner', 'Planner', ['CALENDAR', 'PLAN'], 10);
 
 const actionsOf = ({ audited }) => audited.map(({ action }) => action);
 const endOf = ({ account }) => account.subscription.canceledEffectiveAt;
@@ -57,11 +61,16 @@ const agreesToNoNotice = ({ account }) => {
  */
 async function aTenantNotMoved(
     t,
-    { retiredFrom = RETIRED_FROM, isRenewed = true, ...options } = {},
+    {
+        retiredFrom = RETIRED_FROM,
+        replacement = 'pv-standard-3',
+        isRenewed = true,
+        ...options
+    } = {},
 ) {
     const tenant = await aTenantChangingItsPlan(t, { heals: true, startedAt: STARTED, ...options });
     if (retiredFrom) {
-        await tenant.tellsOfTheRetirement('pv-standard', 'pv-standard-3', retiredFrom);
+        await tenant.tellsOfTheRetirement('pv-standard', replacement, retiredFrom);
     }
     if (isRenewed) {
         tenant.at(at('2026-12-01T15:00'));
@@ -196,6 +205,27 @@ describe('December costs 52 where a cancellation has landed as it is declared', 
             [endOf(tenant), tenant.account.subscription.plan],
             [MONTH_ENDS, 'STANDARD'],
         );
+        assert.deepEqual(planChargedBy(tenant), [49, 52, null]);
+    });
+
+    // @requirement SC-SUB-061 — A retirement's move ends, on its date, the add-ons the replacement includes
+    test('and Planner was booked since a change to ECO, which it settles: no add-on ends', async (t) => {
+        const tenant = await aTenantNotMoved(t, {
+            replacement: 'pv-standard-5',
+            addOns: [OFFICE],
+            alsoSold: [OFFICE, PLANNER],
+        });
+        tenant.schedule({ plan: 'ECO', names: 'pv-eco', at: MONTH_ENDS });
+        tenant.at(HALF_AN_HOUR_LATER);
+        await tenant.book(PLANNER);
+
+        await tenant.cancelsAt(AN_HOUR_LATER);
+        await tenant.runsTheJobs();
+
+        const { plan, planVersion } = tenant.account.subscription;
+        assert.deepEqual([endOf(tenant), plan], [MONTH_ENDS, 'STANDARD']);
+        assert.equal(planVersion.id, 'pv-standard-5');
+        assert.equal(tenant.bookingOn(OFFICE).canceledAt, null);
         assert.deepEqual(planChargedBy(tenant), [49, 52, null]);
     });
 

@@ -9884,12 +9884,14 @@ date — also where the run that moves it comes later, and never before the book
 a plan change made now chooses them (`SC-CHG-039`). An add-on booked after that date counts from its
 booking: what it includes ends then, not on the date, and is credited as of then, not on the invoice
 of the move. Where a change of plan scheduled for a later day is due as well, an add-on booked from
-that day on counts beside the plan it changes to, so the change weighs it and the move does not;
-where the subscriber changes the plan or ends the subscription at once instead, it counts beside the
-replacement after all. One cancelled or ended since the date holds nothing any more when a later run
-weighs it, so another that only it included runs on, or ends with a later booking. The contract of
-the move names each end, and a period already charged for the add-on from that date is credited on
-the invoice of the move, beside the plan's period from the date: DMS at 15 a month, charged for
+that day on counts beside the plan it changes to, so the change weighs it and the move does not, for
+as long as the change can still be made. Once the subscriber has chosen something else in its place,
+the add-ons count from that moment on beside the plan they chose or stay on, and one that plan
+includes ends then, not before; where they scheduled another change for a later day, that change
+weighs them as it is made. One cancelled or ended since the date holds nothing any more when a later
+run weighs it, so another that only it included runs on, or ends with a later booking. The contract
+of the move names each end, and a period already charged for the add-on from that date is credited
+on the invoice of the move, beside the plan's period from the date: DMS at 15 a month, charged for
 February before the move ran, leaves 55.00 less 15.00, so 40.00, on one invoice. An add-on cancelled
 for later ends on the date where the booking store can bring its end forward, and runs to its own
 day where it cannot. The operator's preview of a retirement counts the subscriptions that hold such
@@ -9908,6 +9910,9 @@ _Source:_ #539, #339
 
 _Tested by:_
 
+- `packages/nest/tests/a-cancellation-that-has-landed-makes-the-move-that-was-due-first.test.js`
+    - December costs 52 where a cancellation has landed as it is declared
+        - and Planner was booked since a change to ECO, which it settles: no add-on ends
 - `packages/nest/tests/a-late-run-weighs-each-add-on-from-its-booking.test.js`
     - Plus, which holds DMS, booked after the date of ${due}
         - costs what it does on the day: made ${when}
@@ -9918,6 +9923,7 @@ _Tested by:_
         - end none where one was cancelled since, which is gone on a day of its own
         - what
     - an add-on ended as of a later booking is credited as of then, not on the invoice of ${due}
+    - nothing left to a change is weighed while that change is still to come
     - an add-on booked after the dates of ${what}
         - counts beside the plan of the change alone: made ${order}
     - Planner booked while a move of 1 December and a change to ECO of the 2nd are due
@@ -9925,11 +9931,16 @@ _Tested by:_
         - booked ${when}
     - a move beside ${what}
         - weighs every booking since: made ${when}
-    - a move made for a tenant who takes the place of a due change that cannot be made
-        - weighs every booking since, for the change never comes: ${what}
+    - a click on BUSINESS that changes nothing, while the change to ECO is still to come
+        - leaves Office running, and a month costs 54: ${what}
     - a tenant who takes the place of a due change that fails at every run
-        - pays Office to the booking that ends it: ${what}
-        - is asked once and not again where no add-on is left to end
+        - pays Office until they choose: ${what}, and the tenant ${does}
+        - has Office weighed by the change they schedule in its place: none ends for ECO
+        - pays Office to the booking that ends it where the move was made on the day
+        - pays Office on where the store fails as they stay, at the ${place}, and is not held up
+        - keeps Office where another request cancels Planner as it is weighed
+        - keeps every add-on the plan they stay on does not include
+        - has no add-on ended by the end of the subscription, which ends them all
 - `packages/nest/tests/a-retirement-move-ends-the-add-ons-it-includes.test.js`
     - the move at the date ends the add-ons the replacement includes
         - DMS ends on the date, its end is recorded and named in the contract, and nothing of it is
@@ -11870,7 +11881,9 @@ showed, and a change that would end others by now is not scheduled. Where the ad
 or ended, or the contract cannot be written, the change stays due as it was with every add-on
 running, so a tenant whose change is overdue has lost neither the add-on nor the new plan it was
 promised with it; the audit entry of a change not made says `add-ons-not-ended` where that was why.
-A change of rhythm alone ends nothing. Until the change is made, an add-on the plan ahead will hold
+A change of rhythm alone ends nothing. Where one is scheduled in place of a change of plan that was
+due, the add-ons a retirement's move had left to that change are weighed as it is scheduled, beside
+the plan that stays (`SC-SUB-061`). Until the change is made, an add-on the plan ahead will hold
 whole together with the add-ons that stay is not booked, and its cancellation is not undone
 (`SC-BUN-075`).
 
@@ -12916,6 +12929,7 @@ _Tested by:_
         - and the account fails at that moment: the next run charges it
         - and ${what} since the month ended
         - and a change to ECO was scheduled for that end, which it settles
+        - and Planner was booked since a change to ECO, which it settles: no add-on ends
         - and it is declared twice at once: one move, and one charge
         - and the run of the moves comes at that moment, ${which}
         - and only the second declaration ends the contract: a run makes the move
@@ -12966,9 +12980,16 @@ _Tested by:_
         - the move follows the contract the change just wrote, and they are asked again once
         - a change that cannot be made took a while: the move is made all the same
 - `packages/nest/tests/a-late-run-weighs-each-add-on-from-its-booking.test.js`
+    - a click on BUSINESS that changes nothing, while the change to ECO is still to come
+        - leaves Office running, and a month costs 54: ${what}
     - a tenant who takes the place of a due change that fails at every run
-        - pays Office to the booking that ends it: ${what}
-        - is asked once and not again where no add-on is left to end
+        - pays Office until they choose: ${what}, and the tenant ${does}
+        - has Office weighed by the change they schedule in its place: none ends for ECO
+        - pays Office to the booking that ends it where the move was made on the day
+        - pays Office on where the store fails as they stay, at the ${place}, and is not held up
+        - keeps Office where another request cancels Planner as it is weighed
+        - keeps every add-on the plan they stay on does not include
+        - has no add-on ended by the end of the subscription, which ends them all
 - `packages/nest/tests/a-retirements-move-waits-for-a-change-scheduled-before-it.test.js`
     - a tenant who acts before either is made
         - changes the plan: both are made, and the page asks again once
@@ -13091,7 +13112,7 @@ December, and whose version is replaced by one at 52 from 1 January, pays 49 for
 from January. The run of the moves leaves such a move until the change is made, which is no failure
 of the move. On the same day, the move comes before a change of the rhythm alone. A tenant who
 changes the plan, cancels or comes back after an end has both made in the order of their dates, and
-is asked again at most once.
+is asked again at most once, or twice where the later of the two could only be made at a second try.
 
 Where it stops: a move waits only for a change the application names as due
 (`pendingPlanQueryPort`), since nobody makes another one. And where the change cannot be made while
@@ -13161,8 +13182,6 @@ _Tested by:_
     - Planner booked while a move of 1 December and a change to ECO of the 2nd are due
         - leaves Office running, and a month costs 54: made ${order}
         - booked ${when}
-    - a move made for a tenant who takes the place of a due change that cannot be made
-        - weighs every booking since, for the change never comes: ${what}
 - `packages/nest/tests/a-retirement-takes-effect.test.js`
     - a run over several tenants asks once whose change is due, past the tenants’ policy, and holds
       up those alone
@@ -23365,6 +23384,7 @@ _Tested by:_
         - and the account fails at that moment: the next run charges it
         - and ${what} since the month ended
         - and a change to ECO was scheduled for that end, which it settles
+        - and Planner was booked since a change to ECO, which it settles: no add-on ends
         - and it is declared twice at once: one move, and one charge
         - and the run of the moves comes at that moment, ${which}
         - and only the second declaration ends the contract: a run makes the move

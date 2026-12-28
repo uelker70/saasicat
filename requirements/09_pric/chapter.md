@@ -6814,6 +6814,7 @@ _Tested by:_
         - and the account fails at that moment: the next run charges it
         - and ${what} since the month ended
         - and a change to ECO was scheduled for that end, which it settles
+        - and Planner was booked since a change to ECO, which it settles: no add-on ends
         - and it is declared twice at once: one move, and one charge
         - and the run of the moves comes at that moment, ${which}
         - and only the second declaration ends the contract: a run makes the move

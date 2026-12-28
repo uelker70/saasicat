@@ -17,7 +17,9 @@ An add-on booked after the date counts from its booking: what it includes ends t
 on the date (`SC-SUB-061`), and an end credits only what is left of a period after what
 was credited of it before (`SC-PRIC-109`). Credits already written stay as they are.
 Where a change of plan is due after a retirement's move and both are made late, an
-add-on booked from the day of the change on counts beside the plan it changes to. An
+add-on booked from the day of the change on counts beside the plan it changes to, until
+the tenant chooses something else in its place: from then on it counts beside the plan
+they chose or stay on; another change scheduled for later weighs it as it is made. An
 add-on that was cancelled or ended since the date holds nothing for another when the run
 weighs them. Cancelling the invoice of a period credited at two ends takes back what the
 period's price fell by once, not once for each credit (`SC-PRIC-136`).

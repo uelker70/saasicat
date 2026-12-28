@@ -380,7 +380,10 @@ export class TenantBillingController {
         // decided.
         @Optional()
         @Inject(RetirementMoveService)
-        private readonly dueMoves: Pick<RetirementMoveService, 'makeDueMoveOf'> | null = null,
+        private readonly dueMoves: Pick<
+            RetirementMoveService,
+            'makeDueMoveOf' | 'weighWhatWasLeftToAChange'
+        > | null = null,
     ) {}
 
     /** The installation's zone, which every day handed out here is read in. */
@@ -736,7 +739,8 @@ export class TenantBillingController {
                 effectiveAt: written.scheduled.pendingEffectiveAt.toISOString(),
             });
             // The periods that waited for a change this one took the place of
-            // are charged as they run, at the plan that stays until its date.
+            // are charged as they run, at the plan that stays until its date,
+            // and the add-ons a retirement's move left to it count beside that.
             if (dueChangeOf(sub, decided.at, this.zone())) {
                 await recordChargesAfter(
                     this.charges,
@@ -744,6 +748,7 @@ export class TenantBillingController {
                     'a plan change scheduled in place of one that was due',
                     this.logger,
                 );
+                await this.dueMoves?.weighWhatWasLeftToAChange(tenantId, decided.at);
             }
             return withDays(
                 {
