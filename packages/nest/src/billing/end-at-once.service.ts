@@ -69,6 +69,7 @@ import {
 } from './end-a-booking.js';
 import { FeatureWithdrawalService } from './feature-withdrawal.service.js';
 import { contractUnlessTrialOf, intendedContractOf } from './freeze-contract-after.js';
+import { lastMomentRunning } from './a-change-a-run-makes.js';
 import { PendingPlanMaterializationService } from './pending-plan-materialization.service.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN, PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
 import type { PlanCatalogSource } from './plan-catalog-source.js';
@@ -344,7 +345,7 @@ export class EndAtOnceService {
                 ends: this.ends,
             },
             { tenantId, id: subscription.id },
-            { at: lastMomentOf(subscription, now), isBeingWritten: false },
+            { at: lastMomentRunning(subscription, now), isBeingWritten: false },
         );
         const bookings =
             told.length > 0 && this.bookings
@@ -673,16 +674,6 @@ export class EndAtOnceService {
         if (!this.charges) return { creditNet: 0, currency: null };
         return this.charges.creditOfEnding(tenantId, [subscriptionBundleId], at);
     }
-}
-
-/**
- * The moment whose agreement decides: `now` while the subscription runs, and
- * once it has ended the last one it ran in, so what has ended is still said to
- * have ended rather than never to have been reached.
- */
-function lastMomentOf(subscription: SubscriptionUsageRecord, now: Date): Date {
-    const landsAt = cancellationLandsAt(subscription);
-    return landsAt !== null && landsAt <= now ? new Date(landsAt.getTime() - 1) : now;
 }
 
 /** What the tenant sees of one withdrawal its subscription was told of, before its days are named. */

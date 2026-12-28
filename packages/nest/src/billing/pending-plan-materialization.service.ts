@@ -1,11 +1,4 @@
-import {
-    ConflictException,
-    HttpException,
-    Inject,
-    Injectable,
-    Logger,
-    Optional,
-} from '@nestjs/common';
+import { ConflictException, Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
     installationZoneOf,
     type ImmediatePlanChangeInput,
@@ -41,14 +34,21 @@ import {
 import {
     composeTheContract,
     ContractMoved,
-    ContractNotWritten,
     RefusedByItsContract,
     writeTheContract,
 } from './contract-of-a-change.js';
+import {
+    countingOnFrom,
+    failureOfTheContract,
+    lastMomentRunning,
+    momentBefore,
+    untilItsContractHolds,
+    type ContractFailure,
+} from './a-change-a-run-makes.js';
 import { addOnNamedIn } from './add-on-fits-plan.js';
 import { AddOnsBesideAChangeService } from './add-ons-beside-a-change.service.js';
 import { noAddOnsOf, type AddOnsOfAPlanChange } from './add-ons-a-plan-change-ends.js';
-import { BOOKING_ATTEMPTS, BookingLock, type UnderTheBookingLock } from './booking-lock.js';
+import { BookingLock, type UnderTheBookingLock } from './booking-lock.js';
 import { CoveredAddOnEndService } from './end-covered-add-ons.js';
 import {
     SCHEDULED_CHANGE_FAILED,
@@ -119,26 +119,15 @@ import { PLAN_CATALOG_SETTINGS_TOKEN } from './plan-catalog.module.js';
 // `pendingPlanQueryPort`. The cron trigger (timing) is supplied by the
 // consumer — it calls `materializeDuePlanChanges()`.
 
-/** The time it is while something begun at `now` works, counted on from that moment. */
-function countingOnFrom(now: Date): () => Date {
-    const began = Date.now();
-    return () => new Date(now.getTime() + Math.max(0, Date.now() - began));
-}
-
 /** The name the run writes its audit entries under: `job:platform:scheduled-plan-changes`. */
 const JOB = 'scheduled-plan-changes';
 
 /** Why a due change was not made, as its audit entry says it. */
 type ChangeFailure =
-    | {
-          readonly reason: 'contract-refused';
-          readonly code: string | null;
-          readonly params?: unknown;
-      }
+    | ContractFailure
     | { readonly reason: 'subscription-moved' }
     | {
-          readonly reason:
-              'add-ons-not-ended' | 'contract-not-written' | 'query-disagrees' | 'failed';
+          readonly reason: 'add-ons-not-ended' | 'query-disagrees' | 'failed';
           readonly error: string;
       };
 
@@ -429,7 +418,7 @@ export class PendingPlanMaterializationService {
         let lastRead: SubscriptionUsageRecord | null = null;
         let madeUnderTheLock;
         try {
-            madeUnderTheLock = await this.untilItsContractHolds(() =>
+            madeUnderTheLock = await untilItsContractHolds(() =>
                 this.lock.decideUntilItHolds(
                     change.tenantId,
                     scheduledFor,
@@ -476,23 +465,6 @@ export class PendingPlanMaterializationService {
             );
         }
         return 'applied';
-    }
-
-    /**
-     * What `make` answers, asked again where what the contract was composed
-     * from moved under the lock (`ContractMoved`), which the lock does not
-     * compare: null where it moved at each of `BOOKING_ATTEMPTS`, as where
-     * `make` answers null itself.
-     */
-    private async untilItsContractHolds<T>(make: () => Promise<T | null>): Promise<T | null> {
-        for (let attempt = 0; attempt < BOOKING_ATTEMPTS; attempt++) {
-            try {
-                return await make();
-            } catch (error) {
-                if (!(error instanceof ContractMoved)) throw error;
-            }
-        }
-        return null;
     }
 
     /**
@@ -1008,20 +980,6 @@ function notDueYet(change: DuePendingPlanChange, scheduledFor: Date, now: Date):
 }
 
 /**
- * The last moment before `moment` a contract's dates can name: they are
- * stored to the millisecond, and a JavaScript date holds no finer time.
- */
-function momentBefore(moment: Date): Date {
-    return new Date(moment.getTime() - 1);
-}
-
-/** `now`, or the last moment the subscription still ran where it has ended by then. */
-function lastMomentRunning(cancellation: CancellationDates, now: Date): Date {
-    const endsAt = cancellationLandsAt(cancellation);
-    return endsAt && endsAt <= now ? momentBefore(endsAt) : now;
-}
-
-/**
  * Until when a change that opens a window to `periodEnd` commits the
  * subscription: to there, or to where a cancellation declared after its notice
  * deadline lands, which has bought the periods up to it.
@@ -1029,23 +987,4 @@ function lastMomentRunning(cancellation: CancellationDates, now: Date): Date {
 function committedUntil(periodEnd: Date, cancellation: CancellationDates): Date {
     const landsAt = cancellationLandsAt(cancellation);
     return landsAt && landsAt > periodEnd ? landsAt : periodEnd;
-}
-
-/** Why a contract was not concluded: what it refused with, or what a store threw. */
-function failureOfTheContract(error: unknown): ChangeFailure {
-    return error instanceof ContractNotWritten
-        ? { reason: 'contract-not-written', error: String(error.error) }
-        : refusalOf(error);
-}
-
-/** The stable code a contract refused with, and its values, where it gave them. */
-function refusalOf(error: unknown): ChangeFailure {
-    const response: unknown = error instanceof HttpException ? error.getResponse() : null;
-    if (typeof response !== 'object' || response === null) {
-        return { reason: 'contract-refused', code: null };
-    }
-    const code = 'code' in response && typeof response.code === 'string' ? response.code : null;
-    return 'params' in response && response.params !== undefined
-        ? { reason: 'contract-refused', code, params: response.params }
-        : { reason: 'contract-refused', code };
 }
