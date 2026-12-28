@@ -1519,14 +1519,17 @@ beside the plan that the replacement holds whole together with the add-ons that 
 date — also where the run that moves it comes later, and never before the booking began — chosen as
 a plan change made now chooses them (`SC-CHG-039`). An add-on booked after that date counts from its
 booking: what it includes ends then, not on the date, and is credited as of then, not on the invoice
-of the move. One cancelled or ended since the date holds nothing any more when a later run weighs
-it, so another that only it included runs on, or ends with a later booking. The contract of the move
-names each end, and a period already charged for the add-on from that date is credited on the
-invoice of the move, beside the plan's period from the date: DMS at 15 a month, charged for February
-before the move ran, leaves 55.00 less 15.00, so 40.00, on one invoice. An add-on cancelled for
-later ends on the date where the booking store can bring its end forward, and runs to its own day
-where it cannot. The operator's preview of a retirement counts the subscriptions that hold such an
-add-on as a warning (`RETIREMENT_REPLACEMENT_ENDS_ADD_ONS`), not as something that stops the
+of the move. Where a change of plan scheduled for a later day is due as well, an add-on booked from
+that day on counts beside the plan it changes to, so the change weighs it and the move does not;
+where the subscriber changes the plan or ends the subscription at once instead, it counts beside the
+replacement after all. One cancelled or ended since the date holds nothing any more when a later run
+weighs it, so another that only it included runs on, or ends with a later booking. The contract of
+the move names each end, and a period already charged for the add-on from that date is credited on
+the invoice of the move, beside the plan's period from the date: DMS at 15 a month, charged for
+February before the move ran, leaves 55.00 less 15.00, so 40.00, on one invoice. An add-on cancelled
+for later ends on the date where the booking store can bring its end forward, and runs to its own
+day where it cannot. The operator's preview of a retirement counts the subscriptions that hold such
+an add-on as a warning (`RETIREMENT_REPLACEMENT_ENDS_ADD_ONS`), not as something that stops the
 announcement, and the notice names to the subscriber the add-ons that end on the date and those that
 run to a day of their own — as they stand when it is told; what ends is read again on the date. An
 add-on that cannot run beside the replacement still stops the announcement (`SC-SUB-037`). Where the
@@ -1551,6 +1554,18 @@ _Tested by:_
         - end none where one was cancelled since, which is gone on a day of its own
         - what
     - an add-on ended as of a later booking is credited as of then, not on the invoice of ${due}
+    - an add-on booked after the dates of ${what}
+        - counts beside the plan of the change alone: made ${order}
+    - Planner booked while a move of 1 December and a change to ECO of the 2nd are due
+        - leaves Office running, and a month costs 54: made ${order}
+        - booked ${when}
+    - a move beside ${what}
+        - weighs every booking since: made ${when}
+    - a move made for a tenant who takes the place of a due change that cannot be made
+        - weighs every booking since, for the change never comes: ${what}
+    - a tenant who takes the place of a due change that fails at every run
+        - pays Office to the booking that ends it: ${what}
+        - is asked once and not again where no add-on is left to end
 - `packages/nest/tests/a-retirement-move-ends-the-add-ons-it-includes.test.js`
     - the move at the date ends the add-ons the replacement includes
         - DMS ends on the date, its end is recorded and named in the contract, and nothing of it is

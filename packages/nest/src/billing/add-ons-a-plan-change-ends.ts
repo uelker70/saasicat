@@ -129,6 +129,11 @@ export interface PlanChangeBesideAddOns {
     readonly keepsVersion: boolean;
     readonly at: Date;
     /**
+     * Of a change made late, the date of the next one due, which weighs the
+     * add-ons booked from then on (`ScheduledChangeWeighed.until`).
+     */
+    readonly until?: Date | null;
+    /**
      * The rest of a period no renewal has opened is credited where whoever makes
      * the change charges that period first. Left out, it is not, since nobody
      * will have charged it.

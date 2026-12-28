@@ -797,6 +797,8 @@ _Tested by:_
         - what
     - the contract of a late change names an add-on for the days it ran, and when it ended
     - an add-on ended as of a later booking is credited as of then, not on the invoice of ${due}
+    - an add-on booked after the dates of ${what}
+        - counts beside the plan of the change alone: made ${order}
 - `packages/nest/tests/a-scheduled-change-ends-what-it-includes-when-it-takes-effect.test.js`
     - the preview of a change scheduled for the end of the term names what will end then
         - DMS ends on 1 November 2027, with nothing credited and nothing charged now (Example O)
@@ -1847,6 +1849,10 @@ _Tested by:_
     - a tenant changes the plan while what is due is made
         - the move follows the contract the change just wrote, and they are asked again once
         - a change that cannot be made took a while: the move is made all the same
+- `packages/nest/tests/a-late-run-weighs-each-add-on-from-its-booking.test.js`
+    - a tenant who takes the place of a due change that fails at every run
+        - pays Office to the booking that ends it: ${what}
+        - is asked once and not again where no add-on is left to end
 - `packages/nest/tests/a-retirements-move-waits-for-a-change-scheduled-before-it.test.js`
     - a tenant who acts before either is made
         - changes the plan: both are made, and the page asks again once
@@ -2033,6 +2039,14 @@ _Tested by:_
     - a tenant changes the plan while what is due is made
         - the move follows the contract the change just wrote, and they are asked again once
         - a change that cannot be made took a while: the move is made all the same
+- `packages/nest/tests/a-late-run-weighs-each-add-on-from-its-booking.test.js`
+    - an add-on booked after the dates of ${what}
+        - counts beside the plan of the change alone: made ${order}
+    - Planner booked while a move of 1 December and a change to ECO of the 2nd are due
+        - leaves Office running, and a month costs 54: made ${order}
+        - booked ${when}
+    - a move made for a tenant who takes the place of a due change that cannot be made
+        - weighs every booking since, for the change never comes: ${what}
 - `packages/nest/tests/a-retirement-takes-effect.test.js`
     - a run over several tenants asks once whose change is due, past the tenants’ policy, and holds
       up those alone

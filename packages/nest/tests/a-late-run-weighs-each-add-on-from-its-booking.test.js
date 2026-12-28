@@ -17,7 +17,7 @@ import { DECEMBER, JANUARY, NOVEMBER } from './helpers/a-change-composed-ahead.j
 import { aTenantChangingItsPlan } from './helpers/a-change-through-its-routes.js';
 import { endsAtOnceUnder } from './helpers/an-end-under-a-withdrawal.js';
 import { invoiceAt } from './helpers/charge-journal.js';
-import { ADD_ONS, addOn, credits } from './helpers/covered-add-ons.js';
+import { ADD_ONS, addOn, credits, refusedWith } from './helpers/covered-add-ons.js';
 
 Logger.overrideLogger(false);
 
@@ -272,5 +272,306 @@ describe('a period of DMS credited in part at the first of two ends', () => {
         await runs(tenant, at('2026-12-17T00:15'));
         await tenant.account.charge(new Date());
         assert.deepEqual(credits(tenant.account), credited);
+    });
+});
+
+// A move on 1 December and a change the tenant scheduled for a day after it,
+// both waiting for a run while they book Planner beside Office.
+
+const THE_SECOND = at('2026-12-02T00:00');
+const FEBRUARY = at('2027-02-01T00:00');
+
+const makesTheMoves = (tenant) => tenant.runsTheMoves(new Date());
+const makesTheChanges = (tenant) => tenant.run(new Date());
+const makesBoth = async (tenant) => {
+    await makesTheMoves(tenant);
+    await makesTheChanges(tenant);
+    // A move that waited for the change is made by the next run.
+    await makesTheMoves(tenant);
+};
+const minutesAfter = (moment, minutes) => new Date(moment.getTime() + minutes * 60_000);
+const aDayAfter = (moment) => minutesAfter(moment, 24 * 60);
+
+/** The steps of the tenant and the jobs, each as `[moment, step]`, by who makes both steps when. */
+const ordersOf = (first, second, booked) => ({
+    'each on its day': [
+        [minutesAfter(first, 15), makesBoth],
+        [minutesAfter(second, 15), makesBoth],
+    ],
+    'both late, the moves first': [[aDayAfter(booked), makesBoth]],
+    'both late, by the run of the changes': [[aDayAfter(booked), makesTheChanges]],
+    'both late, the changes a day after the moves': [
+        [aDayAfter(booked), makesTheMoves],
+        [aDayAfter(aDayAfter(booked)), makesBoth],
+    ],
+});
+const LATE = [[TWO_WEEKS_LATE, makesBoth]];
+
+/**
+ * That tenant with Office, moved onto `replacement` from `movesOn`, who
+ * scheduled `change` and books Planner at `booked`, `steps` taken beside it;
+ * renewed at the first night of each month. No run can read the version
+ * `cannotRead`, so none makes a change to it.
+ */
+async function aTenantWithBothDue(
+    t,
+    {
+        replacement = 'pv-standard-5',
+        movesOn = DECEMBER,
+        change,
+        booked = THE_FIFTEENTH,
+        cannotRead = null,
+        steps,
+        ...options
+    },
+) {
+    const tenant = await aTenantChangingItsPlan(t, {
+        addOns: [OFFICE],
+        heals: true,
+        alsoSold: [OFFICE, PLANNER],
+        ...options,
+    });
+    tenant.at(at('2026-11-16T09:00'));
+    await tenant.tellsOfTheRetirement('pv-standard', replacement, movesOn);
+    tenant.schedule(change);
+    if (cannotRead) tenant.losesTheVersion(cannotRead);
+    const renewal = (start) => [
+        minutesAfter(start, 180),
+        ({ account }) => account.renew(new Date()),
+    ];
+    const timeline = [
+        ...steps,
+        renewal(DECEMBER),
+        ...(booked > JANUARY ? [renewal(JANUARY)] : []),
+        [booked, books(PLANNER)],
+    ].sort(([a], [b]) => a - b);
+    for (const [moment, step] of timeline) {
+        tenant.at(moment);
+        await step(tenant);
+    }
+    return tenant;
+}
+
+const TO_ECO = { plan: 'ECO', names: 'pv-eco' };
+const TO_52_WITHOUT_DMS = { plan: 'STANDARD', names: 'pv-standard-3' };
+const TO_52_WITH_DMS = { plan: 'STANDARD', names: 'pv-standard-5' };
+const TO_BUSINESS = { plan: 'BUSINESS', names: 'pv-business' };
+const TO_THE_MONTH = { plan: 'STANDARD', names: null };
+const IN_JANUARY = at('2027-01-15T09:00');
+
+for (const [what, { replacement, change, endsOn = null, months }] of Object.entries({
+    'a move onto 52 with DMS and a change to ECO, without it': {
+        replacement: 'pv-standard-5',
+        change: TO_ECO,
+        months: [64, 67, 49.48, 54],
+    },
+    'a move onto 52 with DMS and a change to a version at 52 without it': {
+        replacement: 'pv-standard-5',
+        change: TO_52_WITHOUT_DMS,
+        months: [64, 67, 72.48, 77],
+    },
+    'a move onto 52 without DMS and a change to a version at 52 with it': {
+        replacement: 'pv-standard-3',
+        change: TO_52_WITH_DMS,
+        endsOn: IN_JANUARY,
+        months: [64, 67, 64.25, 62],
+    },
+    'a move onto 52 without DMS and a change to BUSINESS, which includes Office': {
+        replacement: 'pv-standard-3',
+        change: TO_BUSINESS,
+        endsOn: JANUARY,
+        months: [64, 67, 104.48, 109],
+    },
+})) {
+    // @requirement SC-SUB-061 — A retirement's move ends, on its date, the add-ons the replacement includes
+    // @requirement SC-CHG-031 — A change scheduled for later ends the add-ons it includes when it takes effect
+    // @requirement SC-CHG-052 — A scheduled change waits for a retirement's move that is due before it
+    describe(`an add-on booked after the dates of ${what}`, () => {
+        for (const [order, steps] of Object.entries(ordersOf(DECEMBER, JANUARY, IN_JANUARY))) {
+            test(`counts beside the plan of the change alone: made ${order}`, async (t) => {
+                const tenant = await aTenantWithBothDue(t, {
+                    replacement,
+                    change: { ...change, at: JANUARY },
+                    booked: IN_JANUARY,
+                    steps,
+                });
+
+                assert.deepEqual(await tenant.chargedBy([...MONTHS, FEBRUARY]), months);
+                assert.deepEqual(bookingOf(tenant, OFFICE).canceledEffectiveAt, endsOn);
+                assert.equal(bookingOf(tenant, PLANNER).canceledAt, null);
+                assert.equal(tenant.account.subscription.planVersion.id, change.names);
+            });
+        }
+    });
+}
+
+// @requirement SC-SUB-061 — A retirement's move ends, on its date, the add-ons the replacement includes
+// @requirement SC-CHG-052 — A scheduled change waits for a retirement's move that is due before it
+describe('Planner booked while a move of 1 December and a change to ECO of the 2nd are due', () => {
+    for (const [order, steps] of Object.entries(ordersOf(DECEMBER, THE_SECOND, THE_FIFTEENTH))) {
+        test(`leaves Office running, and a month costs 54: made ${order}`, async (t) => {
+            const tenant = await aTenantWithBothDue(t, {
+                change: { ...TO_ECO, at: THE_SECOND },
+                steps,
+            });
+
+            assert.equal((await tenant.chargedBy([...MONTHS, FEBRUARY])).at(-1), 54);
+            assert.equal(bookingOf(tenant, OFFICE).canceledAt, null);
+        });
+    }
+
+    for (const [when, booked, endsOn] of [
+        ['a millisecond before the change: the move ends Office', -1, 'as booked'],
+        ['at the moment of the change: Office runs on', 0, null],
+    ]) {
+        test(`booked ${when}`, async (t) => {
+            const moment = new Date(THE_SECOND.getTime() + booked);
+            const tenant = await aTenantWithBothDue(t, {
+                change: { ...TO_ECO, at: THE_SECOND },
+                booked: moment,
+                steps: LATE,
+            });
+
+            assert.deepEqual(
+                bookingOf(tenant, OFFICE).canceledEffectiveAt,
+                endsOn === 'as booked' ? moment : null,
+            );
+            assert.equal(tenant.account.subscription.planVersion.id, 'pv-eco');
+        });
+    }
+});
+
+/** Declared once December has begun, and before the change of the 2nd is due. */
+const cancels = [at('2026-12-01T09:00'), (tenant) => tenant.cancels()];
+
+for (const [what, options] of Object.entries({
+    'a change of the rhythm alone, due after it': {
+        cycle: 'YEARLY',
+        change: { ...TO_THE_MONTH, at: THE_SECOND },
+    },
+    'a change of the rhythm alone, due before it': {
+        cycle: 'YEARLY',
+        movesOn: THE_SECOND,
+        change: { ...TO_THE_MONTH, at: DECEMBER },
+    },
+    'a change to a year of ECO their cancellation settles': {
+        change: { ...TO_ECO, cycle: 'YEARLY', at: THE_SECOND },
+        acts: [cancels],
+    },
+    'a change to ECO no run of the installation makes': {
+        change: { ...TO_ECO, at: THE_SECOND },
+        scheduledChangesAreMade: false,
+    },
+})) {
+    // @requirement SC-SUB-061 — A retirement's move ends, on its date, the add-ons the replacement includes
+    describe(`a move beside ${what}`, () => {
+        for (const [when, steps] of [
+            ['on the day', ordersOf(DECEMBER, THE_SECOND, THE_FIFTEENTH)['each on its day']],
+            ['two weeks late', LATE],
+        ]) {
+            test(`weighs every booking since: made ${when}`, async (t) => {
+                const { acts = [], ...both } = options;
+                const isMadeByNobody = both.scheduledChangesAreMade === false;
+                const tenant = await aTenantWithBothDue(t, {
+                    ...both,
+                    steps: [
+                        ...acts,
+                        ...steps.map(([moment, run]) => [
+                            moment,
+                            isMadeByNobody ? makesTheMoves : run,
+                        ]),
+                    ],
+                });
+
+                assert.deepEqual(bookingOf(tenant, OFFICE).canceledEffectiveAt, THE_FIFTEENTH);
+                assert.equal(tenant.account.subscription.planVersion.id, 'pv-standard-5');
+            });
+        }
+    });
+}
+
+// @requirement SC-SUB-061 — A retirement's move ends, on its date, the add-ons the replacement includes
+// @requirement SC-CHG-052 — A scheduled change waits for a retirement's move that is due before it
+describe('a move made for a tenant who takes the place of a due change that cannot be made', () => {
+    for (const [what, act] of [
+        [
+            'by another plan',
+            async (tenant) => {
+                await assert.rejects(
+                    tenant.change('BUSINESS'),
+                    refusedWith('SUBSCRIPTION_CHANGED'),
+                );
+                await tenant.change('BUSINESS');
+            },
+        ],
+        [
+            'by the end of the subscription',
+            async (tenant) => {
+                const { endsIt } = endsAtOnceUnder(tenant, { featureKey: 'BASIC', from: DECEMBER });
+                await assert.rejects(endsIt(), refusedWith('CANCELLATION_TERMS_CHANGED'));
+                await endsIt();
+            },
+        ],
+    ]) {
+        test(`weighs every booking since, for the change never comes: ${what}`, async (t) => {
+            const tenant = await aTenantWithBothDue(t, {
+                change: { ...TO_ECO, at: THE_SECOND },
+                // The query of the application names no change, so none is made.
+                names: () => [],
+                steps: [[THE_TWENTIETH, act]],
+            });
+
+            assert.deepEqual(bookingOf(tenant, OFFICE).canceledEffectiveAt, THE_FIFTEENTH);
+        });
+    }
+});
+
+/** Takes the change to `plan`, asked again where what was due had to be made first. */
+const changesTo = (plan) => async (tenant) => {
+    await assert.rejects(tenant.change(plan), refusedWith('SUBSCRIPTION_CHANGED'));
+    tenant.at(minutesAfter(new Date(), 1));
+    await tenant.change(plan);
+};
+
+// @requirement SC-SUB-061 — A retirement's move ends, on its date, the add-ons the replacement includes
+// @requirement SC-CHG-051 — While a change is due, acting and cancelling go by the plan it changes to
+describe('a tenant who takes the place of a due change that fails at every run', () => {
+    for (const [what, made] of [
+        ['the move was made on the day', ordersOf(DECEMBER, THE_SECOND, THE_FIFTEENTH)],
+        ['a late run made the move', { 'each on its day': LATE }],
+        ['their click makes the move', { 'each on its day': [] }],
+    ]) {
+        test(`pays Office to the booking that ends it: ${what}`, async (t) => {
+            const tenant = await aTenantWithBothDue(t, {
+                change: { ...TO_ECO, at: THE_SECOND },
+                cannotRead: 'pv-eco',
+                steps: [
+                    ...made['each on its day'],
+                    [
+                        THE_TWENTIETH,
+                        what.includes('on the day')
+                            ? ({ change }) => change('BUSINESS')
+                            : changesTo('BUSINESS'),
+                    ],
+                ],
+            });
+
+            assert.deepEqual(bookingOf(tenant, OFFICE).canceledEffectiveAt, THE_FIFTEENTH);
+            assert.deepEqual(await tenant.chargedBy(MONTHS), [64, 82.44, 109]);
+            assert.equal(tenant.account.subscription.planVersion.id, 'pv-business');
+        });
+    }
+
+    test('is asked once and not again where no add-on is left to end', async (t) => {
+        const tenant = await aTenantWithBothDue(t, {
+            replacement: 'pv-standard-3',
+            change: { ...TO_ECO, at: THE_SECOND },
+            cannotRead: 'pv-eco',
+            steps: [...LATE, [THE_TWENTIETH, ({ change }) => change('BUSINESS')]],
+        });
+
+        assert.equal(tenant.account.subscription.planVersion.id, 'pv-business');
+        // BUSINESS includes Office with Planner, and ends it as it is changed to.
+        assert.deepEqual(bookingOf(tenant, OFFICE).canceledEffectiveAt, THE_TWENTIETH);
     });
 });

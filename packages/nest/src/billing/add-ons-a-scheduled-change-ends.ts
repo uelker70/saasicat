@@ -8,6 +8,11 @@
 // one, and owes it for those days. From then on it holds what it includes, and
 // that ends then, or it would be paid for twice.
 //
+// Where another step is due after this one that takes the subscription onto a
+// version of its own, a booking made from its date on counts beside that
+// version. This step leaves it alone, and the later one weighs it, at its own
+// target (`until`).
+//
 // One thing is read as it stands at the run: an add-on cancelled or ended since
 // the date holds nothing, though it did on the date. Another that only it held
 // then runs on, or ends with a later booking. Ended from the date after all, the
@@ -40,19 +45,24 @@ export interface ScheduledChangeWeighed {
     /** A change of rhythm alone keeps the version, and ends nothing. */
     readonly keepsVersion: boolean;
     readonly at: Date;
+    /**
+     * The date of the next step that is due and leads to another version, which
+     * weighs the bookings made from then on itself; null or left out where none is.
+     */
+    readonly until?: Date | null;
     readonly running: readonly Running[];
 }
 
 /**
  * The add-ons `change` ends, in the order they end: at its moment those the
  * target and the add-ons that ran then hold whole (`addOnsAChangeEnds`), and at
- * the moment of each booking made since what that booking ends
+ * the moment of each booking made since, before `until`, what that booking ends
  * (`endedByABooking`). Weighed before its moment, or at it, no booking was made
  * since, and it is the first alone.
  */
 export async function addOnsAScheduledChangeEnds(
     sources: RunningAtSources,
-    { subscription, target, keepsVersion, at, running }: ScheduledChangeWeighed,
+    { subscription, target, keepsVersion, at, until = null, running }: ScheduledChangeWeighed,
 ): Promise<AddOnEndingAt[]> {
     if (keepsVersion) return [];
     const ranThen = running.filter(({ startedAt }) => startedAt <= at);
@@ -63,7 +73,9 @@ export async function addOnsAScheduledChangeEnds(
     }).map((ending) => ({ ...ending, endsAt: at }));
     const begun = new Set(ranThen.map(idOf));
     const ended = new Set(endings.map(({ addOn }) => idOf(addOn)));
-    const bookedSince = running.filter((one) => !begun.has(idOf(one))).sort(inTheOrderBooked);
+    const bookedSince = running
+        .filter((one) => !begun.has(idOf(one)) && (until === null || one.startedAt < until))
+        .sort(inTheOrderBooked);
     for (const { subscriptionBundleId: id, startedAt } of bookedSince) {
         const runningThen = await runningAt(sources, { subscription, at: startedAt });
         const booked = runningThen.find((one) => idOf(one) === id);

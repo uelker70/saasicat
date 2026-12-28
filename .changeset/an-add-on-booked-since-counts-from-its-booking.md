@@ -13,12 +13,14 @@ that version includes DMS and 72.48 where it does not. Had they ended DMS at onc
 instead, under a withdrawal, December cost 43.77 beside a version that includes it,
 and now costs 52.00. That is what each costs where the run comes on the day.
 
-An add-on booked after the date counts from its booking: what it includes ends then,
-not on the date (`SC-SUB-061`), and an end credits only what is left of a period after
-what was credited of it before (`SC-PRIC-109`). Credits already written stay as they
-are. An add-on that was cancelled or ended since the date holds nothing for another when
-the run weighs them. Cancelling the invoice of a period credited at two ends takes back
-what the period's price fell by once, not once for each credit (`SC-PRIC-136`).
+An add-on booked after the date counts from its booking: what it includes ends then, not
+on the date (`SC-SUB-061`), and an end credits only what is left of a period after what
+was credited of it before (`SC-PRIC-109`). Credits already written stay as they are.
+Where a change of plan is due after a retirement's move and both are made late, an
+add-on booked from the day of the change on counts beside the plan it changes to. An
+add-on that was cancelled or ended since the date holds nothing for another when the run
+weighs them. Cancelling the invoice of a period credited at two ends takes back what the
+period's price fell by once, not once for each credit (`SC-PRIC-136`).
 
 The contract of a scheduled change made late has a line for an add-on that ran on past the
 date and ended with a later booking, and its totals count that line: 92 instead of 77 with

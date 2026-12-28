@@ -22,8 +22,9 @@ export interface MakesWhatIsDue {
  * Makes the change scheduled on `read` and the move of a retirement that are
  * due at `now`, in the order of their dates, and answers whether `read` no
  * longer stands. The change makes the move on either side of it; where there
- * is none, or it cannot be made, the move is made without it. Never throws:
- * what cannot be made holds the tenant up in nothing.
+ * is none, or it cannot be made, the move is made without it, and the add-ons
+ * a move made before it left to the change are weighed (`makeDueMoveOf`). Never
+ * throws: what cannot be made holds the tenant up in nothing.
  *
  * `endsAt` is where what the tenant does ends the subscription, by `now`, where
  * that is known before it is done (`RetirementMoveService.makeDueMoveOf`).
@@ -36,11 +37,11 @@ export async function makesWhatWasDue(
     endsAt: Date | null = null,
 ): Promise<boolean> {
     const clock = countingOnFrom(now);
-    if (await dueChanges?.makeDueChangeOf(tenantId, read, now, clock)) return true;
+    const isMoved = (await dueChanges?.makeDueChangeOf(tenantId, read, now, clock)) ?? false;
     const move = await dueMoves?.makeDueMoveOf(tenantId, read, now, {
         clock,
         aheadOfItsChange: true,
         endsAt,
     });
-    return move === 'made';
+    return isMoved || move === 'made';
 }

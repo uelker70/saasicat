@@ -66,6 +66,8 @@ export interface VersionChangeBesideAddOns {
     /** The plan version switched to: its plan, and the features it grants. */
     readonly target: { readonly planKey: string; readonly features: readonly string[] };
     readonly at: Date;
+    /** The date of the next step due, for one made late (`PlanChangeBesideAddOns.until`). */
+    readonly until?: Date | null;
     /** What the switch itself costs, net, before anything is credited. */
     readonly chargeNet: number;
     /** What whoever makes the switch charges before it; left out, nothing. */
