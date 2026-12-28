@@ -9841,19 +9841,21 @@ own, and `preview` beside it. A page that reads `preview` from the refusal needs
    with `{addOns}` beside them. `TenantPlanSectionI18n` also takes `returnOpenPeriodsCharged`, the
    first of the two in the words of a return. The compiler names them.
 5. **If you put a service of your own in the place of `SubscriberChargeService`**, give it
-   `accountBeforeAPeriodOpenedAt(tenantId, at, tx?)` in place of `restSetOffAt`. It answers the rest
-   as `restNet` and what is still charged as `openPeriods`, or `null` where nothing can be charged.
-   `chargesOfOpening` answers `openPeriods` as well: what is still charged for the time before the
-   opening, `null` where nothing is. The preview of a return names it from there alone.
-   `recordChargesBefore` charges the periods no renewal has opened too, and `creditOfEnding` takes
-   `{ chargesBefore }` as its last argument: whether the caller charges them first. Four methods are
-   new: `recordChargesBeforeOn(tenantId, movesAt, tx)` does the same on a transaction the caller has
-   open. `recordChargesOfAddOnsBefore(tenantId, subscriptionBundleIds, endsAt, onMoved?)` charges the
-   add-ons named alone, and `accountBeforeAddOnsEndAt(tenantId, ending, at)` answers what that will
-   come to as `openPeriods` and what each end credits as `credits`. `holdsAPeriodFrom(tenantId, at)`
-   says whether a period from `at` on is charged, of the plan or of an add-on that ran by then. Where
-   one of them moves an add-on on, tell its `onMoved`, or the change it runs in is refused once as
-   changed.
+   `accountBeforeAPeriodOpenedAt(tenantId, at, endingAddOns?)` in place of `restSetOffAt`. It answers
+   the rest as `restNet` and what is still charged as `openPeriods`, or `null` where nothing can be
+   charged. `endingAddOns` are the ids of the bookings that end with the opening: a period of one that
+   waited for its own move is charged right after it, so `openPeriods` counts it. `chargesOfOpening`
+   answers `openPeriods` as well: what is still charged for the time before the opening, `null` where
+   nothing is. The preview of a return names it from there alone. `recordChargesBefore` charges the
+   periods no renewal has opened too, and `creditOfEnding` takes `{ chargesBefore }` as its last
+   argument: whether the caller charges them first. Four methods are new:
+   `recordChargesBeforeOn(tenantId, movesAt, tx)` does the same on a transaction the caller has open.
+   `recordChargesOfAddOnsBefore(tenantId, subscriptionBundleIds, endsAt, onMoved?)` charges the
+   add-ons named alone, and `accountBeforeAddOnsEndAt(tenantId, ending, at)` answers what that and the
+   periods that waited for their own move will come to as `openPeriods`, and what each end credits as
+   `credits`. `holdsAPeriodFrom(tenantId, at)` says whether a period from `at` on is charged, of the
+   plan or of an add-on that ran by then. Where one of them moves an add-on on, tell its `onMoved`,
+   or the change it runs in is refused once as changed.
 6. **If a way of your own concludes a subscription**, call `recordWhatWaited` wherever
    `makeWhatWasDueBeforeTheEnd` answers `true`, as before. It answers so now for every tenant with a
    subscription, where you keep an account, not only where a plan change was due before an end: a

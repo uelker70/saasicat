@@ -295,4 +295,8 @@ test('a move and a later change are both due as the tenant cancels: made by thei
     const versions = contractsOf(tenant).map(([version]) => version);
     assert.deepEqual(versions, ['pv-standard', 'pv-standard-3', 'pv-eco']);
     assert.deepEqual(actionsOf(tenant)[0], MOVED);
+    await tenant.runsTheJobs();
+    // The change opens the month that runs, as a renewal does, and the
+    // cancellation then ends that one, as the page named.
+    assert.deepEqual([endOf(tenant), planChargedBy(tenant)], [NEXT_END, [49, 29, 29]]);
 });

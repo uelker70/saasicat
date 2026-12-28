@@ -77,7 +77,7 @@ const MOVE_ALONE = {
 };
 
 /** `tenant`, that booked `[day, version]` of `booked`, and whose subscription ended on 1 February. */
-async function ended(tenant, booked) {
+async function ended(tenant, booked, { endsItsContract = true } = {}) {
     for (const [day, version] of booked) {
         tenant.at(at(`${day}T09:00`));
         await tenant.book(version);
@@ -87,7 +87,7 @@ async function ended(tenant, booked) {
         canceledAt: new Date(),
         canceledEffectiveAt: FEBRUARY,
     });
-    await tenant.freeze.endOnCancellation('t1');
+    if (endsItsContract) await tenant.freeze.endOnCancellation('t1');
     return tenant;
 }
 
@@ -194,6 +194,31 @@ describe('the tenant comes back after the end before any run came', () => {
             assert.deepEqual(recorded(tenant), [MOVED]);
             assert.deepEqual(await chargedUpToNow(tenant, kind.months), charged);
         });
+    }
+});
+
+// @requirement SC-CHG-052 — A scheduled change waits for a retirement's move that is due before it
+describe('the tenant sends the cancellation again after the end, before any run came', () => {
+    for (const [what, kind, charged] of [
+        ['the change, then the move', CHANGE_THEN_MOVE, [490, 49, 52, 0]],
+        ['the move, then the change', MOVE_THEN_CHANGE, [99, 94, 29, 0]],
+    ]) {
+        for (const endsItsContract of [true, false]) {
+            const contract = endsItsContract ? 'ended with it' : 'was left open';
+            test(`${what}, where the contract ${contract}: both by their dates`, async (t) => {
+                const tenant = await ended(await kind.tenant(t), [], { endsItsContract });
+                tenant.at(at('2027-02-05T00:10'));
+
+                await tenant.cancels();
+                await runs(tenant, '2027-02-05T00:15');
+                await runs(tenant, '2027-02-05T00:30');
+
+                assert.deepEqual(recorded(tenant), [MOVED]);
+                assert.equal(contractsOf(tenant).at(-1).lineItems[0].sourceVersionId, kind.ends);
+                assert.deepEqual(contractsOf(tenant).at(-1).effectiveUntil, FEBRUARY);
+                assert.deepEqual(await chargedUpToNow(tenant, kind.months), charged);
+            });
+        }
     }
 });
 

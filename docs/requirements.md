@@ -13019,6 +13019,8 @@ _Tested by:_
 - `packages/nest/tests/a-change-and-a-move-are-both-made-after-the-end.test.js`
     - both runs come only after the subscription ended
         - ${what}: both are made, each month at its price, and once
+    - the tenant sends the cancellation again after the end, before any run came
+        - ${what}, where the contract ${contract}: both by their dates
 - `packages/nest/tests/a-change-not-made-is-shown.test.js`
     - the move of a retirement that is due and not made
         - is shown beside the change that waits for it, each with its own reason

@@ -645,10 +645,11 @@ export class SubscriptionCancellationService {
         // contract, because only the request that wins the cancellation
         // write reaches the call below, so a repeat ends it. Ending it again
         // changes nothing: the lookup asks as of the effective date, and a
-        // contract already capped there is gone. A move that is due and would
-        // succeed that contract comes first, as before a first declaration.
+        // contract already capped there is gone. What is due and would succeed
+        // that contract comes first, as before a first declaration: the change
+        // with the move, in the order of their dates (`SC-CHG-052`).
         if (existing <= now) {
-            const makers = { dueChanges: null, dueMoves: this.dueMoves };
+            const makers = { dueChanges: this.dueChanges, dueMoves: this.dueMoves };
             await makesWhatWasDue(makers, tenantId, sub, now, existing);
         }
         await this.endContractAt(tenantId, existing, 'an existing cancellation', now);
