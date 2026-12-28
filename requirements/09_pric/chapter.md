@@ -2055,14 +2055,15 @@ off the days it no longer reduces is owed again — is on that contract's own in
 beside the amount with its sign, in the terms and in the offer, and with what is charged first the
 three together are everything the return writes to the account.
 
-Where it stops: what was charged before the return, paid or not, is not named, and what a change made
-as above has charged is said without its sum, which its invoice names. An offer counts its first period from the moment its contract takes
-effect, in the installation's calendar; an application that opens another window charges that one. A
-page that does not say what it showed is not compared, and the conclusion of an offer is told no
-amount to compare: read while such a change is not made, it names the time from its date on at the
-price before it, and concluding it charges that time at the price of the change, or not at all on a
-transaction of the application's own (`SC-CHG-042`). Such a change aside, compared is the amount of
-the first invoice, not those named beside it.
+Where it stops: what was charged before the return, paid or not, is not named, and what a change
+made as above has charged is said without its sum, which its invoice names. An offer counts its
+first period from the moment its contract takes effect, in the installation's calendar; an
+application that opens another window charges that one. A page that does not say what it showed is
+not compared, and the conclusion of an offer is told no amount to compare: read while such a change
+is not made, it names the time from its date on at the price before it, and concluding it charges
+that time at the price of the change, or not at all on a transaction of the application's own
+(`SC-CHG-042`). Such a change aside, compared is the amount of the first invoice, not those named
+beside it.
 
 _Source:_ #339 (decided 2026-12-28)
 
