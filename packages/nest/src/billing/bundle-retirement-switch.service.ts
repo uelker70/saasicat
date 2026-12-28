@@ -53,7 +53,6 @@ import {
 } from '@nestjs/common';
 import {
     BILLING_ERROR_CODES,
-    NO_SCHEDULED_CHANGE,
     addsToAQuota,
     dayInZone,
     installationZoneOf,
@@ -101,6 +100,7 @@ import {
 } from './contract-of-a-change.js';
 import { intendedContractOf, wouldWriteAFirstContract } from './freeze-contract-after.js';
 import type { PlansAhead } from './plans-ahead.js';
+import { plansStillAheadOf } from './plan-steps-waited-for.js';
 import { PlanStepsWaitedForService, type DuePlanSteps } from './plan-steps-waited-for.service.js';
 import { subscriptionNotFound } from './subscription-not-found.js';
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from './subscription-bundles.tokens.js';
@@ -405,28 +405,25 @@ export class BundleRetirementSwitchService {
 
     /**
      * The plan `sub` is on now and the one it is on at the last moment before
-     * `date`. A step that is due counts as made where it is still to come; where
-     * no run ever makes it, the subscription stays on the plan and in the rhythm
-     * it has, so only what lies ahead of `now` counts.
+     * `date`, a step that is due counted as made where one still makes it.
      */
     private async plansUntil(
         date: Date,
         sub: SubscriptionUsageRecord,
         now: Date,
-        { areStillToCome }: DuePlanSteps,
+        due: DuePlanSteps,
     ): Promise<{ readonly plan: PlanInRhythm; readonly lastBefore: PlanInRhythm }> {
-        const isNeverMade = (from: Date | null) => !areStillToCome && from !== null && from <= now;
-        const asItStands = isNeverMade(sub.pendingEffectiveAt)
-            ? { ...sub, ...NO_SCHEDULED_CHANGE }
-            : sub;
         // Key and rhythm are all that is asked of the plans ahead, so no plan
         // version is read.
-        const ahead = (await this.plansAhead.inRhythmOf(asItStands)).filter(
-            ({ from }) => !isNeverMade(from),
+        const { subscription, ahead } = await plansStillAheadOf(
+            (one) => this.plansAhead.inRhythmOf(one),
+            sub,
+            now,
+            due,
         );
         return {
-            plan: planAt(asItStands, now, ahead),
-            lastBefore: planAt(asItStands, new Date(date.getTime() - 1), ahead),
+            plan: planAt(subscription, now, ahead),
+            lastBefore: planAt(subscription, new Date(date.getTime() - 1), ahead),
         };
     }
 

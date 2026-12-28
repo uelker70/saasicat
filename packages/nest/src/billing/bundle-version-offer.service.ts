@@ -14,7 +14,8 @@
 // version booked. An offer is made only where it could be taken: not on a
 // subscription or a booking that has ended, nor on one with a switch already
 // scheduled; not while the plan the add-on runs beside or its rhythm is set to
-// change, since the price and the fit are that plan's; not where the version
+// change, since the price and the fit are that plan's — a step that is due and
+// that nobody makes changes neither (`plansStillAheadOf`); not where the version
 // cannot run beside the plan in the booking's rhythm; not for an add-on kept
 // for special contracts; and not where the booking could not be moved at all.
 // Beside a retirement told for the version booked, the replacement is the
@@ -65,7 +66,6 @@ import { coverageOfAVersionMovedTo } from './add-on-covered.js';
 import {
     addOnMisfits,
     type AddOnsAhead,
-    type PlanAhead,
     type PlanInRhythm,
     type PlanInRhythmAhead,
 } from './add-on-fits-plan.js';
@@ -75,7 +75,8 @@ import { bundleVersionSide, comparedFieldsOfSide } from './bundle-version-sides.
 import { BundleVersionSwitchRunService } from './bundle-version-switch-run.service.js';
 import { standingNamesFrom, type NamesOfFeatures } from './coverage-by-todays-names.js';
 import { leftToTheRetirement } from './offer-beside-a-retirement.js';
-import { PlanStepsWaitedForService } from './plan-steps-waited-for.service.js';
+import { plansStillAheadOf } from './plan-steps-waited-for.js';
+import { PlanStepsWaitedForService, type DuePlanSteps } from './plan-steps-waited-for.service.js';
 import { planFeaturesAt, type PlansAhead } from './plans-ahead.js';
 import {
     SELF_SERVICE_BLOCKED_BUNDLES_TOKEN,
@@ -93,9 +94,18 @@ import { PLAN_CATALOG_SETTINGS_TOKEN } from './plan-catalog.module.js';
  */
 export type UnreadPlans = Map<string, string>;
 
-/** The plan a subscription is on and those ahead of it, and where one that cannot be read is noted. */
+/** The steps of a plan where none is due. */
+const NO_STEP_DUE: DuePlanSteps = { waitedForSince: null, areStillToCome: false };
+
+/**
+ * The plan a subscription is on and those it still gets to, with what becomes
+ * of its steps that are due at `now`, and where a plan that cannot be read is
+ * noted.
+ */
 interface PlansOfASubscription {
     readonly sub: SubscriptionUsageRecord;
+    readonly now: Date;
+    readonly due: DuePlanSteps;
     readonly ahead: readonly PlanInRhythmAhead[];
     readonly unread: UnreadPlans | null;
 }
@@ -156,8 +166,7 @@ export class BundleVersionOfferService {
         unread: UnreadPlans | null = null,
     ): Promise<BundleVersionOfferWithDays | null> {
         if (!this.couldSwitch(sub, booking, now)) return null;
-        // Key and rhythm are all asked of them here, so no plan version is read.
-        const ahead = await this.plansAhead.inRhythmOf(sub);
+        const { due, ahead } = await this.stepsOf(tenantId, sub, now);
         if (movesToAnotherPlan(sub, ahead)) return null;
         const read = await this.readVersions(booking, now);
         if (!read) return null;
@@ -200,13 +209,13 @@ export class BundleVersionOfferService {
                 ? this.scheduledFor(sub, booking, offered, bundle, now)
                 : now;
         if (!takesEffectAt) return null;
-        const beside = { booking, standingNames, plans: { sub, ahead, unread } };
+        const beside = { booking, standingNames, plans: { sub, now, due, ahead, unread } };
         if (!(await this.bringsMoreThanIsHeld(offered, takesEffectAt, beside))) return null;
         // An add-on that adds to a quota runs on beside what holds its features:
         // the step ends nothing of it.
         if (
             !addsToAQuota(bound) &&
-            (await this.planSteps.dueStepsOf(tenantId, sub, now)).waitedForSince !== null &&
+            due.waitedForSince !== null &&
             !(await this.bringsMoreThanIsHeld(bound, now, beside))
         ) {
             return null;
@@ -226,6 +235,29 @@ export class BundleVersionOfferService {
             ['takesEffectAt'],
             installationZoneOf(this.settings),
         );
+    }
+
+    /**
+     * What becomes of the steps of the plan of `sub` that are due at `now`, and
+     * the plans it still gets to (`plansStillAheadOf`). The first is asked only
+     * where a step is due: the list and the notices ask for an offer per booking.
+     */
+    private async stepsOf(
+        tenantId: string,
+        sub: SubscriptionUsageRecord,
+        now: Date,
+    ): Promise<Pick<PlansOfASubscription, 'due' | 'ahead'>> {
+        // Key and rhythm are all asked of the plans here, so no plan version is read.
+        const onRecord = await this.plansAhead.inRhythmOf(sub);
+        if (!onRecord.some(({ from }) => from <= now)) return { due: NO_STEP_DUE, ahead: onRecord };
+        const due = await this.planSteps.dueStepsOf(tenantId, sub, now);
+        const { ahead } = await plansStillAheadOf(
+            (one) => this.plansAhead.inRhythmOf(one),
+            sub,
+            now,
+            due,
+        );
+        return { due, ahead };
     }
 
     /**
@@ -290,14 +322,21 @@ export class BundleVersionOfferService {
      */
     private async planFeaturesOn({
         sub,
+        now,
+        due,
         at,
         ahead,
         unread,
     }: PlansOfASubscription & { readonly at: Date }): Promise<readonly string[] | null> {
         if (!ahead.some((plan) => plan.from <= at)) return sub.planVersion.features;
-        let holding: readonly PlanAhead[];
         try {
-            holding = await this.plansAhead.of(sub);
+            const { subscription, ahead: holding } = await plansStillAheadOf(
+                (one) => this.plansAhead.of(one),
+                sub,
+                now,
+                due,
+            );
+            return planFeaturesAt(subscription, holding, at);
         } catch (error) {
             const id = sub.id ?? '(without an id)';
             const reason = error instanceof Error ? error.message : String(error);
@@ -308,7 +347,6 @@ export class BundleVersionOfferService {
             }
             return null;
         }
-        return planFeaturesAt(sub, holding, at);
     }
 
     /**

@@ -7,8 +7,13 @@
 // whoever waited for one would wait for good. Only a move asks for a contract;
 // the run that makes scheduled changes makes them without one too.
 
-import type { SubscriptionNoticeRecord, SubscriptionUsageRecord } from '@saasicat/core';
+import {
+    NO_SCHEDULED_CHANGE,
+    type SubscriptionNoticeRecord,
+    type SubscriptionUsageRecord,
+} from '@saasicat/core';
 
+import type { PlanInRhythmAhead } from './add-on-fits-plan.js';
 import { dueRetirementMovesOf } from './retirement-notices.js';
 import { changeWaitedFor } from './scheduled-change.js';
 
@@ -48,4 +53,29 @@ export function planStepWaitedForSince(
         (earliest, date) => (earliest && earliest <= date ? earliest : date),
         null,
     );
+}
+
+/**
+ * The plans `sub` still gets to, as `read` lists them (`PlansAhead`), and `sub`
+ * as they are counted for (`planAt`). A step that is due counts as made where
+ * it is still to come (`areStillToCome`), and in a trial, whose conversion
+ * makes it. Where nothing ever makes it, the subscription stays on the plan and
+ * in the rhythm it has, so only what lies ahead of `now` counts.
+ */
+export async function plansStillAheadOf<P extends PlanInRhythmAhead>(
+    read: (subscription: SubscriptionUsageRecord) => Promise<readonly P[]>,
+    sub: SubscriptionUsageRecord,
+    now: Date,
+    { areStillToCome }: { readonly areStillToCome: boolean },
+): Promise<{
+    readonly subscription: SubscriptionUsageRecord;
+    readonly ahead: readonly P[];
+}> {
+    const stillMade = areStillToCome || sub.status === 'TRIAL';
+    const isNeverMade = (from: Date | null) => !stillMade && from !== null && from <= now;
+    const subscription = isNeverMade(sub.pendingEffectiveAt)
+        ? { ...sub, ...NO_SCHEDULED_CHANGE }
+        : sub;
+    const ahead = await read(subscription);
+    return { subscription, ahead: ahead.filter(({ from }) => !isNeverMade(from)) };
 }

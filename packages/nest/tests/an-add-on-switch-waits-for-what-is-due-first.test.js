@@ -46,12 +46,18 @@ const dmsAt = (price, version, { features = [], ...more } = {}) =>
     });
 const DMS_AT_20 = dmsAt(20, 2, { features: ['OCR'] });
 const DMS_AT_10 = dmsAt(10, 3);
+const DMS_AT_12 = dmsAt(12, 6);
 /** Versions of DMS that add to a quota as well, which run on beside a plan that includes DMS. */
 const ADDS_TO_A_QUOTA = dmsAt(15, 4, { quotas: { storageGb: 10 } });
 const MORE_OF_ITS_QUOTA = dmsAt(20, 5, { features: ['OCR'], quotas: { storageGb: 20 } });
-const VERSIONS_OF_DMS = [DMS, DMS_AT_20, DMS_AT_10, ADDS_TO_A_QUOTA, MORE_OF_ITS_QUOTA].map(
-    ({ id }) => id,
-);
+const VERSIONS_OF_DMS = [
+    DMS,
+    DMS_AT_20,
+    DMS_AT_10,
+    DMS_AT_12,
+    ADDS_TO_A_QUOTA,
+    MORE_OF_ITS_QUOTA,
+].map(({ id }) => id);
 
 const PLAN_CHANGES = 'BUNDLE_RETIREMENT_SWITCH_PLAN_CHANGES';
 const NOT_PENDING = 'RETIREMENT_SWITCH_NOT_PENDING';
@@ -106,6 +112,7 @@ const dmsOf = ({ account }) => {
 
 const EARLY = 'the early switch to the replacement';
 const NEWER = 'a newer version of the add-on';
+const NEWER_FOR_LESS = 'a newer version with the same features for less';
 const NEWER_WITH_A_QUOTA = 'a newer version of an add-on that adds to a quota';
 const WAYS = {
     [EARLY]: {
@@ -118,6 +125,12 @@ const WAYS = {
         alsoSold: [DMS_AT_20],
         prepare: () => {},
         take: (tenant) => tenant.takes(dmsOf(tenant), DMS_AT_20),
+        shows: (tenant) => tenant.offerOf(dmsOf(tenant)),
+    },
+    [NEWER_FOR_LESS]: {
+        alsoSold: [DMS_AT_12],
+        prepare: () => {},
+        take: (tenant) => tenant.takes(dmsOf(tenant), DMS_AT_12),
         shows: (tenant) => tenant.offerOf(dmsOf(tenant)),
     },
     [NEWER_WITH_A_QUOTA]: {
@@ -407,16 +420,32 @@ const cancelledWithinTheYear = ({ account }) =>
         canceledEffectiveAt: MARCH,
     });
 
+/** What each way costs a tenant who keeps STANDARD at 49. */
+const BESIDE_THE_PLAN_THEY_KEEP = {
+    [EARLY]: [64, 64, 64, 69],
+    [NEWER]: [64, 66.74, 69, 69],
+    [NEWER_FOR_LESS]: [64, 64, 61, 61],
+};
 const NEVER_MADE = {
     'a change to the year their cancellation settles': {
         due: TO_THE_YEAR,
         prepare: cancelledWithinTheYear,
-        costs: { [EARLY]: [64, 64, 64, 69] },
+        costs: BESIDE_THE_PLAN_THEY_KEEP,
     },
-    'a change in an installation that makes none': {
+    'a change to 52 with DMS in an installation that makes none': {
         due: TO_52_WITH_DMS,
         changesAreMade: false,
-        costs: { [EARLY]: [64, 64, 64, 69], [NEWER]: [64, 66.74, 69, 69] },
+        costs: BESIDE_THE_PLAN_THEY_KEEP,
+    },
+    'a change to BUSINESS in an installation that makes none': {
+        due: TO_BUSINESS,
+        changesAreMade: false,
+        costs: BESIDE_THE_PLAN_THEY_KEEP,
+    },
+    'a change to ECO in an installation that makes none': {
+        due: TO_ECO,
+        changesAreMade: false,
+        costs: BESIDE_THE_PLAN_THEY_KEEP,
     },
     'a move without a contract to succeed': {
         due: MOVED_TO_52,

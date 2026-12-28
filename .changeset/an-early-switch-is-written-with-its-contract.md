@@ -46,8 +46,9 @@ the plan is due to move to one that, together with the add-ons that stay, holds
 every feature of it. A tenant with an add-on at 15, set to change on 1 December
 to a plan at 99 that includes it, took the switch to its replacement at 20
 before the run had come: 114 from December, and 99 now (`SC-BUN-106`,
-`SC-BUN-107`, `SC-CHG-051`). Beside a change that no run ever makes, the switch
-is priced beside the plan the tenant keeps, not beside the one the change names.
+`SC-BUN-107`, `SC-CHG-051`). A change that is due and that no run ever makes holds
+back neither: both are open and priced beside the plan the tenant keeps, not beside
+the one the change names.
 
 A contract that names the end of an add-on in place of its move keeps the notice
 period agreed, not the one configured.

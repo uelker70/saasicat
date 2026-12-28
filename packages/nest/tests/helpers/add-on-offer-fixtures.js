@@ -179,7 +179,8 @@ export function usageOf(subscriptions) {
  * journal fails to record before it records again, `auditFailures` how many
  * times the audit log fails to write. `beforeTheLock(rows, attempt)` is what
  * another request commits to the bookings once a switch is decided, before it is
- * written. `names` is what features go by today (`namesWhere`).
+ * written. `names` is what features go by today (`namesWhere`), `planSteps`
+ * what becomes of the steps of the plan that are due: none unless given.
  */
 export function offering({
     versions = [BOOKED, IMPROVEMENT],
@@ -200,6 +201,7 @@ export function offering({
     auditFailures = 0,
     settings = null,
     names = NAMES_AS_WRITTEN,
+    planSteps = NOTHING_DUE_ON_THE_PLAN,
 } = {}) {
     const catalogue = catalogueOf(versions, { deleted });
     const usage = usageOf(subscriptions);
@@ -268,7 +270,7 @@ export function offering({
         { of: async () => told },
         settings,
         entitlements,
-        NOTHING_DUE_ON_THE_PLAN,
+        planSteps,
     );
     const switches = new BundleVersionSwitchService(
         offers,

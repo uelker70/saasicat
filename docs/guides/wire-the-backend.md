@@ -5377,22 +5377,22 @@ switch taken now would take effect. The kind follows the plan's rule, judged wit
 rhythm the booking is billed in and no other. Nothing is configured for it: tenant billing offers it
 wherever it reads the bookings (`persistence.entitlement.subscriptionBundleRepository`), and the
 booking list carries it as `offer`, null where there is none the booking could take — while the plan
-or its rhythm is set to change, while a switch is scheduled, for an add-on in
-`selfServiceBlockedBundles`, where the version cannot run beside the plan in the booking's rhythm,
-or where the plan and the other add-ons already hold every feature of it (`SC-BUN-076`). That plan
-is the one the subscription is on when the switch would take effect — the one a change scheduled by
-then, or a retirement of its plan version, moves it onto, and in a trial the plan booked —, and the
-add-ons are those running beside the booking that no cancellation is declared for; a version held
-only in part, or one that grants no feature, is offered as before. Where that plan cannot be read,
-the booking is offered nothing and the log names the subscription — once per run for the notices.
-Beside a retirement told for the version booked, the replacement is left to the early switch, which
-holds the price, and nothing that takes something away is offered until the move has been made; a
-newer version that applies at once stands beside the notice. While a change or a move of the plan is
-due that a run is still to make, and the plan it leads to, together with the add-ons that stay,
-holds every feature of the add-on, nothing is offered beside it, since the add-on ends with that
-step (`SC-BUN-107`); one that adds to a quota runs on, and its offer stands. A booking that ends by
-the retirement's date is not reached by it and is offered as any other; in a trial, the replacement
-waits for the trial to end, as the early switch does.
+or its rhythm is set to change, unless that change is due and nobody makes it, while a switch is
+scheduled, for an add-on in `selfServiceBlockedBundles`, where the version cannot run beside the
+plan in the booking's rhythm, or where the plan and the other add-ons already hold every feature of
+it (`SC-BUN-076`). That plan is the one the subscription is on when the switch would take effect —
+the one a change scheduled by then, or a retirement of its plan version, moves it onto, and in a
+trial the plan booked —, and the add-ons are those running beside the booking that no cancellation
+is declared for; a version held only in part, or one that grants no feature, is offered as before.
+Where that plan cannot be read, the booking is offered nothing and the log names the subscription —
+once per run for the notices. Beside a retirement told for the version booked, the replacement is
+left to the early switch, which holds the price, and nothing that takes something away is offered
+until the move has been made; a newer version that applies at once stands beside the notice. While a
+change or a move of the plan is due that a run is still to make, and the plan it leads to, together
+with the add-ons that stay, holds every feature of the add-on, nothing is offered beside it, since
+the add-on ends with that step (`SC-BUN-107`); one that adds to a quota runs on, and its offer
+stands. A booking that ends by the retirement's date is not reached by it and is offered as any
+other; in a trial, the replacement waits for the trial to end, as the early switch does.
 
 **Taking it.** `POST /billing/subscription-bundles/:id/version-offer/accept` with the version the
 page showed and the kind of offer it was (`{ bundleVersionId, class }`), for the tenant's

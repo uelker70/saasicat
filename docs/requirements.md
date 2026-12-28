@@ -6611,10 +6611,10 @@ _Tested by:_
 
 ### SC-BUN-057 — A newer version of a booked add-on is offered beside the booking
 
-🟢 💰 A booking whose add-on has a newer version on sale than the one it is on can read it as an
-offer beside the booking, in the plan section and on the tenant's add-on page: both versions side by
-side — features, quotas and the price in each rhythm for the plan the subscription is on — with the
-kind of offer and when a switch taken now would take effect. The kind follows the plan's rule
+🟢 💰 A booking whose add-on has a newer version on sale than the one it is on can read it as an offer
+beside the booking, in the plan section and on the tenant's add-on page: both versions side by side
+— features, quotas and the price in each rhythm for the plan the subscription is on — with the kind
+of offer and when a switch taken now would take effect. The kind follows the plan's rule
 (`SC-SUB-040`) against the version booked, with the price in the rhythm the booking is billed in and
 in no other: a feature missing or a quota lower takes something away, whatever the price; otherwise
 a price higher in that rhythm is more for more; otherwise it is an improvement. The version offered
@@ -6622,16 +6622,17 @@ is the one a booking made now would take, by its window, and only when it is new
 booked. It is offered only where the booking could take it: neither it nor its subscription has
 ended, no switch is scheduled for it, the plan the add-on runs beside and that plan's rhythm are not
 set to change — by a change scheduled, or by a retirement told to move the subscription to another
-plan — the version runs beside that plan in the booking's rhythm, and the add-on is not kept for
-special contracts. One that takes something away is offered only where it would happen: the booking
-and its subscription still run at the end of the booking's term, the version is still sold then,
-and the installation runs the quarter-hourly steps that make the switch (`SC-BUN-110`). Beside a
-retirement told for the version booked (`SC-BUN-046`), the way to the replacement is the early
-switch, at no more than the booking paid (`SC-BUN-106`): the replacement itself is not offered, and
-neither is a version that takes something away, which would be scheduled into the retirement's way;
-a newer version that applies at once stands beside the notice. A booking that ends by the
-retirement's date is not reached by it, and is offered as any other; in a trial, the replacement
-waits for the trial to end, as the early switch does. Every user of the tenant can read the offer.
+plan, but not by one that is due and that nobody makes (`SC-BUN-107`) — the version runs beside that
+plan in the booking's rhythm, and the add-on is not kept for special contracts. One that takes
+something away is offered only where it would happen: the booking and its subscription still run at
+the end of the booking's term, the version is still sold then, and the installation runs the
+quarter-hourly steps that make the switch (`SC-BUN-110`). Beside a retirement told for the version
+booked (`SC-BUN-046`), the way to the replacement is the early switch, at no more than the booking
+paid (`SC-BUN-106`): the replacement itself is not offered, and neither is a version that takes
+something away, which would be scheduled into the retirement's way; a newer version that applies at
+once stands beside the notice. A booking that ends by the retirement's date is not reached by it,
+and is offered as any other; in a trial, the replacement waits for the trial to end, as the early
+switch does. Every user of the tenant can read the offer.
 
 _Source:_ #357
 
@@ -6736,11 +6737,12 @@ The switch goes ahead only while the version named is still the one offered; oth
 changes and the offer as it stands comes back. While a change or a move of the plan is due that the
 early switch of an add-on waits for (`SC-BUN-106`), and the plan it leads to, together with the
 add-ons that stay, holds every feature of the add-on, no newer version is offered: the add-on ends
-with it. One that adds to a quota runs on, and is offered as before. Where contracts are frozen, a
-switch at once writes a successor contract that marks the booking's new line, and the booking's move
-and that contract are written together, or neither is: a store that fails is answered with
-`BUNDLE_SWITCH_CONTRACT_NOT_WRITTEN`, and the booking stays on its version. The audit trail records
-who took it.
+with it. One that adds to a quota runs on, and is offered as before. A step that is due and that
+nobody makes closes nothing: the version is offered and priced beside the plan the subscriber keeps.
+Where contracts are frozen, a switch at once writes a successor contract that marks the booking's
+new line, and the booking's move and that contract are written together, or neither is: a store that
+fails is answered with `BUNDLE_SWITCH_CONTRACT_NOT_WRITTEN`, and the booking stays on its version.
+The audit trail records who took it.
 
 _Source:_ #357, #339
 
@@ -6765,6 +6767,11 @@ _Tested by:_
 - `packages/core/tests/a-charge-row-becomes-a-record.test.js`
     - a charge row becomes a record
         - the difference an add-on switch adds is read back as such
+- `packages/nest/tests/a-newer-add-on-version-is-offered.test.js`
+    - a newer version beside a change of the plan that is due
+        - what
+        - is judged by the plan of its day without the change nobody makes
+        - asks what becomes of it only once it is due
 - `packages/nest/tests/a-newer-add-on-version-is-taken.test.js`
     - an improvement and more for more are taken at once
         - an improvement moves the booking and writes the contract that marks its new line

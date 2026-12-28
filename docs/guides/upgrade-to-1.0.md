@@ -10053,13 +10053,14 @@ add-on is not offered while the plan is due to move to one that, together with t
 stay, holds every feature of the add-on (`SC-BUN-106`, `SC-BUN-107`, `SC-CHG-051`). The booking list
 shows no switch and no offer then.
 
-A step that no run ever makes does not hold the early switch back: a change in an application
-without a `pendingPlanQueryPort`, or one the tenant's cancellation settles. The switch is priced
-beside the plan the tenant keeps then. An add-on costs 5 beside that plan and 3 beside BUSINESS, and
-its replacement 8 and 4. Beside a change to BUSINESS that nobody makes, the page showed 4 with 1
-held back, and January cost the tenant 7 for it; now it shows 8 with 3 held back, and January costs
-the 5 it did before. A newer version stays unoffered while a change to another plan or rhythm is on
-record, whether or not a run makes it.
+A step that is due and that no run ever makes holds back neither the early switch nor a newer
+version: a change in an application without a `pendingPlanQueryPort`, or one the tenant's
+cancellation settles. Both are priced beside the plan the tenant keeps then. An add-on costs 5
+beside that plan and 3 beside BUSINESS, and its replacement 8 and 4. Beside a change to BUSINESS
+that nobody makes, the page showed 4 with 1 held back, and January cost the tenant 7 for it; now it
+shows 8 with 3 held back, and January costs the 5 it did before. At 49 with DMS at 15, a newer
+version of DMS at 12 was not offered beside that change, and is now: taken on 15 December, their
+months come to 61 from January on, not 64.
 
 | before                                                                                                    | after                                                                                                                                                                                                  |
 | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
