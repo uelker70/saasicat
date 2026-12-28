@@ -151,6 +151,13 @@ export interface ChargeDerivationInput {
      */
     ended?: readonly EndedAt[];
     /**
+     * What ends right after `now`, before its end is written: a booking, or as
+     * null the subscription with all of them. No move comes for such a booking
+     * any more, so none of its periods waits for one: they are priced as they
+     * will be once it has ended.
+     */
+    endingNext?: readonly (string | null)[];
+    /**
      * Whether a contract line grants a feature, a `replaces` chain included.
      * Where left out, a line grants what its snapshot names.
      */
@@ -561,7 +568,8 @@ function deriveBundleCharges(
         // leave. Nothing moves a booking that has ended, and the source of a
         // contract hands no line for one, so nothing it waited for comes: its
         // periods from the moment are the version it ran on.
-        const movesNoMore = bookingOverBy(booking, subscription.endsAt, input.now);
+        const movesNoMore =
+            endsNext(booking, input) || bookingOverBy(booking, subscription.endsAt, input.now);
         const leaves = [
             ...(input.retiredAddOns ?? [])
                 .filter((retirement) => retirement.subscriptionBundleId === booking.id)
@@ -664,6 +672,11 @@ function deriveBundleCharges(
         );
     }
     return charges;
+}
+
+/** Whether `booking` ends right after the moment the account is derived up to. */
+function endsNext({ id }: { id: string }, { endingNext = [] }: ChargeDerivationInput): boolean {
+    return endingNext.includes(id) || endingNext.includes(null);
 }
 
 /** A charge of a booking's period, and what a discount beside it is worked out from. */

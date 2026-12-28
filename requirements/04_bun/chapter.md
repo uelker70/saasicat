@@ -3279,6 +3279,12 @@ _Tested by:_
         - and so where the subscription it belongs to ended before any move came
         - waits for nothing in another booking on the version, which the notice did not reach
         - is charged as before where the notice reached nobody: nothing moves it
+- `packages/nest/tests/an-add-on-a-change-ends-before-a-late-renewal-is-charged-to-that-day.test.js`
+    - ${way} that ends an add-on whose own move is due and not made
+        - ${step}: names the month and credits its rest, as without it, and charges both
+        - ${step} a month later: names the month before it and the one that waits
+        - ${step}, the change refused by the store: the month waits on, and is named again
+        - ${step}, the change refused and never made: December costs ${price}, once
 - `packages/nest/tests/an-add-on-booking-moves-at-its-date.test.js`
     - what changed since the run read the subscription
         - a cancellation declared since ends the contract the move writes on its date
@@ -4077,6 +4083,7 @@ _Tested by:_
     - a booking that ran past its moment and ended before a run came
         - has the journal asked once for the periods it ran on, before its switch is cleared
         - keeps its switch where the journal could not record them, and the next run asks again
+        - goes on with the next booking where the store fails to read whose it is, and asks again
         - asks nothing where nothing waited: an end by its moment, or a trial
         - is cleared, and nothing asked, where the tenant is on another subscription now
     - a switch the run cannot make
@@ -4090,6 +4097,12 @@ _Tested by:_
         - leaves a booking that moved before the lock as it is, its switch included
         - leaves a booking whose subscription ended since the run listed it to the next run
         - does nothing where the store cannot carry a switch, and says so at start-up
+- `packages/nest/tests/an-add-on-a-change-ends-before-a-late-renewal-is-charged-to-that-day.test.js`
+    - ${way} that ends an add-on whose own move is due and not made
+        - ${step}: names the month and credits its rest, as without it, and charges both
+        - ${step} a month later: names the month before it and the one that waits
+        - ${step}, the change refused by the store: the month waits on, and is named again
+        - ${step}, the change refused and never made: December costs ${price}, once
 - `packages/nest/tests/an-add-on-booking-is-reminded-once.test.js`
     - the quarter-hour run and the add-on reminders
         - reminds add-on bookings after the plans and before any move

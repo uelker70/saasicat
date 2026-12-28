@@ -33,6 +33,7 @@ import { aTenantChangingItsPlan } from './helpers/a-change-through-its-routes.js
 import { agreed, dmsHeld, onDms, onPlan } from './helpers/a-contract-written-again.js';
 import { line, utc } from './helpers/charge-journal.js';
 import { ADD_ONS, LATER_VERSIONS } from './helpers/covered-add-ons.js';
+import { nextOf } from './helpers/an-add-on-step-on-its-date.js';
 import { chargedFor } from './helpers/nights-around-a-change.js';
 
 Logger.overrideLogger(false);
@@ -661,6 +662,124 @@ for (const { way, act, earlier, due, withoutAccount, takesTrials, options } of W
                     plan: paid * 49,
                     'bv-dms': paid * 15,
                 });
+            });
+        }
+    });
+}
+
+/** The versions DMS moves to, by its retirement at 20 and by the switch its tenant took at 10. */
+const DMS_AT_20 = nextOf(DMS, ['DMS'], 20, { id: 'bv-dms-20' });
+const DMS_AT_10 = nextOf(DMS, ['DMS'], 10, { id: 'bv-dms-10', version: 3 });
+/** What DMS is to move to on a date, where no run has made it do so. */
+const STEPS = [
+    {
+        step: 'its retirement',
+        moves: (tenant, date) => tenant.tellsOfTheAddOns(DMS, DMS_AT_20, date),
+        price: 20,
+    },
+    {
+        step: 'the switch taken for the end of its term',
+        moves: (tenant, date) =>
+            Object.assign(tenant.bookingOn(DMS), {
+                pendingBundleVersionId: DMS_AT_10.id,
+                pendingVersionEffectiveAt: date,
+                pendingAgreement: null,
+            }),
+        price: 10,
+    },
+];
+/** An upgrade into a longer rhythm charges what the plan owes as well: 49 a month. */
+const TO_THE_YEAR = {
+    way: 'an upgrade paid by the year',
+    act: toBusiness('YEARLY'),
+    options: {},
+    plan: 49,
+};
+const creditShown = ({ addOnsEnding }) => addOnsEnding.map(({ creditNet }) => creditNet);
+
+// An add-on that is to move on a date is charged for no period from it until it
+// has moved. A change that ends it calls the move off, and what waited is
+// charged at the version it ran on: 15 for December, of which 11 of 31 days
+// come back.
+for (const { way, act, earlier, options, plan = 0 } of [...WAYS, TO_THE_YEAR]) {
+    // @requirement SC-CHG-053 — A change made at once names what is still charged for the time before
+    // @requirement SC-BUN-109 — A booking's move and its contract are one, and its periods from the date wait for both
+    // @requirement SC-BUN-110 — A switch taken for the end of a booking's term is made at that moment
+    describe(`${way} that ends an add-on whose own move is due and not made`, () => {
+        /** That tenant, DMS to move by `moves` on `date`. */
+        const due = (t, moves, { date = DECEMBER, now = NOW } = {}) =>
+            pastTheMonth(
+                t,
+                { ...options, alsoSold: [DMS_AT_20, DMS_AT_10] },
+                {
+                    now,
+                    async earlier(tenant) {
+                        await earlier?.(tenant);
+                        await moves(tenant, date);
+                    },
+                },
+            );
+        /** The runs that move add-ons, and the renewal after them. */
+        const theRunsCome = async (tenant, now) => {
+            tenant.at(now);
+            await tenant.runsTheMovesOfAddOns(now);
+            await tenant.runsTheSwitchesOfAddOns(now);
+            await tenant.account.renew(now);
+        };
+
+        for (const { step, moves, price } of STEPS) {
+            test(`${step}: names the month and credits its rest, as without it, and charges both`, async (t) => {
+                const tenant = await due(t, moves);
+
+                const shown = await act(tenant);
+
+                assert.deepEqual([shown.openPeriods.net, creditShown(shown)], [15 + plan, [5.32]]);
+                assert.deepEqual(named(shown.openPeriods), {
+                    net: 15 + plan,
+                    from: DECEMBER,
+                    until: JANUARY,
+                    addOns: plan === 0 ? ['DMS'] : null,
+                });
+                assert.deepEqual(decemberOfDms(tenant), CHARGED_ONCE);
+                assert.equal(chargedFor(tenant.account)['bv-dms'], 24.68);
+            });
+
+            test(`${step} a month later: names the month before it and the one that waits`, async (t) => {
+                const tenant = await due(t, moves, { date: JANUARY, now: at9('2027-01-10') });
+
+                const shown = await act(tenant);
+
+                assert.deepEqual(
+                    [shown.openPeriods.net, creditShown(shown)],
+                    [30 + 2 * plan, [10.65]],
+                );
+                assert.equal(chargedFor(tenant.account)['bv-dms'], 34.35);
+            });
+
+            test(`${step}, the change refused by the store: the month waits on, and is named again`, async (t) => {
+                const tenant = await due(t, moves);
+                tenant.failAt('change', new Error('the store is down'));
+
+                await assert.rejects(act(tenant));
+                assert.deepEqual(decemberOfDms(tenant), [], 'December still waits for the move');
+                const shown = await act(tenant);
+
+                assert.deepEqual([shown.openPeriods.net, creditShown(shown)], [15, [5.32]]);
+                assert.deepEqual(decemberOfDms(tenant), CHARGED_ONCE);
+                assert.equal(chargedFor(tenant.account)['bv-dms'], 24.68);
+            });
+
+            test(`${step}, the change refused and never made: December costs ${price}, once`, async (t) => {
+                const tenant = await due(t, moves);
+                tenant.failAt('change', new Error('the store is down'));
+                await assert.rejects(act(tenant));
+
+                await theRunsCome(tenant, at9('2026-12-22'));
+                await theRunsCome(tenant, at9('2026-12-23'));
+
+                assert.deepEqual(decemberOfDms(tenant), [
+                    ['2026-12-01', 'bundle', 'renewal', price],
+                ]);
             });
         }
     });

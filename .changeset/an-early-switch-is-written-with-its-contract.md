@@ -51,13 +51,11 @@ period agreed, not the one configured.
 - `PendingPlanMaterializationService`, `SubscriptionReturnService` and
   `EndAtOnceService` take the `RetirementMoveService` last, optional, and
   `RetirementMoveService` takes the `PendingPlanQueryPort` so.
-- **Breaking:** `BundleRetirementMoveService.makeDueMoveOf` answers `'none-due'`,
-  `'made'` or `'not-made'` in place of a boolean.
-- **Breaking:** `CoveredAddOnEndService` loses `endAllOrNone` and `putBack`;
+- **Breaking:** `CoveredAddOnEndService` loses `endAllOrNone` and `putBack`. Its
   `endUnderTheLock` ends add-ons on the transaction it is given.
 - **Breaking:** `ContractFreezePort` gains `contractInForceSince(tenantId, at)`,
-  and its `writeOfAChange` may be given `'kept'` as what was agreed.
-  `AddOnSwitchContractTerms` loses `agreed`.
+  and `AddOnSwitchContractTerms` loses `agreed`: `writeOfAChange` is given what was
+  agreed, or `'kept'` where nobody was asked.
 - **Breaking:** `ImmediatePlanChangeInput.restoresQuotedVersion` is gone.
 - **Breaking:** `PlanRetirementSwitchTerms` requires `openPeriods`, what the early
   switch charges first or `null`, as `retirementSwitch` of `GET billing/usage` and

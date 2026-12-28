@@ -765,9 +765,16 @@ export class PlanChangePreviewService {
                   )
                 : null;
 
+        const endingAddOns = addOns.addOnsEnding.map((ending) => ending.subscriptionBundleId);
+        // Read again beside the add-ons that end: what waited for the move of
+        // one is charged as well then.
+        const beforeItsWindow =
+            accountBefore && endingAddOns.length > 0
+                ? await this.charges?.accountBeforeAPeriodOpenedAt(tenantId, now, endingAddOns)
+                : accountBefore;
         const openPeriods =
             blockers.length === 0 && options.appliedAt === undefined
-                ? (accountBefore?.openPeriods ?? addOns.openPeriods)
+                ? (beforeItsWindow?.openPeriods ?? addOns.openPeriods)
                 : null;
 
         // Trial projection (app-specific) — only relevant during an active trial.

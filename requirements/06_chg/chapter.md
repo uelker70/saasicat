@@ -2199,6 +2199,11 @@ _Tested by:_
 - `packages/nest/tests/an-add-on-a-change-ends-before-a-late-renewal-is-charged-to-that-day.test.js`
     - an add-on a change in the same rhythm ends once its period is over
         - when
+    - ${way} that ends an add-on whose own move is due and not made
+        - ${step}: names the month and credits its rest, as without it, and charges both
+        - ${step} a month later: names the month before it and the one that waits
+        - ${step}, the change refused by the store: the month waits on, and is named again
+        - ${step}, the change refused and never made: December costs ${price}, once
     - what a page is told of the add-ons still to pay
         - an offer names the days of the amount beside its moments
         - a change refused names nothing: the subscription ended in between

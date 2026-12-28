@@ -8,7 +8,7 @@
 
 import { beforeEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ConflictException } from '@nestjs/common';
+import { ConflictException, Logger } from '@nestjs/common';
 import { SUBSCRIBER_ERROR_CODES } from '@saasicat/core';
 import 'reflect-metadata';
 
@@ -42,6 +42,19 @@ const scheduled = (options = {}) =>
         bookings: [scheduledOf('t1')],
         ...options,
     });
+
+/** What the platform logs as an error while `work` runs. */
+async function errorsLoggedBy(work) {
+    const logged = [];
+    const { error } = Logger.prototype;
+    Logger.prototype.error = (message) => void logged.push(String(message));
+    try {
+        await work();
+    } finally {
+        Logger.prototype.error = error;
+    }
+    return logged;
+}
 
 const actionsOf = (world) => world.audited.map((entry) => entry.action);
 
@@ -353,6 +366,45 @@ describe('a booking that ran past its moment and ended before a run came', () =>
         assert.deepEqual(world.recorded, ['t1']);
         assert.equal(bookingIn(world, 'sb-t1').pendingBundleVersionId, null);
         assert.deepEqual(actionsOf(world), ['BUNDLE_VERSION_SWITCH_LAPSED']);
+    });
+
+    test('goes on with the next booking where the store fails to read whose it is, and asks again', async () => {
+        const world = scheduled({
+            subscriptions: [subscriptionOf('t1'), subscriptionOf('t2')],
+            bookings: [endedAfterTheMoment('t1'), scheduledOf('t2')],
+        });
+        const { findForTenant } = world.usage;
+        let failures = 1;
+        world.usage.findForTenant = async (tenantId) => {
+            if (tenantId === 't1' && failures-- > 0) throw new Error('the database is gone');
+            return findForTenant(tenantId);
+        };
+
+        let first;
+        const logged = await errorsLoggedBy(async () => {
+            first = await world.run.switchDue(LATE);
+        });
+        const kept = bookingIn(world, 'sb-t1').pendingBundleVersionId;
+        const second = await world.run.switchDue(new Date('2026-11-06T00:15:00.000Z'));
+
+        assert.deepEqual(
+            [first, second],
+            [
+                { switched: 1, failed: 1 },
+                { switched: 0, failed: 0 },
+            ],
+        );
+        assert.equal(bookingIn(world, 'sb-t2').bundleVersionId, TAKES_AWAY.id);
+        assert.equal(kept, TAKES_AWAY.id);
+        assert.equal(bookingIn(world, 'sb-t1').pendingBundleVersionId, null);
+        assert.deepEqual(world.recorded, ['t2', 't1']);
+        assert.equal(logged.length, 1);
+        assert.match(logged[0], /sb-t1.*t1.*the database is gone/);
+        // It was never to be switched any more, so no switch of it failed.
+        assert.deepEqual(actionsOf(world), [
+            'BUNDLE_VERSION_SWITCH',
+            'BUNDLE_VERSION_SWITCH_LAPSED',
+        ]);
     });
 
     test('asks nothing where nothing waited: an end by its moment, or a trial', async () => {
