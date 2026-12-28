@@ -332,7 +332,7 @@ export async function aTenantWithAContractAhead(
         list: () => routes.list(REQUEST),
         /** Takes `version` for `booking` at once, as an offer of a newer version is taken. */
         switchTo(booking, version) {
-            const offerFor = async (_sub, { id, bundleVersionId }) => ({
+            const offerFor = async (_tenantId, _sub, { id, bundleVersionId }) => ({
                 class: 'improvement',
                 subscriptionBundleId: id,
                 bound: { bundleVersionId },
