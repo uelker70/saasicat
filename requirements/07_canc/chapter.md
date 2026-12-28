@@ -315,6 +315,11 @@ _Tested by:_
     - a cancellation with nothing left to run
         - ends the subscription instead of leaving it active
         - and the date it lands on is the declaration itself
+- `packages/nest/tests/a-charge-before-a-change-meets-a-cancellation.test.js`
+    - a change that charges the next month while a cancellation is decided
+        - the tenant leaves at the end of the month charged
+        - a page that showed the earlier end is asked again
+        - an add-on booked since keeps the end that booking set, and is decided once
 - `packages/nest/tests/a-contract-ends-when-the-subscription-does.test.js`
     - a cancellation that lands at once
         - ends the contract now, status and all

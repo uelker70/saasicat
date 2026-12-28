@@ -156,19 +156,15 @@ describe('the month that runs is charged at the plan the tenant was on', () => {
             assert.deepEqual(chargedFor(account), { plan: 99 + 99 + 49 });
         });
 
-        // A month no renewal opened before the run stays uncharged where the
-        // run opens a window in another rhythm (`SC-PRIC-150`).
-        if (utc(renews[0]) < THE_RUN) {
-            test(`STANDARD by the month to the year, ${when}: 49 twice, the year from January`, async (t) => {
-                const onStandard = { planVersionId: 'pv-standard' };
-                const { account } = await theirLife(t, onStandard, (tenant) =>
-                    tenant.change('STANDARD', 'YEARLY'),
-                );
+        test(`STANDARD by the month to the year, ${when}: 49 twice, the year from January`, async (t) => {
+            const onStandard = { planVersionId: 'pv-standard' };
+            const { account } = await theirLife(t, onStandard, (tenant) =>
+                tenant.change('STANDARD', 'YEARLY'),
+            );
 
-                assert.deepEqual(account.subscription.currentPeriodEnd, utc('2028-01-01'));
-                assert.deepEqual(chargedFor(account), { plan: 49 + 49 + 490 });
-            });
-        }
+            assert.deepEqual(account.subscription.currentPeriodEnd, utc('2028-01-01'));
+            assert.deepEqual(chargedFor(account), { plan: 49 + 49 + 490 });
+        });
 
         test(`cancelled to January before, then BUSINESS to STANDARD, ${when}: the end wins`, async (t) => {
             const { account, changesWritten } = await theirLife(

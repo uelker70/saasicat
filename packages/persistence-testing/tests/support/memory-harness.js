@@ -421,6 +421,27 @@ export function createMemoryHarness() {
         return toSubscriptionBundleRecord({ ...row, ...columns });
     }
 
+    /**
+     * Opens the period of `input` for the booking `id`, where it is the
+     * subscription's, stands in the period `inThePeriod` asks for and its
+     * cancellation stands as it was read; null where not.
+     */
+    function openPeriodOf(id, input, inThePeriod, tx) {
+        const row = bookingsSeenOn(tx).find((candidate) => candidate.id === id);
+        if (
+            row?.subscriptionId !== input.subscriptionId ||
+            !inThePeriod(row) ||
+            !cancellationStandsAsRead(row, input.whileCancellation)
+        ) {
+            return null;
+        }
+        return writeBooking(
+            row,
+            { currentPeriodStart: input.periodStart, currentPeriodEnd: input.periodEnd },
+            tx,
+        );
+    }
+
     // What the triggers of `1.0-a-subscriber-is-joined.postgres.sql` do in a
     // database: a row for a subscriber joined into another is refused, and so
     // is a change of one. The first is called before every row this harness
@@ -1155,18 +1176,19 @@ export function createMemoryHarness() {
             return toSubscriptionBundleRecord(row);
         },
         async openFirstPeriod(id, input, tx) {
-            const row = bookingsSeenOn(tx).find((candidate) => candidate.id === id);
-            if (
-                row?.subscriptionId !== input.subscriptionId ||
-                row.currentPeriodStart !== null ||
-                row.currentPeriodEnd !== null ||
-                !cancellationStandsAsRead(row, input.whileCancellation)
-            ) {
-                return null;
-            }
-            return writeBooking(
-                row,
-                { currentPeriodStart: input.periodStart, currentPeriodEnd: input.periodEnd },
+            return openPeriodOf(
+                id,
+                input,
+                (row) => row.currentPeriodStart === null && row.currentPeriodEnd === null,
+                tx,
+            );
+        },
+        async openNextPeriod(id, input, tx) {
+            const expected = input.expectedPeriodEnd.getTime();
+            return openPeriodOf(
+                id,
+                input,
+                (row) => row.currentPeriodEnd?.getTime() === expected,
                 tx,
             );
         },

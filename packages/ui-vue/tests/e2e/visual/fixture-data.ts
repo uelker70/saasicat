@@ -1017,7 +1017,7 @@ const PLAN_CHANGE_ENDING_ADD_ONS_READ: typeof PLAN_CHANGE_PREVIEW_READ = {
         {
             code: 'ADD_ON_ENDS_WITH_CHANGE',
             message:
-                'DMS is included in Enterprise. Your add-on ends with this change, and we credit you 7.50 EUR of what you paid for it.',
+                'DMS is included in Enterprise. Your add-on ends with this change, and we credit you 7.50 EUR for the time after that.',
             params: { ...DMS_ENDS, creditNet: '7.50', currency: 'EUR' },
         },
         {
@@ -1054,7 +1054,7 @@ const PLAN_CHANGE_CREDIT_OVER_THE_CHARGE_READ: typeof PLAN_CHANGE_PREVIEW_READ =
         {
             code: 'ADD_ON_ENDS_WITH_CHANGE',
             message:
-                'DMS is included in Enterprise. Your add-on ends with this change, and we credit you 150.00 EUR of what you paid for it.',
+                'DMS is included in Enterprise. Your add-on ends with this change, and we credit you 150.00 EUR for the time after that.',
             params: { ...DMS_ENDS, creditNet: '150.00', currency: 'EUR' },
         },
     ],

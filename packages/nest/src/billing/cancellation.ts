@@ -44,9 +44,9 @@ export interface CancellationInput {
     currentPeriodEnd: Date | null;
     /**
      * Where the period before that one ended, while no renewal has opened the
-     * one that runs; null or left out where one has, or none is to come. The
-     * last day to cancel counts in full, so on the day of that end a
-     * cancellation still leaves on it (`landsWhereTheTermEnded`).
+     * one that runs and nobody has charged it; null or left out where one has,
+     * or none is to come. The last day to cancel counts in full, so on the day
+     * of that end a cancellation still leaves on it (`landsWhereTheTermEnded`).
      */
     endedUnrenewedAt?: Date | null;
     /** End of what was committed to. Null on a subscription with no term. */
@@ -353,12 +353,17 @@ export interface CancellableSubscription {
  * `timeZone` is the installation's: the days of notice are counted there,
  * and a change scheduled on the subscription opens its window there
  * (`CancellationInput.windowAChangeOpens`).
+ *
+ * `runningIsCharged` says that the account holds the period that runs though the
+ * row does not name it: a plan change charged it and was then refused. It counts
+ * as one a renewal opened, and the tenant leaves with it.
  */
 export function decideCancellationFor(
     sub: CancellableSubscription,
     now: Date,
     noticePeriodDays: number,
     timeZone: string,
+    { runningIsCharged = false }: { runningIsCharged?: boolean } = {},
 ): CancellationDecision {
     const isTrial = sub.status === 'TRIAL';
     const asTheRowNames: CancellationInput = {
@@ -392,6 +397,6 @@ export function decideCancellationFor(
     return decideCancellation({
         ...asTheRowNames,
         currentPeriodEnd: running?.end ?? null,
-        endedUnrenewedAt: running?.start ?? null,
+        endedUnrenewedAt: runningIsCharged ? null : (running?.start ?? null),
     });
 }

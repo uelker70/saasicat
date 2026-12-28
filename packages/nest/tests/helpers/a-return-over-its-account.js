@@ -98,10 +98,12 @@ export async function aChargedTenant({
     for (const asked of [
         'recordDueCharges',
         'recordChargesBefore',
+        'recordChargesBeforeOn',
         'holdAccountOf',
         'recordDueChargesOn',
         'chargesOfOpening',
         'chargedPeriodAt',
+        'accountBeforeAPeriodOpenedAt',
     ]) {
         tenant.charges[asked] = (...given) => journal[asked](...given);
     }
@@ -199,6 +201,19 @@ export async function endedAtOnce({ tenant, old, booking }, at) {
         subscriptionId: SUBSCRIPTION,
         endsAt: at,
         deletesOn: '2026-12-31',
+    });
+}
+
+/**
+ * The tenant cancelled at `declared` for `ends`, and that day has come, with no
+ * renewal job since the period of its row ended.
+ */
+export async function leftWhileTheJobStoodStill(world, { declared, ends }) {
+    await endedAtOnce(world, ends);
+    const isAtOnce = declared.getTime() === ends.getTime();
+    Object.assign(world.tenant.subscription.row, {
+        canceledAt: declared,
+        ...(!isAtOnce && { status: 'ACTIVE' }),
     });
 }
 

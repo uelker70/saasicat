@@ -43,7 +43,7 @@ function assertNoDayTwiceOrMissing(periods, since) {
     }
 }
 
-// @requirement SC-BUN-097 — Where a plan's billing day moves, its add-on pays each day once
+// @requirement SC-BUN-104 — Where a plan's billing day moves, its add-on pays each day once
 // @requirement SC-BUN-002 — An add-on's periods end on the day the plan's do
 describe('an add-on by the month whose plan moves to another day', () => {
     // [what, paid since, the day of the change, the periods of DMS after the one it falls in]
@@ -160,7 +160,7 @@ describe('an add-on by the month whose plan moves to another day', () => {
     }
 });
 
-// @requirement SC-BUN-097 — Where a plan's billing day moves, its add-on pays each day once
+// @requirement SC-BUN-104 — Where a plan's billing day moves, its add-on pays each day once
 describe('an add-on whose plan moves to another day, the rest of its course', () => {
     test('the renewal job three months late charges what a punctual one does', async () => {
         const punctual = await subscribed({ since: '2026-11-01' });
@@ -330,7 +330,7 @@ describe('an add-on whose plan moves to another day, the rest of its course', ()
 // A change that falls due while a contract begun after it is in force is made by
 // the run that finds it, and the plan's window opens then: two days late here.
 // The days between are the add-on's, which goes on running, and not the plan's.
-// @requirement SC-BUN-097 — Where a plan's billing day moves, its add-on pays each day once
+// @requirement SC-BUN-104 — Where a plan's billing day moves, its add-on pays each day once
 describe('a plan whose window opens two days after the one before it ended', () => {
     for (const [cycle, dmsCycle, plan, dms] of [
         [
@@ -388,7 +388,7 @@ describe('a plan whose window opens two days after the one before it ended', () 
 
 // The subscription is paid from 1 January 2026 and turns yearly on 16 April: DMS
 // is paid to 1 May, and runs from there to the 16th, 15 of the 30 days since 16 April.
-// @requirement SC-BUN-097 — Where a plan's billing day moves, its add-on pays each day once
+// @requirement SC-BUN-104 — Where a plan's billing day moves, its add-on pays each day once
 // @requirement SC-PRIC-141 — A contract names the discounts its account takes off, each as often as it does
 describe('what comes off the short period of an add-on', () => {
     const turnedYearly = async (lines, { withdrawn = false, on = '2026-04-16' } = {}) => {
@@ -560,7 +560,7 @@ describe('what comes off the short period of an add-on', () => {
     });
 });
 
-// @requirement SC-BUN-097 — Where a plan's billing day moves, its add-on pays each day once
+// @requirement SC-BUN-104 — Where a plan's billing day moves, its add-on pays each day once
 // @requirement SC-BUN-050 — A booking's move and its contract are one, and its periods from the date wait for both
 describe('the day an add-on retirement is told for, the plan moved to another day', () => {
     const subscription = {
@@ -652,7 +652,7 @@ describe('the day an add-on retirement is told for, the plan moved to another da
     });
 });
 
-// @requirement SC-BUN-097 — Where a plan's billing day moves, its add-on pays each day once
+// @requirement SC-BUN-104 — Where a plan's billing day moves, its add-on pays each day once
 // @requirement SC-BUN-002 — An add-on's periods end on the day the plan's do
 describe('the next end of an add-on’s period, whatever day the one before it ended on', () => {
     const ZONES = ['UTC', 'Europe/Berlin'];

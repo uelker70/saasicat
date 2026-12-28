@@ -320,6 +320,7 @@ describe('a tenant whose subscription moves while the request is decided', () =>
             isImmediate: true,
             effectiveAt: new Date(),
             blockers: [],
+            addOnsEnding: [],
             target: { planVersionId: 'pv-quoted' },
         };
         await assert.rejects(
@@ -344,6 +345,7 @@ describe('a tenant whose subscription moves while the request is decided', () =>
             isImmediate: true,
             effectiveAt: new Date(),
             blockers: [],
+            addOnsEnding: [],
             target: { planVersionId: 'pv-quoted' },
         };
         const answer = billingOver(port, immediate, { timeZone: 'Europe/Berlin' });

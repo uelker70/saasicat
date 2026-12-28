@@ -8,7 +8,6 @@ import { ConflictException } from '@nestjs/common';
 import {
     CONTRACT_ERROR_CODES,
     bookingIsStillOn,
-    cancellationStandsAsRead,
     columnsOfPeriodOpened,
     subscriptionBundleAlreadyCancelled,
     subscriptionBundleGone,
@@ -23,6 +22,7 @@ import { PARTIES, line } from './charge-journal.js';
 import { entitlementsGranting } from './subscription-fixtures.js';
 import { discountsOverAccount } from './discounts-as-charged.js';
 import { NAMES_AS_WRITTEN } from './features-of-the-code.js';
+import { openingPeriodsOf } from './opening-a-bookings-period.js';
 
 /** The rhythm a booking is billed in, as a contract line names it. */
 const cycleOf = (booking) => (booking.billingCycle === 'YEARLY' ? 'yearly' : 'monthly');
@@ -180,7 +180,7 @@ export const pricedLine = (version, cycle = 'monthly') => ({
  * any other as the adapters do. `add` books, and `reactivate` undoes a
  * cancellation, as an adapter writes them; each write calls `tick`, as the
  * clock moves on between two statements. `writes` lists every cancellation,
- * end and first period written, in order.
+ * end and period opened, in order.
  */
 export function bookingStore(
     account,
@@ -228,25 +228,9 @@ export function bookingStore(
             tick();
             return find(id);
         },
-        // Opened only while the booking has no period and stands as it was
-        // read, as the adapters claim it.
-        async openFirstPeriod(id, { subscriptionId, whileCancellation, periodStart, periodEnd }) {
-            const booking = find(id);
-            if (
-                booking?.subscriptionId !== subscriptionId ||
-                booking.currentPeriodStart !== null ||
-                booking.currentPeriodEnd !== null ||
-                !cancellationStandsAsRead(booking, whileCancellation)
-            ) {
-                return null;
-            }
-            Object.assign(booking, {
-                currentPeriodStart: periodStart,
-                currentPeriodEnd: periodEnd,
-            });
-            writes.push(['openFirstPeriod', id, periodStart, periodEnd]);
-            return { ...booking };
-        },
+        ...openingPeriodsOf(find, (write, id, { periodStart, periodEnd }) =>
+            writes.push([write, id, periodStart, periodEnd]),
+        ),
     };
     if (endNow) {
         store.endNow = async (id, { at, expectedCanceledEffectiveAt, whileOn }) => {

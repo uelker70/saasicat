@@ -870,6 +870,29 @@ describe('switching to a retirement replacement early ends the add-ons it includ
         });
     });
 
+    // The renewal is late: no row names December yet, and the early move opens
+    // no period, so nobody charges DMS for its days.
+    test('once its period is over, the switch ends DMS and credits nothing of days nobody charged', async (t) => {
+        const { retirementTerms, switchEarly, account } = await aTenant(t, {
+            retirement: true,
+            now: utc('2026-12-21'),
+        });
+        const before = account.entries();
+
+        const terms = await retirementTerms();
+        await switchEarly();
+
+        assert.deepEqual(addOnsIn(terms), {
+            ending: [['DMS', 'Standard', 0]],
+            overlapping: [],
+            creditCurrency: null,
+            dueNet: 0,
+            creditToAccountNet: 0,
+        });
+        assert.equal('openPeriods' in terms, false);
+        assert.deepEqual(account.entries(), before);
+    });
+
     test('where the contract cannot be written, the retired version and DMS go back, and nothing is credited', async (t) => {
         const { switchEarly, account } = await aTenant(t, {
             retirement: true,

@@ -62,10 +62,10 @@ async function aPaidMonth(t, installation, addOns = [CALENDAR]) {
     return {
         ...world,
         /** The change to BUSINESS a tenant asks for, on the version its page showed. */
-        change: () =>
+        change: (billingCycle = 'MONTHLY') =>
             plans.changePlan(world.request, {
                 plan: BUSINESS.key,
-                billingCycle: 'MONTHLY',
+                billingCycle,
                 planVersionId: BUSINESS.id,
             }),
         charge: () => charges.recordDueCharges(TENANT),
@@ -348,18 +348,21 @@ const SUBSCRIPTION_HELD = [
 /**
  * Runs `beside` to its end after the change was decided and its contract
  * composed, and before it holds the subscription: another session holds the
- * row until then. Answers how the change ended.
+ * row until then, and commits what `beside` writes through its client. Answers
+ * how the change ended.
  */
-async function besideAComposedChange(world, beside) {
+async function besideAComposedChange(world, beside, asked = world.change) {
     const other = await world.watch.transaction();
     let change;
+    let ends = 'ROLLBACK';
     try {
         await other.client.query(...SUBSCRIPTION_HELD);
-        change = followed(world.change());
+        change = followed(asked());
         await world.watch.untilWaiting(1, 'the change at the subscription', [change]);
-        await beside();
+        await beside(other.client);
+        ends = 'COMMIT';
     } finally {
-        await other.end('ROLLBACK');
+        await other.end(ends);
         await change?.outcome;
     }
     return change;
@@ -383,6 +386,204 @@ export async function assertACodeRedeemedMeanwhileRefusesTheChange(t, installati
     await world.change();
     await assertChangedOnce(world, CALENDAR);
     assert.deepEqual(await codesInForce(world), [CODE]);
+}
+
+/** Ten days after the month paid ended, 21 of the 31 days of the next one left. */
+const TEN_DAYS_LATE = '2026-12-26';
+const NEXT_PAID_UNTIL = '2027-01-16';
+
+/** The month after the one paid, of `source`. */
+const nextMonthOf = (source, { monthlyNet }) => [
+    source,
+    Number(monthlyNet),
+    PAID_UNTIL,
+    NEXT_PAID_UNTIL,
+];
+
+/** What the renewal job writes of the plan on that day. */
+const theRenewalMovesThePlan = (renewal) =>
+    renewal.query(
+        'UPDATE "subscriptions" SET "currentPeriodStart" = $2, "currentPeriodEnd" = $3 ' +
+            'WHERE "tenantId" = $1',
+        [TENANT, PAID_UNTIL, NEXT_PAID_UNTIL],
+    );
+
+/**
+ * The application's renewal job comes ten days late and moves the window on
+ * after a change into a year charged the month in between and before it holds
+ * the subscription: the change is refused as changed, that month is charged
+ * once, and made again the change sets its rest off.
+ */
+export async function assertARenewalMeanwhileRefusesAChangeIntoAYear(t, installation) {
+    const world = await aPaidMonth(t, installation, []);
+    t.mock.timers.setTime(utc(TEN_DAYS_LATE).getTime());
+    const intoAYear = () => world.change('YEARLY');
+    const paid = monthOf('plan', STANDARD);
+    const next = nextMonthOf('plan', STANDARD);
+
+    const change = await besideAComposedChange(world, theRenewalMovesThePlan, intoAYear);
+
+    assert.deepEqual(await codeOf(change), CHANGED_MEANWHILE);
+    assert.equal(await versionBound(world), STANDARD.id);
+    await assertAccountHolds(world, [paid, next]);
+    await intoAYear();
+    assert.equal(await versionBound(world), BUSINESS.id);
+    // 890 a year less 21 of 31 days of the 49.
+    await assertAccountHolds(world, [paid, next, ['plan', 856.81, TEN_DAYS_LATE, '2027-12-26']]);
+}
+
+/**
+ * A change into a year ten days after the month paid ended, with no renewal
+ * come: it charges the month in between and moves the add-on on to it itself,
+ * and does not take that for another request's write.
+ */
+export async function assertAChangeIntoAYearMovesItsAddOnsOn(t, installation) {
+    const world = await aPaidMonth(t, installation);
+    t.mock.timers.setTime(utc(TEN_DAYS_LATE).getTime());
+
+    await world.change('YEARLY');
+
+    assert.equal(await versionBound(world), BUSINESS.id);
+    const [booking] = await world.rows('subscription_bundles', TENANT);
+    assert.deepEqual(
+        [day(booking.currentPeriodStart), day(booking.currentPeriodEnd)],
+        [PAID_UNTIL, NEXT_PAID_UNTIL],
+    );
+    await assertAccountHolds(world, [
+        monthOf('plan', STANDARD),
+        monthOf('bundle', CALENDAR),
+        nextMonthOf('plan', STANDARD),
+        nextMonthOf('bundle', CALENDAR),
+        ['plan', 856.81, TEN_DAYS_LATE, '2027-12-26'],
+    ]);
+}
+
+/** DMS, which BUSINESS includes, for that month, and 21 of its 31 days back. */
+const DMS_ENDED_LATE = [
+    nextMonthOf('bundle', DMS),
+    ['bundle', -10.16, TEN_DAYS_LATE, NEXT_PAID_UNTIL],
+];
+/** The plan for that month: STANDARD, and 40 more for BUSINESS for those 21 days. */
+const PLAN_RENEWED_LATE = [
+    nextMonthOf('plan', STANDARD),
+    ['plan', 27.1, TEN_DAYS_LATE, NEXT_PAID_UNTIL],
+];
+
+/**
+ * A change in the same rhythm ten days after the month paid ended, with no
+ * renewal come: it charges the add-on it ends for the month in between and
+ * credits its rest, and leaves the plan, the change in it included, to the
+ * renewal.
+ */
+export async function assertAnUpgradeChargesTheAddOnItEnds(t, installation) {
+    const world = await aPaidMonth(t, installation, [DMS]);
+    t.mock.timers.setTime(utc(TEN_DAYS_LATE).getTime());
+
+    await world.change();
+
+    assert.equal(await versionBound(world), BUSINESS.id);
+    const [booking] = await world.rows('subscription_bundles', TENANT);
+    assert.equal(day(booking.canceledEffectiveAt), TEN_DAYS_LATE);
+    const byTheChange = [monthOf('plan', STANDARD), monthOf('bundle', DMS), ...DMS_ENDED_LATE];
+    await assertAccountHolds(world, byTheChange);
+
+    await theRenewalMovesThePlan(world.pool);
+    await world.charge();
+    await assertAccountHolds(world, [...byTheChange, ...PLAN_RENEWED_LATE]);
+}
+
+/**
+ * A late renewal that moves the plan on after such a change charged the add-on
+ * and before it holds the subscription: it is refused as changed, the add-on's
+ * month is charged once, and made again it costs the same.
+ */
+export async function assertARenewalMeanwhileRefusesAnUpgrade(t, installation) {
+    const world = await aPaidMonth(t, installation, [DMS]);
+    t.mock.timers.setTime(utc(TEN_DAYS_LATE).getTime());
+
+    const change = await besideAComposedChange(world, theRenewalMovesThePlan);
+
+    assert.deepEqual(await codeOf(change), CHANGED_MEANWHILE);
+    assert.equal(await versionBound(world), STANDARD.id);
+    await world.charge();
+    const paid = [monthOf('plan', STANDARD), monthOf('bundle', DMS)];
+    await assertAccountHolds(world, [
+        ...paid,
+        nextMonthOf('plan', STANDARD),
+        nextMonthOf('bundle', DMS),
+    ]);
+    await world.change();
+    await assertAccountHolds(world, [...paid, ...DMS_ENDED_LATE, ...PLAN_RENEWED_LATE]);
+}
+
+/**
+ * The day the month paid ended, two hours after it did: until the next is
+ * charged, a cancellation leaves at its end.
+ */
+const THAT_MORNING = new Date('2026-12-16T10:00:00.000Z');
+
+/**
+ * The tenant that morning, its month from eight to eight and no renewal come,
+ * and `cancel()`, its declaration. Its contract agreed to no notice.
+ */
+async function theMorningTheMonthEnded(t, installation) {
+    const world = await aPaidMonth(t, installation, []);
+    await world.pool.query('UPDATE "subscription_contracts" SET "cancellationNoticeDays" = 0');
+    for (const [table, start, end] of [
+        ['subscriptions', 'currentPeriodStart', 'currentPeriodEnd'],
+        ['subscriber_ledger_entries', 'periodStart', 'periodEnd'],
+    ]) {
+        await world.pool.query(
+            `UPDATE "${table}" SET "${start}" = "${start}" + interval '8 hours', ` +
+                `"${end}" = "${end}" + interval '8 hours'`,
+        );
+    }
+    t.mock.timers.setTime(THAT_MORNING.getTime());
+    const account = world.routes('TenantBillingController');
+    return { ...world, cancel: () => account.cancelSubscription(world.request, {}) };
+}
+
+/** The day the subscription of `TENANT` ends; null while it runs on. */
+async function endsOn(world) {
+    const [{ canceledEffectiveAt }] = await world.rows('subscriptions', TENANT);
+    return canceledEffectiveAt && day(canceledEffectiveAt);
+}
+
+/**
+ * A change charges the month that runs after a cancellation was decided and
+ * before it holds the subscription: the cancellation asks the account again and
+ * leaves with that month, not with the one before it.
+ */
+export async function assertACancellationSeesAMonthChargedMeanwhile(t, installation) {
+    const world = await theMorningTheMonthEnded(t, installation);
+    const charges = world.provided(SubscriberChargeService);
+
+    const cancellation = await besideAComposedChange(
+        world,
+        () => charges.recordChargesBefore(TENANT, THAT_MORNING),
+        world.cancel,
+    );
+
+    await valueOf(cancellation);
+    assert.equal(await endsOn(world), NEXT_PAID_UNTIL);
+    await assertAccountHolds(world, [monthOf('plan', STANDARD), nextMonthOf('plan', STANDARD)]);
+}
+
+/**
+ * The cancellation first, held at its write: a change into a year waits for the
+ * account, charges nothing past the end declared, and is refused.
+ */
+export async function assertAChangeChargesNothingPastAnEndDeclared(t, installation) {
+    const world = await theMorningTheMonthEnded(t, installation);
+
+    const { earlier, later } = await secondWaitsForFirst(world, 'subscriptions', world.cancel, () =>
+        world.change('YEARLY'),
+    );
+
+    await valueOf(earlier);
+    assert.deepEqual(await codeOf(later), CHANGED_MEANWHILE);
+    assert.equal(await endsOn(world), PAID_UNTIL);
+    await assertAccountHolds(world, [monthOf('plan', STANDARD)]);
 }
 
 /**

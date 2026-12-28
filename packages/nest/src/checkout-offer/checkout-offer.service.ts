@@ -299,7 +299,7 @@ export class CheckoutOfferService {
             | 'assertMayBeTakenBack'
             | 'makeWhatWasDueBeforeTheEnd'
             | 'recordWhatWaited'
-            | 'reportWhatIsLeftUncharged'
+            | 'recordWhatWaitedOn'
             | 'assertNotBesideAChargedPeriod'
             | 'planChargeOfAConclusion'
             | 'takeBackWithin'
@@ -520,12 +520,17 @@ export class CheckoutOfferService {
      * is made first, and what the account waited to charge is charged before
      * the application's subscription takes the place of the window it is for.
      * Where the change cannot be made, that is charged at the plan the tenant
-     * was on, and the offer is concluded all the same. It needs a transaction
-     * of the conclusion's own: with `tx` neither happens, which the log says as
-     * an error where the account waits, so an application concludes an offer
-     * for a tenant whose subscription ended without it, its own writes in
-     * `within`. An offer refused after the change was made leaves it made, as
-     * the run would have, and charges nothing at the old plan.
+     * was on, and the offer is concluded all the same. Making the change needs
+     * a transaction of the conclusion's own: with `tx` it is not made, and
+     * only what is owed up to its date is charged, on `tx`. The log says so as
+     * an error, so an application concludes an offer for a tenant whose
+     * subscription ended without it, its own writes in `within`. An
+     * offer refused after the change was made leaves it made, as the run would
+     * have, and charges nothing at the old plan.
+     *
+     * A subscription that runs on once its contract ended by its date is
+     * charged for the time before as well. A change due on it is not made here,
+     * and it is charged up to the date of that change.
      *
      * Starting the subscription again is the application's, in `within`: once
      * it ran, the subscription of a tenant taken back is read again on the
@@ -596,7 +601,7 @@ export class CheckoutOfferService {
         // A change due before the end and not made yet comes first, as before a
         // return: what is read below stands on it. On the caller's transaction
         // it is not made, since that may hold the subscription it waits for.
-        const accountWaited =
+        const keepsAnAccount =
             callersTransaction === undefined &&
             ((await this.returns?.makeWhatWasDueBeforeTheEnd(tenantId, now)) ?? false);
         const running = await this.runningAddOnsOf(tenantId, callersTransaction);
@@ -646,13 +651,13 @@ export class CheckoutOfferService {
             callersTransaction,
         );
         const checked = contracts.prepareFromOffer(existing, contractOptions, rate, beside.lines);
-        // Once nothing above refuses the conclusion: where the change could not
-        // be made this charges the plan the tenant was on, and a refused
-        // conclusion leaves what waited to the next run.
-        if (accountWaited) await this.returns?.recordWhatWaited(tenantId, now);
-        if (callersTransaction !== undefined) {
-            await this.returns?.reportWhatIsLeftUncharged(tenantId, now, callersTransaction);
-        }
+        // Once nothing above refuses the conclusion, and before the new
+        // subscription takes the place of the window: what the one before
+        // still owes, at the plan the tenant was on where the change could not
+        // be made. One whose contract alone ran out owes the time under it as
+        // well, which no run finds once this contract begins. A refused
+        // conclusion leaves it to the next run.
+        if (keepsAnAccount) await this.returns?.recordWhatWaited(tenantId, now);
         let consumeFailed = false;
         const concludeOn = async (tx: TransactionContext): Promise<ConcludedTakingBack> => {
             // Per attempt: a runner may run this again, and a consume refused
@@ -693,6 +698,12 @@ export class CheckoutOfferService {
             // subscription `within` creates has no row yet, and nothing to
             // book.
             await this.subscriptionRows?.findByTenantIdLocked(tenantId, tx);
+            // On the caller's transaction what the one before still owes is
+            // charged here. It moves bookings, which are written only once the
+            // subscription is held, as everywhere else.
+            if (callersTransaction !== undefined) {
+                await this.returns?.recordWhatWaitedOn(tenantId, now, tx);
+            }
             // A contract written since the check above, by the conclusion of
             // another offer, would otherwise run beside this one.
             await this.assertFirstContract(contracts, id, contractOptions, tx);

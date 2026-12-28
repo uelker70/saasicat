@@ -1209,10 +1209,11 @@ _Source:_ #276 · #339 (decided 2026-12-25)
 
 ### SC-PRIC-150 — Every period of a subscription is charged, at the price in force when it starts
 
-🟢 💰 One by one, a period the application's renewal job skipped as well: the next call charges it,
-a cycle at a time, from where the account left off. So it is where a cancellation was declared in
-the gap: every period up to the day it takes effect is charged (`SC-CANC-044`). A price a later
-contract states applies to the periods that start under it, and never to one already charged.
+🔵 _(Superseded on 2026-12-27 by `SC-PRIC-151`.)_ 💰 One by one, a period the application's renewal
+job skipped as well: the next call charges it, a cycle at a time, from where the account left off.
+So it is where a cancellation was declared in the gap: every period up to the day it takes effect
+is charged (`SC-CANC-044`). A price a later contract states applies to the periods that start under
+it, and never to one already charged.
 
 Where it stops: a period the renewal job skipped stays uncharged
 
@@ -1224,13 +1225,99 @@ Where it stops: a period the renewal job skipped stays uncharged
 
 _Source:_ #276 · #339 (decided 2026-12-27)
 
+### SC-PRIC-151 — Every period of a subscription is charged, at the price in force when it starts
+
+🟢 💰 One by one, a period the application's renewal job skipped as well: the next call charges it,
+a cycle at a time, from where the account left off, and whatever opens a window of its own charges
+it before it does (`SC-PRIC-148`), as a change that opens none does for an add-on it ends
+(`SC-CHG-046`). So does a checkout offer concluded for a subscription that runs on once its contract
+has run out. An add-on moves on with that charge: cancelled afterwards, it ends
+on the day it is paid to, as after a renewal on time. A change that charged such a period and was
+then refused leaves it charged, and a tenant who cancels leaves at its end and no earlier. So it is
+where a cancellation was declared in the gap: every period up to the day it takes effect is charged
+(`SC-CANC-044`). A price a later contract states applies to the periods that start under it, and
+never to one already charged. Nothing is charged for the time between an end and a return.
+
+Where it stops: a period the renewal job skipped stays uncharged
+
+- where the subscription or the add-on was ended at once in the gap, on the moment that was made: as
+  a feature it holds is withdrawn, as another add-on that includes it is booked or the cancellation
+  of one is undone, or, a plan cancelled on the last day of its period, because an add-on was booked
+  since that period ended (`SC-CANC-045`). A plan change and a newer version of the plan charge an
+  add-on they end up to that moment;
+- where the add-on ends as a retired version is replaced, early or on its date: the plan's
+  replacement includes it, or the plan or another add-on includes its own;
+- where the add-on ends on the date it was to go on to a newer version, which the plan or another
+  add-on includes;
+- where, in an installation that makes no scheduled changes, a plan change was due before the end
+  that the end does not settle (`SC-CANC-043`);
+- of an add-on that ended before it had a period of its own, unless a plan change or a newer version
+  of the plan ended it;
+- from the date a retirement moves the plan or the add-on to its replacement, where that move fell
+  due in the gap and is not made before the new window opens: a move can fail, and an activation
+  makes none (`SC-CHG-042`);
+- from the date of a scheduled plan change that was due before the end, where a checkout offer is
+  concluded on a transaction the application opened itself, which the server log says
+  (`SC-CHG-042`), and from the date of one that is due and not made, where an offer is concluded for
+  a subscription that runs on after its contract ran out.
+
+_Source:_ #276 · #339 (decided 2026-12-27)
+
 <!-- BEGIN proof -->
 
 _Tested by:_
 
+- `packages/adapter-drizzle/tests/integration/a-plan-change-beside-another.integration.test.js`
+    - a plan change beside what writes the account and the subscriber, against PostgreSQL
+        - a change into a year before a late renewal: the month charged, and the add-on moved on to
+          it
+        - a month charged once a cancellation is decided: the tenant leaves with that month
+- `packages/adapter-prisma/tests/integration/a-plan-change-beside-another.integration.test.js`
+    - a plan change beside what writes the account and the subscriber, against PostgreSQL
+        - a change into a year before a late renewal: the month charged, and the add-on moved on to
+          it
+        - a month charged once a cancellation is decided: the tenant leaves with that month
 - `packages/nest/tests/a-cancellation-before-a-late-renewal-lands-as-after-one-on-time.test.js`
     - what ends at once in between, as at any other time
         - one the operator ends under a withdrawal: that moment, and December stays uncharged
+- `packages/nest/tests/a-change-of-rhythm-before-a-late-renewal-charges-the-time-between.test.js`
+    - a change into a longer rhythm once the period is over
+        - ${when}: ${due}
+        - with an add-on that runs on: its month is charged too, and it goes on in either order
+        - an add-on that runs on, ${lived}: it ends on ${endsOn}, paid to that day
+        - a renewal that comes the day after, twice, writes nothing more
+        - a subscription ${what} is refused, and nothing is named or charged
+        - in the same rhythm nothing is named for the month: the renewal charges it as before
+        - an installation that keeps no account charges nobody for the month, and sets nothing off
+        - the preview says which period the rest is of: the one that runs, 22 of its 31 days
+    - a change that is not made leaves the month charged once, or not at all
+        - refused by the store after the month was charged: it stands, and no renewal charges it
+          again
+        - cancelled the day a period ended, ${what}
+        - its add-on cancelled that day, ${what}
+        - a renewal that comes while it is decided: refused as changed, the month charged once, and
+          made then
+        - where the month cannot be charged, it is refused with nothing written
+        - a contract the account lacks is written first, once, and both months are charged by it
+    - a scheduled change is due as the tenant asks for another
+        - it is made first: December costs its 29, and the rest of that is set off
+        - where no run makes scheduled changes, December costs what it cost
+    - whatever else opens a window charges the time between as well
+        - an activation on a plan by the year, with an add-on it ends
+        - a scheduled change into the year: every month up to its date
+- `packages/nest/tests/a-charge-before-a-change-meets-a-cancellation.test.js`
+    - a change that charges the next month while a cancellation is decided
+        - the tenant leaves at the end of the month charged
+        - a page that showed the earlier end is asked again
+        - an add-on booked since keeps the end that booking set, and is decided once
+    - a cancellation committed while a change waits for the account
+        - a change that opens a window charges nothing past the end declared
+        - one that ends an add-on charges nothing past the end of ${what}
+        - ${what} takes its charge back where the add-on is cancelled as it is charged
+    - the bookings a change moves on are written in the order of their ids
+- `packages/nest/tests/a-due-change-is-made-where-a-run-is-wired.test.js`
+    - started through the platform module, a cancellation on the day a period ended asks the account
+      for the next
 - `packages/nest/tests/a-late-renewal-charges-every-period.test.js`
     - a renewal job that runs late
         - on time, charges the one period that began
@@ -1260,6 +1347,7 @@ _Tested by:_
         - stored without a window, the plan’s boundaries moved from half past two to three by the
           clocks: no period of minutes
         - booked inside a month: its share of that month, then whole months
+    - a window that begins in days charged already is charged for its rest alone
     - a scheduled change comes due while the renewal is behind
         - ${when}: ${JSON.stringify(charged)}
         - ${first} before the change is made: the add-on it ends has cost its last month, once
@@ -1284,6 +1372,10 @@ _Tested by:_
         - a plan change due before the end in an installation that makes none: neither price from
           the row’s window on
         - an application that moves no window: the window of the row, and no more
+- `packages/nest/tests/a-return-before-a-late-renewal-charges-the-time-between.test.js`
+    - a return after an end the renewal job had not caught up with
+        - ${what}, ${rhythm}, ${ran}: ${price} less ${rest}
+        - on a lower plan while that month runs, ${ran}: it waits for the month to end
 - `packages/nest/tests/a-subscriber-account-records-its-charges.test.js`
     - every period is charged, at the price in force when it starts
         - the first period is the activation, the next a renewal, each for its own period
@@ -1300,6 +1392,20 @@ _Tested by:_
         - a source that does not name the booking has the contract written once, not on every call
         - nor in a trial, nor once the subscription has ended
         - a contract write that fails leaves the rest of the account charged
+- `packages/nest/tests/an-add-on-a-change-ends-before-a-late-renewal-is-charged-to-that-day.test.js`
+    - an add-on a change in the same rhythm ends once its period is over
+        - when
+- `packages/nest/tests/an-offer-after-a-contract-ran-out-charges-what-came-before.test.js`
+    - an offer concluded once the contract of a running subscription ran out
+        - ${where}: December and January are charged before February
+        - an add-on that ran under that contract is charged for it as well
+        - a change due since 1 January and not made: nothing is charged at the old price from there
+          on
+        - a tenant without an earlier contract owes nothing
+- `packages/nest/tests/an-offer-names-what-it-sets-off.test.js`
+    - an offer read by a tenant whose last month no renewal opened
+        - ${what}, concluded on ${on}: due ${due}, as its first invoice asks, and the month is
+          charged
 - `packages/nest/tests/onboarding-subscription.test.js`
     - onboarding brings the account up to date
         - once, for the tenant, after the plan is written
@@ -1572,7 +1678,7 @@ for it are moments apart, in either order. So an account that holds no charge ye
 window its subscription is in, and an add-on booked before that is charged from there. An add-on
 booked later is charged from its booking, a first charge that was missed included. A window that
 moved on before anything charged it is not charged afterwards, which is why a renewal job charges a
-window before it moves it (`SC-PRIC-150`).
+window before it moves it (`SC-PRIC-151`).
 
 _Source:_ #276 · #318
 
@@ -1682,6 +1788,19 @@ _Tested by:_
         - a subscription that ${what} is refused the change
         - a newer version of the plan, taken in the rhythm that runs
         - an activation
+- `packages/nest/tests/a-change-of-rhythm-before-a-late-renewal-charges-the-time-between.test.js`
+    - a change that is not made leaves the month charged once, or not at all
+        - refused by the store after the month was charged: it stands, and no renewal charges it
+          again
+        - cancelled the day a period ended, ${what}
+        - its add-on cancelled that day, ${what}
+        - a renewal that comes while it is decided: refused as changed, the month charged once, and
+          made then
+        - where the month cannot be charged, it is refused with nothing written
+        - a contract the account lacks is written first, once, and both months are charged by it
+    - whatever else opens a window charges the time between as well
+        - an activation on a plan by the year, with an add-on it ends
+        - a scheduled change into the year: every month up to its date
 - `packages/nest/tests/a-change-that-opens-a-window-charges-what-came-before.test.js`
     - a month nobody charged is charged before a change opens a window of its own
         - ${what} into a year leaves the account as if the month had been charged in time
@@ -1703,6 +1822,10 @@ _Tested by:_
     - a return after an end that took effect while the job stood still
         - ${ran ? 'after' : 'without'} the late run: no month twice, and the return’s own alone on
           its invoice
+- `packages/nest/tests/a-return-before-a-late-renewal-charges-the-time-between.test.js`
+    - a return after an end the renewal job had not caught up with
+        - ${what}, ${rhythm}, ${ran}: ${price} less ${rest}
+        - on a lower plan while that month runs, ${ran}: it waits for the month to end
 - `packages/nest/tests/a-scheduled-change-is-charged-when-it-is-made.test.js`
     - the run charges the window it ends before it moves it
         - a window nobody charged is charged at its own price, beside the period the change opens
@@ -1716,6 +1839,10 @@ _Tested by:_
           makes it
     - where the platform keeps the account, the run of its scheduled changes reaches it
         - started through the platform module, it asks the journal for what came before the change
+- `packages/nest/tests/an-offer-names-what-it-sets-off.test.js`
+    - an offer read by a tenant whose last month no renewal opened
+        - ${what}, concluded on ${on}: due ${due}, as its first invoice asks, and the month is
+          charged
 - `packages/nest/tests/the-account-waits-for-a-change-that-is-due.test.js`
     - what the account charges while a scheduled change is due
         - asked for what came before a change made now, it charges the periods running then
@@ -1908,6 +2035,10 @@ _Tested by:_
         - that the page showed none is kept as that, and is not the same as saying nothing
         - nothing due and cents are amounts
         - ${what} is refused
+- `packages/nest/tests/a-return-before-a-late-renewal-charges-the-time-between.test.js`
+    - a return after an end the renewal job had not caught up with
+        - ${what}, ${rhythm}, ${ran}: ${price} less ${rest}
+        - on a lower plan while that month runs, ${ran}: it waits for the month to end
 - `packages/nest/tests/a-return-names-what-it-sets-off.test.js`
     - a tenant coming back is shown what its first invoice asks
         - back the same day on a dearer plan: the month less the whole of the one paid
@@ -1960,6 +2091,9 @@ _Tested by:_
         - a contract that begins when the period has ended sets nothing off
         - a window the application ends sooner changes nothing: the price is the period’s, whatever
           its length
+    - an offer read by a tenant whose last month no renewal opened
+        - ${what}, concluded on ${on}: due ${due}, as its first invoice asks, and the month is
+          charged
     - a first conclusion, with no period charged before it, is due as the offer says
 - `packages/ui-vue/tests/a-tenant-comes-back-from-its-page.test.js`
     - taking the return out
@@ -2116,7 +2250,7 @@ _Tested by:_
 - `packages/nest/tests/an-upgrade-before-the-renewal-costs-what-was-shown.test.js`
     - an upgrade in the same rhythm once the period is over
         - ${when}: ${order}
-        - an add-on the plan includes and nobody charged for the new month is credited nothing
+        - an add-on the plan includes is charged for the new month first and credited its rest
     - a newer version of the plan taken once the period is over
         - ${when}: ${order}
 - `packages/nest/tests/an-upgrade-runs-inside-the-paid-period.test.js`
@@ -7752,7 +7886,7 @@ Where it stops:
   first contract, that contract begins on the date, and the account with the period that runs as the
   change is made, or with the last one where the subscription has ended. The periods between the
   date and that one are not charged.
-- A period from before the date that the renewal job skipped is charged as `SC-PRIC-150` says.
+- A period from before the date that the renewal job skipped is charged as `SC-PRIC-151` says.
 - Before a change made at once, the account is brought up to that moment and waits for nothing: that
   is what the tenant owes on the plan they leave.
 - An add-on booked between the date and a late run costs for its first period what the tenant was

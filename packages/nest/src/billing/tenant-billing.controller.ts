@@ -67,7 +67,10 @@ import {
 } from './tenant-billing.tokens.js';
 import { CONTRACT_FREEZE_PORT_TOKEN, type ContractFreezePort } from './contract-freeze.tokens.js';
 import { recordChargesAfter } from './charges/record-charges-after.js';
-import { recordChargesBefore } from './charges/record-charges-before.js';
+import {
+    recordChargesBefore,
+    recordChargesOfAddOnsBefore,
+} from './charges/record-charges-before.js';
 import { SubscriberChargeService } from './charges/subscriber-charge.service.js';
 import {
     SELF_SERVICE_BLOCKED_PLANS_TOKEN,
@@ -648,7 +651,7 @@ export class TenantBillingController {
             { lock: this.bookingLock, logger: this.logger, what: 'a plan change' },
             tenantId,
             new Date(),
-            async (at) => {
+            async (at, moved) => {
                 const decision = await decidePlanChange(
                     this.planDeciders(),
                     dto,
@@ -661,16 +664,26 @@ export class TenantBillingController {
                 const compose = () =>
                     composeTheContract(this.contractFreeze, tenantId, now.concludes, now.intended);
                 const contract = await compose();
-                if (!now.change.periodStart) return { ...decision, contract };
-                // Once nothing refuses the change, and only where it opens a
-                // window: one scheduled, or made in the window that runs,
-                // leaves every period where the journal finds it. Where the
-                // journal writes a contract the account lacked, the lock reads
-                // that as a move and the change is refused as changed, once.
-                await recordChargesBefore(this.charges, tenantId, at);
-                // Composed again: a discount runs on for the periods the
-                // account has not charged with it yet.
-                return { ...decision, contract: await compose() };
+                // Once nothing refuses the change: what it charges first. One
+                // that opens a window takes every period before it from where
+                // the journal finds it; one made in the window that runs, those
+                // of the add-ons it ends alone. Where the journal writes a
+                // contract the account lacked, the lock reads that as a move
+                // and the change is refused as changed, once.
+                if (now.change.periodStart) {
+                    await recordChargesBefore(this.charges, tenantId, at, moved);
+                    // Composed again: a discount runs on for the periods the
+                    // account has not charged with it yet.
+                    return { ...decision, contract: await compose() };
+                }
+                await recordChargesOfAddOnsBefore(
+                    this.charges,
+                    tenantId,
+                    now.addOnsEnding,
+                    at,
+                    moved,
+                );
+                return { ...decision, contract };
             },
             async (decision, tx, running) => {
                 const { sub, at, now } = decision;
@@ -806,7 +819,7 @@ export class TenantBillingController {
         const { decided, written } = await this.bookingLock.writeAsDecided(
             tenantId,
             new Date(),
-            async (at) => {
+            async (at, moved) => {
                 const decision = await decideActivation(
                     this.activationDeciders(),
                     dto,
@@ -818,7 +831,7 @@ export class TenantBillingController {
                 // where nothing can be owed: nobody is kept from starting by a
                 // journal that is down.
                 if (decision.period && decision.followsAContract) {
-                    await recordChargesBefore(this.charges, tenantId, at);
+                    await recordChargesBefore(this.charges, tenantId, at, moved);
                 }
                 return decision;
             },

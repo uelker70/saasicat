@@ -592,10 +592,15 @@ function deriveBundleCharges(
             const end = bundleNextPeriodEnd(start, cycle, planAt(start));
             return end > window.start ? window.start : end;
         };
-        const beganInTheWindow = !lastEnd && chainStart >= window.start;
+        // A row can lag behind the account: a change charged the booking up to
+        // the day the plan was billed on, and the row was not moved on with it
+        // (`moveBookings`). Rolled by the plan's new day, its window then begins
+        // before that charge ends, and only the rest of it is still to charge.
+        const from = lastEnd ?? chainStart;
+        const beginsInTheWindow = holds(window, from);
         const periods = periodsToCharge({
-            window: beganInTheWindow ? { start: chainStart, end: window.end } : window,
-            from: lastEnd ?? chainStart,
+            window: beginsInTheWindow ? { start: from, end: window.end } : window,
+            from,
             nextEnd,
             calendar: subscription.calendar,
             input,
@@ -618,7 +623,7 @@ function deriveBundleCharges(
             // Every period is charged for its share of the whole cycle it
             // ends, which is all of it except for a short one: the first, and
             // one up to a day the plan moved to — the same arithmetic the
-            // preview quoted (`SC-BUN-003`, `SC-BUN-097`, `SC-PRIC-002`).
+            // preview quoted (`SC-BUN-003`, `SC-BUN-104`, `SC-PRIC-002`).
             const shareOf = (wholeNet: number) =>
                 shareOfWholeCycle(
                     wholeNet,
@@ -1232,8 +1237,12 @@ function lastPlanPeriod(input: ChargeDerivationInput): ChargePeriod | null {
  *   there, periods before the window running now. A pause since then breaks the
  *   count: the window is the return's, whichever day it opened on. `window`
  *   itself may open there too, by an upgrade into a longer rhythm or a return.
- * - After it, where no contract was in force as it ended: the tenant came back
- *   after a pause, and nothing is owed for the pause.
+ * - After it, where no contract was in force at some moment up to `window`: the
+ *   tenant came back after a pause, and nothing is owed for the pause. Nor is
+ *   anything of a period that ran into it from the last charged one on: one
+ *   that is owed for the time before is charged before the next contract is
+ *   concluded or a window of its own opened (`recordChargesBefore`), whether the
+ *   subscription ended or only its contract did, and an end at once owes none.
  *
  * How near a boundary comes to the end of the last period says neither: a
  * return may open its window on any day, and the periods counted back from it
@@ -1270,8 +1279,10 @@ function whereTheCountGoesOn(input: ChargeDerivationInput, window: ChargePeriod)
     );
     if (inside) return inside;
     if (window.start <= last.end) return window.start;
-    if (contractInForce(contracts, last.end)) return last.end;
-    const next = starts.find((start) => start > last.end);
+    if (inForceThroughout(contracts, last.end, window.start)) return last.end;
+    const next = starts.find(
+        (start) => start > last.end && inForceThroughout(contracts, start, window.start),
+    );
     return next && leadsToTheWindow(next) ? next : last.end;
 }
 

@@ -273,7 +273,7 @@ export interface SubscriptionBundleCancelPreviewDto {
     /**
      * What the first period no longer paid for would have cost, net: from the
      * effective date to the plan's next day, a whole one or its share
-     * (`SC-BUN-097`). Null where no price is maintained.
+     * (`SC-BUN-104`). Null where no price is maintained.
      */
     nextPeriodSavingsNet: number | null;
     blockers: SubscriptionBundlePreviewIssue[];

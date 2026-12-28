@@ -58,7 +58,7 @@ export const DMS_PLUS_KEPT: AddOnsOfAChangeView = {
 /** The sentences `DEFAULT_I18N_DE` says for the cases above, with amounts as `€ 0.00`. */
 export const SAID = {
     dmsEnds:
-        'DMS ist in Standard enthalten. Ihr Zusatzpaket endet mit diesem Wechsel, und € 7.50 des schon Bezahlten rechnen wir Ihnen an.',
+        'DMS ist in Standard enthalten. Ihr Zusatzpaket endet mit diesem Wechsel, und für die Zeit danach rechnen wir Ihnen € 7.50 an.',
     dmsOverlaps:
         'DMS ist gekündigt und läuft bis 2026-11-30; bis dahin bezahlen Sie seine Funktionen doppelt, einmal in Standard.',
     dmsPlusKept:

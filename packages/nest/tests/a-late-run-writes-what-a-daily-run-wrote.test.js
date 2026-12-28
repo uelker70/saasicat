@@ -140,7 +140,7 @@ const FIRST_TWO_MONTHS = [
     ['2026-12-16', '2027-01-16'],
 ];
 
-// @requirement SC-PRIC-150 — Every period of a subscription is charged, at the price in force when it starts
+// @requirement SC-PRIC-151 — Every period of a subscription is charged, at the price in force when it starts
 describe('an end declared before the renewal job stood still, taking effect while it does', () => {
     test('of the subscription, on a boundary: both months of the plan and of the add-on that ends with it', async () => {
         const account = await theSameBothWays({ rows: { subscription: cancelled('2027-01-16') } });
@@ -334,7 +334,7 @@ describe('an end declared after the row’s window was over, before the job came
     }
 });
 
-// @requirement SC-PRIC-150 — Every period of a subscription is charged, at the price in force when it starts
+// @requirement SC-PRIC-151 — Every period of a subscription is charged, at the price in force when it starts
 describe('what a late run leaves uncharged once the end is over', () => {
     const ENDS = utc('2027-01-26');
     const NOVEMBER_ALONE = [

@@ -411,7 +411,7 @@ describe('what switching early does to the add-ons beside the plan, asked before
 
         expect(addOnsSaidIn(confirmation())).toEqual({
             lines: [
-                'Calendar ist in Standard enthalten. Ihr Zusatzpaket endet mit diesem Wechsel, und € 5.00 des schon Bezahlten rechnen wir Ihnen an.',
+                'Calendar ist in Standard enthalten. Ihr Zusatzpaket endet mit diesem Wechsel, und für die Zeit danach rechnen wir Ihnen € 5.00 an.',
             ],
             total: SAID.toAccount('€ 5.00'),
         });

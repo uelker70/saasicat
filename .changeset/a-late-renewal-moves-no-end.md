@@ -24,7 +24,7 @@ A period can be over while your renewal job has still to come.
   on 1 January, and December costs 99.
 - `computeNextPeriod` and `computeNextBundlePeriod` open the last period of a
   cancellation declared after the row's window was over as well, so that the
-  account charges it when the renewal comes only after the end (`SC-PRIC-150`). So
+  account charges it when the renewal comes only after the end (`SC-PRIC-151`). So
   they do for a cancellation that lands on an end a few hours back. An end made at
   once is not caught up, as before.
 

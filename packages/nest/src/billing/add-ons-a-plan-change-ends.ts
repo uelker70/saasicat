@@ -20,6 +20,7 @@ import {
     type AddOnsOfAChangeView,
     type BillingCycle,
     type BundleRepository,
+    type OpenPeriodsView,
     type RunningAddOn,
     type SubscriptionBundleRepository,
 } from '@saasicat/core';
@@ -33,7 +34,11 @@ import {
     addOnsAChangeEnds,
     addOnsAChangeKeepsForTheirQuota,
 } from './coverage-by-todays-names.js';
-import type { SubscriberChargeService } from './charges/subscriber-charge.service.js';
+import type {
+    AccountBeforeAddOnsEnd,
+    CreditOfAnEnd,
+    SubscriberChargeService,
+} from './charges/subscriber-charge.service.js';
 import { canBringForward, declaredEndOf } from './end-a-booking.js';
 import type { PlanChangePreviewIssue } from './plan-change-preview.service.js';
 
@@ -69,6 +74,11 @@ export interface AddOnsOfAPlanChange {
     readonly dueNet: number;
     /** What the credits leave over once the change is paid: credited to the account. */
     readonly creditToAccountNet: number;
+    /**
+     * What the change charges first for the add-ons it ends, on invoices of its
+     * own (`WhatAChangeChargesFirst`, `whatEnds`); null where nothing.
+     */
+    readonly openPeriods: OpenPeriodsView<Date> | null;
     /** The hints that say each of it. */
     readonly warnings: PlanChangePreviewIssue[];
 }
@@ -78,7 +88,10 @@ export interface AddOnsOfAPlanChangePorts {
     readonly bookings: Pick<SubscriptionBundleRepository, 'listActiveBySubscription' | 'endNow'>;
     readonly bundles: Pick<BundleRepository, 'findVersionById'> | null;
     /** Without the journal nothing is credited. */
-    readonly charges: Pick<SubscriberChargeService, 'creditOfEnding'> | null;
+    readonly charges: Pick<
+        SubscriberChargeService,
+        'creditOfEnding' | 'accountBeforeAddOnsEndAt'
+    > | null;
     /**
      * The retirements of their add-on versions the bookings were told of,
      * which move them by their date; absent where add-on versions are not
@@ -88,6 +101,15 @@ export interface AddOnsOfAPlanChangePorts {
     /** The names by which the plan and the add-ons are weighed against each other. */
     readonly standingNames: StandingNames;
 }
+
+/**
+ * What whoever makes a change charges before it, of the periods begun by then,
+ * those no renewal has opened included: whatever the subscription owes, as a
+ * change that opens a window of its own does (`recordChargesBefore`), or what
+ * the add-ons it ends owe alone, as one in the rhythm that runs does
+ * (`recordChargesOfAddOnsBefore`).
+ */
+export type WhatAChangeChargesFirst = 'everything' | 'whatEnds';
 
 /** The change, as the preview decided it. */
 export interface PlanChangeBesideAddOns {
@@ -102,6 +124,12 @@ export interface PlanChangeBesideAddOns {
     /** A change of rhythm alone keeps the version, and ends nothing. */
     readonly keepsVersion: boolean;
     readonly at: Date;
+    /**
+     * The rest of a period no renewal has opened is credited where whoever makes
+     * the change charges that period first. Left out, it is not, since nobody
+     * will have charged it.
+     */
+    readonly chargesFirst?: WhatAChangeChargesFirst;
     /** The bookings running at `at`, where the caller has read them; left out, they are read here. */
     readonly running?: readonly Running[];
     /** What the change itself costs, net, before anything is credited. */
@@ -119,6 +147,7 @@ export function noAddOnsOf(chargeNet: number): AddOnsOfAPlanChange {
         creditCurrency: null,
         dueNet: chargeNet,
         creditToAccountNet: 0,
+        openPeriods: null,
         warnings: [],
     };
 }
@@ -411,6 +440,8 @@ type EndingHint = (
     credit: { creditNet: number; currency: string | null },
 ) => PlanChangePreviewIssue;
 
+const NOTHING_CREDITED: CreditOfAnEnd = { creditNet: 0, currency: null };
+
 /**
  * Each add-on decided to end, as it ends at the moment: one cancelled for
  * later that the store cannot end sooner runs on paid twice, every other ends
@@ -422,6 +453,7 @@ async function creditedEndings(
     change: {
         readonly tenantId: string;
         readonly at: Date;
+        readonly chargesFirst?: WhatAChangeChargesFirst;
         readonly chargeNet: number;
         readonly zone: string;
     },
@@ -431,12 +463,17 @@ async function creditedEndings(
     const addOnsOverlapping: AddOnOverlapping[] = [];
     const warnings: PlanChangePreviewIssue[] = [];
     let currency: string | null = null;
+    /** The day an add-on runs on to that the store cannot end sooner; null for every other. */
+    const runsOnTo = ({ booking }: Running): Date | null =>
+        canBringForward(ports.bookings, booking) ? null : declaredEndOf(booking);
+    const ending = decided.endings.map(({ addOn }) => addOn).filter((addOn) => !runsOnTo(addOn));
+    const account = await accountOfEndings(ports, change, ending);
     for (const { addOn, coverage } of decided.endings) {
         const bundleName = addOn.label;
         const coveredBy = holdersNamed(decided.holderName, coverage);
-        const declared = declaredEndOf(addOn.booking);
-        if (declared && !canBringForward(ports.bookings, addOn.booking)) {
-            const { until: lastDay } = daysAround(declared, change.zone);
+        const runsUntil = runsOnTo(addOn);
+        if (runsUntil) {
+            const { until: lastDay } = daysAround(runsUntil, change.zone);
             addOnsOverlapping.push({
                 subscriptionBundleId: addOn.subscriptionBundleId,
                 bundleName,
@@ -451,11 +488,7 @@ async function creditedEndings(
             });
             continue;
         }
-        const credit = (await ports.charges?.creditOfEnding(
-            change.tenantId,
-            [addOn.subscriptionBundleId],
-            change.at,
-        )) ?? { creditNet: 0, currency: null };
+        const credit = account.credits.get(addOn.subscriptionBundleId) ?? NOTHING_CREDITED;
         currency ??= credit.currency;
         addOnsEnding.push({
             subscriptionBundleId: addOn.subscriptionBundleId,
@@ -478,8 +511,40 @@ async function creditedEndings(
         creditCurrency: currency,
         dueNet: Math.max(balance, 0),
         creditToAccountNet: Math.max(-balance, 0),
+        openPeriods: account.openPeriods,
         warnings,
     };
+}
+
+/**
+ * What the end of each of `ending` credits, and what the change charges first
+ * for them: from one read of the account where it charges them alone.
+ */
+async function accountOfEndings(
+    { charges }: AddOnsOfAPlanChangePorts,
+    change: {
+        readonly tenantId: string;
+        readonly at: Date;
+        readonly chargesFirst?: WhatAChangeChargesFirst;
+    },
+    ending: readonly Running[],
+): Promise<AccountBeforeAddOnsEnd> {
+    const { tenantId, at, chargesFirst } = change;
+    const credits = new Map<string, CreditOfAnEnd>();
+    if (!charges || ending.length === 0) return { credits, openPeriods: null };
+    if (chargesFirst === 'whatEnds') {
+        const named = ending.map(({ subscriptionBundleId, label: bundleName }) => ({
+            subscriptionBundleId,
+            bundleName,
+        }));
+        const account = await charges.accountBeforeAddOnsEndAt(tenantId, named, at);
+        return account ?? { credits, openPeriods: null };
+    }
+    const chargesBefore = chargesFirst === 'everything';
+    for (const { subscriptionBundleId: id } of ending) {
+        credits.set(id, await charges.creditOfEnding(tenantId, [id], at, { chargesBefore }));
+    }
+    return { credits, openPeriods: null };
 }
 
 /** The hint for an add-on that stays for its quota alone. */
@@ -504,7 +569,7 @@ const changeEndingHint: EndingHint = (bundleName, coveredBy, credit) =>
         },
         credited: (creditNet, currency) => ({
             code: BILLING_ERROR_CODES.ADD_ON_ENDS_WITH_CHANGE,
-            message: `${bundleName} is included in ${coveredBy}. Your add-on ends with this change, and we credit you ${creditNet} ${currency} of what you paid for it.`,
+            message: `${bundleName} is included in ${coveredBy}. Your add-on ends with this change, and we credit you ${creditNet} ${currency} for the time after that.`,
             params: { bundleName, coveredBy, creditNet, currency },
         }),
     });

@@ -52,6 +52,7 @@ function buildController(audit, subscription = ACTIVE) {
                     isImmediate: true,
                     effectiveAt: null,
                     blockers: [],
+                    addOnsEnding: [],
                     target: { planVersionId: 'pv-quoted' },
                 };
             },

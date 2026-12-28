@@ -353,7 +353,7 @@ export interface TenantPlanSectionI18n extends TaxNoteI18n, IssueSentenceI18n {
      */
     wizardSubscriptionChanged: string;
     /**
-     * An add-on a change ends, with what of its paid period is credited:
+     * An add-on a change ends, with the credit for the rest of its period:
      * `{bundleName}`, `{coveredBy}` (what includes it) and `{amount}`.
      */
     addOnEnds: string;
@@ -1078,7 +1078,7 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
     wizardSubscriptionChanged:
         'Ihr Abonnement hat sich inzwischen geändert, deshalb wurde nichts gewechselt. Wir haben die Vorschau neu berechnet; bitte prüfen Sie sie, bevor Sie bestätigen.',
     addOnEnds:
-        '{bundleName} ist in {coveredBy} enthalten. Ihr Zusatzpaket endet mit diesem Wechsel, und {amount} des schon Bezahlten rechnen wir Ihnen an.',
+        '{bundleName} ist in {coveredBy} enthalten. Ihr Zusatzpaket endet mit diesem Wechsel, und für die Zeit danach rechnen wir Ihnen {amount} an.',
     addOnEndsNothingToCredit: ERROR_MESSAGES_DE.ADD_ON_ENDS_WITH_CHANGE_NOTHING_TO_CREDIT,
     addOnEndsWhenChangeTakesEffect:
         '{bundleName} ist in {coveredBy} enthalten, deshalb endet Ihr Zusatzpaket am {date}, wenn der Wechsel wirksam wird.',
@@ -1599,7 +1599,7 @@ export const DEFAULT_I18N_EN: TenantPlanSectionI18n = {
     wizardSubscriptionChanged:
         'Your subscription changed in the meantime, so nothing was changed. We have worked out the preview again; please check it before you confirm.',
     addOnEnds:
-        '{bundleName} is included in {coveredBy}. Your add-on ends with this change, and we credit you {amount} of what you paid for it.',
+        '{bundleName} is included in {coveredBy}. Your add-on ends with this change, and we credit you {amount} for the time after that.',
     addOnEndsNothingToCredit: ERROR_MESSAGES_EN.ADD_ON_ENDS_WITH_CHANGE_NOTHING_TO_CREDIT,
     addOnEndsWhenChangeTakesEffect:
         '{bundleName} is included in {coveredBy}, so your add-on ends on {date}, when the change takes effect.',

@@ -777,71 +777,85 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
     /**
      * Makes the change that fell due before the subscription of `tenantId`
      * ended and that nothing made yet, as `takeOut` does, for a path that
-     * concludes the new subscription itself. Answers whether one was due, made
-     * now or not: the account waited for it, and that path calls
-     * `recordWhatWaited` once nothing refuses it any more.
+     * concludes the new subscription itself. Answers whether that path calls
+     * `recordWhatWaited` once nothing refuses it any more: wherever the tenant
+     * has a subscription and the installation keeps an account. Its last
+     * periods can be uncharged without a change that was due as well, where the
+     * application's renewal had not opened them, and without an end, where only
+     * its contract ran out.
      *
-     * Only where the subscription is over at `now`: on one that runs, the
-     * contract the change writes would refuse the conclusion of another. Not
-     * within a transaction the caller has open, which may hold the row the
+     * The change is made only where the subscription is over at `now`: on one
+     * that runs, the contract it writes would refuse the conclusion of another.
+     * Not within a transaction the caller has open, which may hold the row the
      * change waits for.
      */
     async makeWhatWasDueBeforeTheEnd(tenantId: string, now: Date): Promise<boolean> {
-        const waiting = await this.accountWaitingAtTheEnd(tenantId, now);
-        if (!waiting) return false;
-        await this.dueChanges?.makeDueChangeOf(tenantId, waiting.subscription, now);
+        const subscription = await this.underAnAccount(tenantId);
+        if (!subscription) return false;
+        if (cancellationHasLanded(subscription, now)) {
+            await this.dueChanges?.makeDueChangeOf(tenantId, subscription, now);
+        }
         return true;
     }
 
     /**
-     * Says as an error, where a path concludes a new subscription for
-     * `tenantId` on `tx`, a transaction the caller has open, that the account
-     * still waits for a change `makeWhatWasDueBeforeTheEnd` would have made:
-     * the new subscription takes the place of the window it waits with, and no
-     * run finds what is owed for it afterwards. Says nothing where nothing
-     * waits.
+     * What `recordWhatWaited` charges, on `tx`, a transaction the caller has
+     * open and concludes the new subscription on: the terms it concludes by set
+     * off the rest of a period, so that period is charged with them or not at
+     * all. Writes nothing for a tenant without a subscription.
+     *
+     * A change due before the end is not made here, as
+     * `makeWhatWasDueBeforeTheEnd` would have, since `tx` may hold the
+     * subscription it waits for. What waited for it is left uncharged rather
+     * than charged at a price the change replaced, and the server log says so as an error: the
+     * new subscription takes the place of its window, and no run finds it
+     * afterwards (`SC-CHG-042`).
      */
-    async reportWhatIsLeftUncharged(
-        tenantId: string,
-        now: Date,
-        tx: TransactionContext,
-    ): Promise<void> {
-        const waiting = await this.accountWaitingAtTheEnd(tenantId, now, tx);
-        if (!waiting) return;
+    async recordWhatWaitedOn(tenantId: string, now: Date, tx: TransactionContext): Promise<void> {
+        const subscription = await this.underAnAccount(tenantId, tx);
+        if (!subscription) return;
+        const since = this.changeDueOn(subscription, now);
+        await this.charges?.recordChargesBeforeOn(tenantId, since ?? now, tx);
+        if (!since || !cancellationHasLanded(subscription, now)) return;
         this.logger.error(
             `Tenant ${tenantId} concludes on the caller's transaction while their change of plan ` +
-                `scheduled for ${waiting.since.toISOString()} is not made. What the ended ` +
+                `scheduled for ${since.toISOString()} is not made. What the ended ` +
                 'subscription owes from then on is not charged at the price of that change, and ' +
                 'no run makes up for it. Conclude for a tenant whose subscription ended without ' +
                 '`tx`, and pass your own writes as `within`; correct the account of this one.',
         );
     }
 
-    /**
-     * The subscription of `tenantId` where it is over at `now` and a change
-     * due before its end is not made yet, which its account waits for since
-     * the date of that change; null where nothing waits.
-     */
-    private async accountWaitingAtTheEnd(
+    /** The subscription of `tenantId` where the installation keeps an account of it; null otherwise. */
+    private async underAnAccount(
         tenantId: string,
-        now: Date,
         tx?: TransactionContext,
-    ): Promise<{ readonly subscription: SubscriptionUsageRecord; readonly since: Date } | null> {
-        if (!this.dueChanges || !this.charges) return null;
-        const subscription = await this.subscriptions.findForTenant(tenantId, tx);
-        if (!subscription || !cancellationHasLanded(subscription, now)) return null;
-        const since = dueChangeOf(subscription, now, installationZoneOf(this.settings));
-        return since && { subscription, since };
+    ): Promise<SubscriptionUsageRecord | null> {
+        if (!this.charges) return null;
+        return this.subscriptions.findForTenant(tenantId, tx);
+    }
+
+    /** The date of the change scheduled on `subscription` that a run is due to make; null where none is. */
+    private changeDueOn(subscription: SubscriptionUsageRecord, now: Date): Date | null {
+        if (!this.dueChanges) return null;
+        return dueChangeOf(subscription, now, installationZoneOf(this.settings));
     }
 
     /**
-     * Charges what the ended subscription of `tenantId` owes for the periods
-     * begun before `now`, before a new one takes the place of its window: at
-     * the price of the change made (`makeWhatWasDueBeforeTheEnd`), or of the
-     * plan it was on where that change could not be made.
+     * Charges what the subscription of `tenantId` owes for the periods begun
+     * before `now`, before a new one takes the place of its window: one that
+     * ended at the price of the change made (`makeWhatWasDueBeforeTheEnd`), or
+     * of the plan it was on where that change could not be made. One that runs
+     * on without a contract is charged up to the date of a change that is due,
+     * which was not tried.
      */
-    recordWhatWaited(tenantId: string, now: Date): Promise<void> {
-        return recordChargesBefore(this.charges, tenantId, now);
+    async recordWhatWaited(tenantId: string, now: Date): Promise<void> {
+        const subscription = await this.underAnAccount(tenantId);
+        if (!subscription) return;
+        const since = cancellationHasLanded(subscription, now)
+            ? null
+            : this.changeDueOn(subscription, now);
+        await recordChargesBefore(this.charges, tenantId, since ?? now);
     }
 
     /**

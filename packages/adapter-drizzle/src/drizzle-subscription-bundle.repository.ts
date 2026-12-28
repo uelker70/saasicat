@@ -15,6 +15,7 @@ import {
     type CreateSubscriptionBundleData,
     type EndNowInput,
     type OpenFirstPeriodInput,
+    type OpenNextPeriodInput,
     type RestoreCancellationInput,
     type SubscriptionBundleRecord,
     type SubscriptionBundleRepository,
@@ -290,6 +291,35 @@ export class DrizzleSubscriptionBundleRepository implements SubscriptionBundleRe
                     eq(subscriptionBundles.subscriptionId, input.subscriptionId),
                     isNull(subscriptionBundles.currentPeriodStart),
                     isNull(subscriptionBundles.currentPeriodEnd),
+                    ...cancelledAs(input.whileCancellation),
+                ),
+            )
+            .returning();
+        return row ? toSubscriptionBundleRecord(row) : null;
+    }
+
+    /**
+     * One guarded `UPDATE`: the end of the period and the cancellation the
+     * caller read are in the `WHERE`, so a booking a renewal rolled, or that was
+     * cancelled or reinstated, between the read and the write returns no row.
+     */
+    async openNextPeriod(
+        subscriptionBundleId: string,
+        input: OpenNextPeriodInput,
+        tx?: TransactionContext,
+    ): Promise<SubscriptionBundleRecord | null> {
+        const [row] = await resolveDb(this.db, tx)
+            .update(subscriptionBundles)
+            .set({
+                currentPeriodStart: input.periodStart,
+                currentPeriodEnd: input.periodEnd,
+                updatedAt: new Date(),
+            })
+            .where(
+                and(
+                    eq(subscriptionBundles.id, subscriptionBundleId),
+                    eq(subscriptionBundles.subscriptionId, input.subscriptionId),
+                    eq(subscriptionBundles.currentPeriodEnd, input.expectedPeriodEnd),
                     ...cancelledAs(input.whileCancellation),
                 ),
             )

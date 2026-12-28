@@ -4,7 +4,7 @@
 // month that runs has had its share under the contract before.
 //
 // From 16 November the plan is billed on the 16th, so the add-on's period after
-// 1 December is short, to 16 December (`SC-BUN-097`). The account takes half a
+// 1 December is short, to 16 December (`SC-BUN-104`). The account takes half a
 // month's share off it. The contract counts it whole, as it does its price.
 //
 // STANDARD costs 49 a month, BUSINESS 990 a year; the warehouse 5 a month

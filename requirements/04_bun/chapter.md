@@ -173,11 +173,12 @@ _Tested by:_
 
 ### SC-BUN-097 — Where a plan's billing day moves, its add-on pays each day once
 
-🟢 💰 A tenant pays 15 a month for DMS, paid to 1 December, and on 16 November moves its plan to
-yearly billing, which bills it on the 16th from then on. DMS runs to 1 December as paid. The period
-after it is short: to 16 December, the plan's new day, at 7.50, which is 15 of its 30 days. Whole
-months follow from there. The tenant pays no day twice, no month's price covers more than a month,
-and the add-on ends its periods on the plan's days again (`SC-BUN-002`).
+🔵 _(Superseded on 2026-12-27 by `SC-BUN-104`.)_ 💰 A tenant pays 15 a month for DMS, paid to 1
+December, and on 16 November moves its plan to yearly billing, which bills it on the 16th from then
+on. DMS runs to 1 December as paid. The period after it is short: to 16 December, the plan's new
+day, at 7.50, which is 15 of its 30 days. Whole months follow from there. The tenant pays no day
+twice, no month's price covers more than a month, and the add-on ends its periods on the plan's days
+again (`SC-BUN-002`).
 
 The next period of an add-on ends on the next day a cycle of the plan ends on: by the month on the
 plan's day of the month, by the year on its day and month. An add-on billed with the plan that
@@ -202,6 +203,40 @@ nothing. A reduction for a feature withdrawn counts there for the share its days
 period.
 
 _Source:_ #339 (decided 2026-12-24)
+
+### SC-BUN-104 — Where a plan's billing day moves, its add-on pays each day once
+
+🟢 💰 A tenant pays 15 a month for DMS, paid to 1 December, and on 16 November moves its plan to
+yearly billing, which bills it on the 16th from then on. DMS runs to 1 December as paid. The period
+after it is short: to 16 December, the plan's new day, at 7.50, which is 15 of its 30 days. Whole
+months follow from there. The tenant pays no day twice, no month's price covers more than a month,
+and the add-on ends its periods on the plan's days again (`SC-BUN-002`).
+
+The next period of an add-on ends on the next day a cycle of the plan ends on: by the month on the
+plan's day of the month, by the year on its day and month. An add-on billed with the plan that
+follows it into the year is charged from 1 December to 16 November, where the plan's year ends: 350
+of 365 days. Where the day moves again before the period is over, only the last day counts. A
+period already charged stays as it is.
+
+A renewal job that runs late charges what a punctual one does, also where a plan change moved the
+plan's day before it came: the change first charges the add-on up to the day the plan was billed on
+until then (`SC-PRIC-151`), and the next period is the short one. Where the application moved that
+day itself and charged nothing first, the next period runs from the end of the one missed to the day
+the plan moved to, at its share of the price: other periods than a punctual job cuts, and still no
+day is paid twice and none left out.
+
+The same day and the same share hold wherever they are named: the end a cancellation lands on and
+what its preview says is saved, the day an add-on retirement is told for, the period a tax is stated
+for, and what a promotion, a price held or a reduction for a feature withdrawn takes off. Off the
+short period comes its share of each, and all of them together no more than it costs.
+
+Where it stops: a contract counts every period of an add-on as a whole one (`SC-PRIC-012`), also the
+short one, by the month and by the year alike, and what comes off it the same way. It states 7.50
+more here than the account asks in that year, and for an add-on that costs nothing it states
+nothing. A reduction for a feature withdrawn counts there for the share its days have of the short
+period.
+
+_Source:_ #339 (decided 2026-12-24 and 2026-12-27)
 
 <!-- BEGIN proof -->
 

@@ -403,7 +403,7 @@ export * from './tenant-billing.module.js';
 export * from './configurator-catalog-builder.js';
 export * from './subscription-bundles.tokens.js';
 export * from './subscription-bundles.service.js';
-export { BOOKING_ATTEMPTS, BookingLock } from './booking-lock.js';
+export { BOOKING_ATTEMPTS, BookingLock, StandingMoved } from './booking-lock.js';
 export { ContractAheadService, type ContractAhead } from './contract-ahead.service.js';
 export { DiscountsAsCharged } from './discounts-as-charged.js';
 export {

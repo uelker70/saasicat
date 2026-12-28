@@ -14,6 +14,7 @@ import {
     type CreateSubscriptionBundleData,
     type EndNowInput,
     type OpenFirstPeriodInput,
+    type OpenNextPeriodInput,
     type RestoreCancellationInput,
     type SubscriptionBundleRecord,
     type SubscriptionBundleRepository,
@@ -175,6 +176,29 @@ export class PrismaSubscriptionBundleRepository implements SubscriptionBundleRep
                 subscriptionId: input.subscriptionId,
                 currentPeriodStart: null,
                 currentPeriodEnd: null,
+                ...cancelledAs(input.whileCancellation),
+            },
+            data: { currentPeriodStart: input.periodStart, currentPeriodEnd: input.periodEnd },
+        });
+        return count === 0 ? null : this.asWritten(subscriptionBundleId, tx);
+    }
+
+    /**
+     * One guarded `UPDATE`: the end of the period and the cancellation the
+     * caller read are in the `WHERE`, so a booking a renewal rolled, or that was
+     * cancelled or reinstated, between the read and the write leaves the count
+     * at zero.
+     */
+    async openNextPeriod(
+        subscriptionBundleId: string,
+        input: OpenNextPeriodInput,
+        tx?: TransactionContext,
+    ): Promise<SubscriptionBundleRecord | null> {
+        const { count } = await this.db(tx).subscriptionBundle.updateMany({
+            where: {
+                id: subscriptionBundleId,
+                subscriptionId: input.subscriptionId,
+                currentPeriodEnd: input.expectedPeriodEnd,
                 ...cancelledAs(input.whileCancellation),
             },
             data: { currentPeriodStart: input.periodStart, currentPeriodEnd: input.periodEnd },

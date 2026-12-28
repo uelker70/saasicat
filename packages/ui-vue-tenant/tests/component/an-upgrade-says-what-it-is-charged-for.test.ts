@@ -239,7 +239,7 @@ function timesSaid(text: string, sentence: string): number {
 }
 
 const A_ENDS =
-    'DMS is included in Business. Your add-on ends with this change, and we credit you € 7.50 of what you paid for it.';
+    'DMS is included in Business. Your add-on ends with this change, and we credit you € 7.50 for the time after that.';
 
 // @requirement SC-CHG-039 — Each add-on a new plan includes ends with the change to it, and its rest is credited
 describe('a change says which add-ons it ends and what it credits for them', () => {
@@ -278,7 +278,7 @@ describe('a change says which add-ons it ends and what it credits for them', () 
         );
         expect(lines).toEqual([
             A_ENDS,
-            'Calendar is included in Business. Your add-on ends with this change, and we credit you € 5.00 of what you paid for it.',
+            'Calendar is included in Business. Your add-on ends with this change, and we credit you € 5.00 for the time after that.',
         ]);
         expect(panel.querySelector('.sp-addon-credits__total')?.textContent).toContain('€ 12.50');
     });
@@ -392,7 +392,7 @@ describe('a change says which add-ons it ends and what it credits for them', () 
         );
 
         expect(panel.querySelector('.sp-addon-credits li')?.textContent?.trim()).toBe(
-            'DMS ist in Business enthalten. Ihr Zusatzpaket endet mit diesem Wechsel, und 7,50 € des schon Bezahlten rechnen wir Ihnen an.',
+            'DMS ist in Business enthalten. Ihr Zusatzpaket endet mit diesem Wechsel, und für die Zeit danach rechnen wir Ihnen 7,50 € an.',
         );
         const total = panel.querySelector('.sp-addon-credits__total')?.textContent ?? '';
         expect(total).toContain('Nach der Anrechnung heute zu zahlen');
@@ -880,6 +880,7 @@ describe('what a change settles on the contract it leaves is said beside what it
 // above the confirmation. Other charges for the same days can be invoiced
 // already, so the sentence speaks of the amount alone.
 // @requirement SC-PRIC-148 — A change that opens a billing window first charges what came before it
+// @requirement SC-CHG-046 — A change made at once names what is still charged for the time before
 describe('an upgrade names what it still charges for the time before it', () => {
     const DMS_ENDS: PlanChangePreviewShape = {
         ...IMMEDIATE_UPGRADE,

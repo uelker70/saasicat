@@ -359,6 +359,7 @@ describe('an immediate upgrade brings the account up to date', () => {
             contractFreeze: freezeOfAChange({ write: async () => void events.push('contract') })
                 .port,
             charges: {
+                recordChargesOfAddOnsBefore: async () => [],
                 async recordDueCharges(tenantId) {
                     events.push(`charges for ${tenantId}`);
                     if (fails) throw new Error('the journal is down');

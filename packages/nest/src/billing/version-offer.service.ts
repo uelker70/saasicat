@@ -34,6 +34,7 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import type {
     BillingCycle,
+    OpenPeriodsWithDays,
     PlanCatalogSettings,
     PlanRepository,
     PlanVersionRow,
@@ -176,9 +177,9 @@ export class VersionOfferService {
             ...offer,
             ...addOnsViewOf(addOns),
             // The version changes inside the period that runs and opens none,
-            // so taking the offer charges nothing of the time before it: what
-            // is still owed of that is the next run's to charge.
-            openPeriods: null,
+            // so taking the offer charges of the time before it only what the
+            // add-ons it ends owe: the rest is the next run's to charge.
+            openPeriods: openPeriodsShown(addOns, installationZoneOf(this.settings)),
             ...(await this.taxOfTaking(tenantId, sub, offer, addOns, now)),
         };
     }
@@ -322,6 +323,7 @@ export class VersionOfferService {
             target: { planKey: sub.plan, features: offer.offered.features },
             at: now,
             chargeNet,
+            chargesFirst: 'whatEnds',
             zone: installationZoneOf(this.settings),
         });
     }
@@ -398,6 +400,20 @@ export class VersionOfferService {
         if (!offeredRow || offeredRow.planId !== sub.plan) return null;
         return { boundRow, offeredRow };
     }
+}
+
+/** What `addOns` still owe, as an offer states it on the wire, with the days of both moments. */
+function openPeriodsShown(
+    { openPeriods }: AddOnsOfAPlanChange,
+    zone: string,
+): OpenPeriodsWithDays | null {
+    if (!openPeriods) return null;
+    const { net, from, until, addOns } = openPeriods;
+    return withDays(
+        { net, from: from.toISOString(), until: until.toISOString(), addOns },
+        ['from', 'until'],
+        zone,
+    );
 }
 
 /**

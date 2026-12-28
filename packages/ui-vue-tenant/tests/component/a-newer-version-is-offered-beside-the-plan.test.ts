@@ -566,7 +566,7 @@ describe('what taking the offer now does to the add-ons beside the plan', () => 
 
         expect(addOnsSaidIn(card())).toEqual({
             lines: [
-                'Premium Allround ist in Standard enthalten. Ihr Zusatzpaket endet mit diesem Wechsel, und € 12.50 des schon Bezahlten rechnen wir Ihnen an.',
+                'Premium Allround ist in Standard enthalten. Ihr Zusatzpaket endet mit diesem Wechsel, und für die Zeit danach rechnen wir Ihnen € 12.50 an.',
                 SAID.dmsEnds,
             ],
             total: SAID.due('€ 5.00'),
@@ -630,7 +630,7 @@ describe('what taking the offer now does to the add-ons beside the plan', () => 
 
         expect(addOnsSaidIn(card())).toEqual({
             lines: [
-                'Calendar ist in Standard enthalten. Ihr Zusatzpaket endet mit diesem Wechsel, und € 5.00 des schon Bezahlten rechnen wir Ihnen an.',
+                'Calendar ist in Standard enthalten. Ihr Zusatzpaket endet mit diesem Wechsel, und für die Zeit danach rechnen wir Ihnen € 5.00 an.',
             ],
             total: SAID.toAccount('€ 2.00'),
         });

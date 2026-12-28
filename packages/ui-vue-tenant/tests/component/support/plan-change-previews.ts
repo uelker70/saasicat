@@ -115,7 +115,7 @@ export function addOnEnding(bundleName: string, creditNet: number): AddOnEndingS
 export function endsWithChange(bundleName: string, creditNet: string): PlanChangePreviewIssueShape {
     return {
         code: 'ADD_ON_ENDS_WITH_CHANGE',
-        message: `${bundleName} is included in Business. Your add-on ends with this change, and we credit you ${creditNet} EUR of what you paid for it.`,
+        message: `${bundleName} is included in Business. Your add-on ends with this change, and we credit you ${creditNet} EUR for the time after that.`,
         params: { bundleName, coveredBy: 'Business', creditNet, currency: 'EUR' },
     };
 }

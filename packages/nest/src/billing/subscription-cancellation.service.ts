@@ -14,7 +14,9 @@
 // add-ons or its contracts moved in between — a renewal that opened and
 // charged the next period, an offer concluded, a change of plan — it is
 // decided again on what they are now: written as first decided, it would end
-// the subscription before a period the subscriber has paid for. A page that
+// the subscription before a period the subscriber has paid for. So it is where
+// a change of plan charged that period and is not made: none of the three says
+// so, and the account is asked. A page that
 // named another day is asked again with the one that applies, and nothing is
 // written (`SC-CANC-040`). A change of plan that is due and not made yet is made
 // before the cancellation is decided, unless the cancellation settles it: the
@@ -56,7 +58,7 @@ import { answeringRefusals } from '../errors/answering-refusals.js';
 import { SUBSCRIPTION_CONTRACT_REPOSITORY_TOKEN } from '../subscription-contract/subscription-contract.tokens.js';
 import { successorAgreement } from '../subscription-contract/contract-agreement.js';
 import { inForceOrSucceededSince } from '../subscription-contract/contract-runs-from.js';
-import { BookingLock, SUBSCRIPTION_CHANGED } from './booking-lock.js';
+import { BookingLock, StandingMoved, SUBSCRIPTION_CHANGED } from './booking-lock.js';
 import {
     decideCancellationFor,
     NO_NOTICE_PERIOD,
@@ -67,6 +69,7 @@ import {
     type CancellationNoticePeriods,
 } from './cancellation.js';
 import { cancellationTermsChanged } from './cancellation-terms-changed.js';
+import { SubscriberChargeService } from './charges/subscriber-charge.service.js';
 import { CONTRACT_FREEZE_PORT_TOKEN, type ContractFreezePort } from './contract-freeze.tokens.js';
 import { scheduledChangeKeepsTheVersion } from './features-the-change-binds.js';
 import { endContractAfter } from './freeze-contract-after.js';
@@ -165,6 +168,7 @@ type CancellationAuditEntry =
 interface CancellationDecided {
     readonly sub: SubscriptionUsageRecord;
     readonly decision: CancellationDecision;
+    readonly unchargedFrom: Date | null;
     readonly deletion: AnnouncedDeletion | null;
 }
 
@@ -174,6 +178,11 @@ type BoundVersion = { readonly id: string } | null | undefined;
 /** Where a cancellation lands, and the retirement on its way it was decided under. */
 interface CancellationUnderRetirement {
     readonly decision: CancellationDecision;
+    /**
+     * The end gone by it reaches back to, since the account held no period from
+     * there as it was decided; null where it reaches back to none.
+     */
+    readonly unchargedFrom: Date | null;
     readonly retirement: VersionRetiredNotice | null;
 }
 
@@ -262,6 +271,14 @@ export class SubscriptionCancellationService {
             SubscriptionBundleRepository,
             'listBySubscription'
         > | null = null,
+        // Where the installation keeps an account, it says which period the
+        // tenant has been charged for; without one nobody was.
+        @Optional()
+        @Inject(SubscriberChargeService)
+        private readonly charges: Pick<
+            SubscriberChargeService,
+            'holdAccountOf' | 'holdsAPeriodFrom'
+        > | null = null,
     ) {}
 
     /**
@@ -315,7 +332,7 @@ export class SubscriptionCancellationService {
                     foundUncancelled = true;
                     return this.decide(tenantId, sub, shown, now);
                 },
-                ({ decision }, tx) => this.write(tenantId, decision, now, tx),
+                (decided, tx) => this.write(tenantId, decided, now, tx),
             );
         } catch (error) {
             if (!(error instanceof CancellationOnRecord)) throw error;
@@ -434,10 +451,10 @@ export class SubscriptionCancellationService {
         // a customer end a term they are still inside — the one thing a
         // tenant's declaration may not do. Ending a contract on the spot is an
         // operator's act, and it goes through the operator's own path.
-        let { decision } = await this.projectCancellation(tenantId, sub, now);
+        let { decision, unchargedFrom } = await this.projectCancellation(tenantId, sub, now);
         if (await this.madeWhatWasDue(tenantId, sub, decision, now)) {
             sub = await this.uncancelled(tenantId);
-            ({ decision } = await this.projectCancellation(tenantId, sub, now));
+            ({ decision, unchargedFrom } = await this.projectCancellation(tenantId, sub, now));
         }
 
         // What the page showed has to be what the customer agreed to. Refused
@@ -469,7 +486,7 @@ export class SubscriptionCancellationService {
         if (disagrees || deletionDayDiffersFromShown(shown.expectedDeletesOn, deletion)) {
             throw cancellationTermsChanged({ ...decision, deletion });
         }
-        return { sub, decision, deletion };
+        return { sub, decision, unchargedFrom, deletion };
     }
 
     /**
@@ -490,13 +507,25 @@ export class SubscriptionCancellationService {
         return (await this.dueChanges?.makeDueChangeOf(tenantId, sub, now)) ?? false;
     }
 
-    /** Writes the cancellation `decision` on `tx`, the transaction of the lock. */
-    private write(
+    /**
+     * Writes the cancellation `decided` on `tx`, the transaction of the lock.
+     * One that reaches back is written only while the account still holds no
+     * period from there, asked in the account's turn: a change of plan charges
+     * before it takes the lock, and whichever of the two waits for that turn
+     * reads what the other wrote. Where it holds one by now, it is decided again.
+     */
+    private async write(
         tenantId: string,
-        decision: CancellationDecision,
+        { decision, unchargedFrom }: CancellationDecided,
         now: Date,
         tx: TransactionContext,
     ): Promise<CancelSubscriptionResult> {
+        if (unchargedFrom && this.charges) {
+            await this.charges.holdAccountOf(tenantId, tx);
+            if (await this.charges.holdsAPeriodFrom(tenantId, unchargedFrom, tx)) {
+                throw new StandingMoved();
+            }
+        }
         // Two further writes the decision implies, and neither is the client's
         // to ask for.
         //
@@ -726,10 +755,20 @@ export class SubscriptionCancellationService {
             noticeDays: number,
         ): Promise<CancellationUnderRetirement> => {
             const retirement = await this.pendingRetirement(sub.id, planVersion, now);
-            const decision = retirement
-                ? decideCancellationFor({ ...on, minimumTermUntil: null }, now, 0, timeZone)
-                : decideCancellationFor(on, now, noticeDays, timeZone);
-            return { decision: await this.notBeforeABooking(sub, decision, now), retirement };
+            const terms = retirement ? { ...on, minimumTermUntil: null } : on;
+            const days = retirement ? 0 : noticeDays;
+            const decide = (runningIsCharged: boolean) =>
+                decideCancellationFor(terms, now, days, timeZone, { runningIsCharged });
+            const asTheRowSays = decide(false);
+            const reachesBack = asTheRowSays.effectiveAt < now;
+            const isCharged =
+                reachesBack && (await this.paysPast(tenantId, asTheRowSays.effectiveAt));
+            const decision = isCharged ? decide(true) : asTheRowSays;
+            return {
+                decision: await this.notBeforeABooking(sub, decision, now),
+                unchargedFrom: reachesBack && !isCharged ? asTheRowSays.effectiveAt : null,
+                retirement,
+            };
         };
 
         const asItStands = await decided(read, sub.planVersion, notice.asItStands);
@@ -741,6 +780,15 @@ export class SubscriptionCancellationService {
             versionOnceTheChangeIsMade(sub),
             notice.onceTheDueChangeIsMade,
         );
+    }
+
+    /**
+     * Whether the account of `tenantId` holds a period from `end`, which leaving
+     * there would pay for in vain: a plan change made that day charged it before
+     * it was refused.
+     */
+    private async paysPast(tenantId: string, end: Date): Promise<boolean> {
+        return (await this.charges?.holdsAPeriodFrom(tenantId, end)) ?? false;
     }
 
     /**

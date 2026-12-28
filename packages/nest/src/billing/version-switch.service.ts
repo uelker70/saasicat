@@ -62,7 +62,8 @@ import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js'
 import { answeringRefusals } from '../errors/answering-refusals.js';
 import { codedError } from '../errors/coded-error.js';
 import { recordChargesAfter } from './charges/record-charges-after.js';
-import { SubscriberChargeService } from './charges/subscriber-charge.service.js';
+import { recordChargesOfAddOnsBefore } from './charges/record-charges-before.js';
+import { SubscriberChargeService, type BookingMoved } from './charges/subscriber-charge.service.js';
 import {
     CONTRACT_FREEZE_PORT_TOKEN,
     type ContractFreezePort,
@@ -162,7 +163,8 @@ export class VersionSwitchService {
                 { lock: this.lock, logger: this.logger, what: 'a version switch' },
                 tenantId,
                 now,
-                () => this.decide(tenantId, planVersionId, now, { addOnsShown, classShown }),
+                (_at, moved) =>
+                    this.decide(tenantId, planVersionId, now, { addOnsShown, classShown, moved }),
                 (decision, tx, running) =>
                     decision.atTermEnd
                         ? this.scheduleAtTermEnd(tenantId, decision, now, tx)
@@ -183,7 +185,7 @@ export class VersionSwitchService {
         tenantId: string,
         planVersionId: string,
         now: Date,
-        { addOnsShown, classShown }: OfferAsShown,
+        { addOnsShown, classShown, moved }: OfferAsShown & { readonly moved: BookingMoved },
     ): Promise<SwitchDecided> {
         const sub = await this.subscriptions.findForTenant(tenantId);
         if (!sub) {
@@ -224,6 +226,7 @@ export class VersionSwitchService {
             );
             return { sub, offer, atTermEnd, contract: null };
         }
+        const { addOnsEnding } = offer;
         const contract = await composeTheContract(
             this.contractFreeze,
             tenantId,
@@ -231,10 +234,13 @@ export class VersionSwitchService {
                 plan: sub.plan,
                 planVersionId: offer.offered.planVersionId,
                 boundAt: now,
-                addOnsEnding: offer.addOnsEnding,
+                addOnsEnding,
             },
             contractUnlessTrialOf(sub, now),
         );
+        // Once nothing refuses the switch: what the add-ons it ends owe for the
+        // time before, which no later run charges.
+        await recordChargesOfAddOnsBefore(this.charges, tenantId, addOnsEnding, now, moved);
         return { sub, offer, atTermEnd, contract };
     }
 

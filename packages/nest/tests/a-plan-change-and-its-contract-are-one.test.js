@@ -160,6 +160,10 @@ function theRoute(subscription, { freeze, check } = {}) {
                 calls.charged.push(tenantId);
                 return [];
             },
+            // No add-on runs beside these plans.
+            async recordChargesOfAddOnsBefore() {
+                return [];
+            },
         },
     });
     const change = (plan, billingCycle) =>
@@ -343,7 +347,10 @@ function aSwitch({ freeze } = {}) {
         write,
         { ...NAMES_AS_WRITTEN, invalidateTenant() {} },
         contractFreeze.port,
-        { recordDueCharges: async (tenantId) => calls.charged.push(tenantId) },
+        {
+            recordDueCharges: async (tenantId) => calls.charged.push(tenantId),
+            recordChargesOfAddOnsBefore: async () => [],
+        },
         null,
         null,
         bookingLockOver({ subscriptionUsage: subscriptions, transactions }),

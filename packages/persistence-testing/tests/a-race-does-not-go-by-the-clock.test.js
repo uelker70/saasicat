@@ -68,8 +68,14 @@ const WAITS = [
     'two cancellations of an invoice at the same moment: one is written, the other is refused',
     'of a lift and a beginning that lock one reason, the second sees it lifted',
     'a lift of a reason locked with every reason of its tenant waits, and finds it lifted',
-    'is not opened beside a transaction that opened it and commits first',
-    'is opened beside a transaction that opened it and rolls back',
+    // Both writes that open a period run these two, so each is named with its own.
+    ...[
+        'the first period of a booking made without one',
+        'the next period of a booking whose period is over',
+    ].flatMap((period) => [
+        `${period} is not opened beside a transaction that opened it and commits first`,
+        `${period} is opened beside a transaction that opened it and rolls back`,
+    ]),
     ...FIRST_COMES_FIRST,
 ];
 

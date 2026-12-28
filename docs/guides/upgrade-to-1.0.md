@@ -9764,27 +9764,48 @@ There is no codemod step and no migration: the compiler names the calls of step 
 cancellation or a change recorded before the update keeps its day.
 
 **Requirement identifiers** you wrote down: `SC-CHG-045` and `SC-CANC-044` are new, `SC-CANC-045`
-supersedes `SC-CANC-042`, `SC-BUN-103` supersedes `SC-BUN-073`, and `SC-PRIC-150` supersedes
-`SC-PRIC-149`: a month skipped before a cancellation that was declared late is charged as well.
+supersedes `SC-CANC-042`, and `SC-BUN-103` supersedes `SC-BUN-073`. A month skipped before a
+cancellation that was declared late is charged as well (`SC-PRIC-151`).
 
-### A plan change names what it still charges for the time before it
+### A change of rhythm before a late renewal charges the time in between
 
 A change into a longer rhythm opens a billing period of its own. What nobody has charged yet for the
-time before is charged first, invoiced separately (`SC-PRIC-148`). The preview did not say so:
-where your renewal job had opened December and not charged it, a change from 49 a month to 990 a year
-on 16 December showed 964.71, and the tenant was invoiced 49.00 and 964.71. The amounts are the same
-now, and the page names the 49.00 before the tenant confirms:
+time before is charged first, invoiced separately (`SC-PRIC-148`). Two things about it are new: that
+holds for the periods your renewal job has not opened yet as well, and the tenant reads the amount
+before they confirm (`SC-CHG-046`, `SC-CHG-047`, `SC-PRIC-151`).
 
-| the tenant reads       | before | now                                 |
-| ---------------------- | ------ | ----------------------------------- |
-| for the change         | 964.71 | 964.71                              |
-| for the time before it | –      | 49.00 for 1 December to 31 December |
+| on STANDARD at 49 a month, to a plan at 990 a year | before                                    | now                                                           |
+| -------------------------------------------------- | ----------------------------------------- | ------------------------------------------------------------- |
+| paid to 1 December, no renewal yet, on 10 December | shows 990.00; charges 990.00, no December | shows 955.23 and 49.00 for December; charges 49.00 and 955.23 |
+| December opened and not charged, on 16 December    | shows 964.71; charges 49.00 and 964.71    | shows 964.71 and 49.00 for December; charges 49.00 and 964.71 |
+| December charged, on 16 December                   | shows and charges 964.71                  | the same, and nothing is named for the time before            |
+
+In the first row the tenant pays less for the year, since the rest of December, 22 of its 31 days, is
+set off, and pays the December they had for nothing before: 1,004.23 instead of 990.00. The account
+now holds the same whether your job or the change comes first. An activation, a scheduled change, a
+return and a checkout offer concluded for a tenant whose subscription ended charge the time before
+in the same way. A downgrade asked for in the same gap waits for the end of the period that runs, as
+[above](#a-late-renewal-no-longer-moves-the-day-a-tenant-leaves-or-changes-plan): moved from 99 to
+49 on 10 December, December costs 99.
+
+A change in the same rhythm opens no period, so your renewal job still charges the plan and the
+add-ons that run on. An add-on the change ends is not renewed any more, so the change charges it
+first, and credits its rest. The same holds for a newer version of the plan taken at once.
+
+| STANDARD at 49 with DMS at 15, both paid to 1 December, no renewal yet, on 21 December | before                                        | now                                                       |
+| -------------------------------------------------------------------------------------- | --------------------------------------------- | --------------------------------------------------------- |
+| to BUSINESS at 99, which includes DMS                                                  | shows 0.00; charges 17.74, no December of DMS | shows 12.42 and 15.00 for DMS; charges 15.00 and 12.42    |
+| to a version of STANDARD at 52, which includes DMS                                     | shows 0.00; charges 1.06, no December of DMS  | shows 0.00 and 15.00 for DMS; charges 15.00, credits 4.26 |
+
+The 5.32 for DMS from 21 to 31 December, 11 of 31 days, are taken off in both rows.
 
 The preview of a plan change (`POST billing/plan/preview`) and the offer of a newer version
 (`GET billing/version-offer`) carry it as `openPeriods`: the amount in `net`, `from` and `until`
 with their days beside them, and `addOns`, the names of the add-ons where the amount is theirs alone,
-`null` where it is the whole subscription's. `openPeriods` itself is `null` where nothing is still
-charged. Taken in the rhythm the subscription is billed in, a newer version charges nothing of it.
+`null` where it is the whole subscription's. A change in the same rhythm and a newer version charge
+and name the periods of the add-ons they end that no renewal has opened. One your renewal opened and
+nobody has charged yet is charged by the next `recordDueCharges`, like the plan's, and is not named.
+`openPeriods` itself is `null` where the change charges nothing first.
 
 1. **If a page of yours shows a plan change or the offer of a newer version**, show `openPeriods`
    beside `dueNet` where it is not `null`; it is in none of the other amounts. The last day it covers
@@ -9799,10 +9820,39 @@ charged. Taken in the rhythm the subscription is billed in, a newer version char
    `openPeriodsCharged` with `{from}`, `{lastDay}` and `{amount}`, and `openPeriodsOfAddOnsCharged`
    with `{addOns}` beside them. The compiler names both.
 5. **If you put a service of your own in the place of `SubscriberChargeService`**, give it
-   `accountBeforeAPeriodOpenedAt(tenantId, at)` in place of `restSetOffAt`. It answers the rest as
-   `restNet` and what is still charged as `openPeriods`, or `null` where nothing can be charged.
+   `accountBeforeAPeriodOpenedAt(tenantId, at, tx?)` in place of `restSetOffAt`. It answers the rest
+   as `restNet` and what is still charged as `openPeriods`, or `null` where nothing can be charged.
+   `recordChargesBefore` charges the periods no renewal has opened too, and `creditOfEnding` takes
+   `{ chargesBefore }` as its last argument: whether the caller charges them first. Four methods are
+   new: `recordChargesBeforeOn(tenantId, movesAt, tx)` does the same on a transaction the caller has
+   open. `recordChargesOfAddOnsBefore(tenantId, subscriptionBundleIds, endsAt, onMoved?)` charges the
+   add-ons named alone, and `accountBeforeAddOnsEndAt(tenantId, ending, at)` answers what that will
+   come to as `openPeriods` and what each end credits as `credits`. `holdsAPeriodFrom(tenantId, at)`
+   says whether a period from `at` on is charged, of the plan or of an add-on that ran by then. Where
+   one of them moves an add-on on, tell its `onMoved`, or the change it runs in is refused once as
+   changed.
+6. **If a way of your own concludes a subscription**, call `recordWhatWaited` wherever
+   `makeWhatWasDueBeforeTheEnd` answers `true`, as before. It answers so now for every tenant with a
+   subscription, where you keep an account, not only where a plan change was due before an end: a
+   subscription can run on after the contract it was sold under has run out, and what it owes until
+   the next contract is charged before that one is concluded.
+   `reportWhatIsLeftUncharged` is gone: on a transaction of your own, call
+   `recordWhatWaitedOn(tenantId, now, tx)`, which charges there what the subscription owes.
+   `CheckoutOfferService.conclude` does so with your `tx`. It holds the tenant's account until you
+   commit: call `recordDueCharges` for that tenant after the commit, not inside the transaction.
+7. **If you implement `SubscriptionBundleRepository` yourself**, add
+   `openNextPeriod(subscriptionBundleId, input, tx?)`: one conditional statement that moves a booking
+   to the period in `input`, only while its period ends at `input.expectedPeriodEnd` and its
+   cancellation stands as read, and answers `null` otherwise. It is called by a change that opens a
+   billing window, and by a change in the same rhythm or a newer version for the add-ons it ends. The
+   compiler names a repository without it, and the persistence contract
+   (`@saasicat/persistence-testing`) checks it.
 
-There is no codemod step and no migration.
+There is no codemod step and no migration. What was charged before the update stays as it is.
+
+**Requirement identifiers** you wrote down: `SC-CHG-046` is new, `SC-CHG-047` supersedes
+`SC-CHG-044`, `SC-BUN-104` supersedes `SC-BUN-097`, and `SC-PRIC-151` supersedes `SC-PRIC-149` by way
+of `SC-PRIC-150`.
 
 ## What the codemod leaves to you
 

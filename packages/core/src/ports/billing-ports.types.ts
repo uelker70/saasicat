@@ -562,6 +562,34 @@ export interface SubscriptionBundleRepository {
         input: OpenFirstPeriodInput,
         tx?: TransactionContext,
     ): Promise<SubscriptionBundleRecord | null>;
+    /**
+     * Moves the booking `subscriptionBundleId` on from the period that ended at
+     * `input.expectedPeriodEnd` to the one named, and answers it as it now
+     * stands. Null, writing nothing, where its period ends at another moment by
+     * now, its cancellation does not stand as `input.whileCancellation` says it
+     * was read, it is not a booking of `input.subscriptionId`, or it is gone.
+     * Nothing else of it changes. One conditional statement, so it never writes
+     * over what a renewal opened meanwhile.
+     *
+     * The platform calls it while the application's renewal is late, for every
+     * booking whose periods a change charges first: all of them where the
+     * change opens a billing window of the plan's own, and those it ends where
+     * it runs in the same rhythm or is a newer version of the plan. The
+     * booking's row has to name the last period charged. Left on the one
+     * before, the next renewal would count on from there by the plan's new day,
+     * into days that are charged already; and where the change is refused once
+     * it charged, a cancellation would end the booking before a period it paid.
+     *
+     * Where `tx` is given, the write and the read it answers from go on it, as
+     * `openFirstPeriod`'s do: the charges stand on the same transaction. A
+     * store that ignores `tx` moves the booking for good even where the charges
+     * roll back.
+     */
+    openNextPeriod(
+        subscriptionBundleId: string,
+        input: OpenNextPeriodInput,
+        tx?: TransactionContext,
+    ): Promise<SubscriptionBundleRecord | null>;
 }
 
 /** What opening the first period of a booking made without one is told to write. */
@@ -580,6 +608,12 @@ export interface OpenFirstPeriodInput {
     readonly whileCancellation: BookingCancellationRead;
     readonly periodStart: Date;
     readonly periodEnd: Date;
+}
+
+/** What moving a booking on to a later period is told to write. */
+export interface OpenNextPeriodInput extends OpenFirstPeriodInput {
+    /** The end of the period the caller read the booking in: the write is conditional on it. */
+    readonly expectedPeriodEnd: Date;
 }
 
 /** What putting back a booking ended at once is told to write. */

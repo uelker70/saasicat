@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 
 import { FakeSubscriptionBundleRepository } from '../dist/testing/index.js';
 
-// The shipped fake answers `openFirstPeriod` as the persistence contract
-// requires of a real store, so a test written against it meets the null a
+// The shipped fake answers `openFirstPeriod` and `openNextPeriod` as the
+// persistence contract requires of a real store, so a test written against it meets the null a
 // booking that is billed, cancelled since it was read or somebody else's gets
 // in production.
 
@@ -33,6 +33,13 @@ async function aBooking(written = {}) {
         booking,
         open: ({ id = booking.id, subscriptionId = 'sub-1', read = booking } = {}) =>
             repository.openFirstPeriod(id, { subscriptionId, whileCancellation: read, ...PERIOD }),
+        openNext: ({ id = booking.id, subscriptionId = 'sub-1', read = booking } = {}) =>
+            repository.openNextPeriod(id, {
+                subscriptionId,
+                whileCancellation: read,
+                expectedPeriodEnd: PERIOD.periodStart,
+                ...PERIOD,
+            }),
     };
 }
 
@@ -98,4 +105,40 @@ describe('the fake booking store opens a first period', () => {
         assert.equal(await open({ id: 'sub-bundle-none' }), null);
         assert.deepEqual(await repository.findById(booking.id), booking);
     });
+});
+
+describe('the fake booking store opens the next period', () => {
+    /** Billed for the month `PERIOD` follows. */
+    const BILLED = {
+        currentPeriodStart: new Date('2026-10-16T00:00:00.000Z'),
+        currentPeriodEnd: PERIOD.periodStart,
+    };
+
+    test('of a booking whose period is over, once, and changes nothing else of it', async () => {
+        const { repository, booking, openNext } = await aBooking(BILLED);
+
+        const opened = await openNext();
+
+        assert.deepEqual(opened, {
+            ...booking,
+            currentPeriodStart: PERIOD.periodStart,
+            currentPeriodEnd: PERIOD.periodEnd,
+        });
+        assert.equal(await openNext(), null, 'it is in that period already');
+        assert.deepEqual(await repository.findById(booking.id), opened);
+    });
+
+    for (const [what, written, asked] of [
+        ['without a period', {}, {}],
+        ['of another subscription', BILLED, { subscriptionId: 'sub-2' }],
+        ['that is not there', BILLED, { id: 'sub-bundle-none' }],
+        ['whose cancellation moved since it was read', BILLED, { read: CANCELLED }],
+    ]) {
+        test(`never of a booking ${what}`, async () => {
+            const { repository, booking, openNext } = await aBooking(written);
+
+            assert.equal(await openNext(asked), null);
+            assert.deepEqual(await repository.findById(booking.id), booking);
+        });
+    }
 });

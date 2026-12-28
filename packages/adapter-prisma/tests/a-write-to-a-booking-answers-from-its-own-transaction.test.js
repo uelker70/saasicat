@@ -1,5 +1,6 @@
-// `PrismaSubscriptionBundleRepository.endNow` and `openFirstPeriod` answer the
-// booking as the write left it, read on the client it was written on.
+// `PrismaSubscriptionBundleRepository.endNow`, `openFirstPeriod` and
+// `openNextPeriod` answer the booking as the write left it, read on the client
+// it was written on.
 //
 // An application that serves its tenants under row-level security overrides
 // `findById` for its own requests: the override reads through a frame of its
@@ -87,36 +88,41 @@ test('an end at once on a transaction answers the booking as the end left it, wh
     );
 });
 
-test('a first period opened on a transaction answers the booking with it, whatever `findById` answers', async () => {
-    const unbilled = {
-        ...BOOKING,
-        currentPeriodStart: null,
-        currentPeriodEnd: null,
-        canceledAt: null,
-        canceledEffectiveAt: null,
-    };
-    const committed = { ...unbilled };
-    const store = new ReadsBesideTheTransaction(clientOver(committed), committed);
+const FIRST = { currentPeriodStart: null, currentPeriodEnd: null };
+const OVER = {
+    currentPeriodStart: new Date('2026-10-16T00:00:00.000Z'),
+    currentPeriodEnd: NOW,
+};
+for (const [what, before, open] of [
+    ['a first period', FIRST, (store, input, tx) => store.openFirstPeriod(BOOKING.id, input, tx)],
+    [
+        'the next period',
+        OVER,
+        (store, input, tx) =>
+            store.openNextPeriod(BOOKING.id, { ...input, expectedPeriodEnd: NOW }, tx),
+    ],
+]) {
+    test(`${what} opened on a transaction answers the booking with it, whatever \`findById\` answers`, async () => {
+        const read = { ...BOOKING, ...before, canceledAt: null, canceledEffectiveAt: null };
+        const committed = { ...read };
+        const store = new ReadsBesideTheTransaction(clientOver(committed), committed);
 
-    const opened = await store.openFirstPeriod(
-        BOOKING.id,
-        {
-            subscriptionId: BOOKING.subscriptionId,
-            whileCancellation: unbilled,
-            periodStart: NOW,
-            periodEnd: DECLARED,
-        },
-        clientOver({ ...unbilled }),
-    );
+        const opened = await open(
+            store,
+            {
+                subscriptionId: BOOKING.subscriptionId,
+                whileCancellation: read,
+                periodStart: NOW,
+                periodEnd: DECLARED,
+            },
+            clientOver({ ...read }),
+        );
 
-    assert.deepEqual(
-        [opened.currentPeriodStart, opened.currentPeriodEnd],
-        [NOW, DECLARED],
-        'the answer is the booking as it stood before the write',
-    );
-    assert.equal(
-        committed.currentPeriodStart,
-        null,
-        'the period was written beside its transaction',
-    );
-});
+        assert.deepEqual(
+            [opened.currentPeriodStart, opened.currentPeriodEnd],
+            [NOW, DECLARED],
+            'the answer is the booking as it stood before the write',
+        );
+        assert.deepEqual(committed, read, 'the period was written beside its transaction');
+    });
+}

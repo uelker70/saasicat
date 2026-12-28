@@ -725,7 +725,7 @@ describe('what ends at once in between, as at any other time', () => {
         });
     }
 
-    // @requirement SC-PRIC-150 — Every period of a subscription is charged, at the price in force when it starts
+    // @requirement SC-PRIC-151 — Every period of a subscription is charged, at the price in force when it starts
     test('one the operator ends under a withdrawal: that moment, and December stays uncharged', async (t) => {
         const tenant = await aTenantChangingItsPlan(t, {
             startedAt: NOVEMBER,

@@ -89,7 +89,7 @@ describe('a period of an add-on paid before its plan changed', () => {
 
 // A year begins and ends on the same day of one month, which may be too short to
 // tell the 30th from the 31st.
-// @requirement SC-BUN-097 — Where a plan's billing day moves, its add-on pays each day once
+// @requirement SC-BUN-104 — Where a plan's billing day moves, its add-on pays each day once
 describe('months of an add-on beside a year of its plan, once the plan is billed on the 31st', () => {
     for (const [what, since, changes] of [
         ['since 30 September, opened anew on 31 October', '2026-09-30', [['2026-10-31']]],
@@ -177,7 +177,7 @@ test('a month beside which the account holds no period of the plan is read by it
 
 // A run that fails leaves a period of DMS uncharged, and the next one that
 // succeeds finds it, after the plan changed.
-// @requirement SC-BUN-097 — Where a plan's billing day moves, its add-on pays each day once
+// @requirement SC-BUN-104 — Where a plan's billing day moves, its add-on pays each day once
 describe('periods of an add-on charged for the first time after its plan changed', () => {
     /** `subscription` changed on 16 November, with no charge of DMS from `missing` on. */
     async function changedWithoutChargesFrom(missing, subscription) {

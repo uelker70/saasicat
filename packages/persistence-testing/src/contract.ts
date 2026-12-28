@@ -22379,7 +22379,48 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 });
             });
 
-            describe('the first period of a booking made without one', () => {
+            /** The end of the period a booking was in before, which its next one follows. */
+            const PERIOD_OVER = new Date('2026-11-16T00:00:00.000Z');
+
+            /** The two writes that open a period of a booking, and how the booking stands before each. */
+            interface PeriodOpening {
+                what: string;
+                key: string;
+                /** What a repository without it declares; null where every repository has it. */
+                gap: ContractGap | null;
+                /** The period the booking is written with. */
+                standsIn: Partial<CreateSubscriptionBundleData>;
+                /** What the repository opens it with, undefined where it has no such write. */
+                writeOf: (
+                    repository: SubscriptionBundleRepository,
+                ) => SubscriptionBundleRepository['openFirstPeriod'];
+            }
+            const PERIOD_OPENINGS: readonly PeriodOpening[] = [
+                {
+                    what: 'the first period of a booking made without one',
+                    key: 'first-period',
+                    gap: 'bookingsFirstPeriodOpened',
+                    standsIn: {},
+                    writeOf: (repository) => repository.openFirstPeriod?.bind(repository),
+                },
+                {
+                    what: 'the next period of a booking whose period is over',
+                    key: 'next-period',
+                    gap: null,
+                    standsIn: {
+                        currentPeriodStart: new Date('2026-10-20T00:00:00.000Z'),
+                        currentPeriodEnd: PERIOD_OVER,
+                    },
+                    writeOf: (repository) => (id, input, tx) =>
+                        repository.openNextPeriod(
+                            id,
+                            { ...input, expectedPeriodEnd: PERIOD_OVER },
+                            tx,
+                        ),
+                },
+            ];
+
+            function openingAPeriod({ key: opening, gap, standsIn, writeOf }: PeriodOpening): void {
                 const PERIOD = {
                     periodStart: new Date('2026-11-16T00:00:00.000Z'),
                     periodEnd: new Date('2026-12-16T00:00:00.000Z'),
@@ -22390,17 +22431,18 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 };
 
                 /**
-                 * A booking of `tenantId` committed with `written` and no
-                 * period unless that names one, then cancelled as `cancelled`
-                 * says; how a caller reads it, and what opens its first period
-                 * from that read. Undefined where the store cannot run it.
+                 * A booking of `tenantId` committed with `written`, in the
+                 * period this write starts from unless that names one, then
+                 * cancelled as `cancelled` says; how a caller reads it, and
+                 * what opens its period from that read. Undefined where the
+                 * store cannot run it.
                  */
                 async function booked(
                     t: TestContext,
                     tenantId: string,
                     {
                         locking = false,
-                        written = {},
+                        written,
                         cancelled = null,
                     }: {
                         locking?: boolean;
@@ -22411,16 +22453,17 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     const scenario = await bookable(t, { locking });
                     if (!scenario) return undefined;
                     const { repository, subscribe, bookingOn } = scenario;
-                    const openFirstPeriod = repository.openFirstPeriod?.bind(repository);
-                    if (!openFirstPeriod) {
-                        missing(t, 'bookingsFirstPeriodOpened');
+                    const openPeriod = writeOf(repository);
+                    if (!openPeriod) {
+                        assert.ok(gap, 'a write every repository has');
+                        missing(t, gap);
                         return undefined;
                     }
                     const subscriptionId = await subscribe(tenantId);
                     const { id } = await repository.add({
                         ...bookingOn(subscriptionId),
                         billingCycle: 'MONTHLY',
-                        ...written,
+                        ...(written ?? standsIn),
                     });
                     if (cancelled) await repository.cancel(id, cancelled);
                     const read = async () => {
@@ -22436,12 +22479,12 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                         read,
                         before,
                         open: (tx?: TransactionContext, period = PERIOD) =>
-                            openFirstPeriod(
+                            openPeriod(
                                 id,
                                 { subscriptionId, whileCancellation: before, ...period },
                                 tx,
                             ),
-                        openFirstPeriod,
+                        openPeriod,
                     };
                 }
 
@@ -22465,7 +22508,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 ];
                 for (const { what, key, cancelled } of READ) {
                     test(`is opened and answered for a booking read as ${what} and still so, and nothing else of it changes`, async (t) => {
-                        const booking = await booked(t, `tenant-first-period-read-${key}`, {
+                        const booking = await booked(t, `tenant-${opening}-read-${key}`, {
                             cancelled,
                         });
                         if (!booking) return;
@@ -22544,7 +22587,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 ];
                 for (const { what, key, cancelled, write } of SINCE) {
                     test(`is not opened where another request ${what} since it was read, and the booking stays as it is`, async (t) => {
-                        const booking = await booked(t, `tenant-first-period-since-${key}`, {
+                        const booking = await booked(t, `tenant-${opening}-since-${key}`, {
                             cancelled,
                         });
                         if (!booking) return;
@@ -22564,7 +22607,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     written: Partial<CreateSubscriptionBundleData>;
                 }> = [
                     {
-                        what: 'has a period',
+                        what: 'is in another period',
                         key: 'billed',
                         written: { currentPeriodStart: EARLIER, currentPeriodEnd: LATER },
                     },
@@ -22581,7 +22624,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 ];
                 for (const { what, key, written } of LEFT) {
                     test(`is not opened for a booking that ${what}, which stays as it is`, async (t) => {
-                        const booking = await booked(t, `tenant-first-period-${key}`, { written });
+                        const booking = await booked(t, `tenant-${opening}-${key}`, { written });
                         if (!booking) return;
 
                         assert.equal(await booking.open(), null);
@@ -22590,12 +22633,12 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 }
 
                 test('is not opened for a booking of another tenant, nor for one that is not there', async (t) => {
-                    const booking = await booked(t, 'tenant-first-period-untouched');
+                    const booking = await booked(t, `tenant-${opening}-untouched`);
                     if (!booking) return;
-                    const another = await booking.subscribe('tenant-first-period-asking');
+                    const another = await booking.subscribe(`tenant-${opening}-asking`);
 
                     assert.equal(
-                        await booking.openFirstPeriod(booking.id, {
+                        await booking.openPeriod(booking.id, {
                             subscriptionId: another,
                             whileCancellation: booking.before,
                             ...PERIOD,
@@ -22604,7 +22647,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     );
                     assert.deepEqual(await booking.read(), booking.before);
                     assert.equal(
-                        await booking.openFirstPeriod(NO_SUCH_BOOKING, {
+                        await booking.openPeriod(NO_SUCH_BOOKING, {
                             subscriptionId: booking.subscriptionId,
                             whileCancellation: booking.before,
                             ...PERIOD,
@@ -22614,7 +22657,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 });
 
                 test('is opened once, however many open it at once', async (t) => {
-                    const booking = await booked(t, 'tenant-first-period-raced');
+                    const booking = await booked(t, `tenant-${opening}-raced`);
                     if (!booking) return;
                     const ends = ['2026-12-16', '2027-01-16', '2027-02-16'];
 
@@ -22634,7 +22677,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 });
 
                 test('written on a transaction that rolls back is not written', async (t) => {
-                    const booking = await booked(t, 'tenant-first-period-rolled-back');
+                    const booking = await booked(t, `tenant-${opening}-rolled-back`);
                     if (!booking) return;
                     const givenUp = new Error('the caller gives up after opening the period');
 
@@ -22650,7 +22693,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 });
 
                 test('written on a transaction is answered and seen on it, and elsewhere only once it commits', async (t) => {
-                    const booking = await booked(t, 'tenant-first-period-on-its-transaction');
+                    const booking = await booked(t, `tenant-${opening}-on-its-transaction`);
                     if (!booking) return;
                     const { repository, id } = booking;
 
@@ -22672,7 +22715,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 });
 
                 test('not opened on a transaction leaves it to write on and commit', async (t) => {
-                    const booking = await booked(t, 'tenant-first-period-refused', {
+                    const booking = await booked(t, `tenant-${opening}-refused`, {
                         written: { currentPeriodStart: EARLIER, currentPeriodEnd: LATER },
                     });
                     if (!booking) return;
@@ -22733,7 +22776,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
 
                 for (const { what, key, cancelled, write } of HELD) {
                     test(`is not opened beside a transaction that ${what} and commits first`, async (t) => {
-                        const booking = await booked(t, `tenant-first-period-beside-${key}`, {
+                        const booking = await booked(t, `tenant-${opening}-beside-${key}`, {
                             locking: true,
                             cancelled,
                         });
@@ -22747,7 +22790,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     });
 
                     test(`is opened beside a transaction that ${what} and rolls back`, async (t) => {
-                        const booking = await booked(t, `tenant-first-period-despite-${key}`, {
+                        const booking = await booked(t, `tenant-${opening}-despite-${key}`, {
                             locking: true,
                             cancelled,
                         });
@@ -22764,7 +22807,10 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                         assert.deepEqual(await booking.read(), beside);
                     });
                 }
-            });
+            }
+            for (const opening of PERIOD_OPENINGS) {
+                describe(opening.what, () => openingAPeriod(opening));
+            }
 
             // @requirement SC-BUN-098
             test('a transaction that locks the subscription after a booking was written under the lock reads it', async (t) => {

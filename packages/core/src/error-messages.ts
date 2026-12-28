@@ -317,7 +317,7 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
     CANCELLATION_LOCKS_THE_CYCLE:
         'This subscription is cancelled, so its billing cycle cannot change. The plan can — keep the current cycle to change it today.',
     ADD_ON_ENDS_WITH_CHANGE:
-        '{bundleName} is included in {coveredBy}. Your add-on ends with this change, and we credit you {creditNet} {currency} of what you paid for it.',
+        '{bundleName} is included in {coveredBy}. Your add-on ends with this change, and we credit you {creditNet} {currency} for the time after that.',
     ADD_ON_ENDS_WITH_CHANGE_NOTHING_TO_CREDIT:
         '{bundleName} is included in {coveredBy}, so your add-on ends with this change.',
     ADD_ON_ENDS_WITH_BOOKING:

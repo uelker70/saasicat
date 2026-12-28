@@ -31,6 +31,10 @@
 // an add-on it ends that a run moved meanwhile — throws, rolling back with the
 // transaction, and is not decided again: what moved is what was decided on.
 //
+// What none of those rows says is said by whoever finds it (`StandingMoved`):
+// the account holds a period charged since a cancellation was decided, or an
+// add-on moved while its period was charged. It counts as any of them moved.
+//
 // The end of a contract when its subscription ends is written under the same
 // lock, and from the subscription as it stands there rather than from a
 // decision (`writeAsItStands`): the end at once, the cancellation and the
@@ -75,6 +79,18 @@ export const SUBSCRIPTION_CHANGED = {
 };
 
 /**
+ * Thrown by a decision, or by a write under the lock, that finds moved what it
+ * stands on where no row the lock compares says so. Nothing of it is written,
+ * and the lock goes on as where one of those rows had moved: decides again, or
+ * refuses. Where no lock is asked it reaches the caller as that refusal.
+ */
+export class StandingMoved extends ConflictException {
+    constructor() {
+        super(SUBSCRIPTION_CHANGED);
+    }
+}
+
+/**
  * How often a booking, or a change a run makes, is decided before it is given
  * up. Each attempt that loses had a conclusion, a plan change or another
  * booking of the same tenant committed between its decision and its lock; a
@@ -112,8 +128,16 @@ export interface UnderTheBookingLock {
     readonly running: readonly SubscriptionBundleRecord[];
 }
 
-/** Decides a write made at `at`, before the lock; a refusal throws. */
-export type DecideABooking<D> = (at: Date) => Promise<D>;
+/**
+ * Decides a write made at `at`, before the lock; a refusal throws. A decision
+ * that itself moves a booking on to a period already begun, as charging what
+ * came before the change does (`recordChargesBefore`), says so to `moved`, or
+ * the lock would read its own write as another's.
+ */
+export type DecideABooking<D> = (
+    at: Date,
+    moved: (booking: SubscriptionBundleRecord) => void,
+) => Promise<D>;
 
 /**
  * Writes what was decided, on the lock's transaction, beside the bookings
@@ -264,9 +288,24 @@ export class BookingLock {
      * One decision at `at` and its write under the lock, or `MOVED` where
      * what it stood on moved before the lock was taken: then nothing is
      * written. The standing is read before the decision, so a move the
-     * decision itself read is a move too.
+     * decision itself read is a move too. One it made and told is none, and
+     * one the decision or the write found itself is one (`StandingMoved`).
      */
     private async attempt<D, R>(
+        tenantId: string,
+        at: Date,
+        decide: DecideABooking<D>,
+        write: WriteABooking<D, R>,
+    ): Promise<BookingWrittenUnderTheLock<D, R> | typeof MOVED> {
+        try {
+            return await this.decideAndWrite(tenantId, at, decide, write);
+        } catch (error) {
+            if (error instanceof StandingMoved) return MOVED;
+            throw error;
+        }
+    }
+
+    private async decideAndWrite<D, R>(
         tenantId: string,
         at: Date,
         decide: DecideABooking<D>,
@@ -277,11 +316,16 @@ export class BookingLock {
             await this.subscriptions.findByTenantId(tenantId),
             at,
         );
-        const decided = await decide(at);
+        const moved = new Map<string, SubscriptionBundleRecord>();
+        const decided = await decide(at, (booking) => moved.set(booking.id, booking));
+        const expected = {
+            ...read,
+            running: read.running.map((booking) => inThePeriodOf(moved.get(booking.id), booking)),
+        };
         const written = await this.transactions.run(async (tx) => {
             const locked = await this.subscriptions.findByTenantIdLocked(tenantId, tx);
             const standing = await this.standingOf(tenantId, locked, at, tx);
-            if (!isDeepStrictEqual(standing, read)) return MOVED;
+            if (!isDeepStrictEqual(standing, expected)) return MOVED;
             return { result: await write(decided, tx, standing.running) };
         });
         if (written === MOVED) return MOVED;
@@ -340,4 +384,18 @@ export class BookingLock {
             }))
             .sort((a, b) => compareBookingIds(a.id, b.id));
     }
+}
+
+/**
+ * `booking` in the period `moved` stands in, where the decision moved it. Only
+ * the period is taken over: what another request changed of the booking before
+ * that still counts as moved.
+ */
+function inThePeriodOf(
+    moved: SubscriptionBundleRecord | undefined,
+    booking: SubscriptionBundleRecord,
+): SubscriptionBundleRecord {
+    if (!moved) return booking;
+    const { currentPeriodStart, currentPeriodEnd, updatedAt } = moved;
+    return { ...booking, currentPeriodStart, currentPeriodEnd, updatedAt };
 }

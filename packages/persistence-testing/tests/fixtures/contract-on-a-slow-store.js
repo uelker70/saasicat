@@ -121,6 +121,7 @@ const WRITES_BESIDE = [
     ['subscriberPaymentRepository', 'recordRefund'],
     ['tenantAccessHolds', 'lift'],
     ['subscriptionBundleRepository', 'openFirstPeriod'],
+    ['subscriptionBundleRepository', 'openNextPeriod'],
 ];
 
 /** What the first of two calls writes, for the scenarios that give it a head start. */

@@ -91,6 +91,7 @@ async function shownAndWritten(tenant) {
 const netOf = (rows) => sumToCents(...rows.map((row) => row.amountNet));
 
 // @requirement SC-PRIC-148 — A change that opens a billing window first charges what came before it
+// @requirement SC-CHG-046 — A change made at once names what is still charged for the time before
 describe('the preview of a change into a longer rhythm names what is charged for the time before it', () => {
     test('the month nobody charged: 49 for December, beside 964.71 for the change', async (t) => {
         const { shown, written } = await shownAndWritten(await inDecember(t));
@@ -277,6 +278,7 @@ describe('the preview of a change into a longer rhythm names what is charged for
 });
 
 // @requirement SC-PRIC-148 — A change that opens a billing window first charges what came before it
+// @requirement SC-CHG-046 — A change made at once names what is still charged for the time before
 describe('nothing is named where the change charges nothing of the time before it', () => {
     test('December is charged already, and the change costs the same', async (t) => {
         const tenant = await inDecember(t);

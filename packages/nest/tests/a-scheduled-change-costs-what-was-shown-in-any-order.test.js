@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 
 import assert from 'node:assert/strict';
-import { describe, test } from 'node:test';
+import { describe } from 'node:test';
 
 import { Logger } from '@nestjs/common';
 
@@ -16,8 +16,6 @@ import {
     onStandard,
     schedules,
     sevenOffForThreeMonths,
-    chargedFor,
-    throughTheNights,
     writesTheContractAgain,
 } from './helpers/nights-around-a-change.js';
 
@@ -137,23 +135,19 @@ describe('a scheduled change costs the same whichever job comes first and howeve
     );
 });
 
+// @requirement SC-PRIC-151 — Every period of a subscription is charged, at the price in force when it starts
 describe('a scheduled change whose date no route writes', () => {
-    test('a millisecond into the next window: it leaves the window a renewal opened before it charged', async (t) => {
-        // The millisecond before the date is the old plan's, and the renewal that
-        // comes before the run opens a window for it.
-        const charged = {};
-        for (const [name, order] of Object.entries(ORDERS)) {
-            t.mock.timers.reset();
-            const { account } = await throughTheNights(t, {
-                tenant: onBusiness(),
-                steps: [schedules('STANDARD', 'MONTHLY'), dateMovedBy(1)],
-                until: '2027-02-05',
-                order,
-            });
-            charged[name] = chargedFor(account).plan;
-        }
-        assert.deepEqual(Object.values(charged), [296, 246, 296, 296]);
-    });
+    // The millisecond before the date is the old plan's, and so is the month that
+    // begins with it, whether a renewal opened that month or the change came first.
+    costsInEveryOrder(
+        'a millisecond into the next window',
+        () => ({
+            tenant: onBusiness(),
+            steps: [schedules('STANDARD', 'MONTHLY'), dateMovedBy(1)],
+            until: '2027-02-05',
+        }),
+        { plan: 2 * 99 + 2 * 49 },
+    );
 });
 
 // @requirement SC-PRIC-147 — From its date a scheduled change costs its own price, whichever job is first

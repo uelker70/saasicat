@@ -36,6 +36,7 @@ function previewNaming(planVersionId, { isImmediate = true } = {}) {
         isImmediate,
         effectiveAt: isImmediate ? null : new Date('2026-06-01'),
         blockers: [],
+        addOnsEnding: [],
         target: { planVersionId },
     };
     return {

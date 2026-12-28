@@ -327,7 +327,7 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
     CANCELLATION_LOCKS_THE_CYCLE:
         'Dieses Abonnement ist gekündigt, deshalb kann sein Abrechnungsrhythmus nicht mehr wechseln. Das Paket können Sie weiterhin wechseln, wenn Sie den aktuellen Rhythmus behalten.',
     ADD_ON_ENDS_WITH_CHANGE:
-        '{bundleName} ist in {coveredBy} enthalten. Ihr Zusatzpaket endet mit diesem Wechsel, und {creditNet} {currency} des schon Bezahlten rechnen wir Ihnen an.',
+        '{bundleName} ist in {coveredBy} enthalten. Ihr Zusatzpaket endet mit diesem Wechsel, und für die Zeit danach rechnen wir Ihnen {creditNet} {currency} an.',
     ADD_ON_ENDS_WITH_CHANGE_NOTHING_TO_CREDIT:
         '{bundleName} ist in {coveredBy} enthalten, deshalb endet Ihr Zusatzpaket mit diesem Wechsel.',
     ADD_ON_ENDS_WITH_BOOKING:

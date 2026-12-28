@@ -650,7 +650,7 @@ describe('what a cancellation preview quotes', () => {
     });
 
     // The plan moved from the 1st to the 16th while the booking's month was running.
-    // @requirement SC-BUN-097 — Where a plan's billing day moves, its add-on pays each day once
+    // @requirement SC-BUN-104 — Where a plan's billing day moves, its add-on pays each day once
     describe('where the plan moved to another day', () => {
         const MOVED = {
             ...CTX,

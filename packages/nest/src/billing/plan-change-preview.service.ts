@@ -242,10 +242,14 @@ export interface PlanChangePreviewDto extends QuotedTaxView {
     /**
      * What the change charges first for the time before it, since nobody has
      * yet and no later run finds those periods again (`SC-PRIC-148`): on
-     * invoices of its own and in none of the three amounts above. Null where
-     * nothing is owed or no journal keeps the account, for a change that opens
-     * no period of its own, and where one stands refused — and for an
-     * activation (`appliedAt`), whose preview decides and is shown to nobody.
+     * invoices of its own and in none of the three amounts above. For a change
+     * that opens a period of its own that is whatever the subscription owes;
+     * in the same rhythm, the periods of the add-ons it ends that no renewal
+     * has opened, which `addOns` names. One a renewal has opened and nobody
+     * has charged is not among them: the next run charges it, like the plan's.
+     * Null where the change charges nothing first or no journal keeps the
+     * account, where the change stands refused, and for an activation
+     * (`appliedAt`), whose preview decides and is shown to nobody.
      */
     openPeriods: OpenPeriodsView<Date> | null;
 }
@@ -730,6 +734,13 @@ export class PlanChangePreviewService {
                       target: { name: targetSnap.name, features: target.features },
                       keepsVersion,
                       at: changeLandsAt,
+                      // A change that opens a window charges all that came
+                      // before it, as an activation does; one in the same
+                      // rhythm what the add-ons it ends owe.
+                      chargesFirst:
+                          options.appliedAt !== undefined || proration?.basis === 'newPeriod'
+                              ? 'everything'
+                              : 'whatEnds',
                       running,
                       chargeNet,
                       zone,
@@ -756,7 +767,7 @@ export class PlanChangePreviewService {
 
         const openPeriods =
             blockers.length === 0 && options.appliedAt === undefined
-                ? (accountBefore?.openPeriods ?? null)
+                ? (accountBefore?.openPeriods ?? addOns.openPeriods)
                 : null;
 
         // Trial projection (app-specific) — only relevant during an active trial.
@@ -1040,8 +1051,11 @@ export class PlanChangePreviewService {
     /**
      * What the change costs today: the difference over what is left of the
      * period that runs now in the same rhythm (`periodRunningNow`), or a period
-     * of its own less the rest of the one the row names — `remainderNet` where
-     * the journal says it, else at `currentPriceNet`.
+     * of its own less the rest of the one it opens inside. Where the journal
+     * names that rest (`remainderNet`), it is of the period that ran just before
+     * `now`, which the change charges first where no renewal has opened it.
+     * Where nobody keeps an account, nobody charges that period, and the rest is
+     * of the one the row names, at `currentPriceNet`.
      */
     private computeProration(
         sub: PeriodOfARow,
@@ -1077,11 +1091,19 @@ export class PlanChangePreviewService {
                 periodEnd: running.end,
             });
         }
+        if (remainderNet === null) {
+            return computeNewPeriodCharge({
+                ...prices,
+                periodStart: sub.currentPeriodStart ?? sub.startedAt ?? now,
+                periodEnd: sub.currentPeriodEnd,
+            });
+        }
+        const replaced = periodRunningNow(sub, new Date(now.getTime() - 1)) ?? running;
         return computeNewPeriodCharge({
             ...prices,
-            periodStart: sub.currentPeriodStart ?? sub.startedAt ?? now,
-            periodEnd: sub.currentPeriodEnd,
-            ...(remainderNet !== null && { remainderNet }),
+            periodStart: replaced.start,
+            periodEnd: replaced.end,
+            remainderNet,
         });
     }
 }

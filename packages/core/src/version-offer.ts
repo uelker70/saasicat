@@ -83,8 +83,11 @@ export interface VersionOfferView {
 export interface VersionOfferTerms
     extends VersionOfferView, AddOnsOfAChangeView, QuotedTaxBlockersView {
     /**
-     * What taking the offer still charges for the time before it, on invoices
-     * of its own and not in `dueNet`; null where it charges nothing of it.
+     * What taking the offer charges first: the periods of the add-ons it ends
+     * that no renewal has opened, on invoices of their own and not in
+     * `dueNet`. Null where there are none. A period a renewal has opened and
+     * nobody has charged yet is not named: the next run charges it, like
+     * everything the plan and the other add-ons owe.
      */
     readonly openPeriods: OpenPeriodsWithDays | null;
 }

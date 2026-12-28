@@ -483,6 +483,7 @@ export async function aTenantThatEnded({
         recordDueChargesOn: async () => {},
         chargesOfOpening: async () => null,
         chargedPeriodAt: async () => null,
+        accountBeforeAPeriodOpenedAt: async () => null,
     };
     const planChanges = new PlanChangePreviewService(
         catalogs,

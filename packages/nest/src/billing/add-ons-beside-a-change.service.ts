@@ -35,6 +35,7 @@ import {
     type AddOnsOfAChosenBooking,
     type AddOnsOfAPlanChange,
     type BookingBesideAddOns,
+    type WhatAChangeChargesFirst,
 } from './add-ons-a-plan-change-ends.js';
 import { grantedBy, runningAt } from './add-ons-running-at.js';
 import { resolveBundlePriceNet } from './bundle-price.js';
@@ -67,6 +68,8 @@ export interface VersionChangeBesideAddOns {
     readonly at: Date;
     /** What the switch itself costs, net, before anything is credited. */
     readonly chargeNet: number;
+    /** What whoever makes the switch charges before it; left out, nothing. */
+    readonly chargesFirst?: WhatAChangeChargesFirst;
     /** The zone the last day of an add-on is told in. */
     readonly zone: string;
 }
