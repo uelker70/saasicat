@@ -1614,18 +1614,18 @@ It is the rule the public catalogue quotes each plan's price by (`planPrices`, `
 booking preview and a checkout offer price by, so the contract takes what the prospect was shown.
 Where it answers `null`, the add-on has no price beside that plan in that rhythm: refuse the freeze
 with an error rather than write a line at 0, which would record a price nobody agreed to.
-The contract of a plan change, or of the early switch to a retired version's replacement, does not
-ask your source for the add-ons: it is composed before the change is written, so the platform reads
-the bookings that run on itself and prices them by this rule beside the new plan. A price your
-source works out by a rule of its own is not in that contract; put it into the add-on version's
-`pricingOverrides`.
+The contract of a plan change, of the early switch to a retired version's replacement, or of a
+retirement's move on its date, does not ask your source for the add-ons: it is composed before the
+change is written, so the platform reads the bookings that run on itself and prices them by this
+rule beside the new plan. A price your source works out by a rule of its own is not in that
+contract; put it into the add-on version's `pricingOverrides`.
 
 A plan change and the contract it ends in are one (`SC-CHG-048`). The platform composes the contract
 before it writes a change — at once through `POST billing/plan`, as the switch to a newer version
 through `POST billing/version-offer/accept`, as the early switch to a retired version's replacement
-through `POST billing/retirement/switch`, or a scheduled one that comes due — and writes both on one
-transaction, with the ends of the add-ons the plan includes. What becomes of a change that cannot be
-written that way depends on why:
+through `POST billing/retirement/switch`, a scheduled one that comes due, or a retirement's move on
+its date — and writes both on one transaction, with the ends of the add-ons the plan includes. What
+becomes of a change that cannot be written that way depends on why:
 
 | why                                                                                                                                          | made at once                                                   | scheduled                                                                                   |
 | -------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
@@ -1648,8 +1648,10 @@ Nothing of the change stands in any of them, so nothing is put back. A scheduled
 due is tried again by every later call of `PendingPlanMaterializationService.materializeDuePlanChanges`
 (`SC-CHG-037`). The platform audits it once per change and reason as `SCHEDULED_PLAN_CHANGE_FAILED`,
 by the actor `job:platform:scheduled-plan-changes`, with the `reason` above; refused for one add-on
-and then for another, it is audited for each. An add-on it ends that
-could not be read or ended is described under
+and then for another, it is audited for each. A retirement's move stays due for the same reasons as
+a scheduled change, except the last, and has its own entry
+([Retiring a Version for Running Subscriptions](#retiring-a-version-for-running-subscriptions)). An
+add-on either ends that could not be read or ended is described under
 [An add-on a change or a booking comes to include](#an-add-on-a-change-or-a-booking-comes-to-include).
 
 Three of a scheduled change's refusals need somebody to act, because an add-on that runs on does not
@@ -1664,7 +1666,7 @@ an add-on version whose terms changed since, reaches the run. The entry names th
   the administration give the version another price: one that is published and booked is not edited
   (`BUNDLE_VERSION_NOT_EDITABLE`). While the subscription runs, have the tenant choose again: the
   plan they choose takes the place of the one that cannot be made, and the time since its date is
-  charged at the plan they are on (`SC-CHG-042`). Or put right in your application what it wrote —
+  charged at the plan they are on (`SC-CHG-051`). Or put right in your application what it wrote —
   the terms of the version, or the change it scheduled —, and the next run makes the change; once
   the subscription has ended, only that is left, or the operator's own deletion.
 
@@ -1772,14 +1774,16 @@ audit log means that this tenant gets no invoice from the date on until somebody
 Nor is it deleted before that, once its subscription has ended
 ([What happens on the day](#what-happens-on-the-day)).
 
-**The tenant's page says so too** (`SC-ADM-076`): `TenantDetailPage` shows a change that is due and
+**The tenant's page says so too** (`SC-ADM-078`): `TenantDetailPage` shows a change that is due and
 not made above everything else, with its day, what that means for what is charged, and the reason the
 audit log holds. The move of a retirement
 ([Retiring a Version for Running Subscriptions](#retiring-a-version-for-running-subscriptions)) that
 was not made is shown the same way; the plan alone waits for that one, and the add-ons go on being
-charged. A failed attempt is shown at once. Without one, the page waits two days for the run, then
-says that no attempt is on record: your job does not run, or `findDuePendingPlanChanges` does not
-name this tenant. The reason is read through the persistence bundle's `AuditQueryPort`, or yours as
+charged. That holds after the subscription has ended as well, since the next run still makes the
+move; only of one ended at once does the page say that the move will not be made any more. A failed
+attempt is shown at once. Without one, the page waits two days for the run, then says that no
+attempt is on record: your job does not run, or `findDuePendingPlanChanges` does not name this
+tenant. The reason is read through the persistence bundle's `AuditQueryPort`, or yours as
 `adapters.auditQuery`; without either the page shows the change after those two days and says that it
 cannot read the audit log. Where the platform writes your contracts (`contractFreeze`), a scheduled
 change without an attempt it can read is not shown for a tenant that never had a contract, since
@@ -1834,7 +1838,7 @@ What your code does for it:
   `minimumTermUntil` where it is not `null`. No compiler finds a field it leaves unread; the
   persistence contract of `@saasicat/persistence-testing` does.
 
-**A tenant who acts while their change is due acts on the plan it changes to** (`SC-CHG-042`). Before
+**A tenant who acts while their change is due acts on the plan it changes to** (`SC-CHG-051`). Before
 a plan change, a cancellation, an end at once under a withdrawal and a return, the platform makes the
 due change itself. Where that moved what the page showed, nothing of the request is done, and the
 answer is `409 SUBSCRIPTION_CHANGED`, for a cancellation and an end at once
@@ -1929,7 +1933,7 @@ a period already paid for it on the invoice of the step:
   (`SC-BUN-085`);
 - a change scheduled for later — a plan change to the end of the term, or a newer version that takes
   something away — on the day it takes effect, once the run makes it (`SC-CHG-031`);
-- a retirement's move onto the replacement on its date (`SC-SUB-054`);
+- a retirement's move onto the replacement on its date (`SC-SUB-061`);
 - a checkout offer concluded for a tenant that has add-ons running, which also names in its contract
   every add-on running beside it that it does not include (`SC-MKT-036`).
 
@@ -2255,16 +2259,15 @@ depends on it:
   ([what onboarding answers beside the plan](#what-onboarding-answers-beside-the-plan)).
 - **A change scheduled for later, or a retirement's move,** is written on the transaction that holds
   the lock, with the ends it makes, and stays due for the next run where an add-on cannot be read or
-  ended: then nothing of it is written. Nor is anything of a scheduled change where its contract
-  cannot be written; a move, whose contract follows once it has committed, goes back, and those it
-  ended with it. Either way the tenant keeps the add-on and every feature it grants until a later run
-  makes the step with its add-ons and its contract together
-  (`SC-CHG-037`, `SC-SUB-031`, `SC-BUN-098`). The audit entry — `SCHEDULED_PLAN_CHANGE_FAILED` or
-  `PLAN_VERSION_RETIREMENT_MOVE_FAILED` — says `reason: 'add-ons-not-ended'` with the `error` where
-  that was why, and `reason: 'subscription-moved'` where what it stood on moved before every
-  decision; a booking another request moved meanwhile is not recorded, and the next run decides
-  again. A move that fails for any other reason for one subscription is recorded with
-  `reason: 'failed'` and the error, and the run moves the others.
+  ended, or its contract cannot be written: then nothing of it is written. The tenant keeps the
+  add-on and every feature it grants until a later run makes the step with its add-ons and its
+  contract together (`SC-CHG-037`, `SC-SUB-060`, `SC-BUN-098`). The audit entry —
+  `SCHEDULED_PLAN_CHANGE_FAILED` or `PLAN_VERSION_RETIREMENT_MOVE_FAILED` — says
+  `reason: 'add-ons-not-ended'` with the `error` where that was why, and
+  `reason: 'subscription-moved'` where what it stood on moved before every decision. Where another
+  request moved a booking it ends meanwhile, the run decides a move again, and leaves a scheduled
+  change to the next run with nothing recorded. A move that fails for one subscription leaves the
+  run to move the others.
 - **A concluded offer** stands: an add-on that cannot be ended — one moved since the conclusion
   weighed it, or a store that fails — runs on with no line in the contract, uncharged, and
   `addOnsEnded.notEnded` names it; the server log names a store that failed.
@@ -3996,7 +3999,7 @@ detached scope, `effectScope(true).run(() => useEntitlement({ endpoint }))`.
   ([below](#what-the-first-invoice-of-a-return-asks)).
   Conclude for such a tenant without `tx`, and write the subscription in `within`. A plan change that
   was due before the end is then made first, and the last periods are charged at its price
-  (`SC-CHG-042`). On a transaction of your own the change is not made, since that transaction may
+  (`SC-CHG-051`). On a transaction of your own the change is not made, since that transaction may
   hold the subscription it writes: what the subscription owes up to the date of that change is
   charged on your transaction, what it owes from then on is never charged, and the log says so as an
   error naming the tenant. Where no change was due, everything it owes is charged on your transaction.
@@ -4016,7 +4019,7 @@ detached scope, `effectScope(true).run(() => useEntitlement({ endpoint }))`.
   whose last periods may be uncharged, because the account waited for that change, your renewal had
   not opened them, or the contract of a subscription that runs on had run out. So call
   `recordWhatWaited(tenantId, now)` once nothing refuses the conclusion any more; the new contract
-  or window would otherwise leave them uncharged (`SC-CHG-042`, `SC-PRIC-151`). `by`
+  or window would otherwise leave them uncharged (`SC-CHG-051`, `SC-PRIC-151`). `by`
   is the actor as your audit log tags it, `web:<email>:<context>` for a person; the lifted reason
   keeps it, and reads as the tenant's administrator once the tenant is deleted. Write the
   subscription as running again, its cancellation dates emptied and a pilot's mark taken off, as
@@ -4698,7 +4701,7 @@ what is in the way where it cannot:
   own hand.
 - **A change of plan is due and not made** (`plan-change-due`, `SC-PRIV-033`): the audit
   log says why under `SCHEDULED_PLAN_CHANGE_FAILED`, and so does the notice on the tenant's page
-  where the manifest announces it (`SC-ADM-076`); where no attempt is on record, your
+  where the manifest announces it (`SC-ADM-078`); where no attempt is on record, your
   `findDuePendingPlanChanges` does not name the change. Put its cause right, and a run makes the
   change, charges what waited and deletes the tenant; or the operator deletes the tenant with their
   own hand and gives up what is not charged.
@@ -4963,10 +4966,7 @@ and has to return each subscription's `pendingChangeVersionId` with it: without 
 who took a newer version's offer is reached as if they stayed. A `TenantSubscriptionWritePort` of
 your own honours `keepsPendingChange`, which the move passes so that a change the subscriber
 scheduled survives it — `scheduledChangeAfterWrite` in `@saasicat/core` says what the columns
-become — and `restoresQuotedVersion`, which binds the version named whether or not it still takes
-bookings: a move whose contract cannot be written is put back with it, onto a version that is off
-sale. An `AuditPort` of your own accepts the platform job's actor, whose `userId` is
-`null`.
+become. An `AuditPort` of your own accepts the platform job's actor, whose `userId` is `null`.
 
 **What the operator does.** In the plan cockpit, a version no longer on sale offers "Retire…". The
 operator picks the plan the subscriptions continue on — its version on sale is the replacement, of
@@ -4981,7 +4981,7 @@ there is none to change (`SC-SUB-055`). The preview lists it with the reason `no
 a contract with it, through a checkout offer say, and announce again to reach it. Subscriptions that
 hold an add-on the replacement includes
 whole are counted in the preview's `warnings`, which hold nothing back: the move ends that add-on on
-the date (`SC-SUB-054`). The routes are
+the date (`SC-SUB-061`). The routes are
 `GET` and `POST /admin/catalog/plan-versions/:id/retirement` and `GET /admin/catalog/version-retirements`.
 
 **What your port is handed.** One `version-retired` notice per subscription, recorded with the
@@ -5027,26 +5027,34 @@ subscriptions beside the retired version.
 
 **What happens at the date.** The quarter-hourly run that sends version notices also moves every
 subscription whose date has come and that is still on the retired version onto the replacement,
-keeping its period and its term (`SC-SUB-031`). A run that did not happen is caught up by the next.
+keeping its period and its term (`SC-SUB-060`). A run that did not happen is caught up by the next.
 A subscription that has ended by its date is left alone, and so is one whose own scheduled change
 takes it off the version by then; a change scheduled for later survives the move. The move ends
 every add-on the replacement holds whole together with the add-ons that stay, on the date, and
 credits a period of it already charged from then on the invoice of the move
 ([An add-on a change or a booking comes to include](#an-add-on-a-change-or-a-booking-comes-to-include)).
 The move writes a successor contract, and the charge journal charges every period from the date at
-the replacement's price once that contract exists, however late it comes (`SC-PRIC-062`). Each move
-is audited as `PLAN_VERSION_RETIREMENT_MOVE`, naming the add-ons it ended in `addOnsEnded`, by the
-actor `job:platform:retirement-moves`. A move and its contract are one: where the contract cannot be
-written, the move is put back. A move that cannot be made is audited once as
-`PLAN_VERSION_RETIREMENT_MOVE_FAILED`, tried again by every run, and shown as overdue beside the
-retired version in the plan cockpit, with the ones moved, waiting and ended (`SC-SUB-033`). One of
-them carries the reason `no-contract`: the subscription's contract ended after the announcement and
-none is in force, so the move would write one nobody concluded; it is made by the first run after one
-is (`SC-SUB-055`). Of the
-ones not told yet it says why each notice waits — the retirement no longer reaches them, the
-replacement's plan could not carry their add-ons at the date, the twelve-month limit, or nobody has
-been reached yet, each counted by the first that holds it back (`SC-SUB-039`). With
-`versionNotices.includeCron: false`, call `VersionRetirementService.sendUndelivered(new Date())`,
+the replacement's price once that contract exists, however late it comes (`SC-PRIC-062`). It keeps
+the notice period and the terms the subscriber agreed to. A run that comes only after the
+subscription has ended still makes the move: a version at 49 replaced by one at 52 from 1 February,
+on a subscription that ends on 1 March and is moved after it, charges 49 for January and 52 for
+February. Its contract begins just before the end and ends with the subscription. One ended at once,
+such as under a feature withdrawal, has no contract left to succeed and is not moved. Each move is
+audited as `PLAN_VERSION_RETIREMENT_MOVE`, naming the add-ons it ended in `addOnsEnded`, by the
+actor `job:platform:retirement-moves`. The move, the add-ons it ends and its contract are written on
+one transaction: where one of them cannot be written, none is, and the subscription and its add-ons
+stay as they were. A move that cannot be made is audited as `PLAN_VERSION_RETIREMENT_MOVE_FAILED`,
+once per reason, tried again by every run, and shown as overdue beside the retired version in the
+plan cockpit, with the ones moved, waiting and ended (`SC-SUB-033`). One of them carries the reason
+`no-contract`: the subscription's contract ended after the announcement and none is in force, so the
+move would write one nobody concluded; it is made by the first run after one is (`SC-SUB-055`).
+`contract-refused` names the refusal in `code` and its values in `params`, such as the add-on that
+has no price beside the replacement, and is audited anew for the next code or add-on;
+`contract-not-written` carries the store's `error`. Of the ones not told yet it says why each notice
+waits — the retirement no longer reaches them, the replacement's plan could not carry their add-ons
+at the date, the twelve-month limit, or nobody has been reached yet, each counted by the first that
+holds it back (`SC-SUB-039`). With `versionNotices.includeCron: false`, call
+`VersionRetirementService.sendUndelivered(new Date())`,
 `RetirementReminderService.remindDue(new Date())` and `RetirementMoveService.moveDue(new Date())`
 from your own scheduler, as you call `VersionNoticeService.sendDue`. The first sends the notices an
 announcement could not send at once; a scheduler without it leaves those retirements waiting for

@@ -118,9 +118,9 @@ export async function decidePlanChange(
     // time: it keeps the change scheduled. The page showed what the change
     // costs beside the plan before them, which is no answer any more: it is
     // asked again.
-    const wasMoved = await ports.dueMoves?.makeDueMoveOf(tenantId, sub, at);
+    const dueMove = await ports.dueMoves?.makeDueMoveOf(tenantId, sub, at);
     const wasChanged = await ports.dueChanges?.makeDueChangeOf(tenantId, sub, at);
-    if (wasMoved || wasChanged) throw new ConflictException(SUBSCRIPTION_CHANGED);
+    if (dueMove === 'made' || wasChanged) throw new ConflictException(SUBSCRIPTION_CHANGED);
 
     // A cancellation is measured against the term of the cycle it was
     // declared under, so that cycle cannot change while it is outstanding.

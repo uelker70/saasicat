@@ -4,7 +4,7 @@
 // only word it, so what matters here is that every answer has a sentence, that
 // no key reaches the operator, and that nothing is said twice.
 
-// @requirement SC-ADM-076 — The operator is shown a change of plan that is due and was not made
+// @requirement SC-ADM-078 — The operator is shown a change of plan that is due and was not made
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -348,6 +348,25 @@ describe('nothing is said twice, and nothing that is not known', () => {
             'The tenant has no subscriber. Add one.',
         ]);
         assert.equal(never(recorded('no-party')).nextRun, null, 'and no run tries again');
+    });
+
+    test('a move that failed after the subscription ended names its reason and is charged once made: a run still makes it', () => {
+        for (const [language, once, never] of [
+            ['de', /Sobald die Umstellung ausgeführt ist/, /nicht mehr ausgeführt/],
+            ['en', /Once the move is made/i, /will not be made any more/],
+        ]) {
+            const wording = worded(language, {
+                kind: 'retirement-move',
+                charging: 'not-the-plan',
+                subscriptionEnded: true,
+                reasons: [recorded('no-party')],
+            });
+
+            assert.match(wording.charging, once);
+            assert.equal(wording.reasons.length, 1);
+            assert.notEqual(wording.nextRun, null);
+            assert.doesNotMatch(allOf(wording), never);
+        }
     });
 
     test('a tenant never charged is not told that charging stopped, nor what is outstanding', () => {

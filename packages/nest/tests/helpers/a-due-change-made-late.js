@@ -57,6 +57,29 @@ async function windowWritten(pool, table, id, window) {
     );
 }
 
+/** The renewal of an application at `now`, as the guide writes it: every window that is over, then the account. */
+export async function renewedAt(world, now) {
+    const [row] = await world.rows('subscriptions', TENANT);
+    const subscription = {
+        ...row,
+        ...movedTo(row, [...WINDOW, ...ENDS, 'pendingEffectiveAt']),
+    };
+    const plan = {
+        ...subscription,
+        endsAt: subscription.canceledEffectiveAt ?? subscription.canceledAt,
+    };
+    await windowWritten(world.pool, 'subscriptions', row.id, computeNextPeriod(subscription, now));
+    for (const booked of await world.rows('subscription_bundles', TENANT)) {
+        const booking = {
+            ...booked,
+            ...movedTo(booked, [...WINDOW, ...ENDS, 'startedAt', 'minimumTermEndsAt']),
+        };
+        const next = computeNextBundlePeriod(booking, plan, now);
+        await windowWritten(world.pool, 'subscription_bundles', booked.id, next);
+    }
+    return world.provided(SubscriberChargeService).recordDueCharges(TENANT, now);
+}
+
 /**
  * A tenant paying BUSINESS and the calendar by the month since 16 November, who
  * chose on 1 December to move to STANDARD, which is scheduled for the 16th; and
@@ -73,7 +96,6 @@ async function aChangeScheduled(t, installation) {
         t.mock.timers.setTime(utc(moment).getTime());
         return utc(moment);
     };
-    const charges = world.provided(SubscriberChargeService);
     const changes = world.provided(PendingPlanMaterializationService);
 
     at(CHOSEN_ON);
@@ -87,34 +109,7 @@ async function aChangeScheduled(t, installation) {
     return {
         ...world,
         cancelOn: (moment) => world.cancel(at(moment)),
-        /** The application's renewal, as the guide writes it: every window that is over, then the account. */
-        async renewOn(moment) {
-            const now = at(moment);
-            const [row] = await world.rows('subscriptions', TENANT);
-            const subscription = {
-                ...row,
-                ...movedTo(row, [...WINDOW, ...ENDS, 'pendingEffectiveAt']),
-            };
-            const plan = {
-                ...subscription,
-                endsAt: subscription.canceledEffectiveAt ?? subscription.canceledAt,
-            };
-            await windowWritten(
-                world.pool,
-                'subscriptions',
-                row.id,
-                computeNextPeriod(subscription, now),
-            );
-            for (const booked of await world.rows('subscription_bundles', TENANT)) {
-                const booking = {
-                    ...booked,
-                    ...movedTo(booked, [...WINDOW, ...ENDS, 'startedAt', 'minimumTermEndsAt']),
-                };
-                const next = computeNextBundlePeriod(booking, plan, now);
-                await windowWritten(world.pool, 'subscription_bundles', booked.id, next);
-            }
-            return charges.recordDueCharges(TENANT, now);
-        },
+        renewOn: (moment) => renewedAt(world, at(moment)),
         makeDueOn: (moment) => changes.materializeDuePlanChanges(at(moment)),
     };
 }

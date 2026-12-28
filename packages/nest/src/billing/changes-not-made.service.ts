@@ -1,5 +1,5 @@
 // Which changes of a tenant's plan are due and were not made, for the operator's
-// page of that tenant (`SC-ADM-076`): the change its subscriber scheduled, and
+// page of that tenant (`SC-ADM-078`): the change its subscriber scheduled, and
 // the move off a retired version. While either stays due, the account waits, and
 // nothing else in the administration says so.
 //
@@ -25,6 +25,7 @@ import {
 import { ADMIN_AUDIT_QUERY_PORT_TOKEN } from '../admin/admin.tokens.js';
 import { subscriptionHasEnded } from '../entitlement/landed-cancellation.js';
 import { SUBSCRIPTION_CONTRACT_REPOSITORY_TOKEN } from '../subscription-contract/subscription-contract.tokens.js';
+import { hasContractToSucceed } from './a-change-a-run-makes.js';
 import {
     chargingBesideAMove,
     chargingBesideAScheduledChange,
@@ -54,7 +55,7 @@ interface Asked {
     readonly tenantId: string;
     readonly sub: SubscriptionUsageRecord;
     readonly now: Date;
-    /** The tenant's contracts at `now`: read when first asked for, and once. */
+    /** The tenant's contracts, as `ContractsOfTheTenant` says them: read when first asked for, and once. */
     readonly contracts: () => Promise<ContractsOfTheTenant>;
 }
 
@@ -107,7 +108,7 @@ export class ChangesNotMadeService {
             tenantId,
             sub,
             now,
-            contracts: () => (contracts ??= this.contractsOf(tenantId, now)),
+            contracts: () => (contracts ??= this.contractsOf(tenantId, sub, now)),
         };
         const shown: AdminChangeNotMade[] = [];
         const moves = await this.dueMovesOf(asked);
@@ -179,9 +180,10 @@ export class ChangesNotMadeService {
 
     /**
      * The move `notice` announced, or null where nothing is to be said of it. No
-     * run makes a move any more once the subscription has ended and no contract
-     * is in force, since it writes no first one (`SC-SUB-055`): that is told only
-     * where the plan stays uncharged for it, for nobody can do anything about it.
+     * run makes a move any more once the subscription was ended at once: its
+     * contract is over with it, and a move writes no first one (`SC-SUB-055`).
+     * That is told only where the plan stays uncharged for it, for nobody can do
+     * anything about it.
      */
     private async moveNotMade(
         asked: Asked,
@@ -257,8 +259,14 @@ export class ChangesNotMadeService {
         return !(await contracts()).ever;
     }
 
-    private async contractsOf(tenantId: string, now: Date): Promise<ContractsOfTheTenant> {
-        const inForce = (await this.contractFreeze?.hasContractInForce(tenantId, now)) ?? false;
+    private async contractsOf(
+        tenantId: string,
+        sub: SubscriptionUsageRecord,
+        now: Date,
+    ): Promise<ContractsOfTheTenant> {
+        const inForce = this.contractFreeze
+            ? await hasContractToSucceed(this.contractFreeze, tenantId, sub, now)
+            : false;
         if (inForce) return { inForce, ever: true };
         const ofTheTenant = (await this.contracts?.list({ tenantId })) ?? [];
         return { inForce, ever: ofTheTenant.length > 0 };

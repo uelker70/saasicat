@@ -6,7 +6,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import 'reflect-metadata';
-import { BadRequestException, Logger } from '@nestjs/common';
+import { BadRequestException, Logger, UnprocessableEntityException } from '@nestjs/common';
 import { scheduledChangeAfterWrite, subscriptionGone } from '@saasicat/core';
 
 import {
@@ -38,21 +38,10 @@ import { bookingLockOver } from './helpers/subscription-bundle-routes.js';
 const DAY = 24 * 60 * 60 * 1000;
 const BEFORE = new Date('2026-03-20T10:00:00.000Z');
 /**
- * The two ways the version retired is off sale, as `writesOver` takes them: a
- * successor closed its window, which leaves it bookable for what was quoted at
- * it, or its own end did, which leaves it bookable for nothing.
- */
-const OFF_SALE = [
-    ['was closed by a successor', []],
-    ['has ended', ['pv-1']],
-];
-
-/**
  * A write that claims the row where `claims` says so, and then binds what was
  * asked — the plan and the version quoted — and leaves of the scheduled change
  * what the shared rule says, as an adapter does. A version in `ended` takes no
- * bookings: asked for alone, it is bound only where the write puts a binding
- * back (`restoresQuotedVersion`), as the port says.
+ * bookings: asked for alone, it is not bound.
  */
 function writesOver(subs, claims = () => true, ended = []) {
     const calls = [];
@@ -60,10 +49,7 @@ function writesOver(subs, claims = () => true, ended = []) {
         calls,
         async changePlanImmediate(tenantId, input) {
             calls.push({ tenantId, input });
-            const refused =
-                input.quotedVersionOnly &&
-                ended.includes(input.quotedPlanVersionId) &&
-                !input.restoresQuotedVersion;
+            const refused = input.quotedVersionOnly && ended.includes(input.quotedPlanVersionId);
             const claimed = !refused && claims(tenantId, input);
             const sub = subs.find((candidate) => tenantOf(candidate) === tenantId);
             if (claimed && sub) {
@@ -77,24 +63,14 @@ function writesOver(subs, claims = () => true, ended = []) {
 }
 
 /** The parts a move and a switch write through, each recording what it was asked. */
-function sideEffects({ party = async () => {}, freeze = async () => {}, auditFailures = 0 } = {}) {
-    const frozen = [];
+function sideEffects({ auditFailures = 0 } = {}) {
     const recorded = [];
     const invalidated = [];
     const audited = [];
     return {
-        frozen,
         recorded,
         invalidated,
         audited,
-        contractFreeze: {
-            hasContractInForce: async () => true,
-            assertPartyFor: party,
-            async freezeOnPlanChange(...args) {
-                frozen.push(args);
-                return freeze(...args);
-            },
-        },
         charges: {
             async recordDueCharges(tenantId) {
                 recorded.push(tenantId);
@@ -106,30 +82,53 @@ function sideEffects({ party = async () => {}, freeze = async () => {}, auditFai
     };
 }
 
-/** The run over `subs`, told `notices`, every part in memory. */
+/** Transactions over `subs`: what a move wrote of them is taken back where it throws. */
+function takenBackOver(subs) {
+    return {
+        async run(work) {
+            const before = subs.map((sub) => ({ ...sub }));
+            try {
+                return await work({});
+            } catch (error) {
+                subs.forEach((sub, index) => Object.assign(sub, before[index]));
+                throw error;
+            }
+        },
+    };
+}
+
+/**
+ * The run over `subs`, told `notices`, every part in memory. `party` meets
+ * what the contract is asked for, `(tenantId, intended)`, and `freeze` writing
+ * it, `(tenantId)`; `inForceAt` answers whether one is in force at a moment.
+ */
 async function aRun({
     subs = [subscriptionOf('t1')],
     notices = [noticeFor('t1')],
     claims,
-    party,
-    freeze,
+    party = async () => {},
+    freeze = async () => {},
+    inForceAt,
     bypass = null,
-    ended,
     delivered = true,
     auditFailures = 0,
     addOns = null,
     locks = null,
 } = {}) {
-    const effects = sideEffects({ party, freeze, auditFailures });
-    const writes = writesOver(subs, claims, ended);
+    const effects = sideEffects({ auditFailures });
+    const contracts = freezeOfAChange({
+        check: (tenantId, ...asked) => party(tenantId, asked.at(-1)),
+        write: (contract) => freeze(contract.next.tenantId),
+        inForceAt,
+    });
+    const writes = writesOver(subs, claims);
     const record = await (delivered ? told : recorded)(...notices);
     const service = new RetirementMoveService(
         usageOver(subs),
         record,
         writes,
-        effects.entitlements,
         bypass,
-        effects.contractFreeze,
+        contracts.port,
         effects.charges,
         effects.audit,
         null,
@@ -145,9 +144,18 @@ async function aRun({
             : bookingLockOver({
                   subscriptionUsage: usageOver(subs),
                   entitlements: effects.entitlements,
+                  transactions: takenBackOver(subs),
               }),
     );
-    return { service, writes, subs, record, ...effects };
+    return {
+        service,
+        writes,
+        subs,
+        record,
+        composed: contracts.calls.composed,
+        frozen: contracts.calls.written,
+        ...effects,
+    };
 }
 
 async function storeGone() {
@@ -173,7 +181,7 @@ describe('the move of one tenant, made before what they ask for', () => {
             notices: [noticeFor('t1'), noticeFor('t2')],
         });
 
-        assert.equal(await moveOf(run), true);
+        assert.equal(await moveOf(run), 'made');
 
         assert.deepEqual(
             run.writes.calls.map(({ tenantId }) => tenantId),
@@ -213,15 +221,15 @@ describe('the move of one tenant, made before what they ask for', () => {
     ]) {
         test(`writes nothing where nothing is due: ${what}`, async () => {
             const run = await aRun(given);
-            assert.equal(await moveOf(run, now), false);
+            assert.equal(await moveOf(run, now), 'none-due');
             assert.deepEqual([run.writes.calls, run.frozen, run.recorded], [[], [], []]);
             assert.deepEqual(run.audited, []);
         });
     }
 
-    test('one that fails is recorded once beside the run, and answers that nothing moved', async () => {
+    test('one that fails is recorded once beside the run, and answers that it stays due', async () => {
         const run = await aRun({ claims: () => false });
-        assert.equal(await moveOf(run), false);
+        assert.equal(await moveOf(run), 'not-made');
         assert.deepEqual(await run.service.moveDue(DATE), { moved: 0, failed: 1 });
         assert.deepEqual(
             run.audited.map(({ action, changes }) => [action, changes.reason]),
@@ -229,14 +237,37 @@ describe('the move of one tenant, made before what they ask for', () => {
         );
     });
 
-    test('one whose contract cannot be written is put back, and answers that nothing moved', async () => {
+    test('one whose contract cannot be written is not made, and answers that it stays due', async () => {
         const run = await aRun({
             freeze: async () => {
                 throw new Error('the store is down');
             },
         });
-        assert.equal(await moveOf(run), false);
+        assert.equal(await moveOf(run), 'not-made');
         assert.equal(run.subs[0].planVersion.id, 'pv-1');
+    });
+
+    test('one the subscription changed under stays due where it is still on the version retired', async () => {
+        const subs = [subscriptionOf('t1')];
+        const run = await aRun({
+            subs,
+            claims: () => {
+                subs[0].pendingBillingCycle = 'YEARLY';
+                return false;
+            },
+        });
+        assert.equal(await moveOf(run), 'not-made');
+        assert.deepEqual(run.audited, []);
+    });
+
+    test('without a contract in force nothing waits for it, and it is recorded', async () => {
+        const run = await aRun({ inForceAt: () => false });
+        assert.equal(await moveOf(run), 'none-due');
+        assert.equal(run.subs[0].planVersion.id, 'pv-1');
+        assert.deepEqual(
+            run.audited.map(({ changes }) => changes.reason),
+            ['no-contract'],
+        );
     });
 
     test('one a run made at the same moment answers that the subscription moved', async () => {
@@ -248,25 +279,27 @@ describe('the move of one tenant, made before what they ask for', () => {
                 return false;
             },
         });
-        assert.equal(await moveOf(run), true);
+        assert.equal(await moveOf(run), 'made');
         assert.deepEqual(run.audited, []);
     });
 
-    test('a store that cannot be read does not keep the tenant from going on', async (t) => {
+    test('a store that cannot be read throws at nobody, and answers that it stays due', async (t) => {
         const run = await aRun();
         const logged = t.mock.method(Logger.prototype, 'error', () => {});
         run.record.listForSubscription = async () => {
             throw new Error('the notices are down');
         };
-        assert.equal(await moveOf(run), false);
+        assert.equal(await moveOf(run), 'not-made');
         assert.match(logged.mock.calls[0].arguments[0], /tenant t1 .*the notices are down/);
     });
 });
 
-// @requirement SC-SUB-031 — A subscription continues on the replacement at the date it was told
+// @requirement SC-SUB-060 — A subscription continues on the replacement at the date it was told
 describe('the move at the date', () => {
-    test('moves a subscription still on the version retired, keeping its term and what it scheduled', async () => {
-        const { service, writes, frozen, recorded, invalidated } = await aRun();
+    test('moves a subscription still on the version retired, keeping its term and what it scheduled', async (t) => {
+        // The contract begins at the time it is by then.
+        t.mock.timers.enable({ apis: ['Date'], now: DATE });
+        const { service, writes, composed, frozen, recorded, invalidated } = await aRun();
 
         const run = await service.moveDue(DATE);
 
@@ -293,16 +326,23 @@ describe('the move at the date', () => {
                 },
             },
         ]);
-        assert.deepEqual(frozen, [
+        assert.deepEqual(composed, [
             [
                 't1',
-                'PLUS',
-                'MONTHLY',
-                DATE,
-                null,
-                { retirementId: 'ret-1', kind: 'move', onlyAsSuccessor: true },
+                {
+                    plan: 'PLUS',
+                    planVersionId: 'pv-9',
+                    boundAt: DATE,
+                    addOnsEnding: [],
+                    addOnsEndAt: DATE,
+                    addOnMoved: null,
+                    terms: { retirementId: 'ret-1', kind: 'move' },
+                    onlyAsSuccessor: true,
+                },
+                { effectiveFrom: DATE, cycle: 'MONTHLY', endsAt: null },
             ],
         ]);
+        assert.deepEqual(frozen, [['t1', 'PLUS', 'MONTHLY', DATE, null, 'kept']]);
         assert.deepEqual(recorded, ['t1']);
         assert.deepEqual(invalidated, ['t1']);
     });
@@ -481,7 +521,7 @@ describe('the move at the date', () => {
     test('a tenant without a subscriber to name is not moved at all', async () => {
         const { service, writes, audited } = await aRun({
             party: async () => {
-                throw new Error('SUBSCRIBER_REQUIRED');
+                throw new UnprocessableEntityException({ code: 'SUBSCRIBER_REQUIRED' });
             },
         });
 
@@ -541,84 +581,10 @@ describe('the move at the date', () => {
         );
     });
 
-    for (const [offSale, ended] of OFF_SALE) {
-        test(`a move whose contract cannot be written is put back, and the next run makes both, where the version retired ${offSale}`, async () => {
-            let fails = true;
-            const subs = [subscriptionOf('t1')];
-            const { service, writes, frozen, recorded, audited } = await aRun({
-                subs,
-                ended,
-                freeze: async () => {
-                    if (fails) throw new Error('database gone');
-                },
-            });
-
-            const first = await service.moveDue(DATE);
-            const afterFirst = subs[0].planVersion.id;
-            fails = false;
-            const second = await service.moveDue(new Date(DATE.getTime() + 15 * 60 * 1000));
-
-            assert.deepEqual(first, { moved: 0, failed: 1 });
-            assert.equal(afterFirst, 'pv-1', 'put back on the version retired');
-            assert.deepEqual(second, { moved: 1, failed: 0 });
-            assert.equal(subs[0].planVersion.id, 'pv-9');
-            assert.deepEqual(
-                writes.calls.map(({ input }) => [
-                    input.expectedPlanVersionId,
-                    input.quotedPlanVersionId,
-                ]),
-                [
-                    ['pv-1', 'pv-9'],
-                    ['pv-9', 'pv-1'],
-                    ['pv-1', 'pv-9'],
-                ],
-            );
-            assert.equal(frozen.length, 2);
-            assert.deepEqual(recorded, ['t1'], 'charged once, after the move that held');
-            assert.deepEqual(
-                audited.map(({ action, changes }) => [
-                    action,
-                    changes.reason ?? null,
-                    changes.putBack ?? null,
-                ]),
-                [
-                    ['PLAN_VERSION_RETIREMENT_MOVE_FAILED', 'contract-not-written', true],
-                    ['PLAN_VERSION_RETIREMENT_MOVE', null, null],
-                ],
-            );
-        });
-    }
-
-    test('a move put back takes the change of rhythm it scheduled back to the plan it left', async () => {
-        const sub = subscriptionOf('t1', {
-            pendingPlan: 'STANDARD',
-            pendingBillingCycle: 'YEARLY',
-            pendingEffectiveAt: new Date('2026-08-01T00:00:00.000Z'),
-        });
-        let whileMoved = null;
-        const { service } = await aRun({
-            subs: [sub],
-            freeze: async () => {
-                whileMoved = sub.pendingPlan;
-                throw new Error('database gone');
-            },
-        });
-
-        await service.moveDue(DATE);
-
-        assert.equal(whileMoved, 'PLUS', 'moved, the change of rhythm followed it to PLUS');
-        assert.equal(sub.planVersion.id, 'pv-1', 'put back');
-        assert.deepEqual([sub.pendingPlan, sub.pendingBillingCycle], ['STANDARD', 'YEARLY']);
-    });
-
-    test('a put-back that fails outright is recorded as one refused, and the run goes on', async () => {
-        const { service, audited } = await aRun({
+    test('a tenant whose contract cannot be written is not moved, and the run goes on', async () => {
+        const { service, subs, audited, recorded } = await aRun({
             subs: [subscriptionOf('t1'), subscriptionOf('t2')],
             notices: [noticeFor('t1'), noticeFor('t2')],
-            claims: (tenantId, input) => {
-                if (input.restoresQuotedVersion) throw new Error('database gone');
-                return true;
-            },
             freeze: async (tenantId) => {
                 if (tenantId === 't1') throw new Error('database gone');
             },
@@ -628,19 +594,30 @@ describe('the move at the date', () => {
 
         assert.deepEqual(run, { moved: 1, failed: 1 });
         assert.deepEqual(
+            subs.map((sub) => sub.planVersion.id),
+            ['pv-1', 'pv-9'],
+        );
+        assert.deepEqual(recorded, ['t2'], 'only the one moved is charged');
+        assert.deepEqual(
             audited.map(({ entityId, action, changes }) => [
                 entityId,
                 action,
-                changes.putBack ?? null,
+                changes.reason,
+                changes.error,
             ]),
             [
-                ['sub-t1', 'PLAN_VERSION_RETIREMENT_MOVE_FAILED', false],
-                ['sub-t2', 'PLAN_VERSION_RETIREMENT_MOVE', null],
+                [
+                    'sub-t1',
+                    'PLAN_VERSION_RETIREMENT_MOVE_FAILED',
+                    'contract-not-written',
+                    'Error: database gone',
+                ],
+                ['sub-t2', 'PLAN_VERSION_RETIREMENT_MOVE', undefined, undefined],
             ],
         );
     });
 
-    // @requirement SC-SUB-054 — A retirement's move ends, on its date, the add-ons the replacement includes
+    // @requirement SC-SUB-061 — A retirement's move ends, on its date, the add-ons the replacement includes
     test('a tenant whose add-ons cannot be read is not moved, named in the audit log, and the run goes on', async () => {
         const { service, subs, audited } = await aRun({
             subs: [subscriptionOf('t1'), subscriptionOf('t2')],
@@ -669,7 +646,7 @@ describe('the move at the date', () => {
         );
     });
 
-    // @requirement SC-SUB-054 — A retirement's move ends, on its date, the add-ons the replacement includes
+    // @requirement SC-SUB-061 — A retirement's move ends, on its date, the add-ons the replacement includes
     test('a tenant whose subscription store throws is not moved, and the run goes on', async () => {
         const { service, subs, audited } = await aRun({
             subs: [subscriptionOf('t1'), subscriptionOf('t2')],
@@ -724,21 +701,6 @@ describe('the move at the date', () => {
             ['holds', 'move', 't2'],
             ['lets go', 'move', 't2'],
         ]);
-    });
-
-    test('a move that cannot be put back either says so in the audit log', async () => {
-        let writes = 0;
-        const { service, audited } = await aRun({
-            claims: () => (writes += 1) === 1,
-            freeze: async () => {
-                throw new Error('database gone');
-            },
-        });
-
-        const run = await service.moveDue(DATE);
-
-        assert.deepEqual(run, { moved: 0, failed: 1 });
-        assert.equal(audited[0].changes.putBack, false);
     });
 
     test('a change of rhythm scheduled between the read and the write is left to the next run', async () => {

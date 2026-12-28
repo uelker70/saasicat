@@ -4549,11 +4549,13 @@ components:
                     description: >-
                         What that means for what is charged: `nothing` from its
                         date until it is made, `not-the-plan` until the move is,
-                        `old-price` where the plan it leaves goes on being
-                        charged, `never` where the subscription ended and the
-                        plan stays uncharged to that end, `no-contract` where
-                        none is in force, `never-charged` where the tenant never
-                        had one. Null where nothing can be said about it, or
+                        also once the subscription has ended, `old-price` where
+                        the plan it leaves goes on being charged, `never` where
+                        the subscription was ended at once, so that no run makes
+                        the move any more and the plan stays uncharged to that
+                        end, `no-contract` where none is in force,
+                        `never-charged` where the tenant never had one. Null
+                        where nothing can be said about it, or
                         where a move due beside it says what is charged.
                     enum:
                         - nothing

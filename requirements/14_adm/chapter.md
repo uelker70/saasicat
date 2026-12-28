@@ -3954,13 +3954,13 @@ _Tested by:_
 
 ### SC-ADM-076 — The operator is shown a change of plan that is due and was not made
 
-🟢 💰 While a scheduled change of plan is due and not made, the account charges nothing from its date
-on (`SC-PRIC-147`), and while the move of a retirement is, it does not charge the plan
-(`SC-PRIC-062`). The tenant's page in the administration says so above everything else: which of the
-two was not made and since what day, what that means for what is charged, and why, with what the
-operator can do. A refusal is told in the words of the refusal (`SC-LANG-005`), and no code is
-shown. One for an add-on that does not fit the new plan names that add-on, and one for the party to
-the contract says what is missing there.
+🔵 _(Superseded on 2026-12-28 by `SC-ADM-078`.)_ 💰 While a scheduled change of plan is due and not
+made, the account charges nothing from its date on (`SC-PRIC-147`), and while the move of a
+retirement is, it does not charge the plan (`SC-PRIC-062`). The tenant's page in the administration
+says so above everything else: which of the two was not made and since what day, what that means for
+what is charged, and why, with what the operator can do. A refusal is told in the words of the
+refusal (`SC-LANG-005`), and no code is shown. One for an add-on that does not fit the new plan
+names that add-on, and one for the party to the contract says what is missing there.
 
 Whether it is due is judged at the moment of the question, by the rule the run decides by. A change
 that was made, settled by a cancellation or taken back is not shown. The reasons are those recorded
@@ -3985,8 +3985,50 @@ took the subscription off the retired version, the move is not shown any more, t
 stays uncharged. Where the installation hands over no way to read its audit log, the page says that
 it cannot read it, and that the reason is there if an attempt failed; of a tenant that never had a
 contract it then shows no scheduled change, even where an attempt failed. Where the platform writes
-no contracts, a change writes none either and there is no reason to leave one lying, so the change of
-every tenant is shown. The tenant is not told.
+no contracts, a change writes none either and there is no reason to leave one lying, so the change
+of every tenant is shown. The tenant is not told.
+
+It is offered only to the platform administrator (`SC-ADM-001`), and reads past the tenants'
+row-level policy the way the administration does (`SC-SEC-022`).
+
+_Source:_ #339
+
+### SC-ADM-078 — The operator is shown a change of plan that is due and was not made
+
+🟢 💰 While a scheduled change of plan is due and not made, the account charges nothing from its date
+on (`SC-PRIC-147`), and while the move of a retirement is, it does not charge the plan
+(`SC-PRIC-062`). The tenant's page in the administration says so above everything else: which of the
+two was not made and since what day, what that means for what is charged, and why, with what the
+operator can do. A refusal is told in the words of the refusal (`SC-LANG-005`), and no code is
+shown. One for an add-on that does not fit the new plan names that add-on, and one for the party to
+the contract says what is missing there.
+
+Whether it is due is judged at the moment of the question, by the rule the run decides by. A change
+that was made, settled by a cancellation or taken back is not shown. The reasons are those recorded
+since it was due, the newest first. A failed attempt on record is shown at once. Without one, the
+page waits two days, because the run may still be to come, and then says that no attempt is on
+record; where the application lets nothing make scheduled changes, it says that, and, while a
+contract is in force, that the previous plan is still being charged, unless the plan waits for the
+move of a retirement as well. A move that waits for a change due before it (`SC-CHG-052`) is not
+shown beside that change unless an attempt at the move failed: it is the change that is missing.
+
+A tenant that never had a contract was never charged, and where the platform writes the contracts, a
+scheduled change writes its first one. An application may leave that change lying until the tenant
+concludes a contract, and the deletion does not wait for it either (`SC-PRIV-033`). So where a run
+makes such changes and no attempt is on record, the page shows nothing of it. A failed attempt is
+shown, with the word that nothing was ever charged instead of that charging stopped.
+
+Where it stops: a reason is recorded once until the server restarts (`SC-CHG-037`), so where two
+reasons alternate the newest one shown need not be the last, and the page cannot tell whether the
+run still comes. Where the subscription was ended at once before the move of a retirement was made,
+no contract is left to succeed, and the page says that it will not be made and that the plan stays
+uncharged from its date to the end (`SC-CHG-051`), and says nothing where nothing stays uncharged;
+where a change of plan made first took the subscription off the retired version, the move is not
+shown any more, though that time stays uncharged. Where the installation hands over no way to read
+its audit log, the page says that it cannot read it, and that the reason is there if an attempt
+failed; of a tenant that never had a contract it then shows no scheduled change, even where an
+attempt failed. Where the platform writes no contracts, a change writes none either and there is no
+reason to leave one lying, so the change of every tenant is shown. The tenant is not told.
 
 It is offered only to the platform administrator (`SC-ADM-001`), and reads past the tenants'
 row-level policy the way the administration does (`SC-SEC-022`).
@@ -4085,6 +4127,8 @@ _Tested by:_
           run wrote none
         - a log the page cannot read is not said to hold a reason: no run may have tried
         - a move no run makes any more names no attempt that is missing, and keeps the others
+        - a move that failed after the subscription ended names its reason and is charged once made:
+          a run still makes it
         - a tenant never charged is not told that charging stopped, nor what is outstanding
         - ${reasons.map(({ reason }) =&gt; reason).join(', ')}: ${tries ? 'the next run tries again'
           : 'no run is promised'}

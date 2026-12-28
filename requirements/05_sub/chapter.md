@@ -1346,28 +1346,65 @@ _Tested by:_
 
 ### SC-SUB-031 — A subscription continues on the replacement at the date it was told
 
-🟢 💰 At the date each subscription was told, the platform moves it from the retired version onto
-the replacement, at the replacement's price in the subscription's rhythm, keeping its period and its
+🔵 _(Superseded on 2026-12-28 by `SC-SUB-060`.)_ 💰 At the date each subscription was told, the
+platform moves it from the retired version onto the replacement, at the replacement's price in the
+subscription's rhythm, keeping its period and its term. A run every quarter of an hour finds the
+subscriptions whose date has come and that are still on the retired version, so a run that did not
+happen — under a maintenance lock, on a stopped server — is caught up by the next. It leaves alone a
+subscription that has ended by its date and one whose own scheduled change takes it off the version
+by then; a change the subscriber scheduled for later survives the move, and one that only moves the
+rhythm follows the subscription to the replacement's plan. A move and the contract it writes are
+one: where the contract cannot be written, the move is put back — onto the retired version whether
+or not it is still on sale, since undoing a move books nothing — so no subscription runs on the
+replacement under the retired version's contract, unless putting it back fails as well. Each move is
+written to the audit log as the platform's job. A move that cannot be made — no party for the
+contract, a replacement that no longer takes bookings, a contract that cannot be written — is
+recorded there once, tried again by every run, and the charge journal waits for it (`SC-PRIC-062`);
+one that could not be put back either is recorded as such and not tried again, since the
+subscription is no longer on the retired version.
+
+_Source:_ #357
+
+### SC-SUB-060 — A subscription continues on the replacement at the date it was told
+
+🟢 💰 At the date each subscription was told, the platform moves it from the retired version onto the
+replacement, at the replacement's price in the subscription's rhythm, keeping its period and its
 term. A run every quarter of an hour finds the subscriptions whose date has come and that are still
 on the retired version, so a run that did not happen — under a maintenance lock, on a stopped server
 — is caught up by the next. It leaves alone a subscription that has ended by its date and one whose
-own scheduled change takes it off the version by then; a change the subscriber scheduled for later
-survives the move, and one that only moves the rhythm follows the subscription to the replacement's
-plan. A move and the contract it writes are one: where the contract cannot be written, the move is
-put back — onto the retired version whether or not it is still on sale, since undoing a move books
-nothing — so no subscription runs on the replacement under the retired version's contract, unless
-putting it back fails as well. Each move is written to the audit log as the platform's job. A move
-that cannot be made — no party for the contract, a replacement that no longer takes bookings, a
-contract that cannot be written — is recorded there once, tried again by every run, and the charge
-journal waits for it (`SC-PRIC-062`); one that could not be put back either is recorded as such and
-not tried again, since the subscription is no longer on the retired version.
+own scheduled change takes it off the version by then; a change of the rhythm alone that was due
+before the date comes first, and the move waits for it (`SC-CHG-052`). A change the subscriber
+scheduled for later survives the move, and one that only moves the rhythm follows the subscription
+to the replacement's plan. A move, the add-ons it ends and the contract that records it are written
+together, or none of them is, so no subscription runs on the replacement under the retired version's
+contract. The contract keeps the notice period and the terms the subscriber agreed to. Each move is
+written to the audit log as the platform's job. A move that cannot be made — no party for the
+contract, a replacement that no longer takes bookings, a contract that cannot be written — is
+recorded there once and tried again by every run, and the charge journal waits for it
+(`SC-PRIC-062`). A run that comes only after the subscription has ended still makes the move, and
+the period from the date is charged at the replacement's price; its contract begins before the end
+and ends with the subscription, and none begins after it. Where it stops: a subscription ended at
+once has no contract left to succeed, and is not moved. A tenant who ends it so themselves has a due
+move made first (`SC-CHG-051`).
 
-_Source:_ #357
+_Source:_ #357, #339
 
 <!-- BEGIN proof -->
 
 _Tested by:_
 
+- `packages/adapter-drizzle/tests/integration/a-plan-change-beside-another.integration.test.js`
+    - a retirement’s move on its date, against PostgreSQL
+        - a contract the database refuses: nothing stands, and the next run writes the move whole
+        - two runs at once: one moves and charges once, the other waits and finds nothing due
+        - an add-on booked first: the run waits, decides again, and its contract names it
+        - a run after the subscription ended: the last month is charged at the replacement, once
+- `packages/adapter-prisma/tests/integration/a-plan-change-beside-another.integration.test.js`
+    - a retirement’s move on its date, against PostgreSQL
+        - a contract the database refuses: nothing stands, and the next run writes the move whole
+        - two runs at once: one moves and charges once, the other waits and finds nothing due
+        - an add-on booked first: the run waits, decides again, and its contract names it
+        - a run after the subscription ended: the last month is charged at the replacement, once
 - `packages/nest/tests/a-retirement-is-offered-where-it-is-wired.test.js`
     - where retiring is wired, it also takes effect
         - the run that moves subscriptions at their date, and the switch, are there
@@ -1390,24 +1427,72 @@ _Tested by:_
           so
         - a subscriber whose invoice address is incomplete is not moved, and the failure names the
           empty fields
-        - a move whose contract cannot be written is put back, and the next run makes both, where
-          the version retired ${offSale}
-        - a move put back takes the change of rhythm it scheduled back to the plan it left
-        - a put-back that fails outright is recorded as one refused, and the run goes on
+        - a tenant whose contract cannot be written is not moved, and the run goes on
         - a tenant whose add-ons cannot be read is not moved, named in the audit log, and the run
           goes on
         - a tenant whose subscription store throws is not moved, and the run goes on
         - each tenant is moved under its own lock, and one whose store throws there leaves the next
           moved
-        - a move that cannot be put back either says so in the audit log
         - a change of rhythm scheduled between the read and the write is left to the next run
         - a subscription already on the replacement is left alone
         - runs across tenants: the write is made inside the bypass
         - the quarter-hour run moves what is due after the notices, and pauses under maintenance
+- `packages/nest/tests/a-retirements-move-and-its-contract-are-one.test.js`
+    - what the months cost once the move and its contract are one
+        - on time: DMS ends, and December costs the replacement
+        - Signing booked in another tab as the run decides: moved in the same run, beside it
+        - a run ${nights} nights late charges December once, and gives back the DMS it was charged
+          for
+        - an add-on cancelled for later has ended when the run comes: it is in no contract, and its
+          last month is charged once
+        - from 49 to 55 on 1 February with ${what}, moved on ${run}: January to May cost ${total}
+    - a move that cannot be written leaves nothing of it, and the next run makes it
+        - the store fails at the ${place}
+        - something booked before every attempt: recorded as moved, and made by the next run
+    - what the contract of the move names
+        - a code redeemed as the run decides
+        - the tax decided once the subscriber moved to another country
+        - the notice the subscriber agreed to, whatever the file names today
+        - the end of a subscription cancelled for later
+        - the version told of, where another is on sale by now
+        - an add-on at the price its version has beside the replacement, whatever the installation’s
+          own source says
+        - no add-on without a price there: the move stays due, and is recorded once for each add-on
+    - a run that comes once the subscription has ended
+        - charges the last month at the replacement’s price, under a contract that ends with the
+          subscription
+        - leaves the change scheduled for the day after it to be made next, at that plan’s price
+        - is not made for one ended at once, which leaves no contract to succeed
+    - a move that ends in no contract
+        - in a trial
+        - without an account it still ends in one
+    - two runs at once: one move, one contract
 
 <!-- END proof -->
 
 ### SC-SUB-054 — A retirement's move ends, on its date, the add-ons the replacement includes
+
+🔵 _(Superseded on 2026-12-28 by `SC-SUB-061`.)_ 💰 Where a retirement moves a subscription onto the
+replacement on its date, every add-on running beside the plan that the replacement holds whole
+together with the add-ons that stay ends on that date — also where the run that moves it comes
+later, and never before the booking began — chosen as a plan change made now chooses them
+(`SC-CHG-039`). The contract of the move names each end, and a period already charged for the add-on
+from that date is credited on the invoice of the move, beside the plan's period from the date: DMS
+at 15 a month, charged for February before the move ran, leaves 55.00 less 15.00, so 40.00, on one
+invoice. An add-on cancelled for later ends on the date where the booking store can bring its end
+forward, and runs to its own day where it cannot. The operator's preview of a retirement counts the
+subscriptions that hold such an add-on as a warning (`RETIREMENT_REPLACEMENT_ENDS_ADD_ONS`), not as
+something that stops the announcement, and the notice names to the subscriber the add-ons that end
+on the date and those that run to a day of their own — as they stand when it is told; what ends is
+read again on the date. An add-on that cannot run beside the replacement still stops the
+announcement (`SC-SUB-037`). Where the add-ons cannot be read or ended, or the contract of the move
+cannot be written, the move goes back with the add-ons already ended and stays due for the next run,
+with the audit reason `add-ons-not-ended` where that was why; a failure for one subscription names
+it and leaves the others moving.
+
+_Source:_ #539
+
+### SC-SUB-061 — A retirement's move ends, on its date, the add-ons the replacement includes
 
 🟢 💰 Where a retirement moves a subscription onto the replacement on its date, every add-on running
 beside the plan that the replacement holds whole together with the add-ons that stay ends on that
@@ -1422,11 +1507,11 @@ preview of a retirement counts the subscriptions that hold such an add-on as a w
 notice names to the subscriber the add-ons that end on the date and those that run to a day of their
 own — as they stand when it is told; what ends is read again on the date. An add-on that cannot run
 beside the replacement still stops the announcement (`SC-SUB-037`). Where the add-ons cannot be read
-or ended, or the contract of the move cannot be written, the move goes back with the add-ons already
-ended and stays due for the next run, with the audit reason `add-ons-not-ended` where that was why;
-a failure for one subscription names it and leaves the others moving.
+or ended, or the contract of the move cannot be written, nothing of the move is written, the add-ons
+run on, and it stays due for the next run, with the audit reason `add-ons-not-ended` where that was
+why; a failure for one subscription names it and leaves the others moving.
 
-_Source:_ #539
+_Source:_ #539, #339
 
 <!-- BEGIN proof -->
 
@@ -1460,10 +1545,10 @@ _Tested by:_
         - a trial moves with DMS ended on the date, and nothing recorded or credited
         - a second run ends nothing more and records nothing more
     - a move whose add-ons cannot all be ended stays due
-        - where the contract cannot be written, the move and DMS go back; the next run makes both,
-          recording the end once
-        - a booking another request cancelled first leaves the subscription on the version retired
-          for the next run
+        - where the contract cannot be written, nothing of the move is written; the next run makes
+          all of it, recording the end once
+        - an add-on that turns out cancelled at every attempt leaves the subscription on the version
+          retired, and is recorded
         - a store that fails leaves the subscription on the version retired with DMS running, and
           the failure is recorded
 - `packages/nest/tests/a-retirement-takes-effect.test.js`
@@ -1471,6 +1556,15 @@ _Tested by:_
         - a tenant whose add-ons cannot be read is not moved, named in the audit log, and the run
           goes on
         - a tenant whose subscription store throws is not moved, and the run goes on
+- `packages/nest/tests/a-retirements-move-and-its-contract-are-one.test.js`
+    - what the months cost once the move and its contract are one
+        - on time: DMS ends, and December costs the replacement
+        - Signing booked in another tab as the run decides: moved in the same run, beside it
+        - a run ${nights} nights late charges December once, and gives back the DMS it was charged
+          for
+        - an add-on cancelled for later has ended when the run comes: it is in no contract, and its
+          last month is charged once
+        - from 49 to 55 on 1 February with ${what}, moved on ${run}: January to May cost ${total}
 - `packages/nest/tests/an-operator-announces-a-retirement.test.js`
     - the subscriptions that run without a contract
         - are not reached, and the operator is shown them with the reason
@@ -1534,8 +1628,7 @@ _Tested by:_
         - is moved by the run that comes once one is concluded, under its successor
         - is not moved where its contract begins later, and is moved under it once it has begun
         - is not moved where its contract ends while the run decides
-        - is not moved where its contract ends as the run writes the move’s, and DMS goes back with
-          it
+        - is not moved where its contract ends as the run writes the move’s, and DMS runs on
 - `packages/nest/tests/a-retirement-reminds-once.test.js`
     - the one reminder of a retirement
         - reminds nobody whose contract has ended since it was told: it is not moved

@@ -1,15 +1,24 @@
 // What the runs that make a change on its date share, whichever change it is:
-// the time a contract written late begins at, deciding again where what the
-// contract was composed from moved, and why a contract was not concluded, as
-// the audit entry says it. A file of its own, so that one run can make another
-// one's change first: imported from each other, the two would meet a class
-// that is not declared yet.
+// the contract it takes the place of and the time the one written late begins
+// at, deciding again where what the contract was composed from moved, why a
+// contract was not concluded, as the audit entry says it, and what a tenant's
+// action that makes a due change first is told of it. A file of its own, so that
+// one run can make another one's change first: imported from each other, the two
+// would meet a class that is not declared yet.
 
 import { HttpException } from '@nestjs/common';
 
 import { cancellationLandsAt, type CancellationDates } from '../entitlement/landed-cancellation.js';
 import { BOOKING_ATTEMPTS } from './booking-lock.js';
 import { ContractMoved, ContractNotWritten } from './contract-of-a-change.js';
+import type { ContractFreezePort } from './contract-freeze.tokens.js';
+
+/**
+ * What became of a change that was due before what a tenant asks for:
+ * `none-due` where nothing had to be made, `made` where the subscription no
+ * longer stands as it was read, and `not-made` where the change stays due.
+ */
+export type DueChangeFirst = 'none-due' | 'made' | 'not-made';
 
 /** Why the contract of a change was not concluded, as its audit entry says it. */
 export type ContractFailure =
@@ -38,6 +47,51 @@ export function momentBefore(moment: Date): Date {
 export function lastMomentRunning(cancellation: CancellationDates, now: Date): Date {
     const endsAt = cancellationLandsAt(cancellation);
     return endsAt && endsAt <= now ? momentBefore(endsAt) : now;
+}
+
+type ContractsInForce = Pick<ContractFreezePort, 'hasContractInForce'>;
+
+/**
+ * Whether a contract is in force for a change a run makes to succeed: now, or
+ * at the last moment the subscription still ran where it has ended by `now`.
+ * That one ended with the subscription and was agreed until then, so a change
+ * due before that end is still owed under it. A subscription ended at once
+ * leaves none: its contract is over, whenever it is asked for.
+ */
+export function hasContractToSucceed(
+    contractFreeze: ContractsInForce,
+    tenantId: string,
+    cancellation: CancellationDates,
+    now: Date,
+): Promise<boolean> {
+    return contractFreeze.hasContractInForce(tenantId, lastMomentRunning(cancellation, now));
+}
+
+/**
+ * When the contract of a change begins that a run makes after its date and that
+ * keeps the subscription's period: at `now`, or just before the end where the
+ * subscription has ended by then, so it ends with it. Never at the date itself:
+ * what was agreed and charged since then stands. A contract cannot be ended at
+ * the moment it began, so where one began in that very millisecond, a
+ * millisecond later.
+ *
+ * Just before the end is the moment before the last one it ran: a change the
+ * subscriber scheduled for after the date is made next, and its contract needs
+ * a moment of its own between this one's beginning and the end.
+ */
+export async function lateContractBeginsAt(
+    contractFreeze: ContractsInForce | null,
+    tenantId: string,
+    cancellation: CancellationDates,
+    now: Date,
+): Promise<Date> {
+    const latest = lastMomentRunning(cancellation, now);
+    const moment = latest < now ? momentBefore(latest) : now;
+    if (!contractFreeze) return moment;
+    const beganAtIt =
+        (await contractFreeze.hasContractInForce(tenantId, moment)) &&
+        !(await contractFreeze.hasContractInForce(tenantId, momentBefore(moment)));
+    return beganAtIt ? new Date(moment.getTime() + 1) : moment;
 }
 
 /**

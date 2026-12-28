@@ -1,4 +1,4 @@
-// The moves a retirement announced, made at their date (`SC-SUB-031`).
+// The moves a retirement announced, made at their date (`SC-SUB-060`).
 //
 // A subscription told of a retirement continues on the replacement from the
 // date it was told, at the replacement's price. Nothing moves it at that moment:
@@ -10,44 +10,44 @@
 // subscription pays for the time between the date and the move is the
 // replacement's price all the same: the charge journal does not price a period
 // from the retired version's line once the date has come, and waits for the
-// contract the move writes (`SC-PRIC-062`).
+// contract the move writes (`SC-PRIC-062`). That holds for one that has ended
+// since as well: it is moved all the same, and its last period charged. One
+// ended at once has no contract left to succeed, and is not moved.
 //
-// The move is written the way the subscriber's own changes are claimed: only
-// while the subscription is still bound to the retired version and its
-// cancellation is as read, so a change made in between is not written over. A
-// change the subscriber scheduled survives it. The move and the contract it
-// writes are one: where the contract cannot be written, the move is put back,
-// and the next run makes both.
-//
-// Each move is decided before the lock an add-on booking takes on the
-// subscription, and written under it with the ends of its add-ons, on one
-// transaction of that tenant's (`BookingLock.decideUntilItHolds`): an add-on
-// booked or moved onto another version in between is neither left running
-// beside a replacement that includes it nor ended on a version nobody decided
-// on. Where the subscription, its add-ons or its contracts moved between the
-// decision and the lock, the move is decided again against what they are now;
-// where they moved before every attempt, it fails as `subscription-moved`, and
-// the next run decides it.
+// The move, the add-ons it ends and the contract it writes are one. All of it
+// is decided before the lock an add-on booking takes on the subscription, the
+// contract composed with it, and written under that lock on one transaction of
+// that tenant's (`BookingLock.decideUntilItHolds`): where any of it fails,
+// nothing of it is written, and the subscription waits on the version retired
+// for the next run. It is written the way the subscriber's own changes are
+// claimed: only while the subscription is still bound to the retired version
+// and its cancellation is as read, so a change made in between is not written
+// over. A change the subscriber scheduled survives it. Where the subscription,
+// its add-ons, its contracts or what the contract was composed from moved
+// between the decision and the lock, the move is decided again against what
+// they are now, at the time it is by then; where they moved before every
+// attempt, it fails as `subscription-moved`, and the next run decides it.
 //
 // An add-on the replacement includes whole, with the add-ons that stay, ends
-// with the move (`SC-SUB-054`) — on the date, not when the run comes: from the
+// with the move (`SC-SUB-061`) — on the date, not when the run comes: from the
 // date the replacement grants its features, so nothing of it is owed from
-// then. Its end is recorded before the booking ends, the contract the move
-// writes names it, and the journal credits a period of it already charged
-// from the date whole on the invoice of the move. Which add-ons end is decided
-// at the run, from those running at the date; what the notice said is an
-// announcement. The move, its add-ons and its contract are one: where an
-// add-on cannot be ended, nothing of the move is written, and where the
-// contract cannot be written once it committed, the move is put back with
-// every add-on it ended; either way the subscription waits on the version
-// retired for the next run — never moved with an add-on paid twice because a
-// store failed. A tenant that fails is named in the log, and the run goes on.
+// then. Its end is recorded before the booking ends, the contract names it,
+// and the journal credits a period of it already charged from the date whole
+// on the invoice of the move. Which add-ons end is decided at the run, from
+// those running at the date; what the notice said is an announcement. A tenant
+// that fails is named in the log, and the run goes on.
 
-import { ConflictException, Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import {
+    ConflictException,
+    HttpException,
+    Inject,
+    Injectable,
+    Logger,
+    Optional,
+} from '@nestjs/common';
 import {
     assertBillingCycle,
     installationZoneOf,
-    type BillingCycle,
     type PlanCatalogSettings,
     type RecordedChangeFailure,
     type RetirementMoveRun,
@@ -62,15 +62,32 @@ import {
 import { AdminAuditService, platformJobActor } from '../admin/admin-audit.service.js';
 import { RLS_BYPASS_PORT_TOKEN } from '../admin/admin.tokens.js';
 import { readAcrossTenants } from '../admin/read-across-tenants.js';
-import { EntitlementService } from '../entitlement/entitlement.service.js';
-import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
 import { recordChargesAfter } from './charges/record-charges-after.js';
 import { SubscriberChargeService } from './charges/subscriber-charge.service.js';
-import { CONTRACT_FREEZE_PORT_TOKEN, type ContractFreezePort } from './contract-freeze.tokens.js';
+import {
+    CONTRACT_FREEZE_PORT_TOKEN,
+    type ContractFreezePort,
+    type ContractOfAChange,
+} from './contract-freeze.tokens.js';
+import {
+    composeTheContract,
+    ContractMoved,
+    ContractNotWritten,
+    RefusedByItsContract,
+    writeTheContract,
+} from './contract-of-a-change.js';
+import {
+    countingOnFrom,
+    failureOfTheContract,
+    lateContractBeginsAt,
+    type ContractFailure,
+    type DueChangeFirst,
+} from './a-change-a-run-makes.js';
+import { addOnNamedIn } from './add-on-fits-plan.js';
 import { contractUnlessTrialOf, wouldWriteAFirstContract } from './freeze-contract-after.js';
 import { isNoneToSucceed } from '../subscription-contract/subscription-contract.service.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN } from './plan-catalog.module.js';
-import { bindReplacement, bindRetiredAgain } from './retirement-binding.js';
+import { bindReplacement } from './retirement-binding.js';
 import {
     RETIREMENT_MOVE_FAILED,
     dueRetirementMovesOf,
@@ -83,10 +100,10 @@ import {
     SUBSCRIPTION_USAGE_PORT_TOKEN,
     SUBSCRIPTION_WRITE_PORT_TOKEN,
 } from './tenant-billing.tokens.js';
-import { partyRefusalOf, type PartyRefusal } from './party-refusal.js';
+import { partyRefusalByCode, partyRefusalOf, type PartyRefusal } from './party-refusal.js';
 import { AddOnsBesideAChangeService } from './add-ons-beside-a-change.service.js';
 import { noAddOnsOf, type AddOnsOfAPlanChange } from './add-ons-a-plan-change-ends.js';
-import { BookingLock, type UnderTheBookingLock } from './booking-lock.js';
+import { BookingLock, StandingMoved, type UnderTheBookingLock } from './booking-lock.js';
 import { CoveredAddOnEndService, type EndedBooking } from './end-covered-add-ons.js';
 
 /** The name the run writes its audit entries under: `job:platform:retirement-moves`. */
@@ -94,18 +111,23 @@ const JOB = 'retirement-moves';
 
 /** Why a move was not made, as its audit entry and the log say it. */
 type MoveFailure =
-    | PartyRefusal
-    | 'replacement-not-bookable'
-    | 'no-contract'
-    | 'add-ons-not-ended'
-    | 'subscription-moved'
-    | 'contract-not-written'
-    | 'failed';
+    | ContractFailure
+    | { readonly reason: PartyRefusal; readonly missing?: unknown }
+    | { readonly reason: 'replacement-not-bookable' | 'no-contract' | 'subscription-moved' }
+    | { readonly reason: 'add-ons-not-ended' | 'failed'; readonly error: string };
 
-/** A move as decided before the lock: the subscription read for it, and the add-ons it ends. */
+/**
+ * What became of one move: made, left to the next run because the subscription
+ * changed, or why it was not made, recorded.
+ */
+type MoveOutcome = 'moved' | 'changed' | MoveFailure['reason'];
+
+/** A move as decided before the lock: the subscription read for it, the add-ons it ends and its contract. */
 interface MoveDecided {
     readonly sub: SubscriptionUsageRecord;
     readonly addOns: AddOnsOfAPlanChange;
+    /** Null in a trial, and where no contracts are frozen. */
+    readonly contract: ContractOfAChange | null;
 }
 
 /**
@@ -114,12 +136,7 @@ interface MoveDecided {
  * run decides it afresh.
  */
 class MoveNotMade extends Error {
-    constructor(
-        readonly failure: {
-            readonly reason: MoveFailure;
-            readonly extra: ReturnType<typeof partyRefusalOf>['extra'];
-        } | null,
-    ) {
+    constructor(readonly failure: MoveFailure | null) {
         super('The move was not made.');
     }
 }
@@ -141,8 +158,6 @@ export class RetirementMoveService {
         private readonly notices: SubscriptionNoticeRepository,
         @Inject(SUBSCRIPTION_WRITE_PORT_TOKEN)
         private readonly writes: TenantSubscriptionWritePort,
-        @Inject(ENTITLEMENT_SERVICE_TOKEN)
-        private readonly entitlements: EntitlementService,
         // The run is the installation's, not a tenant's.
         @Optional()
         @Inject(RLS_BYPASS_PORT_TOKEN)
@@ -178,6 +193,7 @@ export class RetirementMoveService {
     async moveDue(now: Date): Promise<RetirementMoveRun> {
         return readAcrossTenants(this.rlsBypass, async () => {
             const due = await retirementNoticesDue(this.notices, now);
+            const clock = countingOnFrom(now);
             let moved = 0;
             let failed = 0;
             for (const [retiredId, notices] of groupByRetiredVersion(due)) {
@@ -188,9 +204,9 @@ export class RetirementMoveService {
                 for (const notice of notices) {
                     const sub = byId.get(notice.subscriptionId);
                     if (!sub || !isMovableBy(sub, notice)) continue;
-                    const outcome = await this.moveOrName(notice, now);
+                    const outcome = await this.moveOrName(notice, clock);
                     if (outcome === 'moved') moved += 1;
-                    if (outcome === 'failed') failed += 1;
+                    else if (outcome !== 'changed') failed += 1;
                 }
             }
             return { moved, failed };
@@ -201,39 +217,47 @@ export class RetirementMoveService {
      * Moves the subscription of `tenantId` where the date it was told has come
      * and no run has moved it yet, by the path of the run, before a change that
      * takes it off that version is decided on `read`, the subscription as read
-     * for it: a change of plan, or a version offered. Answers whether it left
-     * the version retired — moved here, or by a run or a request at the same
+     * for it: a change of plan, or a version offered. `made` where it left the
+     * version retired — moved here, or by a run or a request at the same
      * moment —, so `read` no longer stands and has to be read again.
      *
      * The period from that date waits for the contract the move writes. Once
      * the subscription is off the version retired no run moves it, and nothing
      * would charge that period any more. A trial is charged nothing, and waits
-     * for the run.
+     * for the run. Without a contract in force no period waits, and no run
+     * makes the move until one is: that is `none-due`, or whoever waits for
+     * the move would wait for good.
      *
      * Never throws: a move that cannot be made is recorded as the run records
-     * it, and the tenant's change goes on without it.
+     * it, and answered as `not-made`.
      */
     async makeDueMoveOf(
         tenantId: string,
         read: SubscriptionUsageRecord,
         now: Date,
-    ): Promise<boolean> {
-        if (read.status === 'TRIAL' || !read.id) return false;
+    ): Promise<DueChangeFirst> {
+        if (read.status === 'TRIAL' || !read.id) return 'none-due';
         try {
             const records = await this.notices.listForSubscription(read.id);
             const due = dueRetirementMovesOf(records, read, now);
-            if (due.length === 0) return false;
+            if (due.length === 0) return 'none-due';
+            const clock = countingOnFrom(now);
+            let staysDue = false;
             for (const notice of due) {
-                if ((await this.moveOrName(notice, now)) === 'moved') return true;
+                const outcome = await this.moveOrName(notice, clock);
+                if (outcome === 'moved') return 'made';
+                if (outcome !== 'no-contract') staysDue = true;
             }
             const stands = await this.subscriptions.findForTenant(tenantId);
-            return stands !== null && stands.planVersion?.id !== read.planVersion?.id;
+            if (!stands) return 'none-due';
+            if (stands.planVersion?.id !== read.planVersion?.id) return 'made';
+            return staysDue ? 'not-made' : 'none-due';
         } catch (error) {
             this.logger.error(
                 `The retirement move of tenant ${tenantId} could not be made before the change ` +
-                    `they asked for, which goes on without it: ${String(error)}`,
+                    `asked for: ${String(error)}`,
             );
-            return false;
+            return 'not-made';
         }
     }
 
@@ -243,86 +267,74 @@ export class RetirementMoveService {
      */
     private async moveOrName(
         notice: VersionRetiredNotice,
-        now: Date,
-    ): Promise<'moved' | 'failed' | 'changed'> {
+        clock: () => Date,
+    ): Promise<MoveOutcome> {
         try {
-            return await this.move(notice, now);
+            return await this.move(notice, clock);
         } catch (error) {
-            return this.failed(notice, 'failed', { error: String(error) });
+            return this.failed(notice, { reason: 'failed', error: String(error) });
         }
     }
 
     /**
-     * Moves one subscription: decided before the lock on it, written under it
-     * with the add-ons the replacement includes, and its contract written once
-     * that committed.
+     * Moves one subscription: decided before the lock on it, at the time
+     * `clock` says at each attempt, and written under it with the add-ons the
+     * replacement includes and its contract.
      */
-    private async move(
-        notice: VersionRetiredNotice,
-        now: Date,
-    ): Promise<'moved' | 'failed' | 'changed'> {
+    private async move(notice: VersionRetiredNotice, clock: () => Date): Promise<MoveOutcome> {
         const { tenantId } = notice;
         let underTheLock;
         try {
             underTheLock = await this.lock.decideUntilItHolds(
                 tenantId,
                 new Date(notice.effectiveAt),
-                () => this.decide(notice, now),
+                () => this.decide(notice, clock()),
                 (decided, tx, running) => this.write(notice, decided, { tx, running }),
             );
         } catch (error) {
             if (!(error instanceof MoveNotMade)) throw error;
-            if (!error.failure) return 'changed';
-            return this.failed(notice, error.failure.reason, error.failure.extra);
+            return error.failure ? this.failed(notice, error.failure) : 'changed';
         }
-        if (!underTheLock) return this.failed(notice, 'subscription-moved');
-        const { decided, written: ended } = underTheLock;
-        const { sub } = decided;
-        if (ended === null) {
+        if (!underTheLock) return this.failed(notice, { reason: 'subscription-moved' });
+        const { sub, ended } = underTheLock.written;
+        if (!ended) {
             // Either the subscription changed between the read and the write —
             // the next run decides afresh — or, where it is still as read, the
             // write refused the replacement: it takes no bookings any more.
             // Asked once the lock is let go, through the usage port.
             return (await this.stillAsRead(notice, sub))
-                ? this.failed(notice, 'replacement-not-bookable')
+                ? this.failed(notice, { reason: 'replacement-not-bookable' })
                 : 'changed';
         }
-        // A trial commits to no period and is charged nothing; its contract is
-        // frozen when it converts, from the version it is bound to by then.
-        const isTrial = sub.status === 'TRIAL';
-        const unwritten = isTrial ? null : await this.writeContract(notice, sub, now);
-        if (unwritten) {
-            // Left half made, the subscription would run on the replacement
-            // under the retired version's contract, and every period from its
-            // date would wait for a contract no run writes. The add-ons go
-            // back with it; where it stays, so do their ends, and the journal
-            // writes the contract that credits them.
-            const putBack = await this.putBack(notice, sub);
-            if (putBack) await this.addOnEnds?.putBack(tenantId, ended);
-            return this.failed(notice, unwritten, { putBack });
-        }
+        const addOnsEnded = ended.map((booking) => booking.subscriptionBundleId);
         await this.auditMove(
             notice,
             'PLAN_VERSION_RETIREMENT_MOVE',
-            ended.length > 0
-                ? { addOnsEnded: ended.map((booking) => booking.subscriptionBundleId) }
-                : {},
+            addOnsEnded.length > 0 ? { addOnsEnded } : {},
         );
-        if (!isTrial) {
+        // A trial is charged nothing.
+        if (sub.status !== 'TRIAL') {
             await recordChargesAfter(this.charges, tenantId, 'a retirement move', this.logger);
         }
         return 'moved';
     }
 
     /**
-     * Decides the move `notice` announced, before the lock: the subscription
-     * read again — the run listed it before the lock read what a decision
-     * stands on — still on the version retired and still the platform's to
-     * move, under a contract the move's would succeed (`SC-SUB-055`), its
-     * party asked, and the add-ons the replacement includes at the
-     * date. A move that cannot be made throws `MoveNotMade`.
+     * Decides the move `notice` announced at `now`, before the lock: the
+     * subscription read again — the run listed it before the lock read what a
+     * decision stands on — still on the version retired and still the
+     * platform's to move, the add-ons the replacement includes at the date,
+     * and the contract the move ends in, in place of one the subscriber
+     * concluded (`SC-SUB-055`). A move that cannot be made throws
+     * `MoveNotMade`; one whose contract cannot be composed answers it instead,
+     * which is final only under the lock (`RefusedByItsContract`): a
+     * subscription or an add-on moved since it was read refuses a contract the
+     * move decided afresh would conclude.
      */
-    private async decide(notice: VersionRetiredNotice, now: Date): Promise<MoveDecided> {
+    private async decide(
+        notice: VersionRetiredNotice,
+        now: Date,
+    ): Promise<MoveDecided | MoveNotMade> {
         const { tenantId } = notice;
         const sub = await this.subscriptions.findForTenant(tenantId);
         if (
@@ -334,46 +346,66 @@ export class RetirementMoveService {
             throw new MoveNotMade(null);
         }
         if (await wouldWriteAFirstContract(this.contractFreeze, tenantId, sub, now)) {
-            throw new MoveNotMade({ reason: 'no-contract', extra: {} });
+            throw new MoveNotMade({ reason: 'no-contract' });
         }
-        // Asked first, as every platform change asks it: a move written and a
-        // contract that cannot name its party would leave the subscription on
-        // one version and its contract on the other.
+        let addOns: AddOnsOfAPlanChange;
         try {
-            await this.contractFreeze?.assertPartyFor(tenantId, contractUnlessTrialOf(sub, now));
+            addOns = await this.addOnsAtTheDate(notice, sub, new Date(notice.effectiveAt));
         } catch (error) {
-            throw new MoveNotMade(partyRefusalOf(error));
+            throw new MoveNotMade({ reason: 'add-ons-not-ended', error: String(error) });
         }
+        const begins = await lateContractBeginsAt(this.contractFreeze, tenantId, sub, now);
+        const { replacement } = notice;
         try {
-            return {
-                sub,
-                addOns: await this.addOnsAtTheDate(notice, sub, new Date(notice.effectiveAt)),
-            };
+            const contract = await composeTheContract(
+                this.contractFreeze,
+                tenantId,
+                {
+                    plan: replacement.planKey,
+                    planVersionId: replacement.planVersionId,
+                    // The journal charges the replacement from the date without
+                    // being told (`SC-PRIC-062`), so the contract says no
+                    // earlier moment it prices from.
+                    boundAt: begins,
+                    addOnsEnding: addOns.addOnsEnding,
+                    addOnsEndAt: new Date(notice.effectiveAt),
+                    addOnMoved: null,
+                    terms: { retirementId: notice.retirementId, kind: 'move' },
+                    onlyAsSuccessor: true,
+                },
+                contractUnlessTrialOf(sub, begins),
+            );
+            return { sub, addOns, contract };
         } catch (error) {
-            throw new MoveNotMade({
-                reason: 'add-ons-not-ended',
-                extra: { error: String(error) },
-            });
+            return new MoveNotMade(
+                whyNot(error instanceof RefusedByItsContract ? error.refusal : error),
+            );
         }
     }
 
     /**
-     * Binds the replacement on the lock's transaction, and ends the add-ons it
+     * Binds the replacement on the lock's transaction, ends the add-ons it
      * includes at the date beside it, each while it stands where it ran as
-     * read under the lock: the bookings ended, or null where the write claimed
-     * nothing and nothing was written. An add-on that moved under the lock, by
-     * a write that takes none, leaves the move for the next run, and a store
-     * that fails while ending them fails it; either way the transaction rolls
-     * back with the move.
+     * read under the lock, and writes the contract: the subscription it was
+     * decided on and the bookings ended, null where the write claimed nothing
+     * and nothing was written. An add-on that moved under the lock, by a write
+     * that takes none, or something the contract was composed from, has the
+     * move decided again (`StandingMoved`); a store that fails fails it. Either
+     * way the transaction rolls back with the move.
      */
     private async write(
         notice: VersionRetiredNotice,
-        { sub, addOns }: MoveDecided,
+        decided: MoveDecided | MoveNotMade,
         lock: UnderTheBookingLock,
-    ): Promise<readonly EndedBooking[] | null> {
+    ): Promise<{
+        readonly sub: SubscriptionUsageRecord;
+        readonly ended: readonly EndedBooking[] | null;
+    }> {
+        if (decided instanceof MoveNotMade) throw decided;
         const { tenantId } = notice;
+        const { sub, contract } = decided;
         const zone = installationZoneOf(this.settings);
-        const result = await bindReplacement(
+        const { claimed } = await bindReplacement(
             this.writes,
             tenantId,
             sub,
@@ -382,12 +414,28 @@ export class RetirementMoveService {
             true,
             lock.tx,
         );
-        if (!result.claimed) return null;
+        if (!claimed) return { sub, ended: null };
+        const ended = await this.endAddOns(notice, decided, lock);
+        try {
+            await writeTheContract(this.contractFreeze, contract, lock.tx, 'kept');
+        } catch (error) {
+            if (error instanceof ContractMoved) throw new StandingMoved();
+            throw new MoveNotMade(whyNot(error));
+        }
+        return { sub, ended };
+    }
+
+    /** Ends the add-ons `decided` names at the date, on the lock's transaction. */
+    private async endAddOns(
+        notice: VersionRetiredNotice,
+        { sub, addOns }: MoveDecided,
+        lock: UnderTheBookingLock,
+    ): Promise<readonly EndedBooking[]> {
         if (!this.addOnEnds) return [];
         try {
             return await this.addOnEnds.endUnderTheLock(
                 {
-                    tenantId,
+                    tenantId: notice.tenantId,
                     subscriptionId: sub.id ?? null,
                     addOns: addOns.addOnsEnding,
                     at: new Date(notice.effectiveAt),
@@ -399,12 +447,8 @@ export class RetirementMoveService {
                 lock,
             );
         } catch (error) {
-            // A booking that moved is decided afresh by the next run.
-            if (error instanceof ConflictException) throw new MoveNotMade(null);
-            throw new MoveNotMade({
-                reason: 'add-ons-not-ended',
-                extra: { error: String(error) },
-            });
+            if (error instanceof ConflictException) throw new StandingMoved();
+            throw new MoveNotMade({ reason: 'add-ons-not-ended', error: String(error) });
         }
     }
 
@@ -433,59 +477,6 @@ export class RetirementMoveService {
         });
     }
 
-    /**
-     * Binds the subscription back to the version retired, where the move's
-     * contract could not be written once it committed; whether that was
-     * written. The change it scheduled goes back with it.
-     */
-    private async putBack(
-        notice: VersionRetiredNotice,
-        sub: SubscriptionUsageRecord,
-    ): Promise<boolean> {
-        const putBack = await bindRetiredAgain(
-            this.writes,
-            notice.tenantId,
-            sub,
-            notice,
-            installationZoneOf(this.settings),
-            this.logger,
-        );
-        this.entitlements.invalidateTenant(notice.tenantId);
-        return putBack;
-    }
-
-    /**
-     * Freezes the move's contract, marked with the retirement; null once it is
-     * written, or why it was not. Written after the lock is let go, so the
-     * freeze holds the contract in force itself: with none, `no-contract`
-     * (`SC-SUB-055`).
-     */
-    private async writeContract(
-        notice: VersionRetiredNotice,
-        sub: SubscriptionUsageRecord,
-        now: Date,
-    ): Promise<'no-contract' | 'contract-not-written' | null> {
-        if (!this.contractFreeze) return null;
-        try {
-            await this.contractFreeze.freezeOnPlanChange(
-                notice.tenantId,
-                notice.replacement.planKey,
-                sub.billingCycle as BillingCycle,
-                now,
-                sub.canceledEffectiveAt ?? sub.canceledAt ?? null,
-                { retirementId: notice.retirementId, kind: 'move', onlyAsSuccessor: true },
-            );
-            return null;
-        } catch (error) {
-            if (isNoneToSucceed(error)) return 'no-contract';
-            this.logger.error(
-                `The contract for the move of subscription ${notice.subscriptionId} could not ` +
-                    `be written (tenant ${notice.tenantId}): ${String(error)}`,
-            );
-            return 'contract-not-written';
-        }
-    }
-
     /** Whether the subscription still holds what the write claimed it by. */
     private async stillAsRead(
         notice: VersionRetiredNotice,
@@ -504,27 +495,27 @@ export class RetirementMoveService {
 
     private async failed(
         notice: VersionRetiredNotice,
-        reason: MoveFailure,
-        extra: Record<string, unknown> = {},
-    ): Promise<'failed'> {
+        failure: MoveFailure,
+    ): Promise<MoveFailure['reason']> {
         this.logger.error(
             `Subscription ${notice.subscriptionId} of tenant ${notice.tenantId} could not be ` +
                 `moved to version ${notice.replacement.version} of ${notice.replacement.planKey}: ` +
-                `${reason}. The next run tries again while it is on the version retired.`,
+                failure.reason +
+                ('error' in failure ? ` (${failure.error})` : '') +
+                '. The next run tries again while it is on the version retired.',
         );
-        const key = `${notice.subscriptionId}:${notice.retirementId}:${reason}`;
+        const key = auditKeyOf(notice, failure);
         // Reserved before the write, so a run overlapping this one writes no
         // second entry, and released where the write fails, so the next run
         // tries it again.
         if (!this.auditedFailures.has(key)) {
             this.auditedFailures.add(key);
             const written = await this.auditMove(notice, RETIREMENT_MOVE_FAILED, {
-                reason: reason satisfies RecordedChangeFailure,
-                ...extra,
+                ...(failure satisfies { readonly reason: RecordedChangeFailure }),
             });
             if (!written) this.auditedFailures.delete(key);
         }
-        return 'failed';
+        return failure.reason;
     }
 
     /** Writes the audit entry; whether it was written, or there is no audit log to write it to. */
@@ -559,6 +550,41 @@ export class RetirementMoveService {
             return false;
         }
     }
+}
+
+/**
+ * Why the contract of a move was not concluded: with none in force to succeed,
+ * the party it cannot name, by what is wrong with it, its own refusal, or a
+ * store that failed. In a trial, which ends in none, a store that failed while
+ * the party was asked for fails the move.
+ */
+function whyNot(error: unknown): MoveFailure {
+    if (isNoneToSucceed(error)) return { reason: 'no-contract' };
+    if (!(error instanceof HttpException || error instanceof ContractNotWritten)) {
+        return { reason: 'failed', error: String(error) };
+    }
+    const failure = failureOfTheContract(error);
+    if (failure.reason === 'contract-refused' && partyRefusalByCode(failure.code ?? '')) {
+        const { reason, extra } = partyRefusalOf(error);
+        return { ...extra, reason };
+    }
+    return failure;
+}
+
+/**
+ * One move failing for one reason: the reason by the code a contract refused
+ * with and the add-on it refused it for, so a move refused anew for another
+ * reason, or for the next add-on once the first is put right, is recorded anew.
+ */
+function auditKeyOf(notice: VersionRetiredNotice, failure: MoveFailure): string {
+    const refused = failure.reason === 'contract-refused' ? failure : null;
+    return JSON.stringify([
+        notice.subscriptionId,
+        notice.retirementId,
+        failure.reason,
+        refused?.code ?? null,
+        addOnNamedIn(refused?.params),
+    ]);
 }
 
 function sameInstant(a: Date | null, b: Date | null): boolean {

@@ -13,7 +13,7 @@
 // taken whatever its sale since, because moving a booking books nothing new,
 // and the booking keeps its row, its period, its terms and its rhythm. A
 // booking an add-on retirement moved in the meantime is carried along, from
-// the version it is on, as a subscription's scheduled change is (`SC-SUB-031`).
+// the version it is on, as a subscription's scheduled change is (`SC-SUB-060`).
 // The switch is claimed with a write conditional on that version, so a second
 // run never writes over it, and on the cancellation the run read the booking
 // with, so one that ended meanwhile is left to the next run. The switch and the

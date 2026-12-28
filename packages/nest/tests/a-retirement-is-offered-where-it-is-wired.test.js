@@ -133,7 +133,7 @@ describe('retiring a version is offered', () => {
 });
 
 describe('where retiring is wired, it also takes effect', () => {
-    // @requirement SC-SUB-031 — A subscription continues on the replacement at the date it was told
+    // @requirement SC-SUB-060 — A subscription continues on the replacement at the date it was told
     test('the run that moves subscriptions at their date, and the switch, are there', async () => {
         const { moduleRef, manifest } = await started(installation(termsConfirmed));
 

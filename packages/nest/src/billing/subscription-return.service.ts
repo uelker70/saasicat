@@ -837,7 +837,7 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
      * subscription it waits for. What waited for it is left uncharged rather
      * than charged at a price the change replaced, and the server log says so as an error: the
      * new subscription takes the place of its window, and no run finds it
-     * afterwards (`SC-CHG-042`).
+     * afterwards (`SC-CHG-051`).
      */
     async recordWhatWaitedOn(tenantId: string, now: Date, tx: TransactionContext): Promise<void> {
         const subscription = await this.underAnAccount(tenantId, tx);

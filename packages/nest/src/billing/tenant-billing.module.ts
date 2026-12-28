@@ -737,7 +737,7 @@ export interface TenantBillingModuleOptions {
     /**
      * Optional: reads the audit log back, so that the operator is told why a
      * change of plan that is due was not made (`ChangesNotMadeService`,
-     * `SC-ADM-076`). It is asked for one tenant and one action at a time.
+     * `SC-ADM-078`). It is asked for one tenant and one action at a time.
      * `SaaSiCatModule` passes `adapters.auditQuery`, or the bundle's. Without it
      * the change is still shown, and its reason is not named; with
      * `contractFreeze`, a scheduled one of a tenant that never had a contract

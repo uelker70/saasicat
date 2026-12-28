@@ -1,9 +1,9 @@
 // A plan changed at once, or by the early switch to a retired version's
-// replacement, beside another change, a booking, a run that charges the
-// account, a late renewal, a promo code redeemed and the join of its subscriber,
-// and one the database fails halfway through or as it commits — against PostgreSQL,
-// through this adapter. The platform is composed over this adapter's bundle,
-// as an application starts it.
+// replacement, or moved onto it on its date, beside another change, a booking,
+// a run that charges the account, a late renewal, a promo code redeemed and the
+// join of its subscriber, and one the database fails halfway through or as it
+// commits — against PostgreSQL, through this adapter. The platform is composed
+// over this adapter's bundle, as an application starts it.
 //
 // Requires SAASICAT_TEST_DATABASE_URL pointing at a DISPOSABLE database, as the
 // contract suite does: it drops and recreates the `public` schema.
@@ -35,6 +35,12 @@ import {
     assertTheChangeWaitsForACharge,
     assertTheChangeWaitsForAJoin,
 } from '../../../nest/tests/helpers/a-plan-change-beside-another.js';
+import {
+    assertAFailedMoveLeavesThePlan,
+    assertAMoveAfterTheEndIsCharged,
+    assertASecondRunMovesNothing,
+    assertTheMoveFollowsABooking,
+} from '../../../nest/tests/helpers/a-retirements-move-beside-another.js';
 import { emptied } from '../../../nest/tests/helpers/a-trial-in-the-database.js';
 import {
     assertABookingWaitsForTheSwitch,
@@ -98,6 +104,24 @@ describe('the early switch to a retired version’s replacement, against Postgre
 
     test('an add-on booked first: the switch waits, is refused as changed, and made again names it', (t) =>
         assertTheSwitchWaitsForABooking(t, installation));
+});
+
+// @requirement SC-SUB-060 — A subscription continues on the replacement at the date it was told
+describe('a retirement’s move on its date, against PostgreSQL', () => {
+    beforeEach(() => emptied(pool));
+
+    test('a contract the database refuses: nothing stands, and the next run writes the move whole', (t) =>
+        assertAFailedMoveLeavesThePlan(t, installation));
+
+    test('two runs at once: one moves and charges once, the other waits and finds nothing due', (t) =>
+        assertASecondRunMovesNothing(t, installation));
+
+    test('an add-on booked first: the run waits, decides again, and its contract names it', (t) =>
+        assertTheMoveFollowsABooking(t, installation));
+
+    // @requirement SC-PRIC-062 — A period from a retirement's date is charged at the replacement's price
+    test('a run after the subscription ended: the last month is charged at the replacement, once', (t) =>
+        assertAMoveAfterTheEndIsCharged(t, installation));
 });
 
 // @requirement SC-CHG-048 — A plan change made at once is written with its contract, or not at all

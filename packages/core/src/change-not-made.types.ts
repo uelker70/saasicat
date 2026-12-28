@@ -1,5 +1,5 @@
 // What the operator is told of a change of plan that is due and was not made
-// (`SC-ADM-076`): on the tenant's page, for as long as it stays due.
+// (`SC-ADM-078`): on the tenant's page, for as long as it stays due.
 
 /**
  * The manifest capability that announces which changes of a tenant's plan are
@@ -47,10 +47,11 @@ export type ChangeNotMadeKind = 'scheduled-change' | 'retirement-move';
  * What the change being due and not made means for what is charged.
  *
  * - `nothing`: nothing is charged from its date until it is made.
- * - `not-the-plan`: the plan is not, from its date until the move is made.
+ * - `not-the-plan`: the plan is not, from its date until the move is made —
+ *   also once the subscription has ended, up to that end.
  * - `old-price`: the plan it leaves goes on being charged.
- * - `never`: the subscription ended, no run makes the move any more, and the
- *   plan stays uncharged from its date to that end.
+ * - `never`: the subscription was ended at once, no run makes the move any
+ *   more, and the plan stays uncharged from its date to that end.
  * - `no-contract`: no contract is in force, so nothing is charged.
  * - `never-charged`: the tenant never had a contract, so nothing ever was; a
  *   run that makes the change writes the first.

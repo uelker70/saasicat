@@ -22,11 +22,11 @@ import type { IntendedContract } from '../subscription-contract/subscription-con
 import type { CoveredAddOn } from './end-covered-add-ons.js';
 
 /**
- * Optional hook token: the plan route, a switch to a newer version and the
- * `PendingPlanMaterializationService` write the contract of a change with the
- * change through it, and what books, ends or retires freezes one after it.
- * Without a port nothing is frozen — the entitlements then stay
- * catalog-/version-pinned.
+ * Optional hook token: the plan route, a switch to a newer version or to a
+ * retired version's replacement, and the runs that make a scheduled change or a
+ * retirement's move write the contract of a change with the change through it,
+ * and what books or ends an add-on freezes one after it. Without a port nothing
+ * is frozen — the entitlements then stay catalog-/version-pinned.
  */
 export const CONTRACT_FREEZE_PORT_TOKEN = Symbol.for('saasicat/nest/ContractFreezePort');
 
@@ -147,9 +147,9 @@ export interface ContractFreezePort {
      * Freezes the agreed service at `effectiveFrom` as the new active
      * `SubscriptionContract` (supersedes the previous one). Runs after the
      * change it records is written and committed: an add-on booked, ended or
-     * moved to another version, an activation, the move of a plan version's
-     * retirement. Where this throws, its caller says what becomes of the
-     * change: a move is put back, an activation stands.
+     * moved to another version, an activation. Where this throws, its caller
+     * says what becomes of the change: an add-on's move is put back, an
+     * activation stands.
      */
     freezeOnPlanChange(
         tenantId: string,
@@ -419,10 +419,11 @@ export interface ContractFreezeSourcePort {
      * published a successor keeps the version they bought (`SC-SUB-024`).
      *
      * Asked for a contract written once its change stands: an add-on booked,
-     * switched or ended, an activation, a retirement's move or switch, and the
-     * one the charge journal writes. A plan change and a version switch, made
-     * at once or on their date, are composed before the write binds a version,
-     * from the version they are about to bind.
+     * switched or ended, an activation, and the one the charge journal writes.
+     * A plan change and a version switch, made at once or on their date, and a
+     * retirement's move or early switch to another plan version are composed
+     * before the write binds a version, from the version they are about to
+     * bind.
      */
     findBoundPlanVersion(tenantId: string): Promise<PlanVersionRow | null>;
 

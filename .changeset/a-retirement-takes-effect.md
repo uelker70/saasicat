@@ -49,11 +49,8 @@ later survives the move.
 - **`TenantSubscriptionWritePort.changePlanImmediate`** takes
   `keepsPendingChange`: the scheduled change survives the write, and one that
   only moves the rhythm on the plan being left follows the subscription to its
-  new plan (`scheduledChangeAfterWrite` in `@saasicat/core`). It also takes
-  `restoresQuotedVersion`, which binds the version named whether or not it
-  still takes bookings: a move or a switch whose contract cannot be written is
-  put back with it, onto the retired version, which is off sale. Both shipped
-  adapters honour both and the persistence contract holds them to it; a port of
+  new plan (`scheduledChangeAfterWrite` in `@saasicat/core`). Both shipped
+  adapters honour it and the persistence contract holds them to it; a port of
   your own has to.
 - **The plan cockpit** shows beside a retired version how many of its
   subscriptions moved, wait for their date, are overdue or ended

@@ -39,14 +39,14 @@ import { followed, valueOf } from './two-at-one-lock.js';
 const { calendar: CALENDAR, dms: DMS } = ADD_ONS;
 const { standard: STANDARD, business: BUSINESS } = PLANS;
 const TOLD_ON = utc('2026-11-17');
-const RETIRED_FROM = '2027-02-16';
+const RETIRED_FROM = utc('2027-02-16');
 const HELD = BUSINESS.monthlyNet - STANDARD.monthlyNet;
 
 /** A plan version as the notice of a retirement names it. */
-const toldOf = ({ id, key, features, monthlyNet, yearlyNet }) => ({
+const toldOf = ({ id, key, version = 1, features, monthlyNet, yearlyNet }) => ({
     planKey: key,
     planVersionId: id,
-    version: 1,
+    version,
     features,
     quotas: {},
     monthlyNet,
@@ -55,8 +55,17 @@ const toldOf = ({ id, key, features, monthlyNet, yearlyNet }) => ({
     endsAt: null,
 });
 
-/** The tenant of `aPaidMonth`, told of the retirement, and `switchesEarly()`, its early switch. */
-async function aTenantTold(t, installation, addOns) {
+/**
+ * The tenant of `aPaidMonth`, told that its version is retired for
+ * `replacement` on `retiredFrom`, and `switchesEarly()`, its early switch to
+ * BUSINESS.
+ */
+export async function aTenantTold(
+    t,
+    installation,
+    addOns,
+    { replacement = BUSINESS, retiredFrom = RETIRED_FROM } = {},
+) {
     const world = await aPaidMonth(t, installation, addOns, { retiresVersions: true });
     const [{ id: subscriptionId }] = await world.rows('subscriptions', TENANT);
     await inserted(world.pool, 'subscription_notices', {
@@ -71,11 +80,11 @@ async function aTenantTold(t, installation, addOns) {
             subscriptionId,
             retirementId: 'retirement-1',
             retired: toldOf(STANDARD),
-            replacement: toldOf(BUSINESS),
+            replacement: toldOf(replacement),
             changes: [],
             billingCycle: 'MONTHLY',
-            effectiveAt: utc(RETIRED_FROM).toISOString(),
-            lastDayToCancel: '2027-02-15',
+            effectiveAt: retiredFrom.toISOString(),
+            lastDayToCancel: new Date(retiredFrom.getTime() - 1).toISOString().slice(0, 10),
         },
         createdAt: TOLD_ON,
         deliveredAt: TOLD_ON,

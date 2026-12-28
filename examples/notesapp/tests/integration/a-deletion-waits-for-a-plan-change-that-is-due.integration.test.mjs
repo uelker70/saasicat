@@ -82,7 +82,7 @@ describe('a tenant of the notes app whose plan change waits is due for deletion,
         ]);
     });
 
-    // @requirement SC-ADM-076 — The operator is shown a change of plan that is due and was not made
+    // @requirement SC-ADM-078 — The operator is shown a change of plan that is due and was not made
     test('the operator is shown that change with the reason the contract was refused for', async () => {
         const { label } = await prisma.bundle.findFirstOrThrow({
             where: { versions: { some: { id: waiting.bundleVersionId } } },
@@ -134,7 +134,7 @@ describe('a tenant of the notes app whose plan change waits is due for deletion,
         assert.ok(said[0].includes('SCHEDULED_PLAN_CHANGE_FAILED'), said[0]);
     });
 
-    // @requirement SC-ADM-076 — The operator is shown a change of plan that is due and was not made
+    // @requirement SC-ADM-078 — The operator is shown a change of plan that is due and was not made
     // @requirement SC-PRIC-147 — From its date a scheduled change costs its own price, whichever job is first
     // @requirement SC-PRIV-033 — A tenant is not deleted while a change of its plan is due and not made
     test('once the add-on has a price, the month is charged and the next run deletes it', async () => {

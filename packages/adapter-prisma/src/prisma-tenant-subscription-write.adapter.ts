@@ -720,11 +720,9 @@ export class PrismaTenantSubscriptionWriteAdapter implements TenantSubscriptionW
 
     /**
      * The version a change was quoted at, while it can still be booked for its
-     * plan on the day the change takes effect (`bookableOn`) — or, where the
-     * write puts a binding back (`restoresQuotedVersion`), while it is one of
-     * that plan's. Null otherwise, and the version in effect is bound. A version
-     * ended by then takes no new bookings (`SC-PLAN-016`), and putting a
-     * subscription back on it is none.
+     * plan on the day the change takes effect (`bookableOn`). Null otherwise,
+     * and the version in effect is bound. A version ended by then takes no new
+     * bookings (`SC-PLAN-016`).
      */
     private async quotedToBind(
         client: unknown,
@@ -736,11 +734,7 @@ export class PrismaTenantSubscriptionWriteAdapter implements TenantSubscriptionW
         const quoted = await this.planVersions(client).findUnique({
             where: { id: input.quotedPlanVersionId },
         });
-        if (!quoted) return null;
-        const binds = input.restoresQuotedVersion
-            ? quoted.planId === storagePlanId
-            : bookableOn(quoted, storagePlanId, asOf);
-        return binds ? input.quotedPlanVersionId : null;
+        return quoted && bookableOn(quoted, storagePlanId, asOf) ? input.quotedPlanVersionId : null;
     }
 
     private assertConfiguration(): void {

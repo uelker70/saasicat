@@ -1829,7 +1829,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 assert.deepEqual(beside, before, 'a read beside it saw what it had not committed');
             });
 
-            // @requirement SC-SUB-031
+            // @requirement SC-SUB-060
             describe('a write that keeps the change the subscription scheduled', () => {
                 /** A subscription on LOYAL's first version with `scheduled` waiting, moved to SUCCESSOR. */
                 async function moved(
@@ -1882,30 +1882,6 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     return { after, tenant, usage, successor: successor.planVersionId };
                 }
 
-                /** The move undone: from `successor` back onto `quoted`, as a version of `planId`. */
-                const putBack = (
-                    planId: string,
-                    quoted: string,
-                    successor: string,
-                    restoresQuotedVersion: boolean,
-                ): ImmediatePlanChangeInput => ({
-                    planId,
-                    cycle: 'MONTHLY',
-                    periodStart: null,
-                    periodEnd: null,
-                    periodsCountFrom: null,
-                    minimumTermUntil: null,
-                    timeZone: UTC_INSTALLATION,
-                    nextStatus: null,
-                    expectedCanceledAt: null,
-                    expectedPlanVersionId: successor,
-                    keepsBoundVersion: false,
-                    quotedPlanVersionId: quoted,
-                    quotedVersionOnly: true,
-                    keepsPendingChange: true,
-                    restoresQuotedVersion,
-                });
-
                 test('a change of rhythm on the plan it left follows it to the new plan', async (t) => {
                     const result = await moved(t, 'tenant-keeps-rhythm', () => ({
                         pendingPlan: 'LOYAL',
@@ -1940,41 +1916,8 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     assert.deepEqual(result.after?.pendingAgreement, SCHEDULED_AGREEMENT);
                 });
 
-                test('puts it back on the version it left, ended or not, with what it scheduled', async (t) => {
-                    const repository = harness.adapter.planRepository;
-                    const end = repository?.terminate?.bind(repository);
-                    if (!end) {
-                        t.skip('the plan repository ends no versions');
-                        return;
-                    }
-                    const result = await moved(t, 'tenant-put-back', () => ({
-                        pendingPlan: 'LOYAL',
-                        pendingChangeVersionId: null,
-                    }));
-                    if (!result) return;
-                    const { tenant, usage, successor } = result;
-                    // Taken off sale by its own end: no booking takes it any more.
-                    await end(tenant.bound, new Date('2026-04-15T00:00:00.000Z'));
-
-                    const asABooking = await tenant.writer.changePlanImmediate(
-                        'tenant-put-back',
-                        putBack('LOYAL', tenant.bound, successor, false),
-                    );
-                    const asAPutBack = await tenant.writer.changePlanImmediate(
-                        'tenant-put-back',
-                        putBack('LOYAL', tenant.bound, successor, true),
-                    );
-
-                    assert.deepEqual([asABooking.claimed, asAPutBack.claimed], [false, true]);
-                    const after = await usage.findForTenant('tenant-put-back');
-                    assert.equal(after?.planVersion?.id, tenant.bound, 'back on the version left');
-                    assert.equal(after?.plan, 'LOYAL');
-                    assert.equal(after?.pendingPlan, 'LOYAL', 'the change of rhythm came back too');
-                    assert.equal(after?.pendingBillingCycle, 'YEARLY');
-                });
-
-                test('puts back no version of another plan than the one it names', async (t) => {
-                    const result = await moved(t, 'tenant-put-back-elsewhere', () => ({
+                test('binds no version of another plan than the one it names', async (t) => {
+                    const result = await moved(t, 'tenant-moved-elsewhere', () => ({
                         pendingPlan: 'LOYAL',
                         pendingChangeVersionId: null,
                     }));
@@ -1982,12 +1925,27 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     const { tenant, usage, successor } = result;
 
                     const change = await tenant.writer.changePlanImmediate(
-                        'tenant-put-back-elsewhere',
-                        putBack('SUCCESSOR', tenant.bound, successor, true),
+                        'tenant-moved-elsewhere',
+                        {
+                            planId: 'SUCCESSOR',
+                            cycle: 'MONTHLY',
+                            periodStart: null,
+                            periodEnd: null,
+                            periodsCountFrom: null,
+                            minimumTermUntil: null,
+                            timeZone: UTC_INSTALLATION,
+                            nextStatus: null,
+                            expectedCanceledAt: null,
+                            expectedPlanVersionId: successor,
+                            keepsBoundVersion: false,
+                            quotedPlanVersionId: tenant.live,
+                            quotedVersionOnly: true,
+                            keepsPendingChange: true,
+                        },
                     );
 
                     assert.equal(change.claimed, false);
-                    const after = await usage.findForTenant('tenant-put-back-elsewhere');
+                    const after = await usage.findForTenant('tenant-moved-elsewhere');
                     assert.equal(after?.planVersion?.id, successor, 'nothing written');
                 });
             });

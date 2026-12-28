@@ -820,10 +820,10 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
         assertBillingCycle(billingCycle, `The contract for tenant ${tenantId}`);
         // What the plan line records — id, price, features, quotas — is the
         // version the subscription is bound to, from one row. After an
-        // activation or a retirement's move the write has bound it; on a
-        // re-freeze after an add-on changed it is the version the tenant has
-        // had all along, even with a successor on sale (`SC-SUB-024`). The version on sale now
-        // would charge a customer who bought v1 the price of v2.
+        // activation the write has bound it; on a re-freeze after an add-on
+        // changed it is the version the tenant has had all along, even with a
+        // successor on sale (`SC-SUB-024`). The version on sale now would
+        // charge a customer who bought v1 the price of v2.
         const bound = async (): Promise<PlanVersionRow> => {
             const row = await this.source.findBoundPlanVersion(tenantId);
             if (!row || row.planId !== newPlan) {

@@ -677,7 +677,7 @@ describe('the preview of a retirement', () => {
     });
 });
 
-// @requirement SC-SUB-054 — A retirement's move ends, on its date, the add-ons the replacement includes
+// @requirement SC-SUB-061 — A retirement's move ends, on its date, the add-ons the replacement includes
 // @requirement SC-SUB-055 — A retirement reaches nobody who has no contract
 describe('the subscriptions that run without a contract', () => {
     const reasonsOf = (preview) => preview.skipped.map((row) => [row.subscriptionId, row.reason]);

@@ -2516,17 +2516,6 @@ export interface ImmediatePlanChangeInput {
      * one they scheduled before.
      */
     keepsPendingChange?: boolean;
-    /**
-     * `true`: the write puts back a binding the subscription held a moment
-     * before, so `quotedPlanVersionId` counts whether or not it still takes
-     * bookings — it has to be a version of `planId`, nothing more. A
-     * retirement's move passes it to bind the subscription back to the version
-     * retired, where the contract that has to come with the move could not be
-     * written: that version is off sale, often by its own end, and undoing a
-     * move is not a booking (`SC-PLAN-016` asks only of one). Left out, a
-     * version that no longer takes bookings is not bound.
-     */
-    restoresQuotedVersion?: boolean;
 }
 
 /** Input for `schedulePlanChange` (change at period end). */

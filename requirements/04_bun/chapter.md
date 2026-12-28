@@ -566,7 +566,7 @@ opened it or a change has charged it, even one then refused (`SC-PRIC-151`), the
 one it is in. Cancelling pays nothing back: the tenant pays for the period
 they are in, and it ends normally. Ending a booking at once is a different act: open while a feature
 it grants is withdrawn (`SC-BUN-062`), and done where the plan or another add-on comes to hold every
-feature of the add-on (`SC-CHG-039`, `SC-CHG-049`, `SC-CHG-031`, `SC-BUN-085`, `SC-SUB-054`).
+feature of the add-on (`SC-CHG-039`, `SC-CHG-049`, `SC-CHG-031`, `SC-BUN-085`, `SC-SUB-061`).
 
 _Source:_ #239 · #212 · #357 · #539 · #339 (decided 2026-12-27)
 
@@ -963,7 +963,7 @@ discovered after it, and it is stated as a plain sentence rather than a warning,
 for every booking a tenant cancels and a warning that always fires teaches people to skip warnings.
 The two ends that are credited — ending at once while a feature the booking grants is withdrawn
 (`SC-BUN-062`), and the end of an add-on the plan or another add-on comes to hold whole
-(`SC-CHG-039`, `SC-CHG-049`, `SC-CHG-031`, `SC-BUN-085`, `SC-SUB-054`) — are not choices made when
+(`SC-CHG-039`, `SC-CHG-049`, `SC-CHG-031`, `SC-BUN-085`, `SC-SUB-061`) — are not choices made when
 booking. Where the booking itself ends another add-on, the tenant reads that too before confirming:
 which, and what it credits (`SC-BUN-085`).
 
@@ -1191,7 +1191,7 @@ Quotas do not count, and an add-on without features is never covered. One that o
 is sold, and the tenant is told before they confirm which features they would pay for twice. An
 add-on that was running before stays in its contract and can be cancelled like any other, unless
 the plan or another add-on comes to hold every feature of it and ends it (`SC-CHG-039`,
-`SC-CHG-049`, `SC-CHG-031`, `SC-BUN-085`, `SC-SUB-054`), and the line of a cancelled add-on is never
+`SC-CHG-049`, `SC-CHG-031`, `SC-BUN-085`, `SC-SUB-061`), and the line of a cancelled add-on is never
 refused.
 
 _Source:_ #539
@@ -3787,7 +3787,7 @@ moment, or after it where the run came late — or whose subscription has, never
 version: its switch is cleared, and it is charged at the version it ran on. A switch whose contract
 cannot be written is put back, recorded once as failed, and tried again by the next run. A booking a
 retirement moved meanwhile is switched from the version it is on, as a subscription's scheduled
-change is carried along (`SC-SUB-031`), and an add-on retirement does not reach a booking whose
+change is carried along (`SC-SUB-060`), and an add-on retirement does not reach a booking whose
 switch lands by its date. The two columns that hold a switch are both set or both empty, and the
 migration that adds them changes nothing when it runs a second time.
 
@@ -4201,8 +4201,8 @@ _Tested by:_
 
 - `packages/nest/tests/a-retirement-move-ends-the-add-ons-it-includes.test.js`
     - the move is decided before the lock and written under it
-        - where an add-on is moved under the lock by a write that takes none, nothing is written,
-          and the next run decides it afresh
+        - where an add-on is moved under the lock by a write that takes none, the move is decided
+          again on the version it is on
 - `packages/nest/tests/a-scheduled-change-is-made-under-the-lock.test.js`
     - a scheduled change the run cannot write stays due, with nothing of it written
         - where an add-on is moved under the lock by a write that takes none, nothing is written,
@@ -4393,7 +4393,7 @@ _Tested by:_
 ### SC-BUN-082 — An add-on holds for another only the features it keeps
 
 🟢 💰 Wherever an add-on ends, or a version of one is left out, because the plan and the other running
-add-ons hold every feature of it (`SC-CHG-039`, `SC-CHG-049`, `SC-CHG-031`, `SC-SUB-054`,
+add-ons hold every feature of it (`SC-CHG-039`, `SC-CHG-049`, `SC-CHG-031`, `SC-SUB-061`,
 `SC-BUN-085`, `SC-BUN-076`, `SC-BUN-095`), another add-on counts only with the features it keeps:
 those it brings on the version it runs on that day and on every version it is already set to move
 onto afterwards, by a switch of its own or a retirement it was told of. One whose next version
@@ -4596,7 +4596,7 @@ Where it stops: the add-ons a conclusion holds whole end after it lets the lock 
 and the runs that move or end an add-on on its date and the cancellation or version switch of an
 add-on take no lock. The contract of an activation, of the early switch to a replacement and of a
 retirement's move is written once the lock is let go, and so is the write that takes a switch or a
-move back where that contract cannot be written (`SC-SUB-031`, `SC-SUB-059`): a booking decided in
+move back where that contract cannot be written (`SC-SUB-060`, `SC-SUB-059`): a booking decided in
 between is decided against the plan that write then takes back, and is not decided again. The
 charges any of them records are written after the lock as well. The redemption of a promo code takes
 no turn on the subscription (`SC-CHG-048`).
@@ -4737,8 +4737,8 @@ _Tested by:_
         - a contract written while the run decides is read under the lock: the move is decided again
         - where the add-ons move before every attempt, the move fails as moved, nothing is written,
           and the next run makes it
-        - where an add-on is moved under the lock by a write that takes none, nothing is written,
-          and the next run decides it afresh
+        - where an add-on is moved under the lock by a write that takes none, the move is decided
+          again on the version it is on
     - the move and a booking for one tenant, one after the other
         - a move that asks while a booking holds the lock reads the add-on booked, and ends it
         - a booking that asks while the move holds the lock is decided again on the version it bound

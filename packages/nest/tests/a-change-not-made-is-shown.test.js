@@ -1,7 +1,7 @@
 // While a change of a tenant's plan is due and not made, the account waits, and
 // nothing else in the administration says so. The operator's page of the tenant
 // does: which change, since when, what that means for what is charged, and why
-// (`SC-ADM-076`).
+// (`SC-ADM-078`).
 //
 // Whether a change is due is the runs' own rule, asked here at its boundaries;
 // the entries of the audit log are written by the runs themselves wherever the
@@ -54,8 +54,11 @@ const ATTEMPT = {
 };
 
 /** The contract of a tenant from the start of the year until `until`, ended there if at all. */
-const contractUntil = (until = null) => ({ from: utc('2026-01-01'), until });
-const isInForce = ({ from, until }, at) => from <= at && (until === null || until > at);
+const contractUntil = (until = null) => ({ from: utc('2026-01-01'), until, status: 'active' });
+/** A contract ended with a subscription that was ended at once: over, whenever it is asked for. */
+const endedAtOnce = (until) => ({ ...contractUntil(until), status: 'terminated' });
+const isInForce = ({ from, until, status }, at) =>
+    status === 'active' && from <= at && (until === null || until > at);
 
 /**
  * What the operator is told of `sub`. `notices` are the retirements it was told
@@ -123,7 +126,7 @@ const said = (changes) =>
 const NOT_RECORDED = ['scheduled-change', 'nothing', ['not-recorded']];
 const REFUSED = ['scheduled-change', 'nothing', ['contract-refused']];
 
-// @requirement SC-ADM-076 — The operator is shown a change of plan that is due and was not made
+// @requirement SC-ADM-078 — The operator is shown a change of plan that is due and was not made
 describe('a scheduled change that is due and not made', () => {
     test('is shown with the reason the run recorded, as the contract refused it', async () => {
         const [change, ...more] = await asked(changing(), FIVE_MINUTES_ON, {
@@ -207,7 +210,7 @@ describe('a scheduled change that is due and not made', () => {
     });
 });
 
-// @requirement SC-ADM-076 — The operator is shown a change of plan that is due and was not made
+// @requirement SC-ADM-078 — The operator is shown a change of plan that is due and was not made
 describe('which entries of the audit log are the reason', () => {
     for (const { what, changes, at = DUE, action = CHANGE_FAILED, tenant, sub, counts } of [
         { what: 'one written before the change was due', changes: ATTEMPT, at: later(DUE, -1) },
@@ -408,7 +411,7 @@ function theRunOver(sub, log, { check, names = {} } = {}) {
     return run;
 }
 
-// @requirement SC-ADM-076 — The operator is shown a change of plan that is due and was not made
+// @requirement SC-ADM-078 — The operator is shown a change of plan that is due and was not made
 describe('what the runs write is what the page reads', () => {
     test('a contract refused: with its code and the values it named', async () => {
         const log = auditLogReadBack(() => DUE);
@@ -486,17 +489,15 @@ describe('what the runs write is what the page reads', () => {
             findForTenant: async () => sub,
             listBoundToVersion: async () => [{ tenantId: 't1', subscription: sub }],
         };
-        const noParty = {
-            hasContractInForce: async () => true,
-            assertPartyFor: async () => {
+        const { port: noParty } = freezeOfAChange({
+            check: async () => {
                 throw new UnprocessableEntityException({ code: 'SUBSCRIBER_REQUIRED' });
             },
-        };
+        });
         const moves = new RetirementMoveService(
             usage,
             await told(noticeFor('t1')),
             {},
-            NOTHING_CACHED,
             null,
             noParty,
             null,
@@ -515,7 +516,7 @@ describe('what the runs write is what the page reads', () => {
     });
 });
 
-// @requirement SC-ADM-076 — The operator is shown a change of plan that is due and was not made
+// @requirement SC-ADM-078 — The operator is shown a change of plan that is due and was not made
 describe('what a scheduled change not made means for what is charged', () => {
     const attempts = [[CHANGE_FAILED, ATTEMPT]];
     const ENDED_AT = later(DUE, 31 * DAY);
@@ -616,7 +617,7 @@ describe('what a scheduled change not made means for what is charged', () => {
 // Where the platform writes the contracts, a change that is made writes the first
 // one of a tenant without any. An application may leave it lying until that
 // tenant concludes one: no attempt is on record then, and nothing is wrong.
-// @requirement SC-ADM-076 — The operator is shown a change of plan that is due and was not made
+// @requirement SC-ADM-078 — The operator is shown a change of plan that is due and was not made
 describe('a scheduled change nobody tried, by the contracts of its tenant', () => {
     const ENDED_AT = later(DUE, 31 * DAY);
     const RUNNING = { state: 'its subscription runs', now: TWO_DAYS_ON };
@@ -735,7 +736,7 @@ const theMove = (reason = 'replacement-not-bookable') => ({
     attempts: [[MOVE_FAILED, { retirementId: 'ret-1', reason }]],
 });
 
-// @requirement SC-ADM-076 — The operator is shown a change of plan that is due and was not made
+// @requirement SC-ADM-078 — The operator is shown a change of plan that is due and was not made
 describe('the move of a retirement that is due and not made', () => {
     /** The period that began on the date and is waited with. */
     const waiting = (given = {}) =>
@@ -858,25 +859,39 @@ describe('the move of a retirement that is due and not made', () => {
             expected: ['not-the-plan'],
         },
         {
-            what: 'once it ended with its contract, so no run makes it any more',
+            what: 'once it ended with its contract, up to which a run still charges it',
             given: ended,
             now: AFTER_THE_END,
             contracts: [contractUntil(ENDED_AT)],
-            expected: ['never'],
+            expected: ['not-the-plan'],
         },
         {
             what: 'once it ended with its contract, paid to the end',
             given: { ...ended, ...paidAcross(ENDED_AT) },
             now: AFTER_THE_END,
             contracts: [contractUntil(ENDED_AT)],
-            expected: [],
+            expected: [null],
         },
         {
             what: 'once it ended, paid to the moment before the end',
             given: { ...ended, ...paidAcross(later(ENDED_AT, -1)) },
             now: AFTER_THE_END,
             contracts: [contractUntil(ENDED_AT)],
+            expected: ['not-the-plan'],
+        },
+        {
+            what: 'once it was ended at once, so no run makes it any more',
+            given: ended,
+            now: AFTER_THE_END,
+            contracts: [endedAtOnce(ENDED_AT)],
             expected: ['never'],
+        },
+        {
+            what: 'once it was ended at once, paid to that end',
+            given: { ...ended, ...paidAcross(ENDED_AT) },
+            now: AFTER_THE_END,
+            contracts: [endedAtOnce(ENDED_AT)],
+            expected: [],
         },
         {
             what: 'once it ended and never had a contract, so nothing was ever owed',
@@ -886,10 +901,10 @@ describe('the move of a retirement that is due and not made', () => {
             expected: [],
         },
         {
-            what: 'once it ended with its contract, without an account',
+            what: 'once it was ended at once, without an account',
             given: ended,
             now: AFTER_THE_END,
-            contracts: [contractUntil(ENDED_AT)],
+            contracts: [endedAtOnce(ENDED_AT)],
             options: { journal: false },
             expected: [],
         },
@@ -915,7 +930,7 @@ describe('the move of a retirement that is due and not made', () => {
     }
 });
 
-// @requirement SC-ADM-076 — The operator is shown a change of plan that is due and was not made
+// @requirement SC-ADM-078 — The operator is shown a change of plan that is due and was not made
 describe('whether the subscription has ended is said with the change', () => {
     const NOW = utc('2026-08-15');
     for (const { what, endsAt, subscriptionEnded } of [
@@ -941,7 +956,7 @@ describe('whether the subscription has ended is said with the change', () => {
     }
 });
 
-// @requirement SC-ADM-076 — The operator is shown a change of plan that is due and was not made
+// @requirement SC-ADM-078 — The operator is shown a change of plan that is due and was not made
 describe('a move and a scheduled change that are both due', () => {
     const attempts = [
         [CHANGE_FAILED, ATTEMPT, utc('2026-08-01')],

@@ -1,5 +1,5 @@
 // Which changes of a tenant's plan are due and were not made, as the operator
-// reads them on the tenant's page (`SC-ADM-076`).
+// reads them on the tenant's page (`SC-ADM-078`).
 //
 // Asked for only where the manifest announces it, and nothing to show for a
 // tenant the application does not have — as `useTenantDeletion` asks where the

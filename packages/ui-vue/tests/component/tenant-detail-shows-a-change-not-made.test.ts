@@ -6,7 +6,7 @@
 // registry: the test says what the server answers and reads what the operator
 // is shown. The days are written for the catalog's English, `en-US`.
 
-// @requirement SC-ADM-076 — The operator is shown a change of plan that is due and was not made
+// @requirement SC-ADM-078 — The operator is shown a change of plan that is due and was not made
 
 import type { AdminChangeNotMade, AdminChangeNotMadeReason } from '@saasicat/core';
 import { afterEach, describe, expect, test } from 'vitest';

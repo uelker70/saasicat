@@ -331,7 +331,7 @@ describe('a cancellation beside a scheduled change', () => {
     );
 });
 
-// @requirement SC-CHG-042 — While a change is due, acting and cancelling go by the plan it changes to
+// @requirement SC-CHG-051 — While a change is due, acting and cancelling go by the plan it changes to
 describe('a cancellation while the change is due, for the day the account shows', () => {
     for (const [what, tenant, to, charged, endsOn] of [
         [
@@ -468,7 +468,7 @@ describe('an end at once under a withdrawal, beside a scheduled change', () => {
     );
 });
 
-// @requirement SC-CHG-042 — While a change is due, acting and cancelling go by the plan it changes to
+// @requirement SC-CHG-051 — While a change is due, acting and cancelling go by the plan it changes to
 describe('an action taken while the change is still due has it made first', () => {
     /** The page was refused once, and what holds then is what its second question answers. */
     const askedTwice = (expected) => (tenant) => {

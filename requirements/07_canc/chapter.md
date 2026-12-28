@@ -217,7 +217,7 @@ _Tested by:_
 
 🟢 💰 A change is not made where the subscription ends by its date: no day of the new plan is left.
 Nor is one from the month into the year where the subscription ends before that first year would. A
-tenant who cancels after the date leaves at the end of that year (`SC-CHG-042`), so it comes to that
+tenant who cancels after the date leaves at the end of that year (`SC-CHG-051`), so it comes to that
 only where the end was declared before the date and falls after it, as where the application's own
 minimum term ends inside a period; where the subscription ends at once, while a feature it holds is
 withdrawn (`SC-CANC-024`) and the change cannot be made first; or by a write of the application's

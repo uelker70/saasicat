@@ -481,7 +481,7 @@ describe('a change that is not made leaves the month charged once, or not at all
     });
 });
 
-// @requirement SC-CHG-042 — While a change is due, acting and cancelling go by the plan it changes to
+// @requirement SC-CHG-051 — While a change is due, acting and cancelling go by the plan it changes to
 // @requirement SC-PRIC-151 — Every period of a subscription is charged, at the price in force when it starts
 describe('a scheduled change is due as the tenant asks for another', () => {
     const toEco = (tenant) => tenant.schedule({ plan: 'ECO', names: 'pv-eco', at: DECEMBER });

@@ -200,7 +200,7 @@ export class VersionSwitchService {
         // date, and nothing makes it once the subscription is on the version
         // offered. What was shown compares that version with the one retired,
         // so the switch is asked again, beside the replacement.
-        if (await this.dueMoves?.makeDueMoveOf(tenantId, sub, now)) {
+        if ((await this.dueMoves?.makeDueMoveOf(tenantId, sub, now)) === 'made') {
             const moved = await this.subscriptions.findForTenant(tenantId);
             throw offerChanged(
                 planVersionId,

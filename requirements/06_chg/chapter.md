@@ -1654,22 +1654,23 @@ _Source:_ #339 (decided 2026-12-25)
 
 ### SC-CHG-042 — While a change is due, acting and cancelling go by the plan it changes to
 
-🟢 💰 Whoever cancels, changes plan or comes back does so on the subscription they were told they
-have. Where a scheduled change is due and not made, it is made first: before a change of plan the
-tenant asks for, before they cancel, before they end the subscription or an add-on at once under a
-withdrawal (`SC-PRIC-075`), and before they come back after an end, on their own or through a
-checkout offer. Where that moved what the page showed, nothing of what was asked for is done, and
-the tenant is asked again with what now holds. An offer is concluded all the same: it states its own
-price, and what was owed before it is charged at the price of the change.
+🔵 _(Superseded on 2026-12-28 by `SC-CHG-051`.)_ 💰 Whoever cancels, changes plan or comes back does
+so on the subscription they were told they have. Where a scheduled change is due and not made, it is
+made first: before a change of plan the tenant asks for, before they cancel, before they end the
+subscription or an add-on at once under a withdrawal (`SC-PRIC-075`), and before they come back
+after an end, on their own or through a checkout offer. Where that moved what the page showed,
+nothing of what was asked for is done, and the tenant is asked again with what now holds. An offer
+is concluded all the same: it states its own price, and what was owed before it is charged at the
+price of the change.
 
 A cancellation is shown and decided from the date of the change, whether it is made by then or not:
-in the period of the new plan that runs, and with the notice agreed for it. Cancelled on
-10 December, a subscription that moved from the year to the month on the 1st ends on 1 January, and
-one that moved from the month to the year ends on 1 December of the next year.
+in the period of the new plan that runs, and with the notice agreed for it. Cancelled on 10
+December, a subscription that moved from the year to the month on the 1st ends on 1 January, and one
+that moved from the month to the year ends on 1 December of the next year.
 
-The same holds for a version of the plan or of an add-on that was retired and whose date has come:
-a tenant who changes the plan, or takes a version offered to them, is moved to the replacement
-first, whose contract prices the period from that date (`SC-PRIC-062`, `SC-BUN-050`).
+The same holds for a version of the plan or of an add-on that was retired and whose date has come: a
+tenant who changes the plan, or takes a version offered to them, is moved to the replacement first,
+whose contract prices the period from that date (`SC-PRIC-062`, `SC-BUN-050`).
 
 A change or a move that cannot be made holds nobody up. Whatever else the tenant asked for is
 decided on the subscription as it stands, and the change stays due unless what was asked for settles
@@ -1688,6 +1689,52 @@ Where it stops:
   then not charged, and the log says so.
 - Where the move to a plan version's replacement cannot be made before the tenant leaves the version
   or their subscription ends, the period from that date is not charged.
+
+_Source:_ #339 (decided 2026-12-25)
+
+### SC-CHG-051 — While a change is due, acting and cancelling go by the plan it changes to
+
+🟢 💰 Whoever cancels, changes plan or comes back does so on the subscription they were told they
+have. Where a scheduled change is due and not made, it is made first: before a change of plan the
+tenant asks for, before they cancel, before they end the subscription or an add-on at once under a
+withdrawal (`SC-PRIC-075`), and before they come back after an end, on their own or through a
+checkout offer. Where that moved what the page showed, nothing of what was asked for is done, and
+the tenant is asked again with what now holds. An offer is concluded all the same: it states its own
+price, and what was owed before it is charged at the price of the change.
+
+A cancellation is shown and decided from the date of the change, whether it is made by then or not:
+in the period of the new plan that runs, and with the notice agreed for it. Cancelled on 10
+December, a subscription that moved from the year to the month on the 1st ends on 1 January, and one
+that moved from the month to the year ends on 1 December of the next year.
+
+The same holds for a version of the plan or of an add-on that was retired and whose date has come: a
+tenant who changes the plan, or takes a version offered to them, is moved to the replacement first,
+whose contract prices the period from that date (`SC-PRIC-062`, `SC-BUN-050`) — after a change that
+was due before that date (`SC-CHG-052`). So is a tenant on a retired version of the plan who ends
+the subscription at once or comes back after its end, on their own or through a checkout offer. At
+49 a month, replaced by 52 from 1 January and back after an end on 1 February, they pay 52 for
+January, whether or not a run came.
+
+A change or a move that cannot be made holds nobody up. Whatever else the tenant asked for is
+decided on the subscription as it stands, and the change stays due unless what was asked for settles
+or replaces it. Where it is replaced or settled, or the tenant comes back after the end, the periods
+that waited for it are charged at the price of the plan that ran.
+
+Where it stops:
+
+- Only a change the application names as due (`pendingPlanQueryPort`) is made, and none in a trial.
+  An installation without that query makes none, and a cancellation there is decided as the
+  subscription stands.
+- A cancellation that takes effect by the date of the change is decided first, and the change is not
+  made (`SC-CANC-043`).
+- An offer concluded on a transaction of the application's own makes no change and no move first,
+  since that transaction may hold the subscription they would write. What the account waited to
+  charge is then not charged, and the log says so.
+- Where the move to a plan version's replacement cannot be made before the tenant leaves the
+  version, comes back or ends the subscription at once, the period from that date is not charged.
+  Nor is it where something other than the tenant's own request ended the subscription at once
+  before the move. After any other end a run still makes the move (`SC-SUB-060`).
+- The end of an add-on alone and a cancellation leave the move to its run.
 
 _Source:_ #339 (decided 2026-12-25)
 
@@ -1712,6 +1759,7 @@ _Tested by:_
         - a move that cannot be made keeps nobody from changing, and is recorded as by the run
     - a version offered, taken between the date of a retirement and its run
         - ${when}: December is charged at the replacement, the version taken from January
+        - where the move cannot be made, the version offered is taken all the same
 - `packages/nest/tests/a-change-of-rhythm-before-a-late-renewal-charges-the-time-between.test.js`
     - a scheduled change is due as the tenant asks for another
         - it is made first: December costs its 29, and the rest of that is set off

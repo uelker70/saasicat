@@ -559,17 +559,13 @@ export function createMemoryHarness() {
                 row.plan === input.planId &&
                 (row.planVersionId ?? null) !== null;
             // A change that names the version it was quoted at is bound to it,
-            // while that version still takes bookings on the day it lands — or,
-            // where the write puts a binding back, whatever its sale.
+            // while that version still takes bookings on the day it lands.
             const asOf = input.periodsCountFrom ?? new Date();
             const quotedRow = state.planVersions.find(
                 (version) => version.id === input.quotedPlanVersionId,
             );
-            const takesBookings = quotedRow && takesBookingsAt(quotedRow, asOf);
             const quoted =
-                quotedRow &&
-                quotedRow.planId === input.planId &&
-                (input.restoresQuotedVersion || takesBookings)
+                quotedRow && quotedRow.planId === input.planId && takesBookingsAt(quotedRow, asOf)
                     ? { id: quotedRow.id }
                     : null;
             if (!keepsVersion && input.quotedVersionOnly && !quoted) return unclaimed;

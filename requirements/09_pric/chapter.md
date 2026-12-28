@@ -104,7 +104,7 @@ of it is free rather than producing a credit, and a cancellation is never refund
 kinds of end credit the unused rest of what was charged: a subscription or a booking ended at once
 while a feature it holds is withdrawn (`SC-PRIC-075`), and an add-on ended because the plan or
 another add-on comes to hold every feature of it (`SC-CHG-039`, `SC-CHG-049`, `SC-CHG-031`,
-`SC-BUN-085`, `SC-SUB-054`), whose rest is set off on the invoice of what ended it. SaaSiCat itself
+`SC-BUN-085`, `SC-SUB-061`), whose rest is set off on the invoice of what ended it. SaaSiCat itself
 never initiates a refund.
 
 _Source:_ #212 · release 1.0.0-rc.6 · #357 · #539
@@ -1255,10 +1255,10 @@ Where it stops: a period the renewal job skipped stays uncharged
   of the plan ended it;
 - from the date a retirement moves the plan or the add-on to its replacement, where that move fell
   due in the gap and is not made before the new window opens: a move can fail, and an activation
-  makes none (`SC-CHG-042`);
+  makes none (`SC-CHG-051`);
 - from the date of a scheduled plan change that was due before the end, where a checkout offer is
   concluded on a transaction the application opened itself, which the server log says
-  (`SC-CHG-042`), and from the date of one that is due and not made, where an offer is concluded for
+  (`SC-CHG-051`), and from the date of one that is due and not made, where an offer is concluded for
   a subscription that runs on after its contract ran out.
 
 _Source:_ #276 · #339 (decided 2026-12-27)
@@ -2044,7 +2044,7 @@ then takes back what was set off (`SC-PRIC-136`). Where the charge cannot be wri
 return is.
 
 A plan change that was due before the end and that no run has made yet is made as the return is
-confirmed, and charges the time from its date on at its price (`SC-CHG-042`). Until then the terms
+confirmed, and charges the time from its date on at its price (`SC-CHG-051`). Until then the terms
 name that time at the price before it: 99.00 for December, where the plan had changed to 49.00.
 Where making it alters that amount or its days, the return is refused with nothing written but the
 change and its charges. The tenant reads that the change was made and that the time from its date on
@@ -2062,7 +2062,7 @@ application that opens another window charges that one. A page that does not say
 not compared, and the conclusion of an offer is told no amount to compare: read while such a change
 is not made, it names the time from its date on at the price before it, and concluding it charges
 that time at the price of the change, or not at all on a transaction of the application's own
-(`SC-CHG-042`). Such a change aside, compared is the amount of the first invoice, not those named
+(`SC-CHG-051`). Such a change aside, compared is the amount of the first invoice, not those named
 beside it.
 
 _Source:_ #339 (decided 2026-12-28)
@@ -6673,6 +6673,12 @@ _Source:_ #357
 
 _Tested by:_
 
+- `packages/adapter-drizzle/tests/integration/a-plan-change-beside-another.integration.test.js`
+    - a retirement’s move on its date, against PostgreSQL
+        - a run after the subscription ended: the last month is charged at the replacement, once
+- `packages/adapter-prisma/tests/integration/a-plan-change-beside-another.integration.test.js`
+    - a retirement’s move on its date, against PostgreSQL
+        - a run after the subscription ended: the last month is charged at the replacement, once
 - `packages/nest/tests/a-retired-version-is-charged-to-its-date.test.js`
     - a period from the date the subscriber was told
         - waits while the subscription is on the version retired, and is charged from the move

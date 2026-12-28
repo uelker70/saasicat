@@ -108,7 +108,7 @@ export interface SaaSiCatAdapters {
     audit?: ProviderSpec<AuditPort>;
     /**
      * Optional. Reads the audit log back, so that a tenant's page says why a
-     * change of its plan was not made (`SC-ADM-076`); the `persistence` bundle
+     * change of its plan was not made (`SC-ADM-078`); the `persistence` bundle
      * supplies it by default. The platform asks it for one tenant and one action
      * at a time and never for more, so one that refuses anything else is enough.
      * Without either, the page shows such a change and does not name the reason,

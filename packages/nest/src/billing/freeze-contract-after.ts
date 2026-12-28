@@ -1,7 +1,8 @@
 import type { Logger } from '@nestjs/common';
 import type { BillingCycle, ContractAgreement, SubscriptionUsageRecord } from '@saasicat/core';
 
-import { cancellationLandsAt } from '../entitlement/landed-cancellation.js';
+import { cancellationLandsAt, type CancellationDates } from '../entitlement/landed-cancellation.js';
+import { hasContractToSucceed } from './a-change-a-run-makes.js';
 import type { IntendedContract } from '../subscription-contract/subscription-contract.service.js';
 import type { ContractChangeTerms, ContractFreezePort } from './contract-freeze.tokens.js';
 
@@ -54,22 +55,23 @@ export function contractUnlessTrialOf(
  *
  * A contract that begins later is not enough: the run would write one for the
  * time until then. The run that comes once it is in force writes its
- * successor. Not in a trial, whose contract is written when it converts, and
- * not without a freeze port, where nothing is written at all.
+ * successor. One that ended with the subscription is (`hasContractToSucceed`):
+ * the run's own ends with it too. Not in a trial, whose contract is written
+ * when it converts, and not without a freeze port, where nothing is written at
+ * all.
  *
  * Asked before the run changes anything, so the common case leaves nothing
- * to undo. The run writes outside any lock on the contracts, so the freeze
- * holds the same rule again in its write (`onlyAsSuccessor`): a contract that
- * ends in between refuses the run's own, and the run undoes its step.
+ * to undo. The freeze holds the same rule again as it composes and writes
+ * (`onlyAsSuccessor`): a contract that ends in between refuses the run's own.
  */
 export async function wouldWriteAFirstContract(
     contractFreeze: Pick<ContractFreezePort, 'hasContractInForce'> | null,
     tenantId: string,
-    sub: Pick<SubscriptionUsageRecord, 'status'>,
+    sub: Pick<SubscriptionUsageRecord, 'status'> & CancellationDates,
     now: Date,
 ): Promise<boolean> {
     if (!contractFreeze || sub.status === 'TRIAL') return false;
-    return !(await contractFreeze.hasContractInForce(tenantId, now));
+    return !(await hasContractToSucceed(contractFreeze, tenantId, sub, now));
 }
 
 /**

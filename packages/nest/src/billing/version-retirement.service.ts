@@ -12,7 +12,7 @@
 // so the cancellation right it opens exists exactly when the announcement does.
 //
 // An add-on the replacement includes whole, with the add-ons that stay, ends
-// with the move at the date (`SC-SUB-054`). That refuses nothing: the preview
+// with the move at the date (`SC-SUB-061`). That refuses nothing: the preview
 // counts the subscriptions it concerns as a warning, the operator announces
 // without settling bookings by hand first, and a notice that waits does not
 // wait for it. Each notice names the add-ons that end on its date, as they
@@ -574,7 +574,7 @@ export class VersionRetirementService implements OnModuleInit, PlanVersionEnding
      * The add-ons the replacement's plan includes whole at `at`, the date,
      * with those that stay, as the move would end them then; and those
      * cancelled for a later day that the store cannot bring forward. Read
-     * as a change scheduled for that date reads them (`SC-SUB-054`).
+     * as a change scheduled for that date reads them (`SC-SUB-061`).
      */
     private async addOnsAtTheDate(
         reached: Pick<RetirementReachedRow, 'tenantId' | 'subscriptionId' | 'billingCycle'>,
