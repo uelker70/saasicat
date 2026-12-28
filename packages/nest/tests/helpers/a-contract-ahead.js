@@ -370,8 +370,9 @@ export async function aTenantWithAContractAhead(
                 null,
                 freezeOfJournal.freeze,
                 account.service,
-                // No audit log, nothing that holds the version, no retirement.
-                ...Array(8).fill(null),
+                // No audit log, and nothing that holds the version.
+                ...Array(7).fill(null),
+                retirementMoves,
                 lock,
             ).switchDue(at);
         },

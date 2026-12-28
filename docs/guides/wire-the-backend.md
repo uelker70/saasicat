@@ -5070,7 +5070,8 @@ the notice period and the terms the subscriber agreed to. A run that comes only 
 subscription has ended still makes the move: a version at 49 replaced by one at 52 from 1 February,
 on a subscription that ends on 1 March and is moved after it, charges 49 for January and 52 for
 February. Its contract begins in place of the one in force at the end, on the date or, where that
-one began later, just after it did, and ends with the subscription. One ended at once has no
+one began later, just after it did, and ends with the subscription. An add-on's month charged before
+the move came stays at the price beside the retired version (`SC-PRIC-153`). One ended at once has no
 contract left to succeed and is not moved; a tenant who ends it so under a feature withdrawal has a
 due move made first (`SC-CHG-051`). Each move is audited as `PLAN_VERSION_RETIREMENT_MOVE`, naming
 the add-ons it ended in `addOnsEnded`, by the actor `job:platform:retirement-moves`. The move, the
@@ -5132,7 +5133,9 @@ A `SubscriptionBundleRepository` of your own needs `listOfVersion` and `moveToVe
 `SubscriptionUsagePort` of your own `listByIds` — both shipped adapters have them — or a start with
 confirmed terms is refused, naming the method. With `versionNotices.includeCron: false`, call
 `BundleVersionRetirementService.sendUndelivered(new Date())` and
-`BundleRetirementMoveService.moveDue(new Date())` from your scheduler as well.
+`BundleRetirementMoveService.moveDue(new Date())` from your scheduler as well. It passes over a
+booking whose own switch is due on an earlier day than its move: `switchDue`, called after it
+([Offering a Newer Add-on Version](#offering-a-newer-add-on-version)), makes that one.
 
 **What the operator does.** On the add-ons page, the status of a version no longer on sale offers
 "Retire…". There is nothing to choose: the replacement is the add-on's version on sale. The preview
@@ -5405,16 +5408,19 @@ that moment; a switch that cannot be made stays scheduled and is recorded once a
 tries again. The contract records what the tenant agreed to as they took the version. Where a
 retirement's move of the booking is due by the same day, the run makes it first; where that cannot
 be made, the switch waits with the reason `retirement-move-not-made`, since the add-on would cost
-nothing in between. A switch due before the move is made before it. One due for a subscription
-without a contract in force is recorded the same way with the reason `no-contract` and made once one
-is, since the contract it writes names the plan as well (`SC-BUN-092`). One whose booking or
-subscription has ended by the time a run comes is cleared as `BUNDLE_VERSION_SWITCH_LAPSED` — after
-the run has asked the journal for the periods the booking ran on past the moment, at the version it
-ran on; where the journal cannot record them, the switch stays for the next run to ask again. It
-needs the migration `sql/1.0-an-add-on-switch-waits-for-its-term.postgres.sql`, fragments 05 and 11
-as they stand, `constraints.postgres.sql` applied after it, and version notices on, whose run makes
-the switch: without version notices — or with a `SubscriptionBundleRepository` of your own that
-lacks `scheduleVersion`, `unscheduleVersion` and `listScheduledVersionsDue` — a version that takes
+nothing in between. A switch due before the move is made before it, by the run alone: a tenant who
+takes a newer version while that switch is due and not made is refused with
+`BUNDLE_VERSION_OFFER_CHANGED` and `offer: null`, as for any switch that is scheduled. One due for a
+subscription without a contract in force is recorded the same way with the reason `no-contract` and
+made once one is, since the contract it writes names the plan as well (`SC-BUN-092`). One whose
+booking or subscription has ended by the time a run comes is cleared as
+`BUNDLE_VERSION_SWITCH_LAPSED` — after the run has asked the journal for the periods the booking ran
+on past the moment, at the version it ran on; where the journal cannot record them, the switch stays
+for the next run to ask again. It needs the migration
+`sql/1.0-an-add-on-switch-waits-for-its-term.postgres.sql`, fragments 05 and 11 as they stand,
+`constraints.postgres.sql` applied after it, and version notices on, whose run makes the switch:
+without version notices — or with a `SubscriptionBundleRepository` of your own that lacks
+`scheduleVersion`, `unscheduleVersion` and `listScheduledVersionsDue` — a version that takes
 something away is not offered, which the start says once in its log. With
 `versionNotices.includeCron: false`, call `BundleVersionSwitchRunService.switchDue(new Date())` from
 your scheduler after the moves.

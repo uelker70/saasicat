@@ -35,6 +35,7 @@ import {
     assertTheChangeWaitsForAJoin,
 } from '../../../nest/tests/helpers/a-plan-change-beside-another.js';
 import {
+    assertABookingWaitsForTheMove,
     assertAFailedMoveLeavesThePlan,
     assertAMoveAfterTheEndIsCharged,
     assertASecondRunMovesNothing,
@@ -63,6 +64,7 @@ import {
     assertASecondSwitchIsRefused,
     assertTheSwitchWaitsForABooking,
 } from '../../../nest/tests/helpers/an-early-switch-beside-another.js';
+import { CASES as MORE_BESIDE_AN_ADD_ON_STEP } from '../../../nest/tests/helpers/more-beside-an-add-on-step.js';
 import { openDisposableDatabase } from './support/disposable-database.mjs';
 
 const { pool, db } = await openDisposableDatabase();
@@ -168,6 +170,15 @@ for (const way of Object.keys(WAYS_OF_AN_ADD_ON_STEP)) {
     });
 }
 
+// @requirement SC-BUN-114 — A tenant's writes and the runs wait for each other, and a plan change carries its contract
+describe('what else meets an add-on’s move on its date, against PostgreSQL', () => {
+    beforeEach(() => emptied(pool));
+
+    for (const [what, assertion] of MORE_BESIDE_AN_ADD_ON_STEP) {
+        test(`beside another step of its tenant: ${what}`, (t) => assertion(t, installation));
+    }
+});
+
 // @requirement SC-SUB-060 — A subscription continues on the replacement at the date it was told
 describe('a retirement’s move on its date, against PostgreSQL', () => {
     beforeEach(() => emptied(pool));
@@ -180,6 +191,9 @@ describe('a retirement’s move on its date, against PostgreSQL', () => {
 
     test('an add-on booked first: the run waits, decides again, and its contract names it', (t) =>
         assertTheMoveFollowsABooking(t, installation));
+
+    test('the move first: an add-on booked waits, and joins the contract of the replacement', (t) =>
+        assertABookingWaitsForTheMove(t, installation));
 
     // @requirement SC-PRIC-062 — A period from a retirement's date is charged at the replacement's price
     test('a run after the subscription ended: the last month is charged at the replacement, once', (t) =>

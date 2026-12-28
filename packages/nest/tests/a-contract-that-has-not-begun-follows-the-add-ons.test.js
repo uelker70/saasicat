@@ -753,6 +753,49 @@ describe('a newer version taken before the contract begins', () => {
         assert.equal(tenant.account.bookings[0].bundleVersionId, 'bv-dms');
         assert.deepEqual(linesOf(await tenant.standing()), [PLAN_LINE, DMS_LINE]);
     });
+
+    // @requirement SC-BUN-112 — A version switch moves an add-on only while its cancellation stands as it was read
+    for (const [what, happens] of [
+        ['begins', (tenant) => tenant.at(START)],
+        [
+            'is ended by another request',
+            async ({ standing, account: { contracts } }) => {
+                const { id, tenantId, effectiveFrom } = await standing();
+                await contracts.terminate(id, {
+                    tenantId,
+                    effectiveUntil: effectiveFrom,
+                    status: 'superseded',
+                });
+            },
+        ],
+    ]) {
+        test(`is refused as changed where that contract ${what} as it is written, and taken when it is asked for again`, async (t) => {
+            const tenant = await aTenantWithAContractAhead(t, { versions });
+            const booking = await tenant.book(ADD_ONS.dms);
+            const { moveToVersion } = tenant.store;
+            const moving = t.mock.method(
+                tenant.store,
+                'moveToVersion',
+                async (...args) => {
+                    const moved = await moveToVersion(...args);
+                    await happens(tenant);
+                    return moved;
+                },
+                { times: 1 },
+            );
+
+            await assert.rejects(
+                tenant.switchTo(booking, LATER_VERSIONS.dms2),
+                refusedWith('SUBSCRIPTION_CHANGED'),
+            );
+
+            assert.equal(moving.mock.callCount(), 1);
+            assert.equal(tenant.account.bookings[0].bundleVersionId, 'bv-dms');
+            assert.deepEqual(linesOf(await tenant.standing()), [PLAN_LINE, DMS_LINE]);
+            await tenant.switchTo(booking, LATER_VERSIONS.dms2);
+            assert.equal(tenant.account.bookings[0].bundleVersionId, 'bv-dms-2');
+        });
+    }
 });
 
 /** A minimum term of `booking` that ends on `day`: the earliest a cancellation takes effect. */

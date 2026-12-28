@@ -106,9 +106,9 @@ export const planOnSale = (
         ...onSaleFrom(from),
     });
 
-async function catalogueSeeded(pool) {
+async function catalogueSeeded(pool, addOns) {
     for (const plan of SOLD_PLANS) await planOnSale(pool, plan);
-    for (const { bundleId, bundleKey, label, ...sold } of SOLD_ADD_ONS) {
+    for (const { bundleId, bundleKey, label, ...sold } of addOns) {
         if (sold.version === 1) {
             const updatedAt = LONG_AGO;
             await inserted(pool, 'bundles', { id: bundleId, bundleKey, label, updatedAt });
@@ -246,7 +246,8 @@ const ROWS_OF_A_TENANT = {
  * columns of its own beside it, and `contract` says whether one on STANDARD
  * was concluded in its trial. `makesScheduledChanges` names the plan changes
  * that are due to the platform, as an application with a run for them does.
- * `retiresVersions` turns on what tells a tenant that their version is retired.
+ * `retiresVersions` turns on what tells a tenant that their version is retired,
+ * and `alsoSold` are add-on versions on sale beside the calendar's and DMS.
  */
 export async function aTrialInTheDatabase(
     t,
@@ -257,10 +258,11 @@ export async function aTrialInTheDatabase(
         contract = false,
         makesScheduledChanges = false,
         retiresVersions = false,
+        alsoSold = [],
     } = {},
 ) {
     t.mock.timers.enable({ apis: ['Date'], now: AN_HOUR_LATE.getTime() });
-    await catalogueSeeded(pool);
+    await catalogueSeeded(pool, [...SOLD_ADD_ONS, ...alsoSold]);
     const across = (work) => persistence.core.rlsBypass.runWithBypass(work);
     const moduleRef = await across(() =>
         started(

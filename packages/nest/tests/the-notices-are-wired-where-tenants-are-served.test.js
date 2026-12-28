@@ -10,6 +10,8 @@ import 'reflect-metadata';
 import { Test } from '@nestjs/testing';
 
 import {
+    BundleRetirementMoveService,
+    BundleVersionSwitchRunService,
     DeletionReminderService,
     FeatureWithdrawalService,
     InvoiceCollectionService,
@@ -184,6 +186,18 @@ describe('the port and the record, named once', () => {
         }
         await moduleRef.close();
     });
+});
+
+// @requirement SC-BUN-110 — A switch taken for the end of a booking's term is made at that moment
+test('where versions are retired, the run of the switches is given the moves a booking owes first', async () => {
+    const options = bootable(withNotices({ port: sendingPort() }, { versionNotices: {} }));
+    const moduleRef = await Test.createTestingModule({
+        imports: [SaaSiCatModule.forRoot(options)],
+    }).compile();
+    const get = (type) => moduleRef.get(type, { strict: false });
+
+    assert.equal(get(BundleVersionSwitchRunService).dueMoves, get(BundleRetirementMoveService));
+    await moduleRef.close();
 });
 
 /**

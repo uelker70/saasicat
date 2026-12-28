@@ -1861,6 +1861,10 @@ _Tested by:_
         - is none before the date, in a trial, for a booking that is over, and without a contract in
           force
         - is not made where it stays due, and nothing is thrown
+- `packages/nest/tests/an-add-on-switch-at-the-end-of-its-term-and-its-contract-are-one.test.js`
+    - a switch beside the retirement of the version it leaves
+        - switched for a day before its retirement and neither run came: a version its tenant asks
+          for leaves both to the runs, in the order of their days
 - `packages/nest/tests/an-add-on-version-taken-makes-the-move-that-was-due-first.test.js`
     - a version of an add-on taken between the date of its retirement and the run
         - December costs the replacement, and the version taken counts from January

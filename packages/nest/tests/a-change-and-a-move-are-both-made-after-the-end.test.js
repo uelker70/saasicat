@@ -23,7 +23,7 @@ import {
 } from './helpers/a-change-composed-ahead.js';
 import { aTenantChangingItsPlan } from './helpers/a-change-through-its-routes.js';
 import { comesBackTo } from './helpers/a-return-beside-a-due-change.js';
-import { utc } from './helpers/charge-journal.js';
+import { discountLine, utc } from './helpers/charge-journal.js';
 
 Logger.overrideLogger(false);
 
@@ -194,5 +194,89 @@ describe('the tenant comes back after the end before any run came', () => {
             assert.deepEqual(recorded(tenant), [MOVED]);
             assert.deepEqual(await chargedUpToNow(tenant, kind.months), charged);
         });
+    }
+});
+
+/** A promotion on Warehouse, `months` months free, as the contract it was agreed in names it. */
+const freeFor = (months) => ({
+    ...discountLine(5, {
+        promotions: [
+            {
+                id: 'free',
+                type: 'freeMonths',
+                value: months,
+                appliesTo: ['WAREHOUSE'],
+                resolvedAmountNet: 5,
+                label: 'Free to start',
+            },
+        ],
+    }),
+    billingCycle: 'monthly',
+});
+
+// Warehouse costs 5 in December, whenever the move comes: that month began
+// before the contract with BUSINESS did.
+// @requirement SC-PRIC-153 — Every period of a subscription is charged, at the price in force when it starts
+describe('the move comes after months of an add-on were charged at its price beside the plan retired', () => {
+    for (const { what, lines = [], onTime, inJanuary, afterTheEnd } of [
+        {
+            what: 'those months stay at 5, and 3 counts from the next one',
+            onTime: [54, 99 + 5, 99 + 3, 0],
+            inJanuary: [54, 99 + 5, 99 + 5, 0],
+            afterTheEnd: [54, 99 + 5, 99 + 5, 0],
+        },
+        {
+            what: 'free for two months, it is free for the same two',
+            lines: [freeFor(2)],
+            onTime: [49, 99, 99 + 3, 0],
+            inJanuary: [49, 99, 99 + 5, 0],
+            afterTheEnd: [49, 99, 99 + 5, 0],
+        },
+        {
+            what: 'free for three months, it is free for the same three',
+            lines: [freeFor(3)],
+            onTime: [49, 99, 99, 0],
+            inJanuary: [49, 99, 99, 0],
+            afterTheEnd: [49, 99, 99, 0],
+        },
+    ]) {
+        for (const [when, moment, charged] of [
+            ['on time', '2026-12-01T00:15', onTime],
+            ['on 10 January', '2027-01-10T00:15', inJanuary],
+            ['after the end', '2027-02-05T00:15', afterTheEnd],
+        ]) {
+            test(`${what} (the move ${when})`, async (t) => {
+                const tenant = await aTenantChangingItsPlan(t, {
+                    addOns: [WAREHOUSE],
+                    lines,
+                    heals: true,
+                });
+                await tenant.tellsOfTheRetirement('pv-standard', 'pv-business', DECEMBER);
+                const steps = [
+                    [moment, () => runs(tenant, moment)],
+                    ['2026-12-01T03:00', () => tenant.account.renew(new Date())],
+                    ['2027-01-01T03:00', () => tenant.account.renew(new Date())],
+                    ['2027-01-15T09:00', () => ended(tenant, [])],
+                ].sort(([one], [other]) => one.localeCompare(other));
+
+                for (const [step, take] of steps) {
+                    tenant.at(at(step));
+                    await take();
+                }
+
+                assert.deepEqual(recorded(tenant), [MOVED]);
+                const last = contractsOf(tenant).at(-1);
+                assert.deepEqual(
+                    last.lineItems
+                        .filter(({ kind }) => kind !== 'discount')
+                        .map(({ sourceKey, priceNet }) => [sourceKey, Number(priceNet)]),
+                    [
+                        ['BUSINESS', 99],
+                        ['WAREHOUSE', 3],
+                    ],
+                );
+                assert.deepEqual(await chargedUpToNow(tenant, MOVE_ALONE.months), charged);
+            });
+        }
     }
 });

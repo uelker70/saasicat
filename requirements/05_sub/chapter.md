@@ -1398,12 +1398,14 @@ _Tested by:_
         - a contract the database refuses: nothing stands, and the next run writes the move whole
         - two runs at once: one moves and charges once, the other waits and finds nothing due
         - an add-on booked first: the run waits, decides again, and its contract names it
+        - the move first: an add-on booked waits, and joins the contract of the replacement
         - a run after the subscription ended: the last month is charged at the replacement, once
 - `packages/adapter-prisma/tests/integration/a-plan-change-beside-another.integration.test.js`
     - a retirement’s move on its date, against PostgreSQL
         - a contract the database refuses: nothing stands, and the next run writes the move whole
         - two runs at once: one moves and charges once, the other waits and finds nothing due
         - an add-on booked first: the run waits, decides again, and its contract names it
+        - the move first: an add-on booked waits, and joins the contract of the replacement
         - a run after the subscription ended: the last month is charged at the replacement, once
 - `packages/nest/tests/a-change-and-a-move-are-both-made-after-the-end.test.js`
     - both runs come only after the subscription ended

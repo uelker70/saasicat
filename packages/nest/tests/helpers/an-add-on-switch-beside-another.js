@@ -45,11 +45,11 @@ const DIFFERENCE = ['bundle', 1, '2026-12-01', '2026-12-16'];
 /** What the early switch holds until the date: the 2 between the versions. */
 const HELD = [null, -2];
 
-/** A version of the calendar as the notice of its retirement names it. */
-const toldOf = ({ id, bundleId, version = 1, features, monthlyNet }) => ({
+/** A version of an add-on as the notice of its retirement names it. */
+const toldOf = ({ id, bundleId, bundleKey, label, version = 1, features, monthlyNet }) => ({
     bundleId,
-    bundleKey: CALENDAR.bundleKey,
-    label: CALENDAR.label,
+    bundleKey,
+    label,
     bundleVersionId: id,
     version,
     features,
@@ -62,25 +62,31 @@ const toldOf = ({ id, bundleId, version = 1, features, monthlyNet }) => ({
 });
 
 /**
- * Records that the tenant was told, on 17 November, that version 2 replaces its
- * calendar from `retiredFrom`, in February unless named.
+ * Records that the tenant was told, on 17 November, that `replacement` replaces
+ * its `retired` from `retiredFrom`: version 2 its calendar, in February, unless
+ * named.
  */
-export async function toldOfItsReplacement(world, retiredFrom = RETIRED_FROM) {
+export async function toldOfItsReplacement(
+    world,
+    retiredFrom = RETIRED_FROM,
+    { retired = CALENDAR, replacement = CALENDAR_2 } = {},
+) {
+    const booking = bookingOf(retired);
     const [{ id: subscriptionId }] = await world.rows('subscriptions', TENANT);
     await inserted(world.pool, 'subscription_notices', {
-        id: 'notice-1',
+        id: `notice-${retired.id}`,
         tenantId: TENANT,
         subscriptionId,
         kind: 'bundle-version-retired',
-        subject: `${CALENDAR.id}:${BOOKING}`,
+        subject: `${retired.id}:${booking}`,
         content: {
             kind: 'bundle-version-retired',
             tenantId: TENANT,
             subscriptionId,
-            subscriptionBundleId: BOOKING,
-            retirementId: 'retirement-1',
-            retired: toldOf(CALENDAR),
-            replacement: toldOf(CALENDAR_2),
+            subscriptionBundleId: booking,
+            retirementId: `retirement-${retired.id}`,
+            retired: toldOf(retired),
+            replacement: toldOf(replacement),
             changes: [],
             billingCycle: 'MONTHLY',
             effectiveAt: retiredFrom.toISOString(),

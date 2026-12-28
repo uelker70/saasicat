@@ -9883,9 +9883,10 @@ A tenant paid 49 a month for a plan version that was being retired for one at 99
 add-on the replacement includes. They took the switch to the replacement early, and in the moment
 before its contract was written they booked an add-on at 12 in another tab. The switch was refused
 and the tenant kept their version, but the next month cost 126 instead of 76. Booked beside the move
-on its date, the same add-on made the first month on the replacement cost 161 instead of 111. Now
-the switch or the move, the add-ons it ends and its contract are written on one transaction
-(`SC-CHG-048`, `SC-SUB-060`): all of it stands or none of it does, and the booking waits until then.
+on its date, the same add-on made the first month on the replacement cost 161 instead of 111, which
+is 99 and 12. Now the switch or the move, the add-ons it ends and its contract are written on one
+transaction (`SC-CHG-048`, `SC-SUB-060`): all of it stands or none of it does, and the booking waits
+until then.
 
 And a move that comes only after the subscription ended is made as well. A tenant at 49 whose
 version is replaced by one at 52 on 1 December, and who cancelled to 1 January, was charged nothing
@@ -9897,11 +9898,16 @@ A tenant who ends the subscription at once under a withdrawal, or comes back aft
 any run came has the move made first. At 49, replaced by 52 on 1 January and back after an end on 1
 February, they were charged nothing for January, and are now charged 52.
 
+What was charged before a late move stays as it was charged. With an add-on at 5 beside the plan at
+49 and at 3 beside its replacement at 99 from 1 December, a move that comes on 10 January leaves
+December and January at 104, although January would cost 102 had the move come on its date; the 3
+counts from February (`SC-PRIC-153`).
+
 A scheduled change waits for such a move. A tenant at 99 whose version is replaced by one at 94 on
 1 December, and who chose a plan at 29 from 2 December, was charged 215 for November to March where
-the job of the scheduled changes came before that of the retirements: the change took them off the
-version, and nobody charged them for December. Now it is 280, whichever job comes first
-(`SC-CHG-052`).
+the job of the scheduled changes came before that of the retirements: 99, and 29 four times. The
+change took them off the version, and nobody charged the 94 for the month from 1 December. Now it is
+280, whichever job comes first: 99, 94, and 29 three times (`SC-CHG-052`).
 
 The other way round, the move waits for the change. A tenant on a year at 490 who chose the month at
 49 from 1 December, and whose version is replaced by one at 52 from 1 January, was charged 52 for
@@ -9963,7 +9969,11 @@ left.
    change.
 7. **Where you implement `ContractFreezePort` yourself** — a stand-in in your tests included —
    implement `contractInForceSince`: when the contract of the tenant in force at `at` began, or null
-   where none is. `SubscriptionContractFreezeService` implements it.
+   where none is. `SubscriptionContractFreezeService` implements it. `composeForAChange` is asked for
+   these changes as well: mark the lines as `change.terms` says, end the add-ons at
+   `change.addOnsEndAt`, and with `change.onlyAsSuccessor` refuse with
+   `SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED` where no contract is in force. `writeOfAChange` is given
+   `'kept'` as what was agreed where nobody was asked: record what the contract before it does.
 8. **Where your code builds a `PlanRetirementSwitchTerms`**, a fixture included, set `openPeriods`:
    `null` where nothing is still charged.
 
@@ -10026,7 +10036,8 @@ recorded. The end that takes the move's place, where the plan and the other add-
 replacement whole, is written the same way.
 
 Two more things change with it. An add-on that would have included the replacement and was cancelled
-as the run came no longer ends the booking: it moves, 63 instead of 49 a month. And the contract that
+as the run came no longer ends the booking: it moves. With a replacement at 14 and that add-on at 12,
+cancelled for January, December costs 75 and January 63, in place of 61 and 49. And the contract that
 names such an end keeps the notice period the tenant agreed to. It recorded the one of your
 configuration: with 30 days agreed and none configured, a cancellation on 10 December landed on 1
 January, and now lands on 1 February.

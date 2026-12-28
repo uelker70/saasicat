@@ -895,6 +895,37 @@ describe('a booking that ended before its move came', () => {
 
         assert.deepEqual(charges.recorded, ['t2', 't1']);
     });
+
+    test('goes on with the next booking where the store fails to read whose it is, and asks again', async () => {
+        const world = await announced();
+        endsAMonthLate(world);
+        const charges = journal();
+        const { service } = mover(world, { charges });
+        const { findForTenant } = world.usage;
+        let failures = 1;
+        world.usage.findForTenant = async (tenantId) => {
+            if (tenantId === 't1' && failures-- > 0) throw new Error('the database is gone');
+            return findForTenant(tenantId);
+        };
+
+        let first;
+        const logged = await errorsLoggedBy(async () => {
+            first = await service.moveDue(new Date('2027-03-01T00:15:00.000Z'));
+        });
+        const second = await service.moveDue(new Date('2027-03-01T00:30:00.000Z'));
+
+        assert.deepEqual(
+            [first, second],
+            [
+                { moved: 1, failed: 0 },
+                { moved: 0, failed: 0 },
+            ],
+        );
+        assert.equal(versionOf(world, 'sb-t2'), REPLACEMENT.id);
+        assert.deepEqual(charges.recorded, ['t2', 't1']);
+        assert.equal(logged.length, 1);
+        assert.match(logged[0], /sb-t1.*t1.*the database is gone/);
+    });
 });
 
 // @requirement SC-CHG-051 — While a change is due, acting and cancelling go by the plan it changes to

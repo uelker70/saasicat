@@ -102,6 +102,11 @@ export function hasContractToSucceed(
  * end. A change and a retirement's move can both be made after the end, in
  * either order, each in place of the contract the one before wrote: however many
  * there are, each begins after the last and leaves the next one room.
+ *
+ * So the contract may name periods that are charged already: an add-on's, at
+ * its price beside the plan it takes the place of. Those stand as they were
+ * charged, though this contract names another price from its first day
+ * (`SC-PRIC-153`).
  */
 export async function lateContractBeginsAt(
     contractFreeze: Pick<ContractFreezePort, 'contractInForceSince'> | null,

@@ -215,10 +215,10 @@ export class BundleRetirementMoveService {
      * for the run. Without a contract in force no period waits, and no run
      * makes the move until one is: that is `none-due`.
      *
-     * `dueBy` is the moment the change after it counts from, where that is not
-     * `now`: a switch of the booking made late comes before a move told for a
-     * later day than its own. `clock` is that of the run asking, counted on
-     * from `now` unless given.
+     * A move told for a later day than a switch the booking has scheduled is
+     * `none-due` as well: that switch comes first, however late its run, and
+     * takes the booking off the version retired (`isSwitchedBefore`). `clock` is
+     * that of the run asking, counted on from `now` unless given.
      *
      * Never throws: a move that cannot be made is recorded as the run records
      * it, and answered as `not-made`.
@@ -228,10 +228,7 @@ export class BundleRetirementMoveService {
         sub: SubscriptionUsageRecord,
         booking: SubscriptionBundleRecord,
         now: Date,
-        {
-            clock = countingOnFrom(now),
-            dueBy = now,
-        }: { readonly clock?: () => Date; readonly dueBy?: Date } = {},
+        { clock = countingOnFrom(now) }: { readonly clock?: () => Date } = {},
     ): Promise<DueChangeFirst> {
         if (sub.status === 'TRIAL' || !sub.id) return 'none-due';
         if (bookingOverBy(booking, cancellationLandsAt(sub), now)) return 'none-due';
@@ -242,7 +239,8 @@ export class BundleRetirementMoveService {
                 (notice) =>
                     notice.subscriptionBundleId === booking.id &&
                     notice.retired.bundleVersionId === booking.bundleVersionId &&
-                    new Date(notice.effectiveAt) <= dueBy,
+                    new Date(notice.effectiveAt) <= now &&
+                    !isSwitchedBefore(booking, notice),
             );
             if (due.length === 0) return 'none-due';
             const making = makingAt(clock);

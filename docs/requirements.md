@@ -4544,6 +4544,8 @@ _Tested by:_
           version, and the first period is charged once
         - a switch scheduled before the offer was concluded: the conclusion names the version
           booked, and the run on its date has the contract name the new one from its first day
+        - a retirement and a switch both due, the run of ${first} first: the contract names the
+          version switched to, and the first period costs it once
         - a switch scheduled before the offer was concluded, onto a version that holds another
           running add-on whole: that one ends neither with the conclusion nor with the switch, stays
           in the contract and is charged on
@@ -4625,6 +4627,8 @@ _Tested by:_
     - a newer version taken before the contract begins
         - is the one the contract names
         - is refused with its code where that contract cannot be written, and nothing of it stands
+        - is refused as changed where that contract ${what} as it is written, and taken when it is
+          asked for again
 
 <!-- END proof -->
 
@@ -6162,6 +6166,7 @@ _Tested by:_
         - asks nothing where nothing waited: an end by the date, or a trial
         - claims nothing for a booking of a subscription the tenant is no longer on
         - asks the journal again where it could not record them
+        - goes on with the next booking where the store fails to read whose it is, and asks again
 - `packages/nest/tests/an-add-on-pays-each-day-once.test.js`
     - the day an add-on retirement is told for, the plan moved to another day
         - by the month, it is the plan’s day
@@ -6986,6 +6991,13 @@ _Tested by:_
         - ${when}: December costs the replacement, January the version taken
         - a move that cannot be made keeps the switch due, and the next run makes both
         - retired for a later day than its switch, it is switched first, however late both runs
+        - switched for a day before its retirement and neither run came: a version its tenant asks
+          for leaves both to the runs, in the order of their days
+    - a retirement and the tenant’s own switch both due, made late as on time
+        - ${what} (${when})
+        - a switch that cannot be made keeps the later move waiting, recorded once, and every month
+          is charged once it can
+        - an add-on paid by the year costs each year what it ran on (${when})
 - `packages/nest/tests/an-add-on-switch-is-charged-the-difference.test.js`
     - a switch taken for the end of the term
         - charges no period from its moment until the switch is made
@@ -6997,6 +7009,8 @@ _Tested by:_
     - the date an add-on retirement reaches a booking on
         - a booking whose switch to a newer version lands by the date is not reached, one landing
           after it is
+- `packages/nest/tests/the-notices-are-wired-where-tenants-are-served.test.js`
+    - where versions are retired, the run of the switches is given the moves a booking owes first
 - `packages/spec/tests/integration/a-migration-survives-a-second-run.integration.test.js`
     - a booking's scheduled switch holds its version and its moment together
         - one without the other is refused by the constraint, both or neither are not, on the
@@ -7285,6 +7299,11 @@ _Tested by:_
         - something booked before every attempt: recorded as moved, and made by the next run
         - a version without a price beside the plan: it stays due, recorded once with what it was
           refused for
+    - a retirement and the tenant’s own switch both due, made late as on time
+        - ${what} (${when})
+        - a switch that cannot be made keeps the later move waiting, recorded once, and every month
+          is charged once it can
+        - an add-on paid by the year costs each year what it ran on (${when})
 - `packages/nest/tests/an-add-on-version-held-on-its-date-ends.test.js`
     - ${what}, onto a version the plan of its date and the other add-ons hold whole
         - ends the booking on the date instead, recorded, named in the contract, and nothing of it
@@ -7880,7 +7899,8 @@ and a change of an add-on's version with its contract too (`SC-CHG-048`, `SC-CHG
 `SC-BUN-107`, `SC-BUN-110`): whoever comes second finds the add-ons ended and the contract in force.
 The cancellation of the subscription (`SC-CANC-040`), the conversion of a trial (`SC-SUB-056`), and
 the writes that end a contract with its subscription or continue one that begins later
-(`SC-BUN-108`) take that lock as well.
+(`SC-BUN-108`) take that lock as well, and so does a write an application counts against a limit
+(`enforceLimit`).
 
 What each of them decided on is read again under the lock and compared: the subscription's record,
 which carries the whole change it has scheduled — the plan, the rhythm, the plan version and the
@@ -7950,6 +7970,8 @@ _Tested by:_
         - the change first: an add-on booked waits, and joins the contract of the new plan
         - the change first: an add-on the new plan includes waits, and is refused as covered
         - an add-on booked first: the change waits, and is refused as changed with nothing written
+    - what else meets an add-on’s move on its date, against PostgreSQL
+        - beside another step of its tenant: ${what}
 - `packages/adapter-prisma/tests/integration/a-booking-beside-another.integration.test.js`
     - a contract that begins later, written by two requests at once, against PostgreSQL
         - two add-ons booked at once: the second waits, and the contract names both
@@ -7962,6 +7984,8 @@ _Tested by:_
         - the change first: an add-on booked waits, and joins the contract of the new plan
         - the change first: an add-on the new plan includes waits, and is refused as covered
         - an add-on booked first: the change waits, and is refused as changed with nothing written
+    - what else meets an add-on’s move on its date, against PostgreSQL
+        - beside another step of its tenant: ${what}
 - `packages/nest/tests/a-booking-and-a-conclusion-take-one-lock.test.js`
     - a booking and a conclusion for one tenant, one after the other
         - a conclusion that asks while a booking holds the lock reads the booking, is refused as
@@ -9689,12 +9713,14 @@ _Tested by:_
         - a contract the database refuses: nothing stands, and the next run writes the move whole
         - two runs at once: one moves and charges once, the other waits and finds nothing due
         - an add-on booked first: the run waits, decides again, and its contract names it
+        - the move first: an add-on booked waits, and joins the contract of the replacement
         - a run after the subscription ended: the last month is charged at the replacement, once
 - `packages/adapter-prisma/tests/integration/a-plan-change-beside-another.integration.test.js`
     - a retirement’s move on its date, against PostgreSQL
         - a contract the database refuses: nothing stands, and the next run writes the move whole
         - two runs at once: one moves and charges once, the other waits and finds nothing due
         - an add-on booked first: the run waits, decides again, and its contract names it
+        - the move first: an add-on booked waits, and joins the contract of the replacement
         - a run after the subscription ended: the last month is charged at the replacement, once
 - `packages/nest/tests/a-change-and-a-move-are-both-made-after-the-end.test.js`
     - both runs come only after the subscription ended
@@ -12862,6 +12888,10 @@ _Tested by:_
         - is none before the date, in a trial, for a booking that is over, and without a contract in
           force
         - is not made where it stays due, and nothing is thrown
+- `packages/nest/tests/an-add-on-switch-at-the-end-of-its-term-and-its-contract-are-one.test.js`
+    - a switch beside the retirement of the version it leaves
+        - switched for a day before its retirement and neither run came: a version its tenant asks
+          for leaves both to the runs, in the order of their days
 - `packages/nest/tests/an-add-on-version-taken-makes-the-move-that-was-due-first.test.js`
     - a version of an add-on taken between the date of its retirement and the run
         - December costs the replacement, and the version taken counts from January
@@ -17666,6 +17696,9 @@ _Tested by:_
 - `packages/nest/tests/a-cancellation-before-a-late-renewal-lands-as-after-one-on-time.test.js`
     - what ends at once in between, as at any other time
         - one the operator ends under a withdrawal: that moment, and December stays uncharged
+- `packages/nest/tests/a-change-and-a-move-are-both-made-after-the-end.test.js`
+    - the move comes after months of an add-on were charged at its price beside the plan retired
+        - ${what} (the move ${when})
 - `packages/nest/tests/a-change-of-rhythm-before-a-late-renewal-charges-the-time-between.test.js`
     - a change into a longer rhythm once the period is over
         - ${when}: ${due}

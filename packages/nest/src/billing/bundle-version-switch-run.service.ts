@@ -289,7 +289,6 @@ export class BundleVersionSwitchRunService implements OnModuleInit {
         }
         const first = await this.dueMoves?.makeDueMoveOf(tenantId, subscription, booking, now, {
             clock,
-            dueBy: due.at,
         });
         if (first === 'not-made') return this.failed(due, { reason: 'retirement-move-not-made' });
         if (first === 'made') {

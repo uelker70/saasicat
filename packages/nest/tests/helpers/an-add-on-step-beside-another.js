@@ -38,17 +38,17 @@ const THE_DATE = '2026-12-16';
 /** The quarter-hourly run that comes first on the date. */
 const FIRST_RUN = new Date(utc(THE_DATE).getTime() + 15 * 60_000);
 
-/** Schedules the calendar's switch to version 2 for the date, as the tenant takes it. */
-async function switchScheduled(world) {
+/** Schedules the calendar's switch to `onto` for the date, as the tenant takes it. */
+export async function switchScheduled(world, onto = CALENDAR_2) {
     const scheduled = await world
         .provided(SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN)
         .scheduleVersion(BOOKING, {
             from: CALENDAR.id,
-            to: CALENDAR_2.id,
+            to: onto.id,
             effectiveAt: utc(THE_DATE),
             agreement: { termsVersion: null, cancellationNoticeDays: 0, agreedAt: new Date() },
         });
-    assert.equal(scheduled.pendingBundleVersionId, CALENDAR_2.id, 'premise: it is scheduled');
+    assert.equal(scheduled.pendingBundleVersionId, onto.id, 'premise: it is scheduled');
 }
 
 /**
@@ -64,7 +64,7 @@ export const WAYS = {
         action: 'BUNDLE_VERSION_RETIREMENT_MOVE',
     },
     'the version taken for the end of the term': {
-        due: switchScheduled,
+        due: (world) => switchScheduled(world),
         run: (world) => world.provided(BundleVersionSwitchRunService).switchDue(new Date()),
         made: { switched: 1, failed: 0 },
         failed: { switched: 0, failed: 1 },
@@ -72,10 +72,20 @@ export const WAYS = {
     },
 };
 
-/** The tenant whose add-on is due to move by `way`; `runs()` makes the moves due by the time it is. */
-async function aStepDue(t, installation, way) {
-    const { due, run } = WAYS[way];
-    const world = await aPaidMonth(t, installation, [CALENDAR], { retiresVersions: true });
+/**
+ * The tenant whose add-on is due to move by `way`; `runs()` makes the moves due
+ * by the time it is. It has booked `addOns`, versions of `alsoSold` among them,
+ * and what `due` says is due.
+ */
+export async function aStepDue(
+    t,
+    installation,
+    way,
+    { addOns = [CALENDAR], alsoSold = [], due = WAYS[way].due } = {},
+) {
+    const { run } = WAYS[way];
+    const options = { retiresVersions: true, alsoSold };
+    const world = await aPaidMonth(t, installation, addOns, options);
     await due(world);
     const at = (moment) => t.mock.timers.setTime(moment.getTime());
     at(FIRST_RUN);
@@ -88,33 +98,40 @@ async function aStepDue(t, installation, way) {
 }
 
 /** What the run wrote to the audit log, each entry as its action and why. */
-const recorded = async (world, way) =>
+export const recorded = async (world, way) =>
     (await world.rows('audit_logs', TENANT))
         .filter(({ action }) => action.startsWith(WAYS[way].action))
         .map(({ action, changes }) => [action, changes.reason ?? null])
         .sort();
 
-/** That the calendar runs on version 2 under one contract, which bills it, the plan and `addOns`. */
-async function assertMovedOnce(world, ...addOns) {
+/** That one contract is in force, which bills `sold` and nothing beside them. */
+export async function assertBilledOnce(world, ...sold) {
+    const inForce = (await contractsOf(world)).filter(({ status }) => status === 'active');
+    assert.deepEqual(
+        inForce.map(({ names }) => names.filter(([id]) => id !== null).sort()),
+        [sold.map((one) => [one.id, Number(one.monthlyNet)]).sort()],
+    );
+}
+
+/** That the calendar runs on version 2 under one contract, which bills it, the `plan` and `addOns`. */
+export async function assertMovedOnce(world, addOns = [], plan = STANDARD) {
     assert.equal(await versionBooked(world), CALENDAR_2.id);
     const booking = (await world.rows('subscription_bundles', TENANT)).find(
         ({ id }) => id === BOOKING,
     );
     assert.equal(booking.pendingBundleVersionId, null, 'nothing stays scheduled');
-    const inForce = (await contractsOf(world)).filter(({ status }) => status === 'active');
-    assert.deepEqual(
-        inForce.map(({ names }) => names.filter(([id]) => id !== null).sort()),
-        [[STANDARD, CALENDAR_2, ...addOns].map((one) => [one.id, Number(one.monthlyNet)]).sort()],
-    );
+    await assertBilledOnce(world, plan, CALENDAR_2, ...addOns);
 }
 
-const nextMonthOf = (source, { monthlyNet }) => [
+/** The month from the date, of `source`. */
+export const nextMonthOf = (source, { monthlyNet }) => [
     source,
     Number(monthlyNet),
     THE_DATE,
     '2027-01-16',
 ];
-const CHARGED = [
+/** Both months, the second on version 2. */
+export const CHARGED = [
     monthOf('plan', STANDARD),
     monthOf('bundle', CALENDAR),
     nextMonthOf('plan', STANDARD),
@@ -158,7 +175,7 @@ export async function assertAnAddOnStepFollowsABooking(t, installation, way) {
     assert.equal((await valueOf(earlier)).bundleVersionId, DMS.id);
     assert.deepEqual(await valueOf(later), WAYS[way].made);
     assert.deepEqual(await recorded(world, way), [[WAYS[way].action, null]]);
-    await assertMovedOnce(world, DMS);
+    await assertMovedOnce(world, [DMS]);
 }
 
 /** The move first: an add-on booked waits, is decided beside the new version, and joins its contract. */
@@ -177,5 +194,5 @@ export async function assertABookingWaitsForAnAddOnStep(t, installation, way) {
 
     assert.deepEqual(await valueOf(earlier), WAYS[way].made);
     assert.equal((await valueOf(later)).bundleVersionId, DMS.id);
-    await assertMovedOnce(world, DMS);
+    await assertMovedOnce(world, [DMS]);
 }

@@ -159,6 +159,25 @@ export async function assertTheMoveFollowsABooking(t, installation) {
     await assertMovedOnce(world, CALENDAR);
 }
 
+/** The move first: an add-on booked waits, is decided on the replacement, and joins its contract. */
+export async function assertABookingWaitsForTheMove(t, installation) {
+    const world = await aMoveDue(t, installation, []);
+
+    const { earlier, later } = await secondWaitsForFirst(
+        world,
+        'contract_line_items',
+        world.runs,
+        () => {
+            world.at(new Date(FIRST_RUN.getTime() + 1_000));
+            return world.book(CALENDAR);
+        },
+    );
+
+    assert.deepEqual(await valueOf(earlier), MOVED);
+    assert.equal((await valueOf(later)).bundleVersionId, CALENDAR.id);
+    await assertMovedOnce(world, CALENDAR);
+}
+
 /**
  * A run that comes four days after the subscription ended: its contract
  * begins on the date and ends with it, its last month is charged at 52 — 101 with

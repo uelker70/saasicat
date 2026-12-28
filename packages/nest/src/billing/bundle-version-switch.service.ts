@@ -37,6 +37,7 @@ import {
 } from '@nestjs/common';
 import {
     BILLING_ERROR_CODES,
+    CONTRACT_ERROR_CODES,
     type BundleVersionOfferView,
     type BundleVersionSwitchResult,
     type SubscriptionBundleRecord,
@@ -75,6 +76,16 @@ import {
     agreementNamed,
     type AgreementSettings,
 } from '../subscription-contract/contract-agreement.js';
+
+/**
+ * What a switch is refused with where something it was decided from moved: as
+ * the lock compares it, or, for a contract that has not begun, as it is written
+ * again — it may begin, or another request may end it, in that moment.
+ */
+const MOVED_MEANWHILE = [
+    SUBSCRIPTION_CHANGED.code,
+    CONTRACT_ERROR_CODES.SUBSCRIPTION_CONTRACT_CHANGED,
+];
 
 /** The offer a request takes, as its page showed it: the kind only where the page names it. */
 interface OfferShown {
@@ -217,7 +228,7 @@ export class BundleVersionSwitchService {
             );
             return decided;
         } catch (error) {
-            if (!refusesWith(error, SUBSCRIPTION_CHANGED.code)) throw error;
+            if (!MOVED_MEANWHILE.some((code) => refusesWith(error, code))) throw error;
             // Asked of the clock: what moved may have moved after `now`.
             throw await this.refusedAfterTheRead(tenantId, shown, new Date());
         }

@@ -36,7 +36,7 @@ describe('the bookings of a subscription', () => {
     });
 
     test('are ended in code-unit order', async () => {
-        const { account, store } = twoBookings();
+        const { store } = twoBookings();
         const ends = new CoveredAddOnEndService(store, null);
 
         await ends.endUnderTheLock(

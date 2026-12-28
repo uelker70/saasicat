@@ -24,8 +24,8 @@ export interface UnmovedBooking {
  *
  * `unreachable` where the tenant is on another subscription now: the journal
  * charges the one it is on, and cannot reach the booking's periods. `failed`
- * where recording them failed, for the run to ask again. A trial is charged
- * nothing.
+ * where a store failed, for the run to ask again: it never throws, so the run
+ * goes on with the other bookings. A trial is charged nothing.
  */
 export async function chargeWhatItRanOn(
     subscriptions: Pick<SubscriptionUsagePort, 'findForTenant'>,
@@ -33,17 +33,18 @@ export async function chargeWhatItRanOn(
     logger: Logger,
     booking: UnmovedBooking,
 ): Promise<'charged' | 'unreachable' | 'failed'> {
-    const sub = await subscriptions.findForTenant(booking.tenantId);
-    if (sub?.id !== booking.subscriptionId) {
-        logger.warn(
-            `Booking ${booking.subscriptionBundleId} of tenant ${booking.tenantId} ended before ` +
-                `it moved, on subscription ${booking.subscriptionId}, which the tenant is no ` +
-                'longer on. Its periods from the moment it was to move are not charged from here.',
-        );
-        return 'unreachable';
-    }
-    if (sub.status === 'TRIAL' || !charges) return 'charged';
     try {
+        const sub = await subscriptions.findForTenant(booking.tenantId);
+        if (sub?.id !== booking.subscriptionId) {
+            logger.warn(
+                `Booking ${booking.subscriptionBundleId} of tenant ${booking.tenantId} ended ` +
+                    `before it moved, on subscription ${booking.subscriptionId}, which the ` +
+                    'tenant is no longer on. Its periods from the moment it was to move are not ' +
+                    'charged from here.',
+            );
+            return 'unreachable';
+        }
+        if (sub.status === 'TRIAL' || !charges) return 'charged';
         await charges.recordDueCharges(booking.tenantId);
         return 'charged';
     } catch (error) {

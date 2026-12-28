@@ -47,7 +47,7 @@ import {
     STEPPED_ON,
 } from './helpers/an-add-on-step-on-its-date.js';
 import { utc } from './helpers/charge-journal.js';
-import { ADD_ONS, cancellationOf, ends } from './helpers/covered-add-ons.js';
+import { addOn, ADD_ONS, cancellationOf, ends } from './helpers/covered-add-ons.js';
 
 Logger.overrideLogger(false);
 
@@ -569,4 +569,234 @@ describe('a switch beside the retirement of the version it leaves', () => {
             [64, 64, 59, 59, 59],
         );
     });
+
+    // @requirement SC-CHG-051 — While a change is due, acting and cancelling go by the plan it changes to
+    test('switched for a day before its retirement and neither run came: a version its tenant asks for leaves both to the runs, in the order of their days', async (t) => {
+        const tenant = await aTenantWhoTook(t, { addOns: [DMS], taken: [[DMS, DMS_AT_10]] });
+        tenant.tellsOfTheAddOns(DMS, DMS_AT_20, JANUARY);
+        await renews(tenant, at('2026-12-01T03:00'));
+        await renews(tenant, at('2027-01-01T03:00'));
+        tenant.at(at('2027-01-02T09:00'));
+        const before = await tenant.stands();
+
+        await assert.rejects(tenant.takes(DMS, DMS_AT_10), (error) => {
+            const { code, offer } = error.getResponse();
+            assert.deepEqual([code, offer], ['BUNDLE_VERSION_OFFER_CHANGED', null]);
+            return true;
+        });
+
+        assert.deepEqual(await tenant.stands(), before);
+        const later = at('2027-01-02T09:15');
+        tenant.at(later);
+        assert.deepEqual(await tenant.runsTheMovesOfAddOns(later), { moved: 0, failed: 0 });
+        assert.deepEqual(await runs(tenant, later), SWITCHED);
+        assert.deepEqual(recorded(tenant), [['SWITCH', null]]);
+        assert.deepEqual(await tenant.chargedBy(MONTHS), [64, 59, 59, 59]);
+    });
+});
+
+/** Two more versions of Scan, both with the feature Archive lacks, so it holds neither whole. */
+const SCAN_AT_18 = { ...nextOf(SCAN, ['SCAN', 'FAX', 'OCR'], 18), id: 'bv-scan-at-18' };
+const SCAN_AT_11 = { ...nextOf(SCAN, ['SCAN', 'FAX'], 11, { version: 3 }), id: 'bv-scan-at-11' };
+
+/** `addOns` whose first moves onto `replacement` on `told`, and is switched to `onto` on `on`. */
+async function aTenantOwedBoth(t, { addOns, replacement, told, onto, on, ...options }) {
+    const [version] = addOns;
+    const tenant = await aTenantWhoTook(t, { addOns, taken: [[version, onto, on]], ...options });
+    tenant.tellsOfTheAddOns(version, replacement, told);
+    return tenant;
+}
+/** The run of the moves and that of the switches, one after the other, as the job makes them. */
+async function bothRuns(tenant, moment) {
+    tenant.at(moment);
+    await tenant.runsTheMovesOfAddOns(moment);
+    return runs(tenant, moment);
+}
+const FIRST_OF_FEBRUARY = (year) => utc(`${year}-02-01`);
+const renewsIn = (tenant, month) => renews(tenant, at(`${month}-01T03:00`));
+
+// @requirement SC-BUN-110 — A switch taken for the end of a booking's term is made at that moment
+// @requirement SC-BUN-113 — An add-on booking ends on its date where the plan already holds its next version
+describe('a retirement and the tenant’s own switch both due, made late as on time', () => {
+    const SCAN_AND_ARCHIVE = [SCAN, ARCHIVE];
+    for (const { what, owed, audit, stands, months } of [
+        {
+            what: 'the replacement is included on its day: the booking ends then, and its switch lapses',
+            owed: {
+                addOns: SCAN_AND_ARCHIVE,
+                replacement: SCAN_2,
+                told: DECEMBER,
+                onto: SCAN_AT_11,
+                on: JANUARY,
+                alsoSold: [SCAN_AT_11],
+            },
+            audit: ['RETIREMENT_ENDED_INCLUDED', 'SWITCH_LAPSED'],
+            stands: [SCAN.id, DECEMBER],
+            months: [76, 61, 61, 61],
+        },
+        {
+            what: 'the version taken is included on its day: the booking moves first, and ends then',
+            owed: {
+                addOns: SCAN_AND_ARCHIVE,
+                replacement: SCAN_AT_18,
+                told: DECEMBER,
+                onto: SCAN_2,
+                on: JANUARY,
+                alsoSold: [SCAN_AT_18],
+            },
+            audit: ['RETIREMENT_MOVE', 'SWITCH_ENDED_INCLUDED'],
+            stands: [SCAN_AT_18.id, JANUARY],
+            months: [76, 79, 61, 61],
+        },
+        {
+            what: 'on one day: the switch comes last, and the day costs what was taken',
+            owed: {
+                addOns: [DMS],
+                replacement: DMS_AT_20,
+                told: DECEMBER,
+                onto: DMS_AT_10,
+                on: DECEMBER,
+            },
+            audit: ['RETIREMENT_MOVE', 'SWITCH'],
+            stands: [DMS_AT_10.id, null],
+            months: [64, 59, 59, 59],
+        },
+    ]) {
+        for (const [when, make] of [
+            [
+                'each run on time',
+                async (tenant) => {
+                    await bothRuns(tenant, ON_TIME);
+                    await renewsIn(tenant, '2026-12');
+                    await bothRuns(tenant, at('2027-01-01T00:15'));
+                },
+            ],
+            [
+                'only the run of the switches, in January',
+                async (tenant) => {
+                    await renewsIn(tenant, '2026-12');
+                    await runs(tenant, at('2027-01-01T00:15'));
+                },
+            ],
+            [
+                'both runs on 10 January',
+                async (tenant) => {
+                    await renewsIn(tenant, '2026-12');
+                    await renewsIn(tenant, '2027-01');
+                    await bothRuns(tenant, at('2027-01-10T00:15'));
+                },
+            ],
+        ]) {
+            test(`${what} (${when})`, async (t) => {
+                const tenant = await aTenantOwedBoth(t, owed);
+                const [booking] = tenant.account.bookings;
+
+                await make(tenant);
+
+                assert.deepEqual(
+                    recorded(tenant),
+                    audit.map((action) => [action, null]),
+                );
+                assert.deepEqual([booking.bundleVersionId, booking.canceledEffectiveAt], stands);
+                assert.deepEqual(scheduledOn(booking), NOTHING_SCHEDULED);
+                assert.deepEqual(await tenant.chargedBy(MONTHS), months);
+            });
+        }
+    }
+
+    test('a switch that cannot be made keeps the later move waiting, recorded once, and every month is charged once it can', async (t) => {
+        const beside = { pricingOverrides: [{ planId: 'BUSINESS', monthlyNet: '5.00' }] };
+        const UNPRICED = { ...DMS_AT_10, id: 'bv-dms-unpriced', monthlyNet: null, ...beside };
+        const tenant = await aTenantOwedBoth(t, {
+            addOns: [DMS],
+            replacement: DMS_AT_20,
+            told: JANUARY,
+            onto: UNPRICED,
+            on: DECEMBER,
+            alsoSold: [UNPRICED],
+        });
+        const dms = tenant.bookingOn(DMS);
+
+        assert.deepEqual(await bothRuns(tenant, ON_TIME), FAILED);
+        await renewsIn(tenant, '2026-12');
+        await renewsIn(tenant, '2027-01');
+        assert.deepEqual(await bothRuns(tenant, at('2027-01-02T00:15')), FAILED);
+
+        assert.equal(dms.bundleVersionId, DMS.id);
+        assert.deepEqual(recorded(tenant), [['SWITCH_FAILED', 'contract-refused']]);
+        assert.deepEqual(
+            tenant.account.ledger.rows
+                .filter(({ source }) => source === 'bundle')
+                .map(({ periodStart }) => periodStart),
+            [utc('2026-11-01')],
+        );
+        tenant.sells({ ...UNPRICED, monthlyNet: '10.00' });
+        assert.deepEqual(await bothRuns(tenant, at('2027-01-10T00:15')), SWITCHED);
+        assert.deepEqual(await tenant.chargedBy(MONTHS), [64, 59, 59, 59]);
+    });
+
+    // STANDARD costs 490 a year, and DMS 150, then 200 as it is replaced, then 100 as it is switched.
+    const YEARLY = (id, version, yearlyNet, features = ['DMS']) =>
+        addOn(id, 'DMS', features, yearlyNet / 10, {
+            bundleId: 'b-dms-by-the-year',
+            version,
+            yearlyNet: `${yearlyNet}.00`,
+        });
+    const BY_THE_YEAR = YEARLY('bv-dms-year', 1, 150);
+    const YEARLY_AT_200 = YEARLY('bv-dms-year-2', 2, 200, ['DMS', 'OCR']);
+    const YEARLY_AT_100 = YEARLY('bv-dms-year-3', 3, 100);
+    for (const [when, make] of [
+        [
+            'each run on time',
+            async (tenant) => {
+                await bothRuns(tenant, at('2027-02-01T00:15'));
+                await renewsIn(tenant, '2027-02');
+                await bothRuns(tenant, at('2028-02-01T00:15'));
+            },
+        ],
+        [
+            'the move nine nights late',
+            async (tenant) => {
+                await renewsIn(tenant, '2027-02');
+                await bothRuns(tenant, at('2027-02-10T00:15'));
+                await bothRuns(tenant, at('2028-02-01T00:15'));
+            },
+        ],
+        [
+            'neither before the second year began',
+            async (tenant) => {
+                await renewsIn(tenant, '2027-02');
+                await renewsIn(tenant, '2028-02');
+                await bothRuns(tenant, at('2028-02-10T00:15'));
+            },
+        ],
+    ]) {
+        test(`an add-on paid by the year costs each year what it ran on (${when})`, async (t) => {
+            const tenant = await aTenantChangingItsPlan(t, {
+                cycle: 'YEARLY',
+                startedAt: FIRST_OF_FEBRUARY(2026),
+                heals: true,
+                alsoSold: [BY_THE_YEAR],
+            });
+            tenant.at(at('2026-02-01T00:01'));
+            await tenant.book(BY_THE_YEAR, 'YEARLY');
+            tenant.sells(YEARLY_AT_200);
+            tenant.sells(YEARLY_AT_100);
+            tenant.at(CHANGE);
+            scheduled(tenant.bookingOn(BY_THE_YEAR), YEARLY_AT_100, FIRST_OF_FEBRUARY(2028));
+            tenant.tellsOfTheAddOns(BY_THE_YEAR, YEARLY_AT_200, FIRST_OF_FEBRUARY(2027));
+
+            await make(tenant);
+
+            assert.deepEqual(recorded(tenant), [
+                ['RETIREMENT_MOVE', null],
+                ['SWITCH', null],
+            ]);
+            assert.deepEqual(await tenant.chargedBy([2026, 2027, 2028].map(FIRST_OF_FEBRUARY)), [
+                490 + 150,
+                490 + 200,
+                490 + 100,
+            ]);
+        });
+    }
 });

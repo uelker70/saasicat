@@ -180,7 +180,10 @@ export class VersionNoticeCron {
                 );
             }
             // After the moves: a booking a retirement moved meanwhile is
-            // switched from the version it is on now.
+            // switched from the version it is on now. The moves pass over a
+            // booking whose own switch is due on an earlier day than its move:
+            // it leaves the version retired by this step alone, and stays on it
+            // for as long as this step does not come.
             const addOnSwitches = await this.step('Add-on version switches', () =>
                 this.bundleSwitches?.switchDue(new Date()),
             );

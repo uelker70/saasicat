@@ -194,6 +194,39 @@ describe('a run moves the add-on to another version in the trial', () => {
         ]);
     });
 
+    for (const [first, runsTheMoves] of [
+        ['the moves', true],
+        ['the switches', false],
+    ]) {
+        test(`a retirement and a switch both due, the run of ${first} first: the contract names the version switched to, and the first period costs it once`, async (t) => {
+            const taken = LATER_VERSIONS.dms3AtSeventeen;
+            const tenant = await aTenantWithAContractAhead(t, { versions: [...VERSIONS, taken] });
+            await tenant.book(ADD_ONS.dms);
+            const [booking] = tenant.account.bookings;
+            tenant.tellsOfTheRetirement(booking, DMS_2, ON_ITS_DATE);
+            const itsDay = utc('2026-11-15');
+            tenant.at(itsDay);
+            if (runsTheMoves) {
+                assert.deepEqual(await tenant.runsTheMoves(), { moved: 1, failed: 0 });
+                assert.deepEqual(versionsNamedBy(await tenant.standing()), [DMS_2.id]);
+            }
+
+            const run = await tenant.switchOnItsDate(booking, taken, itsDay);
+
+            assert.deepEqual(run, { switched: 1, failed: 0 });
+            assert.deepEqual(await tenant.runsTheMoves(), { moved: 0, failed: 0 });
+            assert.equal(booking.bundleVersionId, taken.id);
+            const contract = await tenant.standing();
+            assert.deepEqual(contract.effectiveFrom, START);
+            assert.deepEqual(versionsNamedBy(contract), [taken.id]);
+            await tenant.startsPaying();
+            assert.deepEqual(chargedTo(tenant), [
+                ['plan', '2026-11-16', 49],
+                ['bundle', '2026-11-16', 17],
+            ]);
+        });
+    }
+
     // @requirement SC-MKT-036 — An offer's contract names the add-ons beside it, each on the version it runs on
     test('a switch scheduled before the offer was concluded, onto a version that holds another running add-on whole: that one ends neither with the conclusion nor with the switch, stays in the contract and is charged on', async (t) => {
         const tenant = await aTenantWithAContractAhead(t, {

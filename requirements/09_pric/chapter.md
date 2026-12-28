@@ -1337,6 +1337,9 @@ _Tested by:_
 - `packages/nest/tests/a-cancellation-before-a-late-renewal-lands-as-after-one-on-time.test.js`
     - what ends at once in between, as at any other time
         - one the operator ends under a withdrawal: that moment, and December stays uncharged
+- `packages/nest/tests/a-change-and-a-move-are-both-made-after-the-end.test.js`
+    - the move comes after months of an add-on were charged at its price beside the plan retired
+        - ${what} (the move ${when})
 - `packages/nest/tests/a-change-of-rhythm-before-a-late-renewal-charges-the-time-between.test.js`
     - a change into a longer rhythm once the period is over
         - ${when}: ${due}
