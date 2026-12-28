@@ -112,7 +112,7 @@ function lockOn(endsAt, lockedReads = [], declaredAt = endsAt && new Date(endsAt
 }
 
 /** The freeze over `contracts`, for a subscription that ends at `endsAt`, or runs on. */
-function service(contracts, endsAt = null, lockedReads = [], declaredAt = undefined) {
+function service(contracts, endsAt = null, lockedReads = [], declaredAt) {
     return new SubscriptionContractFreezeService(
         givenPlanCatalogSource({
             schemaVersion: 1,
