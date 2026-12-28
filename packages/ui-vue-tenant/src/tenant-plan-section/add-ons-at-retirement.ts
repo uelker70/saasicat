@@ -87,7 +87,7 @@ export function bookingPriceSentence(
     const next = preview.priceAtRetirement;
     if (!next) return null;
     return messageText(wording.i18n.bundlePreviewPriceAtRetirement, {
-        planDate: writeDay(wording.formatDate, next.planDay),
+        from: writeDay(wording.formatDate, next.planDay),
         plan: planName(next.planKey),
         version: String(next.planVersion),
         bundleName: preview.bundle.label,

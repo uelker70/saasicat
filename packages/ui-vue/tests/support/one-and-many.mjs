@@ -35,7 +35,7 @@ export const NEVER_A_COUNT = new Set(
         'adapter addOn addOns amount asOf at attemptKey availableFrom billingCycle bookedVersion brand ' +
         'bundle bundleKey bundleName caseId closedAt closedOn code concluded contractId coveredBy ' +
         'creditId currency customerNumber cycle date day deadline deletesOn delta detail ' +
-        'dimension email end envVar feature featureKey featureKeys field from given gross id ' +
+        'dimension email end envVar feature featureKey featureKeys field from given gross held id ' +
         'invoiceId issued key kind lastDay latest legalName marked moment monthly name net number ' +
         'offeredVersion on open opened owed paidOn paymentMethodId plan planId planKey planName ' +
         'position price promoCode readOnlyUntil rendered replacementVersion requested ' +

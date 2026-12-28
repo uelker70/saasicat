@@ -169,7 +169,7 @@ export interface TenantPlanSectionI18n extends TaxNoteI18n, IssueSentenceI18n {
     bundlePreviewNextPeriod: string;
     /**
      * An add-on booked while the plan version is being retired: from
-     * `{planDate}` the subscription continues on `{plan}`, version `{version}`,
+     * `{from}` the subscription continues on `{plan}`, version `{version}`,
      * and `{bundleName}` costs `{price}` from `{date}`.
      */
     bundlePreviewPriceAtRetirement: string;
@@ -935,7 +935,7 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
     bundlePreviewProrationDays: 'Tage',
     bundlePreviewNextPeriod: 'Regulär ab dem nächsten Abrechnungszeitraum',
     bundlePreviewPriceAtRetirement:
-        'Ab dem {planDate} läuft Ihr Abonnement auf {plan} (Version {version}) weiter. {bundleName} kostet dann ab dem {date} {price}.',
+        'Ab dem {from} läuft Ihr Abonnement auf {plan} (Version {version}) weiter. {bundleName} kostet dann ab dem {date} {price}.',
     bundlePreviewTrialNote:
         'Während der Testphase fällt nichts an. Die Abrechnung beginnt mit dem ersten bezahlten Zeitraum.',
     bundlePreviewNoPrice: 'Heute wird nichts berechnet.',
@@ -1463,7 +1463,7 @@ export const DEFAULT_I18N_EN: TenantPlanSectionI18n = {
     bundlePreviewProrationDays: 'days',
     bundlePreviewNextPeriod: 'Regular price from the next period',
     bundlePreviewPriceAtRetirement:
-        'From {planDate} your subscription continues on {plan} (version {version}). {bundleName} then costs {price} from {date}.',
+        'From {from} your subscription continues on {plan} (version {version}). {bundleName} then costs {price} from {date}.',
     bundlePreviewTrialNote:
         'Nothing is charged during the trial — billing starts with the first paid period.',
     bundlePreviewNoPrice: 'Nothing is charged today.',

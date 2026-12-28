@@ -209,11 +209,11 @@ describe('from the date the tenant was told, whenever the move is made', () => {
             'on 5 February': { movedAt: IN_FEBRUARY },
         })) {
             test(`${what}: ${late.join(' / ')}, moved ${when}`, async (t) => {
-                const onTheDay = given.from ? { movedAt: '2026-12-16T00:15' } : {};
+                const onTime = given.from ? '2026-12-16T00:15' : ON_TIME;
                 const tenant = await aTenantMoved(t, {
                     ...given,
                     ...run,
-                    ...(run.movedAt === ON_TIME ? onTheDay : {}),
+                    movedAt: run.movedAt === ON_TIME ? onTime : run.movedAt,
                 });
 
                 assert.equal(isBoundTo(tenant), 'pv-business');
