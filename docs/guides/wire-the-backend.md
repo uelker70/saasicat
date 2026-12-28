@@ -2024,7 +2024,8 @@ period from that day was charged before the change was made:
   2nd. The tenant runs Office at 15, which grants DMS and the calendar, and on 15 December books
   Planner at 10, which grants the calendar too. Office runs on beside 52, since the change to ECO may
   still come. On 20 December they choose to stay on Standard: Office ends then, December costs 66.67,
-  and a month 62 from January on.
+  and a month 62 from January on. Had they chosen ECO again on the 20th, for 1 January, and Standard
+  on the 21st, Office would end on the 21st, and December cost 67.16.
 - **An offer of Standard with Premium, which includes DMS, concluded in a trial with DMS and a
   Calendar add-on at 10 a month running.** The contract names the offer's lines and Calendar at
   10.00 beside them, and its totals count Calendar, so Calendar is charged from the contract on.

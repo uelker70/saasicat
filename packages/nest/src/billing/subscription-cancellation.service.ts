@@ -288,10 +288,14 @@ export class SubscriptionCancellationService {
         > | null = null,
         // Present where plan versions are retired: a cancellation that has
         // landed as it is declared can leave a run no contract to make a due
-        // move under, so the move comes first.
+        // move under, so the move comes first. One that settles a change leaves
+        // nobody to weigh the add-ons a move left to it.
         @Optional()
         @Inject(RetirementMoveService)
-        private readonly dueMoves: Pick<RetirementMoveService, 'makeDueMoveOf'> | null = null,
+        private readonly dueMoves: Pick<
+            RetirementMoveService,
+            'makeDueMoveOf' | 'weighWhatWasLeftToAChange'
+        > | null = null,
     ) {}
 
     /**
@@ -372,6 +376,7 @@ export class SubscriptionCancellationService {
         // every other use of this port: the cancellation is already recorded,
         // and a consumer without contracts has nothing to end.
         await this.endContractAt(tenantId, decision.effectiveAt, 'a cancellation', now);
+        await this.dueMoves?.weighWhatWasLeftToAChange(tenantId, now);
         // The days the page showed are recorded by the request that won the
         // cancellation, and by no other. Recording them can fail with the
         // cancellation already written, which stands (`SC-CANC-019`): its

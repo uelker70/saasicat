@@ -47,17 +47,19 @@
 // holds ends then (`addOnsAScheduledChangeEnds`) — unless a change of plan due
 // after the date came before the booking: the tenant counts on that plan by
 // then, and the run of the change weighs the booking there. The move leaves it
-// alone for as long as that change can still come. Once the tenant chose
-// something else in its place and stays on the replacement, what was left is
-// weighed beside that, from the moment they chose
-// (`weighWhatWasLeftToAChange`); another change they scheduled instead weighs
-// it as it is made. An end is written with its record, and the contract names
-// it. No period of such an add-on that would begin on the date is charged, and
-// the journal credits what is left of one charged before: on the invoice of the
-// move for an end on the date, on one of its own, dated that day, for a later
-// end. Which add-ons end is decided at the run, from those running at the date
-// and those booked since; what the notice said is an announcement. A tenant
-// that fails is named in the log, and the run goes on.
+// alone for as long as that change, or another one scheduled in its place, can
+// still come. Where none that binds a version is to come any more and the
+// tenant stays on the replacement, what was left is weighed beside that, from
+// the moment that became so: whatever they do that takes a change off their
+// subscription asks for it (`weighWhatWasLeftToAChange`), and the subscription
+// as it stands then decides, not which change it was or whether it was due. An
+// end is written with its record, and the contract names it. No period of such
+// an add-on that would begin on the date is charged, and the journal credits
+// what is left of one charged before: on the invoice of the move for an end on
+// the date, on one of its own, dated that day, for a later end. Which add-ons
+// end is decided at the run, from those running at the date and those booked
+// since; what the notice said is an announcement. A tenant that fails is named
+// in the log, and the run goes on.
 
 import { ConflictException, Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
@@ -78,6 +80,7 @@ import {
 import { AdminAuditService, platformJobActor } from '../admin/admin-audit.service.js';
 import { RLS_BYPASS_PORT_TOKEN } from '../admin/admin.tokens.js';
 import { readAcrossTenants } from '../admin/read-across-tenants.js';
+import { cancellationHasLanded } from '../entitlement/landed-cancellation.js';
 import { recordChargesAfter } from './charges/record-charges-after.js';
 import { SubscriberChargeService } from './charges/subscriber-charge.service.js';
 import {
@@ -112,7 +115,7 @@ import {
     retirementNoticesDue,
     toldRetirementNotices,
 } from './retirement-notices.js';
-import { changeWaitedFor } from './scheduled-change.js';
+import { changeWaitedFor, isSettledByItsCancellation } from './scheduled-change.js';
 import {
     PENDING_PLAN_QUERY_PORT_TOKEN,
     SUBSCRIPTION_NOTICE_REPOSITORY_TOKEN,
@@ -166,7 +169,7 @@ interface WeighedBesideTheReplacement {
 /** A move as decided before the lock: the subscription read for it, the add-ons it ends and its contract. */
 interface MoveDecided {
     readonly sub: SubscriptionUsageRecord;
-    /** When what it ends counts from: the date told, or the choice that took the place of a change. */
+    /** When what it ends counts from: the date told, or the moment no change was to come any more. */
     readonly at: Date;
     readonly addOns: AddOnsOfAPlanChange;
     /** Null in a trial, and where no contracts are frozen. */
@@ -343,17 +346,21 @@ export class RetirementMoveService {
     }
 
     /**
-     * Weighs, for `tenantId`, whose choice at `at` took the place of a change
-     * that was due and stays on the version bound, the add-ons a move left to
-     * that change (`leftToTheChangeFrom`): nobody makes it any more, and an
-     * add-on the replacement includes would be paid for twice for good. What
-     * ends does so as they chose, not before: until then they counted on the
-     * plan of that change. Nothing ends where a change that binds a version is
-     * still to come, due or scheduled in its place: that one weighs them, beside
-     * the plan it leads to, as it is made.
+     * Weighs, for `tenantId`, who did something at `at` that may have taken a
+     * change off their subscription, the add-ons a move left to it
+     * (`leftToTheChangeFrom`): where nobody makes that change any more, an add-on
+     * the replacement includes would be paid for twice for good. What ends does
+     * so at `at`, not before: until then they counted on the plan of the change.
      *
-     * Never throws: their choice stands, and what cannot be ended runs on,
-     * which the log says.
+     * Asked after everything that replaces, empties or settles a scheduled
+     * change and keeps the version bound, and decided from the subscription as it
+     * stands then alone (`decideWhatWasLeft`). Where no move left anything it
+     * ends nothing and takes no lock: a booking ends what it completes itself
+     * (`addOnsABookingEnds`), so none runs on beside the replacement that it
+     * includes.
+     *
+     * Never throws: what they did stands, and what cannot be ended runs on,
+     * which the log says. The next choice weighs it again.
      */
     async weighWhatWasLeftToAChange(tenantId: string, at: Date): Promise<void> {
         const moving = this.movingAt(at, countingOnFrom(at));
@@ -362,18 +369,19 @@ export class RetirementMoveService {
                 tenantId,
                 at,
                 () => this.decideWhatWasLeft(tenantId, at, moving),
-                async (left, tx, running) =>
-                    left ? this.writeWhatEnds(left.notice, left.decided, { tx, running }) : [],
+                ({ notice, decided }, tx, running) =>
+                    this.writeWhatEnds(notice, decided, { tx, running }),
             );
             if (!underTheLock) throw new MoveNotMade({ reason: 'subscription-moved' });
-            if (underTheLock.written.length === 0) return;
         } catch (error) {
             const why = error instanceof MoveNotMade ? error.failure : { error: String(error) };
+            // Nothing was left to weigh.
+            if (!why) return;
             this.logger.error(
                 `The add-ons tenant ${tenantId} runs beside the replacement of their plan could ` +
-                    'not be weighed against it once they chose something else than the change ' +
-                    `that was due: ${JSON.stringify(why)}. One it includes runs on and is ` +
-                    'charged until it is cancelled.',
+                    'not be weighed against it, with no change of plan to come any more: ' +
+                    `${JSON.stringify(why)}. One it includes runs on and is charged until the ` +
+                    'tenant chooses a plan again or cancels it.',
             );
             return;
         }
@@ -382,29 +390,45 @@ export class RetirementMoveService {
 
     /**
      * What `weighWhatWasLeftToAChange` ends at `at`, and its contract, with the
-     * notice whose move brought the subscription onto the version it is on; null
-     * where it is on another, a change still weighs them, or none ends.
+     * notice whose move brought the subscription onto the version it is on.
+     * Throws `MoveNotMade` without a failure where none ends: the subscription is
+     * on another version or has ended, or a change still weighs its add-ons.
      */
     private async decideWhatWasLeft(
         tenantId: string,
         at: Date,
         moving: Moving,
-    ): Promise<{ readonly notice: VersionRetiredNotice; readonly decided: MoveDecided } | null> {
+    ): Promise<{ readonly notice: VersionRetiredNotice; readonly decided: MoveDecided }> {
         const now = moving.clock();
         const sub = await this.subscriptions.findForTenant(tenantId);
-        if (!sub?.id || (sub.pendingPlan && !scheduledChangeKeepsTheVersion(sub))) return null;
+        if (!sub?.id || cancellationHasLanded(sub, now) || this.isStillToBindAVersion(sub)) {
+            throw new MoveNotMade(null);
+        }
         const told = toldRetirementNotices(await this.notices.listForSubscription(sub.id));
         const notice = told.find(
             ({ replacement, effectiveAt }) =>
                 replacement.planVersionId === sub.planVersion?.id && new Date(effectiveAt) <= now,
         );
-        if (!notice) return null;
+        if (!notice) throw new MoveNotMade(null);
         // Where none ends, no contract is asked for, which might refuse to be concluded.
         const { addOnsEnding } = await this.addOnsFrom(notice, sub, at, null);
-        if (addOnsEnding.length === 0) return null;
+        if (addOnsEnding.length === 0) throw new MoveNotMade(null);
         const decided = await this.composed(notice, sub, { now, moving, at, until: null });
         if (decided instanceof MoveNotMade) throw decided;
         return { notice, decided };
+    }
+
+    /**
+     * Whether a change `sub` schedules, due or later, is still to come and binds
+     * a version: it weighs the add-ons beside the plan it leads to as it is made.
+     * Not one of the rhythm alone, which ends none, nor one their cancellation
+     * settles, which nobody makes.
+     */
+    private isStillToBindAVersion(sub: SubscriptionUsageRecord): boolean {
+        const { pendingPlan, pendingEffectiveAt } = sub;
+        if (!pendingPlan || scheduledChangeKeepsTheVersion(sub)) return false;
+        const zone = installationZoneOf(this.settings);
+        return !(pendingEffectiveAt && isSettledByItsCancellation(sub, pendingEffectiveAt, zone));
     }
 
     /**
@@ -612,8 +636,8 @@ export class RetirementMoveService {
      * What the move of `notice` ends from `at` on, before `until`, and the
      * contract it ends in, each as `decide` answers it. The contract counts and
      * prices from `at`: the date the subscriber was told, so what an add-on
-     * costs from then does not depend on when this is made, or the choice that
-     * took the place of a change (`weighWhatWasLeftToAChange`).
+     * costs from then does not depend on when this is made, or the moment no
+     * change was to come any more (`weighWhatWasLeftToAChange`).
      */
     private async composed(
         notice: VersionRetiredNotice,

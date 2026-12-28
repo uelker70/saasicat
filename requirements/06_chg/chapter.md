@@ -754,10 +754,10 @@ showed, and a change that would end others by now is not scheduled. Where the ad
 or ended, or the contract cannot be written, the change stays due as it was with every add-on
 running, so a tenant whose change is overdue has lost neither the add-on nor the new plan it was
 promised with it; the audit entry of a change not made says `add-ons-not-ended` where that was why.
-A change of rhythm alone ends nothing. Where one is scheduled in place of a change of plan that was
-due, the add-ons a retirement's move had left to that change are weighed as it is scheduled, beside
-the plan that stays (`SC-SUB-061`). Until the change is made, an add-on the plan ahead will hold
-whole together with the add-ons that stay is not booked, and its cancellation is not undone
+A change of rhythm alone ends nothing. Where one is scheduled in place of a change of plan, due or
+not, the add-ons a retirement's move had left to a change of plan are weighed as it is scheduled,
+beside the plan that stays (`SC-SUB-061`). Until the change is made, an add-on the plan ahead will
+hold whole together with the add-ons that stay is not booked, and its cancellation is not undone
 (`SC-BUN-075`).
 
 _Source:_ #539
@@ -1357,7 +1357,8 @@ pay and what goes to the account.
 An add-on runs on where it brings a feature the plan lacks, or a quota — then the preview says that
 the plan already includes its features. A change that keeps the plan — of rhythm, or an onboarding
 onto the plan the subscription is on — ends nothing, and neither does a change that is refused
-(`SC-CHG-024`).
+(`SC-CHG-024`); an add-on that a retirement's move had left to a change of plan it takes the place
+of is weighed all the same (`SC-SUB-061`).
 
 Where the contract of the change cannot be written, nothing of the change is: the plan is as it was,
 and the add-ons run on (`SC-CHG-048`). The plan chosen at onboarding stands where only writing its
@@ -1859,6 +1860,14 @@ _Tested by:_
         - leaves Office running, and a month costs 54: ${what}
     - a tenant who takes the place of a due change that fails at every run
         - pays Office until they choose: ${what}, and the tenant ${does}
+        - pays Office until they choose ECO again and then STANDARD after all: ${what}
+        - has Office weighed at each choice: ${what}
+        - keeps Office to its own day at every choice: ${what}
+        - has Office weighed at the next choice where the store failed at the one before
+        - pays Office until they activate the plan they stay on: ${what}
+        - pays Office until their cancellation settles the change to ECO they chose again: by
+          ${rhythm}
+        - has Office weighed by ECO where their cancellation lands after it: none ends
         - has Office weighed by the change they schedule in its place: none ends for ECO
         - pays Office to the booking that ends it where the move was made on the day
         - pays Office on where the store fails as they stay, at the ${place}, and is not held up

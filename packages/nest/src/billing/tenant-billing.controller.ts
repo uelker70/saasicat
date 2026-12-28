@@ -377,7 +377,7 @@ export class TenantBillingController {
         private readonly dueChanges: PendingPlanMaterializationService | null = null,
         // Appended last for the same reason. Present where plan versions are
         // retired: a move that is due is made before a change of plan is
-        // decided.
+        // decided, and what it left to a change nobody makes is weighed after.
         @Optional()
         @Inject(RetirementMoveService)
         private readonly dueMoves: Pick<
@@ -739,8 +739,7 @@ export class TenantBillingController {
                 effectiveAt: written.scheduled.pendingEffectiveAt.toISOString(),
             });
             // The periods that waited for a change this one took the place of
-            // are charged as they run, at the plan that stays until its date,
-            // and the add-ons a retirement's move left to it count beside that.
+            // are charged as they run, at the plan that stays until its date.
             if (dueChangeOf(sub, decided.at, this.zone())) {
                 await recordChargesAfter(
                     this.charges,
@@ -748,8 +747,10 @@ export class TenantBillingController {
                     'a plan change scheduled in place of one that was due',
                     this.logger,
                 );
-                await this.dueMoves?.weighWhatWasLeftToAChange(tenantId, decided.at);
             }
+            // Whatever it took the place of: the change an add-on was left to may
+            // have been replaced by one of the same plan before, due no more.
+            await this.dueMoves?.weighWhatWasLeftToAChange(tenantId, decided.at);
             return withDays(
                 {
                     plan: sub.plan,
@@ -958,6 +959,9 @@ export class TenantBillingController {
         }
 
         await recordChargesAfter(this.charges, tenantId, 'onboarding', this.logger);
+        // An activation makes no change that was scheduled, and one of the plan
+        // that runs ends no add-on itself.
+        await this.dueMoves?.weighWhatWasLeftToAChange(tenantId, appliedAt);
 
         return {
             plan: written.plan,

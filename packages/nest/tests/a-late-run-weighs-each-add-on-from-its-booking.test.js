@@ -13,7 +13,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Logger } from '@nestjs/common';
 
-import { DECEMBER, JANUARY, NOVEMBER } from './helpers/a-change-composed-ahead.js';
+import { DECEMBER, JANUARY, NOVEMBER, ON_SALE } from './helpers/a-change-composed-ahead.js';
 import { aTenantChangingItsPlan } from './helpers/a-change-through-its-routes.js';
 import { endsAtOnceUnder } from './helpers/an-end-under-a-withdrawal.js';
 import { invoiceAt } from './helpers/charge-journal.js';
@@ -511,6 +511,8 @@ for (const [what, options] of Object.entries({
 }
 
 const A_MINUTE_LATER = minutesAfter(THE_TWENTIETH, 1);
+const THE_TWENTY_FIRST = at('2026-12-21T09:00');
+const THE_TWENTY_SECOND = at('2026-12-22T09:00');
 /** Asks for `plan` on the 20th, and again at `confirmsAt` where what was due had to be made first. */
 const changesTo = (plan, confirmsAt) => async (tenant) => {
     if (confirmsAt > THE_TWENTIETH) {
@@ -600,6 +602,132 @@ describe('a tenant who takes the place of a due change that fails at every run',
         }
     }
 
+    for (const [what, { steps, chosenAt }] of Object.entries(MOVED_BY)) {
+        test(`pays Office until they choose ECO again and then STANDARD after all: ${what}`, async (t) => {
+            const tenant = await actsWhileEcoFails(t, {
+                steps: [...steps, [THE_TWENTY_FIRST, ({ change }) => change('STANDARD')]],
+                act: changesTo('ECO', chosenAt),
+            });
+
+            assert.deepEqual(bookingOf(tenant, OFFICE).canceledEffectiveAt, THE_TWENTY_FIRST);
+            assert.equal(bookingOf(tenant, PLANNER).canceledAt, null);
+            assert.deepEqual(await chargedFromNewYear(tenant), [64, 67.16, 62]);
+        });
+    }
+
+    for (const [what, plans, endsAt] of [
+        ['ECO twice, then STANDARD', ['ECO', 'ECO', 'STANDARD'], THE_TWENTY_SECOND],
+        ['STANDARD between two times ECO', ['ECO', 'STANDARD', 'ECO'], THE_TWENTY_FIRST],
+        ['ECO each time', ['ECO', 'ECO', 'ECO'], null],
+    ]) {
+        test(`has Office weighed at each choice: ${what}`, async (t) => {
+            const [first, second, third] = plans.map(
+                (plan) =>
+                    ({ change }) =>
+                        change(plan),
+            );
+            const tenant = await actsWhileEcoFails(t, {
+                steps: [...LATE, [THE_TWENTY_FIRST, second], [THE_TWENTY_SECOND, third]],
+                act: first,
+            });
+
+            assert.deepEqual(bookingOf(tenant, OFFICE).canceledEffectiveAt, endsAt);
+            assert.equal(bookingOf(tenant, PLANNER).canceledAt, null);
+        });
+    }
+
+    for (const [what, cancelsOne, endsOn] of [
+        [
+            'Planner, which includes it with the plan, is cancelled for later',
+            ({ endsAddOn }) => endsAddOn(PLANNER),
+            null,
+        ],
+        [
+            'its own end is declared, and the store brings none forward',
+            async ({ endsAddOn, platform }) => {
+                await endsAddOn(OFFICE);
+                delete platform.bookings.endNow;
+            },
+            JANUARY,
+        ],
+    ]) {
+        test(`keeps Office to its own day at every choice: ${what}`, async (t) => {
+            const tenant = await actsWhileEcoFails(t, {
+                steps: [...LATE, [THE_TWENTY_FIRST, ({ change }) => change('STANDARD')]],
+                async act(asked) {
+                    await asked.change('ECO');
+                    await cancelsOne(asked);
+                },
+            });
+
+            assert.equal(tenant.account.subscription.pendingPlan, 'STANDARD');
+            assert.deepEqual(bookingOf(tenant, OFFICE).canceledEffectiveAt, endsOn);
+        });
+    }
+
+    test('has Office weighed at the next choice where the store failed at the one before', async (t) => {
+        const tenant = await actsWhileEcoFails(t, {
+            steps: [...LATE, [THE_TWENTY_FIRST, ({ change }) => change('STANDARD')]],
+            async act(asked) {
+                asked.failAt('end', new Error('the store is down'));
+                await asked.change('STANDARD');
+                assert.equal(bookingOf(asked, OFFICE).canceledAt, null);
+            },
+        });
+
+        assert.deepEqual(bookingOf(tenant, OFFICE).canceledEffectiveAt, THE_TWENTY_FIRST);
+        assert.deepEqual(await chargedFromNewYear(tenant), [64, 67.16, 62]);
+    });
+
+    for (const [what, options] of Object.entries({
+        'in place of ECO due': { steps: LATE },
+        'in place of ECO chosen again': {
+            steps: [...LATE, [at('2026-12-18T09:00'), ({ change }) => change('ECO')]],
+        },
+        'before any run made the move': { steps: [] },
+    })) {
+        test(`pays Office until they activate the plan they stay on: ${what}`, async (t) => {
+            const tenant = await actsWhileEcoFails(t, {
+                ...options,
+                onSale: { ...ON_SALE, STANDARD: 'pv-standard-5' },
+                act: ({ activates }) => activates('STANDARD'),
+            });
+
+            assert.equal(tenant.account.subscription.planVersion.id, 'pv-standard-5');
+            assert.equal(tenant.account.subscription.pendingPlan, null);
+            assert.deepEqual(bookingOf(tenant, OFFICE).canceledEffectiveAt, THE_TWENTIETH);
+            assert.deepEqual(credits(tenant.account), [[bookingOf(tenant, OFFICE).id, -5.81]]);
+        });
+    }
+
+    for (const [rhythm, cycle, months, endsOn] of [
+        ['a month', 'MONTHLY', [64, 67.16, 0], JANUARY],
+        ['a year', 'YEARLY', [505, 15.16, 10], at('2027-11-01T00:00')],
+    ]) {
+        test(`pays Office until their cancellation settles the change to ECO they chose again: by ${rhythm}`, async (t) => {
+            const tenant = await actsWhileEcoFails(t, {
+                cycle,
+                steps: [...LATE, [THE_TWENTY_FIRST, ({ cancels }) => cancels()]],
+                act: ({ change }) => change('ECO', cycle),
+            });
+
+            assert.deepEqual(tenant.account.subscription.canceledEffectiveAt, endsOn);
+            assert.deepEqual(bookingOf(tenant, OFFICE).canceledEffectiveAt, THE_TWENTY_FIRST);
+            assert.deepEqual((await tenant.contractAt(new Date())).effectiveUntil, endsOn);
+            assert.deepEqual(await tenant.chargedBy(MONTHS), months);
+        });
+    }
+
+    test('has Office weighed by ECO where their cancellation lands after it: none ends', async (t) => {
+        const tenant = await actsWhileEcoFails(t, {
+            steps: LATE,
+            act: ({ cancels }) => cancels(),
+        });
+
+        assert.notEqual(tenant.account.subscription.canceledEffectiveAt, null);
+        assert.equal(bookingOf(tenant, OFFICE).canceledAt, null);
+    });
+
     test('has Office weighed by the change they schedule in its place: none ends for ECO', async (t) => {
         let isRead = false;
         const tenant = await aTenantWithBothDue(t, {
@@ -650,7 +778,8 @@ describe('a tenant who takes the place of a due change that fails at every run',
                     if (attempt === before + 1) await asked.endsAddOn(PLANNER);
                 });
                 await asked.change('STANDARD');
-                assert.equal(asked.moveAttempts(), before + 2);
+                // Decided again, nothing ends, and no lock is taken for that.
+                assert.equal(asked.moveAttempts(), before + 1);
             },
         });
 
@@ -692,4 +821,103 @@ test('nothing left to a change is weighed while that change is still to come', a
     await tenant.ports.dueMoves.weighWhatWasLeftToAChange('t1', new Date());
 
     assert.deepEqual(await tenant.stands(), before);
+});
+
+const MOVED_ON_THE_DAY = [minutesAfter(DECEMBER, 15), makesTheMoves];
+const TO_ECO_IN_JANUARY = { ...TO_ECO, at: JANUARY };
+const NOTHING_SCHEDULED = { plan: null, names: null, at: null };
+
+// @requirement SC-SUB-061 — A retirement's move ends, on its date, the add-ons the replacement includes
+describe('a choice in place of a change that was never due', () => {
+    for (const [what, addOns, change] of [
+        ['Planner, which ended Office as it was booked', [OFFICE], TO_ECO_IN_JANUARY],
+        ['Storage, which adds to a quota', [DMS_WITH_STORAGE], TO_ECO_IN_JANUARY],
+        ['Storage, with nothing scheduled at all', [DMS_WITH_STORAGE], NOTHING_SCHEDULED],
+    ]) {
+        test(`ends nothing and takes no lock for it: ${what}`, async (t) => {
+            const chooses = async (tenant) => {
+                const { subscription: _before, ...stood } = await tenant.stands();
+                const locks = tenant.moveAttempts();
+                await tenant.change('STANDARD');
+
+                const { subscription, ...stands } = await tenant.stands();
+                assert.equal(subscription.pendingPlan, 'STANDARD');
+                assert.deepEqual(stands, stood);
+                assert.equal(tenant.moveAttempts(), locks);
+            };
+            await aTenantWithBothDue(t, {
+                addOns,
+                alsoSold: [OFFICE, PLANNER, DMS_WITH_STORAGE],
+                change,
+                steps: [MOVED_ON_THE_DAY, [THE_TWENTIETH, chooses]],
+            });
+        });
+    }
+
+    test('is made where the installation retires no versions', async (t) => {
+        const tenant = await aTenantChangingItsPlan(t, {
+            addOns: [OFFICE],
+            heals: true,
+            alsoSold: [OFFICE],
+            versionsAreRetired: false,
+        });
+        tenant.at(THE_TWENTIETH);
+        await tenant.change('ECO');
+        await tenant.change('STANDARD');
+
+        assert.equal(tenant.account.subscription.pendingPlan, 'STANDARD');
+        assert.equal(bookingOf(tenant, OFFICE).canceledAt, null);
+    });
+});
+
+// @requirement SC-SUB-061 — A retirement's move ends, on its date, the add-ons the replacement includes
+describe('ECO chosen again for the new year, with the move of 1 December made before it', () => {
+    for (const [what, steps] of Object.entries({
+        'on the day': [MOVED_ON_THE_DAY, [THE_TWENTIETH, ({ change }) => change('ECO')]],
+        'by a run on the 25th, where the store failed at their click': [
+            [
+                THE_TWENTIETH,
+                async (tenant) => {
+                    tenant.failAt('contract', new Error('the store is down'));
+                    await tenant.change('ECO');
+                    assert.equal(tenant.account.subscription.planVersion.id, 'pv-standard');
+                },
+            ],
+            [at('2026-12-25T00:15'), makesTheMoves],
+        ],
+    })) {
+        test(`ends Office with the booking of Planner: made ${what}`, async (t) => {
+            const tenant = await aTenantWithBothDue(t, {
+                change: { ...TO_ECO, at: THE_SECOND },
+                names: (found, now) => (now < JANUARY ? [] : found),
+                steps,
+            });
+            assert.equal(tenant.account.subscription.planVersion.id, 'pv-standard-5');
+            assert.deepEqual(bookingOf(tenant, OFFICE).canceledEffectiveAt, THE_FIFTEENTH);
+            await tenant.run(minutesAfter(JANUARY, 15));
+
+            assert.deepEqual(await tenant.chargedBy([...MONTHS, FEBRUARY]), [64, 64.25, 39, 39]);
+        });
+    }
+});
+
+// @requirement SC-SUB-061 — A retirement's move ends, on its date, the add-ons the replacement includes
+test('nothing left to a change is weighed once the subscription has ended', async (t) => {
+    const tenant = await actsWhileEcoFails(t, {
+        steps: LATE,
+        async act(asked) {
+            asked.failAt('end', new Error('the store is down'));
+            await asked.change('STANDARD');
+        },
+    });
+    tenant.at(THE_TWENTY_FIRST);
+    await endsAtOnceUnder(tenant, { featureKey: 'BASIC', from: DECEMBER }).endsIt();
+    const before = await tenant.stands();
+    assert.equal(before.subscription.status, 'CANCELED');
+
+    const errors = t.mock.method(Logger.prototype, 'error', () => {});
+    await tenant.ports.dueMoves.weighWhatWasLeftToAChange('t1', new Date());
+
+    assert.deepEqual(await tenant.stands(), before);
+    assert.equal(errors.mock.callCount(), 0);
 });

@@ -696,6 +696,9 @@ export async function aTenantChangingItsPlan(t, options = {}) {
                 billingCycle,
                 planVersionId: tenant.onSale(plan),
             }),
+        /** Activates `plan` through the onboarding route, at the version on sale. */
+        activates: (plan, billingCycle = 'MONTHLY') =>
+            routes.completeOnboardingSubscription(REQUEST, { plan, billingCycle }),
         takeTheOffer: () => switches.take('t1', tenant.onSale('STANDARD'), new Date()),
         /** The offer of the newer version as the page shows it. */
         offer: () => offers.termsFor('t1', { ...account.subscription }, new Date()),
