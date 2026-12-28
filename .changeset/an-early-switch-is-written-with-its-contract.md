@@ -27,7 +27,8 @@ What was charged by nobody before is charged now:
 
 - the time from a retirement's date to the end of a subscription that ended before
   the move came: at 49, replaced by 52 for the last of two months, 49 before and
-  101 now (`SC-CHG-051`, `SC-ADM-078`);
+  101 now, also where they cancelled on its last day, and for subscriptions that
+  ended before the update (`SC-CHG-051`, `SC-ADM-078`);
 - the time between a retirement's move and a change scheduled for later, whichever
   run comes first: from 99, replaced by 94 on 1 December, to 29 from 2 December,
   215 before and 280 now for November to March (`SC-CHG-052`). The same holds for
@@ -48,9 +49,10 @@ period agreed, not the one configured.
   `BundleVersionSwitchRunService` also needs the notices, and takes the
   `BundleRetirementMoveService` before the lock, optional. `CoveredAddOnEndService`
   no longer takes the transaction runner, its first argument.
-- `PendingPlanMaterializationService`, `SubscriptionReturnService` and
-  `EndAtOnceService` take the `RetirementMoveService` last, optional, and
-  `RetirementMoveService` takes the `PendingPlanQueryPort` so.
+- `PendingPlanMaterializationService`, `SubscriptionReturnService`,
+  `EndAtOnceService` and `SubscriptionCancellationService` take the
+  `RetirementMoveService` last, optional, and `RetirementMoveService` takes the
+  `PendingPlanQueryPort` so.
 - **Breaking:** `CoveredAddOnEndService` loses `endAllOrNone` and `putBack`. Its
   `endUnderTheLock` ends add-ons on the transaction it is given.
 - **Breaking:** `ContractFreezePort` gains `contractInForceSince(tenantId, at)`,

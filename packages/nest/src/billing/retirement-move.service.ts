@@ -84,6 +84,7 @@ import {
 import {
     countingOnFrom,
     failureToldApart,
+    hasContractToSucceed,
     lastMomentRunning,
     lateContractBeginsAt,
     momentAfter,
@@ -135,6 +136,8 @@ interface Moving {
     readonly clock: () => Date;
     /** Whose due changes the application's query names, asked when first needed and once. */
     readonly named: () => Promise<ReadonlySet<string>>;
+    /** Where what the tenant does ends the subscription, by now; null where nothing does. */
+    readonly endsAt: Date | null;
 }
 
 /** A move as decided before the lock: the subscription read for it, the add-ons it ends and its contract. */
@@ -263,6 +266,12 @@ export class RetirementMoveService {
      * action that takes the place of that change: no run makes the move once
      * the action is done, and nothing would charge the time since its date.
      *
+     * `endsAt` is where that action ends the subscription, by `now`: a
+     * cancellation may land some hours back. The move is then the one a run
+     * makes after that end. One told for the very end is not made, and the
+     * contract of any other begins while the subscription still runs, so that a
+     * period it prices can be charged later too.
+     *
      * Never throws: a move that cannot be made is recorded as the run records
      * it, and answered as `not-made`.
      */
@@ -274,17 +283,19 @@ export class RetirementMoveService {
             clock = countingOnFrom(now),
             dueBy = now,
             aheadOfItsChange = false,
+            endsAt = null,
         }: {
             readonly clock?: () => Date;
             readonly dueBy?: Date;
             readonly aheadOfItsChange?: boolean;
+            readonly endsAt?: Date | null;
         } = {},
     ): Promise<DueChangeFirst> {
         try {
-            const due = await this.dueMovesOn(read, dueBy);
+            const due = await this.dueMovesOn(endsAt ? endedAt(read, endsAt) : read, dueBy);
             if (due.length === 0) return 'none-due';
             const moving = {
-                ...this.movingAt(now, clock),
+                ...this.movingAt(now, clock, endsAt),
                 ...(aheadOfItsChange && { named: async () => new Set<string>() }),
             };
             let staysDue = false;
@@ -339,12 +350,31 @@ export class RetirementMoveService {
         return dueRetirementMovesOf(records, read, dueBy);
     }
 
-    private movingAt(now: Date, clock: Moving['clock']): Moving {
+    private movingAt(now: Date, clock: Moving['clock'], endsAt: Moving['endsAt'] = null): Moving {
         let named: Promise<ReadonlySet<string>> | null = null;
         return {
             clock,
             named: () => (named ??= this.namedAsDue(now)),
+            endsAt,
         };
+    }
+
+    /**
+     * `sub` as what the tenant does leaves it, where that ends it by now: the
+     * move succeeds the contract in force at that end. Not where that contract
+     * was replaced since, as by the cancellation of an add-on between the end
+     * and now: nothing succeeds it any more, and the move takes the place of the
+     * one in force now.
+     */
+    private async asItEnds(
+        tenantId: string,
+        sub: SubscriptionUsageRecord,
+        { clock, endsAt }: Moving,
+    ): Promise<SubscriptionUsageRecord> {
+        if (!endsAt || !this.contractFreeze) return sub;
+        const ended = endedAt(sub, endsAt);
+        const isInForce = await hasContractToSucceed(this.contractFreeze, tenantId, ended, clock());
+        return isInForce ? ended : sub;
     }
 
     /** The tenants whose change is due by `now`, as the application's query names them. */
@@ -443,10 +473,10 @@ export class RetirementMoveService {
      */
     private async decide(
         notice: VersionRetiredNotice,
-        { clock, named }: Moving,
+        moving: Moving,
     ): Promise<MoveDecided | MoveNotMade> {
         const { tenantId } = notice;
-        const now = clock();
+        const now = moving.clock();
         const sub = await this.subscriptions.findForTenant(tenantId);
         if (
             !sub ||
@@ -456,8 +486,10 @@ export class RetirementMoveService {
         ) {
             throw new MoveNotMade(null);
         }
-        if (await this.comesAfterAChange(notice, sub, now, named)) throw new MoveNotMade(null);
-        if (await wouldWriteAFirstContract(this.contractFreeze, tenantId, sub, now)) {
+        if (await this.comesAfterAChange(notice, sub, now, moving.named))
+            throw new MoveNotMade(null);
+        const ending = await this.asItEnds(tenantId, sub, moving);
+        if (await wouldWriteAFirstContract(this.contractFreeze, tenantId, ending, now)) {
             throw new MoveNotMade({ reason: 'no-contract' });
         }
         let addOns: AddOnsOfAPlanChange;
@@ -470,8 +502,8 @@ export class RetirementMoveService {
         // of the subscription it begins as a run on time writes it, just after
         // the date: what the add-ons cost beside the replacement counts from the
         // first period that starts after it.
-        const hasEnded = lastMomentRunning(sub, now) < now;
-        const begins = await lateContractBeginsAt(this.contractFreeze, tenantId, sub, {
+        const hasEnded = lastMomentRunning(ending, now) < now;
+        const begins = await lateContractBeginsAt(this.contractFreeze, tenantId, ending, {
             from: hasEnded ? momentAfter(new Date(notice.effectiveAt)) : now,
             now,
         });
@@ -678,6 +710,11 @@ function auditKeyOf(
     failure: MoveFailure,
 ): string {
     return JSON.stringify([subscriptionId, retirementId, ...failureToldApart(failure)]);
+}
+
+/** `sub`, ended at `endsAt`. */
+function endedAt(sub: SubscriptionUsageRecord, endsAt: Date): SubscriptionUsageRecord {
+    return { ...sub, canceledAt: endsAt, canceledEffectiveAt: endsAt };
 }
 
 function sameInstant(a: Date | null, b: Date | null): boolean {

@@ -36,6 +36,7 @@ import {
 } from '../../../nest/tests/helpers/a-plan-change-beside-another.js';
 import {
     assertABookingWaitsForTheMove,
+    assertACancellationBesideTheRunIsChargedOnce,
     assertAFailedMoveLeavesThePlan,
     assertAMoveAfterTheEndIsCharged,
     assertASecondRunMovesNothing,
@@ -198,6 +199,13 @@ describe('a retirement’s move on its date, against PostgreSQL', () => {
     // @requirement SC-PRIC-062 — A period from a retirement's date is charged at the replacement's price
     test('a run after the subscription ended: the last month is charged at the replacement, once', (t) =>
         assertAMoveAfterTheEndIsCharged(t, installation));
+
+    for (const order of ['the tenant first', 'the run first']) {
+        // @requirement SC-CHG-051 — While a change is due, acting and cancelling go by the plan it changes to
+        // @requirement SC-PRIC-062 — A period from a retirement's date is charged at the replacement's price
+        test(`a cancellation on the last day beside the run, ${order}: one move, the last month charged once`, (t) =>
+            assertACancellationBesideTheRunIsChargedOnce(t, installation, order));
+    }
 });
 
 // @requirement SC-CHG-048 — A plan change made at once is written with its contract, or not at all

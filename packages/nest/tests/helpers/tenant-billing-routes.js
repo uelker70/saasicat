@@ -15,7 +15,8 @@ import { bookingLockOver } from './subscription-bundle-routes.js';
  * A port left out is absent, as where the application wires none;
  * `noticeDays` left out is no notice period. Declared under
  * `ports.bookingLock`, or the lock `bookingLockOver(ports)` builds;
- * `ports.dueChanges` is the run that makes scheduled changes.
+ * `ports.dueChanges` is the run that makes scheduled changes, `ports.dueMoves`
+ * the one that makes the moves of retired versions.
  */
 export function cancellationsOver(ports) {
     return new SubscriptionCancellationService(
@@ -32,6 +33,7 @@ export function cancellationsOver(ports) {
         ports.dueChanges,
         ports.bookings,
         ports.charges,
+        ports.dueMoves,
     );
 }
 

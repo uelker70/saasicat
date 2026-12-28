@@ -21,9 +21,11 @@
 // written (`SC-CANC-040`). A change of plan that is due and not made yet is made
 // before the cancellation is decided, unless the cancellation settles it: the
 // tenant leaves the plan they were shown from that date, at the end of its
-// period. What follows the cancellation — the end of its
-// contract, the day announced, the audit entry — comes once it committed, so
-// none of it can undo it (`SC-CANC-019`).
+// period. The move of a retirement that is due is made first only where the
+// cancellation has landed as it is declared, for it ends the contract the move
+// would succeed; otherwise a run still makes it (`SC-SUB-060`). What follows
+// the cancellation — the end of its contract, the day announced, the audit
+// entry — comes once it committed, so none of it can undo it (`SC-CANC-019`).
 
 import {
     ConflictException,
@@ -69,12 +71,15 @@ import {
     type CancellationNoticePeriods,
 } from './cancellation.js';
 import { cancellationTermsChanged, landsElsewhereThanShown } from './cancellation-terms-changed.js';
+import { recordChargesAfter } from './charges/record-charges-after.js';
 import { SubscriberChargeService } from './charges/subscriber-charge.service.js';
 import { CONTRACT_FREEZE_PORT_TOKEN, type ContractFreezePort } from './contract-freeze.tokens.js';
 import { scheduledChangeKeepsTheVersion } from './features-the-change-binds.js';
 import { endContractAfter } from './freeze-contract-after.js';
+import { makesWhatWasDue } from './make-what-was-due.js';
 import { PendingPlanMaterializationService } from './pending-plan-materialization.service.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN } from './plan-catalog.module.js';
+import { RetirementMoveService } from './retirement-move.service.js';
 import {
     dueChangeOf,
     onceTheDueChangeIsMade,
@@ -277,8 +282,14 @@ export class SubscriptionCancellationService {
         @Inject(SubscriberChargeService)
         private readonly charges: Pick<
             SubscriberChargeService,
-            'holdAccountOf' | 'holdsAPeriodFrom'
+            'holdAccountOf' | 'holdsAPeriodFrom' | 'recordDueCharges'
         > | null = null,
+        // Present where plan versions are retired: a cancellation that has
+        // landed as it is declared ends the contract a move that is due would
+        // succeed, so the move comes first.
+        @Optional()
+        @Inject(RetirementMoveService)
+        private readonly dueMoves: Pick<RetirementMoveService, 'makeDueMoveOf'> | null = null,
     ) {}
 
     /**
@@ -358,13 +369,7 @@ export class SubscriptionCancellationService {
         // The frozen contract ends when the subscription does. Non-fatal, like
         // every other use of this port: the cancellation is already recorded,
         // and a consumer without contracts has nothing to end.
-        await endContractAfter(
-            this.contractFreeze,
-            tenantId,
-            decision.effectiveAt,
-            'a cancellation',
-            this.logger,
-        );
+        await this.endContractAt(tenantId, decision.effectiveAt, 'a cancellation', now);
         // The days the page showed are recorded by the request that won the
         // cancellation, and by no other. Recording them can fail with the
         // cancellation already written, which stands (`SC-CANC-019`): its
@@ -480,6 +485,10 @@ export class SubscriptionCancellationService {
      * cancellation takes effect by the date of the change, as on the last day
      * of the period before it: no day of the new plan is left, and making it
      * would commit the subscriber to a period they are leaving before.
+     *
+     * So too whether the move of a retirement was made: only where the
+     * subscription ends by now, for otherwise a run still makes it. It moves no
+     * date of the cancellation.
      */
     private async madeWhatWasDue(
         tenantId: string,
@@ -488,8 +497,13 @@ export class SubscriptionCancellationService {
         now: Date,
     ): Promise<boolean> {
         const { pendingEffectiveAt } = sub;
-        if (pendingEffectiveAt && landsBy(decision, pendingEffectiveAt, now)) return false;
-        return (await this.dueChanges?.makeDueChangeOf(tenantId, sub, now)) ?? false;
+        const isSettled = pendingEffectiveAt && landsBy(decision, pendingEffectiveAt, now);
+        const endsAt = decision.effectiveAt <= now ? decision.effectiveAt : null;
+        const makers = {
+            dueChanges: isSettled ? null : this.dueChanges,
+            dueMoves: endsAt ? this.dueMoves : null,
+        };
+        return makesWhatWasDue(makers, tenantId, sub, now, endsAt);
     }
 
     /**
@@ -550,6 +564,23 @@ export class SubscriptionCancellationService {
             { [BILLING_ERROR_CODES.SUBSCRIPTION_NOT_FOUND]: noSubscription },
             installationZoneOf(this.settings),
         );
+    }
+
+    /**
+     * Ends the contract of `tenantId` with its subscription, which ends at
+     * `endsAt`, for `reason`. Where that moment has come by `now`, what is due
+     * is charged first: a run that moved the subscription just before the
+     * cancellation wrote a contract that begins after that end. Ended with the
+     * subscription it is in force on no day, and prices nothing any more.
+     */
+    private async endContractAt(
+        tenantId: string,
+        endsAt: Date,
+        reason: string,
+        now: Date,
+    ): Promise<void> {
+        if (endsAt <= now) await recordChargesAfter(this.charges, tenantId, reason, this.logger);
+        await endContractAfter(this.contractFreeze, tenantId, endsAt, reason, this.logger);
     }
 
     /**
@@ -614,14 +645,13 @@ export class SubscriptionCancellationService {
         // contract, because only the request that wins the cancellation
         // write reaches the call below, so a repeat ends it. Ending it again
         // changes nothing: the lookup asks as of the effective date, and a
-        // contract already capped there is gone.
-        await endContractAfter(
-            this.contractFreeze,
-            tenantId,
-            existing,
-            'an existing cancellation',
-            this.logger,
-        );
+        // contract already capped there is gone. A move that is due and would
+        // succeed that contract comes first, as before a first declaration.
+        if (existing <= now) {
+            const makers = { dueChanges: null, dueMoves: this.dueMoves };
+            await makesWhatWasDue(makers, tenantId, sub, now, existing);
+        }
+        await this.endContractAt(tenantId, existing, 'an existing cancellation', now);
         // A day this repeat records is audited, as made by whoever made
         // the request, and only then: a day on record already was audited
         // by the request that recorded it, and where recording fails the

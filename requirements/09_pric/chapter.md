@@ -1457,6 +1457,19 @@ _Tested by:_
 - `packages/nest/tests/an-add-on-a-change-ends-before-a-late-renewal-is-charged-to-that-day.test.js`
     - an add-on a change in the same rhythm ends once its period is over
         - when
+    - ${way} that ends an add-on once its period is over
+        - charges the add-on itself and leaves the plan to the renewal
+        - a renewal that comes the day after, twice, writes nothing more than the plan’s month
+        - refused by the store after the month was charged: it stands, and no renewal charges it
+          again
+        - made again after that: nothing is named any more, and it costs the same
+        - a renewal that comes while it is decided: refused as changed, the month charged once, and
+          made then
+        - where the month cannot be charged, it is refused with nothing written
+        - in a trial nothing is named and nothing charged: the add-on ends
+        - an installation that keeps no account names nothing and credits nothing
+        - the add-on cancelled the day its period ended, ${what}
+        - the subscription cancelled the day its period ended, ${what}
     - the early switch to a replacement, beside whatever happens at that moment
         - the card names the days of the amount beside its moments, and none of it is in the rest
         - a page that showed other add-ons ending is refused with the amount in the terms, and
@@ -1912,6 +1925,20 @@ _Tested by:_
           makes it
     - where the platform keeps the account, the run of its scheduled changes reaches it
         - started through the platform module, it asks the journal for what came before the change
+- `packages/nest/tests/an-add-on-a-change-ends-before-a-late-renewal-is-charged-to-that-day.test.js`
+    - ${way} that ends an add-on once its period is over
+        - charges the add-on itself and leaves the plan to the renewal
+        - a renewal that comes the day after, twice, writes nothing more than the plan’s month
+        - refused by the store after the month was charged: it stands, and no renewal charges it
+          again
+        - made again after that: nothing is named any more, and it costs the same
+        - a renewal that comes while it is decided: refused as changed, the month charged once, and
+          made then
+        - where the month cannot be charged, it is refused with nothing written
+        - in a trial nothing is named and nothing charged: the add-on ends
+        - an installation that keeps no account names nothing and credits nothing
+        - the add-on cancelled the day its period ended, ${what}
+        - the subscription cancelled the day its period ended, ${what}
 - `packages/nest/tests/an-offer-names-what-it-sets-off.test.js`
     - an offer read by a tenant whose last month no renewal opened
         - ${what}, concluded on ${on}: due ${due}, as its first invoice asks, and the month is
@@ -6745,9 +6772,24 @@ _Tested by:_
 - `packages/adapter-drizzle/tests/integration/a-plan-change-beside-another.integration.test.js`
     - a retirement’s move on its date, against PostgreSQL
         - a run after the subscription ended: the last month is charged at the replacement, once
+        - a cancellation on the last day beside the run, ${order}: one move, the last month charged
+          once
 - `packages/adapter-prisma/tests/integration/a-plan-change-beside-another.integration.test.js`
     - a retirement’s move on its date, against PostgreSQL
         - a run after the subscription ended: the last month is charged at the replacement, once
+        - a cancellation on the last day beside the run, ${order}: one move, the last month charged
+          once
+- `packages/nest/tests/a-cancellation-that-has-landed-makes-the-move-that-was-due-first.test.js`
+    - a cancellation while a retirement’s move is due and not made
+        - ${when}, and December costs 52
+    - December costs 52 where a cancellation has landed as it is declared
+        - and no renewal had opened December
+        - and the account fails at that moment: the next run charges it
+        - and ${what} since the month ended
+        - and a change to ECO was scheduled for that end, which it settles
+        - and it is declared twice at once: one move, and one charge
+        - and the run of the moves comes at that moment, ${which}
+        - and the first declaration neither moved nor ended the contract: the second does both
 - `packages/nest/tests/a-change-and-a-move-are-both-made-after-the-end.test.js`
     - both runs come only after the subscription ended
         - ${what}: both are made, each month at its price, and once

@@ -13,7 +13,12 @@ import assert from 'node:assert/strict';
 
 import { RetirementMoveService } from '../../dist/billing/index.js';
 import { renewedAt } from './a-due-change-made-late.js';
-import { REST_OF_DMS, assertAccountHolds, monthOf } from './a-plan-change-beside-another.js';
+import {
+    REST_OF_DMS,
+    assertAccountHolds,
+    endingAtEight,
+    monthOf,
+} from './a-plan-change-beside-another.js';
 import {
     TENANT,
     bookingOf,
@@ -202,6 +207,41 @@ export async function assertAMoveAfterTheEndIsCharged(t, installation) {
             [RETIRED_FROM, [STANDARD.id, 49]],
             [NEXT_END, [STANDARD_2.id, 52]],
         ],
+    );
+    await assertAccountHolds(world, [monthOf('plan', STANDARD), nextMonthOf('plan', STANDARD_2)]);
+}
+
+const BOTH_ORDERS = {
+    'the tenant first': ({ cancel, runs }) => [cancel, runs],
+    'the run first': ({ cancel, runs }) => [runs, cancel],
+};
+
+/**
+ * A run that comes as the tenant cancels, two hours after a month ended that no
+ * run moved yet: whichever writes first, the other waits. The subscription ends
+ * with that month and not with the next, it is moved once, and the month is
+ * charged at 52, although its contract ends with the cancellation.
+ */
+export async function assertACancellationBesideTheRunIsChargedOnce(t, installation, order) {
+    const world = await endingAtEight(await aMoveDue(t, installation, [], STANDARD_2));
+    await planOnSale(world.pool, STANDARD_2, utc('2026-11-17'));
+    world.at(new Date(utc(NEXT_END).getTime() + 10 * 60 * 60_000));
+
+    const { earlier, later } = await secondWaitsForFirst(
+        world,
+        'contract_line_items',
+        ...BOTH_ORDERS[order](world),
+    );
+    await Promise.all([earlier, later].map(valueOf));
+
+    assert.deepEqual(await world.runs(), NOTHING_DUE);
+    const [{ canceledEffectiveAt }] = await world.rows('subscriptions', TENANT);
+    assert.equal(day(canceledEffectiveAt), NEXT_END);
+    assert.deepEqual(await recorded(world), [['PLAN_VERSION_RETIREMENT_MOVE', null]]);
+    const contracts = await contractsOf(world);
+    assert.deepEqual(
+        contracts.filter(({ status }) => status === 'active'),
+        [],
     );
     await assertAccountHolds(world, [monthOf('plan', STANDARD), nextMonthOf('plan', STANDARD_2)]);
 }

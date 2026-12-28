@@ -536,12 +536,10 @@ export async function assertARenewalMeanwhileRefusesAnUpgrade(t, installation) {
 const THAT_MORNING = new Date('2026-12-16T10:00:00.000Z');
 
 /**
- * The tenant that morning, its month from eight to eight and no renewal come,
- * and `cancel()`, its declaration. Its contract agreed to no notice, and names
- * `addOns`, paid for the same month.
+ * `world` with its periods from eight to eight, under a contract that agreed to
+ * no notice, and `cancel()`, its tenant's declaration. The clock is the caller's.
  */
-async function theMorningTheMonthEnded(t, installation, addOns = []) {
-    const world = await aPaidMonth(t, installation, addOns);
+export async function endingAtEight(world) {
     await world.pool.query('UPDATE "subscription_contracts" SET "cancellationNoticeDays" = 0');
     for (const [table, start, end] of [
         ['subscriptions', 'currentPeriodStart', 'currentPeriodEnd'],
@@ -553,9 +551,15 @@ async function theMorningTheMonthEnded(t, installation, addOns = []) {
                 `"${end}" = "${end}" + interval '8 hours'`,
         );
     }
-    t.mock.timers.setTime(THAT_MORNING.getTime());
     const account = world.routes('TenantBillingController');
     return { ...world, cancel: () => account.cancelSubscription(world.request, {}) };
+}
+
+/** The tenant that morning, no renewal come. Its contract names `addOns`, paid for the same month. */
+async function theMorningTheMonthEnded(t, installation, addOns = []) {
+    const world = await endingAtEight(await aPaidMonth(t, installation, addOns));
+    t.mock.timers.setTime(THAT_MORNING.getTime());
+    return world;
 }
 
 /** The day the subscription of `TENANT` ends; null while it runs on. */

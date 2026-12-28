@@ -9896,7 +9896,20 @@ once does it say that the move will not be made any more (`SC-CHG-051`, `SC-ADM-
 
 A tenant who ends the subscription at once under a withdrawal, or comes back after its end, before
 any run came has the move made first. At 49, replaced by 52 on 1 January and back after an end on 1
-February, they were charged nothing for January, and are now charged 52.
+February, they were charged nothing for January, and are now charged 52. A cancellation that has
+landed as it is declared makes it first too: at 49, replaced by 52 on 1 December, and cancelled an
+hour after a month that ended at 14:00 on 1 January, December cost nothing and is now 52.
+
+**The first run after the update also moves subscriptions that ended before it**: those that ended
+after the retirement's date, unless they ended the moment they were cancelled, and it charges their
+time since that date. The page of their tenant said that this would never be charged, so you
+may have billed it yourself. Before the update, list the tenants with an audit entry
+`PLAN_VERSION_RETIREMENT_MOVE_FAILED` of the reason `no-contract` and note whom you have billed;
+after the run, `PLAN_VERSION_RETIREMENT_MOVE` names whom it moved. Where both apply,
+[cancel the platform's invoice](wire-the-backend.md#cancelling-an-invoice) for that time with
+nothing still owed on its line, or leave the charge out where you write the invoices. Add-ons are
+not affected: one whose subscription ended before its move or switch was charged at the version it
+ran on before the update too.
 
 What was charged before a late move stays as it was charged. With an add-on at 5 beside the plan at
 49 and at 3 beside its replacement at 99 from 1 December, a move that comes on 10 January leaves
@@ -9931,6 +9944,7 @@ The tenant reads the amount in the dialog before they confirm.
 | a retirement's move, where a change of the rhythm that was due before it is not made      | the run of the moves leaves it until the change is made, while your `pendingPlanQueryPort` names that change; the move counts neither as moved nor as failed                              |
 | the constructor of `RetirementMoveService`                                                | takes the `PendingPlanQueryPort` as its last argument, optional                                                                                                                           |
 | the constructors of `SubscriptionReturnService` and `EndAtOnceService`                    | take the `RetirementMoveService` as their last argument, optional                                                                                                                         |
+| the constructor of `SubscriptionCancellationService`                                      | takes the `RetirementMoveService` as its last argument, optional                                                                                                                          |
 | the constructor of `PendingPlanMaterializationService`                                    | takes the `RetirementMoveService` as its last argument, optional                                                                                                                          |
 | the contract of the switch and of the move                                                | composed with `ContractFreezePort.composeForAChange`, whose `change.terms` name the retirement and the price held, and written with `writeOfAChange`; no longer with `freezeOnPlanChange` |
 | the constructors of `RetirementSwitchService` and `RetirementMoveService`                 | without the `EntitlementService`, which was their fourth argument                                                                                                                         |
@@ -9962,8 +9976,9 @@ left.
    argument. Where you build `PendingPlanMaterializationService` by hand and retire plan versions,
    pass the `RetirementMoveService` last; without it no move is made before a change. Pass your
    `PendingPlanQueryPort` last to `RetirementMoveService`; without it no move waits for a change.
-   Pass the `RetirementMoveService` last to `SubscriptionReturnService` and `EndAtOnceService` too;
-   without it no move is made before a return or an end at once.
+   Pass the `RetirementMoveService` last to `SubscriptionReturnService`, `EndAtOnceService` and
+   `SubscriptionCancellationService` too; without it no move is made before a return, an end at once
+   or a cancellation that lands at once.
 6. **Where you implement `TenantSubscriptionWritePort` yourself**, delete what handles
    `restoresQuotedVersion`. A version that takes no bookings any more is refused as for every other
    change.

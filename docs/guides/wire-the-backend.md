@@ -1870,7 +1870,9 @@ before they take a version offered, but after a change that was due before that 
 `409 SUBSCRIPTION_CHANGED`, `409 VERSION_OFFER_CHANGED` or `409 BUNDLE_VERSION_OFFER_CHANGED`. On a
 retired plan version, a tenant who ends the subscription at once is moved first as well
 (`409 CANCELLATION_TERMS_CHANGED`), and so is one who comes back after its end, on their own or
-through a checkout offer. No run could make that move afterwards. This needs no
+through a checkout offer. So is one whose cancellation has landed as they declare it, as on the
+afternoon of the day their period ended: the day it lands on stays, and they are not asked again. No
+run could make that move afterwards; any other cancellation leaves it to its run. This needs no
 `pendingPlanQueryPort`. A change or a move that cannot be made holds the tenant up in none of these.
 
 **A cancellation lands where it would after a change made on time**, and the account shows that day
@@ -5072,14 +5074,15 @@ on a subscription that ends on 1 March and is moved after it, charges 49 for Jan
 February. Its contract begins in place of the one in force at the end, on the date or, where that
 one began later, just after it did, and ends with the subscription. An add-on's month charged before
 the move came stays at the price beside the retired version (`SC-PRIC-153`). One ended at once has no
-contract left to succeed and is not moved; a tenant who ends it so under a feature withdrawal has a
-due move made first (`SC-CHG-051`). Each move is audited as `PLAN_VERSION_RETIREMENT_MOVE`, naming
-the add-ons it ended in `addOnsEnded`, by the actor `job:platform:retirement-moves`. The move, the
-add-ons it ends and its contract are written on one transaction: where one of them cannot be
-written, none is, and the subscription and its add-ons stay as they were. A move that cannot be made
-is audited as `PLAN_VERSION_RETIREMENT_MOVE_FAILED`, once per reason, tried again by every run, and
-shown as overdue beside the retired version in the plan cockpit, with the ones moved, waiting and
-ended (`SC-SUB-033`). One of them carries the reason `no-contract`: the subscription's contract
+contract left to succeed and is not moved; a tenant who ends it so under a feature withdrawal, or by
+a cancellation that has landed as they declare it, has a due move made first (`SC-CHG-051`). Each
+move is audited as `PLAN_VERSION_RETIREMENT_MOVE`, naming the add-ons it ended in `addOnsEnded`, by
+the actor `job:platform:retirement-moves`. The move, the add-ons it ends and its contract are
+written on one transaction: where one of them cannot be written, none is, and the subscription and
+its add-ons stay as they were. A move that cannot be made is audited as
+`PLAN_VERSION_RETIREMENT_MOVE_FAILED`, once per reason, tried again by every run, and shown as
+overdue beside the retired version in the plan cockpit, with the ones moved, waiting and ended
+(`SC-SUB-033`). One of them carries the reason `no-contract`: the subscription's contract
 ended after the announcement and none is in force, so the move would write one nobody concluded; it
 is made by the first run after one is (`SC-SUB-055`). `contract-refused` names the refusal in `code`
 and its values in `params`, such as the add-on that has no price beside the replacement, and is

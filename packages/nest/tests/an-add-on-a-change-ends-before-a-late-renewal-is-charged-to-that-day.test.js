@@ -475,10 +475,10 @@ const refusedAs = (code) => (error) => {
     return true;
 };
 
-// @requirement SC-CHG-053 — A change made at once names what is still charged for the time before
-// @requirement SC-PRIC-148 — A change that opens a billing window first charges what came before it
-// @requirement SC-PRIC-153 — Every period of a subscription is charged, at the price in force when it starts
 for (const { way, act, earlier, due, withoutAccount, takesTrials, options } of WAYS) {
+    // @requirement SC-CHG-053 — A change made at once names what is still charged for the time before
+    // @requirement SC-PRIC-148 — A change that opens a billing window first charges what came before it
+    // @requirement SC-PRIC-153 — Every period of a subscription is charged, at the price in force when it starts
     describe(`${way} that ends an add-on once its period is over`, () => {
         /** That tenant, what it lived for this way behind it. */
         const late = (t, own = {}, now = NOW) =>
