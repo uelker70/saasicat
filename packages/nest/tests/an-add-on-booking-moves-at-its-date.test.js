@@ -1,11 +1,13 @@
 // A booking an add-on retirement reached continues on the replacement at its
 // date: the run that moves it, what it writes, what it leaves alone, and what
-// it does when the contract cannot be written.
+// it does when the contract cannot be written. The lock each move is written
+// under is the platform's own, on a transaction that takes back what it wrote.
 
-import { describe, test } from 'node:test';
+import { afterEach, beforeEach, describe, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import 'reflect-metadata';
-import { Logger } from '@nestjs/common';
+import { Logger, UnprocessableEntityException } from '@nestjs/common';
+import { SUBSCRIBER_ERROR_CODES } from '@saasicat/core';
 
 import { BundleRetirementMoveService } from '../dist/billing/index.js';
 import { BundlesService } from '../dist/catalog/index.js';
@@ -21,6 +23,8 @@ import {
     retiring,
     subscriptionOf,
 } from './helpers/add-on-retirement-fixtures.js';
+import { freezeOfAChange } from './helpers/freeze-of-a-change.js';
+import { bookingLockOver } from './helpers/subscription-bundle-routes.js';
 import { incompleteAddressRefusal, unsupportedTaxCase } from './helpers/tax-adapter.js';
 import { sendingPort } from './helpers/version-notices.js';
 import { auditLogFailing } from './helpers/audit-log.js';
@@ -29,6 +33,10 @@ import { auditLogFailing } from './helpers/audit-log.js';
 const THE_DATE = new Date('2027-02-01T00:00:00.000Z');
 const AT_THE_DATE = new Date('2027-02-01T00:15:00.000Z');
 
+// The time a run counts on from the moment it began at stands still.
+beforeEach(() => mock.timers.enable({ apis: ['Date'], now: AT_THE_DATE.getTime() }));
+afterEach(() => mock.timers.reset());
+
 /** An announcement of v1 onto v2 that reached t1 and t2. */
 async function announced(options = {}) {
     const world = retiring(options);
@@ -36,10 +44,30 @@ async function announced(options = {}) {
     return world;
 }
 
+/** Runs work on the rows of `world`, as they were again where it throws. */
+const transactionsOver = ({ bookingRepository: { rows } }, beforeTheLock) => ({
+    async run(work) {
+        await beforeTheLock?.();
+        const before = [...rows];
+        try {
+            return await work({});
+        } catch (error) {
+            rows.splice(0, rows.length, ...before);
+            throw error;
+        }
+    },
+});
+
+const noSubscriber = () =>
+    new UnprocessableEntityException({ code: SUBSCRIBER_ERROR_CODES.SUBSCRIBER_REQUIRED });
+
 /**
- * The run over `world`, with what it freezes, invalidates and audits recorded.
- * `noParty` names tenants whose party is missing; `freezeFails` makes every
- * contract fail; the first `auditFailures` writes to the audit log fail.
+ * The run over `world`, with what it asks of the freeze and writes, invalidates
+ * and audits recorded. `noParty` names tenants whose party is missing;
+ * `inForceAt` answers whether a contract is in force, one is unless named;
+ * `contractsFail` makes every contract fail as it is written; `beforeTheLock`
+ * runs each time a move is decided and about to be written; the first
+ * `auditFailures` writes to the audit log fail.
  */
 function mover(
     world,
@@ -47,41 +75,64 @@ function mover(
         noParty = [],
         untreated = [],
         incomplete = null,
-        freezeFails = false,
+        contractsFail = false,
+        beforeTheLock = null,
+        inForceAt,
         charges = null,
         auditFailures = 0,
     } = {},
 ) {
-    const frozen = [];
     const invalidated = [];
     const audited = [];
-    const asked = [];
-    const contractFreeze = {
-        hasContractInForce: async () => true,
-        async assertPartyFor(tenantId, intended) {
-            asked.push([tenantId, intended]);
-            if (noParty.includes(tenantId)) throw new Error('no party');
+    const { port, calls } = freezeOfAChange({
+        inForceAt,
+        async check(tenantId, ...asked) {
+            const intended = asked.at(-1);
+            if (noParty.includes(tenantId)) throw noSubscriber();
             // As a tax adapter that treats this subscriber for no contract.
             if (untreated.includes(tenantId) && intended) throw unsupportedTaxCase();
             // As a subscriber whose invoice address has gaps, where an adapter decides.
             if (incomplete?.tenants.includes(tenantId) && intended) throw incomplete.refusal;
         },
-        async freezeOnPlanChange(...args) {
-            if (freezeFails) throw new Error('the contract store is down');
-            frozen.push(args);
+        async write() {
+            if (contractsFail) throw new Error('the contract store is down');
         },
-    };
+    });
+    const entitlements = { invalidateTenant: (tenantId) => invalidated.push(tenantId) };
     const service = new BundleRetirementMoveService(
         world.bookingRepository,
         world.usage,
         world.notices,
-        { invalidateTenant: (tenantId) => invalidated.push(tenantId) },
+        entitlements,
         null,
-        contractFreeze,
+        port,
         charges,
         auditLogFailing(audited, auditFailures),
+        null,
+        null,
+        null,
+        null,
+        null,
+        bookingLockOver({
+            subscriptionUsage: world.usage,
+            bookings: world.bookingRepository,
+            transactions: transactionsOver(world, beforeTheLock),
+            entitlements,
+        }),
     );
-    return { service, frozen, invalidated, audited, asked };
+    return { service, written: calls.written, calls, invalidated, audited };
+}
+
+/** Changes the booking `id` of `world`, once, as another request does. */
+function changingOnce(world, id, change) {
+    let changed = false;
+    return () => {
+        if (changed) return;
+        changed = true;
+        const { rows } = world.bookingRepository;
+        const at = rows.findIndex((row) => row.id === id);
+        rows[at] = { ...rows[at], ...change };
+    };
 }
 
 /** The failed moves the audit log records, as booking and reason. */
@@ -148,7 +199,7 @@ describe('the move at the date', () => {
             ],
         });
         const before = world.bookingRepository.rows.map((row) => ({ ...row }));
-        const { service, frozen, invalidated, audited } = mover(world);
+        const { service, calls, written, invalidated, audited } = mover(world);
 
         const run = await service.moveDue(AT_THE_DATE);
 
@@ -158,37 +209,40 @@ describe('the move at the date', () => {
             before.map((row) => ({ ...row, bundleVersionId: REPLACEMENT.id })),
         );
         assert.deepEqual(invalidated, ['t1', 't2']);
-        assert.deepEqual(
-            frozen.map(([tenantId, plan, cycle, at, endsAt, terms]) => [
-                tenantId,
-                plan,
-                cycle,
-                at,
-                endsAt,
-                terms.addOn,
-            ]),
-            [
-                [
-                    't1',
-                    'STANDARD',
-                    'YEARLY',
-                    AT_THE_DATE,
-                    null,
-                    { bundleVersionId: REPLACEMENT.id, subscriptionBundleId: 'sb-t1' },
-                ],
-                [
-                    't2',
-                    'STANDARD',
-                    'YEARLY',
-                    AT_THE_DATE,
-                    null,
-                    { bundleVersionId: REPLACEMENT.id, subscriptionBundleId: 'sb-t2' },
-                ],
-            ],
-        );
-        assert.ok(frozen.every(([, , , , , terms]) => typeof terms.retirementId === 'string'));
         // Nobody asked for the move, so the contract keeps what was agreed.
-        assert.ok(frozen.every(([, , , , , terms]) => terms.kind === 'move'));
+        assert.deepEqual(
+            written,
+            ['t1', 't2'].map((tenantId) => [
+                tenantId,
+                'STANDARD',
+                'YEARLY',
+                AT_THE_DATE,
+                null,
+                'kept',
+            ]),
+        );
+        assert.deepEqual(
+            calls.composed.map(([, { addOnMoved, addOnsEnding, onlyAsSuccessor }]) => [
+                addOnMoved,
+                addOnsEnding,
+                onlyAsSuccessor,
+            ]),
+            ['sb-t1', 'sb-t2'].map((subscriptionBundleId) => [
+                { subscriptionBundleId, to: REPLACEMENT.id },
+                [],
+                true,
+            ]),
+        );
+        const { effectiveAt, retirementId } = audited[0].changes;
+        assert.equal(effectiveAt, THE_DATE.toISOString());
+        assert.deepEqual(
+            calls.composed.map(([, { terms }]) => terms),
+            ['sb-t1', 'sb-t2'].map((subscriptionBundleId) => ({
+                retirementId,
+                kind: 'move',
+                addOn: { bundleVersionId: REPLACEMENT.id, subscriptionBundleId },
+            })),
+        );
         assert.deepEqual(
             audited.map((entry) => [
                 entry.action,
@@ -210,12 +264,12 @@ describe('the move at the date', () => {
             canceledAt: new Date('2027-01-05T00:00:00.000Z'),
             canceledEffectiveAt: new Date('2027-06-01T00:00:00.000Z'),
         });
-        const { service, frozen } = mover(world);
+        const { service, written } = mover(world);
 
         await service.moveDue(AT_THE_DATE);
 
         assert.deepEqual(
-            frozen.map(([tenantId, , , , endsAt]) => [tenantId, endsAt]),
+            written.map(([tenantId, , , , endsAt]) => [tenantId, endsAt]),
             [
                 ['t1', new Date('2027-06-01T00:00:00.000Z')],
                 ['t2', null],
@@ -225,7 +279,7 @@ describe('the move at the date', () => {
 
     test('moves nothing before the date, and a second run nothing more', async () => {
         const world = await announced();
-        const { service, frozen } = mover(world);
+        const { service, written } = mover(world);
 
         const early = await service.moveDue(new Date(THE_DATE.getTime() - 1));
         const first = await service.moveDue(AT_THE_DATE);
@@ -235,7 +289,7 @@ describe('the move at the date', () => {
             [early, first, second].map((run) => run.moved),
             [0, 2, 0],
         );
-        assert.equal(frozen.length, 2);
+        assert.equal(written.length, 2);
     });
 
     test('moves a booking past its date, the run having missed it', async () => {
@@ -282,36 +336,59 @@ describe('the move at the date', () => {
         );
     });
 
-    test('leaves a booking taken off the version between the read and the write to the next run', async () => {
+    test('leaves a booking taken off the version between the decision and the lock where it is', async () => {
         const world = await announced();
-        const write = world.bookingRepository.moveToVersion;
-        world.bookingRepository.moveToVersion = async (id, from, to) =>
-            id === 'sb-t1' ? null : write(id, from, to);
-        const { service, audited } = mover(world);
+        const { service, written, audited } = mover(world, {
+            beforeTheLock: changingOnce(world, 'sb-t1', { bundleVersionId: 'bv-another' }),
+        });
 
         const run = await service.moveDue(AT_THE_DATE);
 
         assert.deepEqual(run, { moved: 1, failed: 0 });
+        assert.equal(versionOf(world, 'sb-t1'), 'bv-another');
+        assert.deepEqual(
+            written.map(([tenantId]) => tenantId),
+            ['t2'],
+        );
         assert.equal(audited.length, 1);
     });
 
-    // @requirement SC-BUN-091 — A version switch moves an add-on only while its cancellation stands as it was read
-    test('takes along a booking cancelled for a later day between the read and the write', async () => {
+    test('leaves a booking that moves before every lock to the next run, and says so', async () => {
         const world = await announced();
         const { rows } = world.bookingRepository;
-        const write = world.bookingRepository.moveToVersion;
+        let writes = 0;
+        const { service, written, audited } = mover(world, {
+            beforeTheLock: () => {
+                if (rows[0].bundleVersionId === RETIRED.id && writes < 3) {
+                    writes += 1;
+                    rows[0] = { ...rows[0], updatedAt: new Date(writes) };
+                }
+            },
+        });
+
+        const run = await service.moveDue(AT_THE_DATE);
+
+        assert.deepEqual(run, { moved: 1, failed: 1 });
+        assert.equal(versionOf(world, 'sb-t1'), RETIRED.id);
+        assert.deepEqual(failuresIn(audited), [['sb-t1', 'subscription-moved']]);
+        assert.equal(written.length, 1);
+
+        assert.deepEqual(await service.moveDue(AT_THE_DATE), { moved: 1, failed: 0 });
+    });
+
+    // @requirement SC-BUN-091 — A version switch moves an add-on only while its cancellation stands as it was read
+    test('takes along a booking cancelled for a later day between the decision and the lock', async () => {
+        const world = await announced();
         const cancelled = { canceledAt: AT_THE_DATE, canceledEffectiveAt: A_MONTH_LATE };
-        world.bookingRepository.moveToVersion = async (...args) => {
-            if (args[0] === 'sb-t1') rows[0] = { ...rows[0], ...cancelled };
-            return write(...args);
-        };
-        const { service } = mover(world);
+        const { service } = mover(world, {
+            beforeTheLock: changingOnce(world, 'sb-t1', cancelled),
+        });
 
         const run = await service.moveDue(AT_THE_DATE);
 
         assert.deepEqual(run, { moved: 2, failed: 0 });
         assert.equal(versionOf(world, 'sb-t1'), REPLACEMENT.id);
-        const { canceledAt, canceledEffectiveAt } = rows[0];
+        const { canceledAt, canceledEffectiveAt } = world.bookingRepository.rows[0];
         assert.deepEqual({ canceledAt, canceledEffectiveAt }, cancelled);
     });
 
@@ -321,21 +398,18 @@ describe('the move at the date', () => {
         });
         const charges = journal();
         // t1's tax could not be decided for a contract; a trial is asked none.
-        const { service, frozen, asked } = mover(world, { charges, untreated: ['t1'] });
+        const { service, written, calls } = mover(world, { charges, untreated: ['t1'] });
 
         await service.moveDue(AT_THE_DATE);
 
         assert.equal(versionOf(world, 'sb-t1'), REPLACEMENT.id);
         assert.deepEqual(
-            frozen.map(([tenantId]) => tenantId),
+            written.map(([tenantId]) => tenantId),
             ['t2'],
         );
         // Which charges nothing in a trial.
         assert.deepEqual(charges.recorded, ['t1', 't2']);
-        assert.deepEqual(
-            asked.find(([tenantId]) => tenantId === 't1'),
-            ['t1', null],
-        );
+        assert.deepEqual(calls.party, [['t1', null]]);
     });
 
     test('records the charges the move makes due', async () => {
@@ -523,20 +597,20 @@ async function readBeforeT1Changed(changed, before = {}) {
     return world;
 }
 
-// @requirement SC-BUN-050 — A booking's move and its contract are one, and its periods from the date wait for both
+// @requirement SC-BUN-109 — A booking's move and its contract are one, and its periods from the date wait for both
 describe('what changed since the run read the subscription', () => {
     test('a cancellation declared since ends the contract the move writes on its date', async () => {
         const world = await readBeforeT1Changed({
             canceledAt: new Date('2027-01-20T00:00:00.000Z'),
             canceledEffectiveAt: new Date('2027-06-01T00:00:00.000Z'),
         });
-        const { service, frozen } = mover(world);
+        const { service, written } = mover(world);
 
         await service.moveDue(AT_THE_DATE);
 
         assert.equal(versionOf(world, 'sb-t1'), REPLACEMENT.id);
         assert.deepEqual(
-            frozen.map(([tenantId, , , , endsAt]) => [tenantId, endsAt]),
+            written.map(([tenantId, , , , endsAt]) => [tenantId, endsAt]),
             [
                 ['t1', new Date('2027-06-01T00:00:00.000Z')],
                 ['t2', null],
@@ -544,19 +618,19 @@ describe('what changed since the run read the subscription', () => {
         );
     });
 
-    test('a subscription that ended since takes the booking back, and writes nothing', async () => {
+    test('a subscription that ended since leaves the booking where it is, and writes nothing', async () => {
         const world = await readBeforeT1Changed({
             canceledAt: new Date('2027-01-20T00:00:00.000Z'),
             canceledEffectiveAt: new Date('2027-02-01T00:10:00.000Z'),
         });
-        const { service, frozen, audited } = mover(world);
+        const { service, written, audited } = mover(world);
 
         const run = await service.moveDue(AT_THE_DATE);
 
         assert.equal(versionOf(world, 'sb-t1'), RETIRED.id);
         assert.deepEqual(run, { moved: 1, failed: 0 });
         assert.deepEqual(
-            frozen.map(([tenantId]) => tenantId),
+            written.map(([tenantId]) => tenantId),
             ['t2'],
         );
         assert.deepEqual(
@@ -565,33 +639,33 @@ describe('what changed since the run read the subscription', () => {
         );
     });
 
-    test('a tenant on another subscription by now takes the booking back', async () => {
+    test('a tenant on another subscription by now leaves the booking where it is', async () => {
         const world = await readBeforeT1Changed({ id: 'sub-t1-again' });
-        const { service, frozen } = mover(world);
+        const { service, written } = mover(world);
 
         await service.moveDue(AT_THE_DATE);
 
         assert.equal(versionOf(world, 'sb-t1'), RETIRED.id);
         assert.deepEqual(
-            frozen.map(([tenantId]) => tenantId),
+            written.map(([tenantId]) => tenantId),
             ['t2'],
         );
     });
 
     test('a trial converted since gets the contract the move writes', async () => {
         const world = await readBeforeT1Changed({}, { status: 'TRIAL' });
-        const { service, frozen } = mover(world);
+        const { service, written } = mover(world);
 
         await service.moveDue(AT_THE_DATE);
 
         assert.deepEqual(
-            frozen.map(([tenantId]) => tenantId),
+            written.map(([tenantId]) => tenantId),
             ['t1', 't2'],
         );
     });
 });
 
-// @requirement SC-BUN-050 — A booking's move and its contract are one, and its periods from the date wait for both
+// @requirement SC-BUN-109 — A booking's move and its contract are one, and its periods from the date wait for both
 describe('a move that cannot be made', () => {
     test('fails without a party to the contract, audited once though every run fails', async () => {
         const world = await announced();
@@ -637,20 +711,18 @@ describe('a move that cannot be made', () => {
         assert.deepEqual(failuresIn(audited), [['sb-t1', 'no-party']]);
     });
 
-    test('asks the party about the contract each move then writes', async () => {
+    test('asks for the party in the contract it composes, and only there', async () => {
         const world = await announced();
-        const { service, frozen, asked } = mover(world);
+        const { service, calls } = mover(world);
 
         await service.moveDue(AT_THE_DATE);
 
+        const contract = { effectiveFrom: AT_THE_DATE, cycle: 'YEARLY', endsAt: null };
         assert.deepEqual(
-            asked,
-            frozen.map(([tenantId, , cycle, effectiveFrom, endsAt]) => [
-                tenantId,
-                { effectiveFrom, cycle, endsAt },
-            ]),
+            calls.composed.map(([, , intended]) => intended),
+            [contract, contract],
         );
-        assert.equal(asked.length, 2);
+        assert.deepEqual(calls.party, []);
     });
 
     test('fails for a subscriber the tax adapter supports no treatment for, and says so', async () => {
@@ -686,29 +758,23 @@ describe('a move that cannot be made', () => {
         );
     });
 
-    test('puts the booking back where its contract cannot be written, and the next run makes both', async () => {
+    test('writes nothing where its contract cannot be written, and the next run makes both', async () => {
         const world = await announced();
-        const failing = mover(world, { freezeFails: true });
+        const before = [...world.bookingRepository.rows];
+        const failing = mover(world, { contractsFail: true });
 
         const run = await failing.service.moveDue(AT_THE_DATE);
 
         assert.deepEqual(run, { moved: 0, failed: 2 });
-        assert.equal(versionOf(world, 'sb-t1'), RETIRED.id);
+        assert.deepEqual(world.bookingRepository.rows, before);
+        assert.deepEqual(failing.invalidated, [], 'nothing of what they hold has changed');
         assert.deepEqual(
-            failing.invalidated,
-            ['t1', 't1', 't2', 't2'],
-            'after the move, and again after putting it back',
-        );
-        assert.deepEqual(
-            failing.audited.map((entry) => [
-                entry.action,
-                entry.changes.reason,
-                entry.changes.putBack,
+            failing.audited.map(({ action, changes }) => [action, changes.reason, changes.error]),
+            ['t1', 't2'].map(() => [
+                'BUNDLE_VERSION_RETIREMENT_MOVE_FAILED',
+                'contract-not-written',
+                'Error: the contract store is down',
             ]),
-            [
-                ['BUNDLE_VERSION_RETIREMENT_MOVE_FAILED', 'contract-not-written', true],
-                ['BUNDLE_VERSION_RETIREMENT_MOVE_FAILED', 'contract-not-written', true],
-            ],
         );
 
         const retried = await mover(world).service.moveDue(new Date('2027-02-01T00:30:00.000Z'));
@@ -717,56 +783,36 @@ describe('a move that cannot be made', () => {
         assert.equal(versionOf(world, 'sb-t1'), REPLACEMENT.id);
     });
 
-    test('goes on with the next booking where putting one back fails, and says so', async () => {
+    test('goes on with the next booking where the store fails one, and says that the next run tries it again', async () => {
         const world = await announced();
         const write = world.bookingRepository.moveToVersion;
-        world.bookingRepository.moveToVersion = async (id, from, to) => {
-            if (from === REPLACEMENT.id) throw new Error('the database is gone');
-            return write(id, from, to);
+        world.bookingRepository.moveToVersion = async (id, ...more) => {
+            if (id === 'sb-t1') throw new Error('the database is gone');
+            return write(id, ...more);
         };
-        const { service, audited } = mover(world, { freezeFails: true });
+        const { service, audited } = mover(world);
 
-        const run = await service.moveDue(AT_THE_DATE);
+        let run;
+        const logged = await errorsLoggedBy(async () => {
+            run = await service.moveDue(AT_THE_DATE);
+        });
 
-        assert.deepEqual(run, { moved: 0, failed: 2 });
-        assert.deepEqual(
-            audited.map((entry) => [entry.entityId, entry.changes.putBack]),
-            [
-                ['sb-t1', false],
-                ['sb-t2', false],
-            ],
-        );
-    });
-
-    test('says so where the booking cannot be put back either', async () => {
-        const world = await announced();
-        const write = world.bookingRepository.moveToVersion;
-        world.bookingRepository.moveToVersion = async (id, from, to) =>
-            from === REPLACEMENT.id ? null : write(id, from, to);
-        const { service, audited } = mover(world, { freezeFails: true });
-
-        const logged = await errorsLoggedBy(() => service.moveDue(AT_THE_DATE));
-
-        assert.deepEqual(
-            audited.map((entry) => entry.changes.putBack),
-            [false, false],
-        );
-        const failures = logged.filter((message) => message.includes('could not be moved'));
-        assert.equal(failures.length, 2);
-        assert.ok(
-            failures.every((message) => message.endsWith('and no run tries it again.')),
-            'no run reads a booking off the version retired, so none is promised',
-        );
+        assert.deepEqual(run, { moved: 1, failed: 1 });
+        assert.equal(versionOf(world, 'sb-t2'), REPLACEMENT.id);
+        assert.deepEqual(failuresIn(audited), [['sb-t1', 'failed']]);
+        assert.equal(audited[0].changes.error, 'Error: the database is gone');
+        assert.equal(logged.length, 1);
+        assert.match(logged[0], /the database is gone.*The next run tries again/);
     });
 });
 
-// @requirement SC-BUN-050 — A booking's move and its contract are one, and its periods from the date wait for both
+// @requirement SC-BUN-109 — A booking's move and its contract are one, and its periods from the date wait for both
 describe('a booking that ended before its move came', () => {
     test('is not moved, and the journal is asked once for the periods it ran on', async () => {
         const world = await announced();
         endsAMonthLate(world);
         const charges = journal();
-        const { service, frozen, audited } = mover(world, { charges });
+        const { service, written, audited } = mover(world, { charges });
 
         const first = await service.moveDue(new Date('2027-03-01T00:15:00.000Z'));
         const second = await service.moveDue(new Date('2027-03-01T00:30:00.000Z'));
@@ -781,7 +827,7 @@ describe('a booking that ended before its move came', () => {
         );
         assert.deepEqual(charges.recorded, ['t1', 't2'], 't1 for its periods, t2 for its move');
         assert.deepEqual(
-            frozen.map(([tenantId]) => tenantId),
+            written.map(([tenantId]) => tenantId),
             ['t2'],
         );
         assert.deepEqual(
@@ -848,5 +894,59 @@ describe('a booking that ended before its move came', () => {
         await service.moveDue(new Date('2027-03-01T00:30:00.000Z'));
 
         assert.deepEqual(charges.recorded, ['t2', 't1']);
+    });
+});
+
+// @requirement SC-CHG-051 — While a change is due, acting and cancelling go by the plan it changes to
+describe('the move a tenant’s action has made first', () => {
+    const asked = async (world, options, now = AT_THE_DATE) => {
+        const { service, audited } = mover(world, options);
+        const subscription = await world.usage.findForTenant('t1');
+        const [booking] = world.bookingRepository.rows;
+        const answer = await service.makeDueMoveOf('t1', subscription, booking, now);
+        return [answer, versionOf(world, 'sb-t1'), failuresIn(audited).map(([, why]) => why)];
+    };
+
+    test('is made where it is due', async () => {
+        assert.deepEqual(await asked(await announced(), {}), ['made', REPLACEMENT.id, []]);
+    });
+
+    test('is made too where another request took the booking off the version meanwhile', async () => {
+        const world = await announced();
+        const beforeTheLock = changingOnce(world, 'sb-t1', { bundleVersionId: 'bv-another' });
+
+        assert.deepEqual(await asked(world, { beforeTheLock }), ['made', 'bv-another', []]);
+    });
+
+    test('is none before the date, in a trial, for a booking that is over, and without a contract in force', async () => {
+        const none = (failures = []) => ['none-due', RETIRED.id, failures];
+        const early = new Date(THE_DATE.getTime() - 1);
+        const inATrial = await announced({
+            subscriptions: [subscriptionOf('t1', { status: 'TRIAL' }), subscriptionOf('t2')],
+        });
+        const over = await announced();
+        endsAMonthLate(over);
+
+        assert.deepEqual(await asked(await announced(), {}, early), none());
+        assert.deepEqual(await asked(inATrial, {}), none());
+        assert.deepEqual(await asked(over, {}, A_MONTH_LATE), none());
+        assert.deepEqual(
+            await asked(await announced(), { inForceAt: () => false }),
+            none(['no-contract']),
+        );
+    });
+
+    test('is not made where it stays due, and nothing is thrown', async () => {
+        const unreadable = await announced();
+        unreadable.notices.listForSubscription = async () => {
+            throw new Error('the notice store is down');
+        };
+
+        assert.deepEqual(await asked(await announced(), { contractsFail: true }), [
+            'not-made',
+            RETIRED.id,
+            ['contract-not-written'],
+        ]);
+        assert.deepEqual(await asked(unreadable, {}), ['not-made', RETIRED.id, []]);
     });
 });

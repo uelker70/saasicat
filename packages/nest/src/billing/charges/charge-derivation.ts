@@ -553,7 +553,7 @@ function deriveBundleCharges(
         // and on the version it moves to from then, and its row names only the
         // one it is on now: each period is priced from the line of the version
         // it ran on, and one from the moment waits for the contract the move
-        // writes. A retirement moves it at its date (`SC-BUN-050`), as a
+        // writes. A retirement moves it at its date (`SC-BUN-109`), as a
         // plan's does (`SC-PRIC-062`), and a switch taken for the end of its
         // term at that end (`SC-BUN-081`).
         //

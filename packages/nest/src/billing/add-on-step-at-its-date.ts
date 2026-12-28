@@ -1,0 +1,290 @@
+// The step a run makes of an add-on booking at its date: onto the version it
+// was told it moves onto, or, where the plan of that day and the other add-ons
+// hold that version whole, its end in place of the move (`heldAtItsDate`).
+//
+// The step and the contract it writes are one. All of it is decided before the
+// lock an add-on booking takes on the subscription, the contract composed with
+// it, and written under that lock on one transaction (`BookingLock`): where any
+// of it fails, nothing is written, and the booking stands as it stood. Where
+// the subscription, its bookings or its contracts moved between the decision
+// and the lock, or what the contract was composed from did, the step is decided
+// again against what they are now, at the time it is by then. So an add-on
+// cancelled in that moment no longer holds the version, and the booking moves
+// after all; and one cancelled for a later day itself moves with that
+// cancellation, and ends on that day.
+//
+// The step counts from its date, however late the run comes. The contract
+// begins when it is written, in place of one agreed until then, and records what
+// that one does: nobody agreed to anything new.
+
+import { ConflictException } from '@nestjs/common';
+import type {
+    AddOnEndedBy,
+    SubscriptionBundleRecord,
+    SubscriptionBundleRepository,
+    SubscriptionUsagePort,
+    SubscriptionUsageRecord,
+} from '@saasicat/core';
+
+import { cancellationLandsAt } from '../entitlement/landed-cancellation.js';
+import {
+    lateContractBeginsAt,
+    whyNotConcluded,
+    type NotConcluded,
+} from './a-change-a-run-makes.js';
+import { heldAtItsDate, type HeldAtItsDateSources } from './add-on-held-at-its-date.js';
+import { StandingMoved, type BookingLock, type UnderTheBookingLock } from './booking-lock.js';
+import { bookingOverBy } from './bundle-retirement-reach.js';
+import type { UnreadPlans } from './bundle-version-offer.service.js';
+import type {
+    ContractFreezePort,
+    ContractOfAChange,
+    MarksOfAChange,
+} from './contract-freeze.tokens.js';
+import {
+    composeTheContract,
+    ContractMoved,
+    RefusedByItsContract,
+    writeTheContract,
+} from './contract-of-a-change.js';
+import type { CoveredAddOn, CoveredAddOnEndService } from './end-covered-add-ons.js';
+import { contractUnlessTrialOf, wouldWriteAFirstContract } from './freeze-contract-after.js';
+
+/** What a step is decided from and written with. */
+export interface AddOnStepSources extends Omit<HeldAtItsDateSources, 'bookings' | 'bundles'> {
+    readonly lock: Pick<BookingLock, 'decideUntilItHolds'>;
+    readonly bookings: SubscriptionBundleRepository;
+    readonly subscriptions: Pick<SubscriptionUsagePort, 'findForTenant'>;
+    readonly contractFreeze: ContractFreezePort | null;
+    /** Null, as `bundles`, only for a run built by hand: it then moves every booking. */
+    readonly addOnEnds: CoveredAddOnEndService | null;
+    readonly bundles: HeldAtItsDateSources['bundles'] | null;
+}
+
+/** The step a booking is due to make. */
+export interface AddOnStep {
+    readonly tenantId: string;
+    readonly subscriptionId: string;
+    readonly subscriptionBundleId: string;
+    /** The version it leaves, and the only one it is made from. */
+    readonly from: string;
+    readonly to: string;
+    /** The date the step counts from, however late the run comes. */
+    readonly at: Date;
+    /** How the record of an end in place of the move says what ended the booking. */
+    readonly endedBy: AddOnEndedBy;
+    /** How the contract's line for the booking says why it is on the version moved onto. */
+    readonly marks: MarksOfAChange;
+}
+
+/** What a run makes its steps with. */
+export interface MakingAddOnSteps {
+    /** The time it is by then, counted on from the moment the run began at. */
+    readonly clock: () => Date;
+    /** The bookings whose step was not made because what holds the version cannot be read, said once a run. */
+    readonly unread: UnreadPlans;
+}
+
+/** Why a step was not made, as its audit entry and the log say it. */
+export type AddOnStepFailure =
+    | NotConcluded
+    | { readonly reason: 'subscription-moved' | 'held-not-read' }
+    | { readonly reason: 'add-on-not-ended'; readonly error: string };
+
+/**
+ * What became of a step: the booking moved, or ended, by what holds the version;
+ * `left-due` where it no longer stands as the step was told for it, and a later
+ * run asks afresh; or why it was not made, with nothing written.
+ */
+export type AddOnStepMade =
+    | { readonly outcome: 'moved' }
+    | { readonly outcome: 'left-due' }
+    | { readonly outcome: 'ended'; readonly coveredBy: string; readonly endedAt: Date }
+    | { readonly outcome: 'failed'; readonly failure: AddOnStepFailure };
+
+/** A step as decided before the lock: what it was read from, the add-on it ends in place of moving it, and its contract. */
+interface StepDecided {
+    readonly sub: SubscriptionUsageRecord;
+    readonly booking: SubscriptionBundleRecord;
+    /** Null where the booking moves. */
+    readonly held: CoveredAddOn | null;
+    /** Null in a trial, and where no contracts are frozen. */
+    readonly contract: ContractOfAChange | null;
+}
+
+/** Thrown where a step is not made, before or under the lock: with why, or none where it is left due. */
+class StepNotMade extends Error {
+    constructor(readonly failure: AddOnStepFailure | null) {
+        super('The step of the add-on was not made.');
+    }
+}
+
+/**
+ * Makes `step` with its contract, or nothing of it. Never throws: a store that
+ * fails on the way fails this one step, which leaves the run to the others.
+ */
+export async function makeTheStepOfAnAddOn(
+    sources: AddOnStepSources,
+    step: AddOnStep,
+    making: MakingAddOnSteps,
+): Promise<AddOnStepMade> {
+    try {
+        const made = await sources.lock.decideUntilItHolds(
+            step.tenantId,
+            step.at,
+            () => decide(sources, step, making),
+            (decided, tx, running) => write(sources, step, decided, { tx, running }),
+        );
+        return made?.written ?? { outcome: 'failed', failure: { reason: 'subscription-moved' } };
+    } catch (error) {
+        const failure =
+            error instanceof StepNotMade
+                ? error.failure
+                : ({ reason: 'failed', error: String(error) } as const);
+        return failure ? { outcome: 'failed', failure } : { outcome: 'left-due' };
+    }
+}
+
+/**
+ * Decides `step` at the time it is, before the lock: the subscription and the
+ * booking read again, whether the booking ends in place of moving, and the
+ * contract the step ends in. A step that cannot be made throws `StepNotMade`;
+ * one whose contract cannot be composed answers it instead, which is final only
+ * under the lock (`RefusedByItsContract`).
+ */
+async function decide(
+    sources: AddOnStepSources,
+    step: AddOnStep,
+    { clock, unread }: MakingAddOnSteps,
+): Promise<StepDecided | StepNotMade> {
+    const { contractFreeze } = sources;
+    const { tenantId, at } = step;
+    const now = clock();
+    const sub = await sources.subscriptions.findForTenant(tenantId);
+    const booking = await sources.bookings.findById(step.subscriptionBundleId);
+    if (
+        sub?.id !== step.subscriptionId ||
+        booking?.bundleVersionId !== step.from ||
+        bookingOverBy(booking, cancellationLandsAt(sub), now)
+    ) {
+        throw new StepNotMade(null);
+    }
+    // With none to succeed, the contract would be one nobody concluded
+    // (`SC-BUN-092`).
+    if (await wouldWriteAFirstContract(contractFreeze, tenantId, sub, now)) {
+        throw new StepNotMade({ reason: 'no-contract' });
+    }
+    const held = await heldInstead(sources, step, sub, booking, unread);
+    if (held === 'unread') throw new StepNotMade({ reason: 'held-not-read' });
+    const begins = await lateContractBeginsAt(contractFreeze, tenantId, sub, { from: now, now });
+    try {
+        const contract = await composeTheContract(
+            contractFreeze,
+            tenantId,
+            {
+                plan: sub.planVersion.planId,
+                // The version bound stays: only the add-on moves or ends.
+                planVersionId: null,
+                boundAt: begins,
+                addOnsEnding: held ? [held] : [],
+                addOnsEndAt: at,
+                addOnMoved: held ? null : { subscriptionBundleId: booking.id, to: step.to },
+                terms: held ? null : step.marks,
+                onlyAsSuccessor: true,
+            },
+            contractUnlessTrialOf(sub, begins),
+        );
+        return { sub, booking, held, contract };
+    } catch (error) {
+        const refused = error instanceof RefusedByItsContract ? error.refusal : error;
+        return new StepNotMade(whyNotConcluded(refused));
+    }
+}
+
+/** The add-on to end in place of its move, or null where it moves (`heldAtItsDate`). */
+async function heldInstead(
+    { bundles, addOnEnds, ...sources }: AddOnStepSources,
+    { to, at }: AddOnStep,
+    subscription: SubscriptionUsageRecord,
+    booking: SubscriptionBundleRecord,
+    unread: UnreadPlans,
+): Promise<CoveredAddOn | null | 'unread'> {
+    if (!addOnEnds || !bundles) return null;
+    return heldAtItsDate({ ...sources, bundles }, { subscription, booking, to, at }, unread);
+}
+
+/**
+ * Moves or ends the booking on the lock's transaction, and writes the contract
+ * there. A booking that moved under the lock, by a write that takes none, or
+ * something the contract was composed from, has the step decided again
+ * (`StandingMoved`); a store that fails fails it. Either way the transaction
+ * rolls back with the step.
+ */
+async function write(
+    sources: AddOnStepSources,
+    step: AddOnStep,
+    decided: StepDecided | StepNotMade,
+    lock: UnderTheBookingLock,
+): Promise<AddOnStepMade> {
+    if (decided instanceof StepNotMade) throw decided;
+    const { held, contract } = decided;
+    const made = held
+        ? await end(sources, step, decided, held, lock)
+        : await move(sources, step, decided, lock);
+    try {
+        await writeTheContract(sources.contractFreeze, contract, lock.tx, 'kept');
+    } catch (error) {
+        if (error instanceof ContractMoved) throw new StandingMoved();
+        throw new StepNotMade(whyNotConcluded(error));
+    }
+    return made;
+}
+
+/** Moves the booking while it stands on the version it leaves, its cancellation as it was read. */
+async function move(
+    { bookings }: AddOnStepSources,
+    { from, to }: AddOnStep,
+    { booking }: StepDecided,
+    { tx }: UnderTheBookingLock,
+): Promise<AddOnStepMade> {
+    // `moveToVersion` is required wherever a booking is due to move.
+    const moved = await bookings.moveToVersion!(
+        booking.id,
+        from,
+        to,
+        { whileCancellation: booking },
+        tx,
+    );
+    if (!moved) throw new StandingMoved();
+    return { outcome: 'moved' };
+}
+
+/** Ends the booking at the date in place of its move, recorded for the account to credit from. */
+async function end(
+    { addOnEnds }: AddOnStepSources,
+    { tenantId, subscriptionId, at, endedBy }: AddOnStep,
+    { sub }: StepDecided,
+    held: CoveredAddOn,
+    lock: UnderTheBookingLock,
+): Promise<AddOnStepMade> {
+    try {
+        // Present wherever `heldInstead` answers an add-on to end.
+        const [ended] = await addOnEnds!.endUnderTheLock(
+            {
+                tenantId,
+                subscriptionId,
+                addOns: [held],
+                at,
+                by: endedBy,
+                // A trial was charged nothing, and its add-on ends with
+                // nothing to credit.
+                recorded: sub.status !== 'TRIAL',
+            },
+            lock,
+        );
+        return { outcome: 'ended', coveredBy: held.coveredBy, endedAt: ended?.endedAt ?? at };
+    } catch (error) {
+        if (error instanceof ConflictException) throw new StandingMoved();
+        throw new StepNotMade({ reason: 'add-on-not-ended', error: String(error) });
+    }
+}

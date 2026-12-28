@@ -561,7 +561,7 @@ describe('what comes off the short period of an add-on', () => {
 });
 
 // @requirement SC-BUN-104 — Where a plan's billing day moves, its add-on pays each day once
-// @requirement SC-BUN-050 — A booking's move and its contract are one, and its periods from the date wait for both
+// @requirement SC-BUN-109 — A booking's move and its contract are one, and its periods from the date wait for both
 describe('the day an add-on retirement is told for, the plan moved to another day', () => {
     const subscription = {
         plan: 'STANDARD',

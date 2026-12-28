@@ -1,17 +1,20 @@
 // What the runs that make a change on its date share, whichever change it is:
 // the contract it takes the place of and the time the one written late begins
 // at, deciding again where what the contract was composed from moved, why a
-// contract was not concluded, as the audit entry says it, and what whoever has a
-// due change made first is told of it. A file of its own, so that one run can
-// make another one's change first: imported from each other, the two would meet
-// a class that is not declared yet.
+// contract was not concluded, as the audit entry says it and tells it from the
+// next failure, and what whoever has a due change made first is told of it. A
+// file of its own, so that one run can make another one's change first: imported
+// from each other, the two would meet a class that is not declared yet.
 
 import { HttpException } from '@nestjs/common';
 
 import { cancellationLandsAt, type CancellationDates } from '../entitlement/landed-cancellation.js';
+import { isNoneToSucceed } from '../subscription-contract/subscription-contract.service.js';
+import { addOnNamedIn } from './add-on-fits-plan.js';
 import { BOOKING_ATTEMPTS } from './booking-lock.js';
 import { ContractMoved, ContractNotWritten } from './contract-of-a-change.js';
 import type { ContractFreezePort } from './contract-freeze.tokens.js';
+import { partyRefusalByCode, partyRefusalOf, type PartyRefusal } from './party-refusal.js';
 
 /**
  * What became of a change that was due before another one, which a tenant asks
@@ -29,6 +32,17 @@ export type ContractFailure =
           readonly params?: unknown;
       }
     | { readonly reason: 'contract-not-written'; readonly error: string };
+
+/**
+ * Why a change a run makes was not made on account of its contract, as its
+ * audit entry says it: the contract, the party it cannot name, by what is wrong
+ * with it, none in force to succeed, or a store that failed beside it.
+ */
+export type NotConcluded =
+    | ContractFailure
+    | { readonly reason: PartyRefusal; readonly missing?: unknown }
+    | { readonly reason: 'no-contract' }
+    | { readonly reason: 'failed'; readonly error: string };
 
 /**
  * The time it is while something begun at `now` works, counted on from that
@@ -137,4 +151,41 @@ function refusalOf(error: unknown): ContractFailure {
     return 'params' in response && response.params !== undefined
         ? { reason: 'contract-refused', code, params: response.params }
         : { reason: 'contract-refused', code };
+}
+
+/**
+ * Why the contract of a change a run makes was not concluded: with none in
+ * force to succeed, the party it cannot name, its own refusal, or a store that
+ * failed. In a trial, which ends in none, a store that failed while the party
+ * was asked for fails the change.
+ */
+export function whyNotConcluded(error: unknown): NotConcluded {
+    if (isNoneToSucceed(error)) return { reason: 'no-contract' };
+    if (!(error instanceof HttpException || error instanceof ContractNotWritten)) {
+        return { reason: 'failed', error: String(error) };
+    }
+    const failure = failureOfTheContract(error);
+    if (failure.reason === 'contract-refused' && partyRefusalByCode(failure.code ?? '')) {
+        const { reason, extra } = partyRefusalOf(error);
+        return { ...extra, reason };
+    }
+    return failure;
+}
+
+/**
+ * What tells one failure of a change from another where each is recorded once:
+ * the reason, by the code a contract refused with and the add-on it refused it
+ * for. So a change refused anew for another reason, or for the next add-on once
+ * the first is put right, is recorded anew.
+ */
+export function failureToldApart({
+    reason,
+    code = null,
+    params = null,
+}: {
+    readonly reason: string;
+    readonly code?: string | null;
+    readonly params?: unknown;
+}): readonly [reason: string, code: string | null, addOn: string | null] {
+    return [reason, code, addOnNamedIn(params)];
 }

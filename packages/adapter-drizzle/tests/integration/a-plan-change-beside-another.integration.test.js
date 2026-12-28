@@ -1,9 +1,10 @@
 // A plan changed at once, or by the early switch to a retired version's
-// replacement, or moved onto it on its date, beside another change, a booking,
-// a run that charges the account, a late renewal, a promo code redeemed and the
-// join of its subscriber, and one the database fails halfway through or as it
-// commits — against PostgreSQL, through this adapter. The platform is composed
-// over this adapter's bundle, as an application starts it.
+// replacement, or moved onto it on its date, and an add-on moved so, beside
+// another change, a booking, a run that charges the account, a late renewal, a
+// promo code redeemed and the join of its subscriber, and one the database fails
+// halfway through or as it commits — against PostgreSQL, through this adapter.
+// The platform is composed over this adapter's bundle, as an application starts
+// it.
 //
 // Requires SAASICAT_TEST_DATABASE_URL pointing at a DISPOSABLE database, as the
 // contract suite does: it drops and recreates the `public` schema.
@@ -40,6 +41,11 @@ import {
     assertTheMoveFollowsABooking,
 } from '../../../nest/tests/helpers/a-retirements-move-beside-another.js';
 import { emptied } from '../../../nest/tests/helpers/a-trial-in-the-database.js';
+import {
+    assertABookingWaitsForAnAddOnMove,
+    assertAFailedAddOnMoveLeavesTheVersion,
+    assertAnAddOnMoveFollowsABooking,
+} from '../../../nest/tests/helpers/an-add-on-retirements-move-beside-another.js';
 import {
     WAYS as WAYS_OF_AN_ADD_ON_SWITCH,
     assertABookingWaitsForAnAddOnSwitch,
@@ -123,6 +129,20 @@ for (const way of Object.keys(WAYS_OF_AN_ADD_ON_SWITCH)) {
             assertABookingWaitsForAnAddOnSwitch(t, installation, way));
     });
 }
+
+// @requirement SC-BUN-109 — A booking's move and its contract are one, and its periods from the date wait for both
+describe('an add-on’s move to its replacement on the date, against PostgreSQL', () => {
+    beforeEach(() => emptied(pool));
+
+    test('a contract the database refuses: nothing stands, and the next run writes the move whole', (t) =>
+        assertAFailedAddOnMoveLeavesTheVersion(t, installation));
+
+    test('an add-on booked first: the run waits, decides again, and its contract names it', (t) =>
+        assertAnAddOnMoveFollowsABooking(t, installation));
+
+    test('the move first: an add-on booked waits, and joins the contract of the replacement', (t) =>
+        assertABookingWaitsForAnAddOnMove(t, installation));
+});
 
 // @requirement SC-SUB-060 — A subscription continues on the replacement at the date it was told
 describe('a retirement’s move on its date, against PostgreSQL', () => {

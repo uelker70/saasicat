@@ -173,6 +173,7 @@ export async function aTenantWithAContractAhead(
     const freeze = contractFreezeOver(account, store, entitlements, world);
     freezeOfJournal.freeze = {
         hasContractInForce: (...args) => freeze.hasContractInForce(...args),
+        contractInForceSince: (...args) => freeze.contractInForceSince(...args),
         assertPartyFor: (...args) => freeze.assertPartyFor(...args),
         freezeOnPlanChange: (...args) => {
             frozen.push(args);
@@ -273,6 +274,13 @@ export async function aTenantWithAContractAhead(
         null,
         freezeOfJournal.freeze,
         account.service,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        lock,
     );
 
     const at = (moment) => t.mock.timers.setTime(moment.getTime());

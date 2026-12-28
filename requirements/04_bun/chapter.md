@@ -3210,8 +3210,9 @@ _Tested by:_
         - moves a booking past its date, the run having missed it
         - moves nothing whose notice has reached nobody, however late it is
         - leaves a booking that ends by its date, and one whose subscription does
-        - leaves a booking taken off the version between the read and the write to the next run
-        - takes along a booking cancelled for a later day between the read and the write
+        - leaves a booking taken off the version between the decision and the lock where it is
+        - leaves a booking that moves before every lock to the next run, and says so
+        - takes along a booking cancelled for a later day between the decision and the lock
         - moves a booking in a trial, freezes it no contract, and has the journal look at one that
           begins later
         - records the charges the move makes due
@@ -3223,22 +3224,45 @@ _Tested by:_
 
 ### SC-BUN-050 — A booking's move and its contract are one, and its periods from the date wait for both
 
-🟢 💰 The move writes a contract whose line for the booking names the replacement, marked with the
-retirement; where that contract cannot be written, the booking goes back onto the version retired,
-and the next run makes both. A period of the booking that starts on or after its date is charged
-only once that contract exists, and then from that line, however late the move came — unless the
-booking, or the subscription it belongs to, ended before any move came: nothing moves it then, and
-those periods are charged at the version retired, which it ran on until it ended. A period that
-starts before the date is charged at the version retired, whenever it is charged. A booking on a
-subscription in its trial moves without a contract, which is frozen when the trial converts. A
-booking whose notice reached nobody is charged as before.
+🔵 _(Superseded on 2026-12-28 by `SC-BUN-109`.)_ 💰 The move writes a contract whose line for the
+booking names the replacement, marked with the retirement; where that contract cannot be written,
+the booking goes back onto the version retired, and the next run makes both. A period of the booking
+that starts on or after its date is charged only once that contract exists, and then from that line,
+however late the move came — unless the booking, or the subscription it belongs to, ended before any
+move came: nothing moves it then, and those periods are charged at the version retired, which it ran
+on until it ended. A period that starts before the date is charged at the version retired, whenever
+it is charged. A booking on a subscription in its trial moves without a contract, which is frozen
+when the trial converts. A booking whose notice reached nobody is charged as before.
 
 _Source:_ #357
+
+### SC-BUN-109 — A booking's move and its contract are one, and its periods from the date wait for both
+
+🟢 💰 The move and the contract whose line for the booking names the replacement, marked with the
+retirement, are written together, or neither is, and the next run tries again. A period of the
+booking that starts on or after its date is charged only once that contract exists, and then from
+that line, however late the move came — unless the booking, or the subscription it belongs to, ended
+before any move came: nothing moves it then, and those periods are charged at the version retired,
+which it ran on until it ended. A period that starts before the date is charged at the version
+retired, whenever it is charged. A booking on a subscription in its trial moves without a contract,
+which is frozen when the trial converts. A booking whose notice reached nobody is charged as before.
+
+_Source:_ #357, #339
 
 <!-- BEGIN proof -->
 
 _Tested by:_
 
+- `packages/adapter-drizzle/tests/integration/a-plan-change-beside-another.integration.test.js`
+    - an add-on’s move to its replacement on the date, against PostgreSQL
+        - a contract the database refuses: nothing stands, and the next run writes the move whole
+        - an add-on booked first: the run waits, decides again, and its contract names it
+        - the move first: an add-on booked waits, and joins the contract of the replacement
+- `packages/adapter-prisma/tests/integration/a-plan-change-beside-another.integration.test.js`
+    - an add-on’s move to its replacement on the date, against PostgreSQL
+        - a contract the database refuses: nothing stands, and the next run writes the move whole
+        - an add-on booked first: the run waits, decides again, and its contract names it
+        - the move first: an add-on booked waits, and joins the contract of the replacement
 - `packages/nest/tests/a-retired-add-on-version-is-charged-to-its-date.test.js`
     - a booking’s period from the date it was told
         - waits while the booking is on the version retired, and is charged at the replacement from
@@ -3254,19 +3278,19 @@ _Tested by:_
 - `packages/nest/tests/an-add-on-booking-moves-at-its-date.test.js`
     - what changed since the run read the subscription
         - a cancellation declared since ends the contract the move writes on its date
-        - a subscription that ended since takes the booking back, and writes nothing
-        - a tenant on another subscription by now takes the booking back
+        - a subscription that ended since leaves the booking where it is, and writes nothing
+        - a tenant on another subscription by now leaves the booking where it is
         - a trial converted since gets the contract the move writes
     - a move that cannot be made
         - fails without a party to the contract, audited once though every run fails
         - is audited once between two runs at the same moment
         - is audited by the next run where the first write to the audit log failed
-        - asks the party about the contract each move then writes
+        - asks for the party in the contract it composes, and only there
         - fails for a subscriber the tax adapter supports no treatment for, and says so
         - fails for a subscriber whose invoice address is incomplete, and names the empty fields
-        - puts the booking back where its contract cannot be written, and the next run makes both
-        - goes on with the next booking where putting one back fails, and says so
-        - says so where the booking cannot be put back either
+        - writes nothing where its contract cannot be written, and the next run makes both
+        - goes on with the next booking where the store fails one, and says that the next run tries
+          it again
     - a booking that ended before its move came
         - is not moved, and the journal is asked once for the periods it ran on
         - nor where the subscription it belongs to ended since
@@ -3280,6 +3304,36 @@ _Tested by:_
         - a change still to come moves it from the period after the one it lands in
         - a year that opens in the hour the clocks skip later: the moment its months end, to the
           minute
+- `packages/nest/tests/an-add-on-retirements-move-and-its-contract-are-one.test.js`
+    - what the months cost once the step of an add-on and its contract are one
+        - ${when}: DMS moves, and December costs its replacement
+        - ${when}: the run comes twice in one moment, and moves it once
+        - ${when}: two add-ons of the tenant move in one run and one millisecond
+        - ${when}: Scan ends on the date where Archive holds its next version, and December of it is
+          not owed
+        - ${when}: Archive cancelled for January before the lock holds nothing: Scan moves in the
+          same run
+        - ${when}: Archive cancelled once the run has ended Scan leaves it ended
+        - ${when}: Archive that ends by the date holds nothing from it
+        - nine nights late, Scan was charged for December and is given back whole
+        - an add-on that ended before the run came is in no contract, and pays the version it ran on
+        - Signing booked in another tab as the run decides: moved in the same run, beside it
+    - what the tenant does to the booking around its move
+        - cancelled for January before the lock, it moves and keeps its cancellation
+        - a switch of its own it took for February stands
+        - ended ${when}, it is not moved, and pays the version it ran on
+        - ended after the date and booked again, only the booking that runs is in the contract
+    - a step that cannot be written leaves nothing of it, and the next run makes it
+        - ${what}: the store fails at the ${place}
+        - something booked before every attempt: recorded as moved, and made by the next run
+        - a replacement without a price beside the plan: it stays due, recorded once with what it
+          was refused for
+    - what the contract of the step names
+        - a code redeemed as the run decides
+        - ${what}: the notice the subscriber agreed to, whatever the file names today, so a
+          cancellation lands as before
+        - an add-on at the price its version has beside the plan, whatever the installation’s own
+          source says
 - `packages/nest/tests/subscription-contract-freeze-service.test.js`
     - a contract a retirement writes
         - an add-on retirement marks the line of the version it moves a booking onto, and only that
@@ -3433,7 +3487,7 @@ _Source:_ #357
 at once, beside the add-on's notice in the plan section and on the tenant's add-on page, for the
 tenant's administrators. The switch keeps the booking, its period, its terms and its rhythm, and its
 contract marks the add-on's line as the move's does, so nothing is left to move at the date
-(`SC-BUN-050`). Where the replacement costs more for the plan the add-on runs beside, in the
+(`SC-BUN-109`). Where the replacement costs more for the plan the add-on runs beside, in the
 booking's rhythm, the subscription goes on paying what it paid for the add-on until the date
 (`SC-BUN-096`); where it costs the same or less, its price applies from the booking's next period.
 The switch opens after a trial, for a booking that runs past the date — one whose cancellation lands
@@ -4291,8 +4345,8 @@ _Tested by:_
         - leaves the booking as it was where whether the plan holds the version cannot be read, says
           so once a run, and the next run ends it
         - leaves it as it was where the booking store fails to end it, and the next run ends it once
-        - puts the booking back where the contract that names the end cannot be written, and the
-          next run makes both
+        - leaves it as it was where the contract that names the end cannot be written, and the next
+          run makes both
         - leaves it ended and recorded where it cannot be put back either, and the account writes
           the contract that names the end
     - ${what}, beside another add-on weighed on the version it runs on at the date
@@ -4434,7 +4488,7 @@ _Tested by:_
           the offer again
 - `packages/nest/tests/an-add-on-booking-moves-at-its-date.test.js`
     - the move at the date
-        - takes along a booking cancelled for a later day between the read and the write
+        - takes along a booking cancelled for a later day between the decision and the lock
 - `packages/nest/tests/an-add-on-booking-switches-before-its-date.test.js`
     - a booking that ended between the switch’s read and its write
         - is not moved: the switch is refused, and the booking stays ended on the version retired

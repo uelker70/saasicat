@@ -49,6 +49,16 @@ there. Now the booking's move and its contract are written on one transaction. A
 store that fails answers the new `503 BUNDLE_SWITCH_CONTRACT_NOT_WRITTEN`, also for a
 switch taken for the end of the term, and nothing was changed.
 
+So is an add-on retirement's move on its date (`SC-BUN-109`), or the end that
+takes its place where the plan and the other add-ons include the replacement. A
+booking made as the run moves the add-on no longer fails the move until the next
+run: the same run decides it again, and the add-on moves instead of ending where
+what would have included it was cancelled meanwhile. Two add-ons of a tenant due
+in one run both move in it. And a contract that names such an end keeps the
+notice period agreed: with 14 days agreed and none in the configuration, it
+recorded none, and with 30 agreed a cancellation on 10 December landed on 1
+January instead of 1 February.
+
 - **Breaking:** `BundleVersionSwitchService` no longer takes the
   `EntitlementService`, which was its fourth argument, and takes the
   `BookingLock` last; so does `BundleRetirementSwitchService`.
@@ -58,6 +68,14 @@ switch taken for the end of the term, and nothing was changed.
 - **Breaking:** the constructors of `RetirementSwitchService` and
   `RetirementMoveService` no longer take the `EntitlementService`, which was
   their fourth argument.
+- **Breaking:** `BundleRetirementMoveService` takes the `BookingLock` last,
+  required, and its `makeDueMoveOf` answers `'none-due'`, `'made'` or `'not-made'`
+  in place of a boolean. The contract it writes takes every add-on's price from its
+  version as well.
+- `BUNDLE_VERSION_RETIREMENT_MOVE_FAILED` also carries the reasons
+  `contract-refused`, with the refusal's `code` and `params`,
+  `subscription-moved` and `failed`, and the store's `error`. Its `putBack` and
+  `ended` are gone: nothing is written that would have to be put back.
 - **Breaking:** `ImmediatePlanChangeInput.restoresQuotedVersion` is gone.
 - The contract of the switch and of the move takes an add-on's price from its
   version, not from `ContractFreezeSourcePort.loadBookedBundles`. One without a
@@ -79,6 +97,7 @@ switch taken for the end of the term, and nothing was changed.
   `unscheduleVersion` take the caller's transaction last, and write and read
   back on it where one is given.
 
-See "A retirement's move and its early switch are written with their contract"
-and "An add-on's switch to another version is written with its contract" in
+See "A retirement's move and its early switch are written with their contract",
+"An add-on's switch to another version is written with its contract" and "An
+add-on retirement's move is written with its contract" in
 `docs/guides/upgrade-to-1.0.md`.

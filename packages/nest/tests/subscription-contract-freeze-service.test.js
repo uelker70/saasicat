@@ -1021,7 +1021,7 @@ describe('a contract a retirement writes', () => {
         assert.equal(data.priceSnapshot.totalNet, 46);
     });
 
-    // @requirement SC-BUN-050 — A booking's move and its contract are one, and its periods from the date wait for both
+    // @requirement SC-BUN-109 — A booking's move and its contract are one, and its periods from the date wait for both
     test('an add-on retirement marks the line of the version it moves a booking onto, and only that one', async () => {
         const { calls, service } = makeService({
             bundles: {

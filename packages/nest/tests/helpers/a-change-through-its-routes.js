@@ -62,7 +62,9 @@ export const PLACES = ['change', 'end', 'record', 'contract', 'commit'];
  *   add-ons it ends and is about to compose its contract.
  * - `beforeTheLock(work)`: `work(attempt)` runs each time a change is decided
  *   and about to take the lock, counted from 1.
- * - `beforeAMoveLocks(work)`: the same for a retirement's move, counted on its own.
+ * - `beforeAMoveLocks(work)`: the same for a retirement's move, counted on its own,
+ *   and `beforeAnAddOnMoveLocks(work)` for the move or the end of an add-on whose
+ *   version is retired.
  * - `beforeABookingLocks(work)`: `work()` runs once, when the booking of an
  *   add-on, or the undoing of a cancellation, is decided and about to take the
  *   lock.
@@ -123,6 +125,7 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         beforeItComposes: null,
         beforeTheLock: null,
         beforeAMoveLocks: null,
+        beforeAnAddOnMoveLocks: null,
         beforeABookingLocks: null,
         beforeAnAddOnEnds: null,
         whileItWrites: null,
@@ -181,9 +184,10 @@ export async function aTenantChangingItsPlan(t, options = {}) {
 
     const locks = rowLocks();
     let moveAttempts = 0;
+    let addOnMoveAttempts = 0;
     const lockOf = (who) => {
         const runner = runnerOf(locks, who, undefined, transactions);
-        const writesAChange = who === 'change' || who === 'move';
+        const writesAChange = who !== 'booking';
         return new BookingLock(
             {
                 async run(work) {
@@ -199,6 +203,10 @@ export async function aTenantChangingItsPlan(t, options = {}) {
                     if (who === 'move') {
                         moveAttempts += 1;
                         await hooks.beforeAMoveLocks?.(moveAttempts);
+                    }
+                    if (who === 'add-on move') {
+                        addOnMoveAttempts += 1;
+                        await hooks.beforeAnAddOnMoveLocks?.(addOnMoveAttempts);
                     }
                     if (writesAChange && hooks.fault?.place === 'commit') {
                         transactions.failToCommit(hooks.fault.error);
@@ -576,6 +584,7 @@ export async function aTenantChangingItsPlan(t, options = {}) {
             plans,
             catalogs,
             addOnsAhead,
+            lockOf('add-on move'),
         );
         const offered = new BundleVersionOfferService(
             bookings,
@@ -644,6 +653,8 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         beforeTheLock: (work) => (hooks.beforeTheLock = work),
         beforeAMoveLocks: (work) => (hooks.beforeAMoveLocks = work),
         moveAttempts: () => moveAttempts,
+        beforeAnAddOnMoveLocks: (work) => (hooks.beforeAnAddOnMoveLocks = work),
+        addOnMoveAttempts: () => addOnMoveAttempts,
         beforeABookingLocks: (work) => (hooks.beforeABookingLocks = work),
         beforeAnAddOnEnds: (work) => (hooks.beforeAnAddOnEnds = work),
         whileItWrites: (work) => (hooks.whileItWrites = work),

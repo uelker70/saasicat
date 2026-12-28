@@ -37,6 +37,7 @@ import { followed, valueOf } from './two-at-one-lock.js';
 const { calendar: CALENDAR, dms: DMS } = ADD_ONS;
 const TOLD_ON = utc('2026-11-17');
 const RETIRED_FROM = utc('2027-02-16');
+const DAY = 86_400_000;
 const BOOKING = bookingOf(CALENDAR);
 const NOT_WRITTEN = [503, 'BUNDLE_SWITCH_CONTRACT_NOT_WRITTEN'];
 /** Half the month at 12 less half of it at 10. */
@@ -60,8 +61,11 @@ const toldOf = ({ id, bundleId, version = 1, features, monthlyNet }) => ({
     endsAt: null,
 });
 
-/** Records that the tenant was told, on 17 November, that version 2 replaces its calendar in February. */
-async function toldOfItsReplacement(world) {
+/**
+ * Records that the tenant was told, on 17 November, that version 2 replaces its
+ * calendar from `retiredFrom`, in February unless named.
+ */
+export async function toldOfItsReplacement(world, retiredFrom = RETIRED_FROM) {
     const [{ id: subscriptionId }] = await world.rows('subscriptions', TENANT);
     await inserted(world.pool, 'subscription_notices', {
         id: 'notice-1',
@@ -79,8 +83,8 @@ async function toldOfItsReplacement(world) {
             replacement: toldOf(CALENDAR_2),
             changes: [],
             billingCycle: 'MONTHLY',
-            effectiveAt: RETIRED_FROM.toISOString(),
-            lastDayToCancel: '2027-02-15',
+            effectiveAt: retiredFrom.toISOString(),
+            lastDayToCancel: new Date(retiredFrom.getTime() - DAY).toISOString().slice(0, 10),
         },
         createdAt: TOLD_ON,
         deliveredAt: TOLD_ON,
@@ -101,7 +105,7 @@ export const WAYS = {
     },
     'the early switch to a replacement': {
         options: { retiresVersions: true },
-        prepare: toldOfItsReplacement,
+        prepare: (world) => toldOfItsReplacement(world),
         take: (routes, request) =>
             routes.switchToReplacement(request, BOOKING, { bundleVersionId: CALENDAR_2.id }),
         charged: [],
@@ -119,7 +123,7 @@ async function aTenantSwitching(t, installation, way) {
 }
 
 /** The version the booking of the calendar is on. */
-async function versionBooked(world) {
+export async function versionBooked(world) {
     const bookings = await world.rows('subscription_bundles', TENANT);
     return bookings.find(({ id }) => id === BOOKING).bundleVersionId;
 }

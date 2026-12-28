@@ -1711,7 +1711,7 @@ that moved from the month to the year ends on 1 December of the next year.
 
 The same holds for a version of the plan or of an add-on that was retired and whose date has come: a
 tenant who changes the plan, or takes a version offered to them, is moved to the replacement first,
-whose contract prices the period from that date (`SC-PRIC-062`, `SC-BUN-050`) — after a change that
+whose contract prices the period from that date (`SC-PRIC-062`, `SC-BUN-109`) — after a change that
 was due before that date (`SC-CHG-052`). So is a tenant on a retired version of the plan who ends
 the subscription at once or comes back after its end, on their own or through a checkout offer. At
 49 a month, replaced by 52 from 1 January and back after an end on 1 February, they pay 52 for
@@ -1854,6 +1854,13 @@ _Tested by:_
         - where ${why}, the subscription ends all the same
         - one the port does not name, or that nothing makes, stands in no end’s way
         - at the very moment of the change the subscription’s end settles it, the add-on’s does not
+- `packages/nest/tests/an-add-on-booking-moves-at-its-date.test.js`
+    - the move a tenant’s action has made first
+        - is made where it is due
+        - is made too where another request took the booking off the version meanwhile
+        - is none before the date, in a trial, for a booking that is over, and without a contract in
+          force
+        - is not made where it stays due, and nothing is thrown
 - `packages/nest/tests/an-add-on-version-taken-makes-the-move-that-was-due-first.test.js`
     - a version of an add-on taken between the date of its retirement and the run
         - December costs the replacement, and the version taken counts from January

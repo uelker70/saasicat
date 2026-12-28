@@ -186,7 +186,9 @@ export class BundleVersionSwitchService {
     ): Promise<void> {
         if (!this.dueMoves) return;
         const { sub, booking } = await this.read(tenantId, shown.subscriptionBundleId);
-        if (await this.dueMoves.makeDueMoveOf(tenantId, sub, booking, now)) {
+        const move = await this.dueMoves.makeDueMoveOf(tenantId, sub, booking, now);
+        // One that could not be made keeps nobody from taking the version.
+        if (move === 'made') {
             throw await this.refusedAfterTheRead(tenantId, shown, now);
         }
     }

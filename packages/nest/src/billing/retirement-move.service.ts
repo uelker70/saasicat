@@ -49,14 +49,7 @@
 // those running at the date; what the notice said is an announcement. A tenant
 // that fails is named in the log, and the run goes on.
 
-import {
-    ConflictException,
-    HttpException,
-    Inject,
-    Injectable,
-    Logger,
-    Optional,
-} from '@nestjs/common';
+import { ConflictException, Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
     assertBillingCycle,
     installationZoneOf,
@@ -85,22 +78,20 @@ import {
 import {
     composeTheContract,
     ContractMoved,
-    ContractNotWritten,
     RefusedByItsContract,
     writeTheContract,
 } from './contract-of-a-change.js';
 import {
     countingOnFrom,
-    failureOfTheContract,
+    failureToldApart,
     lastMomentRunning,
     lateContractBeginsAt,
     momentAfter,
-    type ContractFailure,
+    whyNotConcluded,
     type DueChangeFirst,
+    type NotConcluded,
 } from './a-change-a-run-makes.js';
-import { addOnNamedIn } from './add-on-fits-plan.js';
 import { contractUnlessTrialOf, wouldWriteAFirstContract } from './freeze-contract-after.js';
-import { isNoneToSucceed } from '../subscription-contract/subscription-contract.service.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN } from './plan-catalog.module.js';
 import { bindReplacement } from './retirement-binding.js';
 import {
@@ -118,7 +109,6 @@ import {
     SUBSCRIPTION_WRITE_PORT_TOKEN,
     type PendingPlanQueryPort,
 } from './tenant-billing.tokens.js';
-import { partyRefusalByCode, partyRefusalOf, type PartyRefusal } from './party-refusal.js';
 import { AddOnsBesideAChangeService } from './add-ons-beside-a-change.service.js';
 import { noAddOnsOf, type AddOnsOfAPlanChange } from './add-ons-a-plan-change-ends.js';
 import { BookingLock, StandingMoved, type UnderTheBookingLock } from './booking-lock.js';
@@ -129,10 +119,9 @@ const JOB = 'retirement-moves';
 
 /** Why a move was not made, as its audit entry and the log say it. */
 type MoveFailure =
-    | ContractFailure
-    | { readonly reason: PartyRefusal; readonly missing?: unknown }
-    | { readonly reason: 'replacement-not-bookable' | 'no-contract' | 'subscription-moved' }
-    | { readonly reason: 'add-ons-not-ended' | 'failed'; readonly error: string };
+    | NotConcluded
+    | { readonly reason: 'replacement-not-bookable' | 'subscription-moved' }
+    | { readonly reason: 'add-ons-not-ended'; readonly error: string };
 
 /**
  * What became of one move: made, left to a later run because the subscription
@@ -509,7 +498,7 @@ export class RetirementMoveService {
             return { sub, addOns, contract };
         } catch (error) {
             return new MoveNotMade(
-                whyNot(error instanceof RefusedByItsContract ? error.refusal : error),
+                whyNotConcluded(error instanceof RefusedByItsContract ? error.refusal : error),
             );
         }
     }
@@ -551,7 +540,7 @@ export class RetirementMoveService {
             await writeTheContract(this.contractFreeze, contract, lock.tx, 'kept');
         } catch (error) {
             if (error instanceof ContractMoved) throw new StandingMoved();
-            throw new MoveNotMade(whyNot(error));
+            throw new MoveNotMade(whyNotConcluded(error));
         }
         return { sub, ended };
     }
@@ -683,39 +672,12 @@ export class RetirementMoveService {
     }
 }
 
-/**
- * Why the contract of a move was not concluded: with none in force to succeed,
- * the party it cannot name, by what is wrong with it, its own refusal, or a
- * store that failed. In a trial, which ends in none, a store that failed while
- * the party was asked for fails the move.
- */
-function whyNot(error: unknown): MoveFailure {
-    if (isNoneToSucceed(error)) return { reason: 'no-contract' };
-    if (!(error instanceof HttpException || error instanceof ContractNotWritten)) {
-        return { reason: 'failed', error: String(error) };
-    }
-    const failure = failureOfTheContract(error);
-    if (failure.reason === 'contract-refused' && partyRefusalByCode(failure.code ?? '')) {
-        const { reason, extra } = partyRefusalOf(error);
-        return { ...extra, reason };
-    }
-    return failure;
-}
-
-/**
- * One move failing for one reason: the reason by the code a contract refused
- * with and the add-on it refused it for, so a move refused anew for another
- * reason, or for the next add-on once the first is put right, is recorded anew.
- */
-function auditKeyOf(notice: VersionRetiredNotice, failure: MoveFailure): string {
-    const refused = failure.reason === 'contract-refused' ? failure : null;
-    return JSON.stringify([
-        notice.subscriptionId,
-        notice.retirementId,
-        failure.reason,
-        refused?.code ?? null,
-        addOnNamedIn(refused?.params),
-    ]);
+/** One move failing for one reason (`failureToldApart`), so that it is recorded once. */
+function auditKeyOf(
+    { subscriptionId, retirementId }: VersionRetiredNotice,
+    failure: MoveFailure,
+): string {
+    return JSON.stringify([subscriptionId, retirementId, ...failureToldApart(failure)]);
 }
 
 function sameInstant(a: Date | null, b: Date | null): boolean {

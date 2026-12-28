@@ -3,8 +3,9 @@
 // runner — the lock `enforceLimit` takes, the one the conclusion of a checkout
 // offer takes before it reads the add-ons running, and the one a change of
 // plan or plan version is written under, made on a tenant's request or by the
-// runs that make a scheduled change or a retirement's move on its date. So is
-// the switch of an add-on to another version a tenant takes.
+// runs that make a scheduled change or a retirement's move on its date. So are
+// the switch of an add-on to another version a tenant takes, and an add-on
+// retirement's move.
 // Whichever comes second waits for the first to commit, and reads what it
 // wrote. A write that only refers to the row, such as a booking or a promo
 // redemption on another connection, does not wait for it; what keeps a booking

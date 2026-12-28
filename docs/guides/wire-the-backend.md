@@ -2285,11 +2285,12 @@ depends on it:
   it; where a store fails, none of them is booked. The plan stands either way. Each warning is a code
   with its values, for your page to say in its reader's language
   ([what onboarding answers beside the plan](#what-onboarding-answers-beside-the-plan)).
-- **A change scheduled for later, or a retirement's move,** is written on the transaction that holds
-  the lock, with the ends it makes, and stays due for the next run where an add-on cannot be read or
-  ended, or its contract cannot be written: then nothing of it is written. The tenant keeps the
-  add-on and every feature it grants until a later run makes the step with its add-ons and its
-  contract together (`SC-CHG-037`, `SC-SUB-060`, `SC-BUN-098`). The audit entry —
+- **A change scheduled for later, or a retirement's move, of a plan version or of an add-on's,** is
+  written on the transaction that holds the lock, with the ends it makes, and stays due for the next
+  run where an add-on cannot be read or ended, or its contract cannot be written: then nothing of it
+  is written. The tenant keeps the add-on and every feature it grants until a later run makes the
+  step with its add-ons and its contract together (`SC-CHG-037`, `SC-SUB-060`, `SC-BUN-109`,
+  `SC-BUN-098`). The audit entry of a plan's step —
   `SCHEDULED_PLAN_CHANGE_FAILED` or `PLAN_VERSION_RETIREMENT_MOVE_FAILED` — says
   `reason: 'add-ons-not-ended'` with the `error` where that was why, and
   `reason: 'subscription-moved'` where what it stood on moved before every decision. Where another
@@ -5180,17 +5181,21 @@ replacement whatever its sale by then (`SC-BUN-080`, `SC-BUN-051`) — unless th
 add-ons include the replacement whole on that date, where the booking ends instead (below). The move
 writes the contract with the booking's line on the replacement, marked with the retirement, and the
 charge journal charges the booking's periods from the date from that line only, however late the
-move came; where that contract cannot be written, the booking goes back and the next run makes both
-(`SC-BUN-050`). A booking that has ended by the time a run comes, or whose subscription has, is not
+move came. The two are written on one transaction under the lock on the subscription, or neither is
+(`SC-BUN-109`): where the contract cannot be written, the next run tries again, and where the
+subscription, an add-on or a contract moved meanwhile, the same run decides the move again. A booking that has ended by the time a run comes, or whose subscription has, is not
 moved, even past its date: it ran on the retired version until it ended, its periods from the date
 are charged at that version, and the run asks the journal for them once. Each move is audited as
 `BUNDLE_VERSION_RETIREMENT_MOVE` by the actor `job:platform:add-on-retirement-moves`, and one that
 cannot be made once as `BUNDLE_VERSION_RETIREMENT_MOVE_FAILED` — with the reason `no-contract` where
 the subscription has no contract in force on the date: the contract the move writes names the plan
-as well, and nobody agreed to its price (`SC-BUN-092`). Your
-`ContractFreezeSourcePort.loadBookedBundles` sees the moved booking on the replacement and prices
-that version for the plan, as it does any booking; a contract it hands no line for the replacement
-is refused, and the booking goes back.
+as well, and nobody agreed to its price (`SC-BUN-092`). The other reasons are `contract-refused`,
+with the refusal's `code` and `params`; `contract-not-written`, `add-on-not-ended` and `failed`, with
+the store's `error`; `held-not-read` (below); and `subscription-moved`, where what the move stood on
+moved before each of `BOOKING_ATTEMPTS` decisions. The contract takes the price of every add-on for
+the plan from its version, `pricingOverrides` included, and not from your
+`ContractFreezeSourcePort.loadBookedBundles`; one without a price beside the plan leaves the move due
+as `contract-refused` with `BUNDLE_NOT_PRICED_FOR_THIS_PLAN`.
 
 **Switching early.** Until its date, the add-on's notice — in the plan section and on
 `MySubscriptionBundlesPage` — offers the switch to the replacement (`SC-BUN-106`,
@@ -5308,12 +5313,13 @@ the run counts it as failed, logs those bookings once per run, audits `…_FAILE
 booking the tenant moves onto another version, or gives another switch, between the run's read and
 its end is not ended: `cancel` and `endNow` write the end only while the booking stands on the
 version and the switch the run read (`whileOn`). Nothing is credited, no contract is written, the
-run neither counts it as failed nor audits it, no end is recorded, and the next run decides afresh
-(`SC-BUN-090`). Where the booking cannot be ended (`add-on-not-ended`), it is not, nothing is
-recorded, and the step stays due; where the contract of its end cannot be written
-(`contract-not-written`, with `ended: true`), the booking is put back and the step stays due; where
-it cannot be put back either, it stays ended, its end recorded, and the charge journal writes the
-contract that names the end. The add-on page counts a booking ended at its date as ended, and it no
+run neither counts it as failed nor audits it, no end is recorded (`SC-BUN-090`), and it is decided
+afresh: by the same run where a retirement moves it, by the next one where a switch does. Where the
+booking cannot be ended (`add-on-not-ended`), it is not, nothing is recorded, and the step stays due.
+At a retirement's date the end and its contract are written on one transaction, so where the
+contract cannot be written, the booking runs on. At a switch's date (`contract-not-written`, with
+`ended: true`) the booking is put back and the step stays due; where it cannot be put back either, it
+stays ended, its end recorded, and the charge journal writes the contract that names the end. The add-on page counts a booking ended at its date as ended, and it no
 longer keeps the add-on from being deleted; one left on the retired version because it could not be
 read counts as overdue, and does (`SC-BUN-053`, `SC-BUN-051`). Both runs end a booking through
 `CoveredAddOnEndService` and read the version through `BUNDLE_REPOSITORY_TOKEN`, the switch run the

@@ -8,13 +8,14 @@
 //
 // A caller that holds a transaction of its own — a booking, a change of plan or
 // an activation written under the lock on its subscription, or a run that
-// makes a scheduled change or a retirement's move under it — ends them on it,
+// makes a scheduled change or a retirement's move, of a plan or of an add-on,
+// under it — ends them on it,
 // and its commit or rollback is theirs too; it says by the method it calls what
 // a booking that moved does to the rest: refuses the change as changed (a change
 // is one whole), or leaves the others ended (an activation takes what it can).
-// A run that ends one add-on at its date is given a transaction here, and
-// every end of the call is undone where one booking moved. A store that fails
-// rolls back every end of the call either way.
+// The run that makes the switches taken for the end of a term is given a
+// transaction here, and every end of the call is undone where one booking moved.
+// A store that fails rolls back every end of the call either way.
 
 import { ConflictException, Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {

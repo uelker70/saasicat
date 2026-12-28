@@ -8786,7 +8786,7 @@ due change first, and the page is asked again where that moved what it showed.
 | the constructors of `SubscriptionCancellationService`, `EndAtOnceService` and `SubscriptionReturnService`                                | the `PendingPlanMaterializationService` as an optional last argument; without it no due change is made first. The contract store handed to the first is also asked for its `list`                       |
 | the constructors of `VersionSwitchService` and `BundleVersionSwitchService`                                                              | the `RetirementMoveService` or `BundleRetirementMoveService` as an optional last argument; without it no due move is made first                                                                         |
 | the constructor of `TenantBillingController`                                                                                             | both the `PendingPlanMaterializationService` and the `RetirementMoveService` as optional last arguments                                                                                                 |
-| `PendingPlanMaterializationService`, `RetirementMoveService`, `BundleRetirementMoveService`                                              | also `makeDueChangeOf(…)` or `makeDueMoveOf(…)`, which make what is due for one tenant; that of `RetirementMoveService` answers `'none-due'`, `'made'` or `'not-made'`                                  |
+| `PendingPlanMaterializationService`, `RetirementMoveService`, `BundleRetirementMoveService`                                              | also `makeDueChangeOf(…)` or `makeDueMoveOf(…)`, which make what is due for one tenant; both of the moves answer `'none-due'`, `'made'` or `'not-made'`                                                 |
 | `SubscriptionReturnService`                                                                                                              | also `makeWhatWasDueBeforeTheEnd(tenantId, now)`, `recordWhatWaited(tenantId, now)` and `reportWhatIsLeftUncharged(tenantId, now, tx)`; a stand-in for `CheckoutOfferService` needs them                |
 | `resolveEntitlementPlan(input, config, now, options?)`                                                                                   | `options.timeZone`; `input` also reads `pendingBillingCycle`, `billingWindow`, `canceledAt` and `canceledEffectiveAt`, all optional: without them a change settled by a cancellation is granted         |
 | a plan change, a cancellation, an end at once, a return, a version offer taken while a change or a retirement's move is due and not made | made first; then `409 SUBSCRIPTION_CHANGED`, `CANCELLATION_TERMS_CHANGED`, `TENANT_RETURN_DUE_CHANGED`, `VERSION_OFFER_CHANGED` or `BUNDLE_VERSION_OFFER_CHANGED` where that moved what the page showed |
@@ -10008,6 +10008,48 @@ left.
 
 **There is no migration, and no codemod step.** `SC-BUN-106` supersedes `SC-BUN-054`, `SC-BUN-107`
 supersedes `SC-BUN-058`, and `SC-BUN-108` supersedes `SC-BUN-094`.
+
+### An add-on retirement's move is written with its contract
+
+A tenant pays 49 a month for STANDARD and 15 for DMS, whose version is replaced by one at 12 on 1
+December. The run moved DMS first and wrote the contract after. Where the tenant booked an add-on at
+12 in between, the contract was refused, the move was put back, and only the next run made it. Now
+the move and its contract are written on one transaction under the lock on the subscription
+(`SC-BUN-109`), and the same run decides the move again: 73 a month from December, with no failure
+recorded. The end that takes the move's place, where the plan and the other add-ons include the
+replacement whole, is written the same way.
+
+Two more things change with it. An add-on that would have included the replacement and was cancelled
+as the run came no longer ends the booking: it moves, 63 instead of 49 a month. And the contract that
+names such an end keeps the notice period the tenant agreed to. It recorded the one of your
+configuration: with 30 days agreed and none configured, a cancellation on 10 December landed on 1
+January, and now lands on 1 February.
+
+| before                                                                                                     | after                                                                                                                                                                                                              |
+| ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| a move, or the end in its place, whose contract could not be written                                       | nothing is written and nothing is put back; it stays due                                                                                                                                                           |
+| the same where the subscription, an add-on, a contract, a tax rate or a promo code moved while it was made | decided again in the same run, and left due with the reason `subscription-moved` after `BOOKING_ATTEMPTS` decisions                                                                                                |
+| an add-on without a price beside the plan, as the move is made                                             | the move stays due with the reason `contract-refused`, in place of a contract at the price your `ContractFreezeSourcePort` answered                                                                                |
+| the contract of the move, and of the end in its place                                                      | composed with `ContractFreezePort.composeForAChange` and written with `writeOfAChange`; no longer with `freezeOnPlanChange`                                                                                        |
+| audit entry `BUNDLE_VERSION_RETIREMENT_MOVE_FAILED`                                                        | `reason` also `contract-refused`, with the refusal's `code` and `params`, `subscription-moved` and `failed`; `error` beside `contract-not-written`, `add-on-not-ended` and `failed`; without `putBack` and `ended` |
+| a store that failed as the run moved a booking                                                             | fails that one move, in place of the whole run                                                                                                                                                                     |
+| `BundleRetirementMoveService.makeDueMoveOf`                                                                | answers `'none-due'`, `'made'` or `'not-made'` in place of a boolean; `'made'` is what `true` said                                                                                                                 |
+| the constructor of `BundleRetirementMoveService`                                                           | takes the `BookingLock` as its last argument, required                                                                                                                                                             |
+
+Composed through `SaaSiCatModule.forRoot` with the shipped adapters, points 1 and 2 are what can be
+left.
+
+1. **Where your `ContractFreezeSourcePort` prices add-ons by a rule of its own**, put those prices
+   into the add-on version's `pricingOverrides`, as for the switch above.
+2. **Look at the audit log for moves that stay due** with the reason `contract-refused`. The add-on
+   is charged nothing from the date until the move is made.
+3. **Where you build `BundleRetirementMoveService` by hand**, pass the `BookingLock` last.
+   `TenantBillingModule` exports it.
+4. **Where you implement `SubscriptionBundleRepository` or `SubscriptionNoticeRepository`
+   yourself**, write `moveToVersion`, `cancel`, `endNow` and `record` on the transaction they are
+   given, or the booking moves or ends for good where its contract cannot be written.
+
+**There is no migration, and no codemod step.** `SC-BUN-109` supersedes `SC-BUN-050`.
 
 ## What the codemod leaves to you
 

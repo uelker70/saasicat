@@ -325,7 +325,7 @@ export class SubscriberChargeService {
      * starts on or after the date a retirement moves the subscription waits
      * for the contract the move writes, and is charged at the replacement's
      * price once it exists (`SC-PRIC-062`); so does a booking's period from
-     * the date an add-on retirement moves that booking (`SC-BUN-050`).
+     * the date an add-on retirement moves that booking (`SC-BUN-109`).
      *
      * And while a scheduled change is due and not made yet, no period that
      * starts on or after its date is charged, the add-ons' included: from

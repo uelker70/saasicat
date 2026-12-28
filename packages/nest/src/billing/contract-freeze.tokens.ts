@@ -155,10 +155,11 @@ export interface ContractFreezePort {
      * Freezes the agreed service at `effectiveFrom` as the new active
      * `SubscriptionContract` (supersedes the previous one). Runs after the
      * change it records is written and committed: an add-on booked, ended or
-     * moved to another version on its date, an activation. Where this throws,
-     * its caller says what becomes of the change: an add-on's move is put back,
-     * an activation stands. What a tenant takes at once is written with its
-     * contract instead (`composeForAChange`).
+     * switched to a newer version at the end of its term, an activation. Where
+     * this throws, its caller says what becomes of the change: such a switch is
+     * put back, an activation stands. What a tenant takes at once, and a
+     * retirement's move, are written with their contract instead
+     * (`composeForAChange`).
      */
     freezeOnPlanChange(
         tenantId: string,
@@ -182,8 +183,8 @@ export interface ContractFreezePort {
          */
         endsAt: Date | null,
         /**
-         * Where a run writes the contract: an add-on retirement's move, or a
-         * booking's switch to a newer version of its add-on, each on its date.
+         * Where a run writes the contract: a booking's switch to a newer version
+         * of its add-on, on its date.
          */
         terms?: ContractChangeTerms,
     ): Promise<void>;

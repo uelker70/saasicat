@@ -21,6 +21,7 @@ import { cancellationStandsAsRead } from '@saasicat/core';
 import { AdminAuditService, RLS_BYPASS_PORT_TOKEN } from '../dist/admin/index.js';
 import {
     AddOnsBesideAChangeService,
+    BookingLock,
     BundleRetirementMoveService,
     BundleVersionSwitchRunService,
     CONTRACT_FREEZE_PORT_TOKEN,
@@ -59,6 +60,7 @@ import { NAMES_AS_WRITTEN, namesWhere } from './helpers/features-of-the-code.js'
 import { answersEverything, bootable, everythingOnOptions } from './helpers/operator-routes.js';
 import { version } from './helpers/version-offers.js';
 import { scheduledChangeRun } from './helpers/scheduled-change-run.js';
+import { bookingLockOver } from './helpers/subscription-bundle-routes.js';
 
 const JANUARY = utc('2027-01-01');
 /** The date the booking moves at: the end of its January period. */
@@ -329,15 +331,18 @@ async function aTenant(
     const entitlements = entitlementsOf(account, plans);
     const freeze = contractFreezeOver(account, store, entitlements, plans, freezeOptions);
     freezeOfJournal.freeze = freeze;
-    // `whenFrozen` acts once, as the first contract of the run is frozen.
+    // `whenFrozen` acts once, as the first contract of the run is frozen, or
+    // composed to be written with the step.
     let frozen = whenFrozen;
-    const freezeOnPlanChange = freeze.freezeOnPlanChange.bind(freeze);
-    freeze.freezeOnPlanChange = async (...args) => {
-        const act = frozen;
-        frozen = null;
-        await act?.(account);
-        return freezeOnPlanChange(...args);
-    };
+    for (const method of ['freezeOnPlanChange', 'composeForAChange']) {
+        const freezes = freeze[method].bind(freeze);
+        freeze[method] = async (...args) => {
+            const act = frozen;
+            frozen = null;
+            await act?.(account);
+            return freezes(...args);
+        };
+    }
     const notices = noticeStoreOver(account);
     const withFeatures = () => ({
         ...account.subscription,
@@ -348,8 +353,8 @@ async function aTenant(
     });
     let readAgain = whenReadAgain;
     const usage = {
-        // The run lists the subscription, and reads it again once it has
-        // claimed the booking: `whenReadAgain` acts in between, once.
+        // The run lists the subscription, and reads it again as it makes the
+        // step: `whenReadAgain` acts in between, once.
         async findForTenant() {
             const act = readAgain;
             readAgain = null;
@@ -366,6 +371,12 @@ async function aTenant(
     const catalogs = givenPlanCatalogSource(CATALOG);
     const audit = auditLogFailing(audited, 0);
     const toldAhead = addOnsAheadOf(account);
+    const lock = bookingLockOver({
+        subscriptionUsage: { findForTenant: async () => withFeatures() },
+        bookings: store,
+        contracts: account.contracts,
+        transactions,
+    });
     const handBuilt = {
         switch: () =>
             new BundleVersionSwitchRunService(
@@ -398,6 +409,7 @@ async function aTenant(
                 plans.repository,
                 catalogs,
                 toldAhead,
+                lock,
             ),
         plan: () =>
             scheduledChangeRun({
@@ -437,6 +449,7 @@ async function aTenant(
               [AdminAuditService, audit],
               [RLS_BYPASS_PORT_TOKEN, { runWithBypass: (work) => work() }],
               [TRANSACTION_RUNNER_TOKEN, transactions],
+              [BookingLock, lock],
           ])
         : { switch: handBuilt.switch(), move: handBuilt.move(), plan: handBuilt.plan() };
     /** Runs `kind` at `now`: the add-on switches, the add-on moves, or the plan changes due. */
@@ -861,7 +874,7 @@ for (const way of ['switch', 'move']) {
             assert.deepEqual(ends(world.account), [[world.booking.id, THE_DATE.toISOString()]]);
         });
 
-        test('puts the booking back where the contract that names the end cannot be written, and the next run makes both', async (t) => {
+        test('leaves it as it was where the contract that names the end cannot be written, and the next run makes both', async (t) => {
             const world = await aTenant(t, { way, freeze: { fails: 1 } });
             const contracts = (await world.account.contracts.list({ tenantId: 't1' })).length;
 
@@ -879,24 +892,30 @@ for (const way of ['switch', 'move']) {
             assert.deepEqual(ends(world.account), [[world.booking.id, THE_DATE.toISOString()]]);
         });
 
-        test('leaves it ended and recorded where it cannot be put back either, and the account writes the contract that names the end', async (t) => {
-            const world = await aTenant(t, {
-                way,
-                freeze: { fails: 1 },
-                store: { restore: false },
+        // The end of a retirement's move is written with its contract, or not at all.
+        if (way === 'switch') {
+            test('leaves it ended and recorded where it cannot be put back either, and the account writes the contract that names the end', async (t) => {
+                const world = await aTenant(t, {
+                    way,
+                    freeze: { fails: 1 },
+                    store: { restore: false },
+                });
+
+                assert.deepEqual(await world.run(), madeNone(way, 1));
+
+                endsAtTheDate(world.booking);
+                assert.deepEqual(ends(world.account), [[world.booking.id, THE_DATE.toISOString()]]);
+                assert.ok(!namesTheEnd(await contractNow(world.account), world.booking));
+
+                await world.charge(at('2027-02-01T00:30:00.000Z'));
+                const contract = await contractNow(world.account);
+                assert.ok(
+                    namesTheEnd(contract, world.booking),
+                    'the account wrote no such contract',
+                );
+                assert.ok(!contract.lineItems.some((item) => item.kind === 'bundle'));
             });
-
-            assert.deepEqual(await world.run(), madeNone(way, 1));
-
-            endsAtTheDate(world.booking);
-            assert.deepEqual(ends(world.account), [[world.booking.id, THE_DATE.toISOString()]]);
-            assert.ok(!namesTheEnd(await contractNow(world.account), world.booking));
-
-            await world.charge(at('2027-02-01T00:30:00.000Z'));
-            const contract = await contractNow(world.account);
-            assert.ok(namesTheEnd(contract, world.booking), 'the account wrote no such contract');
-            assert.ok(!contract.lineItems.some((item) => item.kind === 'bundle'));
-        });
+        }
     });
 
     // @requirement SC-BUN-095 — An add-on booking ends on its date where the plan already holds its next version

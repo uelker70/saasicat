@@ -416,25 +416,24 @@ export interface SubscriptionBundleRepository {
      * each other, nor two runs over one booking.
      *
      * `options.whileCancellation` is the cancellation the caller read the
-     * booking with — none, or the moment it was declared and the moment it
-     * takes effect — and a condition of the same write: where the booking
-     * ended, was cancelled, or had its cancellation taken back or moved to
-     * another day since that read, nothing is written. A booking read as
-     * cancelled for a later day, and still so, moves and keeps its
-     * cancellation. Every path that reads a booking and then moves it as a
-     * decision of its own hands it in: a newer version taken at once, the
-     * early switch to a retirement's replacement, and the run that makes a
-     * switch scheduled for the end of a term. Two writes leave it out, and
-     * move a booking whatever its cancellation: the put-back of a run's move whose
-     * contract could not be written, which has to succeed, and a retirement's
-     * move on its date, which takes along a booking cancelled for a later
-     * day. Absent, the cancellation does not matter. A store that ignores it
-     * moves the booking whatever its cancellation: one that ended between the
-     * caller's read and this write then stands ended and on `to`. A switch a
-     * tenant takes at once is refused by the platform where the booking moved
-     * before its lock; what a run moves on its date it puts back where the
-     * contract cannot be written, and in a trial, where a switch writes no
-     * contract, it stays so.
+     * booking with — none, or the moment it was declared and the moment it takes
+     * effect — and a condition of the same write: where the booking ended, was
+     * cancelled, or had its cancellation taken back or moved to another day
+     * since that read, nothing is written. A booking read as cancelled for a
+     * later day, and still so, moves and keeps its cancellation. Every path that
+     * reads a booking and then moves it as a decision of its own hands it in: a
+     * newer version taken at once, the early switch to a retirement's
+     * replacement, a retirement's move on its date, and the run that makes a
+     * switch scheduled for the end of a term. One write leaves it out, and moves
+     * a booking whatever its cancellation: the put-back of a run's switch whose
+     * contract could not be written, which has to succeed. Absent, the
+     * cancellation does not matter. A store that ignores it moves the booking
+     * whatever its cancellation: one that ended between the caller's read and
+     * this write then stands ended and on `to`. A switch a tenant takes at once
+     * is refused by the platform where the booking moved before its lock, and a
+     * retirement's move is decided again; a switch made at the end of its term
+     * is put back where the contract cannot be written, and in a trial, where a
+     * switch writes no contract, it stays so.
      *
      * Where `tx` is given, the write and the read it answers from go on it, as
      * `cancel`'s do, and a null leaves the transaction usable; a store that

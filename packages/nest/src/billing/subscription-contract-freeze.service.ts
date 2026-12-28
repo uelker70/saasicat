@@ -1471,7 +1471,7 @@ function markedForAddOnMove(
  * those running. Written without it, the contract would name nothing the
  * journal could price the booking's periods with from then, and they would
  * wait for good; refused, the booking stays on the version it is on
- * (`SC-BUN-050`).
+ * (`SC-BUN-109`).
  */
 function assertTheMovedBookingHasItsLine(
     tenantId: string,

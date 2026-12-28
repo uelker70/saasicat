@@ -40,13 +40,13 @@ import {
 import {
     countingOnFrom,
     failureOfTheContract,
+    failureToldApart,
     lastMomentRunning,
     lateContractBeginsAt,
     untilItsContractHolds,
     type ContractFailure,
     type DueChangeFirst,
 } from './a-change-a-run-makes.js';
-import { addOnNamedIn } from './add-on-fits-plan.js';
 import { AddOnsBesideAChangeService } from './add-ons-beside-a-change.service.js';
 import { noAddOnsOf, type AddOnsOfAPlanChange } from './add-ons-a-plan-change-ends.js';
 import { BookingLock, type UnderTheBookingLock } from './booking-lock.js';
@@ -994,9 +994,7 @@ export class PendingPlanMaterializationService {
 /**
  * One change failing for one reason: the change by everything that tells two
  * scheduled changes apart — plan, version, rhythm and the day it takes effect
- * — and the reason by the code a contract refused with and the add-on it refused
- * it for, so a change refused anew for another reason, or for the next add-on
- * once the first is put right, is recorded anew.
+ * — and the failure by what tells it from the next (`failureToldApart`).
  */
 function auditKeyOf(change: DuePendingPlanChange, failure: ChangeFailure): string {
     return JSON.stringify([
@@ -1005,9 +1003,7 @@ function auditKeyOf(change: DuePendingPlanChange, failure: ChangeFailure): strin
         change.pendingChangeVersionId ?? null,
         change.pendingBillingCycle ?? null,
         change.pendingEffectiveAt ?? null,
-        failure.reason,
-        failure.reason === 'contract-refused' ? failure.code : null,
-        failure.reason === 'contract-refused' ? addOnNamedIn(failure.params) : null,
+        ...failureToldApart(failure),
     ]);
 }
 

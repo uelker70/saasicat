@@ -1,17 +1,18 @@
-// What the runs that change a booking's add-on version on its date hold
-// themselves to: a retirement's move, and a newer version taken for the end of
-// the term. What a tenant takes at once is written with its contract under the
-// lock instead (`writeWithItsContract`), and leaves nothing to put back.
+// What the run that makes a newer version taken for the end of the term holds
+// itself to, and what both runs that move a booking on its date ask of one that
+// ended first. What a tenant takes at once, and a retirement's move, are written
+// with their contract under the lock instead, and leave nothing to put back.
 //
-// Each claims the booking with a write conditional on the version it is on —
-// and the switch on its cancellation standing as it was read — and then writes
-// the contract that names the new one. The two are one: where the contract
-// cannot be written, or the subscription it was decided on moved in between,
-// the booking goes back onto the version it left. A switch whose booking ended
-// before its contract was written, which then has no line to name, is told from
-// one whose contract failed. And where the booking ended before a run made a
-// move due for it, the periods the journal held back for the move are charged
-// at the version it ran on, asked for by the run that finds it so.
+// The run of the switches claims the booking with a write conditional on the
+// version it is on and on its cancellation standing as it was read, and then
+// writes the contract that names the new one. The two are one: where the
+// contract cannot be written, or the subscription it was decided on moved in
+// between, the booking goes back onto the version it left. A switch whose
+// booking ended before its contract was written, which then has no line to
+// name, is told from one whose contract failed. And where the booking ended
+// before a run made a move due for it, the periods the journal held back for the
+// move are charged at the version it ran on, asked for by the run that finds it
+// so.
 
 import type { Logger } from '@nestjs/common';
 import type {

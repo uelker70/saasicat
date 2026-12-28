@@ -142,7 +142,7 @@ export function bookingEndsBy(
  *
  * The run that moves bookings and the journal that charges them both ask it
  * at `now`, and must answer alike: a booking the run no longer moves is one
- * whose periods the journal no longer holds back for the move (`SC-BUN-050`).
+ * whose periods the journal no longer holds back for the move (`SC-BUN-109`).
  */
 export function bookingOverBy(
     booking: Pick<SubscriptionBundleRecord, 'canceledAt' | 'canceledEffectiveAt'>,
