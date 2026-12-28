@@ -115,6 +115,7 @@ import {
 import type { PlanInRhythm } from './add-on-fits-plan.js';
 import { versionOnSale } from './version-on-sale.js';
 import { priceHoldKeyOf } from './charges/charge-entries.js';
+import { agreedFromOn } from './charges/contracts-as-priced.js';
 import { DiscountsAsCharged } from './discounts-as-charged.js';
 import { runsPast, type BookingToConvert } from './trial-conversion.js';
 import type { BundleBookingRefusal } from './bundle-version-not-on-sale.js';
@@ -659,6 +660,10 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
 
     async contractInForceSince(tenantId: string, at: Date): Promise<Date | null> {
         return (await this.contracts.findActiveByTenantId(tenantId, at))?.effectiveFrom ?? null;
+    }
+
+    async underContractFrom(tenantId: string, from: Date, until: Date): Promise<Date | null> {
+        return agreedFromOn(await this.contracts.list({ tenantId }), from, until);
     }
 
     /**

@@ -181,7 +181,9 @@ export class RetirementReminderService {
                 named.replacement,
             )),
         };
-        const anAddOnGetsDearer = notice.addOnsRepriced.some(
+        // Absent where nothing read the add-ons anew and the notice was
+        // recorded before it named them.
+        const anAddOnGetsDearer = notice.addOnsRepriced?.some(
             ({ heldNet, priceNet }) => priceNet > heldNet,
         );
         if (!anAddOnGetsDearer && !retirementCostsTheSubscription(notice, billingCycle)) {

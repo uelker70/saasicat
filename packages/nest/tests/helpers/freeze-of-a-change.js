@@ -50,6 +50,7 @@ export function freezeOfAChange({
             hasContractInForce: async (_tenantId, moment) => inForceAt(moment),
             contractInForceSince: async (_tenantId, moment) =>
                 (await inForceAt(moment)) ? beganAt : null,
+            underContractFrom: async (_tenantId, from) => ((await inForceAt(from)) ? from : null),
         },
     };
 }

@@ -3247,9 +3247,10 @@ retirement, are written together, or neither is, and the next run tries again. A
 booking that starts on or after its date is charged only once that contract exists, and then from
 that line, however late the move came — unless the booking, or the subscription it belongs to, ended
 before any move came: nothing moves it then, and those periods are charged at the version retired,
-which it ran on until it ended. A period that starts before the date is charged at the version
-retired, whenever it is charged. A booking on a subscription in its trial moves without a contract,
-which is frozen when the trial converts. A booking whose notice reached nobody is charged as before.
+which it ran on until it ended. A period in which the tenant was under no contract at any moment is
+not charged (`SC-BUN-092`). One that starts before the date is charged at the version retired,
+whenever it is charged. A booking on a subscription in its trial moves without a contract, which is
+frozen when the trial converts. A booking whose notice reached nobody is charged as before.
 
 _Source:_ #357, #339
 
@@ -3267,6 +3268,9 @@ _Tested by:_
         - a contract the database refuses: nothing stands, and the next run writes the move whole
         - an add-on booked first: the run waits, decides again, and its contract names it
         - the move first: an add-on booked waits, and joins the contract of the new version
+- `packages/nest/tests/a-late-move-charges-no-time-without-a-contract.test.js`
+    - the move of an add-on alone, with none from 20 November to 5 January
+        - charges nothing of December, and January at the 8 of its replacement: moved ${when}
 - `packages/nest/tests/a-retired-add-on-version-is-charged-to-its-date.test.js`
     - a booking’s period from the date it was told
         - waits while the booking is on the version retired, and is charged at the replacement from
@@ -4753,6 +4757,9 @@ _Source:_ #339
 
 _Tested by:_
 
+- `packages/nest/tests/a-late-move-charges-no-time-without-a-contract.test.js`
+    - the move of an add-on alone, with none from 20 November to 5 January
+        - charges nothing of December, and January at the 8 of its replacement: moved ${when}
 - `packages/nest/tests/a-successor-replaces-the-contract-in-force.test.js`
     - a contract a run writes in nobody’s place
         - is refused with SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED where none is in force, and nothing

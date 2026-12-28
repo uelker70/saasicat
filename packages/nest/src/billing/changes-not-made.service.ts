@@ -99,7 +99,10 @@ export class ChangesNotMadeService {
         // Absent in an installation without add-ons.
         @Optional()
         @Inject(SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN)
-        private readonly bookings: Pick<SubscriptionBundleRepository, 'listBySubscription'> | null,
+        private readonly bookings: Pick<
+            SubscriptionBundleRepository,
+            'listBySubscription'
+        > | null = null,
     ) {}
 
     /**

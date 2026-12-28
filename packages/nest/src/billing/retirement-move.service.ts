@@ -637,7 +637,9 @@ export class RetirementMoveService {
      * contract it ends in, each as `decide` answers it. The contract counts and
      * prices from `at`: the date the subscriber was told, so what an add-on
      * costs from then does not depend on when this is made, or the moment no
-     * change was to come any more (`weighWhatWasLeftToAChange`).
+     * change was to come any more (`weighWhatWasLeftToAChange`). Where the
+     * tenant was under no contract then, it prices from the first one after
+     * (`composeTheContract`): nobody agreed to pay for the time before.
      */
     private async composed(
         notice: VersionRetiredNotice,

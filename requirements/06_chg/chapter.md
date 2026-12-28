@@ -1588,6 +1588,9 @@ _Tested by:_
 - `packages/nest/tests/a-late-change-leaves-the-period-that-is-running.test.js`
     - the period a change made late leaves the subscription in
         - ${when}, and each month since the date is charged once
+- `packages/nest/tests/a-late-move-charges-no-time-without-a-contract.test.js`
+    - a change they scheduled themselves was agreed to, and counts from its date
+        - December costs 102 without a contract too: made ${when}
 - `packages/nest/tests/a-scheduled-change-beside-a-contract-written-while-it-was-due.test.js`
     - a scheduled change and the contract in force when it was scheduled for
         - a contract in force since long before: the change takes effect at the moment it was

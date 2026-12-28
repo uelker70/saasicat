@@ -22,6 +22,12 @@ charged from the date and credited afterwards. Periods already charged stay as
 they are. A trial converted on the very date, before the move, is charged with
 the move, so `TrialConversionService.convert` answers no `charges` there.
 
+Time in which the tenant was under no contract stays uncharged, also where the
+move is made late (`SC-SUB-055`): its contract prices from the first contract
+after the date, and its confirmation names that day. The late move of an add-on
+alone charges every month since the new contract at the replacement's price
+(`SC-BUN-109`); it left out those before the move.
+
 An add-on booked that ends another it includes now has the move, or a scheduled
 change that is due, made first, and is refused once with `409
 SUBSCRIPTION_CHANGED` (`SC-CHG-051`): the page then shows the credit that is
@@ -46,8 +52,10 @@ its name, both prices with their rhythm, and the day the new one begins.
   takes the `PlanStepsWaitedForService` last, required. `SubscriberChargeService`,
   `ChangesNotMadeService` and `RetirementReminderService` take one more argument
   last, optional.
+- **Breaking:** `ContractFreezePort` gains `underContractFrom(tenantId, from, until)`.
 - A reminder names the add-ons as they stand when it is sent, not as the notice
-  did.
+  did. A `version-retired` notice recorded before this version has no
+  `addOnsRepriced`, and the card that repeats it does not name the new price.
 
 The steps are in the upgrade guide's section "An add-on costs its price beside the
 replacement from a retirement's date".

@@ -16,13 +16,16 @@ import {
 
 Logger.overrideLogger(false);
 
-/** A contract from `from` whose plan costs `price`, which says it prices from `pricedFrom`. */
-const contractFrom = (from, price, { pricedFrom, until, status } = {}) => ({
+/**
+ * A contract from `from` whose plan costs `price`, which says it prices from
+ * `pricedFrom`; `retirementId` names the retirement whose move wrote it.
+ */
+const contractFrom = (from, price, { pricedFrom, until, status, ...mark } = {}) => ({
     from: utc(from),
     price,
     until: until ? utc(until) : null,
     status,
-    metadata: pricedFrom === undefined ? null : { pricedFrom },
+    metadata: pricedFrom === undefined ? null : { pricedFrom, ...mark },
 });
 const instant = (day) => utc(day).toISOString();
 
@@ -46,12 +49,21 @@ async function februaryAndMarchUnder(contracts) {
         if (status) account.contracts.byId.get(contract.id).status = status;
     }
     await account.renew(utc('2026-03-20'));
-    const priceFrom = (day) =>
-        account.ledger.rows
-            .filter((row) => row.periodStart.getTime() === utc(day).getTime())
-            .map((row) => Number(row.amountNet));
-    return [...priceFrom('2026-02-01'), ...priceFrom('2026-03-01')];
+    const priceFrom = (day) => {
+        const charged = account.ledger.rows.filter(
+            (row) => row.periodStart.getTime() === utc(day).getTime(),
+        );
+        return charged.length === 0 ? 'nothing' : Number(charged[0].amountNet);
+    };
+    return [priceFrom('2026-02-01'), priceFrom('2026-03-01')];
 }
+
+const ENDED_IN_JANUARY = contractFrom('2026-01-01', 99, {
+    until: '2026-01-20',
+    status: 'terminated',
+});
+const priced = { pricedFrom: instant('2026-02-01') };
+const moved = { ...priced, retirementId: 'ret-1' };
 
 // @requirement SC-PRIC-147 — From its date a scheduled change costs its own price, whichever job is first
 describe('which contract prices a period where one says it prices from before it began', () => {
@@ -129,6 +141,33 @@ describe('which contract prices a period where one says it prices from before it
             'a date after it begins changes nothing',
             [OLD, contractFrom('2026-02-10', 49, { pricedFrom: instant('2026-02-20') })],
             99,
+            49,
+        ],
+        [
+            'one a move wrote prices no month that no contract was in force in',
+            [ENDED_IN_JANUARY, contractFrom('2026-03-01', 49, moved)],
+            'nothing',
+            49,
+        ],
+        [
+            'but one a contract was in force in until its first hours',
+            [
+                contractFrom('2026-01-01', 99, { until: '2026-02-02', status: 'terminated' }),
+                contractFrom('2026-03-10', 49, moved),
+            ],
+            49,
+            49,
+        ],
+        [
+            'and one it began in itself',
+            [ENDED_IN_JANUARY, contractFrom('2026-02-28', 49, moved)],
+            49,
+            49,
+        ],
+        [
+            'one of a change the subscriber asked for prices from its date all the same',
+            [ENDED_IN_JANUARY, contractFrom('2026-03-10', 49, priced)],
+            49,
             49,
         ],
         [

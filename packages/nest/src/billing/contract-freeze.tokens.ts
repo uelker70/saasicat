@@ -152,6 +152,15 @@ export interface ContractFreezePort {
     contractInForceSince(tenantId: string, at: Date): Promise<Date | null>;
 
     /**
+     * The first moment from `from` on, before `until`, at which the tenant was
+     * under a contract; null where they were under none. Asked for a change
+     * nobody agreed to that is made late, which prices no time before it. A
+     * contract that prices from before it began, for a change the subscriber
+     * asked for, counts from there.
+     */
+    underContractFrom(tenantId: string, from: Date, until: Date): Promise<Date | null>;
+
+    /**
      * Freezes the agreed service at `effectiveFrom` as the new active
      * `SubscriptionContract` (supersedes the previous one). Runs after the
      * change it records is written and committed: an add-on booked, cancelled or
@@ -253,6 +262,10 @@ export interface ChangeOfAContract extends Pick<ContractTarget, 'plan' | 'planVe
      * the account: a port has nothing to say of it. So a date that passed
      * before a run came is not named here but in `addOnsEndAt` and `terms`,
      * unless the plan itself is priced from it.
+     *
+     * For a change made only in place of a contract in force
+     * (`onlyAsSuccessor`), the freeze is handed the first moment from then on
+     * that the tenant was under a contract, where that is later.
      */
     readonly boundAt: Date;
     /** The add-ons it ends, as its preview named them. */

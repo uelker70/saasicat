@@ -1705,6 +1705,8 @@ Where it stops:
 - where a change of the subscriber's own takes the subscription off the version by the date, the
   booking dialog names no price from it;
 - the prices are those of the catalogue, before a promo code or a special term;
+- a notice recorded before the platform named these prices stays as it was sent, so the card that
+  repeats it names none; the reminder does;
 - the message itself is the application's, which is handed the add-ons with the notice
   (`addOnsRepriced`).
 
@@ -1730,6 +1732,8 @@ _Tested by:_
           they stand now
         - is not sent where an add-on only gets cheaper: staying put costs nothing
         - names the cheaper add-on as well where the plan is what gets dearer
+        - names them where the notice was recorded before it named any
+        - is sent for a dearer plan from such a notice, though nothing reads the add-ons anew
 - `packages/nest/tests/an-operator-announces-a-retirement.test.js`
     - the add-ons that cost another amount beside the replacement
         - are named to the operator and to the subscriber, dearer and cheaper alike, with both
@@ -1767,9 +1771,13 @@ leaves out a subscription with no contract in force and none that begins later, 
 still waiting is not sent and no reminder goes out. The move asks again on the date: with no
 contract in force then, the subscription stays on the version retired, charged nothing, the move is
 written to the audit log once with the reason `no-contract`, and every run asks again, so the first
-one after a contract is in force moves it. A contract that begins later does not count on the date:
-the move waits until it has begun, rather than write one for the time until then. A trial is told
-and moved as before, since its contract is written when it converts.
+one after a contract is in force moves it. However late a move is made, its contract prices from the
+date told or, where no contract was in force then, from the first one after it, which its
+confirmation names; and a period that lies wholly between two contracts is charged by none. With a
+contract run out on 20 November, a replacement at 99 from 1 December and the next contract written
+on 5 January, December costs nothing and January 99. A contract that begins later does not count on
+the date: the move waits until it has begun, rather than write one for the time until then. A trial
+is told and moved as before, since its contract is written when it converts.
 
 Where it stops: an installation whose platform writes no contracts tells and moves every
 subscription; and until the subscription has a contract or leaves the version, it counts among the
@@ -1781,6 +1789,13 @@ _Source:_ #339
 
 _Tested by:_
 
+- `packages/nest/tests/a-late-move-charges-no-time-without-a-contract.test.js`
+    - a move made late charges what the tenant was under a contract for
+        - under none ${when}: ${charged.join(' / ')}
+        - nor January, wholly in a gap after the date, though the contract prices from December
+        - with two gaps, it prices from the contract between them, and charges no month in the
+          second
+        - made once the subscription has ended, it charges the month it ended in alone
 - `packages/nest/tests/a-retirement-is-offered-where-it-is-wired.test.js`
     - where retiring is wired, it also takes effect
         - what announces and reminds asks who has a contract, over the contracts the platform writes

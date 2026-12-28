@@ -97,20 +97,44 @@ export async function composeTheContract(
         await contractFreeze.assertPartyFor(tenantId, null);
         return null;
     }
-    let composed: ContractOfAChange | null;
     try {
-        composed = await contractFreeze.composeForAChange(tenantId, change, intended);
+        const boundAt = await pricesFrom(contractFreeze, tenantId, change, intended);
+        const composed = await contractFreeze.composeForAChange(
+            tenantId,
+            { ...change, boundAt },
+            intended,
+        );
+        if (composed) return { ...composed, next: pricedFromItsDate(composed.next, boundAt) };
     } catch (error) {
         if (error instanceof HttpException) throw new RefusedByItsContract(error);
         throw new ContractNotWritten(error);
     }
-    if (composed) return { ...composed, next: pricedFromItsDate(composed.next, change.boundAt) };
     const named = change.planVersionId ?? 'none named';
     throw new ContractNotWritten(
         new Error(
             `No version of plan '${change.plan}' (${named}) can be read that the change would ` +
                 'bind, so no contract can name it.',
         ),
+    );
+}
+
+/**
+ * From when the contract of `change` prices: from the moment the change is
+ * bound, however late the contract begins. One made only in place of a contract
+ * in force was agreed to by nobody, so it prices no time before the tenant was
+ * under one again. Decided here, for every way alike, and before the contract
+ * is composed: it then names the add-ons and counts the discounts of that time,
+ * and states to the subscriber the day the account charges from.
+ */
+async function pricesFrom(
+    contractFreeze: Pick<ContractFreezePort, 'underContractFrom'>,
+    tenantId: string,
+    { boundAt, onlyAsSuccessor }: ChangeOfAContract,
+    { effectiveFrom }: IntendedContract,
+): Promise<Date> {
+    if (!onlyAsSuccessor || boundAt >= effectiveFrom) return boundAt;
+    return (
+        (await contractFreeze.underContractFrom(tenantId, boundAt, effectiveFrom)) ?? effectiveFrom
     );
 }
 

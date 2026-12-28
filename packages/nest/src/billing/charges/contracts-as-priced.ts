@@ -9,10 +9,16 @@
 // written, and its plan line says from when it prices. Pure, and read nowhere
 // but in the account: which contract was in force on a day is still what the
 // contracts say.
+//
+// A change the subscriber asked for prices from its date whatever was in force
+// since: they agreed to it. To the move of a retirement nobody agreed, so it
+// prices only the time the tenant was under a contract anyway (`SC-SUB-055`).
+// Its line says the first moment of that (`agreedFromOn`), and a period in a gap
+// between two contracts is charged by none (`isAgreedToIn`).
 
 import { neverInForce, planPricedFrom } from '@saasicat/core';
 
-import type { ContractCharged } from './charge-entries.js';
+import { isRetirementLine, type ContractCharged } from './charge-entries.js';
 import { byEffectiveFrom } from './running-discounts.js';
 
 /**
@@ -95,4 +101,43 @@ function besideTheLate<T extends ContractCharged>(
         status: 'superseded',
         effectiveUntil: effectiveFrom < pricesFrom ? pricesFrom : effectiveFrom,
     };
+}
+
+/**
+ * The first moment from `from` on, before `until`, that one of `contracts` was
+ * agreed for; null where none was.
+ */
+export function agreedFromOn(
+    contracts: readonly ContractCharged[],
+    from: Date,
+    until: Date,
+): Date | null {
+    return contracts
+        .filter((contract) => isAgreedToIn([contract], { start: from, end: until }))
+        .map(beganAsAgreed)
+        .reduce<Date | null>((first, began) => {
+            const agreed = began > from ? began : from;
+            return first && first <= agreed ? first : agreed;
+        }, null);
+}
+
+/** Whether one of `contracts`, as written, was agreed for any moment from `start` up to `end`. */
+export function isAgreedToIn(
+    contracts: readonly ContractCharged[],
+    { start, end }: { readonly start: Date; readonly end: Date },
+): boolean {
+    return contracts.some(
+        (contract) =>
+            contract.status !== 'scheduled' &&
+            !neverInForce(contract) &&
+            beganAsAgreed(contract) < end &&
+            (contract.effectiveUntil === null || start < contract.effectiveUntil),
+    );
+}
+
+/** From when the subscriber agreed to `contract`: the date of a change they asked for, else its beginning. */
+function beganAsAgreed(contract: ContractCharged): Date {
+    const plan = contract.lineItems.find(({ kind }) => kind === 'plan');
+    const pricesFrom = plan && !isRetirementLine(plan) ? planPricedFrom(contract) : null;
+    return pricesFrom ?? contract.effectiveFrom;
 }

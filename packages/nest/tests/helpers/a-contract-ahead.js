@@ -174,6 +174,7 @@ export async function aTenantWithAContractAhead(
     freezeOfJournal.freeze = {
         hasContractInForce: (...args) => freeze.hasContractInForce(...args),
         contractInForceSince: (...args) => freeze.contractInForceSince(...args),
+        underContractFrom: (...args) => freeze.underContractFrom(...args),
         assertPartyFor: (...args) => freeze.assertPartyFor(...args),
         freezeOnPlanChange: (...args) => {
             frozen.push(args);

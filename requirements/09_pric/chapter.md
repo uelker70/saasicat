@@ -6864,6 +6864,8 @@ Where it stops:
 
 - a period of the add-on that began before the date keeps its price to its end, and nothing of it is
   prorated;
+- a period in which the tenant was under no contract at any moment is not charged, however late the
+  move is made (`SC-SUB-055`);
 - an add-on booked between the date and a late move costs for its first period what the tenant was
   shown;
 - an add-on that moves to a newer version between the date and a late move is charged at its price

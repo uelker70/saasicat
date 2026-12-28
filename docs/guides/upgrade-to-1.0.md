@@ -10216,12 +10216,26 @@ replacement includes is therefore no longer charged from the date and credited o
 move; it is not charged at all. The deletion of a tenant waits for no move and charges what is open
 as it stands.
 
+**Time without a contract stays uncharged** (`SC-SUB-055`). A contract can run out on 20 November
+while the subscription runs on, and the next be written on 5 January, as the tenant books an add-on.
+The move is then made after that, and its contract prices from 5 January, not from 1 December, and
+says so on the confirmation: December costs nothing. Neither does a month that lies wholly between
+two contracts after the date. An add-on's own move made late charges from the new contract on as
+well: where Warehouse is replaced at 8 on 1 December and moved only in February, January costs those
+8 for it, which it left out before (`SC-BUN-109`). A change of plan the tenant scheduled themselves
+counts from its date as before.
+
 A period charged before the update stays as it was charged.
 
 **The subscriber is told before the date** (`SC-SUB-062`): the notice, the reminder and the card
 beside the plan name each add-on that will cost another amount, with both prices and the first day at
 the new one, and the booking dialog says it of an add-on booked meanwhile. The reminder also goes out
 where only an add-on gets dearer.
+
+**A `version-retired` notice recorded before the update names no such add-on.** It stays as it was
+sent, without `addOnsRepriced`. `GET billing/usage` answers its `retirement` without the field, so
+the card beside the plan does not name the new price, while the reminder does: it reads the add-ons
+as they stand when it is sent. The booking dialog names it as well.
 
 | before                                                                                                                            | after                                                                                                                                                                                                                                       |
 | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -10234,6 +10248,7 @@ where only an add-on gets dearer.
 | ending an add-on at once under a withdrawal while a move is due                                                                   | the move is made first; where that moved what the page showed, `409 CANCELLATION_TERMS_CHANGED`                                                                                                                                             |
 | `POST billing/subscription-bundles`, where it ends another add-on while a change or a move of the plan is due                     | what is due is made first; where that moved the subscription, `409 SUBSCRIPTION_CHANGED` once, nothing booked                                                                                                                               |
 | `TrialConversionService.convert`, where the plan's version is replaced from the day the trial ended and the move is still to come | `charges` is empty; the move writes the first charges                                                                                                                                                                                       |
+| `ContractFreezePort`                                                                                                              | `+ underContractFrom(tenantId, from, until)`, point 5 below                                                                                                                                                                                 |
 | the constructor of `SubscriberChargeService`                                                                                      | takes the `VersionRetirementRepository` as its last argument, optional; without it nothing waits for a move                                                                                                                                 |
 | the constructor of `ChangesNotMadeService`                                                                                        | takes the `SubscriptionBundleRepository` as its last argument, optional                                                                                                                                                                     |
 | the constructor of `RetirementReminderService`                                                                                    | takes the `VersionRetirementService` as its last argument, optional; without it a reminder names the add-ons as the notice did                                                                                                              |
@@ -10246,11 +10261,18 @@ where only an add-on gets dearer.
    only from the plan section.
 2. **Where a page of yours shows the retirement or the booking dialog**, show `addOnsRepriced` of
    `retirement` (`GET billing/usage`) and `priceAtRetirement` of the preview. The shipped pages do.
+   Read `addOnsRepriced` as optional there, although the type requires it: a retirement announced
+   before the update is answered without it.
 3. **Where your code or a test reads `'not-the-plan'`**, take it out; the compiler names the places.
    A tenant page of your own says for a move what it says for a change: nothing is charged from the
    date on.
 4. **Where you build one of the services above by hand**, or one of the notices in a fixture, pass
    what the table names.
+5. **Where you implement `ContractFreezePort` yourself**, a stand-in in your tests included,
+   implement `underContractFrom`: the first moment from `from` on, before `until`, at which the
+   tenant was under a contract, or `null`. A contract whose plan line names an earlier
+   `pricedFrom`, for a change the subscriber asked for, counts from there.
+   `SubscriptionContractFreezeService` implements it.
 
 **There is no migration, and no codemod step.** `SC-PRIC-154` and `SC-SUB-062` are new.
 

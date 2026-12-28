@@ -36,12 +36,13 @@ import {
     comesOff,
     entryKeyOf,
     isRecord,
+    isRetirementLine,
     lineById,
     sameInstant,
     type AccountEntry,
     type ContractCharged,
 } from './charge-entries.js';
-import { lateContracts } from './contracts-as-priced.js';
+import { isAgreedToIn, lateContracts } from './contracts-as-priced.js';
 import {
     MAX_CYCLES,
     discountInAddOnPeriod,
@@ -1187,7 +1188,8 @@ function deriveDiscountCharges(
  * The periods of one source still to charge: from `from` — where the journal
  * left off, or where the source's chain begins — up to and including the
  * window it is in now, each to where `nextEnd` says one from its start ends.
- * None that starts after `now`, or at or after `endsAt`.
+ * None that starts after `now`, or at or after `endsAt`, and none nobody agreed
+ * to pay for (`isAgreedToIn`).
  *
  * A window a renewal skipped ahead of is walked period by period. A walk that
  * does not land on the window's start — the window was opened afresh, as a
@@ -1218,7 +1220,10 @@ function periodsToCharge(args: {
         start = end;
     }
     if (from <= window.start) periods.push(window);
-    return periods.filter((period) => isChargeable(period, input, endsAt));
+    const { contracts, contractsAsWritten = contracts } = input;
+    return periods.filter(
+        (period) => isChargeable(period, input, endsAt) && isAgreedToIn(contractsAsWritten, period),
+    );
 }
 
 function isChargeable(
@@ -1367,9 +1372,9 @@ function firstPlanPeriodStart(
  * the period has ended prices nothing in it, and neither does one that was in
  * force on no day: the contract that replaced it before it began does.
  *
- * Except where a move has taken the line in force off the subscription, or off
- * the booking, by the time the period starts (`retiredBy`): a retirement's, or
- * a booking's switch taken for the end of its term. The period is the new
+ * Except where a move has taken that line off the subscription, or off the
+ * booking, by the time the period starts (`retiredBy`): a retirement's, or a
+ * booking's switch taken for the end of its term. The period is the new
  * version's from that moment, and the move to it is written by a run that comes
  * some time after: only the contract that move writes — marked with it — prices
  * the period, however late it came, and the period stays uncharged until it
@@ -1398,8 +1403,9 @@ function lineFor(
         if (awaited && !awaited.marks(line)) continue;
         const left = retiredBy(line, period);
         if (!left) return { contract, line };
-        // The version this move led to was left by then too.
-        if (awaited) awaited = left;
+        // Left by then as well: the version this move led to, or the one named by
+        // the contract that took effect within the period.
+        awaited = left;
     }
     return null;
 }
@@ -1512,11 +1518,6 @@ function retiredLines(input: ChargeDerivationInput): LeftBy {
         );
         return by ? { marks: (other) => isWrittenBy(other, by.retirementId) } : null;
     };
-}
-
-/** Whether a retirement wrote the plan line: its move, or the switch it offers. */
-function isRetirementLine(line: ContractLineItemRecord): boolean {
-    return isRecord(line.metadata) && typeof line.metadata.retirementId === 'string';
 }
 
 /** Whether the retirement `retirementId` wrote the line: a plan line, or an add-on's. */

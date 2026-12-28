@@ -61,6 +61,7 @@ async function aRun({
     names = NAMES_AS_WRITTEN,
     bookings = null,
     addOns = null,
+    readsAddOns = true,
 } = {}) {
     const record = await (delivered ? told : recorded)(...notices);
     const service = new RetirementReminderService(
@@ -72,7 +73,7 @@ async function aRun({
         null,
         underContract,
         names,
-        retirementServiceOver({ subs, record, bookings, versions: addOns }),
+        readsAddOns ? retirementServiceOver({ subs, record, bookings, versions: addOns }) : null,
     );
     return { service, record, port, subs };
 }
@@ -432,8 +433,9 @@ describe('a reminder of a retirement, for the add-ons beside the plan', () => {
         findVersionById: async (id) => (ADD_ONS[id] ? { id, ...ADD_ONS[id] } : null),
     };
     /** `t1` holding the add-on versions `ids`, booked after it was told. */
-    const holding = (ids, notice = NOTHING_DEARER) =>
+    const holding = (ids, notice = NOTHING_DEARER, options = {}) =>
         aRun({
+            ...options,
             notices: [noticeFor('t1', notice)],
             addOns,
             bookings: {
@@ -487,6 +489,27 @@ describe('a reminder of a retirement, for the add-ons beside the plan', () => {
         await service.remindDue(REMIND_AT);
 
         assert.deepEqual(repricedIn(port), [[['Warehouse', 5, 3, '2026-07-01']]]);
+    });
+
+    test('names them where the notice was recorded before it named any', async () => {
+        const { service, port } = await holding(['bv-signing'], {
+            ...NOTHING_DEARER,
+            addOnsRepriced: undefined,
+        });
+
+        assert.deepEqual(await service.remindDue(REMIND_AT), { told: 1, failed: 0 });
+        assert.deepEqual(repricedIn(port), [[['Signing', 5, 12, '2026-07-01']]]);
+    });
+
+    test('is sent for a dearer plan from such a notice, though nothing reads the add-ons anew', async () => {
+        const { service, port } = await holding(
+            ['bv-signing'],
+            { addOnsRepriced: undefined },
+            { readsAddOns: false },
+        );
+
+        assert.deepEqual(await service.remindDue(REMIND_AT), { told: 1, failed: 0 });
+        assert.equal(port.sent.length, 1);
     });
 });
 

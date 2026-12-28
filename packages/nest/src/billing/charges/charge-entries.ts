@@ -81,6 +81,11 @@ export function priceHoldKeyOf(retirementId: string): string {
     return `retirement-hold:${retirementId}`;
 }
 
+/** Whether a retirement wrote the plan line: its move, or the switch it offers. */
+export function isRetirementLine(line: Pick<ContractLineItemRecord, 'metadata'>): boolean {
+    return isRecord(line.metadata) && typeof line.metadata.retirementId === 'string';
+}
+
 /** The add-on price a retirement's switch holds, per period of its line's rhythm. */
 export interface AddOnHold {
     /** The booking that switched: the only one the price is held for. */
