@@ -1,6 +1,7 @@
-// The contract a change of plan or version ends in, written with the change.
+// The contract a change of plan or version ends in, written with the change —
+// the early switch to a retired version's replacement is one.
 //
-// A change and its contract are one (`SC-CHG-036`). Left standing without its
+// A change and its contract are one (`SC-CHG-048`). Left standing without its
 // contract, the subscription would name the new plan while the contract in
 // force — what the entitlements read first and the account charges from —
 // still names the old one: the tenant would pay for what they left, or get

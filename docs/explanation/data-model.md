@@ -576,11 +576,12 @@ heldCount < maxRedemptions)` — as a single guarded UPDATE, exactly-once under
     invariant 7, `cancelSubscription` and `convertTrial` write and read on the
     transaction they are given, so a booking or a change and the ends it makes
     stand or fall with the transaction that holds the lock, and the next holder
-    sees them only once that commits. A change of plan or plan version writes
-    its contract there too, through `SubscriptionContractRepository.supersede`
-    and `create` on that transaction (`SC-CHG-036`, `SC-CHG-037`). What a write was decided on — the
-    subscription, the add-ons running and the tenant's contracts running — is
-    read again on that transaction, the contracts through
+    sees them only once that commits. A change of plan or plan version, the
+    early switch to a retired version's replacement included, writes its
+    contract there too, through `SubscriptionContractRepository.supersede` and
+    `create` on that transaction (`SC-CHG-048`, `SC-CHG-037`). What a write was
+    decided on — the subscription, the add-ons running and the tenant's
+    contracts running — is read again on that transaction, the contracts through
     `SubscriptionContractRepository.list` with it; where any moved, nothing is
     written. The subscription is the record `findByTenantId` and
     `findByTenantIdLocked` answer, compared whole: both carry the change it

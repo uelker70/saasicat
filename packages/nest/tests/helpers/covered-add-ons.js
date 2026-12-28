@@ -533,14 +533,11 @@ function soldFrom(plans) {
  * What the subscription store writes: the plan, its version and, where the
  * change opens one, its window. The clock moves on by a millisecond with every
  * write, as it does between two statements, so a second reading of it is a
- * different moment. `takeBackFails` fails every write that puts a move back
- * (`restoresQuotedVersion`), as a store that is down does; `versionIdOf` names
- * the version a write binds; left out, it is the one quoted. A change scheduled
- * sets the pending fields, and claims nothing where `scheduleUnclaimed`, as a
- * row moved meanwhile does; a change made now claims nothing where
- * `changeUnclaimed`, or where the subscription is no longer bound to the
- * version it expects
- * (`expectedPlanVersionId`).
+ * different moment. `versionIdOf` names the version a write binds; left out,
+ * it is the one quoted. A change scheduled sets the pending fields, and claims
+ * nothing where `scheduleUnclaimed`, as a row moved meanwhile does; a change
+ * made now claims nothing where `changeUnclaimed`, or where the subscription is
+ * no longer bound to the version it expects (`expectedPlanVersionId`).
  *
  * A write handed a transaction of `transactions` (`transactionsOver`) goes on
  * it, and is undone with it; one handed none is written beside it, as on
@@ -551,7 +548,6 @@ export function subscriptionStore(
     account,
     t,
     {
-        takeBackFails = false,
         scheduleUnclaimed = false,
         changeUnclaimed = false,
         versionIdOf = (input) => input.quotedPlanVersionId ?? `pv-${input.planId.toLowerCase()}`,
@@ -591,7 +587,6 @@ export function subscriptionStore(
         if (changeUnclaimed || movedOff) {
             return { plan: account.subscription.plan, billingCycle: input.cycle, claimed: false };
         }
-        if (input.restoresQuotedVersion && takeBackFails) throw new Error('connection reset');
         calls.changes.push(input);
         Object.assign(account.subscription, {
             plan: input.planId,

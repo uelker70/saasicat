@@ -56,7 +56,7 @@ const compiled = (given) =>
 /** The plan repository in scope. */
 const repositoryOf = (moduleRef) => moduleRef.get(PLAN_REPOSITORY_TOKEN, { strict: false });
 
-// @requirement SC-CHG-036 — A plan change made at once is written with its contract, or not at all
+// @requirement SC-CHG-048 — A plan change made at once is written with its contract, or not at all
 describe('an installation that freezes contracts', () => {
     test('without the `catalog` option reads the plan versions of its persistence bundle', async () => {
         const inTheBundle = planVersionReads();

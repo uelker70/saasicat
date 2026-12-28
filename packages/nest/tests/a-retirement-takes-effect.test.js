@@ -6,7 +6,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import 'reflect-metadata';
-import { Logger } from '@nestjs/common';
+import { BadRequestException, Logger } from '@nestjs/common';
 import { scheduledChangeAfterWrite, subscriptionGone } from '@saasicat/core';
 
 import {
@@ -31,6 +31,7 @@ import {
 } from './helpers/retirement-fixtures.js';
 import { incompleteAddressRefusal, unsupportedTaxCase } from './helpers/tax-adapter.js';
 import { auditLogFailing } from './helpers/audit-log.js';
+import { freezeOfAChange } from './helpers/freeze-of-a-change.js';
 import { rowLocks, rowsUnder, runnerOf } from './helpers/row-locks.js';
 import { bookingLockOver } from './helpers/subscription-bundle-routes.js';
 
@@ -147,6 +148,10 @@ async function aRun({
               }),
     );
     return { service, writes, subs, record, ...effects };
+}
+
+async function storeGone() {
+    throw new Error('database gone');
 }
 
 async function rejection(promise) {
@@ -814,20 +819,27 @@ describe('the move at the date', () => {
     });
 });
 
-/** The switch over `sub`, with the retirement pending until DATE, and the add-ons `bookings` holds. */
+/**
+ * The switch over `sub`, with the retirement pending until DATE, and the
+ * add-ons `bookings` holds. `check` and `write` are what its contract meets as
+ * it is composed and as it is written (`freezeOfAChange`); `keepsContracts:
+ * false` is an installation without contracts.
+ */
 function aSwitch({
     sub = subscriptionOf('t1'),
     notice = noticeFor('t1'),
     claims,
-    party,
-    freeze,
+    check,
+    write,
+    keepsContracts = true,
     blockedPlans = null,
     ended,
     bookings = null,
     addOnsAhead = null,
     settings = null,
 } = {}) {
-    const effects = sideEffects({ party, freeze });
+    const { charges, recorded } = sideEffects();
+    const { calls, port } = freezeOfAChange({ check, write });
     const subs = [sub];
     const writes = writesOver(subs, claims, ended);
     const retirements = {
@@ -842,10 +854,9 @@ function aSwitch({
         retirements,
         usageOver(subs),
         writes,
-        effects.entitlements,
         blockedPlans,
-        effects.contractFreeze,
-        effects.charges,
+        keepsContracts ? port : null,
+        charges,
         bookings,
         bookings && ADD_ONS,
         addOnsAhead,
@@ -855,7 +866,7 @@ function aSwitch({
         null,
         bookingLockOver({ subscriptionUsage: usageOver(subs), bookings }),
     );
-    return { service, writes, sub, ...effects };
+    return { service, writes, sub, recorded, ...calls };
 }
 
 /** Reports, sold for Standard only, and Exports, which any plan may book. */
@@ -898,10 +909,10 @@ function bookingsEnding(periodEnd, ...bundleVersionIds) {
     };
 }
 
-// @requirement SC-SUB-032 — A subscriber may switch to the replacement early, at no more than they paid
+// @requirement SC-SUB-059 — A subscriber may switch to the replacement early, at no more than they paid
 describe('the free switch before the date', () => {
     test('moves at once, keeps the term, and holds the price until the date where the replacement costs more', async () => {
-        const { service, writes, frozen, recorded } = aSwitch();
+        const { service, writes, composed, written, recorded } = aSwitch();
 
         const result = await service.switchNow('t1', 'pv-9', BEFORE);
 
@@ -926,64 +937,69 @@ describe('the free switch before the date', () => {
             quotedPlanVersionId: 'pv-9',
             quotedVersionOnly: true,
         });
-        assert.deepEqual(frozen, [
+        assert.deepEqual(composed, [
             [
                 't1',
-                'PLUS',
-                'MONTHLY',
-                BEFORE,
-                null,
                 {
-                    retirementId: 'ret-1',
-                    kind: 'switch',
-                    priceHold: { amountNet: 3, until: DATE, lastDay: '2026-06-30' },
+                    plan: 'PLUS',
+                    planVersionId: 'pv-9',
+                    boundAt: BEFORE,
+                    addOnsEnding: [],
+                    addOnsEndAt: BEFORE,
+                    addOnMoved: null,
+                    terms: {
+                        retirementId: 'ret-1',
+                        kind: 'switch',
+                        priceHold: { amountNet: 3, until: DATE, lastDay: '2026-06-30' },
+                    },
+                    onlyAsSuccessor: false,
                 },
+                { cycle: 'MONTHLY', effectiveFrom: BEFORE, endsAt: null },
             ],
         ]);
+        assert.deepEqual(written, [['t1', 'PLUS', 'MONTHLY', BEFORE, null, undefined]]);
         assert.deepEqual(recorded, ['t1']);
     });
 
-    test('asks the party about the contract it writes, before anything moves', async () => {
-        const asked = [];
-        const { service, frozen, writes } = aSwitch({
-            sub: subscriptionOf('t1', { billingCycle: 'YEARLY' }),
-            party: async (...args) => {
-                asked.push({ args, writtenBefore: writes.calls.length });
-            },
+    test('asks for its contract before anything moves', async () => {
+        const writtenBefore = [];
+        const { service, writes } = aSwitch({
+            check: async () => writtenBefore.push(writes.calls.length),
         });
 
         await service.switchNow('t1', 'pv-9', BEFORE);
 
-        const [, , cycle, effectiveFrom, endsAt] = frozen[0];
-        assert.deepEqual(asked, [
-            { args: ['t1', { effectiveFrom, cycle, endsAt }], writtenBefore: 0 },
-        ]);
+        assert.deepEqual(writtenBefore, [0]);
     });
 
     test('holds the difference of the subscriber’s own rhythm', async () => {
-        const { service, frozen } = aSwitch({
+        const { service, composed } = aSwitch({
             sub: subscriptionOf('t1', { billingCycle: 'YEARLY' }),
         });
 
         await service.switchNow('t1', 'pv-9', BEFORE);
 
-        assert.equal(frozen[0][2], 'YEARLY');
-        assert.equal(frozen[0][5].priceHold.amountNet, 30);
+        const [[, change, { cycle }]] = composed;
+        assert.equal(cycle, 'YEARLY');
+        assert.equal(change.terms.priceHold.amountNet, 30);
     });
 
-    test('holds nothing where the replacement costs the same or less', async () => {
-        for (const monthlyNet of [49, 45]) {
-            const notice = noticeFor('t1', {
-                replacement: { ...REPLACEMENT_SIDE, monthlyNet },
-            });
-            const { service, frozen } = aSwitch({ notice });
+    for (const [monthlyNet, held] of [
+        [45, null],
+        [49, null],
+        [49.01, 0.01],
+    ]) {
+        test(`beside 49 a month, a replacement at ${monthlyNet} is held at ${held ?? 'nothing'}`, async () => {
+            const notice = noticeFor('t1', { replacement: { ...REPLACEMENT_SIDE, monthlyNet } });
+            const { service, composed } = aSwitch({ notice });
 
             const result = await service.switchNow('t1', 'pv-9', BEFORE);
 
-            assert.equal(result.heldUntilDay, null, `at ${monthlyNet}`);
-            assert.equal(frozen[0][5].priceHold, null, `at ${monthlyNet}`);
-        }
-    });
+            const [[, { terms }]] = composed;
+            assert.equal(terms.priceHold?.amountNet ?? null, held);
+            assert.equal(result.heldUntilDay, held && '2026-06-30');
+        });
+    }
 
     test('is refused where no retirement waits for its date', async () => {
         const { service, writes } = aSwitch();
@@ -1052,7 +1068,7 @@ describe('the free switch before the date', () => {
 
     // @requirement SC-CHG-024 — A plan change is refused while a booked add-on cannot run on the target plan
     test('is refused while an add-on running today cannot run on the replacement’s plan', async () => {
-        const { service, writes, frozen } = aSwitch({
+        const { service, writes, composed } = aSwitch({
             bookings: bookingsOf('bv-exports', 'bv-reports'),
         });
 
@@ -1068,7 +1084,7 @@ describe('the free switch before the date', () => {
         });
         assert.deepEqual(error.getResponse().dayParams, ['until', 'lastDay']);
         assert.equal(writes.calls.length, 0);
-        assert.deepEqual(frozen, []);
+        assert.deepEqual(composed, []);
     });
 
     // @requirement SC-OPS-016 — A request that loses a race reads what the check says, not a server error
@@ -1213,105 +1229,65 @@ describe('the free switch before the date', () => {
         assert.equal(writes.calls.length, 1);
     });
 
-    test('is refused where the subscription changed between the read and the write', async () => {
-        const { service, frozen } = aSwitch({ claims: () => false });
+    for (const [why, options] of [
+        ['the subscription changed between the read and the write', { claims: () => false }],
+        ['the version named can no longer be booked, and binds no other', { ended: ['pv-9'] }],
+    ]) {
+        test(`is refused as changed where ${why}`, async () => {
+            const { service, sub, written, recorded } = aSwitch(options);
 
-        const error = await rejection(service.switchNow('t1', 'pv-9', BEFORE));
+            const error = await rejection(service.switchNow('t1', 'pv-9', BEFORE));
 
-        assert.equal(error.getResponse().code, 'SUBSCRIPTION_CHANGED');
-        assert.deepEqual(frozen, []);
-    });
-
-    for (const [offSale, ended] of OFF_SALE) {
-        test(`whose contract cannot be written is put back and refused, and nothing is charged, where the version retired ${offSale}`, async () => {
-            const { service, writes, recorded, sub } = aSwitch({
-                ended,
-                freeze: async () => {
-                    throw new Error('database gone');
-                },
-            });
-
-            await rejection(service.switchNow('t1', 'pv-9', BEFORE));
-
-            assert.deepEqual(
-                writes.calls.map(({ input }) => [
-                    input.expectedPlanVersionId,
-                    input.quotedPlanVersionId,
-                ]),
-                [
-                    ['pv-1', 'pv-9'],
-                    ['pv-9', 'pv-1'],
-                ],
-            );
+            assert.equal(error.getStatus(), 409);
+            assert.equal(error.getResponse().code, 'SUBSCRIPTION_CHANGED');
             assert.equal(sub.planVersion.id, 'pv-1');
+            assert.deepEqual([written, recorded], [[], []]);
+        });
+    }
+
+    for (const [how, options] of [
+        ['composed', { check: storeGone }],
+        ['written', { write: storeGone }],
+    ]) {
+        test(`whose contract cannot be ${how} is refused, and nothing is charged or put back`, async () => {
+            const { service, writes, recorded } = aSwitch(options);
+
+            const error = await rejection(service.switchNow('t1', 'pv-9', BEFORE));
+
+            assert.equal(error.getStatus(), 503);
+            assert.equal(error.getResponse().code, 'PLAN_CHANGE_CONTRACT_NOT_WRITTEN');
+            assert.deepEqual(
+                writes.calls.map(({ input }) => input.quotedPlanVersionId),
+                how === 'written' ? ['pv-9'] : [],
+            );
             assert.deepEqual(recorded, []);
         });
     }
 
-    test('that is put back keeps a change scheduled while its contract was being written', async () => {
-        const sub = subscriptionOf('t1');
-        const { service } = aSwitch({
-            sub,
-            freeze: async () => {
-                // Another request of the tenant schedules a change of rhythm
-                // on the replacement it now sees.
-                Object.assign(sub, {
-                    pendingPlan: 'PLUS',
-                    pendingBillingCycle: 'YEARLY',
-                    pendingEffectiveAt: new Date('2026-07-01T00:00:00.000Z'),
-                });
-                throw new Error('database gone');
-            },
-        });
+    test('is refused with the contract’s own reason before anything moves', async () => {
+        for (const refusal of [
+            new BadRequestException({ code: 'SUBSCRIBER_REQUIRED' }),
+            await incompleteAddressRefusal(['city']),
+            unsupportedTaxCase(),
+        ]) {
+            const { service, writes, written } = aSwitch({
+                check: async () => {
+                    throw refusal;
+                },
+            });
 
-        await rejection(service.switchNow('t1', 'pv-9', BEFORE));
-
-        assert.equal(sub.planVersion.id, 'pv-1', 'put back');
-        assert.deepEqual(
-            [sub.pendingPlan, sub.pendingBillingCycle],
-            ['STANDARD', 'YEARLY'],
-            'the change scheduled meanwhile survives, on the plan it is back on',
-        );
-    });
-
-    test('that cannot be put back either says so in the log, naming the subscription', async () => {
-        let writes = 0;
-        const { service, sub } = aSwitch({
-            claims: () => (writes += 1) === 1,
-            freeze: async () => {
-                throw new Error('database gone');
-            },
-        });
-        const logged = [];
-        const original = Logger.prototype.error;
-        Logger.prototype.error = function (message) {
-            logged.push(String(message));
-        };
-        try {
-            await rejection(service.switchNow('t1', 'pv-9', BEFORE));
-        } finally {
-            Logger.prototype.error = original;
+            assert.equal(await rejection(service.switchNow('t1', 'pv-9', BEFORE)), refusal);
+            assert.deepEqual([writes.calls, written], [[], []]);
         }
-
-        assert.equal(sub.planVersion.id, 'pv-9', 'left on the replacement');
-        assert.ok(
-            logged.some(
-                (line) => line.includes('sub-t1') && line.includes('could not be put back'),
-            ),
-            logged.join('\n'),
-        );
     });
 
-    test('is refused before anything moves where the contract could not name its party', async () => {
-        const { service, writes } = aSwitch({
-            party: async () => {
-                throw new Error('SUBSCRIBER_REQUIRED');
-            },
-        });
+    test('is made as well where the installation keeps no contracts', async () => {
+        const { service, sub, composed, recorded } = aSwitch({ keepsContracts: false });
 
-        await rejection(service.switchNow('t1', 'pv-9', BEFORE));
+        await service.switchNow('t1', 'pv-9', BEFORE);
 
-        assert.equal(writes.calls.length, 0);
+        assert.equal(sub.planVersion.id, 'pv-9');
+        assert.deepEqual([composed, recorded], [[], ['t1']]);
     });
 
     test('is offered with its terms where it is open, and not otherwise', async () => {

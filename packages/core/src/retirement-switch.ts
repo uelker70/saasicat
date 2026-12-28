@@ -1,5 +1,5 @@
 // What switching to a retirement's replacement before its date costs
-// (`SC-SUB-032`). One answer for the page that offers the switch and the
+// (`SC-SUB-059`). One answer for the page that offers the switch and the
 // contract that records it.
 
 import type { AddOnsOfAChangeView } from './add-ons-a-change-ends.js';

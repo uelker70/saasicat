@@ -46,14 +46,7 @@ function switchesOver(subs, notices) {
                 : null;
         },
     };
-    return new RetirementSwitchService(
-        retirements,
-        usageOver(subs),
-        {},
-        {
-            invalidateTenant() {},
-        },
-    );
+    return new RetirementSwitchService(retirements, usageOver(subs), {});
 }
 
 /** The reminder run over `subs`, told `notices`, every part in memory; `names` is what features go by today. */

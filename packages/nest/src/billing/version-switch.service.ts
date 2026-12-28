@@ -27,7 +27,7 @@
 // A switch made now ends the add-ons the version offered includes whole, as a
 // plan change made now does (`SC-CHG-039`): the switch, each end with its
 // record and the contract naming them are written on one transaction or not at
-// all (`SC-CHG-036`), and the journal credits their rest on the invoice of the
+// all (`SC-CHG-048`), and the journal credits their rest on the invoice of the
 // switch.
 // The offer named them; the page that showed it may name the ones it showed,
 // and an offer that ends others by now is refused with the offer as it stands.

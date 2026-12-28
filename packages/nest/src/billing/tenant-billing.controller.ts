@@ -228,7 +228,7 @@ interface UsageMomentsAnswer {
     /**
      * What switching to the retirement's replacement now would cost, and what
      * it would do to the add-ons beside the plan, where the subscription could
-     * (`SC-SUB-032`). Null where it could not: no retirement pending, a trial,
+     * (`SC-SUB-059`). Null where it could not: no retirement pending, a trial,
      * or something outstanding.
      */
     retirementSwitch: PlanRetirementSwitchTerms | null;
@@ -534,7 +534,7 @@ export class TenantBillingController {
 
     /**
      * Switches to the replacement a retirement names, before its date
-     * (`SC-SUB-032`). The body names the version the page showed, and may name
+     * (`SC-SUB-059`). The body names the version the page showed, and may name
      * the add-ons it said would end; a different version, or other add-ons
      * ending by now, is refused with `RETIREMENT_SWITCH_CHANGED` and the
      * retirement — with the terms of the switch, where its version still
@@ -641,7 +641,7 @@ export class TenantBillingController {
         // read them (`BookingLock.writeAsDecided`): a booking or a version
         // switch landing in between is refused as changed, and nothing is
         // written. A change made now is written with its contract, or not at
-        // all (`SC-CHG-036`). Its moment is the one it takes effect at, once
+        // all (`SC-CHG-048`). Its moment is the one it takes effect at, once
         // for all it writes: its window, its contract, the add-ons it ends and
         // the account read them at the same instant, so the charge and the
         // credits stand on one invoice.

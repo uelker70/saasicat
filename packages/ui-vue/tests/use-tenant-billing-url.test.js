@@ -148,7 +148,7 @@ test('an offer is taken by posting the version shown, and the usage reloaded aft
     );
 });
 
-// @requirement SC-SUB-032 — A subscriber may switch to the replacement early, at no more than they paid
+// @requirement SC-SUB-059 — A subscriber may switch to the replacement early, at no more than they paid
 test('switchToReplacement posts the version shown to /billing/retirement/switch, then reloads', async () => {
     const { client, calls } = makeRecordingHttp();
     const billing = useTenantBilling({ http: client, autoLoad: false });
@@ -165,7 +165,7 @@ test('switchToReplacement posts the version shown to /billing/retirement/switch,
     );
 });
 
-// @requirement SC-CHG-030 — Taking a newer version, or a replacement early, ends each add-on it includes
+// @requirement SC-CHG-049 — Taking a newer version, or a replacement early, ends each add-on it includes
 test('taking an offer or switching early sends the add-ons the page said end, also where it said none', async () => {
     const { client, calls } = makeRecordingHttp();
     const billing = useTenantBilling({ http: client, autoLoad: false });

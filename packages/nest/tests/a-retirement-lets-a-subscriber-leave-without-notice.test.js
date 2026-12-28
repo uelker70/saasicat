@@ -173,7 +173,7 @@ function switching(terms) {
     };
 }
 
-// @requirement SC-SUB-032 — A subscriber may switch to the replacement early, at no more than they paid
+// @requirement SC-SUB-059 — A subscriber may switch to the replacement early, at no more than they paid
 describe('the switch to the replacement, as the tenant asks for it', () => {
     const effectiveAt = new Date(Date.now() + 100 * DAY);
     const TERMS = { priceNet: 520, held: { priceNet: 490, amountNet: 30, lastDay: '2027-01-31' } };

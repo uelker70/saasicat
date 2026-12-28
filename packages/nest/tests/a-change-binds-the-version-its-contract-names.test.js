@@ -96,7 +96,7 @@ const unreadable = (plan, id) =>
 
 describe('the version a change names cannot be read', () => {
     for (const [name, way] of Object.entries(BY_THE_TENANT)) {
-        // @requirement SC-CHG-036 — A plan change made at once is written with its contract, or not at all
+        // @requirement SC-CHG-048 — A plan change made at once is written with its contract, or not at all
         test(`${name}: refused, with plan and contract as they were, and the log names the version`, async (t) => {
             const tenant = await aTenantChangingItsPlan(t, way.world);
             tenant.at(CHANGE);
@@ -118,7 +118,7 @@ describe('the version a change names cannot be read', () => {
         });
     });
 
-    // @requirement SC-CHG-036 — A plan change made at once is written with its contract, or not at all
+    // @requirement SC-CHG-048 — A plan change made at once is written with its contract, or not at all
     test('only once the charges are recorded, for a change into a year: refused as well', async (t) => {
         const way = {
             ...BY_THE_TENANT['a plan change'],
@@ -142,7 +142,7 @@ describe('the store binds another version than the contract of the change names'
         '`keepsBoundVersion` is set, on the transaction it is given.';
 
     for (const [name, way] of Object.entries(BY_THE_TENANT)) {
-        // @requirement SC-CHG-036 — A plan change made at once is written with its contract, or not at all
+        // @requirement SC-CHG-048 — A plan change made at once is written with its contract, or not at all
         test(`${name}, the version left as it was: refused, and nothing stands`, async (t) => {
             const tenant = await aTenantChangingItsPlan(t, {
                 ...way.world,
@@ -170,7 +170,7 @@ describe('the store binds another version than the contract of the change names'
         assert.equal(tenant.changesWritten.length, 1, 'the change was not written first');
     });
 
-    // @requirement SC-CHG-036 — A plan change made at once is written with its contract, or not at all
+    // @requirement SC-CHG-048 — A plan change made at once is written with its contract, or not at all
     test('a subscription record that does not say which version is bound: made', async (t) => {
         const tenant = await aTenantChangingItsPlan(t, { saysWhatIsBound: false });
         tenant.at(CHANGE);
@@ -211,7 +211,7 @@ describe('a month nobody charged yet, before a change into a year while a discou
     }
     const totalOf = (contract) => Number(contract.priceSnapshot.totalNet);
 
-    // @requirement SC-CHG-036 — A plan change made at once is written with its contract, or not at all
+    // @requirement SC-CHG-048 — A plan change made at once is written with its contract, or not at all
     test('a plan change takes 28 off the 990 of the year: 962', async (t) => {
         const tenant = await withDecemberUncharged(t);
         tenant.at(utc('2026-12-10'));
@@ -317,7 +317,7 @@ describe('what the run tells the store and the operator of a scheduled change', 
     }
 });
 
-// @requirement SC-CHG-036 — A plan change made at once is written with its contract, or not at all
+// @requirement SC-CHG-048 — A plan change made at once is written with its contract, or not at all
 describe('a store that fails a change made at once', () => {
     for (const [name, way] of Object.entries(BY_THE_TENANT)) {
         test(`${name}: the log says what of whom was not written, and what the store threw`, async (t) => {

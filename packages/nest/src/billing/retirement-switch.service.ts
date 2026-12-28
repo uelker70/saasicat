@@ -1,4 +1,4 @@
-// The free switch a retirement offers (`SC-SUB-032`): a subscriber told that
+// The free switch a retirement offers (`SC-SUB-059`): a subscriber told that
 // their version is being retired may move to the named replacement at once,
 // rather than wait for the date.
 //
@@ -16,14 +16,14 @@
 // special contract — and not in a trial, which has no contract yet to hold a
 // price on. The write is claimed against the retired version and the
 // cancellation as read, so a change made in between is refused, not written
-// over. The switch and the contract it writes are one: where the contract
-// cannot be written, the switch is put back and refused, and nothing changed.
+// over. The switch, the add-ons it ends and the contract it writes are written
+// on one transaction or not at all (`SC-CHG-048`).
 //
 // An add-on the replacement includes whole ends with the switch, as it does
 // with a plan change made now (`SC-CHG-039`): its end is recorded and its
-// booking ended once the switch is written, the contract written after them
-// names it, and the journal credits its unused rest. The plan costs nothing
-// more until the date, so that rest is all the switch changes on the account.
+// booking ended beside the switch, the contract names it, and the journal
+// credits its unused rest. The plan costs nothing more until the date, so that
+// rest is all the switch changes on the account.
 // An add-on that cannot run beside the replacement still refuses the switch,
 // and is asked first: then nothing ends. The card named the add-ons that end;
 // the page that showed it may name the ones it showed, and a switch that ends
@@ -61,13 +61,21 @@ import {
 
 import { BUNDLE_REPOSITORY_TOKEN } from '../catalog/catalog.tokens.js';
 import { answeringRefusals } from '../errors/answering-refusals.js';
-import { EntitlementService } from '../entitlement/entitlement.service.js';
-import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
 import { cancellationHasLanded, cancellationLandsAt } from '../entitlement/landed-cancellation.js';
 import { codedError } from '../errors/coded-error.js';
 import { recordChargesAfter } from './charges/record-charges-after.js';
 import { SubscriberChargeService } from './charges/subscriber-charge.service.js';
-import { CONTRACT_FREEZE_PORT_TOKEN, type ContractFreezePort } from './contract-freeze.tokens.js';
+import {
+    CONTRACT_FREEZE_PORT_TOKEN,
+    type ContractFreezePort,
+    type ContractOfAChange,
+    type RetirementContractTerms,
+} from './contract-freeze.tokens.js';
+import {
+    composeTheContract,
+    writeTheContract,
+    writeWithItsContract,
+} from './contract-of-a-change.js';
 import { intendedContractOf } from './freeze-contract-after.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN } from './plan-catalog.module.js';
 import {
@@ -85,10 +93,10 @@ import {
     type AddOnsOfAPlanChange,
 } from './add-ons-a-plan-change-ends.js';
 import { AddOnsBesideAChangeService } from './add-ons-beside-a-change.service.js';
-import { BookingLock, SUBSCRIPTION_CHANGED, type UnderTheBookingLock } from './booking-lock.js';
-import { CoveredAddOnEndService, type EndedBooking } from './end-covered-add-ons.js';
+import { BookingLock, StandingMoved, type UnderTheBookingLock } from './booking-lock.js';
+import { CoveredAddOnEndService } from './end-covered-add-ons.js';
 import { periodRunningNow } from './period-running-now.js';
-import { bindReplacement, bindRetiredAgain } from './retirement-binding.js';
+import { bindReplacement } from './retirement-binding.js';
 import { SELF_SERVICE_BLOCKED_PLANS_TOKEN } from './self-service-policy.js';
 import { subscriptionNotFound } from './subscription-not-found.js';
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from './subscription-bundles.tokens.js';
@@ -102,12 +110,17 @@ import { SubscriberService } from '../subscriber/subscriber.service.js';
 import { nextTaxPeriodOnCalendar, shownTaxPeriod } from '../tax/tax-treatments.js';
 import { billingCalendarOf } from './billing-period.js';
 
-/** A switch decided before the lock: the subscription and the retirement as read, its terms, and the add-ons it ends. */
+/**
+ * A switch decided before the lock: the subscription and the retirement as
+ * read, its terms, the add-ons it ends, and the contract it ends in — null
+ * where the installation keeps none.
+ */
 interface RetirementSwitchDecided {
     readonly sub: SubscriptionUsageRecord;
     readonly notice: VersionRetiredNotice;
     readonly terms: RetirementSwitchTerms;
     readonly addOns: AddOnsOfAPlanChange;
+    readonly contract: ContractOfAChange | null;
 }
 
 /** The switch a subscription could take now: the retirement it answers, and what it costs. */
@@ -127,8 +140,6 @@ export class RetirementSwitchService {
         private readonly subscriptions: SubscriptionUsagePort,
         @Inject(SUBSCRIPTION_WRITE_PORT_TOKEN)
         private readonly writes: TenantSubscriptionWritePort,
-        @Inject(ENTITLEMENT_SERVICE_TOKEN)
-        private readonly entitlements: EntitlementService,
         @Optional()
         @Inject(SELF_SERVICE_BLOCKED_PLANS_TOKEN)
         private readonly blockedPlans: SelfServiceBlockedPlans | null = null,
@@ -245,12 +256,10 @@ export class RetirementSwitchService {
      * those and no other.
      *
      * Decided before the lock on the subscription and written under it, with
-     * the add-ons it ends, while the subscription and the add-ons running are
-     * as the decision read them (`BookingLock.writeAsDecided`); otherwise
-     * refused with `SUBSCRIPTION_CHANGED`, nothing written. Its contract is
-     * written once that has committed and the lock is let go, as a booking's
-     * is: it reads through the contract, tax and subscriber ports, which take
-     * no transaction.
+     * the add-ons it ends and the contract that records it, while the
+     * subscription, the add-ons running and the contracts are as the decision
+     * read them (`BookingLock.writeAsDecided`); otherwise refused with
+     * `SUBSCRIPTION_CHANGED`, nothing written.
      */
     async switchNow(
         tenantId: string,
@@ -258,48 +267,21 @@ export class RetirementSwitchService {
         now = new Date(),
         addOnsShown?: readonly string[],
     ): Promise<RetirementSwitchResult> {
-        const { decided, written: ended } = await this.lock.writeAsDecided(
+        const { decided } = await writeWithItsContract(
+            {
+                lock: this.lock,
+                logger: this.logger,
+                what: 'a retirement switch',
+                notWritten: BILLING_ERROR_CODES.PLAN_CHANGE_CONTRACT_NOT_WRITTEN,
+            },
             tenantId,
             now,
             () => this.decideTheSwitch(tenantId, planVersionId, now, addOnsShown),
-            ({ sub, notice, addOns }, tx, running) =>
-                this.writeTheSwitch(tenantId, sub, notice, addOns, now, { tx, running }),
+            (decision, tx, running) =>
+                this.writeTheSwitch(tenantId, decision, now, { tx, running }),
         );
-        const { sub, notice, terms } = decided;
-        try {
-            await this.contractFreeze?.freezeOnPlanChange(
-                tenantId,
-                notice.replacement.planKey,
-                // SAFETY: the usage port types the rhythm as a string, but the
-                // column behind it is the `BillingCycle` enum in the canonical
-                // schema, so the database holds it to the two values.
-                sub.billingCycle as BillingCycle,
-                now,
-                sub.canceledEffectiveAt ?? sub.canceledAt ?? null,
-                {
-                    retirementId: notice.retirementId,
-                    kind: 'switch',
-                    priceHold: terms.held
-                        ? {
-                              amountNet: terms.held.amountNet,
-                              until: new Date(notice.effectiveAt),
-                              lastDay: terms.held.lastDay,
-                          }
-                        : null,
-                },
-            );
-        } catch (error) {
-            // Without its contract the switch would hold no price, and from the
-            // date nothing would charge it: put back with the add-ons it
-            // ended, and refused as it came. Where it cannot be put back, they
-            // stay ended, and the journal credits them under the contract it
-            // writes for the switch.
-            if (await this.putBack(tenantId, sub, notice)) {
-                await this.addOnEnds?.putBack(tenantId, ended);
-            }
-            throw error;
-        }
         await recordChargesAfter(this.charges, tenantId, 'a retirement switch', this.logger);
+        const { notice, terms } = decided;
         return {
             fromPlanVersionId: notice.retired.planVersionId,
             planVersionId: notice.replacement.planVersionId,
@@ -344,26 +326,39 @@ export class RetirementSwitchService {
         if (addOnsShown && !endsTheAddOnsShown(addOns, addOnsShown)) {
             throw retirementChanged(notice, { ...terms, ...addOnsViewOf(addOns) });
         }
-        // Where contracts are frozen, the switch ends in one naming the
-        // subscriber: refused here, while nothing has moved.
-        await this.contractFreeze?.assertPartyFor(tenantId, intendedContractOf(sub, now));
-        return { sub, notice, terms, addOns };
+        // Where contracts are frozen, the switch ends in one: composed whole
+        // here, to be written with it, and refused while nothing has moved
+        // where it cannot name the subscriber.
+        const contract = await composeTheContract(
+            this.contractFreeze,
+            tenantId,
+            {
+                plan: notice.replacement.planKey,
+                planVersionId: notice.replacement.planVersionId,
+                boundAt: now,
+                addOnsEnding: addOns.addOnsEnding,
+                addOnsEndAt: now,
+                addOnMoved: null,
+                terms: contractTermsOf(notice, terms),
+                onlyAsSuccessor: false,
+            },
+            intendedContractOf(sub, now),
+        );
+        return { sub, notice, terms, addOns, contract };
     }
 
     /**
-     * Binds the replacement on the lock's transaction, and ends the add-ons
-     * it includes beside it, each while it stands where it ran as read under
-     * the lock: the bookings ended. A write that claims nothing is refused as
-     * changed, and the switch rolls back.
+     * Binds the replacement on the lock's transaction, ends the add-ons it
+     * includes beside it, each while it stands where it ran as read under the
+     * lock, and writes the contract the switch ends in. A write that claims
+     * nothing is refused as changed, and the switch rolls back.
      */
     private async writeTheSwitch(
         tenantId: string,
-        sub: SubscriptionUsageRecord,
-        notice: VersionRetiredNotice,
-        addOns: AddOnsOfAPlanChange,
+        { sub, notice, addOns, contract }: RetirementSwitchDecided,
         now: Date,
         lock: UnderTheBookingLock,
-    ): Promise<readonly EndedBooking[]> {
+    ): Promise<void> {
         // A subscription gone since the checks is refused by the store with
         // the code those checks give.
         const result = await answeringRefusals(
@@ -380,22 +375,19 @@ export class RetirementSwitchService {
             {},
             installationZoneOf(this.settings),
         );
-        if (!result.claimed) throw new ConflictException(SUBSCRIPTION_CHANGED);
-        // The add-ons the replacement includes end with the switch, on its
-        // transaction and before its contract, which credits them.
-        return (
-            (await this.addOnEnds?.endUnderTheLock(
-                {
-                    tenantId,
-                    subscriptionId: sub.id ?? null,
-                    addOns: addOns.addOnsEnding,
-                    at: now,
-                    by: { kind: 'retirement-switch', planKey: notice.replacement.planKey },
-                    recorded: true,
-                },
-                lock,
-            )) ?? []
+        if (!result.claimed) throw new StandingMoved();
+        await this.addOnEnds?.endUnderTheLock(
+            {
+                tenantId,
+                subscriptionId: sub.id ?? null,
+                addOns: addOns.addOnsEnding,
+                at: now,
+                by: { kind: 'retirement-switch', planKey: notice.replacement.planKey },
+                recorded: true,
+            },
+            lock,
         );
+        await writeTheContract(this.contractFreeze, contract, lock.tx);
     }
 
     /**
@@ -421,28 +413,6 @@ export class RetirementSwitchService {
             zone: installationZoneOf(this.settings),
         };
         return this.addOns ? this.addOns.ofVersionChange(switching) : noAddOnsOf(0);
-    }
-
-    /**
-     * Binds the subscription back to the version retired, where the switch's
-     * contract failed, keeping a change scheduled meanwhile; whether it was. Where it was not, the log names
-     * the subscription.
-     */
-    private async putBack(
-        tenantId: string,
-        sub: SubscriptionUsageRecord,
-        notice: VersionRetiredNotice,
-    ): Promise<boolean> {
-        const back = await bindRetiredAgain(
-            this.writes,
-            tenantId,
-            sub,
-            notice,
-            installationZoneOf(this.settings),
-            this.logger,
-        );
-        this.entitlements.invalidateTenant(tenantId);
-        return back;
     }
 
     /**
@@ -492,6 +462,25 @@ export class RetirementSwitchService {
         const toHeld = this.blockedPlans?.asTarget?.includes(notice.replacement.planKey) ?? false;
         return !fromHeld && !toHeld;
     }
+}
+
+/**
+ * What the contract of the switch records of the retirement: which one it
+ * answers, and the price held until its date where the replacement costs more.
+ */
+function contractTermsOf(
+    notice: VersionRetiredNotice,
+    { held }: RetirementSwitchTerms,
+): RetirementContractTerms {
+    return {
+        retirementId: notice.retirementId,
+        kind: 'switch',
+        priceHold: held && {
+            amountNet: held.amountNet,
+            until: new Date(notice.effectiveAt),
+            lastDay: held.lastDay,
+        },
+    };
 }
 
 /**

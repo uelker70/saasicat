@@ -241,7 +241,7 @@ const aLockOverOne = (ran) =>
         null,
     );
 
-// @requirement SC-CHG-036 — A plan change made at once is written with its contract, or not at all
+// @requirement SC-CHG-048 — A plan change made at once is written with its contract, or not at all
 describe('what a decision or a write finds moved that no row the lock compares says', () => {
     for (const where of ['the decision', 'the write']) {
         const once = () => {

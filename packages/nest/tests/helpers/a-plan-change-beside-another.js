@@ -43,17 +43,19 @@ const names = (...sold) => sold.map(({ id, monthlyNet }) => [id, Number(monthlyN
 /** The order the rows of a set are compared in, whatever ids they were given. */
 const sorted = (entries) => entries.map((entry) => JSON.stringify(entry)).sort();
 
-const CHANGED_MEANWHILE = [409, 'SUBSCRIPTION_CHANGED'];
-const NOT_WRITTEN = [503, 'PLAN_CHANGE_CONTRACT_NOT_WRITTEN'];
-const codeOf = async (call) => (await refusalOf(valueOf(call))).slice(0, 2);
+export const CHANGED_MEANWHILE = [409, 'SUBSCRIPTION_CHANGED'];
+export const NOT_WRITTEN = [503, 'PLAN_CHANGE_CONTRACT_NOT_WRITTEN'];
+export const codeOf = async (call) => (await refusalOf(valueOf(call))).slice(0, 2);
 
 /**
  * The tenant paying STANDARD and `addOns` for the month from the end of its
- * trial, on 1 December, and what the races are made of.
+ * trial, on 1 December, and what the races are made of. `options` are those of
+ * the installation (`aTrialInTheDatabase`).
  */
-async function aPaidMonth(t, installation, addOns = [CALENDAR]) {
+export async function aPaidMonth(t, installation, addOns = [CALENDAR], options = {}) {
     const world = await aTrialInTheDatabase(t, installation, {
         addOns: addOns.map((one) => [one]),
+        ...options,
     });
     await world.convert();
     t.mock.timers.setTime(utc(CHANGED_ON).getTime());
@@ -78,14 +80,19 @@ async function aPaidMonth(t, installation, addOns = [CALENDAR]) {
 }
 
 /** The month of `source`, paid as the trial converted. */
-const monthOf = (source, { monthlyNet }) => [source, Number(monthlyNet), TRIAL_END, PAID_UNTIL];
+export const monthOf = (source, { monthlyNet }) => [
+    source,
+    Number(monthlyNet),
+    TRIAL_END,
+    PAID_UNTIL,
+];
 /** Half the month at BUSINESS less half of it at STANDARD: (89 - 49) / 2. */
 const DIFFERENCE = ['plan', 20, CHANGED_ON, PAID_UNTIL];
 /** Half the month of DMS, which BUSINESS includes: 15 / 2. */
-const REST_OF_DMS = ['bundle', -7.5, CHANGED_ON, PAID_UNTIL];
+export const REST_OF_DMS = ['bundle', -7.5, CHANGED_ON, PAID_UNTIL];
 
 /** The version `subscription` of `TENANT` is bound to now. */
-async function versionBound(world) {
+export async function versionBound(world) {
     const [subscription] = await world.rows('subscriptions', TENANT);
     return subscription.planVersionId;
 }
@@ -95,7 +102,7 @@ async function versionBound(world) {
  * from 1 December, which bills it and `addOns`. One that a booking of the same
  * day replaced ran for no day and is passed over.
  */
-async function assertChangedOnce(world, ...addOns) {
+export async function assertChangedOnce(world, ...addOns) {
     const [subscription] = await world.rows('subscriptions', TENANT);
     assert.deepEqual(
         [
@@ -123,7 +130,7 @@ async function assertChangedOnce(world, ...addOns) {
 }
 
 /** That the account holds `entries` and nothing beside them, and a further run adds nothing. */
-async function assertAccountHolds(world, entries) {
+export async function assertAccountHolds(world, entries) {
     assert.deepEqual(sorted(await charged(world)), sorted(entries));
     assert.deepEqual(await world.charge(), []);
 }

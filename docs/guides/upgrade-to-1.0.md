@@ -4004,10 +4004,10 @@ What every installation has to do, whether or not it uses it:
   `scheduledChangeAfterWrite` from `@saasicat/core` says. Otherwise a change the subscriber scheduled
   is lost with the move, or — a change of rhythm alone, recorded on the plan they left — takes them
   back to that plan when it comes due. It honours `restoresQuotedVersion` too, which binds the
-  version named while it is one of the plan's, whether or not it still takes bookings: a move or a
-  switch whose contract cannot be written is put back with it. Without it, a retired version taken off
-  sale by its `endsAt` is never put back, and the subscription stays on the replacement without the
-  contract that charges it.
+  version named while it is one of the plan's, whether or not it still takes bookings: a move whose
+  contract cannot be written is put back with it. Without it, a retired version taken off sale by its
+  `endsAt` is never put back, and the subscription stays on the replacement without the contract that
+  charges it.
 - **An `AuditPort` of your own** accepts the platform job's actor: `AuditActor` is `AdminActor` or
   `PlatformJobActor`, whose `userId` is `null` and whose tag reads `job:platform:<job>`. The
   canonical `audit_logs.userId` is nullable for exactly this; a filter of your own on `actorTag`
@@ -5451,7 +5451,7 @@ them. How to bind them: [Who is behind a request](wire-the-backend.md#who-is-beh
 
 ### A plan change is refused where its contract cannot be written
 
-A plan change and the contract it ends in are one (`SC-CHG-036`). The platform composes that
+A plan change and the contract it ends in are one (`SC-CHG-048`). The platform composes that
 contract before it writes a change — at once through `POST billing/plan`, as the switch to a newer
 version through `POST billing/version-offer/accept`, or as a scheduled change that comes due — and
 refuses the change with the reason the contract would be refused with. Change and contract are
@@ -6557,7 +6557,7 @@ switched early to a retired version's replacement that includes it, or booked a 
 includes it, went on paying for DMS beside it. Each of these now ends every add-on running beside it
 that the result holds whole, and sets off what is left of the period paid for it on the invoice of
 the step, as a plan change made now does: taking a newer version at once and the early switch
-(`SC-CHG-030`), a booking, the undoing of an add-on's cancellation and an add-on chosen at
+(`SC-CHG-049`), a booking, the undoing of an add-on's cancellation and an add-on chosen at
 onboarding (`SC-BUN-072`). Version 1 at 49 to version 2 at 55 with DMS, taken on day 15 of 30 with
 7.50 left of DMS, costs 3.00 and leaves 4.50 for the account; Premium at 25 booked on that day costs
 12.50 less 7.50. A booking ends only an add-on nothing held whole without it, and an offer that
@@ -7155,7 +7155,7 @@ contract. An activation is refused with
 | before                                                                                                                    | after                                                                                                                                                                                                                                                      |
 | ------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `POST billing/plan`, `POST billing/version-offer/accept`, `POST billing/retirement/switch`                                | decided, then written under the lock with the add-ons they end; `409 SUBSCRIPTION_CHANGED` and nothing written where the subscription, the add-ons running or the contracts running moved since the decision, or an add-on moved before its end            |
-| a change or a switch where the store fails while its add-ons end                                                          | nothing of it is written; it no longer stands with every add-on running where it could not be taken back. A change answers `503 PLAN_CHANGE_CONTRACT_NOT_WRITTEN`, in a trial too, the early switch the store's error                                      |
+| a change or a switch where the store fails while its add-ons end                                                          | nothing of it is written; it no longer stands with every add-on running where it could not be taken back. Either answers `503 PLAN_CHANGE_CONTRACT_NOT_WRITTEN`, a change in a trial too                                                                   |
 | `POST billing/onboarding/initial-subscription`                                                                            | decided, then written under the lock: `409 SUBSCRIPTION_CHANGED` and nothing written where the subscription, the add-ons running or the contracts running moved since the decision; an add-on that moves as it is ended runs on and is named in `warnings` |
 | `POST billing/subscription-bundles`, `POST billing/subscription-bundles/:id/reactivate`, the add-ons chosen at onboarding | also decided again where the tenant's contracts running moved meanwhile                                                                                                                                                                                    |
 | an activation where the store fails while the add-ons its plan includes end                                               | nothing of it is written — no plan, no end, no code redeemed — and the request fails with the store's error; the warning that not every add-on could be ended is gone                                                                                      |
@@ -7361,7 +7361,7 @@ booking only while its cancellation stands as it was read (`SC-BUN-091`). An add
 ended, its credit stands, and the tenant is told that the offer has changed.
 
 And the contract of a change of plan, a booking, an end or a switch is composed after the contract
-in force was read, and again where another writer replaced that one first (`SC-CHG-038`). It used to
+in force was read, and again where another writer replaced that one first (`SC-CHG-050`). It used to
 be composed once, before: written at the second attempt, it could bring back an add-on that had
 ended in between.
 
@@ -8678,7 +8678,7 @@ A tenant changed from STANDARD at 49 to BUSINESS at 99, and the store failed as 
 written: the change had been committed by then, was taken back in a second write, and stood without
 its contract where that failed too. Now the change, the add-ons it ends and its contract are written
 on one transaction, so a failure leaves nothing to take back, also when it is the commit that fails
-(`SC-CHG-036`, `SC-CHG-037`). It holds for a change made at once, for the switch to a newer plan
+(`SC-CHG-048`, `SC-CHG-037`). It holds for a change made at once, for the switch to a newer plan
 version and for a scheduled change on its date.
 
 And a plan moved to another rhythm without its contract is charged nothing until that contract is
@@ -8755,8 +8755,8 @@ Where it stops:
   change. A later contract names it.
 - **A commit whose confirmation is lost** — the connection breaks after the database has committed —
   is answered with `503`, though the change stands with its contract. The page reads the plan again.
-- **An activation, the early switch to a retirement's replacement, a retirement's move and the
-  booking or end of an add-on** still write their contract after their step has committed.
+- **An activation, a retirement's move and the booking or end of an add-on** still write their
+  contract after their step has committed.
 - **A period a renewal charged before this update**, for a change due at its start, stays charged as
   it is, and the period the change opens at that moment is not charged beside it. Settle the
   difference with that tenant yourself.
@@ -9889,6 +9889,39 @@ There is no codemod step and no migration. What was charged before the update st
 **Requirement identifiers** you wrote down: `SC-CHG-046` is new, `SC-CHG-047` supersedes
 `SC-CHG-044`, `SC-BUN-104` supersedes `SC-BUN-097`, `SC-PRIC-152` supersedes `SC-PRIC-120`, and
 `SC-PRIC-151` supersedes `SC-PRIC-149` by way of `SC-PRIC-150`.
+
+### The early switch to a retired version's replacement is written with its contract
+
+A tenant paid 49 a month for a plan version that was being retired for one at 99, and 15 for an
+add-on the replacement includes. They took the switch to the replacement early, and in the moment
+before its contract was written they booked an add-on at 12 in another tab. The switch was refused
+and the tenant kept their version, but the next month cost 126 instead of 76. Now the switch, the
+add-ons it ends and its contract are written on one transaction (`SC-CHG-048`): all of it stands or
+none of it does, and the booking waits until then.
+
+| before                                                                               | after                                                                                                                                                                                     |
+| ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST billing/retirement/switch` where its contract could not be written             | nothing is written and nothing is put back. A store that fails answers `503 PLAN_CHANGE_CONTRACT_NOT_WRITTEN` in place of its own error                                                   |
+| the same where a contract, a tax rate or a promo code moved while it was made        | `409 SUBSCRIPTION_CHANGED`, nothing written, in place of `SUBSCRIPTION_CONTRACT_CHANGED` or a contract composed again                                                                     |
+| the contract of that switch                                                          | composed with `ContractFreezePort.composeForAChange`, whose `change.terms` name the retirement and the price held, and written with `writeOfAChange`; no longer with `freezeOnPlanChange` |
+| the constructor of `RetirementSwitchService`                                         | without the `EntitlementService`, which was its fourth argument                                                                                                                           |
+| `SubscriptionBundleRepository.moveToVersion`, `scheduleVersion`, `unscheduleVersion` | take the caller's transaction last, optional, and write and read back on it where one is given                                                                                            |
+
+Composed through `SaaSiCatModule.forRoot` with the shipped adapters, points 1 and 2 are what can be
+left.
+
+1. **Where your `ContractFreezeSourcePort` prices add-ons by a rule of its own**, put those prices
+   into the add-on version's `pricingOverrides`, as for a plan change
+   ([A plan change and its contract are written on one transaction](#a-plan-change-and-its-contract-are-written-on-one-transaction)).
+   The contract of the switch takes the add-on's price beside the replacement from its version, and
+   not from `loadBookedBundles`.
+2. **Where your interface words refusals itself**, let the tenant try the switch again on
+   `503 PLAN_CHANGE_CONTRACT_NOT_WRITTEN`, and show it anew on `409 SUBSCRIPTION_CHANGED`.
+3. **Where you build `RetirementSwitchService` by hand**, drop its fourth argument.
+
+**There is no migration, and no codemod step.** `SC-CHG-048` supersedes `SC-CHG-036`, `SC-CHG-049`
+supersedes `SC-CHG-030`, `SC-CHG-050` supersedes `SC-CHG-038`, and `SC-SUB-059` supersedes
+`SC-SUB-032`.
 
 ## What the codemod leaves to you
 

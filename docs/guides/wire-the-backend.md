@@ -1614,16 +1614,18 @@ It is the rule the public catalogue quotes each plan's price by (`planPrices`, `
 booking preview and a checkout offer price by, so the contract takes what the prospect was shown.
 Where it answers `null`, the add-on has no price beside that plan in that rhythm: refuse the freeze
 with an error rather than write a line at 0, which would record a price nobody agreed to.
-The contract of a plan change does not ask your source for the add-ons: it is composed before the
-change is written, so the platform reads the bookings that run on itself and prices them by this
-rule beside the new plan. A price your source works out by a rule of its own is not in that
-contract; put it into the add-on version's `pricingOverrides`.
+The contract of a plan change, or of the early switch to a retired version's replacement, does not
+ask your source for the add-ons: it is composed before the change is written, so the platform reads
+the bookings that run on itself and prices them by this rule beside the new plan. A price your
+source works out by a rule of its own is not in that contract; put it into the add-on version's
+`pricingOverrides`.
 
-A plan change and the contract it ends in are one (`SC-CHG-036`). The platform composes the contract
+A plan change and the contract it ends in are one (`SC-CHG-048`). The platform composes the contract
 before it writes a change — at once through `POST billing/plan`, as the switch to a newer version
-through `POST billing/version-offer/accept`, or a scheduled one that comes due — and writes both on
-one transaction, with the ends of the add-ons the plan includes. What becomes of a change that
-cannot be written that way depends on why:
+through `POST billing/version-offer/accept`, as the early switch to a retired version's replacement
+through `POST billing/retirement/switch`, or a scheduled one that comes due — and writes both on one
+transaction, with the ends of the add-ons the plan includes. What becomes of a change that cannot be
+written that way depends on why:
 
 | why                                                                                                                                          | made at once                                                   | scheduled                                                                                   |
 | -------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
@@ -1921,7 +1923,7 @@ a period already paid for it on the invoice of the step:
 - a plan change made now — `POST billing/plan`, or the plan chosen at onboarding (`SC-CHG-039`);
 - taking a newer version of the plan at once — `POST billing/version-offer/accept` —, or switching
   to a retired version's replacement before its date — `POST billing/retirement/switch`
-  (`SC-CHG-030`);
+  (`SC-CHG-049`);
 - booking an add-on — `POST billing/subscription-bundles`, or an add-on chosen at onboarding —, and
   undoing an add-on's cancellation — `POST billing/subscription-bundles/:id/reactivate`
   (`SC-BUN-085`);
@@ -2232,16 +2234,11 @@ it from, so an end that is not written leaves no record (`SC-BUN-087`); where a 
 the add-ons end, none of them ends and the request fails with that error. What becomes of the step
 depends on it:
 
-- **A plan change or a version switch** is written on the transaction that holds the lock, with the
-  ends it makes and its contract: where an add-on moved or a store failed — reading the bookings,
-  recording the ends, ending one or writing the contract —, nothing of it is written, so the plan,
-  the version and the add-ons are as they were (`SC-BUN-098`).
-- **The early switch to a retirement's replacement** is written the same way, but its contract
-  follows once it has committed. Where that cannot be written, the switch goes back to the retired
-  version, and each add-on with it, through `restoreCancellation`, and nothing is credited. Where the
-  switch cannot be put back, the add-ons stay ended and the journal credits them under the contract
-  it writes for it; an add-on your booking store cannot put back stays ended as well, and is credited
-  the same way.
+- **A plan change, a version switch or the early switch to a retired version's replacement** is
+  written on the transaction that holds the lock, with the ends it makes and its contract: where an
+  add-on moved or a store failed — reading the bookings, recording the ends, ending one or writing
+  the contract —, nothing of it is written, so the plan, the version and the add-ons are as they
+  were (`SC-CHG-048`, `SC-BUN-098`).
 - **A booking, or undoing a cancellation,** is written on the transaction that holds the lock, with
   the ends it makes: where one of them moved or a store failed, nothing is written — no booking, no
   end, no record, and a cancellation stays as it was — so nothing is charged and the add-on can be
@@ -4967,8 +4964,8 @@ who took a newer version's offer is reached as if they stayed. A `TenantSubscrip
 your own honours `keepsPendingChange`, which the move passes so that a change the subscriber
 scheduled survives it — `scheduledChangeAfterWrite` in `@saasicat/core` says what the columns
 become — and `restoresQuotedVersion`, which binds the version named whether or not it still takes
-bookings: a move or a switch whose contract cannot be written is put back with it, onto a version
-that is off sale. An `AuditPort` of your own accepts the platform job's actor, whose `userId` is
+bookings: a move whose contract cannot be written is put back with it, onto a version that is off
+sale. An `AuditPort` of your own accepts the platform job's actor, whose `userId` is
 `null`.
 
 **What the operator does.** In the plan cockpit, a version no longer on sale offers "Retire…". The
@@ -5056,10 +5053,12 @@ announcement could not send at once; a scheduler without it leaves those retirem
 their notice.
 
 **Switching early.** Until the date, the plan section offers the switch to the replacement
-(`SC-SUB-032`, `POST /billing/retirement/switch`, for the tenant's administrators). It takes effect
+(`SC-SUB-059`, `POST /billing/retirement/switch`, for the tenant's administrators). It takes effect
 at once and keeps the term. Where the replacement costs more, the subscriber goes on paying what
 they paid until the date: the contract the switch writes records the difference as a discount line
-"Preis gehalten bis … / Price held until …" (`SC-PRIC-063`). The switch opens after a trial and not
+"Preis gehalten bis … / Price held until …" (`SC-PRIC-063`). The switch, the add-ons it ends and that
+contract are written on one transaction, and it is refused as a plan change made at once is
+([The Subscriber's Account](#the-subscribers-account)). The switch opens after a trial and not
 while a change is scheduled, and it ends the right to cancel without notice, which rests on the
 version being retired. It is the one way to the replacement while the retirement reaches the
 subscription: the version offer leaves the replacement to it, and offers nothing that takes

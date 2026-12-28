@@ -1,0 +1,193 @@
+// The early switch to the replacement of a retired plan version, beside whatever
+// else the tenant asks for at the same moment, and one the database fails
+// halfway through or as it commits. That the switch, the ends of its add-ons
+// and its contract stand together or not at all, and who waits for whom, only a
+// database shows, so these run over both shipped adapters against PostgreSQL in
+// theirs, on the tenant of `a-plan-change-beside-another.js`.
+//
+// The tenant pays 49 for STANDARD, whose version is retired from 16 February
+// 2027 for BUSINESS at 89, which includes DMS. The switch costs nothing until
+// then: its contract holds the 40 between them.
+
+import assert from 'node:assert/strict';
+
+import { RetirementSwitchService } from '../../dist/billing/index.js';
+import {
+    CHANGED_MEANWHILE,
+    NOT_WRITTEN,
+    REST_OF_DMS,
+    aPaidMonth,
+    assertAccountHolds,
+    assertChangedOnce,
+    codeOf,
+    monthOf,
+    versionBound,
+} from './a-plan-change-beside-another.js';
+import {
+    TENANT,
+    bookingOf,
+    inserted,
+    secondWaitsForFirst,
+    withEveryCommitRefused,
+    withEveryRowRefused,
+} from './a-trial-in-the-database.js';
+import { PLANS } from './a-trial-to-convert.js';
+import { utc } from './charge-journal.js';
+import { ADD_ONS } from './covered-add-ons.js';
+import { followed, valueOf } from './two-at-one-lock.js';
+
+const { calendar: CALENDAR, dms: DMS } = ADD_ONS;
+const { standard: STANDARD, business: BUSINESS } = PLANS;
+const TOLD_ON = utc('2026-11-17');
+const RETIRED_FROM = '2027-02-16';
+const HELD = BUSINESS.monthlyNet - STANDARD.monthlyNet;
+
+/** A plan version as the notice of a retirement names it. */
+const toldOf = ({ id, key, features, monthlyNet, yearlyNet }) => ({
+    planKey: key,
+    planVersionId: id,
+    version: 1,
+    features,
+    quotas: {},
+    monthlyNet,
+    yearlyNet,
+    validUntil: null,
+    endsAt: null,
+});
+
+/** The tenant of `aPaidMonth`, told of the retirement, and `switchesEarly()`, its early switch. */
+async function aTenantTold(t, installation, addOns) {
+    const world = await aPaidMonth(t, installation, addOns, { retiresVersions: true });
+    const [{ id: subscriptionId }] = await world.rows('subscriptions', TENANT);
+    await inserted(world.pool, 'subscription_notices', {
+        id: 'notice-1',
+        tenantId: TENANT,
+        subscriptionId,
+        kind: 'version-retired',
+        subject: STANDARD.id,
+        content: {
+            kind: 'version-retired',
+            tenantId: TENANT,
+            subscriptionId,
+            retirementId: 'retirement-1',
+            retired: toldOf(STANDARD),
+            replacement: toldOf(BUSINESS),
+            changes: [],
+            billingCycle: 'MONTHLY',
+            effectiveAt: utc(RETIRED_FROM).toISOString(),
+            lastDayToCancel: '2027-02-15',
+        },
+        createdAt: TOLD_ON,
+        deliveredAt: TOLD_ON,
+        recipients: JSON.stringify(['anna@kundin.example']),
+        channel: 'email',
+    });
+    const switches = world.provided(RetirementSwitchService);
+    return { ...world, switchesEarly: () => switches.switchNow(TENANT, BUSINESS.id) };
+}
+
+/** That the tenant runs on BUSINESS under one contract, which bills it and `addOns` and holds the 40. */
+async function assertSwitchedOnce(world, ...addOns) {
+    await assertChangedOnce(world, ...addOns);
+    const contracts = await world.rows('subscription_contracts', TENANT);
+    const { id } = contracts.find(({ status }) => status === 'active');
+    const lines = await world.rows('contract_line_items', TENANT);
+    const held = lines.filter(
+        (line) => line.contractId === id && line.sourceKey.startsWith('retirement-hold:'),
+    );
+    assert.deepEqual(
+        held.map(({ priceNet }) => Number(priceNet)),
+        [-HELD],
+    );
+}
+
+const FAILURES = {
+    contract: (world, work) => withEveryRowRefused(world, 'contract_line_items', work),
+    commit: withEveryCommitRefused,
+};
+
+/**
+ * A switch the database refuses at its contract, or as it commits: nothing of
+ * it stands, and asked for again it is written whole. BUSINESS includes DMS,
+ * which ends, and the account credits its rest and charges nothing.
+ */
+export async function assertAFailedSwitchLeavesThePlan(t, installation, failingAt) {
+    const world = await aTenantTold(t, installation, [CALENDAR, DMS]);
+    const before = await world.stored();
+
+    const refused = await FAILURES[failingAt](world, () => codeOf(followed(world.switchesEarly())));
+
+    assert.deepEqual(refused, NOT_WRITTEN);
+    assert.deepEqual(await world.stored(), before);
+
+    await world.switchesEarly();
+
+    await assertSwitchedOnce(world, CALENDAR);
+    const bookings = await world.rows('subscription_bundles', TENANT);
+    const running = bookings.filter((booking) => booking.canceledEffectiveAt === null);
+    assert.deepEqual(
+        running.map(({ id }) => id),
+        [bookingOf(CALENDAR)],
+    );
+    await assertAccountHolds(world, [
+        monthOf('plan', STANDARD),
+        monthOf('bundle', CALENDAR),
+        monthOf('bundle', DMS),
+        REST_OF_DMS,
+    ]);
+}
+
+/** Two switches at once, as a page sent twice makes them: the second waits, and is refused. */
+export async function assertASecondSwitchIsRefused(t, installation) {
+    const world = await aTenantTold(t, installation, [CALENDAR]);
+
+    const { earlier, later } = await secondWaitsForFirst(
+        world,
+        'contract_line_items',
+        world.switchesEarly,
+        world.switchesEarly,
+    );
+
+    assert.equal((await valueOf(earlier)).planVersionId, BUSINESS.id);
+    assert.deepEqual(await codeOf(later), CHANGED_MEANWHILE);
+    await assertSwitchedOnce(world, CALENDAR);
+    await assertAccountHolds(world, [monthOf('plan', STANDARD), monthOf('bundle', CALENDAR)]);
+}
+
+/** The switch first: the booking waits, is decided on the replacement, and joins its contract. */
+export async function assertABookingWaitsForTheSwitch(t, installation) {
+    const world = await aTenantTold(t, installation, []);
+
+    const { earlier, later } = await secondWaitsForFirst(
+        world,
+        'contract_line_items',
+        world.switchesEarly,
+        () => {
+            world.aSecondLater();
+            return world.book(CALENDAR);
+        },
+    );
+
+    assert.equal((await valueOf(earlier)).planVersionId, BUSINESS.id);
+    assert.equal((await valueOf(later)).bundleVersionId, CALENDAR.id);
+    await assertSwitchedOnce(world, CALENDAR);
+}
+
+/** The booking first: the switch waits, is refused with nothing of it written, and made again names the add-on. */
+export async function assertTheSwitchWaitsForABooking(t, installation) {
+    const world = await aTenantTold(t, installation, []);
+
+    const { earlier, later } = await secondWaitsForFirst(
+        world,
+        'subscription_bundles',
+        () => world.book(CALENDAR),
+        world.switchesEarly,
+    );
+
+    assert.equal((await valueOf(earlier)).bundleVersionId, CALENDAR.id);
+    assert.deepEqual(await codeOf(later), CHANGED_MEANWHILE);
+    assert.equal(await versionBound(world), STANDARD.id);
+    world.aSecondLater();
+    await world.switchesEarly();
+    await assertSwitchedOnce(world, CALENDAR);
+}

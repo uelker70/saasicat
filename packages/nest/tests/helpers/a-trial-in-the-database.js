@@ -82,7 +82,7 @@ export function inserted(pool, table, row) {
 export const emptied = (pool) =>
     pool.query(
         'TRUNCATE subscribers, subscriptions, subscription_contracts, plan_versions, bundles, ' +
-            'promo_codes, audit_logs CASCADE',
+            'promo_codes, audit_logs, subscription_notices CASCADE',
     );
 
 async function catalogueSeeded(pool) {
@@ -156,7 +156,7 @@ const changesDueIn = (pool) => ({
 });
 
 /** The platform an application starts over `persistence`: contracts, an account, add-ons and promo codes, no runs. */
-async function started(persistence, pendingPlanQueryPort) {
+async function started(persistence, pendingPlanQueryPort, retiresVersions) {
     const { entitlement } = persistence;
     const guards = [SignedInGuard];
     const moduleRef = await Test.createTestingModule({
@@ -192,6 +192,7 @@ async function started(persistence, pendingPlanQueryPort) {
                     chargeJournal: { ledgerRepository: entitlement.subscriberLedgerRepository },
                     pendingPlanQueryPort,
                     notices: { port: { deliver: async () => ({ recipients: [] }) } },
+                    versionNotices: retiresVersions ? { includeCron: false } : undefined,
                     subscriptionEnds: {
                         export: anExport(),
                         deletion: aDeletion(),
@@ -237,17 +238,28 @@ const ROWS_OF_A_TENANT = {
  * columns of its own beside it, and `contract` says whether one on STANDARD
  * was concluded in its trial. `makesScheduledChanges` names the plan changes
  * that are due to the platform, as an application with a run for them does.
+ * `retiresVersions` turns on what tells a tenant that their version is retired.
  */
 export async function aTrialInTheDatabase(
     t,
     { persistence, pool },
-    { subscription = {}, addOns = [], contract = false, makesScheduledChanges = false } = {},
+    {
+        subscription = {},
+        addOns = [],
+        contract = false,
+        makesScheduledChanges = false,
+        retiresVersions = false,
+    } = {},
 ) {
     t.mock.timers.enable({ apis: ['Date'], now: AN_HOUR_LATE.getTime() });
     await catalogueSeeded(pool);
     const across = (work) => persistence.core.rlsBypass.runWithBypass(work);
     const moduleRef = await across(() =>
-        started(persistence, makesScheduledChanges ? changesDueIn(pool) : undefined),
+        started(
+            persistence,
+            makesScheduledChanges ? changesDueIn(pool) : undefined,
+            retiresVersions,
+        ),
     );
     t.after(() => moduleRef.close());
     const { subscriberRepository } = persistence.entitlement;

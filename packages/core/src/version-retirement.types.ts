@@ -121,7 +121,7 @@ export interface VersionRetirementReminder extends Omit<VersionRetiredNotice, 'k
     readonly kind: 'version-retirement-reminder';
     /**
      * What switching to the replacement now costs in the subscription's rhythm
-     * (`SC-SUB-032`), or null where it cannot switch now: in a trial, with a
+     * (`SC-SUB-059`), or null where it cannot switch now: in a trial, with a
      * change scheduled, or where either plan is held for a special contract.
      */
     readonly switchTerms: RetirementSwitchTerms | null;
@@ -296,7 +296,7 @@ export interface RetirementMoveRun {
     readonly failed: number;
 }
 
-/** What switching to the replacement before the date did (`SC-SUB-032`). */
+/** What switching to the replacement before the date did (`SC-SUB-059`). */
 export interface RetirementSwitchResult {
     readonly fromPlanVersionId: string;
     readonly planVersionId: string;

@@ -60,16 +60,15 @@ export interface ContractFreezePort {
      * bound to `target`'s version is composed, checked as it would be, and not
      * written. `planVersionId: null` names the version bound now.
      *
-     * For a change that writes its contract once it has committed — an
-     * activation, a retirement's switch or move: what the contract can refuse —
-     * the subscriber, the tax, a plan not sold in the rhythm, the catalogue's
-     * rate — is asked before the change is written, so the change is refused
-     * rather than written and undone. The add-ons booked are
-     * priced beside `target`'s plan, less those `terms` says the change ends;
-     * one that runs on and is not offered beside that plan refuses it. Where
-     * the installation reads no bookings, the source says what is booked, as
-     * it reads it before the change. `null` where the change ends in no
-     * contract now — a change in a trial — asks for the party alone, as
+     * For an activation, which writes its contract once it has committed: what
+     * the contract can refuse — the subscriber, the tax, a plan not sold in the
+     * rhythm, the catalogue's rate — is asked before it is written, so it is
+     * refused rather than written and undone. The add-ons booked are priced
+     * beside `target`'s plan, less those `terms` says the change ends; one that
+     * runs on and is not offered beside that plan refuses it. Where the
+     * installation reads no bookings, the source says what is booked, as it
+     * reads it before the change. `null` where the change ends in no contract
+     * now — a change in a trial — asks for the party alone, as
      * `assertPartyFor` does.
      */
     assertContractFor(
@@ -116,7 +115,7 @@ export interface ContractFreezePort {
     /**
      * Writes `contract` in place of the one it was composed beside, on `tx`,
      * the transaction its change is written on, so that the two land together
-     * or not at all (`SC-CHG-036`). `agreed` is what the subscriber agreed to
+     * or not at all (`SC-CHG-048`). `agreed` is what the subscriber agreed to
      * when they scheduled the change, or `kept` for one they did not ask for:
      * the contract then records what the one it replaces does. Left out, they
      * agree now.
@@ -147,10 +146,10 @@ export interface ContractFreezePort {
     /**
      * Freezes the agreed service at `effectiveFrom` as the new active
      * `SubscriptionContract` (supersedes the previous one). Runs after the
-     * change it records is written and committed: an add-on booked or ended, an
-     * activation, a retirement's move or switch. Where this throws, its caller
-     * says what becomes of the change: a move or a switch is put back, an
-     * activation stands.
+     * change it records is written and committed: an add-on booked, ended or
+     * moved to another version, an activation, the move of a plan version's
+     * retirement. Where this throws, its caller says what becomes of the
+     * change: a move is put back, an activation stands.
      */
     freezeOnPlanChange(
         tenantId: string,
@@ -174,8 +173,9 @@ export interface ContractFreezePort {
          */
         endsAt: Date | null,
         /**
-         * Where a retirement writes the contract — its move, or the switch it
-         * offers — or a booking's switch to a newer version of its add-on.
+         * Where a retirement writes the contract — its move, or the switch an
+         * add-on's offers — or a booking's switch to a newer version of its
+         * add-on.
          */
         terms?: ContractChangeTerms,
     ): Promise<void>;

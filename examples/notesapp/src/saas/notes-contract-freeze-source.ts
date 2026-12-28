@@ -83,7 +83,7 @@ export class NotesContractFreezeSource implements ContractFreezeSourcePort {
      * a refusal keeps the contract in force, and the charge journal asks
      * again. The contract of a plan change does not ask here: the platform
      * reads the add-ons that run on and prices them itself, by the same rule,
-     * and refuses the change with nothing written (`SC-CHG-036`,
+     * and refuses the change with nothing written (`SC-CHG-048`,
      * `SC-CHG-037`).
      */
     private async lineOf(

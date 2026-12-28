@@ -1786,6 +1786,23 @@ _Tested by:_
 
 ### SC-SUB-032 — A subscriber may switch to the replacement early, at no more than they paid
 
+🔵 _(Superseded on 2026-12-28 by `SC-SUB-059`.)_ 💰 Until the date, a subscription on a version being
+retired may move to the named replacement at once, from the plan section. The switch keeps the
+period and the term. Where the replacement costs more in the subscription's rhythm, the subscriber
+goes on paying what they paid until the date they were told (`SC-PRIC-063`); where it costs the same
+or less, its price applies from the next period. The switch opens after a trial, and not while a
+change is scheduled, the subscription has ended, or either plan is held for a special contract — the
+rule a version offer follows. The confirmation says what the switch costs until the date and after
+it, and that cancelling without notice is no longer available once switched: that right rests on the
+version being retired (`SC-CANC-023`). A page that named another version than the replacement is
+refused with the retirement as it stands, and a switch whose contract cannot be written is put back
+— whether or not the retired version is still on sale — and refused, so nothing has changed unless
+putting it back fails as well, which the server log names.
+
+_Source:_ #357
+
+### SC-SUB-059 — A subscriber may switch to the replacement early, at no more than they paid
+
 🟢 💰 Until the date, a subscription on a version being retired may move to the named replacement at
 once, from the plan section. The switch keeps the period and the term. Where the replacement costs
 more in the subscription's rhythm, the subscriber goes on paying what they paid until the date they
@@ -1794,12 +1811,11 @@ The switch opens after a trial, and not while a change is scheduled, the subscri
 either plan is held for a special contract — the rule a version offer follows. The confirmation says
 what the switch costs until the date and after it, and that cancelling without notice is no longer
 available once switched: that right rests on the version being retired (`SC-CANC-023`). A page that
-named another version than the replacement is refused with the retirement as it stands, and a switch
-whose contract cannot be written is put back — whether or not the retired version is still on sale —
-and refused, so nothing has changed unless putting it back fails as well, which the server log
-names.
+named another version than the replacement is refused with the retirement as it stands, and the
+switch, the add-ons it ends and its contract are written together or not at all (`SC-CHG-048`):
+where one of them cannot be written, the subscription stays on the version it had.
 
-_Source:_ #357
+_Source:_ #357, #339
 
 <!-- BEGIN proof -->
 
@@ -1814,9 +1830,9 @@ _Tested by:_
     - the free switch before the date
         - moves at once, keeps the term, and holds the price until the date where the replacement
           costs more
-        - asks the party about the contract it writes, before anything moves
+        - asks for its contract before anything moves
         - holds the difference of the subscriber’s own rhythm
-        - holds nothing where the replacement costs the same or less
+        - beside 49 a month, a replacement at ${monthlyNet} is held at ${held ?? 'nothing'}
         - is refused where no retirement waits for its date
         - is refused, with the retirement as it stands, where the page named another version
         - opens only after the trial
@@ -1830,13 +1846,18 @@ _Tested by:_
           one that runs past it
         - names the day an add-on cancelled already ends, which cancelling again cannot move
         - goes through with the add-ons the replacement’s plan can carry
-        - is refused where the subscription changed between the read and the write
-        - whose contract cannot be written is put back and refused, and nothing is charged, where
-          the version retired ${offSale}
-        - that is put back keeps a change scheduled while its contract was being written
-        - that cannot be put back either says so in the log, naming the subscription
-        - is refused before anything moves where the contract could not name its party
+        - is refused as changed where ${why}
+        - whose contract cannot be ${how} is refused, and nothing is charged or put back
+        - is refused with the contract’s own reason before anything moves
+        - is made as well where the installation keeps no contracts
         - is offered with its terms where it is open, and not otherwise
+- `packages/nest/tests/a-retirements-early-switch-and-its-contract-are-one.test.js`
+    - what the months cost once the switch and its contract are one
+        - onto ${replacement}, ${what}
+        - onto ${replacement}, with Signing booked in another tab: refused, and made when it is
+          asked for again
+        - a cheaper replacement costs its own price from the next month, with none held
+        - a month that begins on 31 January is held, and the next one is not
 - `packages/ui-vue/tests/use-tenant-billing-url.test.js`
     - switchToReplacement posts the version shown to /billing/retirement/switch, then reloads
 - `packages/ui-vue-tenant/tests/component/a-retired-version-is-announced-beside-the-plan.test.ts`
@@ -2172,7 +2193,7 @@ bound; it is offered only where the subscription could take it — not ended, no
 special contract, sold in its rhythm, and with no change of plan or rhythm still to land, since the
 offer is judged against what the subscriber will have. Beside a retirement told for the version
 bound (`SC-SUB-030`), the way to the replacement is the early switch, at no more than the subscriber
-paid (`SC-SUB-032`): the replacement itself is not offered, and neither is a version that takes
+paid (`SC-SUB-059`): the replacement itself is not offered, and neither is a version that takes
 something away, which would be scheduled into the retirement's way; a newer version that applies at
 once stands beside the notice. In a trial, the replacement waits for the trial to end, as the early
 switch does. Every user of the tenant can read the offer.

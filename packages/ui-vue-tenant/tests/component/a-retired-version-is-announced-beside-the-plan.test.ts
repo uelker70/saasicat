@@ -260,7 +260,7 @@ async function confirmingTheSwitch(retirementSwitch: SwitchTerms | null) {
 
 const dialogText = () => document.body.querySelector('.sp-dialog__panel')?.textContent ?? '';
 
-// @requirement SC-SUB-032 — A subscriber may switch to the replacement early, at no more than they paid
+// @requirement SC-SUB-059 — A subscriber may switch to the replacement early, at no more than they paid
 describe('the switch to the replacement, before the date', () => {
     test('is offered where the subscription may take it, and not otherwise', async () => {
         const offered = await aSection(RETIREMENT, HELD);
@@ -346,7 +346,7 @@ async function confirmIt(): Promise<void> {
 
 const confirmation = () => document.body.querySelector('.sp-dialog__panel');
 
-// @requirement SC-CHG-030 — Taking a newer version, or a replacement early, ends each add-on it includes
+// @requirement SC-CHG-049 — Taking a newer version, or a replacement early, ends each add-on it includes
 describe('what switching early does to the add-ons beside the plan, asked before it is confirmed', () => {
     test('names an add-on that ends with what it credits, all of it to the account (Example G)', async () => {
         await confirmingTheSwitch({ ...HELD, ...dmsEnds(7.5) });

@@ -1,6 +1,7 @@
-// A plan changed at once beside another change, a booking, a run that charges
-// the account, a late renewal, a promo code redeemed and the join of its subscriber, and one
-// the database fails halfway through or as it commits — against PostgreSQL,
+// A plan changed at once, or by the early switch to a retired version's
+// replacement, beside another change, a booking, a run that charges the
+// account, a late renewal, a promo code redeemed and the join of its subscriber,
+// and one the database fails halfway through or as it commits — against PostgreSQL,
 // through this adapter. The platform is composed over this adapter's bundle,
 // as an application starts it.
 //
@@ -35,6 +36,12 @@ import {
     assertTheChangeWaitsForAJoin,
 } from '../../../nest/tests/helpers/a-plan-change-beside-another.js';
 import { emptied } from '../../../nest/tests/helpers/a-trial-in-the-database.js';
+import {
+    assertABookingWaitsForTheSwitch,
+    assertAFailedSwitchLeavesThePlan,
+    assertASecondSwitchIsRefused,
+    assertTheSwitchWaitsForABooking,
+} from '../../../nest/tests/helpers/an-early-switch-beside-another.js';
 import { generatedPrismaClient, rebuildFromReferenceSchema, testDatabaseUrl } from './database.js';
 
 const PrismaClient = generatedPrismaClient('a-plan-change-beside-another');
@@ -45,7 +52,7 @@ after(() => Promise.all([prisma.$disconnect(), pool.end()]));
 
 const installation = { persistence: prismaPersistence({ client: prisma }), pool };
 
-// @requirement SC-CHG-036 — A plan change made at once is written with its contract, or not at all
+// @requirement SC-CHG-048 — A plan change made at once is written with its contract, or not at all
 describe('a plan change written whole or not at all, against PostgreSQL', () => {
     beforeEach(() => emptied(pool));
 
@@ -73,7 +80,27 @@ describe('a plan change beside another request of its tenant, against PostgreSQL
         assertTheChangeWaitsForABooking(t, installation));
 });
 
-// @requirement SC-CHG-036 — A plan change made at once is written with its contract, or not at all
+// @requirement SC-CHG-048 — A plan change made at once is written with its contract, or not at all
+describe('the early switch to a retired version’s replacement, against PostgreSQL', () => {
+    beforeEach(() => emptied(pool));
+
+    test('a contract the database refuses: nothing stands, and the next switch is whole', (t) =>
+        assertAFailedSwitchLeavesThePlan(t, installation, 'contract'));
+
+    test('a commit the database refuses, everything written: nothing stands, and the next switch is whole', (t) =>
+        assertAFailedSwitchLeavesThePlan(t, installation, 'commit'));
+
+    test('two at once: one is made and charged once, the other waits and is refused as changed', (t) =>
+        assertASecondSwitchIsRefused(t, installation));
+
+    test('the switch first: an add-on booked waits, and joins the contract of the replacement', (t) =>
+        assertABookingWaitsForTheSwitch(t, installation));
+
+    test('an add-on booked first: the switch waits, is refused as changed, and made again names it', (t) =>
+        assertTheSwitchWaitsForABooking(t, installation));
+});
+
+// @requirement SC-CHG-048 — A plan change made at once is written with its contract, or not at all
 describe('a plan change beside a code redeemed, against PostgreSQL', () => {
     beforeEach(() => emptied(pool));
 
@@ -84,7 +111,7 @@ describe('a plan change beside a code redeemed, against PostgreSQL', () => {
         assertACodeRedeemedBesideTheWriteIsNotNamed(t, installation));
 });
 
-// @requirement SC-CHG-036 — A plan change made at once is written with its contract, or not at all
+// @requirement SC-CHG-048 — A plan change made at once is written with its contract, or not at all
 describe('a plan change beside what writes the account and the subscriber, against PostgreSQL', () => {
     beforeEach(() => emptied(pool));
 

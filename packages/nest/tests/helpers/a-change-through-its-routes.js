@@ -1,9 +1,10 @@
 // The tenant of `a-change-composed-ahead.js`, changing its plan through what
-// the platform hands out: the plan route, the offer of a version, the run that
-// makes a scheduled change on its date, and the add-on route another tab books
-// through. The services, the freeze, the contract service, the account and the
-// lock are the platform's own; the stores are kept in memory, on one
-// transaction runner that takes back what a transaction wrote.
+// the platform hands out: the plan route, the offer of a version, the early
+// switch to a retired version's replacement, the run that makes a scheduled
+// change on its date, and the add-on route another tab books through. The
+// services, the freeze, the contract service, the account and the lock are the
+// platform's own; the stores are kept in memory, on one transaction runner
+// that takes back what a transaction wrote.
 
 import {
     AddOnsBesideAChangeService,
@@ -12,9 +13,11 @@ import {
     EndAtOnceService,
     PlanChangePreviewService,
     RetirementMoveService,
+    RetirementSwitchService,
     SubscriptionBundlePreviewService,
     SubscriptionBundlesService,
     VersionOfferService,
+    VersionRetirementService,
     VersionSwitchService,
 } from '../../dist/billing/index.js';
 import { aTenantAboutToChange } from './a-change-composed-ahead.js';
@@ -29,6 +32,7 @@ import { rowLocks, rowsUnder, runnerOf } from './row-locks.js';
 import { scheduledChangeRun } from './scheduled-change-run.js';
 import { subscriptionBundleRoutes } from './subscription-bundle-routes.js';
 import { cancellationsOver, tenantBillingRoutes } from './tenant-billing-routes.js';
+import { sendingPort } from './version-notices.js';
 
 const DAY = 86_400_000;
 /** What the file agrees, as the contract of the tenant does unless told otherwise. */
@@ -368,6 +372,39 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         weighs,
         routePorts.dueMoves,
     );
+    const retired = new VersionRetirementService(
+        plans,
+        usage,
+        notices,
+        sendingPort(),
+        { list: async () => [] },
+        transactions,
+        settings,
+        null,
+        null,
+        bookings,
+        bundles,
+        null,
+        weighs,
+        null,
+        entitlements,
+    );
+    const earlySwitches = new RetirementSwitchService(
+        retired,
+        usage,
+        writes,
+        null,
+        freeze,
+        charges,
+        bookings,
+        bundles,
+        null,
+        settings,
+        weighs,
+        addOnEnds,
+        subscribers,
+        lock,
+    );
     const addOnsOnSale = { ...bundles, findById: async () => ({ deletedAt: null }) };
     const addOnRoute = subscriptionBundleRoutes({
         service: new SubscriptionBundlesService(
@@ -441,6 +478,12 @@ export async function aTenantChangingItsPlan(t, options = {}) {
         takeTheOffer: () => switches.take('t1', tenant.onSale('STANDARD'), new Date()),
         /** The offer of the newer version as the page shows it. */
         offer: () => offers.termsFor('t1', { ...account.subscription }, new Date()),
+        /** Takes the early switch to `planVersionId`, the replacement the tenant was told of. */
+        switchesEarly: (planVersionId, shown) =>
+            earlySwitches.switchNow('t1', planVersionId, new Date(), shown),
+        /** What the card of the retirement says of switching now. */
+        cardOfTheRetirement: () =>
+            earlySwitches.termsFor('t1', { ...account.subscription }, new Date()),
         book: (version, billingCycle = 'MONTHLY') =>
             addOnRoute.add(REQUEST, { bundleVersionId: version.id, billingCycle }),
         previewOfBooking: (version, billingCycle = 'MONTHLY') =>
@@ -506,7 +549,10 @@ export async function aTenantChangingItsPlan(t, options = {}) {
                     retirementId: 'ret-1',
                     retired: toldOf(retired),
                     replacement: toldOf(replacement),
+                    changes: [],
+                    billingCycle: account.subscription.billingCycle,
                     effectiveAt: on.toISOString(),
+                    lastDayToCancel: new Date(on.getTime() - DAY).toISOString().slice(0, 10),
                 },
             });
         },
@@ -549,9 +595,14 @@ export async function aTenantChangingItsPlan(t, options = {}) {
 }
 
 /** A plan version as a retirement's notice names it. */
-const toldOf = ({ id, planId, version, features }) => ({
+const toldOf = ({ id, planId, version, features, quotas, monthlyNet, yearlyNet }) => ({
     planKey: planId,
     planVersionId: id,
     version,
     features,
+    quotas,
+    monthlyNet: Number(monthlyNet),
+    yearlyNet: Number(yearlyNet),
+    validUntil: null,
+    endsAt: null,
 });

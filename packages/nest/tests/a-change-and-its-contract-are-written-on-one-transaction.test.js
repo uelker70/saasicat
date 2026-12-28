@@ -4,8 +4,9 @@
 // and wherever a store fails, the tenant has the change with its contract or
 // has none of it — and pays accordingly.
 //
-// Who changes: the tenant, on the plan route and by taking a version offered;
-// and the run, making a scheduled change on its date.
+// Who changes: the tenant, on the plan route, by taking a version offered, and
+// by switching early to the replacement of a version that is retired; and the
+// run, making a scheduled change on its date.
 //
 // | in between, or failing                                   | the tenant           | the run           |
 // | -------------------------------------------------------- | -------------------- | ----------------- |
@@ -21,7 +22,9 @@
 //
 // The tenant is on STANDARD at 49, or on BUSINESS at 99, from 1 November 2026
 // (thirty days), which is charged. DMS costs 15 and is part of BUSINESS and of
-// version 2 of STANDARD at 47; Signing costs 12 and Storage 5 beside any plan.
+// version 2 of STANDARD at 47 and version 5 at 52; Signing costs 12 and Storage 5
+// beside any plan. The version retired ends on 1 February 2027, and a dearer
+// replacement costs what it did until then.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -44,6 +47,7 @@ Logger.overrideLogger(false);
 
 const { dms: DMS, calendar: CALENDAR, storage: STORAGE } = ADD_ONS;
 const MONTHS = [NOVEMBER, DECEMBER, JANUARY];
+const RETIRED_FROM = utc('2027-02-01');
 const QUARTER_PAST = new Date('2026-12-01T00:15:00.000Z');
 const SIX_DAYS_LATE = new Date('2026-12-06T04:20:00.000Z');
 const STORE_DOWN = new Error('connection reset');
@@ -56,7 +60,8 @@ const DOWNGRADE = { plan: 'STANDARD', names: 'pv-standard', at: DECEMBER };
 /**
  * The ways a change is made, each on a tenant with DMS booked, which it ends:
  * `make` makes it, `binds` the version it leaves the tenant on, and `charges`
- * what November, December and January cost.
+ * what November, December and January cost. `replacedBy` is what the tenant was
+ * told their version is replaced by.
  */
 const BY_THE_TENANT = {
     'a plan change': {
@@ -77,6 +82,19 @@ const BY_THE_TENANT = {
         binds: 'pv-standard-2',
         // 64, half of DMS back; the plan's 2 a month less from December.
         charges: [56.5, 47, 47],
+    },
+    'an early switch to a replacement on another plan': {
+        replacedBy: 'pv-business',
+        make: (tenant) => tenant.switchesEarly('pv-business'),
+        binds: 'pv-business',
+        // 64, half of DMS back; the 99 held at 49.
+        charges: [56.5, 49, 49],
+    },
+    'an early switch to a newer version of the plan': {
+        replacedBy: 'pv-standard-5',
+        make: (tenant) => tenant.switchesEarly('pv-standard-5'),
+        binds: 'pv-standard-5',
+        charges: [56.5, 49, 49],
     },
 };
 const BY_THE_RUN = {
@@ -101,6 +119,9 @@ const BY_THE_RUN = {
 async function about(t, way, options = {}) {
     const tenant = await aTenantChangingItsPlan(t, { addOns: [DMS], ...way.world, ...options });
     if (way.schedules) tenant.schedule(way.schedules);
+    if (way.replacedBy) {
+        await tenant.tellsOfTheRetirement('pv-standard', way.replacedBy, RETIRED_FROM);
+    }
     tenant.at(way.schedules ? QUARTER_PAST : CHANGE);
     return tenant;
 }
@@ -130,7 +151,7 @@ async function assertMade(tenant, { binds }) {
     assert.notEqual(bookings[0].canceledEffectiveAt, null, 'DMS runs on');
 }
 
-// @requirement SC-CHG-036 — A plan change made at once is written with its contract, or not at all
+// @requirement SC-CHG-048 — A plan change made at once is written with its contract, or not at all
 describe('where a store fails, nothing of a change stands', () => {
     for (const [name, way] of Object.entries(BY_THE_TENANT)) {
         for (const place of PLACES) {
@@ -233,7 +254,7 @@ const BEFORE_THE_LOCK = {
     'a code redeemed': redeemsACode,
 };
 
-// @requirement SC-CHG-036 — A plan change made at once is written with its contract, or not at all
+// @requirement SC-CHG-048 — A plan change made at once is written with its contract, or not at all
 describe('what another request writes between the decision and the lock', () => {
     for (const [name, way] of Object.entries(BY_THE_TENANT)) {
         for (const [what, intrudes] of Object.entries(BEFORE_THE_LOCK)) {
@@ -329,7 +350,7 @@ describe('what another request writes between the decision and the lock', () => 
     });
 });
 
-// @requirement SC-CHG-036 — A plan change made at once is written with its contract, or not at all
+// @requirement SC-CHG-048 — A plan change made at once is written with its contract, or not at all
 describe('what the lock does not compare is read again on its transaction', () => {
     test('a code redeemed is not lost: the contract asked for again takes it off', async (t) => {
         const way = BY_THE_TENANT['a plan change'];
@@ -381,12 +402,13 @@ async function movesHome(tenant) {
     await subscribers.updateContact(subscriber.id, { country: 'DE' }, 'admin@example.com');
 }
 
-// @requirement SC-CHG-036 — A plan change made at once is written with its contract, or not at all
+// @requirement SC-CHG-048 — A plan change made at once is written with its contract, or not at all
 describe('a contract written again while a change holds the lock, by a request that takes none', () => {
     for (const [name, way] of Object.entries(BY_THE_TENANT)) {
         test(`${name}: refused as changed, and that contract stands alone`, async (t) => {
             const tenant = await about(t, way);
             const [before] = [...tenant.account.contracts.byId.keys()];
+            const toldBefore = [...tenant.account.told];
             tenant.whileItWrites((beside) => beside(() => writtenAgain(tenant)));
 
             await assert.rejects(way.make(tenant), refusedWith('SUBSCRIPTION_CHANGED'));
@@ -394,7 +416,7 @@ describe('a contract written again while a change holds the lock, by a request t
             const { subscription, bookings, told, contracts } = tenant.account;
             assert.equal(subscription.planVersion.id, 'pv-standard');
             assert.equal(bookings[0].canceledEffectiveAt, null);
-            assert.deepEqual(told, []);
+            assert.deepEqual(told, toldBefore);
             assert.deepEqual(
                 [...contracts.byId.values()].map((one) => [one.id === before, one.status]),
                 [
@@ -422,7 +444,7 @@ describe('a contract written again while a change holds the lock, by a request t
     });
 });
 
-// @requirement SC-CHG-036 — A plan change made at once is written with its contract, or not at all
+// @requirement SC-CHG-048 — A plan change made at once is written with its contract, or not at all
 describe('an add-on the plan covers, booked while the change composes its contract', () => {
     test('is no refusal of the change: the tenant is asked to look again', async (t) => {
         const tenant = await about(t, BY_THE_TENANT['a plan change']);
@@ -451,27 +473,34 @@ describe('an add-on the plan covers, booked while the change composes its contra
     });
 });
 
-// @requirement SC-CHG-036 — A plan change made at once is written with its contract, or not at all
+// @requirement SC-CHG-048 — A plan change made at once is written with its contract, or not at all
 describe('a booking made while a change holds the lock', () => {
-    test('waits, and is written into the contract of the change', async (t) => {
-        const tenant = await about(t, BY_THE_TENANT['a plan change']);
+    // Each month with Signing at 12 beside it, and half of it in November.
+    for (const [name, charges] of [
+        ['a plan change', [87.5, 111, 111]],
+        ['an early switch to a replacement on another plan', [62.5, 61, 61]],
+    ]) {
+        test(`beside ${name}: waits, and is written into its contract`, async (t) => {
+            const way = BY_THE_TENANT[name];
+            const tenant = await about(t, way);
 
-        const settled = await race(
-            tenant.locks,
-            { who: 'change', run: () => tenant.change('BUSINESS') },
-            { who: 'booking', run: () => tenant.book(SIGNING) },
-        );
+            const settled = await race(
+                tenant.locks,
+                { who: 'change', run: () => way.make(tenant) },
+                { who: 'booking', run: () => tenant.book(SIGNING) },
+            );
 
-        assert.deepEqual(
-            settled.map((one) => one.status),
-            ['fulfilled', 'fulfilled'],
-            String(settled.map((one) => one.reason)),
-        );
-        assertWaited(tenant.locks, 'booking', 'change');
-        tenant.at(new Date(Date.now() + 5));
-        assert.deepEqual(await pricesNow(tenant), { BUSINESS: 99, SIGNING: 12 });
-        assert.deepEqual(await tenant.chargedBy(MONTHS), [87.5, 111, 111]);
-    });
+            assert.deepEqual(
+                settled.map((one) => one.status),
+                ['fulfilled', 'fulfilled'],
+                String(settled.map((one) => one.reason)),
+            );
+            assertWaited(tenant.locks, 'booking', 'change');
+            tenant.at(new Date(Date.now() + 5));
+            assert.deepEqual(await pricesNow(tenant), { BUSINESS: 99, SIGNING: 12 });
+            assert.deepEqual(await tenant.chargedBy(MONTHS), charges);
+        });
+    }
 });
 
 // Storage at 5 is booked between the run's decision and its lock, on the day

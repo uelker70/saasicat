@@ -1,6 +1,6 @@
 // Binding a subscription from one version of a retirement to the other: onto
 // the replacement — the move at the date, the switch before it — and back onto
-// the version retired, where the contract that has to come with either could
+// the version retired, where the contract that has to come with the move could
 // not be written. One write for all three, so they claim the row the same way.
 
 import type { Logger } from '@nestjs/common';
@@ -49,10 +49,9 @@ export function bindReplacement(
 
 /**
  * Binds the subscription back onto the version retired, where the contract
- * that has to come with the move or the switch could not be written; whether
- * it was. That version is off sale — often by its own end — and binding it
- * again undoes a move rather than booking anything, so its sale does not
- * decide. The change the subscription has scheduled goes back with it, made
+ * that has to come with the move could not be written; whether it was. That
+ * version is off sale — often by its own end — and binding it again undoes a
+ * move rather than booking anything, so its sale does not decide. The change the subscription has scheduled goes back with it, made
  * before the move or while its contract was being written: it is the
  * subscriber's, and the move it undoes was not. Where it cannot be bound, the
  * subscription is on the replacement without its contract, and `logger` names
